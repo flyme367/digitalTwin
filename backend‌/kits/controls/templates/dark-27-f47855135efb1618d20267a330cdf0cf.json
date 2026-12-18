@@ -1,0 +1,56 @@
+{
+  "uid": "4kpq779imx29",
+  "name": "颜色",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      149,
+      44
+    ],
+    "control-radius": 4,
+    "swatch-size": 20,
+    "swatch-offset-x": 8,
+    "show-label": false,
+    "value-offset-x": 13,
+    "swatch-radius": 3,
+    "value-font": {
+      "family": "sans-serif",
+      "size": 15,
+      "color": "#dce5ef",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "swatch-border-width": 1,
+    "swatch-offset-y": 0
+  },
+  "type": "widget.basic.color",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "control-style": {
+      "fold": "unfold"
+    },
+    "swatch-style": {
+      "fold": "unfold"
+    },
+    "font": {
+      "fold": "unfold"
+    },
+    "space": {
+      "locked": true,
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.color",
+  "size": [
+    149,
+    44
+  ]
+}

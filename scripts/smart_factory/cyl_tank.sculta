@@ -1,0 +1,11 @@
+# Vertical cylindrical process/storage tank (r=2.8, h=6.0, z0=0)
+R = 2.80
+H = 5.40
+_prof = [
+  (R + 0.14, 0.00), (R + 0.14, 0.25), (R, 0.35), (R, H),
+  (R + 0.10, H + 0.10), (R * 0.92, H + 0.25), (R * 0.22, H + 0.85),
+  (0.28, H + 0.92), (0.28, H + 1.15), (0.00, H + 1.15)
+]
+cyl_tank_body = revolve(_prof, segs=48)
+  | smooth(45)
+  | mat("cyl_tank", color=(0.18, 0.25, 0.36), metallic=0.35, roughness=0.28)

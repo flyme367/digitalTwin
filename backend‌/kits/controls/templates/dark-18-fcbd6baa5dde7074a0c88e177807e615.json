@@ -1,0 +1,298 @@
+{
+  "uid": "oyt1y9zghmip",
+  "name": "时间选择器",
+  "options": {
+    "background-fill-type": "stretch",
+    "data-style-array-cluster": {
+      "indexes": [
+        "idx-cdwdlte3zvib"
+      ],
+      "idx-cdwdlte3zvib": {
+        "badge-size": [
+          10,
+          10
+        ]
+      }
+    },
+    "cell-today-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#71BBF4FF",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "time-height": 40,
+    "background": true,
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(255, 255, 255, 0)",
+          "position": 1
+        }
+      ]
+    },
+    "calendar-range-border-size": 0,
+    "clear-icon-size": 20,
+    "calendar-range-border-color": "#BFECFF99",
+    "time-selected-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#71BBF4FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "time-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "calendar-header-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": "#E6F1F7FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "border": false,
+    "border-radius": 0,
+    "background-image": {
+      "relativePath": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp"
+    },
+    "use-nine-patch": true,
+    "nine-patch": {
+      "top": 14.705882352941176,
+      "right": 36.403508771929815,
+      "bottom": 13.235294117647058,
+      "left": 36.84210526315786
+    },
+    "dropDown-background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(27, 33, 42)",
+          "position": 1
+        }
+      ]
+    },
+    "content-bgcolor": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(27, 33, 42)",
+          "position": 1
+        }
+      ]
+    },
+    "clear-icon-color": "#BAD2DEFF",
+    "dropDown-background-bottom-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(27, 33, 42)",
+          "position": 1
+        }
+      ]
+    },
+    "time-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(33, 41, 51)",
+          "position": 1
+        }
+      ]
+    },
+    "cell-height": 50,
+    "cell-in-range-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(33, 41, 51)",
+          "position": 1
+        }
+      ]
+    },
+    "cell-other-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#8D9095FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "confirm-button-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "confirm-button-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(33, 41, 51)",
+          "position": 1
+        }
+      ]
+    },
+    "border-width": 0,
+    "time-drop-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(27, 33, 42)",
+          "position": 1
+        }
+      ]
+    },
+    "time-confirm-button-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#DADADAFF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "week-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-selected-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(39, 56, 79)",
+          "position": 51.5
+        }
+      ]
+    },
+    "calendar-range-separator-font": {
+      "family": "sans-serif",
+      "size": 12,
+      "color": "#d5d5d6",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "clear-icon-offset-x": 10,
+    "confirm-button-size": [
+      50,
+      30
+    ],
+    "button-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#d5d5d6",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "year-month-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#d5d5d6",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-selected-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#FFFFFFFF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "time-dropdown-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#8d9095",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "date-padding": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "size": [
+      249,
+      40
+    ],
+    "date-format": "YYYY-MM-DD",
+    "time-format": "HH:mm:ss",
+    "calendar-header-selected-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": "#E6F1F7FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    }
+  },
+  "type": "widget.basic.timeSelect",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "calendar-styles": {
+      "fold": "unfold"
+    },
+    "space": {
+      "locked": true,
+      "fold": "unfold"
+    },
+    "background": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.timeSelect",
+  "size": [
+    249,
+    40
+  ]
+}

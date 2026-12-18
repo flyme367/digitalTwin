@@ -1,0 +1,39 @@
+# Style gate for the engine-rs workspace.
+# The verbatim contracts are in docs/reference/; the mapping is in
+# docs/rust-constraints-and-clippy.md.
+name: rust-style
+
+on:
+  push:
+    paths:
+      - 'engine-rs/**'
+      - '.github/workflows/rust-style.yml'
+  pull_request:
+    paths:
+      - 'engine-rs/**'
+      - '.github/workflows/rust-style.yml'
+
+jobs:
+  style:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      # Pre-existing formatting diffs (217 hunks, including FlatBuffers-generated
+      # files). Remove continue-on-error after `cargo fmt --all` has been applied.
+      - name: rustfmt (advisory until baseline is formatted)
+        run: cargo fmt --all -- --check
+        continue-on-error: true
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets
+
+      - name: test
+        run: cargo test --workspace

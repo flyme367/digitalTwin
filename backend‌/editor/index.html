@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#131415">
+    <link rel="icon" href="data:,">
+    <title>数孪工作台</title>
+    <script>
+      document.documentElement.dataset.bootRoute = /^\/editor\/[\w-]+\/?$/.test(
+        window.location.pathname,
+      )
+        ? "editor"
+        : "workspace";
+    </script>
+    <style id="dt-boot-skeleton-style">
+      html, body {
+        margin: 0;
+        background: #131415;
+        color: #ffffff;
+      }
+      @keyframes dt-boot-pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.45; }
+      }
+      .dt-sk {
+        border-radius: 2px;
+        background: #272727;
+        animation: dt-boot-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+      .dt-sk-pill {
+        border-radius: 9999px;
+      }
+      .dt-boot-editor,
+      .dt-boot-workspace {
+        display: none;
+      }
+      html[data-boot-route="editor"] .dt-boot-editor {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100dvh;
+        flex-direction: column;
+        overflow: hidden;
+        box-sizing: border-box;
+        border-left: 4px solid #232427;
+        background: #131415;
+      }
+      .dt-boot-editor *,
+      .dt-boot-workspace * {
+        box-sizing: border-box;
+      }
+      .dt-boot-topbar {
+        display: flex;
+        height: 36px;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        background: #1e1e1e;
+        border-bottom: 1px solid #232427;
+      }
+      .dt-boot-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .dt-boot-div {
+        width: 1px;
+        height: 16px;
+        background: #232427;
+      }
+      .dt-boot-body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .dt-boot-layers {
+        display: flex;
+        width: 160px;
+        flex: none;
+        flex-direction: column;
+        background: #131415;
+        border-right: 1px solid #232427;
+      }
+      .dt-boot-panel-head {
+        display: flex;
+        height: 40px;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 8px;
+        background: #1e1e1e;
+        border-bottom: 1px solid #232427;
+      }
+      .dt-boot-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 8px;
+      }
+      .dt-boot-tree-item {
+        display: flex;
+        height: 22px;
+        align-items: center;
+        gap: 6px;
+      }
+      .dt-boot-resizer {
+        width: 6px;
+        flex: none;
+        background: #131415;
+      }
+      .dt-boot-rail {
+        display: flex;
+        width: 50px;
+        flex: none;
+        flex-direction: column;
+        background: #1e1e1e;
+        border-right: 1px solid #232427;
+      }
+      .dt-boot-rail-item {
+        display: flex;
+        height: 52px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .dt-boot-center {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .dt-boot-stage-wrap {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        flex-direction: column;
+        overflow: hidden;
+        background: #131415;
+      }
+      .dt-boot-ruler-x {
+        display: flex;
+        height: 25px;
+        flex: none;
+        background: #1e1e1e;
+        border-bottom: 1px solid #232427;
+      }
+      .dt-boot-ruler-corner {
+        width: 24px;
+        flex: none;
+        border-right: 1px solid #232427;
+      }
+      .dt-boot-stage-row {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .dt-boot-ruler-y {
+        width: 24px;
+        flex: none;
+        background: #1e1e1e;
+        border-right: 1px solid #232427;
+      }
+      .dt-boot-canvas {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #131415;
+      }
+      .dt-boot-board {
+        display: flex;
+        width: 100%;
+        max-width: 896px;
+        aspect-ratio: 16 / 9;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 4px;
+        border: 1px solid #2e333b;
+        background: rgba(28, 34, 42, 0.72);
+      }
+      .dt-boot-board-grid {
+        display: grid;
+        flex: 1;
+        min-height: 0;
+        grid-template-columns: 3fr 6fr 3fr;
+        gap: 12px;
+      }
+      .dt-boot-col {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+      }
+      .dt-boot-tabs {
+        display: flex;
+        height: 40px;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+        background: #1e1e1e;
+        border-top: 1px solid #232427;
+      }
+      .dt-boot-inspector {
+        display: flex;
+        width: 288px;
+        flex: none;
+        flex-direction: column;
+        background: #131415;
+        border-left: 1px solid #232427;
+      }
+      .dt-boot-insp-tabs {
+        display: flex;
+        height: 36px;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 10px;
+        border-bottom: 1px solid #232427;
+      }
+      .dt-boot-insp-body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 16px;
+        padding: 12px;
+      }
+      .dt-boot-prop-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      html[data-boot-route="workspace"] .dt-boot-workspace {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        min-height: 100dvh;
+        background: #131415;
+      }
+      .dt-boot-ws-side {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 16px 12px;
+        background: #1e1e1e;
+        border-right: 1px solid #2c2e33;
+      }
+      .dt-boot-ws-main {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        padding: 26px 32px;
+      }
+      .dt-boot-ws-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        gap: 18px;
+      }
+      .dt-boot-ws-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid #2c2e33;
+        background: #1e1e1e;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dt-sk { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="dt-boot-editor" aria-busy="true" aria-label="正在加载编辑器">
+        <div class="dt-boot-topbar" aria-hidden="true">
+          <div class="dt-boot-row">
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+            <div class="dt-boot-div"></div>
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+            <div class="dt-boot-div"></div>
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+            <div class="dt-boot-div"></div>
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+            <div class="dt-boot-div"></div>
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+            <div class="dt-boot-div"></div>
+            <div class="dt-sk" style="width:44px;height:16px"></div>
+          </div>
+          <div class="dt-boot-row">
+            <div class="dt-sk" style="width:24px;height:24px"></div>
+            <div class="dt-sk dt-sk-pill" style="width:25px;height:25px"></div>
+            <div class="dt-sk" style="width:68px;height:27px;border-radius:3px"></div>
+            <div class="dt-sk" style="width:88px;height:27px;border-radius:3px"></div>
+          </div>
+        </div>
+        <div class="dt-boot-body" aria-hidden="true">
+          <div class="dt-boot-layers">
+            <div class="dt-boot-panel-head">
+              <div class="dt-boot-row" style="gap:6px">
+                <div class="dt-sk" style="width:14px;height:14px"></div>
+                <div class="dt-sk" style="width:56px;height:14px"></div>
+              </div>
+              <div class="dt-boot-row" style="gap:4px">
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+              </div>
+            </div>
+            <div class="dt-boot-list">
+              <div class="dt-boot-tree-item"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:84px;height:12px"></div></div>
+              <div class="dt-boot-tree-item" style="padding-left:12px"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:68px;height:12px"></div></div>
+              <div class="dt-boot-tree-item" style="padding-left:12px"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:80px;height:12px"></div></div>
+              <div class="dt-boot-tree-item"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:96px;height:12px"></div></div>
+              <div class="dt-boot-tree-item" style="padding-left:12px"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:64px;height:12px"></div></div>
+              <div class="dt-boot-tree-item"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:76px;height:12px"></div></div>
+              <div class="dt-boot-tree-item"><div class="dt-sk" style="width:14px;height:14px"></div><div class="dt-sk" style="width:88px;height:12px"></div></div>
+            </div>
+          </div>
+          <div class="dt-boot-resizer"></div>
+          <div class="dt-boot-rail">
+            <div style="display:flex;height:40px;align-items:center;justify-content:center;border-bottom:1px solid #232427">
+              <div class="dt-sk" style="width:20px;height:20px"></div>
+            </div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+            <div class="dt-boot-rail-item"><div class="dt-sk" style="width:16px;height:16px"></div><div class="dt-sk" style="width:28px;height:10px"></div></div>
+          </div>
+          <div class="dt-boot-center">
+            <div class="dt-boot-stage-wrap">
+              <div class="dt-boot-ruler-x">
+                <div class="dt-boot-ruler-corner"></div>
+              </div>
+              <div class="dt-boot-stage-row">
+                <div class="dt-boot-ruler-y"></div>
+                <div class="dt-boot-canvas">
+                  <div class="dt-boot-board">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                      <div class="dt-sk" style="width:96px;height:16px"></div>
+                      <div class="dt-sk" style="width:220px;height:22px"></div>
+                      <div class="dt-sk" style="width:96px;height:16px"></div>
+                    </div>
+                    <div class="dt-boot-board-grid">
+                      <div class="dt-boot-col">
+                        <div class="dt-sk" style="flex:1;border-radius:3px"></div>
+                        <div class="dt-sk" style="flex:1;border-radius:3px"></div>
+                      </div>
+                      <div class="dt-boot-col">
+                        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+                          <div class="dt-sk" style="height:40px;border-radius:3px"></div>
+                          <div class="dt-sk" style="height:40px;border-radius:3px"></div>
+                          <div class="dt-sk" style="height:40px;border-radius:3px"></div>
+                        </div>
+                        <div class="dt-sk" style="flex:1;border-radius:3px"></div>
+                      </div>
+                      <div class="dt-boot-col">
+                        <div class="dt-sk" style="flex:1;border-radius:3px"></div>
+                        <div class="dt-sk" style="flex:1;border-radius:3px"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="dt-boot-tabs">
+              <div class="dt-boot-row" style="gap:8px">
+                <div class="dt-sk" style="width:44px;height:20px"></div>
+                <div class="dt-boot-div"></div>
+                <div class="dt-sk" style="width:104px;height:24px;border-top:2px solid rgba(0,137,255,0.5)"></div>
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+                <div class="dt-boot-div"></div>
+                <div class="dt-sk" style="width:44px;height:20px"></div>
+              </div>
+              <div class="dt-boot-row" style="width:150px;justify-content:flex-end;gap:8px">
+                <div class="dt-sk" style="width:48px;height:20px"></div>
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+                <div class="dt-sk" style="width:20px;height:20px"></div>
+              </div>
+            </div>
+          </div>
+          <div class="dt-boot-resizer"></div>
+          <div class="dt-boot-inspector">
+            <div class="dt-boot-panel-head" style="background:#131415">
+              <div class="dt-boot-row" style="gap:6px">
+                <div class="dt-sk" style="width:14px;height:14px"></div>
+                <div class="dt-sk" style="width:96px;height:14px"></div>
+              </div>
+            </div>
+            <div class="dt-boot-insp-tabs">
+              <div class="dt-boot-row" style="gap:12px">
+                <div class="dt-sk" style="width:32px;height:14px"></div>
+                <div class="dt-sk" style="width:32px;height:14px"></div>
+                <div class="dt-sk" style="width:32px;height:14px"></div>
+                <div class="dt-sk" style="width:32px;height:14px"></div>
+              </div>
+              <div class="dt-sk" style="width:64px;height:22px"></div>
+            </div>
+            <div class="dt-boot-insp-body">
+              <div class="dt-sk" style="width:68px;height:14px"></div>
+              <div class="dt-boot-prop-row"><div class="dt-sk" style="width:64px;height:12px"></div><div class="dt-sk" style="flex:1;height:24px"></div><div class="dt-sk" style="flex:1;height:24px"></div></div>
+              <div class="dt-boot-prop-row"><div class="dt-sk" style="width:64px;height:12px"></div><div class="dt-sk" style="flex:1;height:24px"></div></div>
+              <div class="dt-boot-prop-row"><div class="dt-sk" style="width:64px;height:12px"></div><div class="dt-sk" style="flex:1;height:24px"></div></div>
+              <div style="height:1px;background:#232427"></div>
+              <div class="dt-sk" style="width:80px;height:14px"></div>
+              <div class="dt-boot-prop-row"><div class="dt-sk" style="width:64px;height:12px"></div><div class="dt-sk" style="flex:1;height:24px"></div></div>
+              <div class="dt-sk" style="width:100%;height:64px;border-radius:3px"></div>
+              <div class="dt-boot-prop-row"><div class="dt-sk" style="width:64px;height:12px"></div><div class="dt-sk" style="flex:1;height:24px"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dt-boot-workspace" aria-busy="true" aria-label="正在加载工作台">
+        <div class="dt-boot-ws-side" aria-hidden="true">
+          <div class="dt-sk" style="width:120px;height:28px"></div>
+          <div class="dt-sk" style="width:100%;height:34px"></div>
+          <div class="dt-sk" style="width:100%;height:28px"></div>
+          <div class="dt-sk" style="width:100%;height:28px"></div>
+        </div>
+        <div class="dt-boot-ws-main" aria-hidden="true">
+          <div class="dt-boot-row">
+            <div class="dt-sk" style="width:120px;height:36px;border-radius:4px"></div>
+            <div class="dt-sk" style="width:120px;height:36px;border-radius:4px"></div>
+          </div>
+          <div class="dt-boot-row" style="justify-content:space-between">
+            <div class="dt-sk" style="width:140px;height:26px"></div>
+            <div class="dt-boot-row">
+              <div class="dt-sk" style="width:100px;height:32px"></div>
+              <div class="dt-sk" style="width:200px;height:32px"></div>
+            </div>
+          </div>
+          <div class="dt-boot-ws-grid">
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+            <div class="dt-boot-ws-card"><div class="dt-sk" style="width:100%;aspect-ratio:16/9"></div><div class="dt-sk" style="width:65%;height:16px"></div><div class="dt-sk" style="width:45%;height:12px"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+cyl_body = cyl(0.58, 1.35, segs=40) | bevel("top_rim", 0.02, segs=2) | bevel("bottom_rim", 0.02, segs=2) | align_z0(0) | smooth(45) | mat("clay", color=(0.86, 0.88, 0.91), metallic=0.02, roughness=0.55)

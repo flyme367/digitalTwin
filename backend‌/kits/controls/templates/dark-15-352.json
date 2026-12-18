@@ -1,0 +1,29 @@
+{
+  "options": {
+    "size": [
+      100,
+      48
+    ],
+    "font-shadow-color": "#1087E4FF",
+    "font-shadow-blur": 10,
+    "font": {
+      "family": "sans-serif",
+      "size": 24,
+      "color": "#ededed",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "timing-unit": "seconds",
+    "timing-mode": "clockwise"
+  },
+  "type": "widget.basic.timing",
+  "widgets": [],
+  "widgetType": "widget.basic.timing",
+  "name": "基础计时器",
+  "size": [
+    100,
+    48
+  ]
+}

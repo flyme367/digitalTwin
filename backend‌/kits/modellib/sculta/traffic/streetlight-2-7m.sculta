@@ -1,0 +1,26 @@
+# 路灯2  7米 - streetlight-2-7m - target [2.0, 7.0, 0.4]
+
+_base_plate = cyl(0.20, 0.04, segs=24, z0=0.0)
+_plinth = cone(0.13, 0.115, 1.05) | align_z0(0.04)
+_collar = cyl(0.122, 0.05, segs=24, z0=1.09)
+_shaft = cone(0.102, 0.054, 4.46) | align_z0(1.14)
+_neck_path = bezier([(0.0, 0.0, 5.56), (0.0, 0.0, 6.48), (0.38, 0.0, 6.98), (1.06, 0.0, 6.97), (1.40, 0.0, 6.90)], segs=24)
+_neck_prof = [(0.050 * cos(2 * pi * i / 16), 0.050 * sin(2 * pi * i / 16)) for i in range(16)]
+_arm = sweep(_neck_prof, _neck_path, scale_end=0.72)
+
+_luminaire = box(0.46, 0.24, 0.09)
+  | bevel(vertical, 0.07, segs=3)
+  | bevel(top_rim, 0.025, segs=2)
+  | move(1.57, 0.0, 6.94)
+
+_p0 = (_base_plate | add(_plinth) | add(_collar) | add(_shaft) | add(_arm))
+  | mat("bronze_pole", color=(0.26, 0.23, 0.20), metallic=0.68, roughness=0.40)
+  | add(_luminaire | mat("bronze_head", color=(0.30, 0.27, 0.24), metallic=0.65, roughness=0.35))
+
+_light = box(0.32, 0.16, 0.025)
+  | bevel(vertical, 0.05, segs=2)
+  | move(1.60, 0.0, 6.89)
+  | mat("led_amber", color=(1.0, 0.88, 0.56), emissive=(1.0, 0.82, 0.44), emissive_strength=2.5, roughness=0.20)
+
+inst(_p0,    at=[(0,0,0)], group="路灯2  7米", name="路灯2  7米_primitive0")
+inst(_light, at=[(0,0,0)], group="路灯2  7米", name="路灯-光源")

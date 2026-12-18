@@ -1,0 +1,4 @@
+pin = cone(0.24, 0.02, 0.38, segs=16) | rot(180, 0, 0) | align_z0(0) | mat("pin_t", color=(0.16, 0.72, 0.76), roughness=0.32)
+disc = cyl(0.56, 0.12, segs=24, axis=y) | align_z0(0.36) | mat("disc_t", color=(0.16, 0.72, 0.76), emissive=(0.05, 0.24, 0.26), roughness=0.28)
+awning = box(0.56, 0.18, 0.18) | align_z0(1.02) | mat("wht", color=(0.96, 0.98, 1.0), roughness=0.30)
+shop = box(0.44, 0.16, 0.32) | align_z0(0.68) | mat("wht", color=(0.94, 0.96, 0.98), roughness=0.32)

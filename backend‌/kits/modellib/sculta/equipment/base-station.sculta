@@ -1,0 +1,43 @@
+# 基站 - base-station
+# Target approxSizeMeters: [1.5, 8.0, 1.5] -> Sculta [1.50, 1.50, 8.00]
+# layerTree: 信号塔_脏迹处理 (single mesh node directly under 内联节点)
+H_pole = 11.4
+
+_mast = cone(0.28, 0.10, H_pole, segs=16, z0=0)
+  | smooth(45)
+  | mat("mast_silver", color=(0.74, 0.76, 0.78), metallic=0.65, roughness=0.35)
+
+_spire = cone(0.035, 0.008, 1.6, segs=10, z0=H_pole)
+  | smooth(45)
+  | mat("mast_silver", color=(0.74, 0.76, 0.78), metallic=0.65, roughness=0.35)
+
+_rings = union([
+  pipe(0.32, 0.24, 0.07, segs=16, at=(0, 0, 6.2 + i * 1.15))
+  for i in range(5)
+]) | mat("ring_grey", color=(0.56, 0.58, 0.60), metallic=0.7, roughness=0.38)
+
+_sector_antennas = union([
+  box(0.10, 0.08, 0.72, at=( 0.37, 0, 8.6)),
+  box(0.10, 0.08, 0.72, at=( 0.37, 0, 9.75)),
+  box(0.10, 0.08, 0.72, at=(-0.37, 0, 8.6)),
+  box(0.10, 0.08, 0.72, at=(-0.37, 0, 9.75)),
+  box(0.08, 0.10, 0.72, at=(0, -0.37, 8.6)),
+  box(0.08, 0.10, 0.72, at=(0, -0.37, 9.75))
+]) | mat("radome_white", color=(0.82, 0.84, 0.86), roughness=0.32)
+
+_spider_arms = union([
+  tube([(0.11 * cos(i * pi / 3), 0.11 * sin(i * pi / 3), 11.25), (0.85 * cos(i * pi / 3), 0.85 * sin(i * pi / 3), 11.55)], r=0.022, segs=6)
+  for i in range(6)
+]) | mat("mast_silver", color=(0.74, 0.76, 0.78), metallic=0.65, roughness=0.35)
+
+_spider_tips = cyl(0.032, 0.14, segs=8, at=[
+  (0.85 * cos(i * pi / 3), 0.85 * sin(i * pi / 3), 11.65) for i in range(6)
+]) | mat("tip_blue", color=(0.24, 0.42, 0.76), roughness=0.3)
+
+# Scale from [1.76, 1.54, 13.00] to [1.50, 1.50, 8.00]
+_sx = 1.50 / 1.764
+_sy = 1.50 / 1.536
+_sz = 8.00 / 13.00
+
+_p0 = union([_mast, _spire, _rings, _sector_antennas, _spider_arms, _spider_tips]) | scale(_sx, _sy, _sz)
+inst(_p0, at=[(0,0,0)], name="信号塔_脏迹处理")

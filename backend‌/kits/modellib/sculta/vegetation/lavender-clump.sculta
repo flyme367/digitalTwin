@@ -1,0 +1,5 @@
+base = sphere(0.55, segs=14, rings=8) | scale(1.25, 1.18, 0.50) | align_z0(0) | smooth(45) | mat("lav_leaf", color=(0.32, 0.48, 0.36), roughness=0.84)
+p1 = cone(0.09, 0.02, 0.52, segs=8) | move(-0.22, 0.14, 0.42) | mat("lav1", color=(0.52, 0.32, 0.78), roughness=0.74)
+p2 = cone(0.09, 0.02, 0.58, segs=8) | move(0.18, -0.16, 0.44) | mat("lav2", color=(0.60, 0.38, 0.86), roughness=0.72)
+p3 = cone(0.09, 0.02, 0.56, segs=8) | move(0.02, 0.24, 0.45) | mat("lav1", color=(0.56, 0.34, 0.82), roughness=0.74)
+p4 = cone(0.09, 0.02, 0.60, segs=8) | move(-0.16, -0.20, 0.43) | mat("lav2", color=(0.64, 0.42, 0.88), roughness=0.72)

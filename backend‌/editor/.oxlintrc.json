@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "react-hooks",
+    "jsx-a11y",
+    "typescript",
+    "unicorn"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "ignorePatterns": [
+    "dist",
+    "node_modules",
+    "src/charts/protocol/**",
+    "src/controls/protocol/**",
+    "src/kits/protocol/**",
+    "src/media/protocol/**",
+    "src/lib/generated/**",
+    "src/vendor/wasm-pic/**",
+    "src/vendor/wasm-model/**"
+  ]
+}

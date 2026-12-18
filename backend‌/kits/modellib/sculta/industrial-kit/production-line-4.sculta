@@ -1,0 +1,78 @@
+# 产线设备4 - production-line-4 (Slate-blue industrial control & thermal cabinet)
+# Target approxSizeMeters: [1.4, 1.9, 1.1] -> Sculta [1.40, 1.10, 1.90]
+
+# --- 1. Dark base plinth & top chiller exhaust module ---
+_feet = cyl(0.045, 0.03, segs=12, at=[
+  (-0.58, -0.44, 0.015), ( 0.58, -0.44, 0.015),
+  (-0.58,  0.44, 0.015), ( 0.58,  0.44, 0.015)
+]) | mat("rubber_foot", color=(0.11, 0.12, 0.14), roughness=0.82)
+
+_plinth = box(1.34, 1.04, 0.14, at=(0, 0, 0.10))
+  | cut(box(0.24, 1.10, 0.07, at=(-0.36, 0, 0.08)))
+  | cut(box(0.24, 1.10, 0.07, at=( 0.36, 0, 0.08)))
+  | mat("plinth_dark", color=(0.16, 0.18, 0.21), metallic=0.42, roughness=0.50)
+
+_top_unit = union([
+  box(1.18, 0.90, 0.09, at=(0, 0, 1.835)) | bevel(top_rim, 0.015, segs=1),
+  cyl(0.22, 0.04, segs=24, at=(0, 0, 1.88))
+]) | mat("top_dark", color=(0.20, 0.23, 0.28), metallic=0.45, roughness=0.42)
+
+_plinth_and_top = union([_feet, _plinth, _top_unit])
+
+# --- 2. Slate-blue enclosure, recessed doors & ventilation louvers ---
+_cab_main = box(1.38, 1.08, 1.62, at=(0, 0, 0.98))
+  | bevel(vertical, 0.025, segs=2)
+  | mat("cabinet_slate_blue", color=(0.35, 0.50, 0.67), metallic=0.30, roughness=0.40)
+
+_door_panels = union([
+  box(0.58, 0.02, 1.46, at=(-0.33, -0.545, 0.98)),
+  box(0.58, 0.02, 0.84, at=( 0.33, -0.545, 0.67))
+]) | mat("door_blue", color=(0.30, 0.45, 0.62), metallic=0.32, roughness=0.42)
+
+_latches = union([
+  box(0.03, 0.026, 0.14, at=(-0.09, -0.562, 0.98)),
+  box(0.03, 0.026, 0.12, at=( 0.09, -0.562, 0.72))
+]) | mat("latch_dark", color=(0.14, 0.16, 0.19), roughness=0.40)
+
+_front_louver_frame = box(0.46, 0.02, 0.34, at=(-0.33, -0.556, 0.46))
+  | mat("vent_recess", color=(0.14, 0.18, 0.23), roughness=0.55)
+
+_front_louver_slats = union([
+  box(0.40, 0.024, 0.016) | rot(26, 0, 0) | move(-0.33, -0.564, 0.33 + i * 0.042)
+  for i in range(7)
+]) | mat("louver_slate", color=(0.34, 0.48, 0.62), metallic=0.35, roughness=0.38)
+
+_side_louver_frame = box(0.02, 0.66, 0.54, at=(0.695, 0, 0.68))
+  | mat("vent_recess", color=(0.14, 0.18, 0.23), roughness=0.55)
+
+_side_louver_slats = union([
+  box(0.024, 0.58, 0.018) | rot(0, -26, 0) | move(0.703, 0, 0.46 + i * 0.05)
+  for i in range(9)
+]) | mat("louver_slate", color=(0.34, 0.48, 0.62), metallic=0.35, roughness=0.38)
+
+_slate_blue_cabinet = union([
+  _cab_main, _door_panels, _latches,
+  _front_louver_frame, _front_louver_slats,
+  _side_louver_frame, _side_louver_slats
+])
+
+# --- 3. Upper front temperature/instrument controller panel ---
+_ctrl_bezel = box(0.56, 0.03, 0.48, at=(0.33, -0.550, 1.42))
+  | mat("ctrl_bezel", color=(0.12, 0.15, 0.19), roughness=0.40)
+
+_ctrl_screen = box(0.32, 0.018, 0.20, at=(0.28, -0.565, 1.48))
+  | mat("hmi_cyan", color=(0.14, 0.58, 0.88), emissive=(0.10, 0.44, 0.78), emissive_strength=0.95)
+
+_ctrl_leds = union([
+  cyl(0.016, 0.02, segs=10, axis=y, at=(0.18 + i * 0.06, -0.568, 1.28))
+  for i in range(4)
+]) | mat("led_green", color=(0.22, 0.84, 0.42), emissive=(0.16, 0.70, 0.30), emissive_strength=0.8)
+
+_ctrl_dial = cyl(0.025, 0.03, segs=14, axis=y, at=(0.50, -0.570, 1.44))
+  | mat("dial_red", color=(0.86, 0.18, 0.18), roughness=0.35)
+
+_controller_panel = union([_ctrl_bezel, _ctrl_screen, _ctrl_leds, _ctrl_dial])
+
+inst(_plinth_and_top,    at=[(0, 0, 0)], group="产线设备4", name="plinth_and_top")
+inst(_slate_blue_cabinet, at=[(0, 0, 0)], group="产线设备4", name="slate_blue_cabinet")
+inst(_controller_panel,  at=[(0, 0, 0)], group="产线设备4", name="controller_panel")

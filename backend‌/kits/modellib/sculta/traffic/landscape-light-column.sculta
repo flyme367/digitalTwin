@@ -1,0 +1,14 @@
+# 现代景观灯柱 - landscape-light-column - target [0.35, 3.2, 0.35]
+
+_body = box(0.35, 0.35, 3.20, z0=0.0)
+  | bevel(vertical, 0.02, segs=2)
+  | bevel(top_rim, 0.01, segs=2)
+_slot_cut = box(0.20, 0.06, 1.90, at=(0.0, -0.155, 2.05))
+_p0 = (_body | cut(_slot_cut))
+  | mat("charcoal_alu", color=(0.16, 0.17, 0.19), metallic=0.65, roughness=0.38)
+
+_light = box(0.195, 0.04, 1.88, at=(0.0, -0.150, 2.05))
+  | mat("led_white_panel", color=(0.98, 0.98, 1.0), emissive=(0.96, 0.98, 1.0), emissive_strength=2.6, roughness=0.20)
+
+inst(_p0,    at=[(0,0,0)], group="现代景观灯柱", name="现代景观灯柱_primitive0")
+inst(_light, at=[(0,0,0)], group="现代景观灯柱", name="路灯-光源")

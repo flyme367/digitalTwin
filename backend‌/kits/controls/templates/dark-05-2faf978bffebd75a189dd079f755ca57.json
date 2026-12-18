@@ -1,0 +1,117 @@
+{
+  "uid": "ydhv0udwiz3h",
+  "name": "弹窗",
+  "options": {
+    "popup-first-added": false,
+    "is-popup": false,
+    "background-image": {
+      "relativePath": "/kits/assets/317c63bbd75e8d9871192c7a9bc5ebff333bec1987a9418e0aa51db676ab2d54.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/317c63bbd75e8d9871192c7a9bc5ebff333bec1987a9418e0aa51db676ab2d54.webp"
+    },
+    "size": [
+      430,
+      266
+    ],
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(255, 255, 255, 0)",
+          "position": 1
+        }
+      ]
+    },
+    "background-mask-color": "#FFFFFF00",
+    "close-btn-color": "#5B9ACCFF",
+    "close-btn-size": 15,
+    "close-btn-offsetY": 16,
+    "close-btn-offsetX": 12,
+    "background-fill-type": "stretch",
+    "opacity": 100
+  },
+  "type": "widget.group.popup",
+  "statesOptions": {},
+  "widgets": [
+    {
+      "uid": "p03dvtew9jex",
+      "options": {
+        "font-spacing": 2,
+        "size": [
+          106,
+          29
+        ],
+        "text-font": {
+          "family": "\"庞门正道标题体\"",
+          "size": 17,
+          "color": {
+            "angle": "180",
+            "colors": [
+              {
+                "color": "rgb(197, 238, 255)",
+                "position": 0
+              },
+              {
+                "color": "rgb(142, 205, 249)",
+                "position": 100
+              }
+            ]
+          },
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "position": [
+          62,
+          24
+        ],
+        "text": "弹窗的标题",
+        "text-position": "left"
+      },
+      "type": "widget.basic.text",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": []
+    },
+    {
+      "uid": "r1z51pnpdfgp",
+      "options": {
+        "image": {
+          "isLink": false,
+          "relativePath": "/kits/assets/66a8cf2a44115e7b579c0d5bd3849a46ec3a68d764b4cdeb45c171a2553fa461.webp",
+          "uid": "e35n7fgnrgym",
+          "__opt_type": "file",
+          "url": "/kits/assets/66a8cf2a44115e7b579c0d5bd3849a46ec3a68d764b4cdeb45c171a2553fa461.webp"
+        },
+        "size": [
+          33,
+          30
+        ],
+        "image-reset-size": false,
+        "position": [
+          23,
+          22
+        ]
+      },
+      "type": "widget.basic.image",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": []
+    }
+  ],
+  "pieces": [],
+  "groupStatus": {
+    "popup": {
+      "fold": "unfold"
+    },
+    "background": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.group.popup",
+  "size": [
+    430,
+    266
+  ]
+}

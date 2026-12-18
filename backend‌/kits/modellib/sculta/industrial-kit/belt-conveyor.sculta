@@ -1,0 +1,74 @@
+# 传送带 - belt-conveyor
+# Target approxSizeMeters: [3.6, 0.85, 0.85] -> Sculta [3.60, 0.85, 0.85]
+# Tracks: roller_drive (spin [0,1,0], 2 rev), belt_cleats (translateLoop [0.3, 0, 0])
+
+_support_legs = union([
+  union([
+    cyl(0.045, 0.03, segs=14, z0=0, at=(-1.35 + 0.90 * i, -0.32, 0)),
+    cyl(0.045, 0.03, segs=14, z0=0, at=(-1.35 + 0.90 * i,  0.32, 0)),
+    box(0.055, 0.055, 0.67, z0=0.025, at=(-1.35 + 0.90 * i, -0.32, 0)),
+    box(0.055, 0.055, 0.67, z0=0.025, at=(-1.35 + 0.90 * i,  0.32, 0)),
+    box(0.045, 0.64, 0.045, at=(-1.35 + 0.90 * i, 0, 0.24))
+  ]) for i in range(4)
+]) | mat("frame_silver", color=(0.70, 0.72, 0.75), metallic=0.72, roughness=0.32)
+
+_conveyor_frame = union([
+  # Left & right C-channel side beams
+  box(3.52, 0.045, 0.14, at=(0, -0.335, 0.74)),
+  box(3.52, 0.045, 0.14, at=(0,  0.335, 0.74)),
+  # Upper flanged side guide rails
+  box(3.48, 0.025, 0.045, at=(0, -0.35, 0.822)),
+  box(3.48, 0.025, 0.045, at=(0,  0.35, 0.822)),
+  # Support bed slider deck under belt
+  box(3.38, 0.63, 0.03, at=(0, 0, 0.74)),
+  # Bearing pillow blocks at tail (-X) and drive (+X)
+  box(0.11, 0.05, 0.10, at=(-1.70, -0.355, 0.76)),
+  box(0.11, 0.05, 0.10, at=(-1.70,  0.355, 0.76)),
+  box(0.11, 0.05, 0.10, at=( 1.70, -0.355, 0.76)),
+  box(0.11, 0.05, 0.10, at=( 1.70,  0.355, 0.76)),
+  # Tail idler roller at -X end
+  cyl(0.048, 0.64, segs=20, axis=y, at=(-1.70, 0, 0.765)),
+  # Side junction box on +Y to balance visual weight
+  box(0.18, 0.07, 0.14, at=(1.38, 0.385, 0.73))
+]) | mat("frame_silver", color=(0.70, 0.72, 0.75), metallic=0.72, roughness=0.32)
+
+_drive_motor = union([
+  box(0.16, 0.08, 0.16, at=(1.58, -0.38, 0.68)),
+  cyl(0.072, 0.22, segs=18, axis=x, at=(1.42, -0.39, 0.67)),
+  box(0.06, 0.05, 0.14, at=(1.68, -0.39, 0.73))
+]) | mat("motor_dark", color=(0.18, 0.20, 0.23), metallic=0.60, roughness=0.38)
+
+# Matte dark-grey conveyor belt loop
+_belt_surface = union([
+  box(3.36, 0.60, 0.09, at=(-0.02, 0, 0.765)),
+  cyl(0.045, 0.60, segs=20, axis=y, at=(-1.70, 0, 0.765))
+]) | mat("belt_matte", color=(0.13, 0.14, 0.16), roughness=0.80)
+
+# Animated roller_drive around local (0,0,0), axis=y, spawned at (1.70, 0, 0.765)
+_roller_drum = union([
+  cyl(0.048, 0.61, segs=24, axis=y),
+  # Visible axial traction ribs so rotation reads cleanly
+  box(0.012, 0.59, 0.104, rot=(0,  0, 0)),
+  box(0.012, 0.59, 0.104, rot=(0, 60, 0)),
+  box(0.012, 0.59, 0.104, rot=(0,120, 0)),
+  # Exposed axle shaft
+  cyl(0.018, 0.78, segs=14, axis=y)
+]) | mat("roller_steel", color=(0.78, 0.80, 0.83), metallic=0.88, roughness=0.22)
+
+_drive_sprocket = cyl(0.056, 0.03, segs=8, axis=y, at=(0, -0.36, 0))
+  | mat("motor_dark", color=(0.18, 0.20, 0.23), metallic=0.60, roughness=0.38)
+
+_roller_drive = union([_roller_drum, _drive_sprocket])
+
+# Animated belt_cleats: 10 cleats spaced exactly 0.30m apart along X to match translateLoop [0.3, 0, 0]
+_belt_cleats = union([
+  box(0.026, 0.56, 0.028, at=(-1.50 + 0.30 * i, 0, 0.014)) | bevel(top_rim, 0.005, segs=1)
+  for i in range(10)
+]) | mat("cleat_dark", color=(0.24, 0.26, 0.28), roughness=0.72)
+
+inst(_support_legs,  at=[(0, 0, 0)],        group="传送带", name="support_legs")
+inst(_conveyor_frame, at=[(0, 0, 0)],        group="传送带", name="conveyor_frame")
+inst(_drive_motor,    at=[(0, 0, 0)],        group="传送带", name="drive_motor")
+inst(_belt_surface,   at=[(0, 0, 0)],        group="传送带", name="belt_surface")
+inst(_roller_drive,   at=[(1.70, 0, 0.765)], group="传送带", name="roller_drive")
+inst(_belt_cleats,    at=[(0, 0, 0.810)],    group="传送带", name="belt_cleats")

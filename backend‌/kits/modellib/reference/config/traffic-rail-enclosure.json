@@ -1,0 +1,105 @@
+{
+  "id": "traffic-rail-enclosure",
+  "appliesTo": [
+    "rail-track"
+  ],
+  "sections": [
+    {
+      "title": "圈地基础设置",
+      "fields": [
+        {
+          "key": "enclosure-selection-setting",
+          "label": "选择设置",
+          "control": "select",
+          "default": "default",
+          "options": [
+            {
+              "label": "默认",
+              "value": "default"
+            }
+          ],
+          "description": "圈地路径节点选区设置（放置绘制期间顶部工具栏显示 取消/完成，放置后显示 编辑）"
+        },
+        {
+          "key": "enable",
+          "label": "是否显示",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "position",
+          "label": "偏移",
+          "control": "vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "description": "圈地节点 X/Y/Z 偏移"
+        }
+      ]
+    },
+    {
+      "title": "围墙子节点设置",
+      "fields": [
+        {
+          "key": "wall-size",
+          "label": "尺寸",
+          "control": "vec2",
+          "default": [
+            4.59,
+            0.693
+          ],
+          "unit": "米",
+          "description": "围墙（围墙 | v4.7.14）子节点沿路径挤压的铁轨横截面宽度与高度（4.59 米 × 0.693 米）"
+        }
+      ]
+    }
+  ],
+  "layerAssociation": {
+    "rootParent": "模型层",
+    "enclosureNode": {
+      "naming": "铁轨",
+      "typeLabel": "圈地",
+      "version": "4.7.14",
+      "placement": "spline-path-draw (toolbar: 取消/完成 while drawing, 编辑 after placement)",
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ]
+    },
+    "wallChildNode": {
+      "naming": "围墙",
+      "typeLabel": "围墙",
+      "version": "4.7.14",
+      "parent": "铁轨 (圈地)",
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ],
+      "fields": [
+        {
+          "key": "wall-size",
+          "label": "尺寸",
+          "control": "vec2",
+          "default": [
+            4.59,
+            0.693
+          ],
+          "unit": "米"
+        }
+      ]
+    },
+    "showHideLinkage": "Parent `铁轨 (圈地)` `是否显示` (`enable`) hides/shows the spline path and its child `围墙`; `围墙` row eye/lock toggles track wall visibility and editing lock."
+  },
+  "visualEffects": [],
+  "screenshots": [
+    "/kits/modellib/reference/screens/traffic-all-bottom-rail.png",
+    "/kits/modellib/reference/screens/traffic-rail-wall.png"
+  ],
+  "notes": "Sampled live (panel-traffic.json): in ShanHaiBi v4.7.14, 铁轨 spawns 铁轨 (圈地) -> 围墙 (围墙) instead of a 库模型 GLB wrapper."
+}

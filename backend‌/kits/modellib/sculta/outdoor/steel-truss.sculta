@@ -1,0 +1,7 @@
+col1 = box(0.28, 0.28, 3.0) | align_z0(0) | move(-1.65, 0, 0) | mat("steel", color=(0.52, 0.58, 0.66), metallic=0.75, roughness=0.35)
+col2 = box(0.28, 0.28, 3.0) | align_z0(0) | move(1.65, 0, 0) | mat("steel", color=(0.52, 0.58, 0.66), metallic=0.75, roughness=0.35)
+top = box(3.65, 0.28, 0.26) | align_z0(2.74) | mat("steel", color=(0.52, 0.58, 0.66), metallic=0.75, roughness=0.35)
+low = box(3.40, 0.16, 0.16) | align_z0(2.20) | mat("steel", color=(0.48, 0.54, 0.62), metallic=0.75, roughness=0.36)
+b1 = box(0.10, 0.10, 0.72) | rot(0, 38, 0) | move(-0.85, 0, 2.52) | mat("steel", color=(0.56, 0.62, 0.70), metallic=0.75, roughness=0.35)
+b2 = box(0.10, 0.10, 0.72) | rot(0, -38, 0) | move(0.0, 0, 2.52) | mat("steel", color=(0.56, 0.62, 0.70), metallic=0.75, roughness=0.35)
+b3 = box(0.10, 0.10, 0.72) | rot(0, 38, 0) | move(0.85, 0, 2.52) | mat("steel", color=(0.56, 0.62, 0.70), metallic=0.75, roughness=0.35)

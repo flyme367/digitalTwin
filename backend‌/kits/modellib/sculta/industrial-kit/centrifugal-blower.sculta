@@ -1,0 +1,90 @@
+# 鼓风机 - centrifugal-blower (High-Pressure Spiral Volute Centrifugal Blower)
+# Target approxSizeMeters: [1.7, 1.6, 1.4] -> Sculta [1.70, 1.40, 1.60]
+# Articulated track: impeller (spin [0,1,0], 3 rev)
+
+_root = "鼓风机"
+
+# --- 1. Heavy Grey Steel Skid Plinth & Pedestal ---
+_skid_main = box(1.56, 1.36, 0.20, z0=0) | bevel(vertical, 0.04, segs=2) | bevel(top_rim, 0.018, segs=1)
+_skid_feet = cyl(0.06, 0.025, segs=12, at=[
+  (-0.66, -0.56, 0.21), (0.66, -0.56, 0.21), (-0.66, 0.56, 0.21), (0.66, 0.56, 0.21)
+])
+_volute_feet = union([
+  box(0.20, 0.44, 0.22, at=(-0.44, -0.26, 0.31)) | bevel(all, 0.015, segs=1),
+  box(0.20, 0.44, 0.22, at=( 0.20, -0.26, 0.31)) | bevel(all, 0.015, segs=1)
+])
+_motor_pedestal = box(0.62, 0.62, 0.28, at=(-0.12, 0.34, 0.33)) | bevel(vertical, 0.02, segs=1)
+_motor_feet = union([
+  box(0.10, 0.42, 0.16, at=(-0.28, 0.36, 0.53)) | bevel(all, 0.01, segs=1),
+  box(0.10, 0.42, 0.16, at=( 0.04, 0.36, 0.53)) | bevel(all, 0.01, segs=1)
+])
+
+_skid_base = union([_skid_main, _skid_feet, _volute_feet, _motor_pedestal, _motor_feet])
+  | smooth(36) | mat("skid_grey", color=(0.36, 0.39, 0.44), metallic=0.72, roughness=0.40)
+
+# --- 2. Industrial-Blue Spiral Volute Scroll Casing & Vertical Discharge Chimney ---
+_scroll_pts = [
+  (0.46, -0.34), (0.56, -0.02), (0.54, 0.34), (0.54, 0.74),
+  (0.10, 0.74), (0.10, 0.46), (-0.42, 0.28), (-0.50, -0.10),
+  (-0.36, -0.44), (0.04, -0.50)
+]
+_eye_hole = [[(0.28 * cos(2*pi*i/28), 0.28 * sin(2*pi*i/28)) for i in range(28)]]
+
+_volute_body = extrude2d(_scroll_pts, -0.20, 0.20, holes=_eye_hole)
+  | rot(90, 0, 0)
+  | move(-0.12, -0.26, 0.78)
+  | bevel(sharp, 0.012, segs=1)
+
+_volute_back = extrude2d(_scroll_pts, -0.24, -0.18)
+  | rot(90, 0, 0)
+  | move(-0.12, -0.26, 0.78)
+
+_inlet_bell = pipe(0.32, 0.27, 0.14, segs=28) | rot(90, 0, 0) | move(-0.12, -0.51, 0.78)
+_inlet_flange = pipe(0.38, 0.27, 0.032, segs=28) | rot(90, 0, 0) | move(-0.12, -0.58, 0.78)
+_inlet_bolts = cyl(0.011, 0.044, segs=6, rot=(90, 0, 0), at=[
+  (-0.12 + 0.33 * cos(2*pi*i/10), -0.58, 0.78 + 0.33 * sin(2*pi*i/10)) for i in range(10)
+])
+
+_outlet_neck = box(0.46, 0.42, 0.12, at=(0.20, -0.26, 1.50))
+  | cut(box(0.38, 0.34, 0.18, at=(0.20, -0.26, 1.50)))
+_outlet_flange = box(0.56, 0.52, 0.04, at=(0.20, -0.26, 1.58))
+  | cut(box(0.38, 0.34, 0.10, at=(0.20, -0.26, 1.58)))
+
+_volute_casing = union([
+  union([_volute_body, _volute_back, _inlet_bell, _inlet_flange, _outlet_neck, _outlet_flange]) | mat("blower_blue", color=(0.10, 0.36, 0.76), metallic=0.48, roughness=0.30),
+  _inlet_bolts | mat("impeller_alloy", color=(0.76, 0.79, 0.84), metallic=0.88, roughness=0.22)
+]) | smooth(40)
+
+# --- 3. Rear Horizontal Drive Motor, Cooling Fins & Coupling Guard ---
+_motor_barrel = cyl(0.24, 0.56, segs=28, axis=y, at=(-0.12, 0.36, 0.78))
+_motor_fins   = union([
+  box(0.51, 0.46, 0.014, at=(-0.12, 0.36, 0.78), rot=(0, i * 22.5, 0))
+  for i in range(8)
+])
+_motor_cowl   = cyl(0.25, 0.14, segs=28, axis=y, at=(-0.12, 0.62, 0.78))
+_motor_tbox   = box(0.18, 0.22, 0.16, at=(0.14, 0.36, 0.96)) | bevel(all, 0.015, segs=1)
+_coupling_shroud = cyl(0.11, 0.22, segs=20, axis=y, at=(-0.12, -0.01, 0.78))
+
+_drive_motor = union([
+  union([_motor_barrel, _motor_fins, _motor_cowl, _motor_tbox]) | mat("motor_dark_blue", color=(0.12, 0.24, 0.48), metallic=0.58, roughness=0.35),
+  _coupling_shroud | mat("skid_grey", color=(0.36, 0.39, 0.44), metallic=0.72, roughness=0.40)
+]) | smooth(38)
+
+# --- 4. Articulated Impeller ("impeller") at (-0.12, -0.26, 0.78), axis=y ---
+_imp_backplate = cyl(0.26, 0.025, segs=28, axis=y, at=(0, 0.11, 0))
+_imp_hub       = cyl(0.08, 0.24, segs=22, axis=y, at=(0, 0.00, 0))
+_imp_nose      = cone(0.08, 0.02, 0.08, segs=22) | rot(-90, 0, 0) | move(0, -0.16, 0)
+_imp_shroud    = pipe(0.26, 0.17, 0.022, segs=28) | rot(90, 0, 0) | move(0, -0.09, 0)
+_imp_blades    = union([
+  box(0.020, 0.18, 0.18, at=(0, 0.01, 0.16)) | rot(0, i * 36, 0)
+  for i in range(10)
+])
+
+_impeller = union([_imp_backplate, _imp_hub, _imp_nose, _imp_shroud, _imp_blades])
+  | smooth(40) | mat("impeller_alloy", color=(0.76, 0.79, 0.84), metallic=0.88, roughness=0.22)
+
+# --- Export Scene Graph under rootName "鼓风机" ---
+inst(_skid_base,     at=[( 0.00,  0.00, 0.00)], group=_root, name="skid_base")
+inst(_volute_casing, at=[( 0.00,  0.00, 0.00)], group=_root, name="volute_casing")
+inst(_drive_motor,   at=[( 0.00,  0.00, 0.00)], group=_root, name="drive_motor")
+inst(_impeller,      at=[(-0.12, -0.26, 0.78)], group=_root, name="impeller")

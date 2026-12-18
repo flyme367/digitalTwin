@@ -1,0 +1,79 @@
+# 产线设备3 - production-line-3 (Dark/stainless horizontal multi-station line)
+# Target approxSizeMeters: [3.4, 1.5, 1.2] -> Sculta [3.40, 1.20, 1.50]
+
+# --- 1. Dark charcoal lower machine bed & service doors ---
+_feet = cyl(0.045, 0.04, segs=12, at=[
+  (-1.56 + (i % 4) * 1.04, -0.46 + floor(i / 4) * 0.92, 0.02) for i in range(8)
+]) | mat("rubber_foot", color=(0.10, 0.11, 0.13), roughness=0.82)
+
+_bed_body = box(3.34, 1.12, 0.82, at=(0, 0, 0.45)) | bevel(vertical, 0.025, segs=2)
+  | add(box(3.38, 1.16, 0.06, at=(0, 0, 0.85)) | bevel(vertical, 0.015, segs=1))
+  | add(box(3.40, 0.56, 0.24, at=(0, 0, 0.98)))
+  | mat("bed_charcoal", color=(0.15, 0.16, 0.19), metallic=0.40, roughness=0.48)
+
+_front_doors = union([
+  box(0.68, 0.02, 0.56, at=(-1.12 + i * 0.74, -0.572, 0.42))
+  for i in range(4)
+]) | mat("door_slate", color=(0.20, 0.22, 0.26), metallic=0.42, roughness=0.44)
+
+_door_latches = union([
+  box(0.028, 0.026, 0.10, at=(-0.86 + i * 0.74, -0.596, 0.48))
+  for i in range(4)
+]) | mat("latch_silver", color=(0.72, 0.75, 0.79), metallic=0.80, roughness=0.28)
+
+_ctrl_strip = box(0.54, 0.04, 0.14, at=(0.98, -0.592, 0.78))
+  | mat("ctrl_dark", color=(0.12, 0.14, 0.17), roughness=0.38)
+
+_ctrl_hmi = box(0.22, 0.018, 0.09, at=(0.88, -0.622, 0.78))
+  | mat("hmi_cyan", color=(0.14, 0.56, 0.86), emissive=(0.10, 0.42, 0.76), emissive_strength=0.9)
+
+_ctrl_estop = cyl(0.020, 0.022, segs=12, axis=y, at=(1.14, -0.624, 0.78))
+  | mat("estop_red", color=(0.86, 0.16, 0.16), roughness=0.35)
+
+# --- 2. Top brushed stainless precision rail hoods & station heads ---
+_hood_slot_cuts = [
+  box(0.62, 1.18, 0.28, at=(-0.96 + i * 0.64, 0, 1.18))
+  for i in range(4)
+]
+
+_hood_outer = loft([
+  (0.88, [(-1.58, -0.54), (1.58, -0.54), (1.58, 0.54), (-1.58, 0.54)]),
+  (1.18, [(-1.56, -0.52), (1.56, -0.52), (1.56, 0.52), (-1.56, 0.52)]),
+  (1.44, [(-1.46, -0.38), (1.46, -0.38), (1.46, 0.38), (-1.46, 0.38)])
+]) | cut(_hood_slot_cuts)
+
+_rail_bars = box(3.32, 0.05, 0.05, at=(0, -0.44, 0.905))
+  | add(box(3.32, 0.05, 0.05, at=(0, 0.44, 0.905)))
+  | add(box(2.84, 0.68, 0.04, at=(0, 0.00, 1.455)) | bevel(top_rim, 0.01, segs=1))
+
+_station_heads = [
+  cyl(0.055, 0.26, segs=16, at=(-0.96 + i * 0.64, 0, 1.24))
+  for i in range(4)
+]
+_station_blocks = [
+  box(0.18, 0.22, 0.10, at=(-0.96 + i * 0.64, 0, 1.04))
+  for i in range(4)
+]
+
+_stainless_body = _hood_outer | add(_rail_bars) | add(_station_heads) | add(_station_blocks)
+  | mat("hood_stainless", color=(0.76, 0.78, 0.82), metallic=0.82, roughness=0.26)
+
+_slot_glass = union([
+  box(0.58, 0.018, 0.26, at=(-0.96 + i * 0.64, -0.46, 1.18))
+  for i in range(4)
+]) | mat("slot_glass", color=(0.56, 0.72, 0.84), metallic=0.1, roughness=0.08, alpha=0.32)
+
+_top_beacon = cyl(0.016, 0.03, segs=10, at=(1.32, -0.28, 1.49))
+  | add(cyl(0.028, 0.04, segs=12, at=(1.32, -0.28, 1.525)))
+  | mat("beacon_green", color=(0.20, 0.82, 0.38), emissive=(0.14, 0.68, 0.28), emissive_strength=0.8)
+
+inst(_feet,           at=[(0, 0, 0)], group="产线设备3", name="leveling_feet")
+inst(_bed_body,       at=[(0, 0, 0)], group="产线设备3", name="dark_machine_bed")
+inst(_front_doors,    at=[(0, 0, 0)], group="产线设备3", name="service_doors")
+inst(_door_latches,   at=[(0, 0, 0)], group="产线设备3", name="door_latches")
+inst(_ctrl_strip,     at=[(0, 0, 0)], group="产线设备3", name="control_panel")
+inst(_ctrl_hmi,       at=[(0, 0, 0)], group="产线设备3", name="control_hmi")
+inst(_ctrl_estop,     at=[(0, 0, 0)], group="产线设备3", name="estop_button")
+inst(_stainless_body, at=[(0, 0, 0)], group="产线设备3", name="stainless_rail_hood")
+inst(_slot_glass,     at=[(0, 0, 0)], group="产线设备3", name="viewing_windows")
+inst(_top_beacon,     at=[(0, 0, 0)], group="产线设备3", name="signal_beacon")

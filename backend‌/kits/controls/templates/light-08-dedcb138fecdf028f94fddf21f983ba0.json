@@ -1,0 +1,43 @@
+{
+  "uid": "iga4fppx1635",
+  "name": "基础时间",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      211,
+      46
+    ],
+    "font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": "#181818FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "show-weekday": false
+  },
+  "type": "widget.basic.timer-v2",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "font": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    }
+  },
+  "widgetType": "widget.basic.timer-v2",
+  "size": [
+    211,
+    46
+  ]
+}

@@ -1,0 +1,104 @@
+# AVG叉车 - agv-forklift
+# Target approxSizeMeters: [1.0, 1.9, 1.9] -> Sculta [1.00, 1.90, 1.90]
+_root = "AVG叉车"
+
+# 1. Yellow Rear Body / Counterweight & Outrigger Wheel Legs
+_cw_cut_r = box(0.68, 0.16, 0.12, at=(0, 0.88, 0.14))
+_body_rear = box(0.98, 0.90, 0.66, at=(0, 0.47, 0.39))
+  | bevel(vertical, 0.10, segs=2)
+  | bevel(top_rim, 0.04, segs=1)
+  | cut(_cw_cut_r)
+_body_step = box(0.94, 0.50, 0.38, at=(0, 0.65, 0.85))
+  | bevel(vertical, 0.09, segs=2)
+  | bevel(top_rim, 0.03, segs=1)
+_outriggers = union([
+  box(0.18, 0.44, 0.14, at=(-0.34, -0.16, 0.12)) | bevel(all, 0.02, segs=1),
+  box(0.18, 0.44, 0.14, at=( 0.34, -0.16, 0.12)) | bevel(all, 0.02, segs=1)
+])
+
+_chassis_yellow = union([_body_rear, _body_step, _outriggers])
+  | mat("forklift_yellow", color=(0.94, 0.74, 0.10), metallic=0.25, roughness=0.34)
+
+_skirt_bumper = union([
+  box(1.00, 0.92, 0.10, at=(0, 0.47, 0.09)) | bevel(vertical, 0.10, segs=2),
+  box(0.62, 0.06, 0.09, at=(0, 0.88, 0.14))
+]) | mat("bumper_black", color=(0.11, 0.12, 0.14), metallic=0.35, roughness=0.52)
+
+_strobes_hmi = union([
+  cyl(0.032, 0.06, segs=16, z0=1.03, at=(-0.34, 0.80, 1.03)) | mat("amber_beacon", color=(0.96, 0.56, 0.06), emissive=(0.96, 0.52, 0.05), emissive_strength=1.5),
+  cyl(0.032, 0.06, segs=16, z0=1.03, at=( 0.34, 0.80, 1.03)) | mat("amber_beacon", color=(0.96, 0.56, 0.06), emissive=(0.96, 0.52, 0.05), emissive_strength=1.5),
+  cyl(0.028, 0.03, segs=14, axis=y, at=(0.24, 0.90, 0.86)) | mat("estop_red", color=(0.86, 0.12, 0.12), roughness=0.35),
+  box(0.28, 0.03, 0.18, at=(-0.14, 0.895, 0.86)) | mat("hmi_screen", color=(0.12, 0.28, 0.42), emissive=(0.10, 0.36, 0.58), emissive_strength=0.8)
+])
+
+_chassis = union([_chassis_yellow, _skirt_bumper, _strobes_hmi])
+
+# 2. Wheels (Rear drive wheels + front load rollers touching z0=0)
+_wheels = union([
+  cyl(0.125, 0.11, segs=24, axis=x, at=(-0.36, 0.62, 0.125)),
+  cyl(0.125, 0.11, segs=24, axis=x, at=( 0.36, 0.62, 0.125)),
+  cyl(0.075, 0.08, segs=20, axis=x, at=(-0.34, -0.26, 0.075)),
+  cyl(0.075, 0.08, segs=20, axis=x, at=( 0.34, -0.26, 0.075))
+]) | smooth(42) | mat("tire_black", color=(0.09, 0.09, 0.10), roughness=0.82)
+
+# 3. Black Vertical Mast + Hydraulic Lift Cylinders
+_mast_black = union([
+  box(0.085, 0.11, 1.66, at=(-0.27, -0.04, 0.91)) | bevel(all, 0.01, segs=1),
+  box(0.085, 0.11, 1.66, at=( 0.27, -0.04, 0.91)) | bevel(all, 0.01, segs=1),
+  box(0.62, 0.09, 0.08, at=(0, -0.04, 0.16)),
+  box(0.62, 0.09, 0.08, at=(0, -0.04, 0.96)),
+  box(0.64, 0.11, 0.10, at=(0, -0.04, 1.72)),
+  box(0.12, 0.28, 0.08, at=(-0.27, 0.10, 0.66)),
+  box(0.12, 0.28, 0.08, at=( 0.27, 0.10, 0.66))
+]) | mat("mast_black", color=(0.12, 0.13, 0.15), metallic=0.65, roughness=0.40)
+
+_mast_chrome = union([
+  cyl(0.028, 1.48, segs=16, at=(-0.14, 0.00, 0.90)),
+  cyl(0.028, 1.48, segs=16, at=( 0.14, 0.00, 0.90))
+]) | smooth(42) | mat("chrome_steel", color=(0.76, 0.78, 0.82), metallic=0.92, roughness=0.18)
+
+_mast = union([_mast_black, _mast_chrome])
+
+# 4. Top Laser Navigation LiDAR Turret (reaches Z=1.90)
+_lidar_post = union([
+  cyl(0.045, 0.07, segs=16, z0=1.74, at=(0, 0.02, 1.74)),
+  cyl(0.075, 0.02, segs=20, z0=1.80, at=(0, 0.02, 1.80))
+]) | smooth(42) | mat("mast_black", color=(0.12, 0.13, 0.15), metallic=0.65, roughness=0.40)
+
+_lidar_optic = cyl(0.068, 0.085, segs=24, z0=1.815, at=(0, 0.02, 1.815))
+  | smooth(42)
+  | mat("lidar_glass", color=(0.05, 0.06, 0.08), metallic=0.25, roughness=0.12)
+
+_lidar_dome = union([_lidar_post, _lidar_optic])
+
+# 5. Animated Forks Assembly: "forks" at (0, -0.22, 0.05), translateOscillate [0, 0, 0.72]
+_fork_carriage = union([
+  box(0.62, 0.06, 0.12, at=(0, 0.08, 0.09)) | bevel(all, 0.01, segs=1),
+  box(0.62, 0.06, 0.10, at=(0, 0.08, 0.34)) | bevel(all, 0.01, segs=1),
+  box(0.04, 0.05, 0.62, at=(-0.26, 0.08, 0.34)),
+  box(0.04, 0.05, 0.62, at=( 0.26, 0.08, 0.34)),
+  box(0.035, 0.04, 0.58, at=(-0.09, 0.08, 0.35)),
+  box(0.035, 0.04, 0.58, at=( 0.09, 0.08, 0.35)),
+  box(0.60, 0.04, 0.045, at=(0, 0.08, 0.63))
+]) | mat("mast_black", color=(0.12, 0.13, 0.15), metallic=0.65, roughness=0.40)
+
+_fork_tines = union([
+  box(0.11, 0.045, 0.36, at=(-0.20, 0.04, 0.20)) | bevel(all, 0.008, segs=1),
+  box(0.11, 0.045, 0.36, at=( 0.20, 0.04, 0.20)) | bevel(all, 0.008, segs=1),
+  loft([
+    (0.00, [(-0.055, -0.022), (0.055, -0.022), (0.055, 0.022), (-0.055, 0.022)]),
+    (0.76, [(-0.042, -0.008), (0.042, -0.008), (0.042, 0.016), (-0.042, 0.016)])
+  ], segs=12) | rot(90, 0, 0) | move(-0.20, 0.03, 0.022),
+  loft([
+    (0.00, [(-0.055, -0.022), (0.055, -0.022), (0.055, 0.022), (-0.055, 0.022)]),
+    (0.76, [(-0.042, -0.008), (0.042, -0.008), (0.042, 0.016), (-0.042, 0.016)])
+  ], segs=12) | rot(90, 0, 0) | move( 0.20, 0.03, 0.022)
+]) | mat("fork_steel", color=(0.24, 0.26, 0.29), metallic=0.78, roughness=0.35)
+
+_forks = union([_fork_carriage, _fork_tines])
+
+inst(_chassis,    at=[(0, 0, 0)],      group=_root, name="chassis")
+inst(_wheels,     at=[(0, 0, 0)],      group=_root, name="wheels")
+inst(_mast,       at=[(0, 0, 0)],      group=_root, name="mast")
+inst(_lidar_dome, at=[(0, 0, 0)],      group=_root, name="lidar_dome")
+inst(_forks,      at=[(0, -0.22, 0.05)], group=_root, name="forks")

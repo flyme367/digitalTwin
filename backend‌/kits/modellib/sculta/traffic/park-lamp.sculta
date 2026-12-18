@@ -1,0 +1,40 @@
+# 公园路灯 - park-lamp - target [0.8, 3.5, 0.8]
+
+_pedestal = revolve([
+  (0.22, 0.0), (0.22, 0.07), (0.17, 0.12), (0.15, 0.78),
+  (0.18, 0.84), (0.13, 0.92), (0.10, 0.98), (0.0, 0.98)
+], segs=24) | mat("ornate_bronze", color=(0.32, 0.25, 0.16), metallic=0.75, roughness=0.38)
+
+_shaft = cone(0.10, 0.056, 2.38) | align_z0(0.96)
+_hub = revolve([(0.0, 3.32), (0.09, 3.32), (0.13, 3.42), (0.08, 3.56), (0.0, 3.56)], segs=24)
+_pole_upper = (_shaft | add(_hub)) | mat("ornate_bronze", color=(0.32, 0.25, 0.16), metallic=0.75, roughness=0.38)
+
+_prof = [(0.020 * cos(2 * pi * i / 10), 0.020 * sin(2 * pi * i / 10)) for i in range(10)]
+_arm_px = sweep(_prof, bezier([(0.04, 0, 3.44), (0.24, 0, 3.40), (0.38, 0, 3.56), (0.40, 0, 3.72)], segs=14))
+_arm_nx = sweep(_prof, bezier([(-0.04, 0, 3.44), (-0.24, 0, 3.40), (-0.38, 0, 3.56), (-0.40, 0, 3.72)], segs=14))
+_arm_py = sweep(_prof, bezier([(0, 0.04, 3.44), (0, 0.24, 3.40), (0, 0.38, 3.56), (0, 0.40, 3.72)], segs=14))
+_arm_ny = sweep(_prof, bezier([(0, -0.04, 3.44), (0, -0.24, 3.40), (0, -0.38, 3.56), (0, -0.40, 3.72)], segs=14))
+_stem_c = cyl(0.028, 0.44, segs=12, z0=3.54)
+_ring_decos = cyl(0.055, 0.04, segs=16, z0=3.70)
+_arms = (_arm_px | add(_arm_nx) | add(_arm_py) | add(_arm_ny) | add(_stem_c)
+  | add(_ring_decos, at=[(0.40, 0, 0), (-0.40, 0, 0), (0, 0.40, 0), (0, -0.40, 0), (0, 0, 0.26)]))
+  | mat("ornate_gold_bronze", color=(0.38, 0.30, 0.18), metallic=0.78, roughness=0.36)
+
+def finial(x, y, z) = (cone(0.06, 0.015, 0.06) | align_z0(z) | move(x, y, 0))
+_finials = (finial(0.40, 0, 3.98) | add(finial(-0.40, 0, 3.98)) | add(finial(0, 0.40, 3.98)) | add(finial(0, -0.40, 3.98)) | add(finial(0, 0, 4.28)))
+  | mat("ornate_gold_bronze", color=(0.38, 0.30, 0.18), metallic=0.78, roughness=0.36)
+
+_globe_sm = sphere(0.13) | scale(1.0, 1.0, 1.15)
+_globe_lg = sphere(0.15) | scale(1.0, 1.0, 1.15)
+_light = (_globe_sm | move(0.40, 0, 3.85)
+  | add(_globe_sm, at=[(-0.40, 0, 3.85), (0, 0.40, 3.85), (0, -0.40, 3.85)])
+  | add(_globe_lg, at=[(0, 0, 4.12)]))
+  | mat("warm_globe", color=(1.0, 0.90, 0.62), emissive=(0.92, 0.76, 0.40), emissive_strength=1.5, roughness=0.22)
+
+_kxy = 0.80 / 1.06
+_kz  = 3.50 / 4.34
+inst(_pedestal   | scale(_kxy, _kxy, _kz), at=[(0,0,0)], group="公园路灯", name="公园路灯_primitive0")
+inst(_pole_upper | scale(_kxy, _kxy, _kz), at=[(0,0,0)], group="公园路灯", name="公园路灯_primitive1")
+inst(_arms       | scale(_kxy, _kxy, _kz), at=[(0,0,0)], group="公园路灯", name="公园路灯_primitive2")
+inst(_finials    | scale(_kxy, _kxy, _kz), at=[(0,0,0)], group="公园路灯", name="公园路灯_primitive3")
+inst(_light      | scale(_kxy, _kxy, _kz), at=[(0,0,0)], group="公园路灯", name="路灯光源")

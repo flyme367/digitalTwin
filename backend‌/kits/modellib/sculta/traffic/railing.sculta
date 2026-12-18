@@ -1,0 +1,28 @@
+# 栏杆 - railing - target [4.5, 1.25, 0.45]
+
+_base_plate = (box(0.52, 0.45, 0.06, at=(-1.98, 0, 0.03)) | add(box(0.22, 0.38, 0.05, at=(2.14, 0, 0.025))))
+  | mat("base_dark", color=(0.20, 0.21, 0.23), metallic=0.5, roughness=0.55)
+_pedestal = box(0.42, 0.34, 1.19, z0=0.06) | bevel(vertical, 0.05, segs=2) | bevel(top_rim, 0.03, segs=2) | move(-1.98, 0, 0)
+  | mat("cabinet_silver", color=(0.68, 0.70, 0.72), metallic=0.62, roughness=0.35)
+_top_rail = box(3.98, 0.055, 0.08, at=(0.21, 0, 1.06))
+_bot_rail = box(3.98, 0.055, 0.08, at=(0.21, 0, 0.40))
+_end_leg  = box(0.07, 0.07, 1.06, z0=0.05) | move(2.14, 0, 0)
+_mid_post = box(0.045, 0.045, 0.66, at=(0.21, 0, 0.73))
+_boom_frame = (_top_rail | add(_bot_rail) | add(_end_leg) | add(_mid_post))
+  | mat("alu_frame", color=(0.76, 0.78, 0.80), metallic=0.75, roughness=0.30)
+
+_p0 = _base_plate | add(_pedestal) | add(_boom_frame)
+
+_scanner = box(0.26, 0.02, 0.62, at=(-1.98, -0.175, 0.78)) | bevel(vertical, 0.02, segs=1)
+  | mat("scanner_dark", color=(0.22, 0.24, 0.28), metallic=0.3, roughness=0.30)
+_ad_board = box(3.72, 0.024, 0.58, at=(0.21, 0, 0.73))
+  | mat("ad_panel", color=(0.86, 0.87, 0.89), roughness=0.40)
+_ad_graphic = box(1.80, 0.028, 0.42, at=(0.65, 0, 0.73))
+  | mat("ad_dark_graphic", color=(0.24, 0.28, 0.32), roughness=0.45)
+
+_p1 = _scanner | add(_ad_board) | add(_ad_graphic)
+
+# Center X around 0 (exact X span -2.24..+2.25 -> 4.49)
+_cx = (-2.24 + 2.25) / 2
+inst(_p0 | move(-_cx, 0, 0), at=[(0,0,0)], name="栏杆_primitive0")
+inst(_p1 | move(-_cx, 0, 0), at=[(0,0,0)], name="栏杆_primitive1")

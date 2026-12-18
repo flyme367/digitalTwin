@@ -1,0 +1,99 @@
+# 设备2 - equipment-2 (Blue-grey inline automated production machine)
+# Target approxSizeMeters: [3.8, 1.5, 1.2] -> Sculta [3.80, 1.20, 1.50]
+
+# --- 1. Base skid, legs, leveling feet & rear cable tray ---
+_feet = cyl(0.045, 0.04, segs=12, at=[
+  (-1.76 + (i % 5) * 0.88, -0.44 + floor(i / 5) * 0.88, 0.02) for i in range(10)
+]) | mat("rubber_foot", color=(0.13, 0.14, 0.16), roughness=0.80)
+
+_legs = box(3.62, 0.96, 0.08, at=(0, 0, 0.08)) | bevel(vertical, 0.015, segs=1)
+  | add(box(0.07, 0.07, 0.64, at=(-1.76, -0.44, 0.40)))
+  | add(box(0.07, 0.07, 0.64, at=(-1.76,  0.44, 0.40)))
+  | add(box(0.07, 0.07, 0.64, at=( 1.76, -0.44, 0.40)))
+  | add(box(0.07, 0.07, 0.64, at=( 1.76,  0.44, 0.40)))
+  | add(box(3.66, 0.12, 0.08, at=(0, 0.50, 0.64)))
+  | mat("frame_dark", color=(0.18, 0.20, 0.24), metallic=0.48, roughness=0.45)
+
+# --- 2. Infeed (-X) and Outfeed (+X) conveyor beds ---
+_conv_beds = union([
+  box(0.92, 0.88, 0.09, at=(-1.42, 0, 0.75)) | bevel(vertical, 0.015, segs=1),
+  box(0.92, 0.88, 0.09, at=( 1.42, 0, 0.75)) | bevel(vertical, 0.015, segs=1)
+]) | mat("bed_silver", color=(0.75, 0.78, 0.82), metallic=0.65, roughness=0.32)
+
+_conv_belts = union([
+  box(0.86, 0.46, 0.04, at=(-1.42, 0, 0.816)),
+  box(0.86, 0.46, 0.04, at=( 1.42, 0, 0.816))
+]) | mat("belt_dark", color=(0.12, 0.13, 0.15), roughness=0.78)
+
+_guide_rails = union([
+  box(3.76, 0.03, 0.05, at=(0, -0.26, 0.86)),
+  box(3.76, 0.03, 0.05, at=(0,  0.26, 0.86)),
+  cyl(0.032, 0.50, segs=16, axis=y, at=(-1.87, 0, 0.79)),
+  cyl(0.032, 0.50, segs=16, axis=y, at=( 1.87, 0, 0.79))
+]) | mat("rail_steel", color=(0.80, 0.83, 0.86), metallic=0.85, roughness=0.24)
+
+_orange_accents = union([
+  box(0.14, 0.90, 0.07, at=(-1.82, 0, 0.75)),
+  box(0.14, 0.90, 0.07, at=( 1.82, 0, 0.75)),
+  box(0.12, 0.04, 0.08, at=(-1.35, -0.46, 0.75)),
+  box(0.12, 0.04, 0.08, at=( 1.35, -0.46, 0.75))
+]) | mat("accent_amber", color=(0.86, 0.48, 0.14), roughness=0.35)
+
+# --- 3. Modular blue-grey & silver enclosed housings ---
+_blue_panels = union([
+  box(0.68, 1.04, 1.12, at=(-0.68, 0, 0.68)) | bevel(vertical, 0.02, segs=1),
+  box(0.68, 1.04, 1.12, at=( 0.68, 0, 0.68)) | bevel(vertical, 0.02, segs=1)
+]) | mat("slate_blue", color=(0.30, 0.43, 0.57), metallic=0.35, roughness=0.40)
+
+_center_win_cut = box(0.56, 1.20, 0.44, at=(0, 0, 1.10))
+_center_tunnel_cut = box(0.84, 0.52, 0.34, at=(0, 0, 0.92))
+
+_center_housing = box(0.76, 1.08, 1.30, at=(0, 0, 0.77))
+  | bevel(vertical, 0.025, segs=2)
+  | cut(_center_win_cut)
+  | cut(_center_tunnel_cut)
+  | mat("housing_silver", color=(0.76, 0.79, 0.82), metallic=0.40, roughness=0.34)
+
+_interior_stage = union([
+  box(0.66, 0.88, 0.08, at=(0, 0, 0.78)),
+  cyl(0.08, 0.24, segs=16, at=(-0.14, 0, 1.20)),
+  cyl(0.08, 0.24, segs=16, at=( 0.14, 0, 1.20))
+]) | mat("interior_steel", color=(0.56, 0.59, 0.64), metallic=0.75, roughness=0.30)
+
+_glass_panes = union([
+  box(0.54, 0.02, 0.42, at=(0, -0.52, 1.10)),
+  box(0.54, 0.02, 0.42, at=(0,  0.52, 1.10))
+]) | mat("window_glass", color=(0.58, 0.74, 0.86), metallic=0.1, roughness=0.08, alpha=0.32)
+
+_doors_and_trim = union([
+  box(0.50, 0.02, 0.78, at=(-0.68, -0.532, 0.64)),
+  box(0.50, 0.02, 0.78, at=( 0.68, -0.532, 0.64)),
+  box(0.03, 0.03, 0.14, at=(-0.48, -0.558, 0.70)),
+  box(0.03, 0.03, 0.14, at=( 0.48, -0.558, 0.70))
+]) | mat("door_blue", color=(0.24, 0.35, 0.48), metallic=0.38, roughness=0.42)
+
+_hmi_housing = box(0.32, 0.05, 0.22) | rot(-18, 0, 0) | move(0.68, -0.58, 1.16)
+  | add(box(0.10, 0.10, 0.06, at=(0.68, -0.54, 1.14)))
+  | add(cyl(0.02, 0.07, segs=10, at=(0.22, -0.40, 1.44)))
+  | mat("beacon_dark", color=(0.16, 0.18, 0.22), roughness=0.38)
+
+_beacon_light = cyl(0.032, 0.05, segs=14, at=(0.22, -0.40, 1.48))
+  | mat("beacon_green", color=(0.20, 0.82, 0.38), emissive=(0.14, 0.68, 0.28), emissive_strength=0.8)
+
+_hmi_screen = box(0.26, 0.02, 0.16) | rot(-18, 0, 0) | move(0.68, -0.614, 1.17)
+  | mat("hmi_glow", color=(0.16, 0.56, 0.86), emissive=(0.10, 0.42, 0.76), emissive_strength=0.9)
+
+inst(_feet,              at=[(0, 0, 0)], group="设备2", name="leveling_feet")
+inst(_legs,              at=[(0, 0, 0)], group="设备2", name="base_frame")
+inst(_conv_beds,         at=[(0, 0, 0)], group="设备2", name="conveyor_beds")
+inst(_conv_belts,        at=[(0, 0, 0)], group="设备2", name="conveyor_belts")
+inst(_guide_rails,       at=[(0, 0, 0)], group="设备2", name="guide_rails")
+inst(_orange_accents,    at=[(0, 0, 0)], group="设备2", name="safety_end_caps")
+inst(_blue_panels,       at=[(0, 0, 0)], group="设备2", name="side_modules")
+inst(_center_housing,    at=[(0, 0, 0)], group="设备2", name="center_housing")
+inst(_interior_stage,    at=[(0, 0, 0)], group="设备2", name="interior_tooling")
+inst(_glass_panes,       at=[(0, 0, 0)], group="设备2", name="inspection_windows")
+inst(_doors_and_trim,    at=[(0, 0, 0)], group="设备2", name="access_doors")
+inst(_hmi_housing,       at=[(0, 0, 0)], group="设备2", name="hmi_housing")
+inst(_beacon_light,      at=[(0, 0, 0)], group="设备2", name="signal_beacon")
+inst(_hmi_screen,        at=[(0, 0, 0)], group="设备2", name="hmi_screen")

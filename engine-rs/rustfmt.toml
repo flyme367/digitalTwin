@@ -1,0 +1,15 @@
+# Stable rustfmt options only.
+# "Use the appropriate formatting tool" (Google Rust Style Guide) and
+# "Indentation and line width" / "The default Rust style" (The Rust Style Guide):
+max_width = 100
+edition = "2024"
+style_edition = "2024"
+
+# The Google guide additionally asks for imports_granularity = Module,
+# hex_literal_case = Lower and format_macro_matchers = true. Those rustfmt
+# options are nightly-only, so they live in rustfmt-nightly.toml instead of
+# here to keep `cargo fmt` quiet on stable.
+#
+# NOTE: `cargo fmt --all -- --check` already reports pre-existing diffs in
+# hand-written and FlatBuffers-generated files. Run `cargo fmt --all` once to
+# adopt this config, then enable the fmt gate in scripts/check-style.sh.

@@ -1,0 +1,4 @@
+trunk = cone(0.22, 0.10, 1.6, segs=7) | align_z0(0) | flat() | mat("bark", color=(0.36, 0.24, 0.16), roughness=0.88)
+t1 = cone(1.55, 0.22, 1.85, segs=7) | move(0, 0, 1.35) | flat() | mat("sc1", color=(0.14, 0.44, 0.34), roughness=0.76)
+t2 = cone(1.22, 0.18, 1.75, segs=7) | rot(0, 0, 26) | move(0, 0, 2.55) | flat() | mat("sc2", color=(0.18, 0.52, 0.40), roughness=0.74)
+t3 = cone(0.85, 0.04, 1.55, segs=7) | rot(0, 0, 52) | move(0, 0, 3.70) | flat() | mat("sc3", color=(0.24, 0.60, 0.46), roughness=0.72)

@@ -1,0 +1,205 @@
+{
+  "uid": "1bsdpx0lydqi",
+  "options": {
+    "background-fill-type": "stretch",
+    "carousel-type": "page",
+    "list-display-count": 1,
+    "list-page-direction": "vertical",
+    "list-scroll-direction": "vertical",
+    "axis-fields": [
+      {
+        "uid": [
+          "c_private",
+          "t_private",
+          "f_name"
+        ],
+        "__opt_type": "field",
+        "summary": ""
+      }
+    ],
+    "linkage-in": false,
+    "linkage-out": true,
+    "size": [
+      505,
+      238
+    ],
+    "page-button-type": "dot",
+    "list-dot-shape": "circle",
+    "list-dot-size": [
+      10,
+      10
+    ],
+    "is-show-switch-button": true,
+    "button-position-vertical": "right"
+  },
+  "type": "widget.group.list-v2",
+  "statesOptions": {},
+  "privateData": {
+    "fields": [
+      {
+        "uid": "f_name",
+        "alias": "类型",
+        "type": "string"
+      },
+      {
+        "uid": "f_value1",
+        "alias": "值1",
+        "type": "string"
+      }
+    ],
+    "rows": [
+      {
+        "f_name": "示例1",
+        "f_value1": "列表和分组面板一样属于容器类组件，需要往其中放置其他的组件才能显示内容。 根据数据字段中的数据的条数，列表可以将设置的组件内容进行多条复制显示。 双击组件进入编辑状态，可以删除该提示文本。 更多设置请参考使用教程。 ",
+        "f_3": null,
+        "f_4": null,
+        "f_5": null,
+        "f_6": null,
+        "f_7": null,
+        "f_8": null,
+        "f_9": null
+      },
+      {
+        "f_name": "示例2",
+        "f_value1": "735"
+      },
+      {
+        "f_name": "示例3",
+        "f_value1": "580"
+      },
+      {
+        "f_name": "示例4",
+        "f_value1": "1005"
+      },
+      {
+        "f_name": "示例5",
+        "f_value1": "700"
+      }
+    ]
+  },
+  "widgets": [
+    {
+      "uid": "g6crlr8c71jr",
+      "name": "基础多行文本",
+      "options": {
+        "size": [
+          471,
+          171
+        ],
+        "font": {
+          "family": "sans-serif",
+          "size": 16,
+          "color": "#A9B1C9FF",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "font-line-height": 31,
+        "font-spacing": 4,
+        "text": "该组件由多个分组面板组成，可实现手动或自动切换。\n删除某个按钮后，对应分组面板的内容也会被删除。\n双击组件进入编辑状态，可以删除该提示文本。\n\n更多设置请参考使用教程。",
+        "position": [
+          17,
+          49
+        ],
+        "text-indent": 0,
+        "related-entries": [
+          {
+            "name": "[\"text\"]",
+            "alias": "文本"
+          }
+        ],
+        "related-fields": {
+          "[\"text\"]": {
+            "related-field": [
+              {
+                "uid": [
+                  "c_private",
+                  "t_private",
+                  "f_2"
+                ],
+                "__opt_type": "field",
+                "summary": ""
+              }
+            ]
+          }
+        },
+        "linkage-in": true,
+        "linkage-out": false,
+        "filter": false,
+        "linkage-advanced": false,
+        "text-position": "left"
+      },
+      "type": "widget.basic.paragraph",
+      "statesOptions": {},
+      "privateData": {
+        "fields": [
+          {
+            "uid": "f_1",
+            "alias": "数据",
+            "type": "string"
+          },
+          {
+            "uid": "f_2",
+            "alias": "内容1",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "f_1": "示例1",
+            "f_2": "列表和分组面板一样属于容器类组件，需要往其中放置其他的组件才能显示内容。 根据数据字段中的数据的条数，列表可以将设置的组件内容进行多条复制显示。 双击组件进入编辑状态，可以删除该提示文本。 更多设置请参考使用教程。 ",
+            "f_3": null,
+            "f_4": null,
+            "f_5": null,
+            "f_6": null,
+            "f_7": null,
+            "f_8": null,
+            "f_9": null
+          }
+        ]
+      },
+      "widgets": [],
+      "pieces": [],
+      "groupStatus": {
+        "font": {
+          "fold": "fold"
+        },
+        "animation-display": {
+          "fold": "fold"
+        },
+        "linkage": {
+          "fold": "unfold"
+        },
+        "related": {
+          "fold": "unfold"
+        }
+      }
+    }
+  ],
+  "pieces": [],
+  "groupStatus": {
+    "carousel-page": {
+      "fold": "unfold"
+    },
+    "linkage": {
+      "fold": "unfold"
+    },
+    "carousel-settings": {
+      "fold": "fold"
+    },
+    "space": {
+      "fold": "fold",
+      "locked": true
+    },
+    "fields": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.group.list-v2",
+  "name": "列表",
+  "size": [
+    505,
+    238
+  ]
+}

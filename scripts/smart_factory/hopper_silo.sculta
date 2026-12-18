@@ -1,0 +1,17 @@
+# Vertical hopper silo on 4 legs (r=1.35, total h=6.8, z0=0)
+_prof = [
+  (0.28, 1.35), (1.35, 3.00), (1.35, 6.20),
+  (1.42, 6.28), (1.32, 6.38), (0.25, 6.72), (0.00, 6.72)
+]
+silo_body = revolve(_prof, segs=32)
+  | smooth(45)
+  | mat("silo_body", color=(0.12, 0.15, 0.20), metallic=0.68, roughness=0.30)
+
+_legs = [
+  cyl(0.11, 3.15, segs=12, at=(1.18 * cos(2*pi*i/4 + pi/4), 1.18 * sin(2*pi*i/4 + pi/4), 1.575))
+  for i in range(4)
+]
+_ring = torus(1.18, 0.06, segs=24, rings=8) | move(0, 0, 1.55)
+silo_legs = _ring | add(_legs)
+  | smooth(35)
+  | mat("silo_legs", color=(0.08, 0.10, 0.14), metallic=0.70, roughness=0.40)

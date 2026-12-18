@@ -1,0 +1,4 @@
+mount = cyl(0.28, 0.12, segs=20) | align_z0(0.56) | mat("cam_wht", color=(0.88, 0.90, 0.94), roughness=0.32)
+housing = cyl(0.22, 0.24, segs=20) | align_z0(0.32) | mat("cam_wht", color=(0.88, 0.90, 0.94), roughness=0.32)
+dome = sphere(0.21, segs=22, rings=14) | align_z0(0.12) | smooth(55) | mat("dome_glass", color=(0.10, 0.14, 0.20), metallic=0.75, roughness=0.10)
+stand = cyl(0.05, 0.14, segs=12) | align_z0(0) | mat("metal", color=(0.45, 0.48, 0.52), metallic=0.7, roughness=0.38)

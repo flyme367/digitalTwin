@@ -1,0 +1,66 @@
+# AGV二型 - agv-type-2
+# Target approxSizeMeters: [1.05, 0.44, 1.2] -> Sculta [1.05, 1.20, 0.44]
+_root = "AGV二型"
+
+# 1. Rounded Dark Graphite Body Shell
+_well_cut = cyl(0.24, 0.18, segs=28, z0=0.22)
+_dark_body = box(1.04, 1.18, 0.21, z0=0.12)
+  | bevel(vertical, 0.28, segs=10)
+  | bevel(top_rim, 0.03, segs=2)
+  | cut(_well_cut)
+  | mat("body_graphite", color=(0.17, 0.19, 0.22), metallic=0.45, roughness=0.38)
+
+# 2. Glowing Cyan Ambient LED Waist Strip wrapping perimeter
+_led_outer = box(1.055, 1.195, 0.028, z0=0.122)
+  | bevel(vertical, 0.285, segs=10)
+_led_inner = box(0.99, 1.13, 0.06, z0=0.11)
+  | bevel(vertical, 0.26, segs=10)
+_cyan_led_band = _led_outer
+  | cut(_led_inner)
+  | mat("cyan_led", color=(0.10, 0.88, 0.96), emissive=(0.12, 0.90, 1.00), emissive_strength=2.2)
+
+# 3. Lower Recessed LiDAR Skirt & 4 Wheels on z0=0
+_lower_skirt = box(0.96, 1.10, 0.09, z0=0.04)
+  | bevel(vertical, 0.26, segs=10)
+  | mat("skirt_black", color=(0.09, 0.10, 0.12), metallic=0.35, roughness=0.52)
+
+_lidar_win = union([
+  box(0.46, 0.04, 0.055, at=(0, -0.545, 0.08)),
+  box(0.46, 0.04, 0.055, at=(0,  0.545, 0.08))
+]) | mat("lidar_glass", color=(0.04, 0.05, 0.06), metallic=0.25, roughness=0.12)
+
+_tires = cyl(0.065, 0.055, segs=20, axis=x, at=[
+  (-0.36, -0.35, 0.065), ( 0.36, -0.35, 0.065),
+  (-0.36,  0.35, 0.065), ( 0.36,  0.35, 0.065)
+]) | smooth(42) | mat("tire_black", color=(0.08, 0.08, 0.09), roughness=0.82)
+
+_skirt_wheels = union([_lower_skirt, _lidar_win, _tires])
+
+# 4. Central Steel Lift Collar Housing
+_lift_collar = union([
+  pipe(0.24, 0.17, 0.06, segs=28, z0=0.295),
+  cyl(0.20, 0.09, segs=28, z0=0.24)
+]) | smooth(42) | mat("steel_collar", color=(0.45, 0.48, 0.52), metallic=0.76, roughness=0.30)
+
+# 5. Animated Top Silver-Grey Lifting Disc: "lift_deck" at (0, 0, 0.34), translateOscillate [0, 0, 0.14]
+_disc = cyl(0.42, 0.092, segs=36, z0=0.00)
+  | bevel(top_rim, 0.015, segs=2)
+  | smooth(42)
+  | mat("silver_deck", color=(0.64, 0.67, 0.70), metallic=0.68, roughness=0.28)
+
+_top_pad = union([
+  pipe(0.34, 0.27, 0.016, segs=32, z0=0.086),
+  box(0.44, 0.07, 0.016, at=(0, 0, 0.094)),
+  box(0.07, 0.44, 0.016, at=(0, 0, 0.094))
+]) | smooth(42) | mat("rubber_grip", color=(0.12, 0.13, 0.15), roughness=0.72)
+
+_telescopic_shaft = cyl(0.155, 0.20, segs=24, z0=-0.18) | smooth(42)
+  | mat("steel_collar", color=(0.45, 0.48, 0.52), metallic=0.76, roughness=0.30)
+
+_lift_deck = union([_disc, _top_pad, _telescopic_shaft])
+
+inst(_dark_body,     at=[(0, 0, 0.00)], group=_root, name="dark_body")
+inst(_cyan_led_band, at=[(0, 0, 0.00)], group=_root, name="cyan_led_band")
+inst(_skirt_wheels,  at=[(0, 0, 0.00)], group=_root, name="skirt_wheels")
+inst(_lift_collar,   at=[(0, 0, 0.00)], group=_root, name="lift_collar")
+inst(_lift_deck,     at=[(0, 0, 0.34)], group=_root, name="lift_deck")

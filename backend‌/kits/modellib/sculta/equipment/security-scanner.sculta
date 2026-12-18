@@ -1,0 +1,102 @@
+# 安检模块 - security-scanner
+# Target approxSizeMeters: [4.2, 2.2, 2.8] -> Sculta [4.20, 2.80, 2.20]
+# layerTree: 安检模块 -> 安检模块_primitive0..2
+_x_cx = -1.15
+_tun_w = 0.68
+_tun_h = 0.58
+_tun_z = 0.85
+_box_cut = box(_tun_w, 1.32, _tun_h, at=(_x_cx, 0, _tun_z))
+
+_xray_body = box(0.94, 1.24, 1.26, at=(_x_cx, 0, 0.63))
+  | bevel(vertical, 0.02, segs=1)
+  | cut(_box_cut)
+  | mat("scanner_dark", color=(0.15, 0.16, 0.18), metallic=0.35, roughness=0.42)
+
+_xray_warnings = union([
+  box(0.075, 0.012, 0.54, at=(_x_cx - 0.39, -0.626, _tun_z)),
+  box(0.075, 0.012, 0.54, at=(_x_cx + 0.39, -0.626, _tun_z)),
+  box(0.075, 0.012, 0.54, at=(_x_cx - 0.39,  0.626, _tun_z)),
+  box(0.075, 0.012, 0.54, at=(_x_cx + 0.39,  0.626, _tun_z))
+]) | mat("warning_yellow", color=(0.86, 0.78, 0.18), roughness=0.35)
+
+_conveyor_belt = union([
+  box(_tun_w - 0.06, 0.74, 0.05, at=(_x_cx, -1.01, 0.585)),
+  box(_tun_w - 0.06, 1.16, 0.05, at=(_x_cx,  0.00, 0.585)),
+  box(_tun_w - 0.06, 0.74, 0.05, at=(_x_cx,  1.01, 0.585))
+]) | mat("belt_black", color=(0.10, 0.11, 0.12), roughness=0.75)
+
+_conveyor_frames = union([
+  box(_tun_w - 0.02, 0.74, 0.05, at=(_x_cx, -1.01, 0.535)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx - 0.30, -1.34, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx + 0.30, -1.34, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx - 0.30, -0.68, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx + 0.30, -0.68, 0.255)),
+  box(_tun_w - 0.02, 0.74, 0.05, at=(_x_cx,  1.01, 0.535)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx - 0.30,  1.34, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx + 0.30,  1.34, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx - 0.30,  0.68, 0.255)),
+  cyl(0.022, 0.51, segs=8, at=(_x_cx + 0.30,  0.68, 0.255))
+]) | mat("frame_steel", color=(0.54, 0.56, 0.58), metallic=0.7, roughness=0.35)
+
+_console_desk = box(0.38, 0.52, 0.88, at=(_x_cx - 0.66, 0.15, 0.44))
+  | mat("console_dark", color=(0.20, 0.22, 0.24), metallic=0.3, roughness=0.45)
+_console_monitor = box(0.04, 0.36, 0.26, at=(_x_cx - 0.66, 0.15, 1.01))
+  | mat("monitor_screen", color=(0.18, 0.46, 0.68), emissive=(0.10, 0.34, 0.56), emissive_strength=0.6)
+
+def arch_gate(cx) = union([
+  box(0.09, 0.52, 2.12, at=(cx - 0.39, 0.90, 1.06)),
+  box(0.09, 0.52, 2.12, at=(cx + 0.39, 0.90, 1.06)),
+  box(0.87, 0.52, 0.20, at=(cx, 0.90, 2.04))
+])
+
+_metal_arches = union([
+  arch_gate(0.15),
+  arch_gate(1.06)
+]) | mat("arch_silver", color=(0.48, 0.50, 0.53), metallic=0.6, roughness=0.35)
+
+_arch_headers = union([
+  box(0.68, 0.015, 0.12, at=(0.15, 0.6325, 2.04)),
+  box(0.68, 0.015, 0.12, at=(1.06, 0.6325, 2.04))
+]) | mat("arch_display", color=(0.16, 0.18, 0.20), roughness=0.3)
+
+_turnstile_peds = union([
+  box(0.20, 1.24, 0.94, at=(0.22 + i * 0.76, -0.35, 0.47)) | bevel(vertical, 0.02, segs=1)
+  for i in range(3)
+]) | mat("turnstile_grey", color=(0.28, 0.30, 0.32), metallic=0.5, roughness=0.38)
+
+_turnstile_leds = union([
+  box(0.08, 0.015, 0.07, at=(0.22 + i * 0.76, -0.9775, 0.62))
+  for i in range(3)
+]) | mat("led_green", color=(0.20, 0.84, 0.40), emissive=(0.16, 0.78, 0.34), emissive_strength=1.2)
+
+_divider_glass = union([
+  box(0.54, 0.02, 0.54, at=(0.60 + i * 0.76, -0.35, 0.65))
+  for i in range(2)
+]) | mat("divider_glass", color=(0.82, 0.90, 0.94), alpha=0.35, roughness=0.1)
+
+_ad_boards = union([
+  box(0.72, 0.04, 0.42, at=(0.60 + i * 0.76, -0.05, 1.38))
+  for i in range(2)
+]) | mat("ad_white", color=(0.82, 0.84, 0.86), roughness=0.4)
+
+_ad_stanchions = union([
+  cyl(0.018, 0.44, segs=8, at=(0.22 + i * 0.76, -0.05, 1.16))
+  for i in range(3)
+]) | mat("frame_steel", color=(0.54, 0.56, 0.58), metallic=0.7, roughness=0.35)
+
+# Scale uniformly/proportionally from [3.84, 2.76, 2.14] to [4.20, 2.80, 2.20] and center X at 0
+_sx = 4.20 / 3.84
+_sy = 2.80 / 2.76
+_sz = 2.20 / 2.14
+_dx = 0.08
+
+_p0 = union([_xray_body, _xray_warnings, _conveyor_belt, _conveyor_frames, _console_desk, _console_monitor])
+  | move(_dx, 0, 0) | scale(_sx, _sy, _sz)
+_p1 = union([_metal_arches, _arch_headers])
+  | move(_dx, 0, 0) | scale(_sx, _sy, _sz)
+_p2 = union([_turnstile_peds, _turnstile_leds, _divider_glass, _ad_boards, _ad_stanchions])
+  | move(_dx, 0, 0) | scale(_sx, _sy, _sz)
+
+inst(_p0, at=[(0,0,0)], group="安检模块", name="安检模块_primitive0")
+inst(_p1, at=[(0,0,0)], group="安检模块", name="安检模块_primitive1")
+inst(_p2, at=[(0,0,0)], group="安检模块", name="安检模块_primitive2")

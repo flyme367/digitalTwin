@@ -1,0 +1,62 @@
+{
+  "uid": "4jef1w36wq9w",
+  "name": "上传",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      145,
+      38
+    ],
+    "value-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#E3E3E3FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "control-background": "#313E4D00",
+    "control-border": "#949CA400",
+    "background": true,
+    "background-image": {
+      "relativePath": "/kits/assets/86c0de6b46fecc5c8faf11619a8082f15b703ad5989d9a5c3d6f0300180df5e1.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/86c0de6b46fecc5c8faf11619a8082f15b703ad5989d9a5c3d6f0300180df5e1.webp"
+    },
+    "use-nine-patch": true,
+    "nine-patch": {
+      "top": 79.84848484848484,
+      "right": 51.9148936170213,
+      "bottom": 15.151515151515156,
+      "left": 36.17021276595743
+    },
+    "value-offset-x": 12
+  },
+  "type": "widget.basic.upload",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "control-style": {},
+    "font": {},
+    "space": {
+      "locked": true,
+      "fold": "unfold"
+    },
+    "background": {
+      "fold": "unfold"
+    },
+    "responsive": {},
+    "border": {}
+  },
+  "widgetType": "widget.basic.upload",
+  "size": [
+    145,
+    38
+  ]
+}

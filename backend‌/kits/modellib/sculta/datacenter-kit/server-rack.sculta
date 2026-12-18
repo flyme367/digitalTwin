@@ -1,0 +1,6 @@
+frame = box(0.84, 1.06, 2.15) | bevel("all", 0.015, segs=1) | align_z0(0) | mat("rack_blk", color=(0.14, 0.16, 0.20), metallic=0.65, roughness=0.38)
+mesh = box(0.74, 0.04, 1.98) | align_z0(0.08) | move(0, -0.52, 0) | mat("mesh_dk", color=(0.20, 0.24, 0.30), metallic=0.55, roughness=0.46)
+u1 = box(0.68, 0.05, 0.10) | align_z0(1.75) | move(0, -0.53, 0) | mat("led_c", color=(0.20, 0.78, 0.98), emissive=(0.12, 0.52, 0.78), roughness=0.20)
+u2 = box(0.68, 0.05, 0.10) | align_z0(1.42) | move(0, -0.53, 0) | mat("led_g", color=(0.22, 0.90, 0.50), emissive=(0.12, 0.58, 0.28), roughness=0.20)
+u3 = box(0.68, 0.05, 0.10) | align_z0(1.08) | move(0, -0.53, 0) | mat("led_c", color=(0.20, 0.78, 0.98), emissive=(0.12, 0.52, 0.78), roughness=0.20)
+u4 = box(0.68, 0.05, 0.10) | align_z0(0.74) | move(0, -0.53, 0) | mat("led_g", color=(0.22, 0.90, 0.50), emissive=(0.12, 0.58, 0.28), roughness=0.20)

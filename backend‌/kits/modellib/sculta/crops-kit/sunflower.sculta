@@ -1,0 +1,5 @@
+stem = cyl(0.045, 1.38, segs=10) | align_z0(0) | mat("sf_stem", color=(0.24, 0.56, 0.20), roughness=0.80)
+l1 = sphere(0.22, segs=12, rings=8) | scale(1.4, 0.8, 0.18) | rot(0, 20, 0) | move(0.24, 0, 0.65) | mat("sf_leaf", color=(0.22, 0.54, 0.20), roughness=0.78)
+l2 = sphere(0.20, segs=12, rings=8) | scale(1.4, 0.8, 0.18) | rot(0, -20, 0) | move(-0.22, 0, 0.88) | mat("sf_leaf", color=(0.22, 0.54, 0.20), roughness=0.78)
+petals = cyl(0.38, 0.06, segs=18, axis=y) | rot(0, 0, 45) | move(0.02, -0.02, 1.44) | mat("sf_petal", color=(0.96, 0.78, 0.12), roughness=0.68)
+center = cyl(0.22, 0.08, segs=16, axis=y) | rot(0, 0, 45) | move(0.03, -0.03, 1.44) | mat("sf_seed", color=(0.28, 0.18, 0.10), roughness=0.86)

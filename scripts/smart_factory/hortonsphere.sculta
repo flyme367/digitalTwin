@@ -1,0 +1,47 @@
+# Hortonsphere spherical storage tank (sphere r=3.3, center z=5.0)
+R = 3.30
+CZ = 5.05
+
+sphere_vessel = sphere(R, segs=48, rings=32)
+  | move(0, 0, CZ)
+  | smooth(55)
+  | mat("sphere_shell", color=(0.14, 0.16, 0.21), metallic=0.78, roughness=0.22)
+
+_eq_ring = torus(R + 0.05, 0.075, segs=48, rings=12) | move(0, 0, CZ)
+_top_collar = pipe(0.72, 0.56, 0.32, segs=28, z0=CZ + R - 0.14)
+_top_hatch = cyl(0.76, 0.12, segs=28, z0=CZ + R + 0.14)
+_top_rail_post = [
+  cyl(0.035, 0.65, segs=10, at=(1.08 * cos(2*pi*i/8), 1.08 * sin(2*pi*i/8), CZ + R + 0.22))
+  for i in range(8)
+]
+_top_rail = torus(1.08, 0.035, segs=32, rings=8) | move(0, 0, CZ + R + 0.52)
+_top_rail_mid = torus(1.08, 0.025, segs=32, rings=8) | move(0, 0, CZ + R + 0.26)
+_top_deck = pipe(1.12, 0.52, 0.08, segs=32, z0=CZ + R - 0.14)
+
+_legs = [
+  cyl(0.20, CZ + 0.25, segs=14,
+      at=(R * 0.96 * cos(2*pi*i/6), R * 0.96 * sin(2*pi*i/6), (CZ + 0.25) / 2))
+  for i in range(6)
+]
+_pads = [
+  box(0.72, 0.72, 0.28,
+      at=(R * 0.96 * cos(2*pi*i/6), R * 0.96 * sin(2*pi*i/6), 0.14),
+      rot=(0, 0, i * 60))
+  for i in range(6)
+]
+_brace_ring = torus(R * 0.96, 0.08, segs=42, rings=8) | move(0, 0, 1.85)
+_bot_pipe = cyl(0.26, 1.65, segs=18, z0=0.25)
+_bot_out = cyl(0.18, 2.4, segs=16, axis=y, at=(0, -1.2, 0.45))
+
+# Diagonal steel access brace struts between adjacent legs
+_st_col1 = cyl(0.10, CZ + 2.6, segs=10, at=(R + 0.55, -0.45, (CZ + 2.6)/2))
+_st_col2 = cyl(0.10, CZ + 2.6, segs=10, at=(R + 0.55,  0.45, (CZ + 2.6)/2))
+_st_rungs = [box(0.18, 0.92, 0.06, at=(R + 0.55, 0, 0.5 + i * 0.55)) for i in range(13)]
+
+sphere_frame = union([_eq_ring, _top_collar, _top_hatch, _top_deck, _top_rail, _top_rail_mid, _brace_ring, _bot_pipe, _bot_out, _st_col1, _st_col2])
+  | add(_legs)
+  | add(_pads)
+  | add(_top_rail_post)
+  | add(_st_rungs)
+  | smooth(35)
+  | mat("sphere_frame", color=(0.08, 0.10, 0.14), metallic=0.72, roughness=0.38)

@@ -1,0 +1,4 @@
+r1 = cyl(0.024, 1.35, segs=8) | align_z0(0) | rot(6, 4, 0) | move(-0.18, -0.12, 0) | mat("wr1", color=(0.18, 0.48, 0.28), roughness=0.74)
+r2 = cyl(0.024, 1.48, segs=8) | align_z0(0) | rot(-5, 7, 0) | move(0.16, 0.10, 0) | mat("wr2", color=(0.22, 0.54, 0.32), roughness=0.72)
+r3 = cyl(0.022, 1.28, segs=8) | align_z0(0) | rot(8, -6, 0) | move(0.08, -0.18, 0) | mat("wr1", color=(0.16, 0.44, 0.26), roughness=0.76)
+r4 = cyl(0.022, 1.42, segs=8) | align_z0(0) | rot(-7, -5, 0) | move(-0.10, 0.18, 0) | mat("wr2", color=(0.24, 0.56, 0.34), roughness=0.72)

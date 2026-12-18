@@ -1,0 +1,6 @@
+stem = cone(0.22, 0.14, 1.75, segs=12) | align_z0(0) | smooth(40) | mat("bstem", color=(0.34, 0.52, 0.22), roughness=0.78)
+l1 = box(1.55, 0.46, 0.05) | rot(0, 22, 0) | move(0.75, 0, 1.95) | mat("blf1", color=(0.24, 0.62, 0.22), roughness=0.72)
+l2 = box(1.55, 0.46, 0.05) | rot(0, 24, 72) | move(0.23, 0.72, 1.95) | mat("blf2", color=(0.28, 0.66, 0.25), roughness=0.70)
+l3 = box(1.55, 0.46, 0.05) | rot(0, 20, 144) | move(-0.61, 0.44, 1.98) | mat("blf1", color=(0.20, 0.56, 0.20), roughness=0.74)
+l4 = box(1.55, 0.46, 0.05) | rot(0, 24, 216) | move(-0.61, -0.44, 1.95) | mat("blf2", color=(0.26, 0.64, 0.24), roughness=0.72)
+l5 = box(1.55, 0.46, 0.05) | rot(0, 22, 288) | move(0.23, -0.72, 1.95) | mat("blf1", color=(0.22, 0.58, 0.21), roughness=0.73)

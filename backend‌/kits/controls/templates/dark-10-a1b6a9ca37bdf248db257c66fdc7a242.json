@@ -1,0 +1,116 @@
+{
+  "uid": "b1iox0l5rsyx",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      399,
+      109
+    ],
+    "max-value": 100,
+    "min-value": 0,
+    "autoplay": true,
+    "autoplay-step": 15,
+    "progress-size": 4,
+    "point-radius": 8,
+    "progress-color": {
+      "angle": "270",
+      "colors": [
+        {
+          "color": "rgb(16, 135, 228)",
+          "position": 0
+        }
+      ]
+    },
+    "background-color": "#4F535477",
+    "point-color": {
+      "angle": "r",
+      "colors": [
+        {
+          "color": "rgb(16, 135, 228)",
+          "position": 0
+        },
+        {
+          "color": "rgb(16, 135, 228)",
+          "position": 35.5
+        },
+        {
+          "color": "rgb(255, 255, 255)",
+          "position": 36
+        }
+      ]
+    },
+    "looping": false,
+    "node-basic-cluster": {
+      "indexes": [
+        "idx-u2d76j3f757e",
+        "idx-f90q32iowrtl",
+        "idx-3h9s8ndc5vgt"
+      ],
+      "idx-u2d76j3f757e": {
+        "node-value": 24
+      },
+      "idx-f90q32iowrtl": {
+        "node-value": 51
+      },
+      "idx-3h9s8ndc5vgt": {
+        "node-value": 78
+      }
+    },
+    "node-enable": true,
+    "node-name-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#FFFFFFFF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "node-color": "#FFFFFFFF",
+    "interacts": {
+      "version": 3
+    }
+  },
+  "type": "widget.basic.progress-bar",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "animation": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    },
+    "border": {
+      "fold": "fold"
+    },
+    "linkage": {
+      "fold": "fold",
+      "locked": true
+    },
+    "relationship": {
+      "fold": "unfold"
+    },
+    "cover": {
+      "fold": "fold"
+    },
+    "styleSetting": {
+      "fold": "unfold"
+    },
+    "nodeSetting": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.progress-bar",
+  "name": "进度条",
+  "size": [
+    399,
+    109
+  ]
+}

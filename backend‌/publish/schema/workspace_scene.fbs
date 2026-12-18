@@ -1,0 +1,33 @@
+namespace DigitalTwin.Workspace;
+
+// Scene snapshots contain geometry and presentation metadata for the browser canvas.
+// Chart layers use the board command protocol independently of this snapshot.
+enum View:ubyte { Scene, Board }
+
+struct Vec3 {
+  x:float;
+  y:float;
+  z:float;
+}
+
+struct CameraPose {
+  position:Vec3;
+  target:Vec3;
+}
+
+struct Cuboid {
+  center:Vec3;
+  size:Vec3;
+  color:Vec3;
+  hidden:bool;
+}
+
+table WorkspaceScene {
+  view:View = Scene;
+  camera:CameraPose;
+  background:string;
+  cuboids:[Cuboid] (required);
+}
+
+root_type WorkspaceScene;
+file_identifier "DTWS";

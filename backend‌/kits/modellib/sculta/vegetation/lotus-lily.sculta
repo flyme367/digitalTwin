@@ -1,0 +1,4 @@
+pad1 = cyl(0.52, 0.04, segs=20) | align_z0(0) | move(-0.35, -0.22, 0) | mat("pad1", color=(0.18, 0.52, 0.24), roughness=0.70)
+pad2 = cyl(0.46, 0.04, segs=20) | align_z0(0) | move(0.42, 0.24, 0) | mat("pad2", color=(0.22, 0.58, 0.28), roughness=0.68)
+pad3 = cyl(0.38, 0.04, segs=18) | align_z0(0) | move(0.20, -0.42, 0) | mat("pad1", color=(0.16, 0.48, 0.22), roughness=0.72)
+bud = cone(0.22, 0.05, 0.34, segs=12) | align_z0(0.04) | move(-0.04, 0.06, 0) | smooth(40) | mat("lotus", color=(0.96, 0.62, 0.74), roughness=0.64)

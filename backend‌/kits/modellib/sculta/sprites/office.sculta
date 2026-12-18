@@ -1,0 +1,3 @@
+pin = cone(0.24, 0.02, 0.38, segs=16) | rot(180, 0, 0) | align_z0(0) | mat("pin_b", color=(0.20, 0.56, 0.94), roughness=0.32)
+disc = cyl(0.56, 0.12, segs=24, axis=y) | align_z0(0.36) | mat("disc_b", color=(0.18, 0.54, 0.92), emissive=(0.06, 0.18, 0.36), roughness=0.28)
+icon = box(0.36, 0.16, 0.50) | align_z0(0.66) | mat("wht", color=(0.95, 0.97, 1.0), roughness=0.30)

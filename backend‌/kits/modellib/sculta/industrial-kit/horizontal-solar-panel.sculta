@@ -1,0 +1,67 @@
+# 水平光伏板 - horizontal-solar-panel
+# Target approxSizeMeters: [4.2, 1.0, 3.2] -> Sculta [4.20, 3.20, 1.00]
+# rootName: 水平光伏板 (static)
+_root = "水平光伏板"
+
+# 1. Multi-column space-frame support grid (4 columns X x 3 rows Y = 12 legs on z0=0)
+# cx = -1.72 + (i % 4) * 1.1467, cy = -1.22 + floor(i / 4) * 1.22
+def col_h(cy) = 0.81 + cy * 0.095
+
+_footpads = union([
+  box(0.14, 0.14, 0.025, z0=0, at=(-1.72 + (i % 4) * 1.1467, -1.22 + floor(i / 4) * 1.22, 0))
+  for i in range(12)
+])
+_posts = union([
+  cyl(0.032, col_h(-1.22 + floor(i / 4) * 1.22), segs=14, z0=0.02, at=(-1.72 + (i % 4) * 1.1467, -1.22 + floor(i / 4) * 1.22, 0))
+  for i in range(12)
+])
+_long_beams = union([
+  box(3.96, 0.055, 0.065, at=(0, -1.22 + i * 1.22, col_h(-1.22 + i * 1.22) + 0.02))
+  for i in range(3)
+])
+_cross_rafters = union([
+  box(0.055, 3.04, 0.065, at=(-1.72 + i * 1.1467, 0, 0)) | rot(5.5, 0, 0) | move(0, 0, 0.84)
+  for i in range(4)
+])
+_knee_braces = union([
+  tube([(-1.72 + (i % 2) * 3.44, -1.22 + floor(i / 2) * 1.22, col_h(-1.22 + floor(i / 2) * 1.22) - 0.26),
+        (-1.72 + (i % 2) * 3.44, -1.22 + floor(i / 2) * 1.22 + 0.28, col_h(-1.22 + floor(i / 2) * 1.22) + 0.02)], r=0.018, segs=8)
+  for i in range(4)
+])
+
+_support_columns_and_grid = union([_footpads, _posts, _long_beams, _cross_rafters, _knee_braces])
+  | mat("frame_steel_dark", color=(0.48, 0.52, 0.56), metallic=0.72, roughness=0.34)
+
+# 2. Low-tilt 4x3 solar module canopy (4.18m x 3.16m overall, clear gaps between modules)
+_tilt = 5.5
+_pz = 0.89
+
+def mod_frame(mx, my) = union([
+  box(0.98, 0.032, 0.042, at=(mx, my - 0.47, 0)),
+  box(0.98, 0.032, 0.042, at=(mx, my + 0.47, 0)),
+  box(0.032, 0.98, 0.042, at=(mx - 0.47, my, 0)),
+  box(0.032, 0.98, 0.042, at=(mx + 0.47, my, 0)),
+  box(0.94, 0.94, 0.014, at=(mx, my, -0.014)),
+  box(0.008, 0.92, 0.010, at=(mx - 0.23, my, 0.014)),
+  box(0.008, 0.92, 0.010, at=(mx,        my, 0.014)),
+  box(0.008, 0.92, 0.010, at=(mx + 0.23, my, 0.014)),
+  box(0.92, 0.008, 0.010, at=(mx, my - 0.23, 0.014)),
+  box(0.92, 0.008, 0.010, at=(mx, my,        0.014)),
+  box(0.92, 0.008, 0.010, at=(mx, my + 0.23, 0.014))
+])
+
+_panel_frames = union([
+  mod_frame(-1.54 + (i % 4) * 1.025, -1.03 + floor(i / 4) * 1.03)
+  for i in range(12)
+]) | rot(_tilt, 0, 0) | move(0, 0, _pz)
+  | mat("alu_frame", color=(0.78, 0.81, 0.85), metallic=0.82, roughness=0.25)
+
+_solar_cells = union([
+  box(0.91, 0.91, 0.018, at=(-1.54 + (i % 4) * 1.025, -1.03 + floor(i / 4) * 1.03, 0.005))
+  for i in range(12)
+]) | rot(_tilt, 0, 0) | move(0, 0, _pz)
+  | mat("solar_cell_blue", color=(0.06, 0.22, 0.46), metallic=0.35, roughness=0.14)
+
+inst(_support_columns_and_grid, at=[(0, 0, 0)], group=_root, name="support_columns_and_grid")
+inst(_panel_frames,             at=[(0, 0, 0)], group=_root, name="panel_frames")
+inst(_solar_cells,              at=[(0, 0, 0)], group=_root, name="solar_cells")

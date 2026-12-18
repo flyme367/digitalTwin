@@ -1,0 +1,79 @@
+# 平板手推车 - flatbed-hand-truck
+# Target approxSizeMeters: [0.75, 0.95, 1.2] -> Sculta [0.75, 1.20, 0.95]
+_root = "平板手推车"
+
+# 1. Yellow Steel Flatbed Platform Deck + Under-frame Stiffeners + Non-slip Deck Surface
+_deck_plate = box(0.73, 1.16, 0.052, z0=0.145)
+  | bevel(vertical, 0.05, segs=2)
+  | bevel(top_rim, 0.010, segs=1)
+  | mat("truck_yellow", color=(0.94, 0.76, 0.12), metallic=0.35, roughness=0.34)
+
+_under_rails = union([
+  box(0.045, 1.06, 0.028, at=(-0.28, 0, 0.132)),
+  box(0.045, 1.06, 0.028, at=( 0.28, 0, 0.132)),
+  box(0.60, 0.045, 0.028, at=(0, -0.46, 0.132)),
+  box(0.60, 0.045, 0.028, at=(0,  0.46, 0.132))
+]) | mat("truck_yellow", color=(0.94, 0.76, 0.12), metallic=0.35, roughness=0.34)
+
+_deck_mat = box(0.65, 1.06, 0.010, z0=0.194)
+  | bevel(vertical, 0.03, segs=1)
+  | mat("deck_mat", color=(0.82, 0.66, 0.12), metallic=0.20, roughness=0.65)
+
+_platform_deck = union([_deck_plate, _under_rails, _deck_mat])
+
+# 2. Dark Grey Ergonomic Curved Tubular Push Handle + Crossbars + Mounting Sockets
+_u_tube = tube(bezier([
+  (-0.30, 0.50, 0.18),
+  (-0.30, 0.54, 0.62),
+  (-0.30, 0.58, 0.88),
+  (-0.22, 0.59, 0.95),
+  ( 0.00, 0.59, 0.95),
+  ( 0.22, 0.59, 0.95),
+  ( 0.30, 0.58, 0.88),
+  ( 0.30, 0.54, 0.62),
+  ( 0.30, 0.50, 0.18)
+], segs=32), r=0.020) | smooth(42)
+
+_cross_bars = union([
+  cyl(0.015, 0.60, segs=16, axis=x, at=(0, 0.53, 0.44)),
+  cyl(0.015, 0.60, segs=16, axis=x, at=(0, 0.55, 0.70)),
+  cyl(0.032, 0.055, segs=18, z0=0.18, at=(-0.30, 0.50, 0.18)),
+  cyl(0.032, 0.055, segs=18, z0=0.18, at=( 0.30, 0.50, 0.18))
+]) | smooth(42)
+
+_push_handle = union([_u_tube, _cross_bars])
+  | mat("handle_grey", color=(0.24, 0.26, 0.29), metallic=0.62, roughness=0.38)
+
+# 3. Black Corner & Perimeter Bumper Trim
+_bumper_outer = box(0.75, 1.18, 0.034, z0=0.152) | bevel(vertical, 0.055, segs=2)
+_bumper_inner = box(0.70, 1.13, 0.06, z0=0.14) | bevel(vertical, 0.045, segs=2)
+_bumper_trim = _bumper_outer | cut(_bumper_inner)
+  | mat("bumper_black", color=(0.10, 0.11, 0.12), roughness=0.78)
+
+# 4. 4 Detailed Swivel Caster Mounting Plates + Steel Yoke Forks
+def caster_fork(cx, cy) = union([
+  box(0.09, 0.09, 0.012, at=(cx, cy, 0.124)),
+  cyl(0.028, 0.024, segs=14, at=(cx, cy, 0.11)),
+  box(0.010, 0.044, 0.065, at=(cx - 0.026, cy + 0.01, 0.08)),
+  box(0.010, 0.044, 0.065, at=(cx + 0.026, cy + 0.01, 0.08)),
+  cyl(0.010, 0.066, segs=12, axis=x, at=(cx, cy + 0.015, 0.062))
+])
+
+_caster_forks = union([
+  caster_fork(-0.27, -0.45),
+  caster_fork( 0.27, -0.45),
+  caster_fork(-0.27,  0.45),
+  caster_fork( 0.27,  0.45)
+]) | smooth(42) | mat("fork_steel", color=(0.58, 0.60, 0.64), metallic=0.82, roughness=0.28)
+
+# 5. 4 Black Rubber Caster Wheels touching z0=0
+_caster_wheels = cyl(0.062, 0.040, segs=22, axis=x, at=[
+  (-0.27, -0.435, 0.062), ( 0.27, -0.435, 0.062),
+  (-0.27,  0.465, 0.062), ( 0.27,  0.465, 0.062)
+]) | smooth(42) | mat("tire_black", color=(0.09, 0.09, 0.10), roughness=0.82)
+
+inst(_platform_deck, at=[(0,0,0)], group=_root, name="platform_deck")
+inst(_push_handle,   at=[(0,0,0)], group=_root, name="push_handle")
+inst(_bumper_trim,   at=[(0,0,0)], group=_root, name="bumper_trim")
+inst(_caster_forks,  at=[(0,0,0)], group=_root, name="caster_forks")
+inst(_caster_wheels, at=[(0,0,0)], group=_root, name="caster_wheels")

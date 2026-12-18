@@ -1,0 +1,168 @@
+// Typed input to the Bevy media renderer (image / video / carousel / carousel-video / audio).
+// Authoring state and runtime decoders are converted to this snapshot before
+// crossing the Wasm boundary; textures travel separately via `register_image`.
+
+enum MediaKind : ubyte {
+  Image, Video, Carousel, CarouselVideo, Audio, Monitor, Pdf
+}
+
+enum MediaFit : ubyte {
+  Stretch, Contain, Cover, Tile
+}
+
+enum MediaAnim : ubyte {
+  None, Clockwise, CounterClockwise, Blink, Slide, Flip
+}
+
+enum MediaArrows : ubyte {
+  Always, Hover, Never
+}
+
+enum ButtonPosition : ubyte {
+  Inside, Outside
+}
+
+enum PlayMode : ubyte {
+  PauseResume, Restart
+}
+
+/// 边框样式（媒体边框设置组；非 solid 由引擎逐段绘制）。
+enum BorderStyle : ubyte {
+  Solid, Dashed, Dotted, None
+}
+
+/// 山海鲸「后期」滤镜，解码上传时由前端应用，引擎不再处理像素。
+/// 零值按「未设置」处理：contrast/saturate/brightness ≤ 0 时回落为 1。
+struct PostProcess {
+  contrast: float;
+  saturate: float;
+  brightness: float;
+  hue: float;
+  blur: float;
+}
+
+/// PDF 翻页按钮字体（family 为空时用默认比例字体）。
+table PdfButtonFont {
+  family:string;
+  size:float = 14;
+  /// 0xRRGGBBAA.
+  color:uint = 0xffffffff;
+  bold:bool;
+  italic:bool;
+  underline:bool;
+  strike:bool;
+}
+
+table MediaSnapshot {
+  kind:MediaKind;
+  fit:MediaFit = Stretch;
+  src_urls:[string];
+  selected_url:string;
+  selected_fit:MediaFit = Stretch;
+  post_process:PostProcess;
+  transparent_black:bool = false;
+  autoplay:bool = true;
+  loop_playback:bool = true;
+  loop_start:float = 0;
+  start_time:float = 0;
+  volume:float = 100;
+  playback_rate:float = 1;
+  muted:bool = true;
+  hide_controls:bool = false;
+  play_mode:PlayMode = PauseResume;
+  allow_zoom:bool = false;
+  original_size:bool = false;
+  show_selected:bool = false;
+  play_animation:bool = false;
+  /// Image: rotation/blink; Carousel: Slide|Flip transition. See `MediaAnim`.
+  anim_type:MediaAnim = None;
+  /// Index into the shared easing table (none, exponentialIn/Out/InOut,
+  /// backIn/Out/InOut, slowIn/Out/InOut).
+  easing:ubyte = 0;
+  anim_delay:float = 1;
+  anim_duration:float = 1;
+  anim_loop:bool = false;
+  anim_interval:float = 0;
+  /// 0 = plain stack, 1 = card stack.
+  display_style:ubyte = 0;
+  /// 0 = horizontal, 1 = vertical.
+  direction:ubyte = 0;
+  side_opacity:float = 100;
+  indicator_enabled:bool = true;
+  button_position:ButtonPosition = Inside;
+  button_width:float = 30;
+  button_height:float = 10;
+  /// 0xRRGGBBAA.
+  button_color:uint = 0xffffffff;
+  button_radius:float = 0;
+  arrows:MediaArrows = Always;
+  prev_arrow_url:string;
+  next_arrow_url:string;
+  /// Fallback runtime values used until the first `update_media_runtime` push.
+  playing:bool = false;
+  current_sec:float = 0;
+  duration_sec:float = 0;
+  index:uint = 0;
+  count:uint = 0;
+  // ---- 监控（Monitor）----
+  /// 0 = HLS, 1 = RTSP, 2 = RTMP, 3 = FLV.
+  protocol:ubyte = 0;
+  /// 0 = UDP, 1 = TCP, 2 = UDP_MULTICAST, 3 = HTTP.
+  rtsp_transport:ubyte = 1;
+  h265:bool = false;
+  limit_resolution:bool = false;
+  /// 限制分辨率宽度（0 = 不限制；高度由引擎按比例推算）。
+  monitor_scale_w:float = 1920;
+  monitor_scale_h:float = -1;
+  no_buffer:bool = true;
+  /// 监控「显示控制条」默认 false（与视频 hideControls 语义相反）。
+  show_controls:bool = false;
+  destroy_delay:float = 20;
+  keep_stream_when_hidden:bool = false;
+  load_timeout:float = 5;
+  auto_size:bool = false;
+  // ---- 基础 PDF ----
+  /// 0xRRGGBBAA.
+  loading_color:uint = 0xff333333;
+  pdf_button_size:float = 30;
+  button_font:PdfButtonFont;
+  click_next:bool = false;
+  // ---- 边框设置（样式写入媒体快照；颜色/宽度/圆角走 WidgetStyle）----
+  border_style:BorderStyle = Solid;
+  // ---- 背景设置（背景图/填充方式/模糊；背景颜色走 WidgetStyle.panel_background）----
+  background_url:string;
+  /// 背景图填充：0 拉伸 1 平铺 2 不填充。
+  background_fit:ubyte = 0;
+  background_blur:float = 0;
+  // ---- 响应式布局（山海鲸壳层字段，存储不渲染）----
+  /// 横向：0 左 1 右 2 水平居中 3 左右固定 4 水平缩放。
+  responsive_x:ubyte = 0;
+  /// 纵向：0 上 1 下 2 垂直居中 3 上下固定 4 垂直缩放。
+  responsive_y:ubyte = 0;
+}
+
+/// Live decoder state pushed at low frequency via `update_media_runtime`.
+table MediaRuntime {
+  playing:bool;
+  current_sec:float;
+  duration_sec:float;
+  muted:bool;
+  volume:float = 100;
+  index:uint;
+  from_index:uint;
+  /// Carousel transition progress 0..1; negative means no transition.
+  transition:float = -1;
+  /// Image zoom (allowZoom preview interactions), 1 = native.
+  zoom:float = 1;
+  /// Image pan offset in board pixels (allowZoom preview interactions).
+  pan_x:float;
+  pan_y:float;
+  /// Image selected state (`showSelected` + interactions).
+  selected:bool;
+  /// PDF 当前页 / 总页数。
+  page:uint = 1;
+  pages:uint = 0;
+}
+
+root_type MediaSnapshot;
+file_identifier "DTMD";

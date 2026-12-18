@@ -1,0 +1,276 @@
+//! Pure-egui vector rendering for Shanhaibi dashboards, 6-layer compositing, widgets, and editor overlays.
+
+pub mod artboard;
+pub mod components;
+pub mod hud3d;
+pub mod overlay;
+
+pub use hud3d::{
+    Hud3DAction, Hud3DLayout, Hud3DState, camera_yaw_rad_from_pose, compute_runtime_compass_rect,
+    draw_runtime_compass,
+};
+pub mod text;
+
+use std::collections::HashMap;
+
+use digitaltwin_charts::{Chart, paint::ChartInteraction};
+use digitaltwin_controls::Control;
+use digitaltwin_kits::KitVisual;
+use digitaltwin_media::{Media, MediaRuntime};
+use digitaltwin_scene::{
+    ArtboardTransform, CanvasDocument, GizmoHandle, GizmoMode, GizmoSpace, ResizeHandle, SnapGuide,
+};
+use egui::{Pos2, Rect, TextureId};
+
+/// Projected screen-space geometry for the active 3D transform gizmo overlay.
+#[derive(Debug, Clone)]
+pub struct Projected3DGizmo {
+    /// Active tool mode (`Translate`, `Rotate`, or `Scale`).
+    pub mode: GizmoMode,
+    /// Active coordinate frame (`Global` or `Local`).
+    pub space: GizmoSpace,
+    /// Whether transform snapping is active.
+    pub snap: bool,
+    /// Projected gizmo origin in viewport pixels.
+    pub origin: Pos2,
+    /// Projected inner shaft start points `[X, Y, Z]` along camera-facing axes.
+    pub axis_starts: [Option<Pos2>; 3],
+    /// Projected positive axis tips `[+X, +Y, +Z]` along camera-facing axes.
+    pub axis_tips: [Option<Pos2>; 3],
+    /// Projected opposite axis tips `[-X, -Y, -Z]` (bidirectional Scale arrows).
+    pub neg_tips: [Option<Pos2>; 3],
+    /// Projected plane handle quads `[XY, XZ, YZ]`.
+    pub planes: [Option<[Pos2; 4]>; 3],
+    /// Projected camera-facing 90° curved arcs `[X, Y, Z]`.
+    pub rotate_arcs: [Vec<Pos2>; 3],
+    /// Projected full 3D rotation rings `[X, Y, Z]` shown during active drag.
+    pub rotate_rings: [Vec<Pos2>; 3],
+    /// Projected 8 radial 45° tick segments along the actively dragged rotation ring.
+    pub rotate_ticks: Vec<[Pos2; 2]>,
+    /// Currently hovered gizmo handle.
+    pub hovered: Option<GizmoHandle>,
+    /// Currently dragged gizmo handle.
+    pub active: Option<GizmoHandle>,
+    /// Swept angle sector points during an active `RotateY` drag.
+    pub rotate_arc: Vec<Pos2>,
+    /// Optional guide line along the actively dragged axis `[p0, p1]`.
+    pub active_guide_line: Option<[Pos2; 2]>,
+    /// Near-plane-clipped screen-space guide lines during active axis or plane drag:
+    /// `([p0, p1], axis_idx)` where `axis_idx` is `0 = X`, `1 = Y`, `2 = Z`.
+    pub active_guide_lines: Vec<([Pos2; 2], u8)>,
+    /// Optional vertical ground-drop elevation guide `(segment_to_y0, ground_point)` when
+    /// dragging a gizmo above or below the `Y = 0` plane.
+    pub ground_drop_line: Option<([Pos2; 2], Pos2)>,
+    /// Near-plane-clipped screen-space 3D object/ground magnetic snap guide lines:
+    /// `([p0, p1], axis_idx, is_ground)`.
+    pub snap_guide_lines: Vec<([Pos2; 2], u8, bool)>,
+    /// Optional elevation label `(screen_pos, text)` rendered beside `ground_drop_line`.
+    pub ground_drop_label: Option<(Pos2, String)>,
+}
+
+/// Ephemeral editor interaction visuals passed into the 2D overlay pass.
+#[derive(Debug, Default)]
+pub struct EditorOverlayState {
+    /// Currently hovered unlocked layer ID.
+    pub hovered_id: Option<String>,
+    /// Currently hovered `whaletwin` top drag-handle bar layer ID.
+    pub hovered_drag_bar_id: Option<String>,
+    /// Active drag or resize snap alignment guides.
+    pub snap_guides: Vec<SnapGuide>,
+    /// Active marquee selection box in viewport coordinates.
+    pub marquee_rect: Option<Rect>,
+    /// Floating HUD text shown during drag/resize (`X: ... Y: ... px`).
+    pub hud_text: Option<String>,
+    /// Active resize handle highlight.
+    pub active_handle: Option<ResizeHandle>,
+}
+
+/// Interactive event emitted by a runtime widget during preview/published rendering.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WidgetClickFeedback {
+    /// Layer ID that triggered the interaction.
+    pub layer_id: String,
+    /// Interaction category (`"tab"`, `"button"`, `"switch"`, `"select"`).
+    pub kind: String,
+    /// Selected or toggled value.
+    pub value: String,
+}
+
+/// External assets and caches provided by the Bevy render bridge.
+pub struct RenderContextData<'a> {
+    /// Decoded `DTCH` charts keyed by layer ID.
+    pub charts: &'a HashMap<String, Chart>,
+    /// Decoded `DTCT` controls keyed by layer ID.
+    pub controls: &'a HashMap<String, Control>,
+    /// Decoded `DTMD` media snapshots keyed by layer ID.
+    pub media: &'a HashMap<String, Media>,
+    /// Decoded `DTKT` kit snapshots keyed by layer ID.
+    pub kits: &'a HashMap<String, KitVisual>,
+    /// Live media runtime pushes keyed by layer ID.
+    pub media_runtimes: &'a HashMap<String, MediaRuntime>,
+    /// Per-layer media view state (image animation replay tracking).
+    pub media_views: &'a mut HashMap<String, digitaltwin_media::paint::MediaViewState>,
+    /// Registered background or media textures (`TextureId` + original dimensions).
+    pub textures: &'a HashMap<String, (TextureId, [f32; 2])>,
+    /// Persistent chart interaction state keyed by layer ID.
+    pub chart_interactions: &'a mut HashMap<String, ChartInteraction>,
+    /// Layer and pointer origin for the current runtime gesture.
+    pub pointer_press: Option<(&'a str, Pos2)>,
+    /// Current pointer position in viewport pixels.
+    pub pointer: Option<Pos2>,
+    /// Topmost editable layer under the pointer.
+    pub editor_hovered_layer: Option<&'a str>,
+    /// Whether a pointer click occurred this frame.
+    pub clicked: bool,
+    /// Continuous animation clock in seconds.
+    pub elapsed_sec: f64,
+    /// Wall-clock unix seconds for real-time clock widgets.
+    pub unix_time_sec: f64,
+    /// Optional projected 3D wireframe bounding boxes for selected 3D entities.
+    pub projected_3d_boxes: &'a [(String, [Pos2; 8], bool)],
+    /// Optional projected 3D transform gizmo for the primary selected 3D entity.
+    pub projected_3d_gizmo: Option<&'a Projected3DGizmo>,
+    /// Optional 3D viewport HUD state (ProUI Foundry-style `bevy_egui` toolbar & orientation gizmo).
+    pub hud_3d: Option<Hud3DState>,
+    /// Accumulated runtime widget interaction events from this frame.
+    pub widget_events: &'a mut Vec<WidgetClickFeedback>,
+}
+
+/// Draws a complete Shanhaibi document (editor stage or finished preview/published frame).
+/// Returns the computed [`ArtboardTransform`] for ruler and input synchronization.
+pub fn draw_document(
+    ctx: &egui::Context,
+    doc: &CanvasDocument,
+    viewport_rect: Rect,
+    overlay: &EditorOverlayState,
+    data: &mut RenderContextData<'_>,
+) -> ArtboardTransform {
+    let transform = artboard::draw_stage_and_boards(ctx, doc, viewport_rect, data);
+    if doc.mode == digitaltwin_scene::RenderMode::Editor {
+        overlay::draw_editor_overlays(ctx, doc, viewport_rect, transform, overlay, data);
+    }
+    transform
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use digitaltwin_scene::{
+        ActiveRole, BoardLayerStack, BoardSettings, CameraPose, LayerNode, RenderMode, SceneView,
+        WidgetCategory, WidgetConfig, WidgetStyle, ZoomMode,
+    };
+
+    #[test]
+    fn draws_editor_and_preview_boards_without_panics() {
+        let ctx = egui::Context::default();
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b1".into(),
+                name: "看板1".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![
+                    LayerNode {
+                        id: "title".into(),
+                        name: "主标题".into(),
+                        group_id: None,
+                        parent_id: None,
+                        category: WidgetCategory::Text,
+                        preset_id: Some("text-title".into()),
+                        center: [0.0, 0.0, -3.5],
+                        size: [8.0, 1.0, 0.8],
+                        color: [0.2, 0.7, 1.0],
+                        hidden: false,
+                        locked: false,
+                        style: WidgetStyle {
+                            rotation_deg: 12.0,
+                            ..WidgetStyle::default()
+                        },
+                        widget_config: WidgetConfig::default(),
+                        has_chart: false,
+                        twin_scene: None,
+                        node_ext: None,
+                    },
+                    LayerNode {
+                        id: "ctrl".into(),
+                        name: "开关".into(),
+                        group_id: None,
+                        parent_id: None,
+                        category: WidgetCategory::Control,
+                        preset_id: Some("control-switch".into()),
+                        center: [2.0, 0.0, 1.0],
+                        size: [1.2, 1.0, 0.5],
+                        color: [0.0, 0.54, 1.0],
+                        hidden: false,
+                        locked: true,
+                        style: WidgetStyle::default(),
+                        widget_config: WidgetConfig::default(),
+                        has_chart: false,
+                        twin_scene: None,
+                        node_ext: None,
+                    },
+                ],
+                twin_scene_doc: None,
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: vec!["title".into()],
+            show_grid: true,
+            show_rulers: true,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        let charts = HashMap::new();
+        let controls = HashMap::new();
+        let textures = HashMap::new();
+        let mut chart_interactions = HashMap::new();
+        let mut events = Vec::new();
+        let media = HashMap::new();
+        let kits = HashMap::new();
+        let media_runtimes = HashMap::new();
+        let mut media_views = HashMap::new();
+        let mut data = RenderContextData {
+            charts: &charts,
+            controls: &controls,
+            media: &media,
+            kits: &kits,
+            media_runtimes: &media_runtimes,
+            media_views: &mut media_views,
+            textures: &textures,
+            chart_interactions: &mut chart_interactions,
+            pointer_press: None,
+            pointer: Some(egui::pos2(300.0, 200.0)),
+            editor_hovered_layer: None,
+            clicked: false,
+            elapsed_sec: 1.5,
+            unix_time_sec: 1_764_200_000.0,
+            projected_3d_boxes: &[],
+            projected_3d_gizmo: None,
+            hud_3d: None,
+            widget_events: &mut events,
+        };
+
+        let viewport = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+        let input = egui::RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        };
+        ctx.begin_pass(input);
+        let t = draw_document(
+            &ctx,
+            &doc,
+            viewport,
+            &EditorOverlayState::default(),
+            &mut data,
+        );
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        assert!(t.scale_x > 0.0);
+        assert!(!out.shapes.is_empty());
+    }
+}

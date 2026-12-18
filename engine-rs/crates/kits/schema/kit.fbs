@@ -1,0 +1,308 @@
+// Typed input to the Bevy kit renderer (DTKT). Authoring and runtime state are
+// converted to this snapshot before crossing the Wasm boundary.
+
+enum KitKind : ubyte {
+  Panel = 0,
+  Popup = 1,
+  Card = 2,
+  Button = 3,
+  ButtonGroup = 4,
+  PanelTab = 5,
+  Weather = 6,
+  Table = 7,
+  Text = 8,
+  Trend = 9,
+  List = 10,
+  Graphical = 11,
+  Scene3D = 12,
+  MainVisual = 13,
+  Dropdown = 14,
+  Search = 15,
+  ProgressBar = 16,
+  Iframe = 17,
+  Clock = 18,
+  Calendar = 19,
+  Timing = 20,
+  TimeScale = 21,
+  TimeSelect = 22,
+  TimeRange = 23,
+  AiChat = 24,
+  Gis2d = 25,
+  Checkbox = 26,
+  Input = 27,
+  Switch = 28,
+  NumberSlider = 29,
+  TimeSlider = 30,
+  ColorPicker = 31,
+  Upload = 32,
+  Tree = 33,
+  ProcessEquipment25d = 34,
+  ProcessChain25d = 35
+}
+
+enum KitAlign : ubyte {
+  Left = 0,
+  Center = 1,
+  Right = 2
+}
+
+enum KitVAlign : ubyte {
+  Top = 0,
+  Middle = 1,
+  Bottom = 2
+}
+
+enum KitImageFit : ubyte {
+  Stretch = 0,
+  Contain = 1,
+  Cover = 2,
+  Tile = 3,
+  NinePatch = 4
+}
+
+enum KitBorderStyle : ubyte {
+  Solid = 0,
+  Dashed = 1,
+  Dotted = 2,
+  None = 3
+}
+
+enum KitTabPosition : ubyte {
+  Top = 0,
+  Bottom = 1,
+  Left = 2,
+  Right = 3
+}
+
+enum KitShapeKind : ubyte {
+  Rect = 0,
+  Circle = 1,
+  Ellipse = 2,
+  Diamond = 3,
+  Triangle = 4,
+  Line = 5
+}
+
+struct KitNinePatch {
+  top: float;
+  right: float;
+  bottom: float;
+  left: float;
+}
+
+struct KitGradientStop {
+  color: uint;
+  position: float;
+}
+
+table KitFillStyle {
+  bg_color: uint = 0;
+  gradient_angle_deg: float = 0;
+  gradient_stops: [KitGradientStop];
+  bg_image_key: string;
+  bg_fit: KitImageFit = Stretch;
+  nine_patch: KitNinePatch;
+  border_color: uint = 0;
+  border_width: float = 0;
+  border_style: KitBorderStyle = Solid;
+  border_radius: float = 0;
+}
+
+table KitTextStyle {
+  size: float = 14;
+  color: uint = 0xffffffff;
+  bold: bool = false;
+  italic: bool = false;
+  underline: bool = false;
+  strike: bool = false;
+  letter_spacing: float = 0;
+  line_height: float = 1.2;
+  align: KitAlign = Center;
+  v_align: KitVAlign = Middle;
+  glow_color: uint = 0;
+  glow_blur: float = 0;
+  offset_x: float = 0;
+  offset_y: float = 0;
+}
+
+table KitButtonStateStyle {
+  fill: KitFillStyle;
+  text: KitTextStyle;
+}
+
+table KitItem {
+  label: string;
+  value: string;
+  icon_key: string;
+  selected: bool = false;
+  ratio: float = -1;
+  color: uint = 0;
+}
+
+table KitTableRow {
+  cells: [string];
+}
+
+table KitOptBool {
+  val: bool = false;
+}
+
+table KitOptInt {
+  val: long = 0;
+}
+
+table KitOptFloat {
+  val: double = 0;
+}
+
+table KitOptStr {
+  val: string;
+}
+
+table KitOptFile {
+  opt_type: string;
+  relative_path: string;
+  element_path: string;
+  relative_dir: string;
+}
+
+table KitOptVec {
+  items: [KitOptValueBox];
+}
+
+table KitOptMap {
+  entries: [KitOptionEntry];
+}
+
+union KitOptValue {
+  KitOptBool,
+  KitOptInt,
+  KitOptFloat,
+  KitOptStr,
+  KitOptFile,
+  KitOptVec,
+  KitOptMap
+}
+
+table KitOptValueBox {
+  val: KitOptValue;
+}
+
+table KitOptionEntry {
+  key: string (required);
+  val: KitOptValue;
+}
+
+table KitStateOptionsEntry {
+  state_key: string (required);
+  options: [KitOptionEntry];
+}
+
+table KitPiece3d {
+  uid: string;
+  name: string;
+  piece_type: string (required);
+  options: [KitOptionEntry];
+  states_options: [KitStateOptionsEntry];
+  pieces: [KitPiece3d];
+}
+
+table KitScene3d {
+  widget_type: string (required);
+  base_assets_url: string;
+  options: [KitOptionEntry];
+  pieces: [KitPiece3d];
+}
+
+table KitSnapshot {
+  kind: KitKind = Panel;
+  design_width: float = 300;
+  design_height: float = 64;
+  visible: bool = true;
+  pass_through: bool = false;
+  fill: KitFillStyle;
+  text_style: KitTextStyle;
+  text: string;
+  subtext: string;
+  value: string;
+  unit: string;
+  unit_style: KitTextStyle;
+  hover_style: KitButtonStateStyle;
+  active_style: KitButtonStateStyle;
+  checked: bool = false;
+  show_hover: bool = false;
+  show_selected: bool = false;
+  items: [KitItem];
+  active_index: uint = 0;
+  rows_count: uint = 1;
+  cols_count: uint = 1;
+  item_gap_x: float = 8;
+  item_gap_y: float = 8;
+  tab_position: KitTabPosition = Top;
+  tab_width: float = 80;
+  tab_height: float = 32;
+  mask_color: uint = 0;
+  weather_city: string;
+  weather_condition: string;
+  weather_temp: string;
+  weather_wind: string;
+  weather_icon_key: string;
+  weather_column: bool = false;
+  weather_reverse: bool = false;
+  weather_icon_size: float = 48;
+  table_columns: [string];
+  table_rows: [KitTableRow];
+  table_show_index: bool = false;
+  table_index_title: string;
+  table_header_height: float = 32;
+  table_row_height: float = 30;
+  table_row_gap: float = 0;
+  table_header_fill: KitFillStyle;
+  table_header_text: KitTextStyle;
+  table_odd_bg: uint = 0;
+  table_even_bg: uint = 0;
+  table_grid_color: uint = 0;
+  flip_digits: bool = false;
+  trend_direction: byte = 0;
+  shape_kind: KitShapeKind = Rect;
+  page_index: uint = 0;
+  page_count: uint = 1;
+  show_pager: bool = false;
+  single_line: bool = false;
+  item_default_fill: KitFillStyle;
+  main_element_image_key: string;
+  main_element_width: float = 260;
+  main_element_height: float = 260;
+  main_element_offset_x: float = 0;
+  main_element_offset_y: float = 0;
+  kpi_items: [KitItem];
+  kpi_title_style: KitTextStyle;
+  kpi_value_style: KitTextStyle;
+  menu_bg_image_key: string;
+  menu_icon_key: string;
+  animation_speed: float = 15;
+  animate_enabled: bool = true;
+  control_min: double = 0;
+  control_max: double = 100;
+  control_value: double = 0;
+  control_ratio: float = 0;
+  control_flags: uint = 0;
+  control_radius: float = 0;
+  control_size: float = 0;
+  control_border_width: float = 0;
+  control_offset_x: float = 0;
+  control_offset_y: float = 0;
+  control_pad_top: float = 0;
+  control_pad_right: float = 0;
+  control_pad_bottom: float = 0;
+  control_pad_left: float = 0;
+  cal_year: ushort = 2026;
+  cal_month: ubyte = 1;
+  cal_first_weekday: ubyte = 0;
+  cal_days_in_month: ubyte = 30;
+  cal_today: ubyte = 1;
+  scene3d: KitScene3d;
+}
+
+root_type KitSnapshot;
+file_identifier "DTKT";

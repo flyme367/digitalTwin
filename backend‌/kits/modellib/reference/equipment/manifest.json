@@ -1,0 +1,929 @@
+{
+  "category": "设备",
+  "slug": "equipment",
+  "tertiaryTags": [
+    "全部",
+    "公共设施",
+    "公共设备"
+  ],
+  "items": [
+    {
+      "id": "vending-machine-general",
+      "name": "售货机（通用型）",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/vending-machine-general.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/1rundu029isafprx73l7uio33u8n64gm.png",
+      "approxSizeMeters": [
+        1.0,
+        1.8,
+        0.9
+      ],
+      "description": "浅灰绿边框透明橱窗通用自动售货机（含货架与取货口），对应「设备 > 公共设施 > 售货机（通用型）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "售货机",
+          "children": [
+            {
+              "name": "售货机_primitive0",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive1",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive2",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive3",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive4",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive5",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive6",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive7",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive8",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive9",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive10",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive11",
+              "children": []
+            },
+            {
+              "name": "售货机_primitive12",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Sampled live: meshCount=13 (`售货机 -> 售货机_primitive0..12`). Placed without paywall despite crown badge."
+    },
+    {
+      "id": "vending-machine-cola",
+      "name": "售货机（可乐专用）",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/vending-machine-cola.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/5026ya77g1cghgm86sg9ju9z95mrn4ls.png",
+      "approxSizeMeters": [
+        0.8,
+        1.95,
+        0.75
+      ],
+      "description": "深蓝灯箱单门透明冷藏饮料售货机，对应「设备 > 公共设施 > 售货机（可乐专用）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "售货机（可乐专用）",
+          "children": [
+            {
+              "name": "售货机（可乐专用）_primitive0",
+              "children": []
+            },
+            {
+              "name": "售货机（可乐专用）_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "vending-machine-wide",
+      "name": "售货机（宽体）",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/vending-machine-wide.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/en5r7cj56b72xwb0cwca6cye4dd67byz.png",
+      "approxSizeMeters": [
+        1.45,
+        1.85,
+        0.9
+      ],
+      "description": "白色双联宽体广告屏自动售货机，对应「设备 > 公共设施 > 售货机（宽体）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "售货机（宽体）",
+          "children": [
+            {
+              "name": "售货机（宽体）_primitive0",
+              "children": []
+            },
+            {
+              "name": "售货机（宽体）_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "vending-machine-pink",
+      "name": "售货机（粉色）",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/vending-machine-pink.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ttv2go3mwli3nlglmaqA2fez7gxkej8o.png",
+      "approxSizeMeters": [
+        1.0,
+        1.85,
+        0.9
+      ],
+      "description": "粉棕面板立式透明橱窗自动售货机，对应「设备 > 公共设施 > 售货机（粉色）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "售货机（粉色）",
+          "children": [
+            {
+              "name": "售货机（粉色）_primitive0",
+              "children": []
+            },
+            {
+              "name": "售货机（粉色）_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "sensor-gate-double",
+      "name": "感应门(双)",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/sensor-gate-double.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/h82frqnilxqvcov8l7cswaclxshskvws.png",
+      "approxSizeMeters": [
+        2.5,
+        1.1,
+        1.6
+      ],
+      "description": "三柱双通道地铁/园区翼闸感应门，对应「设备 > 公共设施 > 感应门(双)」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "感应门",
+          "children": [
+            {
+              "name": "感应门_primitive0",
+              "children": []
+            },
+            {
+              "name": "感应门_primitive1",
+              "children": []
+            },
+            {
+              "name": "感应门_primitive2",
+              "children": []
+            },
+            {
+              "name": "感应门_primitive3",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Sampled live: meshCount=4 (`感应门 -> 感应门_primitive0..3`). Placed without paywall despite crown badge."
+    },
+    {
+      "id": "security-scanner",
+      "name": "安检模块",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/security-scanner.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/3lst9wcbib1hurzjztx7e9pxrlyk7n4v.png",
+      "approxSizeMeters": [
+        4.2,
+        2.2,
+        2.8
+      ],
+      "description": "X光行李安检机、安检门与三通道速通闸组合安检模块，对应「设备 > 公共设施 > 安检模块」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "安检模块",
+          "children": [
+            {
+              "name": "安检模块_primitive0",
+              "children": []
+            },
+            {
+              "name": "安检模块_primitive1",
+              "children": []
+            },
+            {
+              "name": "安检模块_primitive2",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "security-turnstile",
+      "name": "安检旋转门",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/security-turnstile.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/hwv1iegudqyp2rlyekfbi5g6svAytlpe.png",
+      "approxSizeMeters": [
+        3.2,
+        2.2,
+        1.8
+      ],
+      "description": "安检门与双向全高旋转栅栏门组合装置，对应「设备 > 公共设施 > 安检旋转门」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "安检门2.001",
+          "children": [
+            {
+              "name": "安检门2.001_primitive0",
+              "children": []
+            },
+            {
+              "name": "安检门2.001_primitive1",
+              "children": []
+            },
+            {
+              "name": "安检门2_TextureMerged_2",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Sampled live: meshCount=3 (`安检门2.001 -> [安检门2.001_primitive0, 安检门2.001_primitive1, 安检门2_TextureMerged_2]`)."
+    },
+    {
+      "id": "sensor-gate-single",
+      "name": "感应门(单个)",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/sensor-gate-single.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/4ood6epsmzAirnzuow2pdmeshdAlamjq.png",
+      "approxSizeMeters": [
+        1.5,
+        1.1,
+        1.4
+      ],
+      "description": "双柱单通道扇门刷卡感应门，对应「设备 > 公共设施 > 感应门(单个)」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "感应门(单个)",
+          "children": [
+            {
+              "name": "感应门(单个)_primitive0",
+              "children": []
+            },
+            {
+              "name": "感应门(单个)_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "electrical-box",
+      "name": "电箱",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/electrical-box.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/svavpulunezecbjn9qbmliwicbak4ar1.png",
+      "approxSizeMeters": [
+        1.2,
+        1.8,
+        0.8
+      ],
+      "description": "灰白底座立式户外单门警示电箱，对应「设备 > 公共设施 > 电箱」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "配电箱3",
+          "children": [
+            {
+              "name": "配电箱3_primitive0",
+              "children": []
+            },
+            {
+              "name": "配电箱3_primitive1",
+              "children": []
+            },
+            {
+              "name": "配电箱3_primitive2",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Sampled live: meshCount=3 (`配电箱3 -> 配电箱3_primitive0..2`). Also verified `空间位置检测` adds `检测物体距离` in `代码` tab."
+    },
+    {
+      "id": "outdoor-cabinet",
+      "name": "户外机柜",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/outdoor-cabinet.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/colpah8cA7fvetbmi6yhptry5cbpxjpx.png",
+      "approxSizeMeters": [
+        2.4,
+        1.6,
+        1.6
+      ],
+      "description": "带混凝土台基与金属围栏的蓝顶双门户外配电箱变机柜，对应「设备 > 公共设施 > 户外机柜」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "户外机柜",
+          "children": [
+            {
+              "name": "户外机柜_primitive0",
+              "children": []
+            },
+            {
+              "name": "户外机柜_primitive1",
+              "children": []
+            },
+            {
+              "name": "户外机柜_primitive2",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "cabinet-low",
+      "name": "机柜（矮）",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/cabinet-low.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/qqmxjpzmiyok6hzyftjqey3hvlhAsful.png",
+      "approxSizeMeters": [
+        0.8,
+        1.45,
+        0.7
+      ],
+      "description": "深绿灰色单门低矮立式控制/净水机柜，对应「设备 > 公共设施 > 机柜（矮）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "机柜（矮）",
+          "children": [
+            {
+              "name": "机柜（矮）_primitive0",
+              "children": []
+            },
+            {
+              "name": "机柜（矮）_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "power-tower-2",
+      "name": "电力塔Ⅱ",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/power-tower-2.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/gewAb2yxbhiandhnpd1ilx6gdstuupbb.png",
+      "approxSizeMeters": [
+        2.4,
+        6.0,
+        2.4
+      ],
+      "description": "三层三角悬臂钢桁架高压输电电力塔Ⅱ，对应「设备 > 公共设备 > 电力塔Ⅱ」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "电力塔Ⅱ",
+          "children": [
+            {
+              "name": "电力塔Ⅱ_primitive0",
+              "children": []
+            },
+            {
+              "name": "电力塔Ⅱ_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "power-tower-3",
+      "name": "电力塔Ⅲ",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/power-tower-3.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/mp7l5lAkly3yr4ca8mbi3kpbmkAz1qu6.png",
+      "approxSizeMeters": [
+        2.4,
+        6.0,
+        2.4
+      ],
+      "description": "尖顶双侧三层矩形横担钢桁架高压电力塔Ⅲ，对应「设备 > 公共设备 > 电力塔Ⅲ」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "电力塔Ⅲ",
+          "children": [
+            {
+              "name": "电力塔Ⅲ_primitive0",
+              "children": []
+            },
+            {
+              "name": "电力塔Ⅲ_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "power-tower-1",
+      "name": "电力塔Ⅰ",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/power-tower-1.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/6isdrhbcqbrvne10t28tiAshcdsk3wjt.png",
+      "approxSizeMeters": [
+        2.0,
+        4.5,
+        2.0
+      ],
+      "description": "四柱桁架双层挂线横担输电电力塔Ⅰ，对应「设备 > 公共设备 > 电力塔Ⅰ」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "电线杆",
+          "children": [
+            {
+              "name": "电线杆_primitive0",
+              "children": []
+            },
+            {
+              "name": "电线杆_primitive1",
+              "children": []
+            },
+            {
+              "name": "电线杆_primitive2",
+              "children": []
+            },
+            {
+              "name": "电线杆_primitive3",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Sampled live: meshCount=4 (`电线杆 -> 电线杆_primitive0..3`). Placed without paywall despite crown badge."
+    },
+    {
+      "id": "wind-turbine",
+      "name": "风力发电机",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/wind-turbine.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/yzljpnzig0bweokgcb47axlzsdctccsc.png",
+      "approxSizeMeters": [
+        4.0,
+        7.5,
+        2.0
+      ],
+      "description": "白红警示涂装三叶片水平轴风力发电机（含旋转风轮动画节点 centerAction），对应「设备 > 公共设备 > 风力发电机」。",
+      "configSchema": "equipment-wind-turbine",
+      "layerTree": [
+        {
+          "name": "centerAction",
+          "children": []
+        },
+        {
+          "name": "hull",
+          "children": [
+            {
+              "name": "center",
+              "children": [
+                {
+                  "name": "center_primitive0",
+                  "children": []
+                },
+                {
+                  "name": "center_primitive1",
+                  "children": []
+                }
+              ]
+            },
+            {
+              "name": "hull_primitive0",
+              "children": []
+            },
+            {
+              "name": "hull_primitive1",
+              "children": []
+            }
+          ]
+        },
+        {
+          "name": "turbine grab",
+          "children": [
+            {
+              "name": "piece",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "rotor-animation",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Sampled live: has `centerAction` (`动画 | v4.7.14`, loop=true, speed=1, 432 frames) associated to `风力发电机1`; inline tree `hull -> [center -> center_primitive0..1, hull_primitive0..1]` + `turbine grab -> piece`. Confirmed `premium: true` via DOM check."
+    },
+    {
+      "id": "distribution-box",
+      "name": "配电箱",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/distribution-box.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/wlune4mAbdnhmpm8sa0bh0zqdvdnrfi9.png",
+      "approxSizeMeters": [
+        0.8,
+        0.5,
+        0.25
+      ],
+      "description": "浅灰矩形壁挂式多路断路器配电箱，对应「设备 > 公共设施 > 配电箱」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "配电箱",
+          "children": [
+            {
+              "name": "配电箱_primitive0",
+              "children": []
+            },
+            {
+              "name": "配电箱_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "utility-pole-1",
+      "name": "电线杆Ⅰ",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/utility-pole-1.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/csgp0mx9rxaon3bcipmgtxjra23734cm.png",
+      "approxSizeMeters": [
+        2.6,
+        5.0,
+        0.6
+      ],
+      "description": "金属单杆带V型斜撑横担与绝缘子电线杆Ⅰ，对应「设备 > 公共设备 > 电线杆Ⅰ」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "电线杆Ⅰ",
+          "children": [
+            {
+              "name": "电线杆Ⅰ_primitive0",
+              "children": []
+            },
+            {
+              "name": "电线杆Ⅰ_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Shares `equipment-standard` schema. Placed without paywall despite crown badge."
+    },
+    {
+      "id": "base-station",
+      "name": "基站",
+      "tertiaryTag": "公共设备",
+      "premium": true,
+      "thumb": "thumbs/equipment/base-station.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/r4oiabe4mfjzh5xhmdj3kmeqrfzqcpar.png",
+      "approxSizeMeters": [
+        1.5,
+        8.0,
+        1.5
+      ],
+      "description": "单管圆形钢结构通信基站信号塔，底座窄实（~0.6m×0.6m），上部配4层抱箍天线支架、顶部放射状微波天线及高耸避雷针（顶宽约1.5m、总高约8m），对应「设备 > 公共设备 > 基站」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "信号塔_脏迹处理",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设备"
+      ],
+      "notes": "Sampled live (`panel-equipment-2.json`): single-mesh 内联库高性能模型 leaf `信号塔_脏迹处理` (`使用顶点颜色=true`, no intermediate wrapper, no animation nodes); matches `equipment-standard` schema. Screens: equip-base-station-style.png, equip-base-station-zoom.png."
+    },
+    {
+      "id": "rooftop-signal-station",
+      "name": "楼顶信号站",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/equipment/rooftop-signal-station.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ywnxuw39lmn0kcxA4ajl0vsaAb4ylxgs.png",
+      "approxSizeMeters": [
+        1.6,
+        6.5,
+        1.6
+      ],
+      "description": "方形桁架楼顶通信信号站，含浅灰混凝土框架底座（~0.9m×0.9m）、金属格构塔身、侧挂线缆架与红色警示信标、顶部6面灰色板状扇区天线及高耸细鞭状天线（宽约1.6m、高约6.5m），对应「设备 > 楼顶信号站（全部标签）」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "楼顶信号站",
+          "children": [
+            {
+              "name": "楼顶信号站_primitive0",
+              "children": []
+            },
+            {
+              "name": "楼顶信号站_primitive1",
+              "children": []
+            },
+            {
+              "name": "楼顶信号站_primitive2",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "全部"
+      ],
+      "notes": "Sampled live (`panel-equipment-2.json`): 全部-only card (`tertiaryTag: \"\"`); meshCount=3 (`楼顶信号站 -> 楼顶信号站_primitive0..2`, each `内联库高性能模型`, `使用顶点颜色=true`, no animation nodes); matches `equipment-standard` schema. Screens: equip-rooftop-signal-framed.png, equip-rooftop-signal-zoom.png."
+    },
+    {
+      "id": "sedimentation-tank",
+      "name": "沉淀池",
+      "tertiaryTag": "公共设施",
+      "premium": true,
+      "thumb": "thumbs/equipment/sedimentation-tank.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/qiuc01d8hefucfq0rqnxywr08clv1lsi.png",
+      "approxSizeMeters": [
+        6.0,
+        1.2,
+        4.0
+      ],
+      "description": "三级分格混凝土结构水处理沉淀池，对应「设备 > 公共设施 > 沉淀池」。",
+      "configSchema": "equipment-standard",
+      "layerTree": [
+        {
+          "name": "沉淀池",
+          "children": [
+            {
+              "name": "沉淀池_primitive0",
+              "children": []
+            },
+            {
+              "name": "沉淀池_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "tags": [
+        "公共设施"
+      ],
+      "notes": "Shares `equipment-standard` schema. Confirmed `premium: true` via DOM check."
+    }
+  ]
+}

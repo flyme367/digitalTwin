@@ -1,0 +1,88 @@
+# 电动托盘叉车 - electric-pallet-jack
+# Target approxSizeMeters: [0.85, 1.35, 1.7] -> Sculta [0.85, 1.70, 1.35]
+# rootName: 电动托盘叉车 (animated: true -> forks translateOscillate scultaDelta [0, 0, 0.25])
+
+# 1. Static lower chassis, drive wheel, swivel casters & fork-tip undercarriage rollers (touching z0=0)
+_chassis_blk = union([
+  box(0.84, 0.56, 0.18, at=(0, 0.56, 0.13)) | bevel(vertical, 0.06, segs=1),
+  box(0.11, 1.02, 0.030, at=(-0.265, -0.24, 0.038)),
+  box(0.11, 1.02, 0.030, at=( 0.265, -0.24, 0.038))
+]) | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52)
+
+_wheels = union([
+  cyl(0.115, 0.095, axis=x, segs=24, at=(0, 0.58, 0.115)),
+  cyl(0.060, 0.048, axis=x, segs=18, at=(-0.31, 0.62, 0.060)),
+  cyl(0.060, 0.048, axis=x, segs=18, at=( 0.31, 0.62, 0.060)),
+  cyl(0.036, 0.088, axis=x, segs=16, at=(-0.265, -0.68, 0.036)),
+  cyl(0.036, 0.088, axis=x, segs=16, at=(-0.265, -0.78, 0.036)),
+  cyl(0.036, 0.088, axis=x, segs=16, at=( 0.265, -0.68, 0.036)),
+  cyl(0.036, 0.088, axis=x, segs=16, at=( 0.265, -0.78, 0.036))
+]) | mat("wheel_poly", color=(0.18, 0.19, 0.21), roughness=0.65)
+
+_drive_hub = cyl(0.055, 0.105, axis=x, segs=16, at=(0, 0.58, 0.115))
+  | mat("chrome_rod", color=(0.74, 0.77, 0.81), metallic=0.90, roughness=0.20)
+
+_chassis = union([_chassis_blk, _wheels, _drive_hub])
+
+# 2. Cobalt-blue battery cowl + vertical mast guide channel (z=0.18..0.94)
+_cowl = union([
+  box(0.80, 0.52, 0.54, at=(0, 0.56, 0.48)) | bevel(vertical, 0.05, segs=1)
+    | mat("jack_blue", color=(0.12, 0.36, 0.72), metallic=0.45, roughness=0.35),
+  box(0.65, 0.05, 0.08, at=(0, 0.29, 0.88))
+    | mat("jack_blue", color=(0.12, 0.36, 0.72), metallic=0.45, roughness=0.35),
+  box(0.68, 0.42, 0.08, at=(0, 0.58, 0.77)) | bevel(vertical, 0.04, segs=1)
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  box(0.075, 0.08, 0.76, at=(-0.29, 0.29, 0.54))
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  box(0.075, 0.08, 0.76, at=( 0.29, 0.29, 0.54))
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  cyl(0.042, 0.72, segs=16, at=(0, 0.30, 0.52))
+    | mat("chrome_rod", color=(0.74, 0.77, 0.81), metallic=0.90, roughness=0.20),
+  box(0.14, 0.09, 0.02, at=(-0.16, 0.56, 0.815))
+    | mat("gauge_lcd", color=(0.18, 0.56, 0.74), emissive=(0.10, 0.35, 0.50), emissive_strength=0.45),
+  cyl(0.026, 0.035, segs=14, at=(0.18, 0.56, 0.825))
+    | mat("estop_red", color=(0.84, 0.16, 0.14), roughness=0.35)
+])
+
+# 3. Upright steering tiller arm & ergonomic loop handle (z up to 1.35)
+_tiller = union([
+  cyl(0.055, 0.14, axis=x, segs=16, at=(0, 0.72, 0.76))
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  tube([(0, 0.72, 0.76), (0, 0.79, 1.24)], r=0.026, segs=12)
+    | mat("fork_steel", color=(0.22, 0.24, 0.27), metallic=0.72, roughness=0.36),
+  box(0.38, 0.11, 0.075, at=(0, 0.78, 1.29)) | bevel(vertical, 0.025, segs=1)
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  box(0.14, 0.08, 0.095, at=(0, 0.78, 1.28)) | bevel(vertical, 0.015, segs=1)
+    | mat("chassis_blk", color=(0.11, 0.12, 0.14), metallic=0.30, roughness=0.52),
+  cyl(0.024, 0.07, axis=x, segs=12, at=(-0.12, 0.77, 1.32))
+    | mat("jack_blue", color=(0.12, 0.36, 0.72), metallic=0.45, roughness=0.35),
+  cyl(0.024, 0.07, axis=x, segs=12, at=( 0.12, 0.77, 1.32))
+    | mat("jack_blue", color=(0.12, 0.36, 0.72), metallic=0.45, roughness=0.35),
+  box(0.055, 0.03, 0.045, at=(0, 0.84, 1.31))
+    | mat("estop_red", color=(0.84, 0.16, 0.14), roughness=0.35)
+])
+
+# 4. Animated forks assembly modeled around local origin (0, 0, 0) at carriage heel rest pose
+_fork_blade = loft([
+  (0.00, [(-0.075,  0.00), (0.075,  0.00), (0.075, -1.04), (-0.075, -1.04)]),
+  (0.048,[(-0.075,  0.00), (0.075,  0.00), (0.075, -1.08), (-0.075, -1.08)])
+], segs=8) | bevel(vertical, 0.012, segs=1)
+
+_fork_tip_a = box(0.15, 0.10, 0.028, at=(-0.265, -1.08, 0.034)) | bevel(vertical, 0.018, segs=1)
+_fork_tip_b = box(0.15, 0.10, 0.028, at=( 0.265, -1.08, 0.034)) | bevel(vertical, 0.018, segs=1)
+
+_forks_geo = union([
+  _fork_blade | move(-0.265, 0, 0),
+  _fork_blade | move( 0.265, 0, 0),
+  _fork_tip_a,
+  _fork_tip_b,
+  box(0.68, 0.065, 0.085, at=(0, -0.015, 0.0425)) | bevel(vertical, 0.01, segs=1),
+  box(0.065, 0.055, 0.44, at=(-0.265, -0.005, 0.22)),
+  box(0.065, 0.055, 0.44, at=( 0.265, -0.005, 0.22)),
+  box(0.60,  0.040, 0.06, at=(0, -0.005, 0.41))
+]) | mat("fork_steel", color=(0.22, 0.24, 0.27), metallic=0.72, roughness=0.36)
+
+inst(_chassis,   at=[(0, 0, 0)], group="电动托盘叉车", name="chassis_and_wheels")
+inst(_cowl,      at=[(0, 0, 0)], group="电动托盘叉车", name="battery_cowl")
+inst(_tiller,    at=[(0, 0, 0)], group="电动托盘叉车", name="tiller_arm")
+inst(_forks_geo, at=[(0, 0.28, 0.055)], group="电动托盘叉车", name="forks")

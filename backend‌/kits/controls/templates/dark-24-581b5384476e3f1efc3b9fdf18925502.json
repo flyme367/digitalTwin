@@ -1,0 +1,42 @@
+{
+  "uid": "ziyv4scb0upy",
+  "name": "开关",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      48,
+      49
+    ],
+    "text": "",
+    "opened": false,
+    "switch-active-background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(36, 146, 247)",
+          "position": 1
+        }
+      ]
+    },
+    "switch-active-border-color": "#2492F7FF",
+    "text-position": "right",
+    "switch-width": 42
+  },
+  "type": "widget.basic.switch",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "switch-style": {},
+    "layout": {}
+  },
+  "widgetType": "widget.basic.switch",
+  "size": [
+    48,
+    49
+  ]
+}

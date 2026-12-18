@@ -1,0 +1,100 @@
+{
+  "uid": "2jt66ew51cve",
+  "name": "时间进度条",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      956,
+      221
+    ],
+    "current-time": 1781755200000,
+    "panel-background-color": "#15192100",
+    "panel-border-color": "#45454500",
+    "track-background-color": "#FFFFFF2E",
+    "track-active-color": "#2492F7FF",
+    "track-height": 5,
+    "handle-size": 14,
+    "tooltip-background-color": "#2492F7FF",
+    "hour-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#FFFFFFFF",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "tooltip-offset-y": 5,
+    "panel-radius": 8,
+    "time-picker-width": 100,
+    "date-picker-width": 151,
+    "span-picker-width": 100,
+    "picker-height": 28,
+    "button-background-color": "#2492F7FF",
+    "control-background-color": "#1E1E1EFF",
+    "handle-border-color": "#FFFFFF00",
+    "control-border-color": "#A2B1BFFF",
+    "use-actual-format": false,
+    "autoplay": false,
+    "control-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#F5F7FAFF",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "selected-date": "2026-06-18",
+    "selected-hour": 0,
+    "selected-span-hours": 16,
+    "tooltip-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#F5F7FA",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "major-step-multiple": 2,
+    "time-step-unit": "hour",
+    "custom-span-hours": 0,
+    "display-time-format": "HH:mm",
+    "tick-color": "#FFFFFF80",
+    "major-tick-color": "#FFFFFFFF",
+    "handle-color": "#FFFFFFFF",
+    "day-font": {
+      "family": "sans-serif",
+      "size": 14,
+      "color": "#FFFFFFFF",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "time-step-value": 2
+  },
+  "type": "widget.basic.time-slider",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "appearance": {
+      "fold": "unfold"
+    },
+    "space": {
+      "locked": true
+    },
+    "responsive": {}
+  },
+  "widgetType": "widget.basic.time-slider",
+  "size": [
+    956,
+    221
+  ]
+}

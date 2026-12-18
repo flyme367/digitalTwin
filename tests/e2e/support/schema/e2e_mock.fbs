@@ -1,0 +1,170 @@
+namespace DigitalTwin.E2EMock;
+
+table MockKeyValue {
+  key:string (required);
+  value:string;
+}
+
+table MockHeader {
+  name:string (required);
+  value:string;
+}
+
+table MockTelemetryMarker {
+  id:string (required);
+  name:string;
+  lon:double = 0;
+  lat:double = 0;
+  alt:double = 0;
+  value:double = 0;
+  status:string;
+}
+
+table MockTelemetryHeatmapPoint {
+  lon:double = 0;
+  lat:double = 0;
+  alt:double = 0;
+  value:double = 0;
+}
+
+table MockAgvPose {
+  id:string (required);
+  lon:double = 0;
+  lat:double = 0;
+  alt:double = 0;
+  x:float = 0;
+  y:float = 0;
+  z:float = 0;
+  heading_deg:float = 0;
+  speed_mps:float = 0;
+  battery_pct:float = 0;
+}
+
+table MockTelemetryBatch {
+  seq:uint32 = 0;
+  timestamp_ms:int64 = 0;
+  markers:[MockTelemetryMarker];
+  heatmap:[MockTelemetryHeatmapPoint];
+  agv_pose:MockAgvPose;
+}
+
+table MockSalesMeta {
+  region:string;
+  authorized:bool = false;
+  authorization:string;
+}
+
+table MockSalesRecord {
+  id:uint32 = 0;
+  region:string;
+  category:string;
+  amount:double = 0;
+  orders:uint32 = 0;
+}
+
+table MockSalesSummary {
+  quarter:string;
+  revenue:double = 0;
+  target:double = 0;
+}
+
+table MockSalesBatch {
+  code:int32 = 0;
+  meta:MockSalesMeta;
+  records:[MockSalesRecord];
+  summary:[MockSalesSummary];
+}
+
+table MockTickItem {
+  category:string;
+  value:double = 0;
+  tick:uint32 = 0;
+}
+
+table MockTickBatch {
+  items:[MockTickItem];
+  ok:bool = true;
+  tick:uint32 = 0;
+}
+
+table MockQueryRequest {
+  filters:[MockKeyValue];
+}
+
+table MockQueryRow {
+  category:string;
+  val1:double = 0;
+  val2:double = 0;
+}
+
+table MockQueryResponse {
+  code:int32 = 0;
+  filters:[MockKeyValue];
+  rows:[MockQueryRow];
+}
+
+table MockAuthToken {
+  token:string (required);
+  expires_in:uint32 = 3600;
+}
+
+table MockWebhookEvent {
+  received_at_ms:int64 = 0;
+  headers:[MockHeader];
+  fields:[MockKeyValue];
+  raw_bytes:[ubyte];
+}
+
+table MockWebhookEventList {
+  events:[MockWebhookEvent];
+  ok:bool = true;
+  count:uint32 = 0;
+}
+
+table MockRequestLogEntry {
+  method:string (required);
+  path:string (required);
+  url:string (required);
+  query:[MockKeyValue];
+  headers:[MockHeader];
+  body_bytes:[ubyte];
+  timestamp_ms:int64 = 0;
+}
+
+table MockRequestLog {
+  count:uint32 = 0;
+  requests:[MockRequestLogEntry];
+  ok:bool = true;
+  cleared:bool = false;
+}
+
+table MockError {
+  code:int32 = 500;
+  message:string (required);
+}
+
+table MockDataTable {
+  rows:[MockQueryRow];
+}
+
+table MockWsStreamItem {
+  category:string;
+  value:double = 0;
+  seq:uint32 = 0;
+  ts_ms:int64 = 0;
+}
+
+table MockWsStreamBatch {
+  seq:uint32 = 0;
+  items:[MockWsStreamItem];
+}
+
+table MockAck {
+  ok:bool = true;
+  cleared:bool = false;
+  count:uint32 = 0;
+  tick:uint32 = 0;
+}
+
+root_type MockTelemetryBatch;
+file_identifier "DTEM";

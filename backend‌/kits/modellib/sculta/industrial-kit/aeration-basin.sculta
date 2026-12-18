@@ -1,0 +1,156 @@
+# 曝氧池 - aeration-basin (1:1 ShanHaiBi v4.7.14 architectural 4-chamber aeration basin)
+# Target approxSizeMeters: [6.5, 1.25, 5.8] -> Sculta Z-up [6.50, 5.80, 1.25]
+_root = "曝氧池"
+
+W = 6.20
+D = 5.80
+H = 0.88
+wt = 0.24
+fh = 0.14
+cw = 0.36
+water_z = 0.75
+
+# 1. Architectural light concrete basin walls, central '+' cross-walkway, left valve alcove,
+#    upper-left exterior staircase & lower-left side discharge sump
+_outer = box(W, D, H, z0=0) | bevel(vertical, 0.025, segs=1)
+_plinth = box(W + 0.08, D + 0.08, 0.07, z0=0) | bevel(vertical, 0.025, segs=1)
+
+# 4 deep square basin cavities
+_cav_tl = box(2.68, 2.48, H - fh + 0.06, at=(-1.52,  1.42, fh + (H - fh + 0.06)/2))
+_cav_tr = box(2.68, 2.48, H - fh + 0.06, at=( 1.52,  1.42, fh + (H - fh + 0.06)/2))
+_cav_bl = box(2.68, 2.48, H - fh + 0.06, at=(-1.52, -1.42, fh + (H - fh + 0.06)/2))
+_cav_br = box(2.68, 2.48, H - fh + 0.06, at=( 1.52, -1.42, fh + (H - fh + 0.06)/2))
+
+# Left-middle recessed valve/inlet chamber alcove (notch at left end of horizontal walkway)
+_alcove_block = box(0.74, 0.84, H, at=(-2.76, 0.0, H/2))
+_alcove_cut = box(0.54, 0.60, H - 0.30 + 0.06, at=(-2.82, 0.0, 0.30 + (H - 0.30 + 0.06)/2))
+_alcove_steps = union([
+  box(0.14, 0.42, 0.14 * (i + 1), z0=0.30, at=(-2.60 - i * 0.13, 0.0, 0.30))
+  for i in range(3)
+])
+
+# Upper-left exterior access staircase (rising along left exterior wall toward top-left corner)
+_stair_steps = union([
+  box(0.36, 0.19, 0.098 * (i + 1), z0=0, at=(-3.26, 0.88 + i * 0.18, 0))
+  for i in range(9)
+])
+_stair_landing = box(0.42, 0.46, H, z0=0, at=(-3.28, 2.60, 0))
+
+# Lower-left exterior outlet sump box
+_sump_box = box(0.36, 0.78, 0.62, z0=0, at=(-3.26, -2.44, 0)) | bevel(vertical, 0.015, segs=1)
+
+# Subtle exterior wall base trim & top coping lip
+_coping = box(W + 0.04, D + 0.04, 0.035, at=(0, 0, H - 0.015))
+  | cut(box(2.66, 2.46, 0.08, at=(-1.52,  1.42, H - 0.015)))
+  | cut(box(2.66, 2.46, 0.08, at=( 1.52,  1.42, H - 0.015)))
+  | cut(box(2.66, 2.46, 0.08, at=(-1.52, -1.42, H - 0.015)))
+  | cut(box(2.66, 2.46, 0.08, at=( 1.52, -1.42, H - 0.015)))
+
+_concrete_basin = (_outer | add(_plinth) | add(_coping)
+  | cut(_cav_tl) | cut(_cav_tr) | cut(_cav_bl) | cut(_cav_br)
+  | add(_alcove_block) | cut(_alcove_cut) | add(_alcove_steps)
+  | add(_stair_steps) | add(_stair_landing) | add(_sump_box))
+  | mat("concrete_wall", color=(0.91, 0.92, 0.94), metallic=0.02, roughness=0.80)
+
+# 2. Slightly darker architectural concrete top walkway paving deck (flush on top of '+' & rim)
+_deck_top = union([
+  box(W - 0.06, 0.22, 0.016, at=(0,  2.78, H + 0.008)),
+  box(W - 0.06, 0.22, 0.016, at=(0, -2.78, H + 0.008)),
+  box(0.22, D - 0.06, 0.016, at=( 2.98, 0, H + 0.008)),
+  box(0.22, 2.30, 0.016, at=(-2.98,  1.72, H + 0.008)),
+  box(0.22, 2.26, 0.016, at=(-2.98, -1.74, H + 0.008)),
+  box(W - 0.56, cw - 0.02, 0.016, at=(0.24, 0, H + 0.008)),
+  box(cw - 0.02, D - 0.08, 0.016, at=(0, 0, H + 0.008))
+]) | mat("concrete_deck", color=(0.74, 0.76, 0.79), metallic=0.03, roughness=0.86)
+
+# Dark steel sump hatch cover on lower-left box
+_sump_hatch = box(0.30, 0.68, 0.03, at=(-3.26, -2.44, 0.635))
+  | bevel(top_rim, 0.006, segs=1)
+  | mat("sump_hatch_steel", color=(0.24, 0.30, 0.37), metallic=0.68, roughness=0.38)
+
+# 3. Submerged aeration diffuser baffle banks along the lower edge of each chamber (kept cleanly below water slab)
+def chamber_baffle(cx, y_front, w_span) = union([
+  box(w_span, 0.34, 0.12, at=(cx, y_front + 0.19, 0.44)),
+  cyl(0.020, w_span - 0.08, segs=12, axis=x, at=(cx, y_front + 0.14, 0.53)),
+  cyl(0.018, w_span - 0.08, segs=12, axis=x, at=(cx, y_front + 0.30, 0.53)),
+  union([
+    box(0.020, 0.34, 0.14, at=(cx - w_span/2 + 0.10 + i * 0.16, y_front + 0.20, 0.51))
+    for i in range(15)
+  ])
+])
+
+_aeration_grid = union([
+  chamber_baffle(-1.52,  0.19, 2.54),
+  chamber_baffle( 1.52,  0.19, 2.54),
+  chamber_baffle(-1.52, -2.65, 2.54),
+  chamber_baffle( 1.52, -2.65, 2.54)
+]) | cut(box(0.84, 0.94, 1.0, at=(-2.76, 0.0, 0.5)))
+  | mat("diffuser_baffle", color=(0.06, 0.28, 0.42), metallic=0.55, roughness=0.38)
+
+# 4. Four aerated cerulean-blue water slabs (clean 0.04m wall inset & alcove cutout, z = 0.66..0.74)
+_water_body = (union([
+  box(2.60, 2.40, 0.08, at=(-1.52,  1.42, 0.70)),
+  box(2.60, 2.40, 0.08, at=( 1.52,  1.42, 0.70)),
+  box(2.60, 2.40, 0.08, at=(-1.52, -1.42, 0.70)),
+  box(2.60, 2.40, 0.08, at=( 1.52, -1.42, 0.70))
+]) | cut(box(0.82, 0.92, 0.30, at=(-2.76, 0.0, 0.70))))
+  | mat("water_blue", color=(0.10, 0.52, 0.76), metallic=0.04, roughness=0.22, alpha=0.92)
+
+# 5. Dense fine galvanized steel safety guardrails around all 4 outer edges,
+#    both sides of central horizontal walkway, left valve alcove & exterior stairs
+rh = 0.36
+z0_r = H + 0.012
+
+def rail_x(x0, x1, y, n_posts) = union([
+  box(x1 - x0, 0.016, 0.018, at=((x0 + x1)/2, y, z0_r + rh)),
+  box(x1 - x0, 0.013, 0.014, at=((x0 + x1)/2, y, z0_r + rh * 0.55)),
+  box(x1 - x0, 0.012, 0.022, at=((x0 + x1)/2, y, z0_r + 0.04)),
+  union([
+    box(0.016, 0.016, rh, at=(x0 + i * (x1 - x0) / (n_posts - 1), y, z0_r + rh/2))
+    for i in range(n_posts)
+  ])
+])
+
+def rail_y(x, y0, y1, n_posts) = union([
+  box(0.016, y1 - y0, 0.018, at=(x, (y0 + y1)/2, z0_r + rh)),
+  box(0.013, y1 - y0, 0.014, at=(x, (y0 + y1)/2, z0_r + rh * 0.55)),
+  box(0.012, y1 - y0, 0.022, at=(x, (y0 + y1)/2, z0_r + 0.04)),
+  union([
+    box(0.016, 0.016, rh, at=(x, y0 + i * (y1 - y0) / (n_posts - 1), z0_r + rh/2))
+    for i in range(n_posts)
+  ])
+])
+
+_guardrails = union([
+  # Outer back (top) perimeter railing
+  rail_x(-3.06,  3.06,  2.86, 26),
+  # Outer front (bottom) perimeter railing
+  rail_x(-3.06,  3.06, -2.86, 26),
+  # Outer right perimeter railing
+  rail_y( 3.06, -2.86,  2.86, 24),
+  # Outer left perimeter railing (upper & lower segments framing valve alcove)
+  rail_y(-3.06,  0.54,  2.86, 11),
+  rail_y(-3.06, -2.86, -0.38, 11),
+  # Central horizontal walkway guardrails (both edges, left & right of center intersection)
+  rail_x(-2.40, -0.20,  0.17, 10),
+  rail_x( 0.20,  2.86,  0.17, 12),
+  rail_x(-2.40, -0.20, -0.17, 10),
+  rail_x( 0.20,  2.86, -0.17, 12),
+  # Alcove perimeter short guardrails
+  rail_x(-3.06, -2.40,  0.54, 4),
+  rail_x(-3.06, -2.40, -0.38, 4),
+  # Exterior upper-left staircase outer handrail posts & stepped rail
+  union([
+    box(0.016, 0.016, 0.34, at=(-3.42, 0.88 + i * 0.20, 0.10 * i + 0.17))
+    for i in range(9)
+  ]),
+  rail_y(-3.46, 2.38, 2.84, 3),
+  rail_x(-3.46, -3.06, 2.84, 3)
+]) | mat("guardrail_steel", color=(0.52, 0.56, 0.61), metallic=0.76, roughness=0.34)
+
+inst(_concrete_basin, at=[(0, 0, 0)], group=_root, name="concrete_basin")
+inst(_deck_top,       at=[(0, 0, 0)], group=_root, name="walkway_deck")
+inst(_sump_hatch,     at=[(0, 0, 0)], group=_root, name="sump_hatch")
+inst(_aeration_grid,  at=[(0, 0, 0)], group=_root, name="aeration_diffuser_grid")
+inst(_water_body,     at=[(0, 0, 0)], group=_root, name="water_body")
+inst(_guardrails,     at=[(0, 0, 0)], group=_root, name="safety_guardrails")

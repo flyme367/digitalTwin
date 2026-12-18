@@ -1,0 +1,135 @@
+{
+  "uid": "njxapignoca7",
+  "name": "二维孪生",
+  "options": {
+    "size": [
+      1920,
+      1080
+    ],
+    "no-events": false,
+    "background": false,
+    "background-image": {},
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(255, 255, 255, 0)",
+          "position": 1
+        }
+      ]
+    },
+    "background-fill-type": "none",
+    "background-image-scale": 50,
+    "background-image-position": [
+      50,
+      50
+    ]
+  },
+  "type": "widget.map.gis2d",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [
+    {
+      "uid": "map",
+      "options": {
+        "map-zoom": 3.5555555826822918,
+        "map-center": [
+          183.93816475025687,
+          96.88570110732782
+        ],
+        "perspective-preset-cluster": {
+          "indexes": [
+            "idx-xyqxabfgtrnr"
+          ],
+          "idx-xyqxabfgtrnr": {
+            "map-zoom": 2.509954332673212,
+            "map-center": [
+              964.8939059798129,
+              531.4477968530805
+            ],
+            "perspective-name": "默认视角"
+          }
+        },
+        "perspective-initial": "",
+        "coordinate-system": "cartesian",
+        "map-scaleline": false,
+        "map-zoom-interval": [
+          2,
+          4
+        ]
+      },
+      "type": "map",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": [
+        {
+          "uid": "61efg18e4fep",
+          "name": "底图层",
+          "options": {
+            "group-id": "ServerGroup"
+          },
+          "type": "piece-group",
+          "widgets": [],
+          "pieces": [
+            {
+              "uid": "4ma1zg0zozzq",
+              "options": {
+                "imageAddress": {
+                  "relativePath": "/kits/assets/e0290102ad0c65a75a421632522bbdd0633019bad7f2a6a6bcbb030e6bca675d.webp",
+                  "__opt_type": "file",
+                  "url": "/kits/assets/e0290102ad0c65a75a421632522bbdd0633019bad7f2a6a6bcbb030e6bca675d.webp"
+                },
+                "imagePosition": [
+                  8,
+                  4
+                ],
+                "imageSize": [
+                  400,
+                  200
+                ]
+              },
+              "type": "bottomImaLayer",
+              "statesOptions": {},
+              "widgets": [],
+              "pieces": []
+            }
+          ],
+          "groupStatus": {
+            "basic": {
+              "fold": "unfold"
+            },
+            "linkage": {
+              "fold": "unfold",
+              "locked": true
+            },
+            "conditionFields": {
+              "fold": "unfold",
+              "locked": true
+            }
+          }
+        }
+      ],
+      "groupStatus": {
+        "perspective": {
+          "fold": "fold"
+        }
+      }
+    }
+  ],
+  "groupStatus": {
+    "cover": {},
+    "space": {
+      "locked": true
+    },
+    "responsive": {},
+    "background": {
+      "fold": "unfold"
+    },
+    "border": {}
+  },
+  "widgetType": "widget.map.gis2d",
+  "size": [
+    1920,
+    1080
+  ]
+}

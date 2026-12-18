@@ -1,0 +1,98 @@
+# 厌氧池 - anaerobic-basin (1:1 ShanHaiBi v4.7.14 multi-chamber anaerobic basin)
+# Target approxSizeMeters: [6.4, 1.24, 3.6] -> Sculta Z-up [6.40, 3.60, 1.24]
+_root = "厌氧池"
+
+W = 6.40
+D = 3.60
+H = 0.86
+wt = 0.22
+fh = 0.14
+water_z = 0.74
+
+# 1. Elongated 3-bay x 2-row concrete anaerobic basin with solid concrete walkways & side valve pit
+_outer = box(W, D, H, z0=0) | bevel(vertical, 0.025, segs=1)
+_plinth = box(W + 0.08, D + 0.08, 0.07, z0=0) | bevel(vertical, 0.025, segs=1)
+_coping = box(W + 0.04, D + 0.04, 0.032, at=(0, 0, H - 0.015))
+
+# 6 crisp bays (3 columns x 2 rows)
+_cavs = union([
+  box(1.74, 1.40, H - fh + 0.06, at=(-2.04 + (i % 3) * 2.04, -0.88 + floor(i / 3) * 1.76, fh + (H - fh + 0.06)/2))
+  for i in range(6)
+])
+
+_stairs = union([
+  box(0.34, 0.18, 0.095 * (i + 1), z0=0, at=(-W/2 - 0.17, -0.78 + i * 0.17, 0))
+  for i in range(9)
+])
+_stair_land = box(0.38, 0.42, H, z0=0, at=(-W/2 - 0.18, 0.88, 0))
+
+_concrete_basin = (_outer | add(_plinth) | add(_coping) | cut(_cavs)
+  | add(_stairs) | add(_stair_land))
+  | mat("concrete_wall", color=(0.91, 0.92, 0.94), metallic=0.02, roughness=0.80)
+
+# 2. Top concrete walkway deck
+_deck_top = union([
+  box(W - 0.06, 0.20, 0.016, at=(0,  D/2 - 0.11, H + 0.008)),
+  box(W - 0.06, 0.20, 0.016, at=(0, -D/2 + 0.11, H + 0.008)),
+  box(0.20, D - 0.06, 0.016, at=( W/2 - 0.11, 0, H + 0.008)),
+  box(0.20, D - 0.06, 0.016, at=(-W/2 + 0.11, 0, H + 0.008)),
+  box(W - 0.24, 0.34, 0.016, at=(0, 0, H + 0.008)),
+  box(0.28, D - 0.24, 0.016, at=(-1.02, 0, H + 0.008)),
+  box(0.28, D - 0.24, 0.016, at=( 1.02, 0, H + 0.008))
+]) | mat("concrete_deck", color=(0.74, 0.76, 0.79), metallic=0.03, roughness=0.86)
+
+# 3. Submerged anaerobic baffles (cleanly below water slab)
+_baffles = union([
+  box(1.62, 0.22, 0.10, at=(-2.04 + (i % 3) * 2.04, -1.42 + floor(i / 3) * 1.76, 0.48))
+  for i in range(6)
+]) | mat("diffuser_baffle", color=(0.06, 0.28, 0.42), metallic=0.55, roughness=0.38)
+
+# 4. Six rippled deep cerulean-blue water slabs (clean 0.04m wall inset, z = 0.66..0.74)
+_water_body = union([
+  box(1.66, 1.32, 0.08, at=(-2.04 + (i % 3) * 2.04, -0.88 + floor(i / 3) * 1.76, 0.70))
+  for i in range(6)
+]) | mat("water_blue", color=(0.10, 0.52, 0.76), metallic=0.04, roughness=0.22, alpha=0.92)
+
+# 5. Full perimeter & central horizontal walkway fine steel guardrails
+rh = 0.36
+z0_r = H + 0.012
+
+def rail_x(x0, x1, y, n_posts) = union([
+  box(x1 - x0, 0.016, 0.018, at=((x0 + x1)/2, y, z0_r + rh)),
+  box(x1 - x0, 0.013, 0.014, at=((x0 + x1)/2, y, z0_r + rh * 0.55)),
+  box(x1 - x0, 0.012, 0.022, at=((x0 + x1)/2, y, z0_r + 0.04)),
+  union([
+    box(0.016, 0.016, rh, at=(x0 + i * (x1 - x0) / (n_posts - 1), y, z0_r + rh/2))
+    for i in range(n_posts)
+  ])
+])
+
+def rail_y(x, y0, y1, n_posts) = union([
+  box(0.016, y1 - y0, 0.018, at=(x, (y0 + y1)/2, z0_r + rh)),
+  box(0.013, y1 - y0, 0.014, at=(x, (y0 + y1)/2, z0_r + rh * 0.55)),
+  box(0.012, y1 - y0, 0.022, at=(x, (y0 + y1)/2, z0_r + 0.04)),
+  union([
+    box(0.016, 0.016, rh, at=(x, y0 + i * (y1 - y0) / (n_posts - 1), z0_r + rh/2))
+    for i in range(n_posts)
+  ])
+])
+
+_guardrails = union([
+  rail_x(-3.16, 3.16,  1.76, 26),
+  rail_x(-3.16, 3.16, -1.76, 26),
+  rail_y( 3.16, -1.76, 1.76, 15),
+  rail_y(-3.16, -1.76, 0.66, 11),
+  rail_y(-3.16,  1.12, 1.76, 4),
+  rail_x(-2.90, -1.18,  0.16, 8),
+  rail_x(-0.86,  0.86,  0.16, 8),
+  rail_x( 1.18,  2.90,  0.16, 8),
+  rail_x(-2.90, -1.18, -0.16, 8),
+  rail_x(-0.86,  0.86, -0.16, 8),
+  rail_x( 1.18,  2.90, -0.16, 8)
+]) | mat("guardrail_steel", color=(0.52, 0.56, 0.61), metallic=0.76, roughness=0.34)
+
+inst(_concrete_basin, at=[(0, 0, 0)], group=_root, name="concrete_basin")
+inst(_deck_top,       at=[(0, 0, 0)], group=_root, name="walkway_deck")
+inst(_baffles,        at=[(0, 0, 0)], group=_root, name="anaerobic_baffles")
+inst(_water_body,     at=[(0, 0, 0)], group=_root, name="water_body")
+inst(_guardrails,     at=[(0, 0, 0)], group=_root, name="safety_guardrails")

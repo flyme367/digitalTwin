@@ -1,0 +1,3 @@
+cup = cone(0.26, 0.36, 0.86, segs=28) | shell(0.025, open_top=true) | align_z0(0) | smooth(45) | mat("paper", color=(0.94, 0.92, 0.88), roughness=0.72)
+sleeve = cone(0.295, 0.335, 0.32, segs=28) | align_z0(0.26) | smooth(45) | mat("kraft", color=(0.74, 0.56, 0.38), roughness=0.82)
+lid = cyl(0.38, 0.08, segs=28) | align_z0(0.84) | smooth(45) | mat("lid", color=(0.20, 0.22, 0.26), roughness=0.38)

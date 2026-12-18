@@ -1,0 +1,5 @@
+body = box(1.36, 0.62, 1.85) | bevel("all", 0.02, segs=1) | align_z0(0) | mat("cab_wht", color=(0.86, 0.88, 0.91), roughness=0.40)
+door1 = box(0.62, 0.04, 1.68) | align_z0(0.10) | move(-0.33, -0.32, 0) | mat("cab_door", color=(0.94, 0.95, 0.97), roughness=0.34)
+door2 = box(0.62, 0.04, 1.68) | align_z0(0.10) | move(0.33, -0.32, 0) | mat("cab_door", color=(0.94, 0.95, 0.97), roughness=0.34)
+h1 = box(0.03, 0.05, 0.28) | align_z0(0.95) | move(-0.08, -0.35, 0) | mat("handle", color=(0.35, 0.38, 0.44), metallic=0.8, roughness=0.26)
+h2 = box(0.03, 0.05, 0.28) | align_z0(0.95) | move(0.08, -0.35, 0) | mat("handle", color=(0.35, 0.38, 0.44), metallic=0.8, roughness=0.26)

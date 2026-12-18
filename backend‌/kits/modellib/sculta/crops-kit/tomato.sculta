@@ -1,0 +1,5 @@
+bush = sphere(0.42, segs=16, rings=10) | scale(1.12, 1.08, 1.15) | align_z0(0.08) | smooth(45) | mat("tm_leaf", color=(0.20, 0.52, 0.20), roughness=0.82)
+t1 = sphere(0.15, segs=12, rings=8) | move(0.36, -0.26, 0.54) | smooth(50) | mat("tm_red", color=(0.92, 0.18, 0.14), roughness=0.28)
+t2 = sphere(0.14, segs=12, rings=8) | move(-0.26, -0.34, 0.68) | smooth(50) | mat("tm_red", color=(0.92, 0.18, 0.14), roughness=0.28)
+t3 = sphere(0.15, segs=12, rings=8) | move(0.24, 0.28, 0.72) | smooth(50) | mat("tm_red", color=(0.92, 0.18, 0.14), roughness=0.28)
+t4 = sphere(0.13, segs=12, rings=8) | move(0.02, -0.38, 0.36) | smooth(50) | mat("tm_red", color=(0.92, 0.18, 0.14), roughness=0.28)

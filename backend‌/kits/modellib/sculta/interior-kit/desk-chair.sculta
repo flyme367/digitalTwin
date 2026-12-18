@@ -1,0 +1,7 @@
+table = box(1.50, 0.90, 0.06) | align_z0(0.74) | mat("walnut", color=(0.54, 0.38, 0.24), roughness=0.56)
+l1 = cyl(0.035, 0.74, segs=12) | align_z0(0) | move(-0.64, -0.34, 0) | mat("walnut", color=(0.54, 0.38, 0.24), roughness=0.56)
+l2 = cyl(0.035, 0.74, segs=12) | align_z0(0) | move(0.64, -0.34, 0) | mat("walnut", color=(0.54, 0.38, 0.24), roughness=0.56)
+l3 = cyl(0.035, 0.74, segs=12) | align_z0(0) | move(-0.64, 0.34, 0) | mat("walnut", color=(0.54, 0.38, 0.24), roughness=0.56)
+l4 = cyl(0.035, 0.74, segs=12) | align_z0(0) | move(0.64, 0.34, 0) | mat("walnut", color=(0.54, 0.38, 0.24), roughness=0.56)
+c1 = box(0.46, 0.46, 0.44) | align_z0(0) | move(-0.36, -0.68, 0) | mat("chair", color=(0.74, 0.66, 0.56), roughness=0.74)
+c2 = box(0.46, 0.46, 0.44) | align_z0(0) | move(0.36, 0.68, 0) | mat("chair", color=(0.74, 0.66, 0.56), roughness=0.74)

@@ -1,0 +1,24 @@
+{
+  "uid": "w967wn6k8a7e",
+  "name": "分组面板",
+  "options": {
+    "size": [
+      400,
+      200
+    ]
+  },
+  "type": "widget.group.panel",
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    }
+  },
+  "widgetType": "widget.group.panel",
+  "size": [
+    400,
+    200
+  ]
+}

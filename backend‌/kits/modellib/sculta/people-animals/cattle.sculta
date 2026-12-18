@@ -1,0 +1,72 @@
+# 黄牛 (Cattle) - Y-up target [0.80, 1.40, 2.40], base-centered z0=0, facing -Y
+def oval(rx, ry, cx=0.0, cy=0.0, n=20) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+
+# Muscular yellow-brown barrel (~0.80m wide, ~2.40m long, ~1.40m tall)
+_torso = loft([
+  (-0.84, oval(0.06, 0.05, 0.02, 0.0, 18)),
+  (-0.68, oval(0.27, 0.30, -0.02, 0.0, 20)),
+  (-0.36, oval(0.34, 0.35, -0.01, 0.0, 20)),
+  (0.08,  oval(0.36, 0.37, 0.02, 0.0, 20)),
+  (0.40,  oval(0.38, 0.34, -0.03, 0.0, 20)),
+  (0.60,  oval(0.31, 0.27, -0.05, 0.0, 20)),
+  (0.75,  oval(0.10, 0.09, -0.04, 0.0, 16))
+], segs=22) | rot(0, 90, 0) | rot(0, 0, -90) | move(0, 0.19, 0.96) | mat("cow_tan", color=(0.64, 0.43, 0.27), roughness=0.72)
+
+_sh_l = sphere(0.135, segs=14) | scale(0.84, 1.15, 1.45) | move(0.205, -0.23, 0.86) | mat("cow_tan", color=(0.64, 0.43, 0.27), roughness=0.72)
+_sh_r = _sh_l | mirror(x)
+_ha_l = sphere(0.155, segs=14) | scale(0.84, 1.22, 1.55) | move(0.205, 0.71, 0.90) | mat("cow_tan", color=(0.64, 0.43, 0.27), roughness=0.72)
+_ha_r = _ha_l | mirror(x)
+_dewlap = sphere(0.115, segs=14) | scale(0.46, 2.25, 0.92) | rot(-18, 0, 0) | move(0.0, -0.44, 0.76) | mat("cow_tan", color=(0.62, 0.41, 0.26), roughness=0.72)
+_udder = sphere(0.095, segs=12) | scale(0.85, 1.15, 0.65) | move(0.0, 0.48, 0.60) | mat("cow_muzzle", color=(0.68, 0.56, 0.48), roughness=0.65)
+
+_body_geo = (_torso | add(_sh_l) | add(_sh_r) | add(_ha_l) | add(_ha_r) | add(_dewlap) | add(_udder)) | scale(1.106, 1.106, 0.964) | smooth()
+ct_body = inst(_body_geo, at=[(0.0, 0.0, 0.0)], group="黄牛", name="黄牛_body")
+
+# Articulated neck & proud horned head: collar buries seamlessly inside barrel (poll/horns to Z=1.40m)
+_neck_skull = loft([
+  (-0.14, oval(0.12, 0.10, -0.02, 0.0, 16)),
+  (-0.02, oval(0.25, 0.19, -0.02, 0.0, 18)),
+  (0.16,  oval(0.21, 0.16, -0.05, 0.0, 18)),
+  (0.32,  oval(0.18, 0.15, -0.07, 0.0, 18)),
+  (0.48,  oval(0.16, 0.14, -0.04, 0.0, 18)),
+  (0.62,  oval(0.10, 0.09, 0.03, 0.0, 18)),
+  (0.69,  oval(0.06, 0.07, 0.06, 0.0, 16))
+], segs=18) | rot(0, 90, 0) | rot(0, 0, -90) | mat("cow_tan", color=(0.62, 0.41, 0.26), roughness=0.70)
+
+_muzzle = sphere(0.085, segs=14) | scale(1.05, 0.95, 0.85) | move(0.0, -0.66, -0.06) | mat("cow_muzzle", color=(0.66, 0.56, 0.50), roughness=0.58)
+_horn_l = sweep(oval(0.032, 0.030, 0, 0, 12), bezier([(0.09, -0.38, 0.16), (0.21, -0.40, 0.24), (0.23, -0.44, 0.38)], segs=10), scale_end=0.20) | mat("horn", color=(0.74, 0.66, 0.52), roughness=0.45)
+_horn_r = _horn_l | mirror(x)
+_ear_l = extrude2d([
+  (0.0, -0.015), (0.045, 0.032), (0.135, 0.022), (0.145, -0.012), (0.055, -0.028)
+], z0=-0.008, z1=0.008) | bevel(outer_rim, 0.004, segs=1) | rot(0, 16, -24) | move(0.115, -0.34, 0.10) | mat("cow_dark", color=(0.45, 0.30, 0.20), roughness=0.70)
+_ear_r = _ear_l | mirror(x)
+_eyel = sphere(0.018, segs=12) | move(0.118, -0.49, 0.062) | mat("eye", color=(0.05, 0.04, 0.04), roughness=0.15)
+_eyer = _eyel | mirror(x)
+
+_head_geo = (_neck_skull | add(_muzzle) | add(_horn_l) | add(_horn_r) | add(_ear_l) | add(_ear_r) | add(_eyel) | add(_eyer)) | scale(1.106, 1.106, 0.964) | smooth()
+ct_head = inst(_head_geo, at=[(0.0, -0.3871, 1.0315)], group="黄牛", name="黄牛_head")
+
+# Four articulated legs with split dark hooves flat on z=0.000
+_leg_f_geo = (
+  sweep(oval(0.072, 0.075, 0, 0, 14), bezier([(0.0, 0.0, 0.0), (0.0, -0.02, -0.40), (0.0, -0.01, -0.78)], segs=10), scale_end=0.52)
+  | mat("cow_leg", color=(0.68, 0.54, 0.42), roughness=0.72)
+  | add(cone(0.048, 0.040, 0.062, segs=14, z0=-0.83) | move(0.0, -0.01, 0.0) | mat("hoof", color=(0.24, 0.18, 0.14), roughness=0.55))
+) | scale(1.106, 1.106, 0.964) | smooth()
+ct_leg_fl = inst(_leg_f_geo, at=[(0.2157, -0.2765, 0.8001)], group="黄牛", name="黄牛_leg_fl")
+ct_leg_fr = inst(_leg_f_geo, at=[(-0.2157, -0.2765, 0.8001)], group="黄牛", name="黄牛_leg_fr")
+
+_leg_b_geo = (
+  sweep(oval(0.075, 0.088, 0, 0, 14), bezier([(0.0, 0.0, 0.0), (0.0, 0.06, -0.42), (0.0, 0.04, -0.82)], segs=10), scale_end=0.48)
+  | mat("cow_leg", color=(0.68, 0.54, 0.42), roughness=0.72)
+  | add(cone(0.050, 0.042, 0.062, segs=14, z0=-0.87) | move(0.0, 0.04, 0.0) | mat("hoof", color=(0.24, 0.18, 0.14), roughness=0.55))
+) | scale(1.106, 1.106, 0.964) | smooth()
+ct_leg_bl = inst(_leg_b_geo, at=[(0.2157, 0.7963, 0.8387)], group="黄牛", name="黄牛_leg_bl")
+ct_leg_br = inst(_leg_b_geo, at=[(-0.2157, 0.7963, 0.8387)], group="黄牛", name="黄牛_leg_br")
+
+# Long tail with black tassel
+_tail_geo = (
+  sweep(oval(0.024, 0.024, 0, 0, 10), bezier([(0.0, 0.0, 0.0), (0.0, 0.10, -0.22), (0.0, 0.09, -0.54), (0.0, 0.08, -0.72)], segs=12), scale_end=0.55)
+  | mat("cow_tan", color=(0.60, 0.40, 0.25), roughness=0.72)
+  | add(cone(0.032, 0.008, 0.16, segs=12) | rot(180, 0, 0) | move(0.0, 0.08, -0.78) | mat("tail_black", color=(0.14, 0.11, 0.10), roughness=0.75))
+) | scale(1.106, 1.106, 0.964) | smooth()
+ct_tail = inst(_tail_geo, at=[(0.0, 1.0728, 1.0797)], group="黄牛", name="黄牛_tail")

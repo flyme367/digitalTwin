@@ -1,0 +1,61 @@
+// Typed input to the Bevy control renderer. Authoring and runtime state are
+// converted to this snapshot before crossing the Wasm boundary.
+enum ControlKind : ubyte {
+  Dropdown, GroupPanel, List, Button, Dialog, Tabs, MenuVertical,
+  MenuHorizontal, Search, Progress, Iframe, Weather, Clock, Calendar,
+  Timer, Timeline, Shape, TimePicker, TimeRange, Twin2d, Checkbox,
+  Input, Switch, Slider, TimeProgress, ColorPicker, Upload, Tree, AiChat
+}
+
+table ControlItem {
+  label:string;
+  depth:ubyte;
+  x:float;
+  y:float;
+  width:float;
+  height:float;
+  color:uint;
+}
+
+table ControlStyle {
+  font_size:float;
+  text_color:uint;
+  align:ubyte;
+  line_color:uint;
+  line_width:float;
+  radius:float;
+  bg_color:uint;
+  padding:float;
+  glow_color:uint;
+  glow_blur:float;
+  glow_offset_x:float;
+  glow_offset_y:float;
+}
+
+table ControlSnapshot {
+  kind:ControlKind;
+  label:string;
+  value:string;
+  unit:string;
+  items:[ControlItem];
+  active:uint;
+  checked:bool;
+  min:double;
+  max:double = 100;
+  number:double;
+  foreground:uint = 0xe9f4ffff;
+  background:uint = 0x14283de6;
+  accent:uint = 0x4b9effff;
+  design_width:float = 240;
+  design_height:float = 48;
+  year:ushort;
+  month:ubyte;
+  first_weekday:ubyte;
+  days_in_month:ubyte;
+  today:ubyte;
+  visible:bool = true;
+  style:ControlStyle;
+}
+
+root_type ControlSnapshot;
+file_identifier "DTCT";

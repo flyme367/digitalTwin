@@ -1,0 +1,13 @@
+# Horizontal bullet tank (r=1.05, len=5.4 along Y, z0=0)
+_body = cyl(1.05, 4.1, segs=32, axis=y, at=(0, 0, 1.48))
+_cap1 = sphere(1.05, segs=32, rings=16) | move(0,  2.05, 1.48)
+_cap2 = sphere(1.05, segs=32, rings=16) | move(0, -2.05, 1.48)
+_nozzle = cyl(0.18, 0.45, segs=16, at=(0, 0, 2.62))
+bullet_tank = union([_body, _cap1, _cap2, _nozzle])
+  | smooth(45)
+  | mat("bullet_shell", color=(0.13, 0.16, 0.21), metallic=0.75, roughness=0.25)
+
+_s1 = box(1.9, 0.42, 0.95, at=(0,  1.25, 0.475))
+_s2 = box(1.9, 0.42, 0.95, at=(0, -1.25, 0.475))
+bullet_saddles = union([_s1, _s2])
+  | mat("bullet_saddle", color=(0.08, 0.10, 0.14), metallic=0.45, roughness=0.55)

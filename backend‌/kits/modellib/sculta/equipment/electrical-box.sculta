@@ -1,0 +1,50 @@
+# 电箱 - electrical-box
+# Target approxSizeMeters: [1.2, 1.8, 0.8] -> Sculta [1.20, 0.80, 1.80]
+# layerTree: 配电箱3 -> 配电箱3_primitive0..2
+W = 0.92
+D = 0.62
+H = 1.80
+plinth_w = 1.20
+plinth_d = 0.80
+plinth_h = 0.10
+cab_h = H - plinth_h - 0.08
+
+_plinth = box(plinth_w, plinth_d, plinth_h, z0=0)
+  | bevel(top_rim, 0.015, segs=1)
+  | mat("concrete_plinth", color=(0.35, 0.36, 0.38), roughness=0.85)
+
+_cabinet = box(W, D, cab_h, z0=plinth_h)
+  | bevel(vertical, 0.015, segs=2)
+  | mat("enclosure_grey", color=(0.64, 0.66, 0.68), metallic=0.35, roughness=0.42)
+
+_roof_cap = loft([
+  (plinth_h + cab_h, [(-W/2 - 0.04, -D/2 - 0.05), (W/2 + 0.04, -D/2 - 0.05), (W/2 + 0.04, D/2 + 0.04), (-W/2 - 0.04, D/2 + 0.04)]),
+  (H, [(-W/2 - 0.01, -D/2 - 0.01), (W/2 + 0.01, -D/2 - 0.01), (W/2 + 0.01, D/2 + 0.01), (-W/2 - 0.01, D/2 + 0.01)])
+]) | mat("roof_cap", color=(0.70, 0.72, 0.74), metallic=0.35, roughness=0.40)
+
+_door = box(W - 0.08, 0.024, cab_h - 0.08, at=(0, -D/2 - 0.012, plinth_h + cab_h/2))
+  | bevel(all, 0.006, segs=1)
+  | mat("door_grey", color=(0.67, 0.69, 0.71), metallic=0.32, roughness=0.42)
+
+_handle = union([
+  box(0.038, 0.024, 0.15, at=(-W/2 + 0.13, -D/2 - 0.037, plinth_h + cab_h * 0.48)),
+  cyl(0.024, 0.024, segs=12, axis=y, at=(-W/2 + 0.13, -D/2 - 0.037, plinth_h + cab_h * 0.54))
+]) | mat("handle_dark", color=(0.24, 0.25, 0.27), metallic=0.6, roughness=0.35)
+
+_sign_plate = box(0.26, 0.008, 0.30, at=(0.04, -D/2 - 0.028, plinth_h + cab_h * 0.78))
+  | mat("sign_white", color=(0.86, 0.86, 0.86), roughness=0.4)
+
+_sign_tri = extrude2d([
+  (0.0, 0.09), (-0.085, -0.06), (0.085, -0.06)
+], 0, 0.006)
+  | rot(90, 0, 0)
+  | move(0.04, -D/2 - 0.032, plinth_h + cab_h * 0.81)
+  | mat("hazard_yellow", color=(0.88, 0.80, 0.14), roughness=0.35)
+
+_p0 = union([_plinth, _cabinet, _roof_cap])
+_p1 = union([_door, _handle])
+_p2 = union([_sign_plate, _sign_tri])
+
+inst(_p0, at=[(0,0,0)], group="配电箱3", name="配电箱3_primitive0")
+inst(_p1, at=[(0,0,0)], group="配电箱3", name="配电箱3_primitive1")
+inst(_p2, at=[(0,0,0)], group="配电箱3", name="配电箱3_primitive2")

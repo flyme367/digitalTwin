@@ -1,0 +1,73 @@
+# 注塑机 - injection-molding-machine (animated moving_platen)
+# Z-up: X ≈ 4.00m (length), Y ≈ 1.30m (depth), Z ≈ 1.65m (height)
+# moving_platen oscillates along +X by +0.45m (closed gap clearance preserved)
+
+def p_blue(g) = g | mat("imm_blue", color=(0.18, 0.46, 0.72), metallic=0.35, roughness=0.36)
+def p_grey(g) = g | mat("imm_grey", color=(0.45, 0.48, 0.52), metallic=0.55, roughness=0.38)
+def p_dark(g) = g | mat("imm_dark", color=(0.18, 0.20, 0.23), metallic=0.35, roughness=0.48)
+def p_chrome(g) = g | mat("imm_chrome", color=(0.82, 0.85, 0.88), metallic=0.92, roughness=0.18)
+def p_hopper(g) = g | mat("imm_hopper", color=(0.76, 0.79, 0.82), metallic=0.80, roughness=0.28)
+def p_hmi(g) = g | mat("imm_hmi", color=(0.18, 0.62, 0.86), emissive=(0.10, 0.42, 0.68), emissive_strength=0.8)
+
+_bed = p_dark(union([
+  box(3.86, 1.06, 0.58, at=(0.0, 0.0, 0.35)),
+  box(3.96, 1.14, 0.06, at=(0.0, 0.0, 0.03)),
+  box(0.32, 0.26, 0.04, at=[(-1.75, -0.44, 0.02), (-1.75, 0.44, 0.02), (1.75, -0.44, 0.02), (1.75, 0.44, 0.02)]),
+  box(3.60, 0.88, 0.08, at=(0.0, 0.0, 0.68))
+]))
+
+_clamp_housing = p_blue(union([
+  box(0.88, 1.02, 0.74, at=(-1.42, 0.0, 1.05)) | bevel(vertical, 0.03, segs=1),
+  box(0.16, 0.98, 0.86, at=(0.08, 0.0, 1.11)) | bevel(vertical, 0.02, segs=1),
+  box(0.20, 0.92, 0.76, at=(-1.02, 0.0, 1.06))
+]))
+
+_tie_bars = p_chrome(union([
+  cyl(0.032, 1.24, segs=16, axis=x, at=(-0.45, -0.34, 0.80)),
+  cyl(0.032, 1.24, segs=16, axis=x, at=(-0.45,  0.34, 0.80)),
+  cyl(0.032, 1.24, segs=16, axis=x, at=(-0.45, -0.34, 1.36)),
+  cyl(0.032, 1.24, segs=16, axis=x, at=(-0.45,  0.34, 1.36))
+]))
+
+_fixed_die = p_grey(box(0.14, 0.44, 0.44, at=(-0.06, 0.0, 1.08)))
+
+_safety_guard = p_blue(union([
+  box(1.12, 0.05, 0.74, at=(-0.48, -0.52, 1.08)),
+  box(1.12, 0.05, 0.74, at=(-0.48,  0.52, 1.08))
+]))
+_safety_window = p_grey(box(0.86, 0.03, 0.40, at=(-0.48, -0.55, 1.12)))
+
+_inj_carriage = p_grey(union([
+  box(1.52, 0.84, 0.42, at=(1.04, 0.0, 0.91)) | bevel(vertical, 0.02, segs=1),
+  cyl(0.095, 0.92, segs=20, axis=x, at=(0.66, 0.0, 1.08)),
+  cone(0.095, 0.045, 0.22, segs=16, z0=0) | rot(0, 90, 0) | move(0.22, 0.0, 1.08)
+]))
+
+_inj_cylinders = p_blue(union([
+  cyl(0.085, 0.78, segs=16, axis=x, at=(1.28, -0.22, 1.08)),
+  cyl(0.085, 0.78, segs=16, axis=x, at=(1.28,  0.22, 1.08))
+]))
+
+_hopper = p_hopper(union([
+  cyl(0.11, 0.14, segs=16, at=(0.76, 0.0, 1.20)),
+  cone(0.11, 0.30, 0.36, segs=20, z0=0) | move(0.76, 0.0, 1.26),
+  cyl(0.30, 0.12, segs=20, at=(0.76, 0.0, 1.65)),
+  cyl(0.31, 0.03, segs=20, at=(0.76, 0.0, 1.72))
+]))
+
+_hmi_bracket = p_grey(box(0.14, 0.14, 0.08, at=(0.14, -0.52, 1.12)))
+_hmi_panel = p_blue(box(0.32, 0.10, 0.48) | rot(8, 0, 0) | move(0.16, -0.57, 1.18))
+_hmi_screen = p_hmi(box(0.25, 0.025, 0.20) | rot(8, 0, 0) | move(0.16, -0.618, 1.27))
+
+_static_frame = union([_bed, _clamp_housing, _tie_bars, _fixed_die, _safety_guard, _safety_window, _inj_carriage, _inj_cylinders, _hopper, _hmi_bracket, _hmi_panel, _hmi_screen])
+
+_platen_plate = p_blue(box(0.16, 0.88, 0.78, at=(0.0, 0.0, 0.0)) | bevel(vertical, 0.02, segs=1))
+_platen_die = p_grey(union([
+  box(0.14, 0.44, 0.44, at=(0.14, 0.0, 0.0)),
+  cyl(0.055, 0.22, segs=12, axis=x, at=[(0.0, -0.34, -0.28), (0.0, 0.34, -0.28), (0.0, -0.34, 0.28), (0.0, 0.34, 0.28)])
+]))
+_platen_ram = p_chrome(box(0.34, 0.22, 0.28, at=(-0.22, 0.0, 0.0)))
+_moving_platen = union([_platen_plate, _platen_die, _platen_ram])
+
+inst(_static_frame, at=[(0, 0, 0)], group="注塑机", name="machine_body")
+inst(_moving_platen, at=[(-0.68, 0.0, 1.08)], group="注塑机", name="moving_platen")

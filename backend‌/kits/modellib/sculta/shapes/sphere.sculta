@@ -1,0 +1,1 @@
+ball = sphere(0.75, segs=40, rings=24) | align_z0(0) | smooth(60) | mat("clay", color=(0.86, 0.88, 0.91), metallic=0.02, roughness=0.52)

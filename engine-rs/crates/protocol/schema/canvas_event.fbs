@@ -1,0 +1,144 @@
+// Events emitted from the Bevy TwinCanvas runtime back to the browser host (DTEV).
+// Pure native FlatBuffers (zero JSON fields).
+
+enum EventKind : ubyte {
+  SelectionChanged = 0,
+  LayerTransformPreview = 1,
+  LayerTransformCommitted = 2,
+  MultiMoveCommitted = 3,
+  CameraChanged = 4,
+  ViewportChanged = 5,
+  ContextMenu = 6,
+  Telemetry = 7,
+  WidgetInteraction = 8,
+  ChartElementClicked = 9,
+  LayerSelected = 10,
+  ObjectClicked = 11,
+  ObjectHoverEnter = 12,
+  ObjectHoverLeave = 13,
+  MarkerClicked = 14,
+  MarkerSelected = 15,
+  MarkerDeselected = 16,
+  DistanceNear = 17,
+  DistanceFar = 18,
+  FrustumEnter = 19,
+  FrustumExit = 20,
+  TelemetryUpdated = 21,
+  PresetViewReached = 22,
+  WalkPatrolFinished = 23,
+  PointerLockChanged = 24,
+  PlottingDiagnostic = 25,
+  FxDiagnostic = 26,
+  CameraFocusNearVertical = 27,
+  CameraFocusFarVertical = 28
+}
+
+enum PlottingDiagnosticKind : ubyte {
+  None = 0,
+  ChineseCommaNormalized = 1,
+  DuplicateMarkerKey = 2,
+  DegenerateGeometry = 3
+}
+
+enum FxDiagnosticCode : ubyte {
+  None = 0,
+  GltfAnimMissingClip = 1,
+  GltfAnimInvalidRange = 2,
+  ExplodeAnimZeroPivots = 3,
+  PathAnimInsufficientWaypoints = 4,
+  BuildingAnimNoFloors = 5,
+  ParticleInvalidCapacity = 6,
+  LightInvalidRange = 7,
+  GltfLoadFailed = 8
+}
+
+enum TelemetryWarningCode : ubyte {
+  None = 0,
+  DrawCallsExceeded = 1,
+  VerticesExceeded = 2,
+  TextureSizeExceeded = 3,
+  LowFps = 4,
+  OriginDistanceExceeded = 5,
+  MercatorClamped = 6,
+  PrepassDisabled = 7,
+  Light3dActive = 8,
+  SoftwareRasterizer = 9
+}
+
+struct EventVec3 {
+  x:float;
+  y:float;
+  z:float;
+}
+
+table LayerMoveItem {
+  id:string (required);
+  center:EventVec3;
+}
+
+table CanvasEventSnapshot {
+  kind:EventKind = SelectionChanged;
+  ids:[string];
+  layer_id:string;
+  center:EventVec3;
+  size:EventVec3;
+  label:string;
+  moves:[LayerMoveItem];
+  camera_position:EventVec3;
+  camera_target:EventVec3;
+  commit:bool = false;
+  origin_x:float = 0;
+  origin_y:float = 0;
+  scale_x:float = 1;
+  scale_y:float = 1;
+  fit_percent:float = 100;
+  zoom_percent:float = 100;
+  zoom_is_fit:bool = true;
+  client_x:float = 0;
+  client_y:float = 0;
+  fps:float = 0;
+  visible_layers:uint = 0;
+  total_layers:uint = 0;
+  interaction_kind:string;
+  interaction_value:string;
+  rotation_deg:float = 0;
+  has_rotation:bool = false;
+  series_index:int = -1;
+  data_index:int = -1;
+  category:string;
+  numeric_value:double = 0;
+  has_numeric_value:bool = false;
+  node_id:string;
+  marker_id:string;
+  distance_m:float = 0;
+  draw_calls:uint = 0;
+  vertices:uint = 0;
+  max_texture_px:uint = 0;
+  gpu_tier:string;
+  light3d_active:bool = false;
+  origin_distance_m:float = 0;
+  warnings:[string];
+  hit_point:EventVec3;
+  button:byte = -1;
+  has_button:bool = false;
+  marker_key:string;
+  marker_state:string;
+  monomer_id:string;
+  mercator_clamped:bool = false;
+  memory_mb:float = 0;
+  warning_codes:[TelemetryWarningCode];
+  prepass_active:bool = true;
+  high_cost_fx_count:ubyte = 0;
+  camera_id:string;
+  preset_id:string;
+  pointer_locked:bool = false;
+  diagnostic_code:PlottingDiagnosticKind = None;
+  diagnostic_message:string;
+  fx_diagnostic_code:FxDiagnosticCode = None;
+  rotation_euler:EventVec3;
+  prev_distance_m:float = 0;
+  has_prev_distance:bool = false;
+}
+
+root_type CanvasEventSnapshot;
+file_identifier "DTEV";

@@ -1,0 +1,43 @@
+{
+  "uid": "adjx0h3ca5as",
+  "name": "基础时间",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      211,
+      46
+    ],
+    "font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": "#A9B1C9FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "show-weekday": false
+  },
+  "type": "widget.basic.timer-v2",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    },
+    "font": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.timer-v2",
+  "size": [
+    211,
+    46
+  ]
+}

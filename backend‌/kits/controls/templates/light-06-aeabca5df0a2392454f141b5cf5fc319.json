@@ -1,0 +1,174 @@
+{
+  "uid": "mferobu9syb4",
+  "name": "弹窗",
+  "options": {
+    "popup-first-added": false,
+    "is-popup": true,
+    "background-image": {},
+    "size": [
+      430,
+      266
+    ],
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(255, 255, 255)",
+          "position": 1
+        }
+      ]
+    },
+    "background-mask-color": "#FFFFFF00",
+    "close-btn-color": "#181818FF",
+    "close-btn-size": 17,
+    "close-btn-offsetY": 10,
+    "close-btn-offsetX": 12,
+    "background-fill-type": "stretch",
+    "opacity": 100,
+    "border": true,
+    "border-color": "#DCDCDCFF",
+    "border-width": 2,
+    "border-radius": 6,
+    "close-btn-highlight": "#5D6DE2FF"
+  },
+  "type": "widget.group.popup",
+  "statesOptions": {},
+  "widgets": [
+    {
+      "uid": "itg7i6tm3uha",
+      "options": {
+        "font-spacing": 2,
+        "size": [
+          106,
+          29
+        ],
+        "text-font": {
+          "family": "",
+          "size": 16,
+          "color": {
+            "angle": "0",
+            "colors": [
+              {
+                "color": "rgb(24, 24, 24)",
+                "position": 1
+              }
+            ]
+          },
+          "bold": true,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "position": [
+          53,
+          14
+        ],
+        "text": "弹窗的标题",
+        "text-position": "left"
+      },
+      "type": "widget.basic.text",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": [],
+      "groupStatus": {
+        "font": {
+          "fold": "unfold"
+        }
+      }
+    },
+    {
+      "uid": "xqmedqqpy8hc",
+      "options": {
+        "image": {
+          "relativePath": "/kits/assets/8d92ba7c8c7c3977a0e94b8555a1277009be02c83d13c7b8969cfb4bacc39484.webp",
+          "__opt_type": "file",
+          "url": "/kits/assets/8d92ba7c8c7c3977a0e94b8555a1277009be02c83d13c7b8969cfb4bacc39484.webp"
+        },
+        "size": [
+          24,
+          24
+        ],
+        "image-reset-size": false,
+        "position": [
+          19,
+          15
+        ]
+      },
+      "type": "widget.basic.image",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": [],
+      "groupStatus": {
+        "image": {
+          "fold": "unfold"
+        },
+        "space": {
+          "fold": "unfold",
+          "locked": "unLocked"
+        }
+      }
+    },
+    {
+      "uid": "fjkrthsda1wx",
+      "name": "图片",
+      "options": {
+        "position": [
+          19,
+          51
+        ],
+        "image": {
+          "relativePath": "/kits/assets/0ca4b887d57c26de57e69ee78ea5564c0386ff73aa0a171eb0dc5933504a5443.webp",
+          "__opt_type": "file",
+          "url": "/kits/assets/0ca4b887d57c26de57e69ee78ea5564c0386ff73aa0a171eb0dc5933504a5443.webp"
+        },
+        "size": [
+          378,
+          1
+        ]
+      },
+      "type": "widget.basic.image",
+      "statesOptions": {},
+      "widgets": [],
+      "pieces": [],
+      "groupStatus": {
+        "image": {
+          "fold": "unfold"
+        },
+        "space": {
+          "fold": "unfold",
+          "locked": "unLocked"
+        },
+        "background": {
+          "fold": "fold"
+        },
+        "animation-display": {
+          "fold": "unfold"
+        }
+      }
+    }
+  ],
+  "pieces": [],
+  "groupStatus": {
+    "popup": {
+      "fold": "unfold"
+    },
+    "background": {
+      "fold": "unfold"
+    },
+    "border": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    },
+    "cover": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.group.popup",
+  "size": [
+    430,
+    266
+  ]
+}

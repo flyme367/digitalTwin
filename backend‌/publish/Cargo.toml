@@ -1,0 +1,21 @@
+[package]
+name = "digitaltwin-publish-renderer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+digitaltwin-scene = { path = "../../engine-rs/crates/scene" }
+flatbuffers = "=25.12.19"
+wasm-bindgen = "=0.2.129"
+web-sys = { version = "=0.3.106", features = ["CanvasGradient", "CanvasRenderingContext2d", "HtmlCanvasElement", "Window"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

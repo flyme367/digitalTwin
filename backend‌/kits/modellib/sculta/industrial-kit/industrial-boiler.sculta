@@ -1,0 +1,75 @@
+# 卧式蒸汽工业锅炉 - industrial-boiler
+# Target approxSizeMeters: [3.4, 1.7, 1.5] -> Sculta [3.40, 1.50, 1.70]
+
+# Steel skid base (z0=0)
+_skid_L = box(3.32, 0.13, 0.16, at=(0, -0.54, 0.08)) | bevel(all, 0.015, segs=1)
+_skid_R = box(3.32, 0.13, 0.16, at=(0,  0.54, 0.08)) | bevel(all, 0.015, segs=1)
+_cross_bars = union([box(0.12, 1.18, 0.14, at=(-1.45 + i * 0.725, 0, 0.07)) for i in range(5)])
+_front_deck = box(0.56, 1.18, 0.035, at=(-1.36, 0, 0.165)) | bevel(vertical, 0.015, segs=1)
+_saddle_1 = box(0.22, 0.96, 0.26, at=(-0.82, 0, 0.26)) | bevel(vertical, 0.02, segs=1)
+_saddle_2 = box(0.22, 0.96, 0.26, at=( 0.82, 0, 0.26)) | bevel(vertical, 0.02, segs=1)
+_skid_base = union([_skid_L, _skid_R, _cross_bars, _front_deck, _saddle_1, _saddle_2])
+  | smooth(35)
+  | mat("boiler_skid_dark", color=(0.20, 0.23, 0.27), metallic=0.76, roughness=0.42)
+
+# Silver-grey horizontal insulated boiler cladding + rear dished end
+_shell_prof = [
+  (0.0, -1.16), (0.58, -1.16), (0.58, 1.15), (0.52, 1.28), (0.34, 1.37), (0.0, 1.40)
+]
+_boiler_shell = revolve(_shell_prof, segs=44) | rot(0, 90, 0) | move(0, 0, 0.80)
+  | smooth(45)
+  | mat("boiler_cladding_silver", color=(0.76, 0.79, 0.83), metallic=0.86, roughness=0.25)
+
+# Vibrant royal blue trim bands, front smokebox collar, lower skid trim rails, control cabinet
+_ring_F = pipe(0.608, 0.56, 0.16, segs=44) | rot(0, 90, 0) | move(-1.08, 0, 0.80)
+_ring_B = pipe(0.608, 0.56, 0.16, segs=44) | rot(0, 90, 0) | move( 1.08, 0, 0.80)
+_ring_M = pipe(0.596, 0.56, 0.07, segs=44) | rot(0, 90, 0) | move( 0.00, 0, 0.80)
+_skid_trim_F = box(2.55, 0.04, 0.11, at=(0.15, -0.61, 0.08)) | bevel(vertical, 0.01, segs=1)
+_skid_trim_B = box(2.55, 0.04, 0.11, at=(0.15,  0.61, 0.08)) | bevel(vertical, 0.01, segs=1)
+_smokebox_door = cyl(0.56, 0.11, segs=36, axis=x, at=(-1.20, 0, 0.80))
+_ctrl_cabinet = box(0.46, 0.24, 0.54, at=(-0.62, -0.62, 0.72)) | bevel(all, 0.02, segs=1)
+_blue_trim = union([_ring_F, _ring_B, _ring_M, _skid_trim_F, _skid_trim_B, _smokebox_door, _ctrl_cabinet])
+  | smooth(42)
+  | mat("boiler_royal_blue", color=(0.10, 0.34, 0.76), metallic=0.52, roughness=0.32)
+
+# Front burner assembly + blower scroll + gas train manifold
+_burner_cone = cyl(0.24, 0.28, segs=28, axis=x, at=(-1.38, 0, 0.76))
+_blower_box = box(0.26, 0.34, 0.34, at=(-1.56, 0, 0.78)) | bevel(all, 0.025, segs=1)
+_burner_motor = cyl(0.115, 0.22, segs=24, axis=y, at=(-1.55, 0.24, 0.78))
+_burner_unit = union([_burner_cone, _blower_box, _burner_motor])
+  | smooth(40)
+  | mat("burner_charcoal", color=(0.18, 0.21, 0.25), metallic=0.70, roughness=0.38)
+
+# Top safety valve manifold, main steam outlet, exhaust stack stub & level sight column
+_steam_riser = cyl(0.095, 0.22, segs=24, z0=1.35, at=(0.10, 0, 1.46))
+_steam_flange = cyl(0.165, 0.030, segs=24, z0=1.55, at=(0.10, 0, 1.565))
+_flue_stack = cyl(0.195, 0.34, segs=32, z0=1.32, at=(0.94, 0, 1.49))
+_flue_flange = cyl(0.255, 0.032, segs=32, z0=1.66, at=(0.94, 0, 1.676))
+_flue_bolts = cyl(0.011, 0.044, segs=6, at=[(0.94 + 0.225 * cos(2*pi*i/12), 0.225 * sin(2*pi*i/12), 1.676) for i in range(12)])
+_header_pipe = cyl(0.055, 0.56, segs=18, axis=x, at=(-0.48, 0, 1.48))
+_safety_post_1 = cyl(0.038, 0.14, segs=16, z0=1.36, at=(-0.36, 0, 1.43))
+_safety_post_2 = cyl(0.038, 0.14, segs=16, z0=1.36, at=(-0.60, 0, 1.43))
+_sight_pipe = tube([(-1.05, -0.56, 0.52), (-1.05, -0.64, 0.52), (-1.05, -0.64, 1.05), (-1.05, -0.56, 1.05)], r=0.018, segs=10)
+_top_steel = union([_steam_riser, _steam_flange, _flue_stack, _flue_flange, _flue_bolts, _header_pipe, _safety_post_1, _safety_post_2, _sight_pipe])
+  | smooth(40)
+  | mat("boiler_piping_steel", color=(0.74, 0.77, 0.81), metallic=0.88, roughness=0.24)
+
+_rv_1 = cyl(0.044, 0.14, segs=16, z0=1.50, at=(-0.36, 0, 1.57))
+_rv_2 = cyl(0.044, 0.14, segs=16, z0=1.50, at=(-0.60, 0, 1.57))
+_rv_cap_1 = cone(0.048, 0.025, 0.04, segs=16, z0=1.63) | move(-0.36, 0, 0)
+_rv_cap_2 = cone(0.048, 0.025, 0.04, segs=16, z0=1.63) | move(-0.60, 0, 0)
+_gas_pipe = tube([(-1.56, -0.14, 0.20), (-1.56, -0.44, 0.20), (-1.56, -0.44, 0.68), (-1.56, -0.16, 0.68)], r=0.022, segs=10)
+_brass_valves = union([_rv_1, _rv_2, _rv_cap_1, _rv_cap_2, _gas_pipe])
+  | smooth(38)
+  | mat("boiler_brass", color=(0.80, 0.62, 0.22), metallic=0.86, roughness=0.28)
+
+_hmi_screen = box(0.18, 0.015, 0.14, at=(-0.62, -0.742, 0.82))
+  | mat("hmi_glow", color=(0.14, 0.68, 0.88), emissive=(0.10, 0.55, 0.75), emissive_strength=0.6, roughness=0.2)
+
+inst(_skid_base,     at=[(0, 0, 0)], group="工业锅炉", name="skid_base")
+inst(_boiler_shell,  at=[(0, 0, 0)], group="工业锅炉", name="boiler_cladding")
+inst(_blue_trim,     at=[(0, 0, 0)], group="工业锅炉", name="blue_trim_and_shrouds")
+inst(_burner_unit,   at=[(0, 0, 0)], group="工业锅炉", name="burner_unit")
+inst(_top_steel,     at=[(0, 0, 0)], group="工业锅炉", name="top_safety_manifold")
+inst(_brass_valves,  at=[(0, 0, 0)], group="工业锅炉", name="safety_valves_brass")
+inst(_hmi_screen,    at=[(0, 0, 0)], group="工业锅炉", name="control_hmi_screen")

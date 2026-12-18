@@ -1,0 +1,28 @@
+# 市政道路路灯 - municipal-streetlight - target [3.2, 8.5, 0.5]
+
+_base_plate = cyl(0.25, 0.05, segs=24, z0=0.0)
+_base_sleeve = cone(0.145, 0.125, 0.95) | align_z0(0.05)
+_collar = cyl(0.132, 0.05, segs=24, z0=1.00)
+_shaft = cone(0.115, 0.065, 6.15) | align_z0(1.05)
+_top_hub = cyl(0.078, 0.16, segs=24, z0=7.16)
+
+_arm_prof = [(0.048 * cos(2 * pi * i / 16), 0.048 * sin(2 * pi * i / 16)) for i in range(16)]
+_path_r = bezier([(0.00, 0.0, 7.26), (0.32, 0.0, 7.68), (0.75, 0.0, 8.08), (1.30, 0.0, 8.35)], segs=18)
+_path_l = bezier([(0.00, 0.0, 7.26), (-0.32, 0.0, 7.68), (-0.75, 0.0, 8.08), (-1.30, 0.0, 8.35)], segs=18)
+_arm_r = sweep(_arm_prof, _path_r, scale_end=0.72)
+_arm_l = sweep(_arm_prof, _path_l, scale_end=0.72)
+
+_lum_r = box(0.46, 0.24, 0.08) | bevel(vertical, 0.06, segs=2) | bevel(top_rim, 0.02, segs=2) | rot(0, -10, 0) | move(1.37, 0.0, 8.36)
+_lum_l = box(0.46, 0.24, 0.08) | bevel(vertical, 0.06, segs=2) | bevel(top_rim, 0.02, segs=2) | rot(0,  10, 0) | move(-1.37, 0.0, 8.36)
+
+_p0 = (_base_plate | add(_base_sleeve) | add(_collar) | add(_shaft) | add(_top_hub) | add(_arm_r) | add(_arm_l))
+  | mat("municipal_steel", color=(0.68, 0.70, 0.74), metallic=0.80, roughness=0.30)
+  | add((_lum_r | add(_lum_l)) | mat("luminaire_silver", color=(0.74, 0.76, 0.80), metallic=0.75, roughness=0.28))
+
+_dif_r = box(0.34, 0.16, 0.022) | bevel(vertical, 0.04, segs=2) | rot(0, -10, 0) | move(1.39, 0.0, 8.31)
+_dif_l = box(0.34, 0.16, 0.022) | bevel(vertical, 0.04, segs=2) | rot(0,  10, 0) | move(-1.39, 0.0, 8.31)
+_light = (_dif_r | add(_dif_l))
+  | mat("led_cool", color=(0.96, 0.98, 1.0), emissive=(0.92, 0.96, 1.0), emissive_strength=2.5, roughness=0.18)
+
+inst(_p0,    at=[(0,0,0)], group="市政道路路灯", name="市政道路路灯_primitive0")
+inst(_light, at=[(0,0,0)], group="市政道路路灯", name="路灯-光源")

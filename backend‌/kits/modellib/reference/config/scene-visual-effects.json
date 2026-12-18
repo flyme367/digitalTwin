@@ -1,0 +1,1771 @@
+{
+  "id": "scene-visual-effects",
+  "appliesTo": [
+    "scene",
+    "environment",
+    "equipment",
+    "traffic",
+    "people-animals"
+  ],
+  "sections": [
+    {
+      "title": "渲染",
+      "fields": [
+        {
+          "key": "fast3d-mode",
+          "label": "轻3D模式",
+          "control": "select",
+          "default": "never",
+          "options": [
+            {
+              "label": "不生效",
+              "value": "never"
+            },
+            {
+              "label": "生效",
+              "value": "always"
+            },
+            {
+              "label": "仅移动端生效",
+              "value": "mobile"
+            },
+            {
+              "label": "加载前选择",
+              "value": "choose"
+            },
+            {
+              "label": "根据性能选择",
+              "value": "performance"
+            }
+          ]
+        },
+        {
+          "key": "fast3d-cache-bytes",
+          "label": "轻3D缓存预算",
+          "control": "number",
+          "default": 512,
+          "min": 256,
+          "max": 2048,
+          "step": 1,
+          "unit": "MB",
+          "dependsOn": {
+            "key": "fast3d-mode",
+            "equals": "always"
+          }
+        },
+        {
+          "key": "gpu-scores",
+          "label": "最低GPU分数",
+          "control": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "step": 1,
+          "dependsOn": {
+            "key": "fast3d-mode",
+            "equals": "performance"
+          }
+        },
+        {
+          "key": "anti-aliasing",
+          "label": "抗锯齿",
+          "control": "select",
+          "default": "MSAA",
+          "options": [
+            {
+              "label": "MSAA",
+              "value": "MSAA"
+            },
+            {
+              "label": "TAA",
+              "value": "TAA"
+            }
+          ]
+        },
+        {
+          "key": "samples",
+          "label": "采样数",
+          "control": "select",
+          "default": "8",
+          "options": [
+            {
+              "label": "1",
+              "value": "1"
+            },
+            {
+              "label": "2",
+              "value": "2"
+            },
+            {
+              "label": "4",
+              "value": "4"
+            },
+            {
+              "label": "8",
+              "value": "8"
+            }
+          ],
+          "dependsOn": {
+            "key": "anti-aliasing",
+            "equals": "MSAA"
+          }
+        },
+        {
+          "key": "output-ratio",
+          "label": "分辨率比例",
+          "control": "number",
+          "default": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05
+        },
+        {
+          "key": "PrePass-position-type",
+          "label": "位置精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        },
+        {
+          "key": "PrePass-color-type",
+          "label": "颜色精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        },
+        {
+          "key": "PrePass-depth-type",
+          "label": "深度精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        }
+      ]
+    },
+    {
+      "title": "后期",
+      "fields": [
+        {
+          "key": "contrast",
+          "label": "对比度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.01
+        },
+        {
+          "key": "saturation",
+          "label": "饱和度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "hue",
+          "label": "色相",
+          "control": "slider",
+          "default": 0,
+          "min": 0,
+          "max": 359,
+          "step": 1
+        },
+        {
+          "key": "density",
+          "label": "色相强度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "brightness",
+          "label": "亮度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "tone-mapping-type",
+          "label": "色调映射",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "ACES",
+              "value": "ACES"
+            },
+            {
+              "label": "无",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "key": "vignette",
+          "label": "渐晕",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "vignette-weight",
+          "label": "渐晕强度",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 20,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "vignette",
+            "equals": true
+          }
+        },
+        {
+          "key": "vignette-color",
+          "label": "渐晕颜色",
+          "control": "color",
+          "default": "#000000",
+          "dependsOn": {
+            "key": "vignette",
+            "equals": true
+          }
+        },
+        {
+          "key": "dithering",
+          "label": "抖动",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "dithering-intensity",
+          "label": "抖动强度",
+          "control": "number",
+          "default": 0.12,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "dithering",
+            "equals": true
+          }
+        },
+        {
+          "key": "color-grading",
+          "label": "色彩分级",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "grading-texture",
+          "label": "LUT",
+          "control": "input",
+          "default": "",
+          "dependsOn": {
+            "key": "color-grading",
+            "equals": true
+          }
+        },
+        {
+          "key": "grading-texture-level",
+          "label": "LUT强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "color-grading",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "曝光",
+      "fields": [
+        {
+          "key": "exposure-mode",
+          "label": "曝光模式",
+          "control": "select",
+          "default": "manual",
+          "options": [
+            {
+              "label": "手动设置",
+              "value": "manual"
+            },
+            {
+              "label": "基本自动曝光",
+              "value": "basic"
+            },
+            {
+              "label": "直方图自动曝光",
+              "value": "histogram"
+            }
+          ]
+        },
+        {
+          "key": "exposure",
+          "label": "曝光度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "manual"
+          }
+        },
+        {
+          "key": "exposure-compensation",
+          "label": "曝光度补偿",
+          "control": "number",
+          "default": 0,
+          "min": -1,
+          "max": 10,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-speedUp",
+          "label": "加速",
+          "control": "number",
+          "default": 3,
+          "min": 0.1,
+          "max": 60,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-speedDown",
+          "label": "减速",
+          "control": "number",
+          "default": 1,
+          "min": 0.1,
+          "max": 60,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-lowPercent",
+          "label": "低百分比",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "histogram"
+          }
+        },
+        {
+          "key": "exposure-highPercent",
+          "label": "高百分比",
+          "control": "number",
+          "default": 90,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "histogram"
+          }
+        }
+      ]
+    },
+    {
+      "title": "泛光",
+      "fields": [
+        {
+          "key": "bloom",
+          "label": "泛光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "bloom-weight",
+          "label": "泛光强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-texture-ratio",
+          "label": "泛光清晰度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-level-kernel",
+          "label": "泛光层尺寸",
+          "control": "slider",
+          "default": 0.3,
+          "min": 0,
+          "max": 64,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          },
+          "description": "泛光层（层1..层6）尺寸滑块"
+        },
+        {
+          "key": "bloom-level-tint",
+          "label": "泛光层着色",
+          "control": "vec3",
+          "default": [
+            0.3465,
+            0.3465,
+            0.3465
+          ],
+          "min": 0,
+          "max": 1,
+          "step": 0.0001,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          },
+          "description": "泛光层（层1..层6）RGB 着色"
+        }
+      ]
+    },
+    {
+      "title": "辉光",
+      "fields": [
+        {
+          "key": "glow",
+          "label": "辉光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "glow-intensity",
+          "label": "辉光强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        },
+        {
+          "key": "glow-main-texture-ratio",
+          "label": "辉光清晰度",
+          "control": "slider",
+          "default": 0.5,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "屏幕空间反射",
+      "fields": [
+        {
+          "key": "SSR",
+          "label": "屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "SSR-strength",
+          "label": "反射强度",
+          "control": "slider",
+          "default": 5,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-reflection-energy-attenuation",
+          "label": "反射能量衰减",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-blur-strength",
+          "label": "模糊强度",
+          "control": "slider",
+          "default": 0.03,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-high-precision-edge",
+          "label": "使用高精度边缘",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "环境光遮蔽",
+      "fields": [
+        {
+          "key": "ao",
+          "label": "环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "ao-mode",
+          "label": "遮蔽模式",
+          "control": "select",
+          "default": "ssao",
+          "options": [
+            {
+              "label": "SSAO",
+              "value": "ssao"
+            },
+            {
+              "label": "GTAO",
+              "value": "gtao"
+            }
+          ],
+          "dependsOn": {
+            "key": "ao",
+            "equals": true
+          }
+        },
+        {
+          "key": "ssao-strength",
+          "label": "SSAO强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "ssao-radius",
+          "label": "SSAO半径",
+          "control": "slider",
+          "default": 1,
+          "min": 0.01,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "gtao-maxDistance",
+          "label": "采样空间距离",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-maxPixel",
+          "label": "采样像素距离",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-darkFactor",
+          "label": "GTAO强度",
+          "control": "number",
+          "default": 1,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-rayMarchSegment",
+          "label": "步进步数",
+          "control": "number",
+          "default": 6,
+          "min": 4,
+          "max": 10,
+          "step": 1,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        }
+      ]
+    },
+    {
+      "title": "运动模糊",
+      "fields": [
+        {
+          "key": "motionBlur",
+          "label": "运动模糊",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "motion-blur-strength",
+          "label": "强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        },
+        {
+          "key": "motion-blur-samples",
+          "label": "采样数",
+          "control": "slider",
+          "default": 32,
+          "min": 8,
+          "max": 64,
+          "step": 1,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "景深",
+      "fields": [
+        {
+          "key": "depthOfField",
+          "label": "景深",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "depth-of-field-factor",
+          "label": "范围系数",
+          "control": "slider",
+          "default": 10,
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-focus-distance",
+          "label": "对焦距离",
+          "control": "slider",
+          "default": 2000,
+          "min": 0,
+          "max": 50000,
+          "step": 100,
+          "unit": "毫米",
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-blur-level",
+          "label": "模糊程度",
+          "control": "select",
+          "default": "medium",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "中",
+              "value": "medium"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "热扭曲",
+      "fields": [
+        {
+          "key": "heatDistortion",
+          "label": "热扭曲",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "heat-distortion-strength",
+          "label": "强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-density",
+          "label": "密度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-frequency",
+          "label": "频率",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "场景效果",
+      "fields": [
+        {
+          "key": "disable-pre-pass-renderer",
+          "label": "完全禁用 PrePassRenderer",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-ssr",
+          "label": "预加载屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-volumetric-system",
+          "label": "预加载体积光",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "preset-gtao",
+          "label": "预加载环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-contact-shadow",
+          "label": "预加载接触阴影",
+          "control": "switch",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "layerAssociation": {
+    "targetNode": "场景",
+    "note": "Scene-level post-processing & prepass visual effects under `场景` root inspector (`v4.7.14`). Per-model `ssr-enabled`/`ssr-depth` and `receive-ao-area` on `库模型` group nodes interact with scene `SSR` and `ao` passes."
+  },
+  "visualEffects": [
+    {
+      "key": "渲染",
+      "label": "渲染",
+      "fields": [
+        {
+          "key": "fast3d-mode",
+          "label": "轻3D模式",
+          "control": "select",
+          "default": "never",
+          "options": [
+            {
+              "label": "不生效",
+              "value": "never"
+            },
+            {
+              "label": "生效",
+              "value": "always"
+            },
+            {
+              "label": "仅移动端生效",
+              "value": "mobile"
+            },
+            {
+              "label": "加载前选择",
+              "value": "choose"
+            },
+            {
+              "label": "根据性能选择",
+              "value": "performance"
+            }
+          ]
+        },
+        {
+          "key": "fast3d-cache-bytes",
+          "label": "轻3D缓存预算",
+          "control": "number",
+          "default": 512,
+          "min": 256,
+          "max": 2048,
+          "step": 1,
+          "unit": "MB",
+          "dependsOn": {
+            "key": "fast3d-mode",
+            "equals": "always"
+          }
+        },
+        {
+          "key": "gpu-scores",
+          "label": "最低GPU分数",
+          "control": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "step": 1,
+          "dependsOn": {
+            "key": "fast3d-mode",
+            "equals": "performance"
+          }
+        },
+        {
+          "key": "anti-aliasing",
+          "label": "抗锯齿",
+          "control": "select",
+          "default": "MSAA",
+          "options": [
+            {
+              "label": "MSAA",
+              "value": "MSAA"
+            },
+            {
+              "label": "TAA",
+              "value": "TAA"
+            }
+          ]
+        },
+        {
+          "key": "samples",
+          "label": "采样数",
+          "control": "select",
+          "default": "8",
+          "options": [
+            {
+              "label": "1",
+              "value": "1"
+            },
+            {
+              "label": "2",
+              "value": "2"
+            },
+            {
+              "label": "4",
+              "value": "4"
+            },
+            {
+              "label": "8",
+              "value": "8"
+            }
+          ],
+          "dependsOn": {
+            "key": "anti-aliasing",
+            "equals": "MSAA"
+          }
+        },
+        {
+          "key": "output-ratio",
+          "label": "分辨率比例",
+          "control": "number",
+          "default": 1,
+          "min": 0.2,
+          "max": 2,
+          "step": 0.05
+        },
+        {
+          "key": "PrePass-position-type",
+          "label": "位置精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        },
+        {
+          "key": "PrePass-color-type",
+          "label": "颜色精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        },
+        {
+          "key": "PrePass-depth-type",
+          "label": "深度精度",
+          "control": "select",
+          "default": "low",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "description": "渲染质量 > GBuffer精度"
+        }
+      ]
+    },
+    {
+      "key": "后期",
+      "label": "后期",
+      "fields": [
+        {
+          "key": "contrast",
+          "label": "对比度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.01
+        },
+        {
+          "key": "saturation",
+          "label": "饱和度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "hue",
+          "label": "色相",
+          "control": "slider",
+          "default": 0,
+          "min": 0,
+          "max": 359,
+          "step": 1
+        },
+        {
+          "key": "density",
+          "label": "色相强度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "brightness",
+          "label": "亮度",
+          "control": "slider",
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "step": 1
+        },
+        {
+          "key": "tone-mapping-type",
+          "label": "色调映射",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "ACES",
+              "value": "ACES"
+            },
+            {
+              "label": "无",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "key": "vignette",
+          "label": "渐晕",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "vignette-weight",
+          "label": "渐晕强度",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 20,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "vignette",
+            "equals": true
+          }
+        },
+        {
+          "key": "vignette-color",
+          "label": "渐晕颜色",
+          "control": "color",
+          "default": "#000000",
+          "dependsOn": {
+            "key": "vignette",
+            "equals": true
+          }
+        },
+        {
+          "key": "dithering",
+          "label": "抖动",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "dithering-intensity",
+          "label": "抖动强度",
+          "control": "number",
+          "default": 0.12,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "dithering",
+            "equals": true
+          }
+        },
+        {
+          "key": "color-grading",
+          "label": "色彩分级",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "grading-texture",
+          "label": "LUT",
+          "control": "input",
+          "default": "",
+          "dependsOn": {
+            "key": "color-grading",
+            "equals": true
+          }
+        },
+        {
+          "key": "grading-texture-level",
+          "label": "LUT强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "color-grading",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "曝光",
+      "label": "曝光",
+      "fields": [
+        {
+          "key": "exposure-mode",
+          "label": "曝光模式",
+          "control": "select",
+          "default": "manual",
+          "options": [
+            {
+              "label": "手动设置",
+              "value": "manual"
+            },
+            {
+              "label": "基本自动曝光",
+              "value": "basic"
+            },
+            {
+              "label": "直方图自动曝光",
+              "value": "histogram"
+            }
+          ]
+        },
+        {
+          "key": "exposure",
+          "label": "曝光度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "manual"
+          }
+        },
+        {
+          "key": "exposure-compensation",
+          "label": "曝光度补偿",
+          "control": "number",
+          "default": 0,
+          "min": -1,
+          "max": 10,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-speedUp",
+          "label": "加速",
+          "control": "number",
+          "default": 3,
+          "min": 0.1,
+          "max": 60,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-speedDown",
+          "label": "减速",
+          "control": "number",
+          "default": 1,
+          "min": 0.1,
+          "max": 60,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "notEquals": "manual"
+          }
+        },
+        {
+          "key": "exposure-lowPercent",
+          "label": "低百分比",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "histogram"
+          }
+        },
+        {
+          "key": "exposure-highPercent",
+          "label": "高百分比",
+          "control": "number",
+          "default": 90,
+          "min": 0,
+          "max": 100,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "exposure-mode",
+            "equals": "histogram"
+          }
+        }
+      ]
+    },
+    {
+      "key": "泛光",
+      "label": "泛光",
+      "fields": [
+        {
+          "key": "bloom",
+          "label": "泛光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "bloom-weight",
+          "label": "泛光强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-texture-ratio",
+          "label": "泛光清晰度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-level-kernel",
+          "label": "泛光层尺寸",
+          "control": "slider",
+          "default": 0.3,
+          "min": 0,
+          "max": 64,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          },
+          "description": "泛光层（层1..层6）尺寸滑块"
+        },
+        {
+          "key": "bloom-level-tint",
+          "label": "泛光层着色",
+          "control": "vec3",
+          "default": [
+            0.3465,
+            0.3465,
+            0.3465
+          ],
+          "min": 0,
+          "max": 1,
+          "step": 0.0001,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          },
+          "description": "泛光层（层1..层6）RGB 着色"
+        }
+      ]
+    },
+    {
+      "key": "辉光",
+      "label": "辉光",
+      "fields": [
+        {
+          "key": "glow",
+          "label": "辉光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "glow-intensity",
+          "label": "辉光强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        },
+        {
+          "key": "glow-main-texture-ratio",
+          "label": "辉光清晰度",
+          "control": "slider",
+          "default": 0.5,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "屏幕空间反射",
+      "label": "屏幕空间反射",
+      "fields": [
+        {
+          "key": "SSR",
+          "label": "屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "SSR-strength",
+          "label": "反射强度",
+          "control": "slider",
+          "default": 5,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-reflection-energy-attenuation",
+          "label": "反射能量衰减",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-blur-strength",
+          "label": "模糊强度",
+          "control": "slider",
+          "default": 0.03,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-high-precision-edge",
+          "label": "使用高精度边缘",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "环境光遮蔽",
+      "label": "环境光遮蔽",
+      "fields": [
+        {
+          "key": "ao",
+          "label": "环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "ao-mode",
+          "label": "遮蔽模式",
+          "control": "select",
+          "default": "ssao",
+          "options": [
+            {
+              "label": "SSAO",
+              "value": "ssao"
+            },
+            {
+              "label": "GTAO",
+              "value": "gtao"
+            }
+          ],
+          "dependsOn": {
+            "key": "ao",
+            "equals": true
+          }
+        },
+        {
+          "key": "ssao-strength",
+          "label": "SSAO强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "ssao-radius",
+          "label": "SSAO半径",
+          "control": "slider",
+          "default": 1,
+          "min": 0.01,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "gtao-maxDistance",
+          "label": "采样空间距离",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-maxPixel",
+          "label": "采样像素距离",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-darkFactor",
+          "label": "GTAO强度",
+          "control": "number",
+          "default": 1,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        },
+        {
+          "key": "gtao-rayMarchSegment",
+          "label": "步进步数",
+          "control": "number",
+          "default": 6,
+          "min": 4,
+          "max": 10,
+          "step": 1,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "gtao"
+          }
+        }
+      ]
+    },
+    {
+      "key": "运动模糊",
+      "label": "运动模糊",
+      "fields": [
+        {
+          "key": "motionBlur",
+          "label": "运动模糊",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "motion-blur-strength",
+          "label": "强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        },
+        {
+          "key": "motion-blur-samples",
+          "label": "采样数",
+          "control": "slider",
+          "default": 32,
+          "min": 8,
+          "max": 64,
+          "step": 1,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "景深",
+      "label": "景深",
+      "fields": [
+        {
+          "key": "depthOfField",
+          "label": "景深",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "depth-of-field-factor",
+          "label": "范围系数",
+          "control": "slider",
+          "default": 10,
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-focus-distance",
+          "label": "对焦距离",
+          "control": "slider",
+          "default": 2000,
+          "min": 0,
+          "max": 50000,
+          "step": 100,
+          "unit": "毫米",
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-blur-level",
+          "label": "模糊程度",
+          "control": "select",
+          "default": "medium",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "中",
+              "value": "medium"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "热扭曲",
+      "label": "热扭曲",
+      "fields": [
+        {
+          "key": "heatDistortion",
+          "label": "热扭曲",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "heat-distortion-strength",
+          "label": "强度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-density",
+          "label": "密度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-frequency",
+          "label": "频率",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "场景效果",
+      "label": "场景效果",
+      "fields": [
+        {
+          "key": "disable-pre-pass-renderer",
+          "label": "完全禁用 PrePassRenderer",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-ssr",
+          "label": "预加载屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-volumetric-system",
+          "label": "预加载体积光",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "preset-gtao",
+          "label": "预加载环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "preset-contact-shadow",
+          "label": "预加载接触阴影",
+          "control": "switch",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "/kits/modellib/reference/screens/equip-scene-visual-effects.png",
+    "/kits/modellib/reference/screens/env-scene-postfx.png"
+  ]
+}

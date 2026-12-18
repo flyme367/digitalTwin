@@ -1,0 +1,836 @@
+{
+  "dark": [
+    {
+      "id": "dark-01-6df643b2e7f8f8c6d98cdbc99c5c86b4",
+      "referenceId": "6df643b2e7f8f8c6d98cdbc99c5c86b4",
+      "theme": "dark",
+      "order": 1,
+      "label": "基础下拉菜单",
+      "category": "默认控件",
+      "controlKind": "dropdown",
+      "widgetType": "widget.basic.dropdown-v2",
+      "widgetTypes": [
+        "widget.basic.dropdown-v2"
+      ],
+      "size": [
+        184,
+        122
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-01-6df643b2e7f8f8c6d98cdbc99c5c86b4.webp",
+      "template": "/kits/controls/templates/dark-01-6df643b2e7f8f8c6d98cdbc99c5c86b4.json",
+      "docLink": "",
+      "version": 7
+    },
+    {
+      "id": "dark-02-346",
+      "referenceId": "346",
+      "theme": "dark",
+      "order": 2,
+      "label": "分组面板",
+      "category": "默认控件",
+      "controlKind": "groupPanel",
+      "widgetType": "widget.group.panel",
+      "widgetTypes": [
+        "widget.group.panel"
+      ],
+      "size": [
+        400,
+        200
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-02-346.webp",
+      "template": "/kits/controls/templates/dark-02-346.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-03-349",
+      "referenceId": "349",
+      "theme": "dark",
+      "order": 3,
+      "label": "列表",
+      "category": "默认控件",
+      "controlKind": "list",
+      "widgetType": "widget.group.list-v2",
+      "widgetTypes": [
+        "widget.group.list-v2",
+        "widget.basic.paragraph"
+      ],
+      "size": [
+        505,
+        238
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-03-349.webp",
+      "template": "/kits/controls/templates/dark-03-349.json",
+      "docLink": "",
+      "version": 5
+    },
+    {
+      "id": "dark-04-74f074e32530e62e5e7a5778ab10fe6c",
+      "referenceId": "74f074e32530e62e5e7a5778ab10fe6c",
+      "theme": "dark",
+      "order": 4,
+      "label": "按钮",
+      "category": "默认控件",
+      "controlKind": "button",
+      "widgetType": "widget.basic.button-v2",
+      "widgetTypes": [
+        "widget.basic.button-v2"
+      ],
+      "size": [
+        108,
+        34
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-04-74f074e32530e62e5e7a5778ab10fe6c.webp",
+      "template": "/kits/controls/templates/dark-04-74f074e32530e62e5e7a5778ab10fe6c.json",
+      "docLink": "",
+      "version": 13
+    },
+    {
+      "id": "dark-05-2faf978bffebd75a189dd079f755ca57",
+      "referenceId": "2faf978bffebd75a189dd079f755ca57",
+      "theme": "dark",
+      "order": 5,
+      "label": "弹窗",
+      "category": "默认控件",
+      "controlKind": "dialog",
+      "widgetType": "widget.group.popup",
+      "widgetTypes": [
+        "widget.group.popup",
+        "widget.basic.text",
+        "widget.basic.image"
+      ],
+      "size": [
+        430,
+        266
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-05-2faf978bffebd75a189dd079f755ca57.webp",
+      "template": "/kits/controls/templates/dark-05-2faf978bffebd75a189dd079f755ca57.json",
+      "docLink": "",
+      "version": 7
+    },
+    {
+      "id": "dark-06-2370391d18a40a84fb4989a2baee761d",
+      "referenceId": "2370391d18a40a84fb4989a2baee761d",
+      "theme": "dark",
+      "order": 6,
+      "label": "可切换分组面板（选项卡）",
+      "category": "默认控件",
+      "controlKind": "tabs",
+      "widgetType": "widget.group.panel-tab",
+      "widgetTypes": [
+        "widget.group.panel-tab",
+        "widget.group.panel",
+        "widget.echarts.area",
+        "widget.echarts.column",
+        "widget.basic.paragraph"
+      ],
+      "size": [
+        500,
+        350
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-06-2370391d18a40a84fb4989a2baee761d.webp",
+      "template": "/kits/controls/templates/dark-06-2370391d18a40a84fb4989a2baee761d.json",
+      "docLink": "",
+      "version": 4
+    },
+    {
+      "id": "dark-07-b3abc7206b429e16cbd4c7fb4901f8de",
+      "referenceId": "b3abc7206b429e16cbd4c7fb4901f8de",
+      "theme": "dark",
+      "order": 7,
+      "label": "纵向菜单",
+      "category": "默认控件",
+      "controlKind": "menuVertical",
+      "widgetType": "widget.group.buttons-v2",
+      "widgetTypes": [
+        "widget.group.buttons-v2"
+      ],
+      "size": [
+        128,
+        195
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-07-b3abc7206b429e16cbd4c7fb4901f8de.webp",
+      "template": "/kits/controls/templates/dark-07-b3abc7206b429e16cbd4c7fb4901f8de.json",
+      "docLink": "",
+      "version": 6
+    },
+    {
+      "id": "dark-08-47a3ad60fd64e6a3956a65f1dd6a1c53",
+      "referenceId": "47a3ad60fd64e6a3956a65f1dd6a1c53",
+      "theme": "dark",
+      "order": 8,
+      "label": "横向菜单",
+      "category": "默认控件",
+      "controlKind": "menuHorizontal",
+      "widgetType": "widget.group.buttons-v2",
+      "widgetTypes": [
+        "widget.group.buttons-v2"
+      ],
+      "size": [
+        365,
+        49
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-08-47a3ad60fd64e6a3956a65f1dd6a1c53.webp",
+      "template": "/kits/controls/templates/dark-08-47a3ad60fd64e6a3956a65f1dd6a1c53.json",
+      "docLink": "",
+      "version": 4
+    },
+    {
+      "id": "dark-09-4d7bbd5439d557c9cf289c145ed59cb5",
+      "referenceId": "4d7bbd5439d557c9cf289c145ed59cb5",
+      "theme": "dark",
+      "order": 9,
+      "label": "搜索框",
+      "category": "默认控件",
+      "controlKind": "search",
+      "widgetType": "widget.basic.search",
+      "widgetTypes": [
+        "widget.basic.search"
+      ],
+      "size": [
+        183,
+        36
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-09-4d7bbd5439d557c9cf289c145ed59cb5.webp",
+      "template": "/kits/controls/templates/dark-09-4d7bbd5439d557c9cf289c145ed59cb5.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-10-a1b6a9ca37bdf248db257c66fdc7a242",
+      "referenceId": "a1b6a9ca37bdf248db257c66fdc7a242",
+      "theme": "dark",
+      "order": 10,
+      "label": "进度条",
+      "category": "默认控件",
+      "controlKind": "progress",
+      "widgetType": "widget.basic.progress-bar",
+      "widgetTypes": [
+        "widget.basic.progress-bar"
+      ],
+      "size": [
+        399,
+        109
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-10-a1b6a9ca37bdf248db257c66fdc7a242.webp",
+      "template": "/kits/controls/templates/dark-10-a1b6a9ca37bdf248db257c66fdc7a242.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-11-373",
+      "referenceId": "373",
+      "theme": "dark",
+      "order": 11,
+      "label": "iframe",
+      "category": "默认控件",
+      "controlKind": "iframe",
+      "widgetType": "widget.basic.iframe",
+      "widgetTypes": [
+        "widget.basic.iframe"
+      ],
+      "size": [
+        650,
+        385
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-11-373.webp",
+      "template": "/kits/controls/templates/dark-11-373.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-12-adf28bdf7de96e7ca3c6337648ffed4d",
+      "referenceId": "adf28bdf7de96e7ca3c6337648ffed4d",
+      "theme": "dark",
+      "order": 12,
+      "label": "天气",
+      "category": "默认控件",
+      "controlKind": "weather",
+      "widgetType": "widget.basic.weather-v2",
+      "widgetTypes": [
+        "widget.basic.weather-v2"
+      ],
+      "size": [
+        158,
+        42
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-12-adf28bdf7de96e7ca3c6337648ffed4d.webp",
+      "template": "/kits/controls/templates/dark-12-adf28bdf7de96e7ca3c6337648ffed4d.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-13-7ee1fbd2c4f835d25c565434cc10f711",
+      "referenceId": "7ee1fbd2c4f835d25c565434cc10f711",
+      "theme": "dark",
+      "order": 13,
+      "label": "基础时间",
+      "category": "默认控件",
+      "controlKind": "clock",
+      "widgetType": "widget.basic.timer-v2",
+      "widgetTypes": [
+        "widget.basic.timer-v2"
+      ],
+      "size": [
+        211,
+        46
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-13-7ee1fbd2c4f835d25c565434cc10f711.webp",
+      "template": "/kits/controls/templates/dark-13-7ee1fbd2c4f835d25c565434cc10f711.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-14-351",
+      "referenceId": "351",
+      "theme": "dark",
+      "order": 14,
+      "label": "基础日历",
+      "category": "默认控件",
+      "controlKind": "calendar",
+      "widgetType": "widget.basic.calendar",
+      "widgetTypes": [
+        "widget.basic.calendar"
+      ],
+      "size": [
+        200,
+        250
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-14-351.webp",
+      "template": "/kits/controls/templates/dark-14-351.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-15-352",
+      "referenceId": "352",
+      "theme": "dark",
+      "order": 15,
+      "label": "基础计时器",
+      "category": "默认控件",
+      "controlKind": "timer",
+      "widgetType": "widget.basic.timing",
+      "widgetTypes": [
+        "widget.basic.timing"
+      ],
+      "size": [
+        100,
+        48
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-15-352.webp",
+      "template": "/kits/controls/templates/dark-15-352.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-16-353",
+      "referenceId": "353",
+      "theme": "dark",
+      "order": 16,
+      "label": "基础时间轴",
+      "category": "默认控件",
+      "controlKind": "timeline",
+      "widgetType": "widget.basic.time-scale",
+      "widgetTypes": [
+        "widget.basic.time-scale"
+      ],
+      "size": [
+        466,
+        98
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-16-353.webp",
+      "template": "/kits/controls/templates/dark-16-353.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-17-44a04f39f22601a85b8a8103fde10e71",
+      "referenceId": "44a04f39f22601a85b8a8103fde10e71",
+      "theme": "dark",
+      "order": 17,
+      "label": "基础图形/形状",
+      "category": "默认控件",
+      "controlKind": "shape",
+      "widgetType": "widget.basic.graphical",
+      "widgetTypes": [
+        "widget.basic.graphical"
+      ],
+      "size": [
+        200,
+        200
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-17-44a04f39f22601a85b8a8103fde10e71.webp",
+      "template": "/kits/controls/templates/dark-17-44a04f39f22601a85b8a8103fde10e71.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-18-fcbd6baa5dde7074a0c88e177807e615",
+      "referenceId": "fcbd6baa5dde7074a0c88e177807e615",
+      "theme": "dark",
+      "order": 18,
+      "label": "时间选择器",
+      "category": "默认控件",
+      "controlKind": "timePicker",
+      "widgetType": "widget.basic.timeSelect",
+      "widgetTypes": [
+        "widget.basic.timeSelect"
+      ],
+      "size": [
+        249,
+        40
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-18-fcbd6baa5dde7074a0c88e177807e615.webp",
+      "template": "/kits/controls/templates/dark-18-fcbd6baa5dde7074a0c88e177807e615.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-19-450d13000c8e16f2926a319b718ed3ff",
+      "referenceId": "450d13000c8e16f2926a319b718ed3ff",
+      "theme": "dark",
+      "order": 19,
+      "label": "时间范围选择器",
+      "category": "默认控件",
+      "controlKind": "timeRange",
+      "widgetType": "widget.basic.calendar-selector",
+      "widgetTypes": [
+        "widget.basic.calendar-selector"
+      ],
+      "size": [
+        362,
+        40
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-19-450d13000c8e16f2926a319b718ed3ff.webp",
+      "template": "/kits/controls/templates/dark-19-450d13000c8e16f2926a319b718ed3ff.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "dark-20-ff7beb6249c815a6b58164e7175299bb",
+      "referenceId": "ff7beb6249c815a6b58164e7175299bb",
+      "theme": "dark",
+      "order": 20,
+      "label": "鲸AI",
+      "category": "默认控件",
+      "controlKind": "aiChat",
+      "widgetType": "widget.basic.ai-chat",
+      "widgetTypes": [
+        "widget.basic.ai-chat"
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-20-ff7beb6249c815a6b58164e7175299bb.webp",
+      "template": "/kits/controls/templates/dark-20-ff7beb6249c815a6b58164e7175299bb.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-21-d51d8e6c02e2e0eb2b0f40bd342dee19",
+      "referenceId": "d51d8e6c02e2e0eb2b0f40bd342dee19",
+      "theme": "dark",
+      "order": 21,
+      "label": "二维孪生",
+      "category": "默认控件",
+      "controlKind": "twin2d",
+      "widgetType": "widget.map.gis2d",
+      "widgetTypes": [
+        "widget.map.gis2d"
+      ],
+      "size": [
+        1920,
+        1080
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-21-d51d8e6c02e2e0eb2b0f40bd342dee19.webp",
+      "template": "/kits/controls/templates/dark-21-d51d8e6c02e2e0eb2b0f40bd342dee19.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-22-25c47dabd84a9035d9fb6a6a9a1cbc60",
+      "referenceId": "25c47dabd84a9035d9fb6a6a9a1cbc60",
+      "theme": "dark",
+      "order": 22,
+      "label": "复选框",
+      "category": "默认控件",
+      "controlKind": "checkbox",
+      "widgetType": "widget.basic.checkbox",
+      "widgetTypes": [
+        "widget.basic.checkbox"
+      ],
+      "size": [
+        69,
+        48
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-22-25c47dabd84a9035d9fb6a6a9a1cbc60.webp",
+      "template": "/kits/controls/templates/dark-22-25c47dabd84a9035d9fb6a6a9a1cbc60.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-23-3ce8cc83cf306b88629fa1dda5e3289c",
+      "referenceId": "3ce8cc83cf306b88629fa1dda5e3289c",
+      "theme": "dark",
+      "order": 23,
+      "label": "输入框",
+      "category": "默认控件",
+      "controlKind": "input",
+      "widgetType": "widget.basic.input",
+      "widgetTypes": [
+        "widget.basic.input"
+      ],
+      "size": [
+        140,
+        55
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-23-3ce8cc83cf306b88629fa1dda5e3289c.webp",
+      "template": "/kits/controls/templates/dark-23-3ce8cc83cf306b88629fa1dda5e3289c.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-24-581b5384476e3f1efc3b9fdf18925502",
+      "referenceId": "581b5384476e3f1efc3b9fdf18925502",
+      "theme": "dark",
+      "order": 24,
+      "label": "开关",
+      "category": "默认控件",
+      "controlKind": "switch",
+      "widgetType": "widget.basic.switch",
+      "widgetTypes": [
+        "widget.basic.switch"
+      ],
+      "size": [
+        48,
+        49
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-24-581b5384476e3f1efc3b9fdf18925502.webp",
+      "template": "/kits/controls/templates/dark-24-581b5384476e3f1efc3b9fdf18925502.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-25-f488dbef3821cfa92389dcb127262338",
+      "referenceId": "f488dbef3821cfa92389dcb127262338",
+      "theme": "dark",
+      "order": 25,
+      "label": "数值滑动条",
+      "category": "默认控件",
+      "controlKind": "slider",
+      "widgetType": "widget.basic.number-slider",
+      "widgetTypes": [
+        "widget.basic.number-slider"
+      ],
+      "size": [
+        248,
+        55
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-25-f488dbef3821cfa92389dcb127262338.webp",
+      "template": "/kits/controls/templates/dark-25-f488dbef3821cfa92389dcb127262338.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-26-e4ce236fb5408f7a7681093f0950edfa",
+      "referenceId": "e4ce236fb5408f7a7681093f0950edfa",
+      "theme": "dark",
+      "order": 26,
+      "label": "时间进度条",
+      "category": "默认控件",
+      "controlKind": "timeProgress",
+      "widgetType": "widget.basic.time-slider",
+      "widgetTypes": [
+        "widget.basic.time-slider"
+      ],
+      "size": [
+        956,
+        221
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-26-e4ce236fb5408f7a7681093f0950edfa.webp",
+      "template": "/kits/controls/templates/dark-26-e4ce236fb5408f7a7681093f0950edfa.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-27-f47855135efb1618d20267a330cdf0cf",
+      "referenceId": "f47855135efb1618d20267a330cdf0cf",
+      "theme": "dark",
+      "order": 27,
+      "label": "颜色",
+      "category": "默认控件",
+      "controlKind": "colorPicker",
+      "widgetType": "widget.basic.color",
+      "widgetTypes": [
+        "widget.basic.color"
+      ],
+      "size": [
+        149,
+        44
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-27-f47855135efb1618d20267a330cdf0cf.webp",
+      "template": "/kits/controls/templates/dark-27-f47855135efb1618d20267a330cdf0cf.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-28-921459a3e9325bdb87adf020f984d65c",
+      "referenceId": "921459a3e9325bdb87adf020f984d65c",
+      "theme": "dark",
+      "order": 28,
+      "label": "上传",
+      "category": "默认控件",
+      "controlKind": "upload",
+      "widgetType": "widget.basic.upload",
+      "widgetTypes": [
+        "widget.basic.upload"
+      ],
+      "size": [
+        145,
+        38
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-28-921459a3e9325bdb87adf020f984d65c.webp",
+      "template": "/kits/controls/templates/dark-28-921459a3e9325bdb87adf020f984d65c.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "dark-29-95e4f5b4389b83f18809bd6527587234",
+      "referenceId": "95e4f5b4389b83f18809bd6527587234",
+      "theme": "dark",
+      "order": 29,
+      "label": "树形控件",
+      "category": "默认控件",
+      "controlKind": "tree",
+      "widgetType": "widget.basic.tree",
+      "widgetTypes": [
+        "widget.basic.tree"
+      ],
+      "size": [
+        259,
+        524
+      ],
+      "thumbnail": "/kits/controls/thumbs/dark-29-95e4f5b4389b83f18809bd6527587234.webp",
+      "template": "/kits/controls/templates/dark-29-95e4f5b4389b83f18809bd6527587234.json",
+      "docLink": "",
+      "version": 1
+    }
+  ],
+  "light": [
+    {
+      "id": "light-01-948485c6cf3d9f41d2af0bb9914760ff",
+      "referenceId": "948485c6cf3d9f41d2af0bb9914760ff",
+      "theme": "light",
+      "order": 1,
+      "label": "搜索框",
+      "category": "默认控件",
+      "controlKind": "search",
+      "widgetType": "widget.basic.search",
+      "widgetTypes": [
+        "widget.basic.search"
+      ],
+      "size": [
+        242,
+        42
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-01-948485c6cf3d9f41d2af0bb9914760ff.webp",
+      "template": "/kits/controls/templates/light-01-948485c6cf3d9f41d2af0bb9914760ff.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-02-a12ea1b517483bbc7123ee82447e434b",
+      "referenceId": "a12ea1b517483bbc7123ee82447e434b",
+      "theme": "light",
+      "order": 2,
+      "label": "横向菜单",
+      "category": "默认控件",
+      "controlKind": "menuHorizontal",
+      "widgetType": "widget.group.buttons-v2",
+      "widgetTypes": [
+        "widget.group.buttons-v2"
+      ],
+      "size": [
+        264,
+        32
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-02-a12ea1b517483bbc7123ee82447e434b.webp",
+      "template": "/kits/controls/templates/light-02-a12ea1b517483bbc7123ee82447e434b.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-03-669f12dcc8ffc1fabd58e427bbfee69b",
+      "referenceId": "669f12dcc8ffc1fabd58e427bbfee69b",
+      "theme": "light",
+      "order": 3,
+      "label": "菜单1",
+      "category": "默认控件",
+      "controlKind": "menuHorizontal",
+      "widgetType": "widget.group.buttons-v2",
+      "widgetTypes": [
+        "widget.group.buttons-v2"
+      ],
+      "size": [
+        232,
+        40
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-03-669f12dcc8ffc1fabd58e427bbfee69b.webp",
+      "template": "/kits/controls/templates/light-03-669f12dcc8ffc1fabd58e427bbfee69b.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-04-088ca0f88d0ec55c89fc9f0143653453",
+      "referenceId": "088ca0f88d0ec55c89fc9f0143653453",
+      "theme": "light",
+      "order": 4,
+      "label": "按钮",
+      "category": "默认控件",
+      "controlKind": "button",
+      "widgetType": "widget.basic.button-v2",
+      "widgetTypes": [
+        "widget.basic.button-v2"
+      ],
+      "size": [
+        110,
+        40
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-04-088ca0f88d0ec55c89fc9f0143653453.webp",
+      "template": "/kits/controls/templates/light-04-088ca0f88d0ec55c89fc9f0143653453.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-05-5377c3574a68f0150e4e7f8d11749d80",
+      "referenceId": "5377c3574a68f0150e4e7f8d11749d80",
+      "theme": "light",
+      "order": 5,
+      "label": "纵向菜单",
+      "category": "默认控件",
+      "controlKind": "menuVertical",
+      "widgetType": "widget.group.buttons-v2",
+      "widgetTypes": [
+        "widget.group.buttons-v2"
+      ],
+      "size": [
+        88,
+        96
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-05-5377c3574a68f0150e4e7f8d11749d80.webp",
+      "template": "/kits/controls/templates/light-05-5377c3574a68f0150e4e7f8d11749d80.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-06-aeabca5df0a2392454f141b5cf5fc319",
+      "referenceId": "aeabca5df0a2392454f141b5cf5fc319",
+      "theme": "light",
+      "order": 6,
+      "label": "弹窗",
+      "category": "默认控件",
+      "controlKind": "dialog",
+      "widgetType": "widget.group.popup",
+      "widgetTypes": [
+        "widget.group.popup",
+        "widget.basic.text",
+        "widget.basic.image"
+      ],
+      "size": [
+        430,
+        266
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-06-aeabca5df0a2392454f141b5cf5fc319.webp",
+      "template": "/kits/controls/templates/light-06-aeabca5df0a2392454f141b5cf5fc319.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-07-8ea3a96970db787cf5dbe336ed5d0b67",
+      "referenceId": "8ea3a96970db787cf5dbe336ed5d0b67",
+      "theme": "light",
+      "order": 7,
+      "label": "可切换分组面板（选项卡）",
+      "category": "默认控件",
+      "controlKind": "tabs",
+      "widgetType": "widget.group.panel-tab",
+      "widgetTypes": [
+        "widget.group.panel-tab",
+        "widget.group.panel",
+        "widget.basic.paragraph"
+      ],
+      "size": [
+        460,
+        289
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-07-8ea3a96970db787cf5dbe336ed5d0b67.webp",
+      "template": "/kits/controls/templates/light-07-8ea3a96970db787cf5dbe336ed5d0b67.json",
+      "docLink": "",
+      "version": 1
+    },
+    {
+      "id": "light-08-dedcb138fecdf028f94fddf21f983ba0",
+      "referenceId": "dedcb138fecdf028f94fddf21f983ba0",
+      "theme": "light",
+      "order": 8,
+      "label": "基础时间",
+      "category": "默认控件",
+      "controlKind": "clock",
+      "widgetType": "widget.basic.timer-v2",
+      "widgetTypes": [
+        "widget.basic.timer-v2"
+      ],
+      "size": [
+        211,
+        46
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-08-dedcb138fecdf028f94fddf21f983ba0.webp",
+      "template": "/kits/controls/templates/light-08-dedcb138fecdf028f94fddf21f983ba0.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "light-09-d9153dba64efa11dd1b4ce9ad027c0d6",
+      "referenceId": "d9153dba64efa11dd1b4ce9ad027c0d6",
+      "theme": "light",
+      "order": 9,
+      "label": "基础计时器",
+      "category": "默认控件",
+      "controlKind": "timer",
+      "widgetType": "widget.basic.timing",
+      "widgetTypes": [
+        "widget.basic.timing"
+      ],
+      "size": [
+        105,
+        48
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-09-d9153dba64efa11dd1b4ce9ad027c0d6.webp",
+      "template": "/kits/controls/templates/light-09-d9153dba64efa11dd1b4ce9ad027c0d6.json",
+      "docLink": "",
+      "version": 2
+    },
+    {
+      "id": "light-10-c226963b5013a8106ab7cb2ad2bbb27d",
+      "referenceId": "c226963b5013a8106ab7cb2ad2bbb27d",
+      "theme": "light",
+      "order": 10,
+      "label": "基础时间轴",
+      "category": "默认控件",
+      "controlKind": "timeline",
+      "widgetType": "widget.basic.time-scale",
+      "widgetTypes": [
+        "widget.basic.time-scale"
+      ],
+      "size": [
+        466,
+        98
+      ],
+      "thumbnail": "/kits/controls/thumbs/light-10-c226963b5013a8106ab7cb2ad2bbb27d.webp",
+      "template": "/kits/controls/templates/light-10-c226963b5013a8106ab7cb2ad2bbb27d.json",
+      "docLink": "",
+      "version": 1
+    }
+  ]
+}

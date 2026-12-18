@@ -1,0 +1,74 @@
+{
+  "uid": "kigh72g46d1w",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      248,
+      55
+    ],
+    "text": "",
+    "track-active-color": "#2492F7FF",
+    "thumb-border-width": 0,
+    "thumb-border-color": "#FFFFFFFF",
+    "value-box-background-color": "#1E1E1EFF",
+    "value-box-border-color": "#A2B1BF80",
+    "value-font": {
+      "family": "sans-serif",
+      "size": 15,
+      "color": "#C7C7C7FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "value-box-height": 28,
+    "track-height": 5,
+    "thumb-size": 13,
+    "value-box-radius": 4,
+    "thumb-shape": "circle",
+    "thumb-radius": 0,
+    "track-radius": 18,
+    "text-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": "#ffffff",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "value-box-border-width": 1
+  },
+  "type": "widget.basic.number-slider",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "slider-style": {
+      "fold": "unfold"
+    },
+    "value-box-style": {
+      "fold": "unfold"
+    },
+    "layout": {
+      "fold": "unfold"
+    },
+    "font": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    }
+  },
+  "widgetType": "widget.basic.number-slider",
+  "name": "数值滑动条",
+  "size": [
+    248,
+    55
+  ]
+}

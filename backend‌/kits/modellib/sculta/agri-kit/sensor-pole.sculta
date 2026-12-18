@@ -1,0 +1,5 @@
+base = box(0.45, 0.45, 0.14) | align_z0(0) | mat("concrete", color=(0.62, 0.64, 0.66), roughness=0.82)
+pole = cyl(0.05, 2.30, segs=14) | align_z0(0.14) | mat("steel", color=(0.78, 0.82, 0.86), metallic=0.75, roughness=0.30)
+solar = box(0.62, 0.44, 0.04) | rot(26, 0, 0) | move(0, 0.16, 1.95) | mat("pv", color=(0.12, 0.24, 0.48), metallic=0.65, roughness=0.18)
+box_ctrl = box(0.28, 0.22, 0.34) | align_z0(1.15) | move(0, -0.14, 0) | mat("encl", color=(0.90, 0.92, 0.95), roughness=0.38)
+vane = cyl(0.22, 0.08, segs=12) | align_z0(2.42) | mat("cyan", color=(0.24, 0.72, 0.90), metallic=0.5, roughness=0.28)

@@ -1,0 +1,35 @@
+namespace DigitalTwin.Protocol;
+
+// World coordinates use meters with Y up.
+struct Vec3 {
+  x:float;
+  y:float;
+  z:float;
+}
+
+// sRGB channels in the range 0 to 1.
+struct Rgb {
+  red:float;
+  green:float;
+  blue:float;
+}
+
+table CameraPose {
+  position:Vec3 (required);
+  target:Vec3 (required);
+}
+
+table SceneCuboid {
+  center:Vec3 (required);
+  size:Vec3 (required);
+  color:Rgb (required);
+}
+
+table SceneSnapshot {
+  camera:CameraPose (required);
+  cuboids:[SceneCuboid] (required);
+}
+
+root_type SceneSnapshot;
+file_identifier "DTSC";
+file_extension "dtscene";

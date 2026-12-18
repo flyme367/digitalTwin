@@ -1,0 +1,107 @@
+enum DeploymentSyncMode : ubyte {
+  Realtime = 0,
+  Manual = 1
+}
+
+enum DeploymentAccessMode : ubyte {
+  DirectAndIframe = 0,
+  DirectOnly = 1,
+  IframeWhitelist = 2
+}
+
+enum DeploymentValidityMode : ubyte {
+  Permanent = 0,
+  CustomExpiry = 1
+}
+
+enum CloudRenderQuality : ubyte {
+  Auto = 0,
+  High = 1,
+  Balanced = 2,
+  Fluency = 3
+}
+
+table DeploymentSettings {
+  watermark_enabled:bool = false;
+  watermark_text:string;
+  expires_at_ms:ulong = 0;
+  oem_title:string;
+  oem_nav_icon:string;
+  oem_loading_logo:string;
+  oem_login_bg:string;
+  show_toolbar:bool = true;
+  sync_mode:DeploymentSyncMode = Realtime;
+  access_mode:DeploymentAccessMode = DirectAndIframe;
+  iframe_whitelist:[string];
+  guest_mode:bool = false;
+  guest_password_required:bool = false;
+  guest_password:string;
+  mobile_scale:bool = true;
+  custom_slug:string;
+  cloud_render_enabled:bool = false;
+  cloud_max_concurrency:uint = 4;
+  cloud_overflow_url:string;
+  stun_turn_urls:[string];
+  edit_locked:bool = false;
+  project_code:string;
+  validity_mode:DeploymentValidityMode = Permanent;
+  cloud_quality:CloudRenderQuality = Auto;
+  cloud_resolution:string;
+  cloud_aspect:string;
+}
+
+table PublishedAssetRef {
+  key:string (required);
+  url:string (required);
+  mime_type:string;
+  byte_len:ulong = 0;
+  sha256:string;
+}
+
+table TextureAsset {
+  key:string (required);
+  url:string (required);
+}
+
+table PublishedBoard {
+  id:string (required);
+  name:string (required);
+  // A complete DTCD CanvasDocumentSnapshot, including its DTCH, DTCT, DTMD, DTKT, and TwinSceneDocument layers.
+  canvas_snapshot:[ubyte] (required);
+  textures:[TextureAsset];
+}
+
+enum RuntimeKind : ubyte { Null, Boolean, Number, Text, List, Fields }
+
+table RuntimeField {
+  name:string (required);
+  value:RuntimeValue (required);
+}
+
+// Settings used by browser-side behavior, including open-ended chart data and interaction options.
+table RuntimeValue {
+  kind:RuntimeKind = Null;
+  boolean:bool;
+  number:double;
+  text:string;
+  items:[RuntimeValue];
+  fields:[RuntimeField];
+}
+
+table PublishedProject {
+  name:string (required);
+  // The first board is the home board.
+  boards:[PublishedBoard] (required);
+  draft_revision:string;
+  // Responses carry the saved scenes in board order for media, controls, and interactive actions.
+  runtime:[RuntimeValue];
+  project_id:string;
+  published_slug:string;
+  published_revision:string;
+  exported_at_ms:ulong = 0;
+  deployment:DeploymentSettings;
+  assets:[PublishedAssetRef];
+}
+
+root_type PublishedProject;
+file_identifier "DTPJ";

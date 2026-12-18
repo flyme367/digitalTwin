@@ -1,0 +1,16 @@
+{
+  "options": {
+    "size": [
+      650,
+      385
+    ]
+  },
+  "type": "widget.basic.iframe",
+  "widgets": [],
+  "widgetType": "widget.basic.iframe",
+  "name": "iframe",
+  "size": [
+    650,
+    385
+  ]
+}

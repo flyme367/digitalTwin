@@ -1,0 +1,1541 @@
+{
+  "id": "industrial-kit-animated",
+  "appliesTo": [
+    "six-axis-robot-arm",
+    "industrial-robot",
+    "cutting-robot-arm",
+    "agv-forklift",
+    "agv-standard",
+    "agv-type-2",
+    "goods-lifter",
+    "robot-linear-rail",
+    "belt-conveyor",
+    "roller-conveyor",
+    "swivel-wheel-sorter",
+    "equipment-1",
+    "cooling-tower",
+    "valve-3",
+    "valve-2",
+    "valve-1",
+    "oil-pumpjack",
+    "industrial-crusher",
+    "centrifugal-blower",
+    "fog-cannon",
+    "injection-molding-machine",
+    "sideloader-forklift",
+    "electric-pallet-jack",
+    "tilted-solar-tower",
+    "microfilter-machine",
+    "cooling-box",
+    "tensioner-machine",
+    "plate-frame-filter-press",
+    "centrifuge-dewatering",
+    "daf-flotation-machine",
+    "sludge-dewatering-machine",
+    "clarifier-settling-basin",
+    "air-compressor",
+    "hydro-turbine"
+  ],
+  "sections": [
+    {
+      "title": "组级基础设置（库模型容器）",
+      "fields": [
+        {
+          "key": "independent-origin-enable",
+          "label": "使用独立原点",
+          "control": "switch",
+          "default": false,
+          "description": "库模型组节点（model-manager-v2）选择设置开关"
+        },
+        {
+          "key": "independent-origin-point",
+          "label": "独立原点",
+          "control": "vec3",
+          "default": [
+            120,
+            30.28,
+            0
+          ],
+          "step": 0.0001,
+          "dependsOn": {
+            "key": "independent-origin-enable",
+            "equals": true
+          }
+        },
+        {
+          "key": "origin-current",
+          "label": "选择原点",
+          "control": "select",
+          "default": 0,
+          "options": [
+            {
+              "label": "位置1",
+              "value": 0
+            }
+          ],
+          "dependsOn": {
+            "key": "independent-origin-enable",
+            "equals": false
+          }
+        },
+        {
+          "key": "group-enable",
+          "label": "组是否显示",
+          "control": "switch",
+          "default": true,
+          "description": "对应山海鲸组节点 model-manager-v2 基础设置中的「是否显示」"
+        },
+        {
+          "key": "ssr-enabled",
+          "label": "产生SSR反射",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "ssr-depth",
+          "label": "反射厚度值",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 1000,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "ssr-enabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "receive-ao-area",
+          "label": "是否接收AO区域",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "基础设置",
+      "fields": [
+        {
+          "key": "child-selection-exclusive",
+          "label": "子元素选中互斥",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "enable",
+          "label": "是否显示",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "show-at-night",
+          "label": "仅在夜晚显示",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "sync-rotation",
+          "label": "跟随路径旋转",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "pickable",
+          "label": "是否可选中",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "highlight-on-pick",
+          "label": "选中高亮",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "allow-unhighlight-on-pick",
+          "label": "允许取消高亮",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "highlight-color",
+          "label": "高亮颜色",
+          "control": "color",
+          "default": "#FFFF00",
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "receive-decal",
+          "label": "接受贴花",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "follow-mesh",
+          "label": "跟随物体",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "不跟随",
+              "value": ""
+            },
+            {
+              "label": "天空",
+              "value": "sky"
+            },
+            {
+              "label": "相机",
+              "value": "camera"
+            },
+            {
+              "label": "模型层",
+              "value": "models"
+            },
+            {
+              "label": "形状",
+              "value": "shapes"
+            },
+            {
+              "label": "标绘层",
+              "value": "plotting"
+            }
+          ]
+        },
+        {
+          "key": "castShadows",
+          "label": "产生阴影",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "receiveShadows",
+          "label": "接受阴影",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "变换",
+      "fields": [
+        {
+          "key": "position",
+          "label": "位置",
+          "control": "vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "step": 0.01,
+          "unit": "m"
+        },
+        {
+          "key": "rotation",
+          "label": "旋转",
+          "control": "vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "step": 0.1,
+          "unit": "°"
+        },
+        {
+          "key": "scaling",
+          "label": "缩放",
+          "control": "vec3",
+          "default": [
+            1,
+            1,
+            1
+          ],
+          "step": 0.01,
+          "description": "支持等比缩放锁定开关"
+        }
+      ]
+    },
+    {
+      "title": "面板",
+      "fields": [
+        {
+          "key": "panel",
+          "label": "启用面板",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "panel-uid",
+          "label": "选择弹窗",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "空",
+              "value": ""
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-detail-view",
+          "label": "查看面板详情",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-way",
+          "label": "显示方式",
+          "control": "select",
+          "default": "3D",
+          "options": [
+            {
+              "label": "三维跟随",
+              "value": "3D"
+            },
+            {
+              "label": "二维跟随",
+              "value": "2D"
+            },
+            {
+              "label": "二维固定",
+              "value": "2D_static"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-size-3D",
+          "label": "三维尺寸",
+          "control": "vec2",
+          "default": [
+            100,
+            100
+          ],
+          "step": 1,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-offset-3D",
+          "label": "三维偏移",
+          "control": "vec3",
+          "default": [
+            0,
+            20,
+            0
+          ],
+          "step": 0.1,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-face-mode",
+          "label": "弹窗朝向",
+          "control": "select",
+          "default": "y",
+          "options": [
+            {
+              "label": "普通",
+              "value": "normal"
+            },
+            {
+              "label": "面朝上",
+              "value": "face-sky"
+            },
+            {
+              "label": "垂直转向摄像机",
+              "value": "y"
+            },
+            {
+              "label": "一直面向摄像机",
+              "value": "all"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-show-mode",
+          "label": "显示模式",
+          "control": "select",
+          "default": "default-show",
+          "options": [
+            {
+              "label": "默认显示",
+              "value": "default-show"
+            },
+            {
+              "label": "悬停显示",
+              "value": "hover-show"
+            },
+            {
+              "label": "选中显示",
+              "value": "click-show"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-click-enabled",
+          "label": "同步点击悬停",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "物理仿真",
+      "fields": [
+        {
+          "key": "enable-physics",
+          "label": "启用物理仿真",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "dynamic",
+          "label": "是否动态",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "disable-sync",
+          "label": "禁用同步",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "mass",
+          "label": "质量",
+          "control": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "step": 0.1,
+          "unit": "kg",
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "shape",
+          "label": "形状",
+          "control": "select",
+          "default": "box",
+          "options": [
+            {
+              "label": "盒子",
+              "value": "box"
+            }
+          ],
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "空间位置检测",
+      "fields": [
+        {
+          "key": "camera-distance-check",
+          "label": "开启距离检测",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "check-camera",
+          "label": "检测对象",
+          "control": "select",
+          "default": "activeCamera",
+          "options": [
+            {
+              "label": "主相机",
+              "value": "activeCamera"
+            },
+            {
+              "label": "天空",
+              "value": "sky"
+            },
+            {
+              "label": "相机",
+              "value": "camera"
+            },
+            {
+              "label": "模型层",
+              "value": "models"
+            },
+            {
+              "label": "形状",
+              "value": "shapes"
+            },
+            {
+              "label": "标绘层",
+              "value": "plotting"
+            }
+          ],
+          "dependsOn": {
+            "key": "camera-distance-check",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "动画",
+      "fields": [
+        {
+          "key": "animation-target",
+          "label": "关联物体",
+          "control": "select",
+          "default": "水轮机1",
+          "options": [
+            {
+              "label": "水轮机1",
+              "value": "水轮机1"
+            }
+          ],
+          "description": "动画子节点（动画 | v4.7.14）关联的库模型实例对象"
+        },
+        {
+          "key": "play-animation",
+          "label": "播放动画",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "animation-loop",
+          "label": "循环播放",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "animation-speed",
+          "label": "播放速度",
+          "control": "slider",
+          "default": 1,
+          "min": 0,
+          "max": 100,
+          "step": 0.1
+        },
+        {
+          "key": "animation-subframes",
+          "label": "子帧",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "animation-count-frame",
+          "label": "总帧数",
+          "control": "number",
+          "default": 180,
+          "min": 0,
+          "max": 100000,
+          "step": 1,
+          "description": "只读总帧数（按具体模型轨道帧数锁定）"
+        },
+        {
+          "key": "animation-from",
+          "label": "起始帧数",
+          "control": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "step": 1
+        },
+        {
+          "key": "animation-to",
+          "label": "结束帧数",
+          "control": "number",
+          "default": 180,
+          "min": 0,
+          "max": 100000,
+          "step": 1
+        }
+      ]
+    }
+  ],
+  "layerAssociation": {
+    "rootParent": "模型层",
+    "groupNode": {
+      "naming": "<name> [<count>]",
+      "typeLabel": "库模型",
+      "kitPieceType": "model-manager-v2",
+      "version": "4.7.14",
+      "contextMenu": [
+        "重命名",
+        "删除",
+        "隐藏",
+        "锁定",
+        "复制交互",
+        "折叠所有",
+        "展开所有",
+        "置于顶层",
+        "置于底层",
+        "上移一层",
+        "下移一层"
+      ],
+      "sectionOverflowMenu": [
+        "锁定",
+        "重置"
+      ],
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ]
+    },
+    "instanceNode": {
+      "naming": "<name><index>",
+      "typeLabel": "库模型",
+      "kitPieceType": "model-piece-v2",
+      "version": "4.7.14",
+      "placement": "click-card-creates-group-then-click-viewport-places-instance",
+      "statesDropdown": [
+        "新建状态",
+        "默认状态"
+      ],
+      "contextMenu": [
+        "重命名",
+        "删除",
+        "隐藏",
+        "锁定",
+        "复制交互",
+        "复制数据",
+        "定位",
+        "折叠所有",
+        "展开所有",
+        "置于顶层",
+        "置于底层",
+        "上移一层",
+        "下移一层"
+      ],
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ],
+      "dataSections": [
+        "联动字段绑定",
+        "数据联动",
+        "数据筛选",
+        "数据条件字段",
+        "看板公共数据",
+        "组件自有数据",
+        "开启数据逐条轮播"
+      ],
+      "interactionControls": [
+        "添加交互",
+        "批量设置交互"
+      ],
+      "codeMoreFields": [
+        "名称",
+        "版本",
+        "elementUID",
+        "mesh数量"
+      ],
+      "distanceCheckCodeProperty": "当「空间位置检测 > 开启距离检测」开启时，代码 Tab 额外暴露 `检测物体距离` 只读实时值。"
+    },
+    "inlineContainer": {
+      "naming": "内联节点",
+      "typeLabel": "内联节点",
+      "styleFields": []
+    },
+    "inlineMeshNode": {
+      "typeLabel": "内联库模型节点（多子网格） / 内联库高性能模型（单子网格）",
+      "version": "4.7.14",
+      "defaultUseVertexColor": false,
+      "primitiveLeaves": {
+        "naming": "<meshName>_primitive<index>",
+        "lockedByDefault": true,
+        "contextMenu": [
+          "重命名",
+          "隐藏",
+          "锁定",
+          "复制交互",
+          "折叠所有",
+          "展开所有",
+          "置于顶层",
+          "置于底层",
+          "上移一层",
+          "下移一层"
+        ]
+      }
+    },
+    "modelPathNode": {
+      "typeLabel": "模型路径",
+      "version": "4.7.14",
+      "controls": [
+        "是否显示",
+        "仅在夜晚显示",
+        "是否闭合",
+        "偏移",
+        "直线",
+        "排列",
+        "数量",
+        "距离",
+        "随机间距",
+        "沿路径方向",
+        "方向",
+        "随机方向",
+        "随机缩放",
+        "缩放"
+      ]
+    },
+    "materialsTab": {
+      "typeLabel": "PBR材质 | v4.7.14"
+    },
+    "showHideLinkage": "Group `enable` hides/shows all instances; instance `enable` toggles that instance subtree; `_primitive` leaf `隐藏` toggles individual submeshes.",
+    "animationChildNode": {
+      "naming": "Action / 涡轮1..3Action / Action.001..004",
+      "typeLabel": "动画",
+      "version": "4.7.14",
+      "parent": "<name><index> (库模型实例)",
+      "totalFramesLocked": true,
+      "lockedByDefault": true,
+      "perModelClips": {
+        "six-axis-robot-arm": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 240,
+          "wrapperGroup": "六轴机械臂"
+        },
+        "industrial-robot": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 240,
+          "wrapperGroup": "工业机器人"
+        },
+        "cutting-robot-arm": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 240,
+          "wrapperGroup": "切割机械臂"
+        },
+        "agv-forklift": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "AVG叉车"
+        },
+        "agv-standard": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "AGV"
+        },
+        "agv-type-2": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "AGV二型"
+        },
+        "goods-lifter": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "提货机"
+        },
+        "robot-linear-rail": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "机械臂滑轨"
+        },
+        "belt-conveyor": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "传送带"
+        },
+        "roller-conveyor": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "滚轮传送带"
+        },
+        "swivel-wheel-sorter": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "斜导轮分拣机"
+        },
+        "equipment-1": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "设备1"
+        },
+        "cooling-tower": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "冷却塔"
+        },
+        "valve-3": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "阀门3"
+        },
+        "valve-2": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "阀门2"
+        },
+        "valve-1": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "阀门1"
+        },
+        "oil-pumpjack": {
+          "clips": [
+            "Action",
+            "Action.001",
+            "Action.002",
+            "Action.003",
+            "Action.004"
+          ],
+          "defaultPlay": {
+            "Action": true,
+            "Action.001": true,
+            "Action.002": true,
+            "Action.003": true,
+            "Action.004": true
+          },
+          "frames": 500,
+          "wrapperGroup": "采油机"
+        },
+        "industrial-crusher": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "粉碎机"
+        },
+        "centrifugal-blower": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "鼓风机"
+        },
+        "fog-cannon": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "雾炮机"
+        },
+        "injection-molding-machine": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "注塑机"
+        },
+        "sideloader-forklift": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "侧面式叉车"
+        },
+        "electric-pallet-jack": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "电动托盘叉车"
+        },
+        "tilted-solar-tower": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 240,
+          "wrapperGroup": "斜角光伏板塔"
+        },
+        "microfilter-machine": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "微滤机"
+        },
+        "cooling-box": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "冷却箱"
+        },
+        "tensioner-machine": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "张力机"
+        },
+        "plate-frame-filter-press": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "板框压滤机"
+        },
+        "centrifuge-dewatering": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "离心脱水机"
+        },
+        "daf-flotation-machine": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 180,
+          "wrapperGroup": "溶气气浮机"
+        },
+        "sludge-dewatering-machine": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "污泥脱水机"
+        },
+        "clarifier-settling-basin": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 240,
+          "wrapperGroup": "沉降池"
+        },
+        "air-compressor": {
+          "clips": [
+            "Action"
+          ],
+          "defaultPlay": {
+            "Action": true
+          },
+          "frames": 120,
+          "wrapperGroup": "空气压缩机"
+        },
+        "hydro-turbine": {
+          "clips": [
+            "涡轮1Action",
+            "涡轮2Action",
+            "涡轮3Action"
+          ],
+          "defaultPlay": {
+            "涡轮1Action": true,
+            "涡轮2Action": true,
+            "涡轮3Action": true
+          },
+          "frames": 150,
+          "wrapperGroup": "Collection"
+        }
+      }
+    }
+  },
+  "visualEffects": [
+    {
+      "key": "ssr-reflection",
+      "label": "屏幕空间反射 (模型)",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "ssr-enabled",
+          "label": "产生SSR反射",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "ssr-depth",
+          "label": "反射厚度值",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 1000,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "ssr-enabled",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "ao-area",
+      "label": "AO区域接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "receive-ao-area",
+          "label": "是否接收AO区域",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "shadows",
+      "label": "阴影投射与接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "castShadows",
+          "label": "产生阴影",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "receiveShadows",
+          "label": "接受阴影",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "decal-projection",
+      "label": "贴花接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "receive-decal",
+          "label": "接受贴花",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "night-only",
+      "label": "昼夜显隐控制",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "show-at-night",
+          "label": "仅在夜晚显示",
+          "control": "switch",
+          "default": false
+        }
+      ]
+    },
+    {
+      "key": "scene-bloom",
+      "label": "场景泛光",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "bloom",
+          "label": "泛光",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "bloom-weight",
+          "label": "泛光强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-texture-ratio",
+          "label": "泛光清晰度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-glow",
+      "label": "场景辉光",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "glow",
+          "label": "辉光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "glow-intensity",
+          "label": "辉光强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        },
+        {
+          "key": "glow-main-texture-ratio",
+          "label": "辉光清晰度",
+          "control": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-ssr",
+      "label": "场景屏幕空间反射",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "SSR",
+          "label": "屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "SSR-strength",
+          "label": "反射强度",
+          "control": "number",
+          "default": 5,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-reflection-energy-attenuation",
+          "label": "反射能量衰减",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-blur-strength",
+          "label": "模糊强度",
+          "control": "number",
+          "default": 0.03,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-high-precision-edge",
+          "label": "使用高精度边缘",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-ao",
+      "label": "场景环境光遮蔽",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "ao",
+          "label": "环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "ao-mode",
+          "label": "遮蔽模式",
+          "control": "select",
+          "default": "ssao",
+          "options": [
+            {
+              "label": "SSAO",
+              "value": "ssao"
+            },
+            {
+              "label": "GTAO",
+              "value": "gtao"
+            }
+          ],
+          "dependsOn": {
+            "key": "ao",
+            "equals": true
+          }
+        },
+        {
+          "key": "ssao-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "ssao-radius",
+          "label": "半径",
+          "control": "number",
+          "default": 1,
+          "min": 0.01,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-motion-blur",
+      "label": "场景运动模糊",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "motionBlur",
+          "label": "运动模糊",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "motion-blur-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        },
+        {
+          "key": "motion-blur-samples",
+          "label": "采样数",
+          "control": "number",
+          "default": 32,
+          "min": 8,
+          "max": 64,
+          "step": 1,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-dof",
+      "label": "场景景深",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "depthOfField",
+          "label": "景深",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "depth-of-field-factor",
+          "label": "范围系数",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-focus-distance",
+          "label": "对焦距离",
+          "control": "number",
+          "default": 2000,
+          "min": 0,
+          "max": 50000,
+          "step": 100,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-blur-level",
+          "label": "模糊程度",
+          "control": "select",
+          "default": "medium",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "中",
+              "value": "medium"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-heat-distortion",
+      "label": "场景热扭曲",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "heatDistortion",
+          "label": "热扭曲",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "heat-distortion-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-density",
+          "label": "密度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-frequency",
+          "label": "频率",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        }
+      ]
+    }
+  ],
+  "screenshots": []
+}

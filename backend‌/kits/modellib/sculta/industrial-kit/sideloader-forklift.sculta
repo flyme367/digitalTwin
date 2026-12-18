@@ -1,0 +1,117 @@
+# 侧面式叉车 - sideloader-forklift
+# Target approxSizeMeters: [1.5, 2.2, 1.3] -> Sculta [1.50, 1.30, 2.20]
+# rootName: 侧面式叉车 | animated node: forks (translateOscillate [0, 0, 0.8])
+_root = "侧面式叉车"
+
+# 1. Dark graphite chassis counterweight body + outrigger legs
+_main_body = box(0.84, 1.24, 0.84, at=(-0.32, 0, 0.54))
+  | bevel(vertical, 0.08, segs=2)
+  | bevel(top_rim, 0.03, segs=1)
+_step_deck = box(0.46, 1.12, 0.24, at=(-0.12, 0, 0.24))
+  | bevel(vertical, 0.04, segs=1)
+_outriggers = union([
+  box(0.76, 0.16, 0.15, at=(0.38, -0.49, 0.15)) | bevel(all, 0.02, segs=1),
+  box(0.76, 0.16, 0.15, at=(0.38,  0.49, 0.15)) | bevel(all, 0.02, segs=1)
+])
+_bumper_skirt = box(0.86, 1.26, 0.12, at=(-0.32, 0, 0.12)) | bevel(vertical, 0.08, segs=2)
+_vent_slats = union([
+  box(0.03, 0.44, 0.035, at=(-0.745, 0, 0.42 + i * 0.08)) for i in range(5)
+])
+_chassis = union([
+  union([_main_body, _step_deck, _outriggers, _bumper_skirt])
+    | mat("forklift_dark_grey", color=(0.18, 0.19, 0.22), metallic=0.45, roughness=0.44),
+  _vent_slats
+    | mat("trim_black", color=(0.09, 0.10, 0.12), metallic=0.35, roughness=0.55)
+])
+
+# 2. Drive & outrigger load wheels touching z0=0
+_wheels = union([
+  cyl(0.145, 0.12, segs=24, axis=y, at=(-0.50, -0.52, 0.145)),
+  cyl(0.145, 0.12, segs=24, axis=y, at=(-0.50,  0.52, 0.145)),
+  cyl(0.080, 0.10, segs=20, axis=y, at=( 0.64, -0.49, 0.080)),
+  cyl(0.080, 0.10, segs=20, axis=y, at=( 0.64,  0.49, 0.080)),
+  cyl(0.110, 0.11, segs=20, axis=y, at=( 0.02, -0.52, 0.110)),
+  cyl(0.110, 0.11, segs=20, axis=y, at=( 0.02,  0.52, 0.110))
+]) | smooth(42) | mat("tire_rubber", color=(0.08, 0.08, 0.09), roughness=0.82)
+
+# 3. Tall vertical twin-channel mast & hydraulic cylinders
+_mast_rails = union([
+  box(0.10, 0.10, 1.98, at=(0.08, -0.32, 1.09)) | bevel(all, 0.012, segs=1),
+  box(0.10, 0.10, 1.98, at=(0.08,  0.32, 1.09)) | bevel(all, 0.012, segs=1),
+  box(0.09, 0.72, 0.09, at=(0.08,  0.00, 0.20)),
+  box(0.09, 0.72, 0.09, at=(0.08,  0.00, 1.12)),
+  box(0.11, 0.74, 0.11, at=(0.08,  0.00, 2.04)),
+  box(0.24, 0.12, 0.10, at=(-0.02, -0.32, 0.78)),
+  box(0.24, 0.12, 0.10, at=(-0.02,  0.32, 0.78))
+]) | mat("mast_steel", color=(0.14, 0.15, 0.18), metallic=0.65, roughness=0.40)
+
+_mast_cylinders = union([
+  cyl(0.032, 1.72, segs=16, z0=0.18, at=(0.04, -0.15, 0)),
+  cyl(0.032, 1.72, segs=16, z0=0.18, at=(0.04,  0.15, 0))
+]) | smooth(42) | mat("chrome_ram", color=(0.78, 0.80, 0.84), metallic=0.92, roughness=0.18)
+
+_mast = union([_mast_rails, _mast_cylinders])
+
+# 4. Operator compartment + 4-post overhead protective guard cage
+_cab_frame = union([
+  box(0.06, 0.06, 1.12, at=(-0.64, -0.52, 1.48)) | bevel(vertical, 0.01, segs=1),
+  box(0.06, 0.06, 1.12, at=(-0.64,  0.52, 1.48)) | bevel(vertical, 0.01, segs=1),
+  box(0.06, 0.06, 1.12, at=(-0.04, -0.46, 1.48)) | bevel(vertical, 0.01, segs=1),
+  box(0.06, 0.06, 1.12, at=(-0.04,  0.46, 1.48)) | bevel(vertical, 0.01, segs=1),
+  box(0.68, 1.10, 0.06, at=(-0.34, 0.00, 2.04)) | bevel(all, 0.012, segs=1)
+]) | mat("cab_guard_grey", color=(0.24, 0.26, 0.30), metallic=0.58, roughness=0.40)
+
+_roof_bars = union([
+  box(0.56, 0.03, 0.05, at=(-0.34, -0.34 + i * 0.17, 2.06)) for i in range(5)
+]) | mat("mast_steel", color=(0.14, 0.15, 0.18), metallic=0.65, roughness=0.40)
+
+_cab_guard = union([_cab_frame, _roof_bars])
+
+# 5. Operator seat, steering wheel, control levers & top warning beacon (Z=2.20)
+_seat = union([
+  box(0.32, 0.36, 0.08, at=(-0.36, -0.14, 1.00)) | bevel(all, 0.015, segs=1),
+  box(0.08, 0.34, 0.34, at=(-0.50, -0.14, 1.18)) | rot(0, -10, 0) | bevel(all, 0.015, segs=1),
+  cyl(0.032, 0.30, segs=12, at=(-0.18, 0.18, 1.08)),
+  torus(0.11, 0.016, segs=18, rings=8) | rot(0, 62, 0) | move(-0.18, 0.18, 1.24)
+]) | mat("cab_interior", color=(0.10, 0.11, 0.13), roughness=0.68)
+
+_beacon_base = cyl(0.048, 0.03, segs=16, z0=2.07, at=(-0.52, 0.00, 0))
+  | mat("mast_steel", color=(0.14, 0.15, 0.18), metallic=0.65, roughness=0.40)
+_beacon_lens = cyl(0.040, 0.10, segs=18, z0=2.10, at=(-0.52, 0.00, 0)) | smooth(42)
+  | mat("amber_beacon", color=(0.98, 0.56, 0.06), emissive=(0.98, 0.50, 0.04), emissive_strength=1.5)
+
+_beacon_and_controls = union([_seat, _beacon_base, _beacon_lens])
+
+# 6. Animated "forks" at rest (0.14, 0, 0.06) — modeled around local (0, 0, 0)
+_fork_carriage = union([
+  box(0.06, 0.64, 0.11, at=(0.00, 0, 0.08)) | bevel(all, 0.01, segs=1),
+  box(0.06, 0.64, 0.10, at=(0.00, 0, 0.34)) | bevel(all, 0.01, segs=1),
+  box(0.05, 0.045, 0.56, at=(0.00, -0.28, 0.34)),
+  box(0.05, 0.045, 0.56, at=(0.00,  0.28, 0.34)),
+  box(0.04, 0.035, 0.52, at=(0.00, -0.09, 0.35)),
+  box(0.04, 0.035, 0.52, at=(0.00,  0.09, 0.35)),
+  box(0.05, 0.62, 0.045, at=(0.00, 0, 0.61))
+])
+
+_fork_tines = union([
+  box(0.045, 0.105, 0.34, at=(0.04, -0.18, 0.19)) | bevel(all, 0.008, segs=1),
+  box(0.045, 0.105, 0.34, at=(0.04,  0.18, 0.19)) | bevel(all, 0.008, segs=1),
+  loft([
+    (0.00, [(-0.052, -0.020), (0.052, -0.020), (0.052, 0.020), (-0.052, 0.020)]),
+    (0.58, [(-0.040, -0.008), (0.040, -0.008), (0.040, 0.015), (-0.040, 0.015)])
+  ], segs=12) | rot(0, 90, 0) | move(0.03, -0.18, 0.022),
+  loft([
+    (0.00, [(-0.052, -0.020), (0.052, -0.020), (0.052, 0.020), (-0.052, 0.020)]),
+    (0.58, [(-0.040, -0.008), (0.040, -0.008), (0.040, 0.015), (-0.040, 0.015)])
+  ], segs=12) | rot(0, 90, 0) | move(0.03,  0.18, 0.022)
+])
+
+_forks = union([_fork_carriage, _fork_tines])
+  | mat("fork_yellow", color=(0.94, 0.74, 0.08), metallic=0.26, roughness=0.32)
+
+inst(_chassis,             at=[(0, 0, 0)],          group=_root, name="chassis")
+inst(_wheels,              at=[(0, 0, 0)],          group=_root, name="wheels")
+inst(_mast,                at=[(0, 0, 0)],          group=_root, name="mast")
+inst(_cab_guard,           at=[(0, 0, 0)],          group=_root, name="cab_guard")
+inst(_beacon_and_controls, at=[(0, 0, 0)],          group=_root, name="beacon_and_controls")
+inst(_forks,               at=[(0.14, 0.00, 0.06)], group=_root, name="forks")

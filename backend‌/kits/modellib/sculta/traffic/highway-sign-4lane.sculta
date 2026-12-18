@@ -1,0 +1,33 @@
+# 公路路牌四车道型 - highway-sign-4lane - target [10.5, 6.0, 0.45]
+
+_post = cyl(0.105, 5.95, segs=16, z0=0.05) | add(cyl(0.225, 0.05, segs=16, z0=0.0))
+_posts = (_post | move(-5.025, 0, 0)) | add(_post | move(5.025, 0, 0))
+  | mat("gantry_dark", color=(0.22, 0.23, 0.25), metallic=0.75, roughness=0.42)
+
+_chord_bot = box(10.15, 0.08, 0.08, at=(0, 0, 4.60))
+_chord_top = box(10.15, 0.08, 0.08, at=(0, 0, 5.50))
+_v_strut = box(0.05, 0.05, 0.90, at=(-4.50, 0, 5.05)) | array(16, step=(0.60, 0, 0))
+_d_strut = box(0.04, 0.04, 1.08) | rot(0, 34, 0) | move(-4.20, 0, 5.05) | array(15, step=(0.60, 0, 0))
+_truss = (_chord_bot | add(_chord_top) | add(_v_strut) | add(_d_strut))
+  | mat("gantry_steel", color=(0.28, 0.30, 0.33), metallic=0.75, roughness=0.40)
+_p0 = _posts | add(_truss)
+
+_b_center = box(3.00, 0.045, 1.42, at=(0.0, -0.09, 5.05)) | bevel(sharp, 0.01, segs=1)
+_b_right = box(2.20, 0.045, 1.42, at=(3.15, -0.09, 5.05)) | bevel(sharp, 0.01, segs=1)
+_boards_blue = (_b_center | add(_b_right)) | mat("highway_blue", color=(0.08, 0.38, 0.70), roughness=0.38)
+
+_arr = box(0.06, 0.015, 0.70, at=(0, 0, 0)) | add(cone(0.11, 0.005, 0.20, segs=4) | rot(0, 0, 45) | scale(1.0, 0.12, 1.0) | move(0, 0, 0.35))
+_arr_c = _arr | move(-0.90, -0.115, 5.00) | array(4, step=(0.60, 0, 0))
+_arr_r = (_arr | move(2.75, -0.115, 5.00)) | add(_arr | rot(0, -45, 0) | move(3.45, -0.115, 5.00))
+_c_bg = cyl(0.62, 0.045, segs=28, axis=y, at=(-2.95, -0.09, 5.05))
+_whites = (_arr_c | add(_arr_r) | add(_c_bg)) | mat("sign_white", color=(0.96, 0.96, 0.97), roughness=0.30)
+
+_c_ring = pipe(0.63, 0.50, 0.05, segs=28) | rot(90, 0, 0) | move(-2.95, -0.095, 5.05)
+  | mat("sign_red", color=(0.86, 0.14, 0.14), roughness=0.32)
+_spd = text3d("80", height=0.46, depth=0.02) | rot(90, 0, 0) | move(-2.95, -0.115, 5.05)
+  | mat("sign_black", color=(0.12, 0.12, 0.14), roughness=0.35)
+
+_p1 = _boards_blue | add(_whites) | add(_c_ring) | add(_spd)
+
+inst(_p0, at=[(0,0,0)], name="公路路牌四车道型_primitive0")
+inst(_p1, at=[(0,0,0)], name="公路路牌四车道型_primitive1")

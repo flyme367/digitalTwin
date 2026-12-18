@@ -1,0 +1,151 @@
+# 絮凝沉淀池 - flocculation-tank
+# Target approxSizeMeters: [3.2, 2.4, 2.6] -> Sculta [3.20, 2.60, 2.40]
+# rootName: 絮凝沉淀池 (static)
+_root = "絮凝沉淀池"
+
+# 1. Heavy steel leg support frame with base footpads & diagonal bracing (z0=0..1.90)
+# Legs at lx in (-1.42, -0.44, +0.62), ly in (-0.88, +0.88)
+def leg_col(lx) = union([
+  box(0.11, 0.11, 1.88, z0=0.02, at=(lx, -0.88, 0)) | bevel(vertical, 0.015, segs=1),
+  box(0.11, 0.11, 1.88, z0=0.02, at=(lx,  0.88, 0)) | bevel(vertical, 0.015, segs=1),
+  box(0.22, 0.22, 0.03, z0=0.00, at=(lx, -0.88, 0)),
+  box(0.22, 0.22, 0.03, z0=0.00, at=(lx,  0.88, 0))
+])
+_cols = union([leg_col(-1.42), leg_col(-0.44), leg_col(0.62)])
+_tie_beams = union([
+  box(2.14, 0.09, 0.11, at=(-0.40, -0.88, 0.72)),
+  box(2.14, 0.09, 0.11, at=(-0.40,  0.88, 0.72)),
+  box(0.09, 1.82, 0.11, at=(-1.42,  0.00, 0.72)),
+  box(0.09, 1.82, 0.11, at=(-0.44,  0.00, 0.72)),
+  box(0.09, 1.82, 0.11, at=( 0.62,  0.00, 0.72)),
+  tube([(-1.42, -0.88, 0.06), (-0.44, -0.88, 0.70)], r=0.028, segs=8),
+  tube([(-0.44, -0.88, 0.06), ( 0.62, -0.88, 0.70)], r=0.028, segs=8),
+  tube([(-1.42,  0.88, 0.06), (-0.44,  0.88, 0.70)], r=0.028, segs=8),
+  tube([(-0.44,  0.88, 0.06), ( 0.62,  0.88, 0.70)], r=0.028, segs=8)
+])
+_support_frame = union([_cols, _tie_beams])
+  | mat("tank_blue", color=(0.09, 0.46, 0.80), metallic=0.35, roughness=0.38)
+
+# 2. Bottom tapered pyramidal sludge hopper cone ("下锥斗") + discharge valve
+_hopper_cone = loft([
+  (0.18, [(-0.20, -0.20), (0.20, -0.20), (0.20, 0.20), (-0.20, 0.20)]),
+  (0.76, [(-1.02, -0.82), (1.02, -0.82), (1.02, 0.82), (-1.02, 0.82)])
+], segs=8) | move(-0.40, 0.00, 0)
+  | mat("tank_blue_dark", color=(0.07, 0.38, 0.68), metallic=0.38, roughness=0.40)
+
+_discharge_pipe = union([
+  cyl(0.085, 0.16, segs=18, z0=0.08, at=(-0.40, 0.00, 0)),
+  cyl(0.135, 0.03, segs=18, z0=0.16, at=(-0.40, 0.00, 0)),
+  cyl(0.065, 0.46, segs=16, axis=y, at=(-0.40, -0.24, 0.115)),
+  cyl(0.110, 0.028, segs=18, axis=y, at=(-0.40, -0.47, 0.115))
+]) | smooth(40) | mat("valve_steel", color=(0.64, 0.68, 0.72), metallic=0.82, roughness=0.28)
+
+_valve_wheel = union([
+  cyl(0.02, 0.08, segs=10, at=(-0.40, -0.32, 0.18)),
+  torus(0.075, 0.012, segs=16, rings=8) | move(-0.40, -0.32, 0.22)
+]) | mat("valve_red", color=(0.82, 0.18, 0.14), roughness=0.36)
+
+_sludge_hopper_and_valves = union([_hopper_cone, _discharge_pipe, _valve_wheel])
+
+# 3. Open-top upper steel basin + external ribs + top flange rim + side nozzles
+_basin_cut = box(2.02, 1.62, 1.24, at=(-0.40, 0, 1.42))
+_tank_walls = box(2.18, 1.78, 1.18, at=(-0.40, 0, 1.33))
+  | bevel(vertical, 0.02, segs=1)
+  | cut(_basin_cut)
+_tank_rim = box(2.26, 1.86, 0.06, at=(-0.40, 0, 1.91))
+  | cut(box(2.02, 1.62, 0.16, at=(-0.40, 0, 1.91)))
+
+_ribs_f = union([box(0.055, 0.06, 1.14, at=(-1.24 + i * 0.56, -0.91, 1.33)) for i in range(4)])
+_ribs_b = union([box(0.055, 0.06, 1.14, at=(-1.24 + i * 0.56,  0.91, 1.33)) for i in range(4)])
+_ribs_l = union([box(0.06, 0.055, 1.14, at=(-1.51, -0.54 + i * 0.54, 1.33)) for i in range(3)])
+_ribs_r = union([box(0.06, 0.055, 1.14, at=( 0.71, -0.54 + i * 0.54, 1.33)) for i in range(3)])
+_baffle_wall = box(0.06, 1.60, 0.92, at=(-0.56, 0, 1.24))
+
+_tank_blue_part = union([_tank_walls, _tank_rim, _ribs_f, _ribs_b, _ribs_l, _ribs_r, _baffle_wall])
+  | mat("tank_blue", color=(0.09, 0.46, 0.80), metallic=0.35, roughness=0.38)
+
+_side_nozzles = union([
+  cyl(0.085, 0.24, segs=20, axis=x, at=(-1.58, 0.00, 1.54)),
+  cyl(0.145, 0.03, segs=20, axis=x, at=(-1.69, 0.00, 1.54)),
+  cyl(0.075, 0.22, segs=20, axis=y, at=( 0.20, 0.98, 1.60)),
+  cyl(0.130, 0.03, segs=20, axis=y, at=( 0.20, 1.08, 1.60))
+]) | smooth(40) | mat("valve_steel", color=(0.64, 0.68, 0.72), metallic=0.82, roughness=0.28)
+
+_tank_body_and_ribs = union([_tank_blue_part, _side_nozzles])
+
+# 4. Inclined lamella settler plates ("斜板") & effluent launder inside clarification zone
+_lamella_slats = union([
+  box(0.025, 1.54, 0.66) | rot(0, 32, 0) | move(-0.32 + i * 0.115, 0, 1.32)
+  for i in range(8)
+])
+_launders = union([
+  box(1.06, 0.14, 0.14, at=(0.08, -0.68, 1.72)),
+  box(1.06, 0.14, 0.14, at=(0.08,  0.68, 1.72))
+])
+_lamella_plates = union([_lamella_slats, _launders])
+  | mat("lamella_grey", color=(0.48, 0.56, 0.64), metallic=0.30, roughness=0.45)
+
+# 5. Translucent clarifier water surface
+_water_surface = box(2.00, 1.60, 0.42, at=(-0.40, 0, 1.48))
+  | mat("clarifier_water", color=(0.18, 0.58, 0.78), metallic=0.05, roughness=0.10, alpha=0.72, ior=1.33)
+
+# 6. Side inspection platform (+X) + access stair ladder down to z0=0 + safety handrails
+_plat_deck = union([
+  box(0.76, 1.76, 0.06, at=(1.08, 0.00, 1.68)) | bevel(vertical, 0.015, segs=1),
+  tube([(0.68, -0.78, 1.04), (1.38, -0.78, 1.66)], r=0.028, segs=8),
+  tube([(0.68,  0.00, 1.04), (1.38,  0.00, 1.66)], r=0.028, segs=8),
+  tube([(0.68,  0.78, 1.04), (1.38,  0.78, 1.66)], r=0.028, segs=8)
+]) | mat("tank_blue", color=(0.09, 0.46, 0.80), metallic=0.35, roughness=0.38)
+
+_stair_stringers = union([
+  tube([(0.82, -1.62, 0.035), (0.82, -0.84, 1.68)], r=0.032, segs=8),
+  tube([(1.34, -1.62, 0.035), (1.34, -0.84, 1.68)], r=0.032, segs=8)
+]) | mat("tank_blue", color=(0.09, 0.46, 0.80), metallic=0.35, roughness=0.38)
+
+_stair_treads = union([
+  box(0.50, 0.16, 0.032, at=(1.08, -1.52 + i * 0.10, 0.22 + i * 0.21))
+  for i in range(7)
+]) | mat("grating_silver", color=(0.68, 0.72, 0.76), metallic=0.76, roughness=0.32)
+
+_rails = union([
+  cyl(0.018, 0.68, segs=10, z0=1.70, at=(1.43, -0.84, 0)),
+  cyl(0.018, 0.68, segs=10, z0=1.70, at=(1.43,  0.00, 0)),
+  cyl(0.018, 0.68, segs=10, z0=1.70, at=(1.43,  0.84, 0)),
+  cyl(0.018, 0.68, segs=10, z0=1.70, at=(0.72,  0.84, 0)),
+  cyl(0.016, 1.72, segs=10, axis=y, at=(1.43, 0.00, 2.36)),
+  cyl(0.016, 1.72, segs=10, axis=y, at=(1.43, 0.00, 2.02)),
+  cyl(0.016, 0.74, segs=10, axis=x, at=(1.08, 0.84, 2.36)),
+  cyl(0.016, 0.74, segs=10, axis=x, at=(1.08, 0.84, 2.02)),
+  tube([(0.82, -1.62, 0.70), (0.82, -0.84, 2.36)], r=0.016, segs=8),
+  tube([(1.34, -1.62, 0.70), (1.34, -0.84, 2.36)], r=0.016, segs=8),
+  cyl(0.016, 0.70, segs=10, z0=0.02, at=(0.82, -1.62, 0)),
+  cyl(0.016, 0.70, segs=10, z0=0.02, at=(1.34, -1.62, 0))
+]) | mat("rail_steel", color=(0.76, 0.79, 0.83), metallic=0.80, roughness=0.28)
+
+_platform_ladder_rails = union([_plat_deck, _stair_stringers, _stair_treads, _rails])
+
+# 7. Top flocculation agitator bridge & vertical gearmotor (reaches Z=2.40)
+_agitator_bridge = box(0.28, 1.86, 0.09, at=(-0.98, 0, 1.96)) | bevel(vertical, 0.015, segs=1)
+  | mat("tank_blue", color=(0.09, 0.46, 0.80), metallic=0.35, roughness=0.38)
+
+_mixer_drive = union([
+  cyl(0.14, 0.14, segs=22, z0=2.00, at=(-0.98, 0, 0)),
+  cyl(0.11, 0.24, segs=22, z0=2.14, at=(-0.98, 0, 0)),
+  cyl(0.08, 0.04, segs=20, z0=2.36, at=(-0.98, 0, 0))
+]) | smooth(42) | mat("motor_silver", color=(0.70, 0.74, 0.78), metallic=0.84, roughness=0.28)
+
+_mixer_shaft = union([
+  cyl(0.026, 1.12, segs=14, z0=0.92, at=(-0.98, 0, 0)),
+  box(0.44, 0.025, 0.12, at=(-0.98, 0, 1.05)) | rot(0, 0, 25),
+  box(0.025, 0.44, 0.12, at=(-0.98, 0, 1.35)) | rot(0, 0, 25)
+]) | mat("valve_steel", color=(0.64, 0.68, 0.72), metallic=0.82, roughness=0.28)
+
+_top_agitator = union([_agitator_bridge, _mixer_drive, _mixer_shaft])
+
+inst(_support_frame,            at=[(0, 0, 0)], group=_root, name="support_frame")
+inst(_sludge_hopper_and_valves, at=[(0, 0, 0)], group=_root, name="sludge_hopper_and_valves")
+inst(_tank_body_and_ribs,       at=[(0, 0, 0)], group=_root, name="tank_body_and_ribs")
+inst(_lamella_plates,           at=[(0, 0, 0)], group=_root, name="lamella_plates")
+inst(_water_surface,            at=[(0, 0, 0)], group=_root, name="water_surface")
+inst(_platform_ladder_rails,    at=[(0, 0, 0)], group=_root, name="platform_ladder_rails")
+inst(_top_agitator,             at=[(0, 0, 0)], group=_root, name="top_agitator")

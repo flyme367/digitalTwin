@@ -1,0 +1,1894 @@
+// Shanhaibi unified canvas document wire snapshot (DTCD).
+// Pure native FlatBuffers (zero JSON fields).
+
+enum RenderMode : ubyte {
+  Editor = 0,
+  Preview = 1,
+  Published = 2
+}
+
+enum SceneView : ubyte {
+  Board = 0,
+  Scene = 1
+}
+
+enum ActiveRole : ubyte {
+  Board = 0,
+  Fore = 1,
+  Back = 2
+}
+
+enum DisplayMode : ubyte {
+  Contain = 0,
+  Cover = 1,
+  Responsive = 2,
+  Original = 3,
+  Stretch = 4
+}
+
+enum LayoutMode : ubyte {
+  Static = 0,
+  Fluid = 1
+}
+
+enum BackgroundFillMode : ubyte {
+  Stretch = 0,
+  Tile = 1,
+  None = 2
+}
+
+enum CarouselAnimation : ubyte {
+  None = 0,
+  Fade = 1,
+  SlideX = 2,
+  SlideY = 3
+}
+
+enum WidgetCategory : ubyte {
+  Chart = 0,
+  Text = 1,
+  Media = 2,
+  Control = 3,
+  Map = 4,
+  ThreeD = 5,
+  Topology = 6,
+  Suite = 7,
+  Shape = 8
+}
+
+enum TextAlign : ubyte {
+  Left = 0,
+  Center = 1,
+  Right = 2
+}
+
+enum WidgetBorderStyle : ubyte {
+  Solid = 0,
+  Dashed = 1,
+  Dotted = 2,
+  None = 3
+}
+
+enum TwinDayNightMode : ubyte {
+  Manual = 0,
+  Elapsed = 1,
+  System = 2
+}
+
+enum TwinViewportShading : ubyte {
+  Wireframe = 0,
+  Solid = 1,
+  Rendered = 2
+}
+
+enum TwinSceneDimensionMode : ubyte {
+  Only3d = 0,
+  Hybrid25d = 1
+}
+
+enum TwinLight3dMode : ubyte {
+  Off = 0,
+  On = 1,
+  MobileOnly = 2,
+  PromptBeforeLoad = 3,
+  AutoByPerformance = 4
+}
+
+enum TwinAntiAliasingMode : ubyte {
+  None = 0,
+  Msaa = 1,
+  Taa = 2
+}
+
+enum TwinResolutionMode : ubyte {
+  Component = 0,
+  Screen = 1
+}
+
+enum TwinToneMappingKind : ubyte {
+  None = 0,
+  Aces = 1
+}
+
+enum TwinExposureMode : ubyte {
+  Manual = 0,
+  BasicAuto = 1,
+  HistogramAuto = 2
+}
+
+enum TwinAoMode : ubyte {
+  Off = 0,
+  Ssao = 1,
+  Gtao = 2
+}
+
+enum TwinDofBlurLevel : ubyte {
+  Low = 0,
+  Medium = 1,
+  High = 2
+}
+
+enum TwinSkyType : ubyte {
+  Dynamic = 0,
+  Static = 1
+}
+
+enum TwinShadowKind : ubyte {
+  Standard = 0,
+  Cascaded = 1
+}
+
+enum TwinIblSource : ubyte {
+  Sky = 0,
+  File = 1,
+  Url = 2,
+  Texture = 3
+}
+
+enum TwinCloudQuality : ubyte {
+  Low = 0,
+  Medium = 1,
+  High = 2
+}
+
+enum TwinWeatherKind : ubyte {
+  None = 0,
+  Rain = 1,
+  Snow = 2
+}
+
+enum TwinCameraKind : ubyte {
+  ArcRotate = 0,
+  Follow = 1,
+  Walk = 2,
+  Fps = 3,
+  ThirdPerson = 4,
+  Cesium = 5
+}
+
+enum TwinMaterialKind : ubyte {
+  Pbr = 0,
+  Water = 1,
+  AoRegion = 2
+}
+
+enum TwinDataBindingMode : ubyte {
+  Space = 0,
+  LonLatAlt = 1
+}
+
+enum TwinNodeKind : ubyte {
+  TransformGroup = 0,
+  GltfModel = 1,
+  Primitive = 2,
+  InstancedMesh = 3,
+  ParametricLine = 4,
+  GisImagery = 5,
+  GisTerrain = 6,
+  Tiles3d = 7,
+  GisVector = 8,
+  Water = 9,
+  ShallowWater = 10,
+  Terrain = 11,
+  VegetationBrush = 12,
+  MaterialBrush = 13,
+  Marker = 14,
+  Flyline = 15,
+  Fence = 16,
+  Pipeline = 17,
+  Streamer = 18,
+  Polygon = 19,
+  Heatmap = 20,
+  VideoFusion = 21,
+  MilitaryPlot = 22,
+  PathAnimation = 23,
+  LayerAnimation = 24,
+  ExplodeAnimation = 25,
+  CarouselAnimation = 26,
+  ParticleSystem = 27,
+  SpotLight = 28,
+  PointLight = 29,
+  VolumetricCloud = 30,
+  Panorama = 31
+}
+
+enum TwinPrimitiveShape : ubyte {
+  Box = 0,
+  Sphere = 1,
+  Plane = 2,
+  Cylinder = 3,
+  Cone = 4,
+  PolygonPlane = 5,
+  CurvedPatch = 6
+}
+
+enum TwinFaceCameraMode : ubyte {
+  None = 0,
+  Always = 1,
+  VerticalOnly = 2
+}
+
+enum TwinLineKind : ubyte {
+  Solid = 0,
+  Dashed = 1,
+  SegmentGroup = 2
+}
+
+enum TwinGisImageryProvider : ubyte {
+  UrlTemplate = 0,
+  Wmts = 1,
+  ArcGis = 2,
+  SuperMap = 3,
+  CesiumIon = 4,
+  Preset = 5
+}
+
+enum TwinGisProjection : ubyte {
+  WebMercator = 0,
+  PlateCarree = 1,
+  CustomLocal = 2
+}
+
+enum TwinGisTerrainProvider : ubyte {
+  CesiumTerrain = 0,
+  ArcGisTerrain = 1,
+  Preset = 2
+}
+
+enum TwinGisVectorFormat : ubyte {
+  GeoJson = 0,
+  Wfs = 1,
+  Mvt = 2,
+  Shapefile = 3
+}
+
+enum TwinWaterKind : ubyte {
+  Ocean = 0,
+  Lake = 1,
+  Pool = 2,
+  River = 3
+}
+
+enum TwinWaterWaveKind : ubyte {
+  Gerstner = 0,
+  Fft = 1
+}
+
+enum TwinWaterWaveshape : ubyte {
+  Gerstner = 0,
+  Fft = 1,
+  NormalMap = 2
+}
+
+enum TwinWaterSurfaceType : ubyte {
+  Ocean = 0,
+  River = 1,
+  Stream = 2,
+  Pool = 3
+}
+
+enum TwinPopupMode : ubyte {
+  ThreeDFollow = 0,
+  TwoDFollow = 1,
+  TwoDFixed = 2
+}
+
+enum TwinPopupShowMode : ubyte {
+  All = 0,
+  Carousel = 1,
+  Hover = 2,
+  Click = 3
+}
+
+enum TwinAutoSelectMode : ubyte {
+  None = 0,
+  Carousel = 1,
+  Distance = 2
+}
+
+enum TwinHeatmapMode : ubyte {
+  Heatmap = 0,
+  Bar3d = 1
+}
+
+enum TwinVideoFusionKind : ubyte {
+  Projection = 0,
+  Plane = 1
+}
+
+enum TwinPathTrailKind : ubyte {
+  Pipe = 0,
+  Plane = 1
+}
+
+enum TwinStreamerDirection : ubyte {
+  Forward = 0,
+  Reverse = 1
+}
+
+enum TwinLayerSelectAnimMode : ubyte {
+  VerticalLift = 0,
+  DrawerPull = 1
+}
+
+enum TwinEasingKind : ubyte {
+  None = 0,
+  ExpIn = 1,
+  ExpOut = 2,
+  ExpInOut = 3
+}
+
+enum TwinEmitterShape : ubyte {
+  Box = 0,
+  Cone = 1,
+  Cylinder = 2,
+  Hemisphere = 3,
+  Point = 4,
+  Sphere = 5
+}
+
+enum TwinNormalSpace : ubyte {
+  Tangent = 0,
+  Object = 1
+}
+
+enum TwinTransparencyMode : ubyte {
+  Opaque = 0,
+  AlphaTest = 1,
+  AlphaBlend = 2,
+  AlphaTestAndBlend = 3
+}
+
+enum TwinAlphaBlendMode : ubyte {
+  Combine = 0,
+  OneOne = 1,
+  Add = 2,
+  Subtract = 3,
+  Multiply = 4,
+  Maximized = 5,
+  PreMultiplied = 6,
+  ScreenMode = 7,
+  Disable = 8,
+  Interpolate = 9
+}
+
+struct Vec2 {
+  x:float;
+  y:float;
+}
+
+struct Vec3 {
+  x:float;
+  y:float;
+  z:float;
+}
+
+struct Vec3d {
+  x:double;
+  y:double;
+  z:double;
+}
+
+struct Rgb {
+  r:float;
+  g:float;
+  b:float;
+}
+
+struct Rgba {
+  r:ubyte;
+  g:ubyte;
+  b:ubyte;
+  a:ubyte;
+}
+
+struct TwinTransform3d {
+  position:Vec3;
+  rotation_deg:Vec3;
+  scale:Vec3;
+}
+
+struct TwinLineSegment {
+  start:Vec3;
+  end:Vec3;
+}
+
+table CameraPose {
+  position:Vec3 (required);
+  target:Vec3 (required);
+}
+
+table BoardSettings {
+  width_px:float = 1920;
+  height_px:float = 1080;
+  display_mode:DisplayMode = Contain;
+  layout_mode:LayoutMode = Static;
+  fill_color:Rgba;
+  background_enabled:bool = true;
+  background_color:Rgba;
+  background_media_key:string;
+  background_fill_mode:BackgroundFillMode = Tile;
+  background_blur_px:float = 0;
+  carousel_enabled:bool = false;
+  carousel_animation:CarouselAnimation = None;
+  carousel_duration_sec:float = 1;
+  carousel_interval_sec:float = 3;
+}
+
+table WidgetStyle {
+  rotation_deg:float = 0;
+  opacity:float = 1;
+  border_radius:float = 0;
+  border_width:float = 0;
+  border_color:Rgba;
+  panel_background:Rgba;
+  font_size:float = 14;
+  border_style:WidgetBorderStyle = Solid;
+  panel_background_media_key:string;
+  panel_background_fill_mode:BackgroundFillMode = Tile;
+  panel_background_blur_px:float = 0;
+  rotate_x_deg:float = 0;
+  rotate_y_deg:float = 0;
+  panel_background_nine_patch_enabled:bool = false;
+  panel_background_nine_patch_top:float = 0;
+  panel_background_nine_patch_right:float = 0;
+  panel_background_nine_patch_bottom:float = 0;
+  panel_background_nine_patch_left:float = 0;
+}
+
+table TextRow {
+  cells:[string];
+}
+
+table TextWord {
+  label:string;
+  weight:double = 0;
+}
+
+table WidgetConfig {
+  title:string;
+  subtitle:string;
+  value:string;
+  unit:string;
+  trend:string;
+  content:string;
+  text_align:TextAlign = Center;
+  options:[string];
+  active_option:uint = 0;
+  checked:bool = true;
+  button_text:string;
+  time_format:string;
+  animate:bool = true;
+  text_columns:[string];
+  text_rows:[TextRow];
+  text_words:[TextWord];
+  text_show_value:bool = false;
+  mouse_through:bool = false;
+  should_load:bool = true;
+  cover_media_key:string;
+}
+
+table TwinWorldOriginPreset {
+  name:string;
+  lon:double = 120.0;
+  lat:double = 30.28;
+  alt:double = 0.0;
+}
+
+table TwinWorldOriginSettings {
+  adaptive:bool = false;
+  lon:double = 120.0;
+  lat:double = 30.28;
+  alt:double = 0.0;
+  has_active_preset_index:bool = false;
+  active_preset_index:uint = 0;
+  presets:[TwinWorldOriginPreset];
+}
+
+table TwinDayNightSettings {
+  mode:TwinDayNightMode = Manual;
+  hour:float = 12.0;
+  cycle_minutes:float = 10.0;
+  timezone:int = 8;
+}
+
+table TwinLight3dSettings {
+  mode:TwinLight3dMode = Off;
+  min_gpu_score:uint = 50;
+  cache_bytes:ulong = 0;
+}
+
+table TwinRenderQualitySettings {
+  aa:TwinAntiAliasingMode = Msaa;
+  msaa_samples:ubyte = 4;
+  resolution_mode:TwinResolutionMode = Component;
+  resolution_scale:float = 1.0;
+  high_pos_precision:bool = false;
+  high_color_precision:bool = false;
+  disable_prepass:bool = false;
+  preload_ssr:bool = false;
+  preload_volumetric_light:bool = false;
+  preload_ao:bool = false;
+  preload_contact_shadow:bool = false;
+  warmup_file:string;
+  high_depth_precision:bool = false;
+}
+
+table TwinVignetteSettings {
+  enabled:bool = false;
+  weight:float = 0.35;
+  color:string;
+}
+
+table TwinDitheringSettings {
+  enabled:bool = false;
+  intensity:float = 0.5;
+}
+
+table TwinColorGradingSettings {
+  enabled:bool = false;
+  lut_url:string;
+  intensity:float = 1.0;
+}
+
+table TwinExposureSettings {
+  mode:TwinExposureMode = Manual;
+  value:float = 1.0;
+  compensation:float = 0.0;
+  speed_up:float = 3.0;
+  speed_down:float = 1.0;
+  low_percent:float = 10.0;
+  high_percent:float = 90.0;
+}
+
+table TwinBloomSettings {
+  enabled:bool = false;
+  weight:float = 0.25;
+  texture_ratio:float = 0.5;
+  kernel:float = 64.0;
+  tint:string;
+}
+
+table TwinGlowSettings {
+  enabled:bool = false;
+  intensity:float = 0.5;
+  main_texture_ratio:float = 0.5;
+}
+
+table TwinSsrSettings {
+  enabled:bool = false;
+  strength:float = 1.0;
+  attenuation:float = 0.2;
+  blur_strength:float = 0.02;
+  high_precision_edge:bool = false;
+}
+
+table TwinAoSettings {
+  enabled:bool = false;
+  mode:TwinAoMode = Off;
+  ssao_strength:float = 1.0;
+  ssao_radius:float = 1.5;
+  gtao_max_distance:float = 2.0;
+  gtao_max_pixel:float = 50.0;
+  gtao_dark_factor:float = 0.35;
+  gtao_steps:ubyte = 16;
+}
+
+table TwinMotionBlurSettings {
+  enabled:bool = false;
+  strength:float = 0.5;
+  samples:ubyte = 16;
+  per_object:bool = false;
+}
+
+table TwinDofSettings {
+  enabled:bool = false;
+  factor:float = 1.4;
+  focus_distance:float = 25.0;
+  blur_level:TwinDofBlurLevel = Medium;
+}
+
+table TwinHeatDistortionSettings {
+  enabled:bool = false;
+  strength:float = 0.25;
+  density:float = 1.0;
+  frequency:float = 2.0;
+}
+
+table TwinPostProcessSettings {
+  contrast:float = 1.0;
+  saturation:float = 0.0;
+  hue:float = 0.0;
+  hue_intensity:float = 0.0;
+  brightness:float = 0.0;
+  tone_mapping:TwinToneMappingKind = Aces;
+  vignette:TwinVignetteSettings;
+  dithering:TwinDitheringSettings;
+  color_grading:TwinColorGradingSettings;
+  exposure:TwinExposureSettings;
+  bloom:TwinBloomSettings;
+  glow:TwinGlowSettings;
+  ssr:TwinSsrSettings;
+  ao:TwinAoSettings;
+  motion_blur:TwinMotionBlurSettings;
+  dof:TwinDofSettings;
+  heat_distortion:TwinHeatDistortionSettings;
+}
+
+table TwinCompassSettings {
+  visible:bool = false;
+  offset:Vec2;
+  size:Vec2;
+  background_image:string;
+  needle_image:string;
+  scale_compensation:bool = true;
+}
+
+table TwinGridSettings {
+  enabled:bool = true;
+  size:float = 100.0;
+  step:float = 1.0;
+}
+
+table TwinSceneSettings {
+  world_origin:TwinWorldOriginSettings;
+  day_night:TwinDayNightSettings;
+  main_camera_id:string;
+  use_cesium_camera:bool = false;
+  viewport_shading:TwinViewportShading = Rendered;
+  scene_mode:TwinSceneDimensionMode = Only3d;
+  light3d:TwinLight3dSettings;
+  quality:TwinRenderQualitySettings;
+  post_process:TwinPostProcessSettings;
+  compass:TwinCompassSettings;
+  axis_helper:bool = true;
+  plot_scale:float = 1.0;
+  grid:TwinGridSettings;
+  background:string;
+  child_selection_exclusive:bool = false;
+}
+
+enum TwinShadowRangeMode : ubyte {
+  Default = 0,
+  ManualFrustum = 1,
+  AutoUpdate = 2,
+  AreaBox = 3
+}
+
+table TwinGodRaysSettings {
+  enabled:bool = false;
+  intensity:float = 0.4;
+  max_brightness:float = 1.0;
+  color:string;
+}
+
+table TwinContactShadowsSettings {
+  enabled:bool = false;
+  intensity:float = 0.5;
+  step_count:ushort = 8;
+  ray_length:float = 500.0;
+}
+
+table TwinSunSettings {
+  intensity:float = 1.0;
+  color:string;
+  azimuth_deg:float = 45.0;
+  affect_sky:bool = true;
+  atmosphere_tint:bool = false;
+  shadows_enabled:bool = true;
+  shadow_type:TwinShadowKind = Cascaded;
+  cascades:ubyte = 3;
+  shadow_resolution:uint = 2048;
+  shadow_strength:float = 1.0;
+  shadow_bias:float = 0.005;
+  spatial_adaptive:bool = false;
+  spatial_size_m:float = 200.0;
+  refresh_interval:ubyte = 1;
+  cull_outside_frustum:bool = true;
+  max_building_height:float = 200.0;
+  god_rays:TwinGodRaysSettings;
+  contact_shadows:TwinContactShadowsSettings;
+  shadow_bias2:float = 0.00005;
+  shadow_normal_bias:float = 0.0001;
+  shadow_normal_bias2:float = 0.0001;
+  shadow_range_mode:TwinShadowRangeMode = Default;
+  auto_calc_shadow_z_bounds:bool = false;
+  shadow_area_center:Vec3;
+  shadow_area_size:Vec3;
+  shadow_frustum_size:float = 1024.0;
+  shadow_lambda:float = 1.0;
+  sun_shadow_fill_light_color:string;
+}
+
+table TwinAmbientLightSettings {
+  intensity:float = 0.5;
+  top_color:string;
+  bottom_color:string;
+}
+
+table TwinIblSettings {
+  source:TwinIblSource = Sky;
+  url:string;
+  reflection_intensity:float = 1.0;
+  diffuse_intensity:float = 1.0;
+  rotation_deg:float = 0.0;
+}
+
+table TwinVolumetricCloudSettings {
+  enabled:bool = false;
+  quality:TwinCloudQuality = Medium;
+  primary_steps:ushort = 48;
+  light_steps:ushort = 6;
+  cloud_type:string;
+  control_mode:string;
+  use_cloud_map:bool = false;
+  density:float = 0.4;
+  coverage:float = 0.45;
+  repeat:float = 1.0;
+  erosion_strength:float = 0.35;
+  erosion_repeat:float = 4.0;
+  altitude_m:float = 1500.0;
+  thickness_m:float = 800.0;
+  color:string;
+  scatter_color:string;
+  cirrus_ratio:float = 0.2;
+  cirrus_type:string;
+  cirrus_density:float = 0.2;
+  independent_wind:bool = false;
+  wind_speed_kmh:float = 12.0;
+  wind_dir_deg:float = 0.0;
+  cast_shadows:bool = false;
+  density_map_url:string;
+}
+
+table TwinFogSettings {
+  enabled:bool = false;
+  density:float = 0.02;
+  height_falloff:float = 0.2;
+  height_offset:float = 0.0;
+  max_opacity:float = 1.0;
+  start_distance:float = 20.0;
+  end_distance:float = 2000.0;
+  max_view_altitude_m:float = 5000.0;
+  color:string;
+  affect_by_atmosphere:bool = true;
+  affect_by_sun:bool = true;
+  sun_scatter_exponent:float = 8.0;
+  sun_scatter_start:float = 0.0;
+  secondary_density:float = 0.0;
+  secondary_falloff:float = 0.2;
+  secondary_offset:float = 0.0;
+  volumetric_enabled:bool = false;
+  volumetric_extinction_range:float = 500.0;
+  volumetric_color:string;
+}
+
+table TwinAtmosphereSettings {
+  ground_color:string;
+  aerial_perspective:bool = true;
+  multi_scattering:float = 1.0;
+  rayleigh_exponent:float = 1.0;
+  rayleigh_scale:float = 1.0;
+  mie_exponent:float = 1.0;
+  mie_scale:float = 1.0;
+  anisotropy:float = 0.8;
+  mie_absorption_scale:float = 0.00444;
+}
+
+table TwinWeatherSettings {
+  wind_speed:float = 0.0;
+  wind_dir_deg:float = 0.0;
+  weather_type:TwinWeatherKind = None;
+  rain_intensity:float = 0.0;
+  puddle_intensity:float = 0.0;
+  lightning_frequency:float = 0.0;
+  snow_intensity:float = 0.0;
+  snow_accumulation:float = 0.0;
+}
+
+table TwinBirdFlockSettings {
+  enabled:bool = false;
+  position:Vec3;
+  range:float = 50.0;
+  count:ushort = 20;
+  position_range:Vec3;
+}
+
+table TwinNightSkySettings {
+  starry:float = 0.7;
+  lunar_phase:float = 0.0;
+  moon_scale:float = 1.0;
+}
+
+table TwinSkySettings {
+  sky_type:TwinSkyType = Dynamic;
+  hdri_url:string;
+  sky_color:string;
+  sky_alpha:float = 1.0;
+  sky_texture_type:string;
+  sky_map_intensity:float = 1.0;
+  lens_flare_intensity:float = 0.0;
+  sun:TwinSunSettings;
+  ambient:TwinAmbientLightSettings;
+  ibl:TwinIblSettings;
+  clouds:TwinVolumetricCloudSettings;
+  fog:TwinFogSettings;
+  atmosphere:TwinAtmosphereSettings;
+  weather:TwinWeatherSettings;
+  birds:TwinBirdFlockSettings;
+  sky_textures_cluster:[string];
+  night_sky:TwinNightSkySettings;
+  allow_pick:bool = false;
+  pick_distance:float = 200.0;
+}
+
+table TwinCameraLimits {
+  min_radius:float = 1.0;
+  max_radius:float = 5000.0;
+  min_beta_deg:float = 2.0;
+  max_beta_deg:float = 89.0;
+  min_alpha_deg:float = -360.0;
+  max_alpha_deg:float = 360.0;
+}
+
+table TwinCameraInertia {
+  custom_controls:bool = false;
+  wheel_sensitivity:float = 1.0;
+  zoom_inertia:float = 0.9;
+  pan_sensitivity:float = 1.0;
+  pan_inertia:float = 0.9;
+  rotation_damping_x:float = 0.9;
+  rotation_damping_y:float = 0.9;
+}
+
+table TwinAutoRotateSettings {
+  enabled:bool = false;
+  speed:float = 0.2;
+}
+
+table TwinCameraPresetView {
+  id:string;
+  name:string;
+  position:Vec3;
+  target:Vec3;
+  duration_sec:float = 1.2;
+  fov:float = 0.0;
+  has_fov:bool = false;
+  rotation:Vec3;
+  has_rotation:bool = false;
+}
+
+table TwinCameraCollision {
+  enabled:bool = false;
+  size:Vec3;
+  gravity:bool = true;
+  jump:bool = true;
+  lock_pointer:bool = false;
+}
+
+table TwinFast3dSnapshot {
+  name:string;
+  images:[string];
+  viewpoint:string;
+}
+
+table TwinCameraDef {
+  id:string (required);
+  name:string;
+  kind:TwinCameraKind = ArcRotate;
+  preset_avatar:string;
+  pose:CameraPose;
+  ortho:bool = false;
+  has_ortho_width:bool = false;
+  ortho_width:float = 0.0;
+  fov:float = 45.0;
+  near:float = 0.1;
+  far:float = 10000.0;
+  limits:TwinCameraLimits;
+  inertia:TwinCameraInertia;
+  auto_rotate:TwinAutoRotateSettings;
+  presets:[TwinCameraPresetView];
+  initial_preset_id:string;
+  walk_path:[Vec3];
+  collision:TwinCameraCollision;
+  speed:float = 5.0;
+  follow_target_id:string;
+  light3d_prerender_url:string;
+  spatial_detection:bool = false;
+  follow_distance:float = 10.0;
+  follow_distance_limits:Vec2;
+  follow_height_offset:float = 3.0;
+  follow_height_offset_limits:Vec2;
+  follow_rotation_deg:float = 0.0;
+  follow_rotation_limits:Vec2;
+  view_size:float = 0.8;
+  z_distance:Vec2;
+  screen_offset:Vec2;
+  preheat_on_init:bool = false;
+  earth_perspective:bool = false;
+  perspective_vector:[double];
+  fast3d_index:int = -1;
+  fast3d_snapshots:[TwinFast3dSnapshot];
+  wheel_fov:bool = false;
+  limit_up_move:bool = true;
+  arrow_key_control:bool = true;
+  angular_speed:float = 1.0;
+  panning_speed:float = 1.0;
+  wheel_precision:float = 3.0;
+  rotation_deg:Vec3;
+  camera_distance_check:bool = false;
+  check_camera:string;
+}
+
+table TwinPbrMaterialConfig {
+  lit:bool = true;
+  ior:float = 1.5;
+  unlit:bool = false;
+  disable_lighting:bool = false;
+  backface_culling:bool = true;
+  two_sided_lighting:bool = false;
+  receive_video_fusion:bool = true;
+  receive_snow:bool = true;
+  receive_water:bool = true;
+  receive_ao_region:bool = true;
+  albedo_color:string;
+  albedo_texture_url:string;
+  albedo_uv_scale:Vec2;
+  albedo_uv_offset:Vec2;
+  albedo_uv_set:ubyte = 0;
+  albedo_strength:float = 1.0;
+  albedo_alpha_channel:bool = false;
+  roughness:float = 0.5;
+  metallic:float = 0.0;
+  roughness_metallic_texture_url:string;
+  roughness_metallic_uv_set:ubyte = 0;
+  normal_texture_url:string;
+  normal_uv_set:ubyte = 0;
+  normal_strength:float = 1.0;
+  normal_space:TwinNormalSpace = Tangent;
+  emissive_color:string;
+  emissive_night_only:bool = false;
+  emissive_texture_url:string;
+  emissive_intensity:float = 0.0;
+  lightmap_texture_url:string;
+  lightmap_night_only:bool = false;
+  alpha:float = 1.0;
+  transparency_mode:TwinTransparencyMode = Opaque;
+  alpha_mode:TwinAlphaBlendMode = Combine;
+  alpha_texture_url:string;
+  ssr_enabled:bool = false;
+  reflectivity_color:string;
+  f0_coeff:float = 0.04;
+  ao_texture_url:string;
+  sss_color:string;
+  depth_offset:float = 0.0;
+  depth_write:bool = true;
+  alpha_cutoff:float = 0.5;
+}
+
+table TwinWaterMaterialConfig {
+  wireframe:bool = false;
+  foam_width:float = 0.6;
+  anim_speed:float = 1.0;
+  flow_dir:Vec2;
+  use_flow_map:bool = false;
+  flow_map_url:string;
+  flow_uv_scale:Vec2;
+  flow_uv_offset:Vec2;
+  main_dir_ratio:float = 0.7;
+  adaptive_bloom:bool = true;
+  depth_alpha_factor:float = 0.5;
+  refraction_color:string;
+  scatter_color:string;
+  max_transparent_depth:float = 12.0;
+  waveshape_type:TwinWaterWaveshape = Gerstner;
+  water_type:TwinWaterSurfaceType = Ocean;
+  use_vertex_displacement:bool = false;
+  crest_foam_strength:float = 1.0;
+  bankside_foam_strength:float = 1.0;
+  wave_strength:Vec3;
+  foam_enabled:bool = true;
+}
+
+table TwinAoRegionConfig {
+  center:Vec3;
+  size:Vec3;
+  intensity:float = 1.0;
+  radius:float = 1.5;
+}
+
+table TwinPropBool {
+  val:bool = false;
+}
+
+table TwinPropInt {
+  val:long = 0;
+}
+
+table TwinPropFloat {
+  val:double = 0.0;
+}
+
+table TwinPropStr {
+  val:string;
+}
+
+table TwinPropVec3 {
+  val:Vec3;
+}
+
+table TwinPropStrList {
+  items:[string];
+}
+
+table TwinPropFloatList {
+  items:[double];
+}
+
+union TwinPropValue {
+  TwinPropBool,
+  TwinPropInt,
+  TwinPropFloat,
+  TwinPropStr,
+  TwinPropVec3,
+  TwinPropStrList,
+  TwinPropFloatList
+}
+
+table TwinPropEntry {
+  key:string (required);
+  val:TwinPropValue;
+}
+
+table TwinMaterialDef {
+  id:string (required);
+  name:string;
+  kind:TwinMaterialKind = Pbr;
+  pbr:TwinPbrMaterialConfig;
+  water:TwinWaterMaterialConfig;
+  ao_region:TwinAoRegionConfig;
+  extra_props:[TwinPropEntry];
+}
+
+table TwinIndependentOrigin {
+  enabled:bool = false;
+  lon:double = 120.0;
+  lat:double = 30.28;
+  alt:double = 0.0;
+}
+
+table TwinNodePopup {
+  enabled:bool = false;
+  panel_uid:string;
+  mode:TwinPopupMode = TwoDFollow;
+  size:Vec2;
+  offset:Vec3;
+  has_face_mode:bool = false;
+  face_mode:TwinFaceCameraMode = None;
+  show_mode:TwinPopupShowMode = Click;
+  sync_hover_click:bool = false;
+}
+
+table TwinDistanceCheck {
+  enabled:bool = false;
+  near_m:float = 20.0;
+  far_m:float = 120.0;
+  camera_id:string;
+}
+
+table TwinTerrainFlattenZone {
+  id:string;
+  name:string;
+  polygon:[Vec3d];
+  height_offset:double = 0.0;
+}
+
+table TwinTilesColorRule {
+  expression:string;
+  color:string;
+}
+
+table TwinMonomerZone {
+  id:string;
+  name:string;
+  polygon:[Vec3d];
+  overlay_color:string;
+  cull:bool = false;
+  flatten:bool = false;
+  height_offset:double = 0.0;
+  listen_hover:bool = true;
+  cull_precision:float = 1.0;
+  popup_panel_uid:string;
+}
+
+table TwinOutflowPoint {
+  position:Vec3;
+  radius:float = 1.0;
+  flow_rate:float = 1.0;
+}
+
+table TwinVegetationInstance {
+  position:Vec3;
+  rotation_y_deg:float = 0.0;
+  scale:float = 1.0;
+  model_url:string;
+}
+
+table TwinBrushStroke {
+  points:[Vec3];
+  radius:float = 2.0;
+  strength:float = 1.0;
+}
+
+table TwinMarkerState {
+  state_id:string;
+  label:string;
+  body_kind:ubyte = 0;
+  body_url:string;
+  text_color:string;
+  text_size:float = 14.0;
+}
+
+table TwinMarkerItem {
+  key:string;
+  name:string;
+  position:Vec3;
+  lon_lat_alt:Vec3d;
+  use_geo:bool = false;
+  state_id:string;
+  popup_panel_uid:string;
+}
+
+table TwinFlylinePair {
+  id:string;
+  start:Vec3;
+  end:Vec3;
+  start_geo:Vec3d;
+  end_geo:Vec3d;
+  use_geo:bool = false;
+  speed:float = 1.0;
+  curvature:float = 0.35;
+}
+
+table TwinHeatmapPoint {
+  position:Vec3;
+  lon_lat_alt:Vec3d;
+  use_geo:bool = false;
+  value:double = 0.0;
+}
+
+table NodeTransformGroupPayload {
+  kit_piece_type:string;
+  collapsed:bool = false;
+}
+
+table NodeGltfModelPayload {
+  model_url:string;
+  show_sub_elements:bool = true;
+  clipping_enabled:bool = false;
+  clipping_normal:Vec3;
+  clipping_distance:float = 0.0;
+  animation_clips:[string];
+  active_clip:string;
+}
+
+table NodePrimitivePayload {
+  shape:TwinPrimitiveShape = Box;
+  radius:float = 0.5;
+  hemisphere_ratio:float = 1.0;
+  width:float = 1.0;
+  height:float = 1.0;
+  depth:float = 1.0;
+  subdivisions:uint = 16;
+  polygon_points:[Vec2];
+  use_independent_origin:bool = false;
+  follow_path_rotation:bool = false;
+  receive_decals:bool = false;
+  face_camera:TwinFaceCameraMode = None;
+  skip_shallow_water:bool = false;
+  use_vertex_colors:bool = false;
+  alpha_index:int = 0;
+  reflection_thickness:float = 10.0;
+  vr_ground:bool = false;
+  heat_distortion:bool = false;
+  is_room:bool = false;
+  clipping_target_id:string;
+}
+
+table NodeInstancedMeshPayload {
+  source_model_url:string;
+  instances:[TwinTransform3d];
+  lod_distance:float = 500.0;
+}
+
+table NodeParametricLinePayload {
+  line_kind:TwinLineKind = Solid;
+  points:[Vec3];
+  segments:[TwinLineSegment];
+  color:string;
+  width:float = 1.0;
+  dash_size:float = 0.5;
+  gap_size:float = 0.25;
+}
+
+table NodeGisImageryPayload {
+  provider:TwinGisImageryProvider = UrlTemplate;
+  preset_id:string;
+  url_template:string;
+  wmts_layer:string;
+  wmts_style:string;
+  wmts_tile_matrix_set:string;
+  asset_id:string;
+  projection:TwinGisProjection = WebMercator;
+  max_lod:ubyte = 18;
+  level0_tiles_x:ubyte = 1;
+  level0_tiles_y:ubyte = 1;
+  west_deg:double = -180.0;
+  south_deg:double = -85.0;
+  east_deg:double = 180.0;
+  north_deg:double = 85.0;
+  opacity:float = 1.0;
+  brightness:float = 1.0;
+  contrast:float = 1.0;
+  hue:float = 0.0;
+  saturation:float = 1.0;
+  is_test_imagery:bool = false;
+}
+
+table NodeGisTerrainPayload {
+  provider:TwinGisTerrainProvider = CesiumTerrain;
+  preset_id:string;
+  url:string;
+  asset_id:string;
+  flatten_zones:[TwinTerrainFlattenZone];
+}
+
+table NodeTiles3dPayload {
+  tileset_url:string;
+  lon_offset:double = 0.0;
+  lat_offset:double = 0.0;
+  height_offset:double = 0.0;
+  opacity:float = 1.0;
+  exposure:float = 0.2;
+  independent_lighting:bool = false;
+  env_intensity:float = 0.1;
+  sun_intensity:float = 0.1;
+  brightness:float = 0.0;
+  contrast:float = 1.0;
+  hue:float = 0.0;
+  value:float = 1.0;
+  saturation:float = 1.0;
+  skip_levels:bool = false;
+  prefer_leaf_tiles:bool = false;
+  preload_hidden:bool = false;
+  image_roughness:float = 16.0;
+  cache_mb:uint = 512;
+  color_rules:[TwinTilesColorRule];
+  monomers:[TwinMonomerZone];
+}
+
+table NodeGisVectorPayload {
+  format:TwinGisVectorFormat = GeoJson;
+  url:string;
+  overlay_color:string;
+  clickable:bool = true;
+  selected_color:string;
+  decimal_precision:ubyte = 6;
+  height_property:string;
+  show_label:bool = false;
+  label_template:string;
+  disable_depth_test:bool = false;
+  extrude_scale:float = 1.0;
+}
+
+table NodeWaterBodyPayload {
+  water_kind:TwinWaterKind = Lake;
+  wave_kind:TwinWaterWaveKind = Gerstner;
+  size_x:float = 50.0;
+  size_z:float = 50.0;
+  subdivisions:uint = 100;
+  use_curve:bool = false;
+  points:[Vec3];
+  width_ratio:float = 1.0;
+  smoothness:float = 0.5;
+  closed:bool = false;
+  ssr_thickness:float = 10.0;
+}
+
+table NodeShallowWaterPayload {
+  sim_width:float = 64.0;
+  sim_length:float = 64.0;
+  precision:float = 1.0;
+  update_speed:float = 5.0;
+  running:bool = true;
+  refraction_color:string;
+  scatter_color:string;
+  max_transparent_depth:float = 12.0;
+  foam_enabled:bool = true;
+  outflow_points:[TwinOutflowPoint];
+}
+
+table NodeTerrainPayload {
+  width:float = 100.0;
+  height:float = 100.0;
+  subdivisions:uint = 100;
+  heightmap_url:string;
+  flatten_zones:[TwinTerrainFlattenZone];
+}
+
+table NodeVegetationBrushPayload {
+  brush_radius:float = 5.0;
+  density:float = 1.0;
+  size_min:float = 0.8;
+  size_max:float = 1.2;
+  rot_min_deg:float = 0.0;
+  rot_max_deg:float = 360.0;
+  lod_distance:float = 200.0;
+  cull_distance:float = 500.0;
+  instances:[TwinVegetationInstance];
+}
+
+table NodeMaterialBrushPayload {
+  brush_radius:float = 2.0;
+  target_material_id:string;
+  strokes:[TwinBrushStroke];
+}
+
+table NodeMarkerPayload {
+  marker_key:string;
+  simultaneous_select:bool = false;
+  click_to_deselect:bool = true;
+  hide_unselected_on_select:bool = false;
+  position_tween:bool = true;
+  auto_select:TwinAutoSelectMode = None;
+  carousel_interval_sec:float = 5.0;
+  disable_lighting:bool = false;
+  self_lit:bool = false;
+  lod_distance:float = 5000.0;
+  states:[TwinMarkerState];
+  items:[TwinMarkerItem];
+}
+
+table NodeFlylinePayload {
+  pairs:[TwinFlylinePair];
+  straight:bool = false;
+  thickness:float = 0.1;
+  y_offset:float = 0.0;
+  base_texture_url:string;
+  emissive_texture_url:string;
+  uv_speed:float = 1.0;
+  tessellation:int = 16;
+  emissive_intensity:float = 1.0;
+  emissive_at_night:bool = false;
+  albedo_color:string;
+  emissive_color:string;
+  uv_direction:string;
+}
+
+table NodeFencePayload {
+  points:[Vec3];
+  straight:bool = false;
+  height:float = 4.0;
+  y_offset:float = 0.0;
+  base_texture_url:string;
+  emissive_texture_url:string;
+  uv_speed:float = 1.0;
+  has_pipe:bool = false;
+  pipe_radius:float = 0.15;
+  offset:Vec3;
+  closed:bool = true;
+  emissive_intensity:float = 1.0;
+  emissive_at_night:bool = false;
+  pipe_y_offset:float = 0.0;
+  albedo_color:string;
+  emissive_color:string;
+  uv_direction:string;
+}
+
+table NodePipelinePayload {
+  points:[Vec3];
+  radius:float = 1.5;
+  offset:Vec3;
+  lod_distance:float = 10000.0;
+  connect_segments:bool = true;
+  base_texture_url:string;
+  alpha_texture_url:string;
+  emissive_texture_url:string;
+  rough_metal_texture_url:string;
+  uv_speed:float = 1.0;
+  disable_lighting:bool = false;
+  unlit:bool = false;
+  emissive_intensity:float = 1.0;
+  emissive_at_night:bool = false;
+  metallic:float = 0.0;
+  albedo_color:string;
+  emissive_color:string;
+}
+
+table NodeStreamerPayload {
+  points:[Vec3];
+  width:float = 2.0;
+  offset:Vec3;
+  smoothness:float = 1.0;
+  speed:float = 100.0;
+  direction:TwinStreamerDirection = Forward;
+  texture_url:string;
+  gradient_colors:[string];
+  emissive_intensity:float = 1.0;
+}
+
+table NodePolygonPayload {
+  points:[Vec3];
+  curved:bool = false;
+  thickness:float = 0.2;
+  color:string;
+  texture_url:string;
+  offset:Vec3;
+  outline_color:string;
+  disable_lighting:bool = false;
+  unlit:bool = false;
+}
+
+table NodeHeatmapPayload {
+  mode:TwinHeatmapMode = Heatmap;
+  radius:float = 10.0;
+  intensity:float = 1.0;
+  precision:float = 1.0;
+  gradient_colors:[string];
+  max_threshold:double = 100.0;
+  max_height:float = 10.0;
+  wireframe:bool = false;
+  alpha_index:int = 0;
+  alpha_mode:TwinAlphaBlendMode = Combine;
+  points:[TwinHeatmapPoint];
+  render_mode:string;
+  blur:float = 0.85;
+  divisions:int = 64;
+  bar_size:float = 1.0;
+  bar_min_height:float = 0.2;
+  bar_bloom_weight:float = 1.0;
+  bar_gradient_weight:float = 0.5;
+  position_offset:Vec3;
+  rotation_y_offset:float = 0.0;
+  bump_texture_url:string;
+  opacity_texture_url:string;
+}
+
+table NodeVideoFusionPayload {
+  kind:TwinVideoFusionKind = Projection;
+  target_node_ids:[string];
+  fov:float = 45.0;
+  size:Vec2;
+  near:float = 0.5;
+  far:float = 200.0;
+  depth_bias:float = 0.001;
+  video_url:string;
+  alpha:float = 1.0;
+  alpha_map_url:string;
+  camera_pose:CameraPose;
+  protocol_type:string;
+  hls_url:string;
+  rtsp_url:string;
+  rtsp_transport:string;
+  allow_h265:bool = false;
+  plane_distance:float = 10.0;
+  back_face_culling:bool = true;
+}
+
+table NodeMilitaryPlotPayload {
+  symbol_kind:string;
+  points:[Vec3];
+  color:string;
+  fill_color:string;
+  stroke_width:float = 2.0;
+  animated:bool = false;
+  clamp_to_ground:bool = true;
+  solid_height:float = 0.0;
+  active_outline_color:string;
+}
+
+table TwinCarouselGroup {
+  target_node_ids:[string];
+  perspective_kind:ubyte = 0;
+  perspective_values:[float];
+}
+
+table TwinPhysicsConfig {
+  enabled:bool = false;
+  dynamic:bool = false;
+  disable_sync:bool = false;
+  mass:float = 0.0;
+  shape:string;
+}
+
+table TwinConstraintConfig {
+  constraint_type:string;
+  body_a_node_id:string;
+  body_b_node_id:string;
+  min_angle_deg:float = 0.0;
+  max_angle_deg:float = 0.0;
+  distance:float = 0.0;
+  enabled:bool = true;
+}
+
+table NodePathAnimationPayload {
+  target_node_id:string;
+  waypoints:[Vec3];
+  trail_kind:TwinPathTrailKind = Pipe;
+  trail_size:float = 1.0;
+  passed_texture_url:string;
+  unpassed_texture_url:string;
+  playing:bool = true;
+  loop_anim:bool = true;
+  speed:float = 1.0;
+  start_frame:float = 0.0;
+  end_frame:float = 5305.0;
+  show_trail:bool = false;
+  hide_passed:bool = false;
+  hide_unpassed:bool = false;
+  passed_uv_scale:float = 1.0;
+  unpassed_uv_scale:float = 1.0;
+  trail_alpha:float = 1.0;
+  transparency_mode:ubyte = 2;
+  alpha_mode_name:string;
+  curve_smooth:float = 1.0;
+  offset:Vec3;
+  up_down_angle:float = 0.0;
+  use_node_rotation:bool = false;
+  closed:bool = false;
+  movement_tracks_type:string;
+  is_walk_animation:bool = false;
+  enable_animation_blending:bool = false;
+  idle_animation:string;
+  walk_animation:string;
+  walk_speed_threshold:float = 2.0;
+  run_animation:string;
+  run_speed_threshold:float = 5.0;
+}
+
+table NodeLayerAnimationPayload {
+  target_building_id:string;
+  expand_speed:float = 1.0;
+  collapse_speed:float = 1.0;
+  expand_distance:float = 3.0;
+  select_mode:TwinLayerSelectAnimMode = VerticalLift;
+  select_speed:float = 1.0;
+  reset_speed:float = 1.0;
+  easing:TwinEasingKind = ExpOut;
+  select_distance:float = 5.0;
+  enable:bool = true;
+  allow_click:bool = true;
+  click_anim_enabled:bool = true;
+  floor_bindings:[string];
+  pull_distance_xz:Vec2;
+  lift_easing_name:string;
+  pull_easing_name:string;
+  push_easing_name:string;
+  relationship_field:string;
+  relationship_values:[string];
+}
+
+table NodeExplodeAnimationPayload {
+  target_group_id:string;
+  explode_speed:float = 5.0;
+  gather_speed:float = 5.0;
+  distance_factor:float = 1.0;
+  fragment_bindings:[string];
+  explode_easing_name:string;
+  gather_easing_name:string;
+}
+
+table NodeCarouselAnimationPayload {
+  target_node_ids:[string];
+  interval_sec:float = 3.0;
+  duration_sec:float = 1.0;
+  loop_anim:bool = true;
+  playing:bool = true;
+  switch_perspective:bool = false;
+  select_camera_id:string;
+  groups:[TwinCarouselGroup];
+}
+
+table NodeParticleSystemPayload {
+  use_gpu:bool = true;
+  capacity:uint = 1000;
+  texture_url:string;
+  update_speed:float = 0.01;
+  gravity:Vec3;
+  blend_mode:TwinAlphaBlendMode = Add;
+  emitter_shape:TwinEmitterShape = Point;
+  emit_rate:uint = 50;
+  min_power:float = 1.0;
+  max_power:float = 3.0;
+  min_size:float = 0.1;
+  max_size:float = 0.5;
+  min_life:float = 0.5;
+  max_life:float = 2.0;
+  color_start:string;
+  color_end:string;
+  fluid_render:bool = false;
+  particle_role:ubyte = 0;
+  emitting:bool = true;
+  follow_mesh_id:string;
+  emit_mode:ubyte = 0;
+  manual_emit_count:uint = 10;
+  noise_strength:Vec3;
+  min_scale:Vec2;
+  max_scale:Vec2;
+  sprite_cell:Vec2;
+  cone_angle:float = 45.0;
+  cone_radius:float = 1.0;
+  cone_radius_range:float = 1.0;
+  cone_height_range:float = 1.0;
+  emit_from_spawn_point_only:bool = false;
+  direction_randomizer:float = 0.0;
+  pre_warm_cycles:uint = 0;
+  min_initial_rotation:float = 0.0;
+  max_initial_rotation:float = 0.0;
+  is_billboard_based:bool = true;
+  billboard_mode:string;
+  fluid_color:string;
+  color_dead:string;
+}
+
+table NodeSpotLightPayload {
+  enabled:bool = true;
+  night_only:bool = false;
+  intensity:float = 10.0;
+  volumetric_god_ray:bool = false;
+  shadow_strength:float = 1.0;
+  color:string;
+  range_m:float = 50.0;
+  light_radius:float = 0.5;
+  cone_radius:float = 10.0;
+  direction:Vec3;
+}
+
+table NodePointLightPayload {
+  enabled:bool = true;
+  night_only:bool = false;
+  intensity:float = 10.0;
+  volumetric_god_ray:bool = false;
+  shadow_strength:float = 1.0;
+  color:string;
+  range_m:float = 30.0;
+}
+
+table NodeVolumetricCloudPayload {
+  enabled:bool = true;
+  cloud_speed:float = 0.5;
+  cloud_density:float = 1.0;
+  cloud_scale:float = 3.0;
+  cloud_color:string;
+}
+
+table NodePanoramaPayload {
+  enabled:bool = true;
+  texture_mode:string;
+  media_type:string;
+  preset_id:string;
+  texture_url:string;
+  video_url:string;
+  cube_px:string;
+  cube_py:string;
+  cube_pz:string;
+  cube_nx:string;
+  cube_ny:string;
+  cube_nz:string;
+  panorama_color:string;
+  skybox_color:string;
+  intensity:float = 1.0;
+  follow_camera_id:string;
+  allow_pick:bool = true;
+}
+
+union TwinNodePayload {
+  NodeTransformGroupPayload,
+  NodeGltfModelPayload,
+  NodePrimitivePayload,
+  NodeInstancedMeshPayload,
+  NodeParametricLinePayload,
+  NodeGisImageryPayload,
+  NodeGisTerrainPayload,
+  NodeTiles3dPayload,
+  NodeGisVectorPayload,
+  NodeWaterBodyPayload,
+  NodeShallowWaterPayload,
+  NodeTerrainPayload,
+  NodeVegetationBrushPayload,
+  NodeMaterialBrushPayload,
+  NodeMarkerPayload,
+  NodeFlylinePayload,
+  NodeFencePayload,
+  NodePipelinePayload,
+  NodeStreamerPayload,
+  NodePolygonPayload,
+  NodeHeatmapPayload,
+  NodeVideoFusionPayload,
+  NodeMilitaryPlotPayload,
+  NodePathAnimationPayload,
+  NodeLayerAnimationPayload,
+  NodeExplodeAnimationPayload,
+  NodeCarouselAnimationPayload,
+  NodeParticleSystemPayload,
+  NodeSpotLightPayload,
+  NodePointLightPayload,
+  NodeVolumetricCloudPayload,
+  NodePanoramaPayload
+}
+
+table TwinSceneNode {
+  id:string (required);
+  name:string;
+  parent_id:string;
+  kind:TwinNodeKind = TransformGroup;
+  visible:bool = true;
+  night_only:bool = false;
+  selectable:bool = true;
+  highlight_on_pick:bool = false;
+  highlight_color:string;
+  position:Vec3;
+  rotation_deg:Vec3;
+  scale:Vec3;
+  independent_origin:TwinIndependentOrigin;
+  material_id:string;
+  cast_shadows:bool = true;
+  receive_shadows:bool = true;
+  opacity:float = 1.0;
+  collision:bool = false;
+  popup:TwinNodePopup;
+  distance_check:TwinDistanceCheck;
+  frustum_check:bool = false;
+  children:[string];
+  payload:TwinNodePayload;
+  extra_props:[TwinPropEntry];
+  physics:TwinPhysicsConfig;
+  constraint:TwinConstraintConfig;
+}
+
+table TwinLegacyCuboid {
+  id:string;
+  name:string;
+  category:string;
+  preset_id:string;
+  center:Vec3;
+  size:Vec3;
+  color:Rgb;
+  has_rotation:bool = false;
+  rotation:float = 0.0;
+  has_opacity:bool = false;
+  opacity:float = 1.0;
+}
+
+table TwinInteractionRule {
+  id:string (required);
+  name:string;
+  enabled:bool = true;
+  trigger:string;
+  target_node_id:string;
+  action:string;
+  target:string;
+  event_name:string;
+  action_payload:string;
+  delay_ms:uint = 0;
+  order:string;
+  data_condition_id:string;
+  target_state_id:string;
+  has_trigger_threshold:bool = false;
+  trigger_threshold:float = 0.0;
+}
+
+table TwinFieldMapEntry {
+  key:string (required);
+  value:string (required);
+}
+
+table TwinDataBinding {
+  id:string (required);
+  target_node_id:string;
+  mode:TwinDataBindingMode = Space;
+  source_id:string;
+  field_map:[TwinFieldMapEntry];
+  tween_ms:uint = 300;
+  micro_script:string;
+}
+
+table TwinExtensionScript {
+  id:string (required);
+  target_node_id:string;
+  name:string;
+  enabled:bool = true;
+  code:string;
+}
+
+table TwinSceneDocument {
+  schema_version:uint = 2;
+  scene_settings:TwinSceneSettings;
+  sky:TwinSkySettings;
+  cameras:[TwinCameraDef];
+  materials:[TwinMaterialDef];
+  nodes:[TwinSceneNode];
+  // Read by the V1 migration. V2 writers use nodes for scene geometry.
+  cuboids:[TwinLegacyCuboid];
+  interactions:[TwinInteractionRule];
+  data_bindings:[TwinDataBinding];
+  extensions:[TwinExtensionScript];
+}
+
+table TwinNodeExt {
+  has_node_kind:bool = false;
+  node_kind:TwinNodeKind = TransformGroup;
+  material_id:string;
+  payload:TwinNodePayload;
+  extra_props:[TwinPropEntry];
+}
+
+table CanvasLayer {
+  id:string (required);
+  name:string;
+  group_id:string;
+  category:WidgetCategory = Shape;
+  preset_id:string;
+  center:Vec3;
+  size:Vec3;
+  color:Rgb;
+  hidden:bool = false;
+  locked:bool = false;
+  style:WidgetStyle;
+  widget_config:WidgetConfig;
+  has_chart:bool = false;
+  chart_snapshot:[ubyte];
+  control_snapshot:[ubyte];
+  media_snapshot:[ubyte];
+  twin_scene:CanvasBoard;
+  kit_snapshot:[ubyte];
+  parent_id:string;
+  node_ext:TwinNodeExt;
+}
+
+table CanvasBoard {
+  id:string (required);
+  name:string;
+  view:SceneView = Board;
+  camera:CameraPose;
+  settings:BoardSettings;
+  layers:[CanvasLayer];
+  twin_scene:TwinSceneDocument;
+}
+
+table CanvasDocumentSnapshot {
+  mode:RenderMode = Editor;
+  active_role:ActiveRole = Board;
+  active_board:CanvasBoard (required);
+  foreboard:CanvasBoard;
+  backboard:CanvasBoard;
+  selected_ids:[string];
+  show_grid:bool = true;
+  show_rulers:bool = true;
+  zoom_is_fit:bool = true;
+  zoom_percent:float = 100;
+  pan_offset:Vec2;
+}
+
+root_type CanvasDocumentSnapshot;
+file_identifier "DTCD";

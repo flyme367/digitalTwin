@@ -1,0 +1,8 @@
+chassis = box(1.94, 5.10, 0.64) | bevel("top_rim", 0.06, segs=2) | align_z0(0.38) | mat("blue_paint", color=(0.24, 0.44, 0.68), metallic=0.45, roughness=0.30)
+cab = box(1.76, 1.85, 0.78) | bevel("top_rim", 0.08, segs=2) | align_z0(1.00) | move(0, 0.62, 0) | mat("blue_paint", color=(0.24, 0.44, 0.68), metallic=0.45, roughness=0.30)
+windshield = box(1.62, 1.56, 0.50) | align_z0(1.16) | move(0, 0.66, 0) | mat("glass", color=(0.18, 0.28, 0.38), metallic=0.5, roughness=0.14)
+bed = box(1.68, 1.85, 0.42) | shell(0.10, open_top=true) | align_z0(0.95) | move(0, -1.45, 0) | mat("liner", color=(0.22, 0.24, 0.28), roughness=0.76)
+w1 = cyl(0.38, 0.28, segs=18, axis=x) | move(-0.92, 1.55, 0.38) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
+w2 = cyl(0.38, 0.28, segs=18, axis=x) | move(0.92, 1.55, 0.38) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
+w3 = cyl(0.38, 0.28, segs=18, axis=x) | move(-0.92, -1.55, 0.38) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
+w4 = cyl(0.38, 0.28, segs=18, axis=x) | move(0.92, -1.55, 0.38) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)

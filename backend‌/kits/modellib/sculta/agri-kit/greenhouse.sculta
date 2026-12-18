@@ -1,0 +1,5 @@
+base = box(3.4, 4.6, 0.24) | align_z0(0) | mat("soil", color=(0.42, 0.34, 0.26), roughness=0.90)
+arch = cyl(1.62, 4.5, segs=24, axis=y) | scale(1.0, 1.0, 0.85) | align_z0(0.18) | mat("poly_film", color=(0.82, 0.92, 0.96), alpha=0.65, roughness=0.22)
+rib1 = torus(1.64, 0.04, segs=24, rings=8) | rot(90, 0, 0) | scale(1.0, 1.0, 0.85) | move(0, -1.8, 1.56) | mat("steel", color=(0.72, 0.76, 0.80), metallic=0.75, roughness=0.32)
+rib2 = torus(1.64, 0.04, segs=24, rings=8) | rot(90, 0, 0) | scale(1.0, 1.0, 0.85) | move(0, 0.0, 1.56) | mat("steel", color=(0.72, 0.76, 0.80), metallic=0.75, roughness=0.32)
+rib3 = torus(1.64, 0.04, segs=24, rings=8) | rot(90, 0, 0) | scale(1.0, 1.0, 0.85) | move(0, 1.8, 1.56) | mat("steel", color=(0.72, 0.76, 0.80), metallic=0.75, roughness=0.32)

@@ -1,0 +1,1055 @@
+// DigitalTwin chart renderer input. Project authoring data is normalized before encoding.
+enum ChartLayout : ubyte {
+  Columns, StackedColumns, PercentColumns, RangeColumns, Waterfall, Histogram,
+  RadialBars, BarBubbles, Bars, StackedBars, PercentBars, RangeBars, RacingBars,
+  HorizontalBubbles, Line, Area, StackedArea, RangeArea, Stream, DualColumns,
+  DualStacked, Rain, Scatter, Bubbles, ConnectedBubbles, Pie, Donut, Rose,
+  RoseDonut, Pie3d, Donut3d, Rose3d, RoseDonut3d, Radar, Pizza, Gauge, Progress,
+  Waterball, Funnel, CompareFunnel, SymmetricFunnel, Heat, Calendar, Waffle,
+  Treemap, RadialHeat, ColorBlocks, Columns3d, StackedColumns3d, Sankey, Jade,
+  Gantt, Path, PathAnimation, BoxPlot, Bullet, Sunburst, Pictorial
+}
+
+enum LegendPosition : ubyte {
+  TopRight, TopCenter, TopLeft, Right, BottomCenter, Left,
+  LeftTop, LeftBottom, RightTop, RightBottom, BottomLeft, BottomRight
+}
+
+enum LegendMarker : ubyte {
+  Circle, CircleEmpty, Rect, RoundSquare, LineCircle, LineSquareEmpty,
+  Triangle, Diamond
+}
+
+enum LineStyle : ubyte {
+  Solid, Dashed, Dotted
+}
+
+enum AxisValueFormat : ubyte {
+  Normal, Percent
+}
+
+enum AxisLabelPos : ubyte {
+  Axis, Above
+}
+
+enum XAxisPosition : ubyte {
+  Bottom, Top
+}
+
+enum PointShape : ubyte {
+  Circle, EmptyCircle, SquareEmpty, GradientCircle, Diamond, None,
+  Rect, Triangle, Pin, Arrow
+}
+
+enum LabelPosition : ubyte {
+  Outside, Inside, TopAlign, Right, Center
+}
+
+enum Bar3dShape : ubyte {
+  Cuboid, Cylinder
+}
+
+enum ChartFont : ubyte {
+  Proportional, Cjk, Monospace
+}
+
+enum SymbolShape : ubyte {
+  Person, Slant, Rect, Circle
+}
+
+enum WaterShape : ubyte {
+  Circle, Rectangle, RoundRect, Triangle, Diamond, Container, Pin, Arrow, Custom
+}
+
+enum CalendarPeriod : ubyte {
+  Legacy, Hour, Day, Week, Month
+}
+
+enum CategoryPlaybackMode : ubyte {
+  CarouselCurrent, CarouselAll, Scroll
+}
+
+enum ChartTheme : ubyte {
+  Dark = 0, Light = 1
+}
+
+enum GaugeAxisShape : ubyte {
+  Butt = 0, Round = 1
+}
+
+enum GaugePointerType : ubyte {
+  Normal = 0, Line = 1, Image = 2
+}
+
+enum PieDecorationType : ubyte {
+  Image = 0, Text = 1
+}
+
+enum RotationDirection : ubyte {
+  Cw = 0, Ccw = 1
+}
+
+enum ColorConditionOp : ubyte {
+  Eq = 0, Ne = 1, Gt = 2, Gte = 3, Lt = 4, Lte = 5, Between = 6
+}
+
+enum TopShapeType : ubyte {
+  Polygon = 0, Image = 1, Circle = 2
+}
+
+enum BarShape : ubyte {
+  Bar = 0, Triangle = 1, InvertedTriangle = 2
+}
+
+enum PercentDenominatorMode : ubyte {
+  Sum = 0, Max = 1, Custom = 2
+}
+
+table GaugeScaleSection {
+  stop:float = 1;
+  color:uint;
+}
+
+table ColorConditionRule {
+  series:int = -1;
+  op:ColorConditionOp = Gt;
+  value:double = 0;
+  max_value:double = 0;
+  color:uint;
+  border_color:uint;
+  matched_rows:[int];
+}
+
+table CategoryOptions {
+  playback:CategoryPlaybackMode;
+  delay:float = 1;
+  row_hold:float = 2;
+  scroll_duration:float = 0.5;
+  scroll_hold:float = 2;
+  loop:bool;
+  loop_interval:float;
+  axis_trigger:bool = true;
+  shadow_color:uint = 0x4047527E;
+  vertical_pointer:bool;
+  horizontal_pointer:bool;
+  pointer_color:uint = 0x999999FF;
+  pointer_style:LineStyle = Dashed;
+  pointer_width:float = 1;
+  tooltip_title:bool;
+  tooltip_icon:bool = true;
+  tooltip_name_color:uint = 0xCCCCCCFF;
+  tooltip_font_size:float = 14;
+  tooltip_padding_x:float = 10;
+  tooltip_padding_y:float = 5;
+  tooltip_radius:float = 5;
+  tooltip_left_format:AxisValueFormat;
+  tooltip_right_format:AxisValueFormat;
+  tooltip_right_decimals:ubyte;
+  tooltip_decimals:ubyte = 255;
+  tooltip_pad_zeros:bool;
+  tooltip_comma:bool;
+  tooltip_title_color:uint = 0xFFFFFFFF;
+  tooltip_title_size:float = 16;
+  tooltip_background_image_key:string;
+}
+
+table ChartRow {
+  label:string;
+  column:string;
+  values:[double];
+  from:string;
+  to:string;
+  period:string;
+  x:double = nan;
+  start:double = nan;
+  end:double = nan;
+  color:uint;
+  children:[ChartRow];
+  is_total:bool;
+  waterfall_start:double = nan;
+  waterfall_end:double = nan;
+  plan_color:uint;
+  gradient_end:uint;
+  border_color:uint;
+  image_key:string;
+  // Source-row indices by series; absent or negative keeps the rendered row index.
+  source_indices:[int];
+  // Optional formatted sunburst label; the original label remains the click category.
+  render_label:string;
+}
+
+table Bar3dHighlight {
+  front:uint;
+  side:uint;
+  top:uint;
+  border:uint;
+  border_width:float = nan;
+}
+
+table Bar3dOptions {
+  base_zero:bool = true;
+  follow_palette:bool;
+  background_front:uint;
+  background_side:uint;
+  background_top:uint;
+  border_width:float;
+  highlight_enabled:bool;
+  unselected_opacity:float = 30;
+  bar3d_radius:float = 0;
+  bar3d_shape_mode:ubyte = 0;
+  bar3d_zero_removal:bool = false;
+}
+
+table ChartSeries {
+  label:string;
+  color:uint;
+  line_style:LineStyle = Solid;
+  gradient_start:uint;
+  gradient_mid:uint;
+  gradient_end:uint;
+  gradient_mid_pos:float = 0.5;
+  gradient_angle:float = nan;
+  area_top_color:uint;
+  area_bottom_color:uint;
+  side_color:uint;
+  top_color:uint;
+  border_color:uint;
+  bar_emphasis_color:uint;
+  bar3d_front_color:uint;
+  bar3d_highlight:Bar3dHighlight;
+  // Per-series line style overrides (-1 / 255 / nan inherit chart-level style).
+  smooth_override:byte = -1;
+  point_shape_override:ubyte = 255;
+  point_size_override:float = nan;
+  line_width_override:float = nan;
+}
+
+table ChartExtendedStyle {
+  // Legend & Pie Legend Value/Unit
+  legend_interactive:bool = true;
+  legend_font:ChartFont = Proportional;
+  legend_page_font:ChartFont = Proportional;
+  legend_text_custom_width:float = 0;
+  legend_text_spacing:float = 0;
+  pie_legend_value_visible:bool = false;
+  pie_legend_value_percent:bool = false;
+  pie_legend_value_decimals:ubyte = 0;
+  pie_legend_value_pad_zeros:bool = false;
+  pie_legend_value_unit:string;
+  pie_legend_value_padding:float = 4;
+  pie_legend_unit_padding:float = 2;
+  pie_legend_value_size:float = 12;
+  pie_legend_value_color:uint = 0;
+  pie_legend_value_font:ChartFont = Proportional;
+  pie_legend_value_decorations:ubyte = 0;
+  pie_legend_unit_size:float = 12;
+  pie_legend_unit_color:uint = 0;
+  pie_legend_unit_font:ChartFont = Proportional;
+  pie_legend_unit_decorations:ubyte = 0;
+
+  // Axes, Label Unit & Tooltip Pointer Font
+  y_label_rotate:float = 0;
+  y_pad_zeros:bool = false;
+  y_value_scale:double = 1.0;
+  label_unit_size:float = 0;
+  label_unit_font:ChartFont = Proportional;
+  tooltip_pointer_label_font:ChartFont = Proportional;
+
+  // Line Labels & Dual-Axis Right Line Labels
+  line_label_font:ChartFont = Proportional;
+  line_label_follow_color:bool = false;
+  line_label_offset_x:float = 0;
+  line_label_offset_y:float = 0;
+  line_label_percent:bool = false;
+  line_label_pad_zeros:bool = false;
+  line_label_unit:string;
+  line_label_unit_size:float = 0;
+  line_label_unit_color:uint = 0;
+  line_label_unit_font:ChartFont = Proportional;
+  has_line_label_right:bool = false;
+  line_label_right_position:LabelPosition = Outside;
+  line_label_right_size:float = 0;
+  line_label_right_font:ChartFont = Proportional;
+  line_label_right_color:uint = 0;
+  line_label_right_follow_color:bool = false;
+  line_label_right_offset_x:float = 0;
+  line_label_right_offset_y:float = 0;
+  line_label_right_tilt:float = 0;
+  line_label_right_percent:bool = false;
+  line_label_right_decimals:ubyte = 255;
+  line_label_right_pad_zeros:bool = false;
+  line_label_right_unit:string;
+  line_label_right_unit_size:float = 0;
+  line_label_right_unit_font:ChartFont = Proportional;
+
+  // Column / Bar Ranking Badges
+  show_ranking:bool = false;
+  ranking_top_only:bool = false;
+  ranking_count:ushort = 3;
+  ranking_number_only:bool = false;
+  ranking_template:string;
+  ranking_font:ChartFont = Proportional;
+  ranking_font_size:float = 12;
+  ranking_color:uint = 0;
+  ranking_decorations:ubyte = 0;
+  ranking_distance:float = 0;
+  ranking_offset:float = 0;
+  ranking_bg_image_key:string;
+  ranking_bg_arrow:bool = false;
+  ranking_bg_color:uint = 0;
+  ranking_bg_width:float = 50;
+  ranking_bg_height:float = 30;
+
+  // 2D & 3D Pie Extended
+  pie3d_optimize_mesh:bool = false;
+  pie_highlight_outer:bool = false;
+  pie_rose_bg_color:uint = 0;
+  pie_label_inside_percent:bool = false;
+  pie_label_inside_decimals:ubyte = 255;
+  pie_label_inside_pad_zeros:bool = false;
+  pie_label_inside_unit_size:float = 0;
+  pie_label_value_size_outside:float = 0;
+
+  // Radar Extended
+  radar_bg_color:uint = 0;
+  radar_inner_radius:float = 0;
+  radar_grid_width:float = 1;
+  radar_grid_dash:float = 4;
+  radar_grid_colors:[uint];
+  radar_grid_fills:[uint];
+  radar_radius_label_inside:bool = false;
+  radar_range_interval:double = 0;
+
+  // Gauge & Waterball Extended
+  gauge_burst_width:float = 0;
+  gauge_burst_length:float = 0;
+  gauge_scale_color_follow:bool = false;
+  gauge_scale_pad_zeros:bool = false;
+  gauge_percent_color:uint = 0;
+  gauge_percent_decimals:ubyte = 255;
+  gauge_percent_pad_zeros:bool = false;
+  gauge_value_prefix:string;
+  gauge_custom_name:string;
+  water_show_name:bool = false;
+  water_label_font:ChartFont = Proportional;
+  water_label_decorations:ubyte = 0;
+
+  // Treemap, Bullet, Gantt, Progress, Waffle Extended
+  treemap_border_follows:bool = false;
+  treemap_border_colors:[uint];
+  treemap_shadow_blur:float = 0;
+  treemap_shadow_follows:bool = false;
+  treemap_shadow_colors:[uint];
+  treemap_shadow_offset_x:float = 0;
+  treemap_shadow_offset_y:float = 0;
+  bullet_actual_text_visible:bool = false;
+  bullet_actual_font_size:float = 14;
+  bullet_actual_font_color:uint = 0;
+  bullet_actual_unit:string;
+  bullet_target_text_visible:bool = false;
+  bullet_target_font_size:float = 14;
+  bullet_target_font_color:uint = 0;
+  bullet_target_unit:string;
+  gantt_y_tick_interval:ushort = 1;
+  gantt_y_label_interval:ushort = 1;
+  progress_ring_round:bool = false;
+  progress_ring_butt:bool = false;
+  progress_ring_spacing:float = 0;
+  progress_label_follow_color:bool = false;
+  waffle_non_square:bool = false;
+  bar_border_follow_color:bool = false;
+  bar_top_image_single:bool = false;
+  bar_top_series_image_keys:[string];
+  dynamic_bar_top_image_follow:bool = false;
+  interval_top_color:uint = 0;
+  interval_bottom_color:uint = 0;
+  interval_cap_width:float = 0;
+  interval_cap_height:float = 0;
+  interval_cap_radius:float = 0;
+  tooltip_position_center:bool = false;
+  tooltip_show_unit:bool = false;
+  tooltip_unit:string;
+  tooltip_right_unit:string;
+  tooltip_unit_color:uint = 0;
+  tooltip_unit_size:float = 14;
+  progress_value:float = nan;
+  progress_data_percent:bool = false;
+  water_data_number:bool = false;
+  has_backdrop_is_light:bool = false;
+  backdrop_is_light:bool = false;
+
+  // Dynamic Axis Typography, Overflow, Log, Titles & Label Decorations
+  label_decorations:ubyte = 0;
+  label_unit_decorations:ubyte = 0;
+  legend_decorations:ubyte = 0;
+  legend_page_decorations:ubyte = 0;
+  line_label_decorations:ubyte = 0;
+  line_label_unit_decorations:ubyte = 0;
+  line_label_right_decorations:ubyte = 0;
+  line_label_right_unit_decorations:ubyte = 0;
+  tooltip_pointer_label_decorations:ubyte = 0;
+  x_label_decorations:ubyte = 0;
+  y_label_decorations:ubyte = 0;
+  right_label_decorations:ubyte = 0;
+  x_label_font:ChartFont = Proportional;
+  y_label_font:ChartFont = Proportional;
+  right_label_font:ChartFont = Proportional;
+  x_label_overflow:ubyte = 0;
+  y_label_overflow:ubyte = 0;
+  right_label_overflow:ubyte = 0;
+  x_show_all_labels:bool = false;
+  y_show_all_labels:bool = false;
+  x_value_scale:double = 1.0;
+  x_pad_zeros:bool = false;
+  right_value_scale:double = 1.0;
+  right_pad_zeros:bool = false;
+  x_log_base:double = 0.0;
+  y_log_base:double = 0.0;
+  right_log_base:double = 0.0;
+  right_line_style:LineStyle = Solid;
+  right_label_rotate:float = 0;
+  right_grid_width:float = 0;
+  right_grid_dash:float = 0;
+  x_axis_name:string;
+  x_axis_name_font:ChartFont = Proportional;
+  x_axis_name_size:float = 12;
+  x_axis_name_decorations:ubyte = 0;
+  x_axis_name_color:uint = 0;
+  x_axis_name_gap:float = 0;
+  y_axis_name:string;
+  y_axis_name_font:ChartFont = Proportional;
+  y_axis_name_size:float = 12;
+  y_axis_name_decorations:ubyte = 0;
+  y_axis_name_color:uint = 0;
+  y_axis_name_gap:float = 0;
+  y_axis_name_shift:float = 0;
+  right_axis_name:string;
+  right_axis_name_font:ChartFont = Proportional;
+  right_axis_name_size:float = 12;
+  right_axis_name_decorations:ubyte = 0;
+  right_axis_name_color:uint = 0;
+  right_axis_name_gap:float = 0;
+  right_axis_name_shift:float = 0;
+}
+
+table ChartStyle {
+  foreground:uint;
+  background:uint;
+  grid:uint;
+  show_x:bool = true;
+  show_y:bool = true;
+  grid_x:bool;
+  grid_y:bool = true;
+  legend:bool;
+  labels:bool;
+  tooltip:bool = true;
+  smooth:bool;
+  points:bool;
+  gradient:bool;
+  inverted:bool;
+  right_axis:bool;
+  reverse_dual:bool;
+  animate:bool;
+  font_size:float = 12;
+  line_width:float = 2;
+  point_radius:float = 3;
+  bar_width:float = 0.7;
+  corner:float;
+  opacity:float = 0.32;
+  inner_radius:float = 0.52;
+  minimum:double = nan;
+  maximum:double = nan;
+  right_minimum:double = nan;
+  right_maximum:double = nan;
+  duration:float = 3;
+  precision:ubyte = 1;
+  unit:string;
+  tooltip_foreground:uint;
+  tooltip_background:uint;
+
+  // Reference size, padding, category slicing, and palette cycling.
+  ref_width:float = 466;
+  ref_height:float = 290;
+  padding:[float];
+  visible_categories:ushort;
+  palette_cycle:bool;
+
+  // Legend configuration.
+  legend_position:LegendPosition = TopRight;
+  legend_marker:LegendMarker = Circle;
+  legend_font_size:float = 12;
+  legend_color:uint;
+  legend_marker_size:float = 10;
+  legend_gap:float = 10;
+
+  // Independent X, Y, RightY axes and grids.
+  show_x_line:bool = true;
+  x_line_color:uint;
+  x_line_width:float = 1;
+  x_line_style:LineStyle = Solid;
+  show_x_ticks:bool;
+  x_tick_color:uint;
+  x_tick_width:float = 1;
+  x_tick_length:float = 5;
+  show_x_label:bool = true;
+  x_label_color:uint;
+  x_label_size:float = 12;
+  x_label_offset:float = 10;
+  x_label_rotate:float;
+  x_position:XAxisPosition = Bottom;
+
+  show_y_line:bool;
+  y_line_color:uint;
+  y_line_width:float = 1;
+  y_line_style:LineStyle = Solid;
+  show_y_ticks:bool;
+  y_tick_color:uint;
+  y_tick_width:float = 1;
+  y_tick_length:float = 5;
+  show_y_label:bool = true;
+  y_label_color:uint;
+  y_label_size:float = 12;
+  y_label_offset:float = 10;
+  y_label_pos:AxisLabelPos = Axis;
+  axis_round_y:bool = true;
+  axis_interval_y:double = nan;
+  format_y:AxisValueFormat = Normal;
+  y_decimals:ubyte = 255;
+
+  show_right_line:bool;
+  right_line_color:uint;
+  right_line_width:float = 1;
+  show_right_ticks:bool;
+  right_tick_color:uint;
+  right_tick_width:float = 1;
+  right_tick_length:float = 5;
+  show_right_label:bool = true;
+  right_label_color:uint;
+  right_label_size:float = 12;
+  right_label_offset:float = 10;
+  right_inverse:bool;
+  format_right:AxisValueFormat = Normal;
+  right_decimals:ubyte = 255;
+  right_interval:double = nan;
+  right_axis_start:ushort;
+
+  grid_style_x:LineStyle = Solid;
+  grid_style_y:LineStyle = Solid;
+  grid_dash_x:float = 4;
+  grid_dash_y:float = 4;
+  grid_color_x:uint;
+  grid_color_y:uint;
+  grid_width_x:float = 1;
+  grid_width_y:float = 1;
+  grid_boundary_x:bool;
+  show_right_grid:bool;
+  right_grid_style:LineStyle = Solid;
+  right_grid_color:uint;
+
+  // Bars / columns / 3D / bubble / pictorial.
+  bar_width_px:float;
+  bar_group_gap:float = 10;
+  bar_stack_gap:float;
+  bar_bg_color:uint;
+  bar_bg_border_color:uint;
+  bar_bg_border_width:float;
+  bar_bg_radius:float;
+  bar_border_color:uint;
+  bar_border_width:float;
+  bar_top_shape:bool;
+  bar_top_height:float = 2;
+  bar_top_width:float = 14;
+  bar_top_bottom_width:float = 14;
+  bar_top_distance:float;
+  bar_top_color:uint;
+  bar_top_follow_color:bool;
+  bar_top_at_bottom:bool;
+  bar_divider:bool;
+  bar_divider_color:uint;
+  bar_divider_width:float = 1;
+  bar_divider_at_bottom:bool;
+  bar_segments:ushort;
+  bar_texture_key:string;
+  bar_bubble_preset:string;
+  bar_bubble_period:float = 5;
+  waterfall_total_color:uint;
+  symbol_shape:SymbolShape = Person;
+  symbol_count:ushort = 20;
+  symbol_gap:float;
+  dynamic_top_dot:bool;
+  bar3d_shape:Bar3dShape = Cuboid;
+  bar3d_spacing:float = 30;
+  bar3d_gap:float = 10;
+  rain_bar_gap:float = 8;
+  rain_bars_mode:bool;
+
+  // Lines / area / points / scatter / bubble / path / stream / dataZoom.
+  line_style:LineStyle = Solid;
+  line_shadow_color:uint;
+  line_shadow_blur:float;
+  point_shape:PointShape = Circle;
+  point_stroke_width:float;
+  point_stroke_color:uint;
+  point_glow_color:uint;
+  point_glow_blur:float;
+  interval_color:uint;
+  interval_show_caps:bool;
+  range_area_center_value:bool;
+  boundary_gap:bool = true;
+  show_stem_lines:bool;
+  stem_line_color:uint;
+  bubble_min:float = 4;
+  bubble_max:float = 18;
+  show_data_zoom:bool;
+  zoom_height:float = 16;
+  zoom_bottom:float = 6;
+  path_closed:bool;
+  path_trail_length:float = 18;
+  path_marker_color:uint;
+  river_top:float = 28;
+  river_bottom:float = 18;
+  river_border:float;
+  river_border_color:uint;
+
+  // Data labels & dual-axis line labels.
+  label_position:LabelPosition = Outside;
+  label_font_size:float = 12;
+  label_color:uint;
+  label_spacing:float = 6;
+  label_offset_x:float;
+  label_offset_y:float;
+  label_pad_zeros:bool;
+  label_show_name:bool;
+  label_show_value:bool = true;
+  label_multiline:bool;
+  label_unit_color:uint;
+  hide_zero_labels:bool;
+  show_line_labels:bool;
+  line_label_position:LabelPosition = Outside;
+  line_label_size:float = 12;
+  line_label_color:uint;
+  line_label_decimals:ubyte = 255;
+
+  // Circular / pie / 3D pie / radar / progress / gauge / waterball / funnel / heat / special.
+  start_angle:float = nan;
+  end_angle:float = nan;
+  segment_gap:float;
+  pie_size:float = 100;
+  pie_border_width:float;
+  pie_border_colors:[uint];
+  pie_show_center_sum:bool;
+  pie_center_sum_label:string;
+  pie_highlight_width:float;
+  pie_3d_depth:float = 10;
+  pie_3d_uplift_angle:float = 45;
+  pie_3d_uplift_height:float = 20;
+  pie_3d_label_line_1:float = 10;
+  pie_3d_label_line_2:float = 45;
+  pie_3d_center_dist:float = 73;
+  pie_3d_label_line_width:float = 1;
+  pie_3d_label_line_colors:[uint];
+
+  radar_circle:bool;
+  radar_levels:ubyte = 5;
+  radar_ccw:bool;
+  radar_start_angle:float = 90;
+  radar_outer_radius:float = 70;
+  radar_grid_style:LineStyle = Dotted;
+  radar_grid_color:uint;
+  radar_area_colors:[uint];
+  radar_symbol:PointShape = EmptyCircle;
+  radar_symbol_size:float = 6;
+  pizza_axis_label:bool;
+  pizza_axis_color:uint;
+
+  progress_ring:bool;
+  progress_ring_width:float = 6;
+  progress_bg:uint;
+
+  gauge_size:float = 82;
+  gauge_width:float = 8;
+  gauge_ticks:bool = true;
+  gauge_tick_color:uint;
+  gauge_tick_width:float = 1;
+  gauge_tick_length:float = 20;
+  gauge_scale_step:float = 1;
+  gauge_show_scale:bool = true;
+  gauge_scale_font_size:float = 12;
+  gauge_scale_font_color:uint;
+  gauge_scale_offset:float = 15;
+  gauge_show_pointer:bool = true;
+  gauge_pointer_length:float = 40;
+  gauge_pointer_width:float = 3;
+  gauge_pointer_color:uint;
+  gauge_summary:string;
+  gauge_show_name:bool = true;
+  gauge_name_color:uint;
+  gauge_name_size:float = 12;
+  gauge_show_value:bool = true;
+  gauge_value_font_size:float = 30;
+  gauge_value_color:uint;
+
+  water_value:double = nan;
+  water_outline_color:uint;
+  water_outline_width:float = 2;
+  water_outline_distance:float = 8;
+  water_gradient_top:uint;
+  water_gradient_bottom:uint;
+  water_label_inside_color:uint;
+  water_label_color:uint;
+  water_label_font_size:float = 30;
+
+  funnel_pyramid:bool;
+  funnel_gap:float;
+  funnel_border_width:float;
+  funnel_border_color:uint;
+  funnel_border_radius:float;
+  funnel_margin:float = 15;
+
+  heatmap_smooth:bool;
+  heatmap_cols:ushort;
+  heatmap_rows:ushort;
+  cell_gap:float = 2;
+  cell_border_color:uint;
+  cell_border_width:float;
+  polar_inner_radius:float = 30;
+  polar_outer_radius:float = 80;
+  polar_show_angle_axis:bool = true;
+  polar_show_radius_axis:bool;
+
+  waffle_column_major:bool;
+  waffle_corner_radius:float = 2;
+  waffle_size:float = 13;
+  waffle_item_gap:float = 20;
+
+  treemap_spacing:float;
+  treemap_border_radius:float;
+  treemap_border_width:float;
+
+  sankey_node_width:float = 12;
+  sankey_node_gap:float = 8;
+  sankey_link_opacity:float = 0.5;
+  sankey_gradient:bool;
+
+  jade_inner_to_outer:bool = true;
+  jade_show_track:bool;
+  jade_max_value:double = nan;
+  jade_column_width:float = 6;
+  jade_inner_radius:float = 19;
+  jade_outer_radius:float = 90;
+
+  bullet_range_colors:[uint];
+  bullet_actual_color:uint;
+  bullet_target_color:uint;
+  bullet_actual_width:float = 4;
+  bullet_target_width:float = 26;
+  bullet_target_stroke:float = 3;
+  bullet_range_labels:[string];
+  bullet_show_range_labels:bool;
+
+  gantt_x_top:bool;
+  gantt_visible_rows:ushort;
+  sunburst_radial_labels:bool;
+  box_width:float;
+  box_border:float = 1.4;
+
+  // Series highlights (高亮颜色): applied per series on legend hover.
+  highlight_series_colors:[uint];
+  highlight_border_colors:[uint];
+  highlight_border_widths:[float];
+  highlight_text_colors:[uint];
+  highlight_text_sizes:[float];
+
+  // Reference lines (辅助线): horizontal lines on the value axis.
+  reference_values:[double];
+  reference_colors:[uint];
+  reference_styles:[ubyte];
+
+  // Bubble motion is independent of chart entrance animation.
+  bar_bubble_animation:bool = null;
+  bar_bg_from_zero:bool;
+  bar_panel_title:string;
+
+  path_fit_square:bool = true;
+  path_loop:bool = true;
+  path_show_marker:bool = true;
+  path_trail:bool = true;
+  path_trail_width:float = 3;
+  path_category_x:bool;
+  pizza_slice_mode:bool = true;
+  pizza_axis_width:float = 1;
+  pizza_label_color:uint;
+  pizza_label_size:float = 12;
+  pizza_label_offset:float = 1;
+  sunburst_depth:ubyte = 6;
+  sunburst_tangent_labels:bool;
+  path_nice_axes:bool;
+  path_label_name:bool;
+  path_animation_delay:float;
+  river_top_down:bool;
+  stream_gradient_demo:bool;
+  gantt_height:float;
+  gantt_tick_offset:double;
+  bullet_axis_divisions:float;
+  bullet_band_height:float = 80;
+  bullet_calibration_space:float = 50;
+  bullet_category_color:uint;
+  bullet_category_size:float = 12;
+  zoom_start:float;
+  zoom_end:float = 1;
+  zoom_handle_size:float = 28;
+  zoom_handle_color:uint;
+  zoom_background:uint;
+  zoom_foreground:uint;
+  zoom_border_color:uint;
+  zoom_slider_height:float = 5;
+  zoom_slider_color:uint;
+  zoom_data_line_color:uint;
+  zoom_data_line_width:float = 1;
+  zoom_data_area_color:uint;
+  zoom_selected_area_color:uint;
+  zoom_selected_line_color:uint;
+  gantt_calendar_period:CalendarPeriod;
+  gantt_visible_periods:ubyte = 5;
+  gantt_window_roll:bool;
+  gantt_scroll_x:bool;
+  gantt_scroll_y:bool;
+  category_options:CategoryOptions;
+  stream_tooltip_axis_trigger:bool = true;
+  stream_tooltip_show_title:bool = true;
+  funnel_rectangle:bool;
+  funnel_reverse:bool;
+  calendar_axes:bool;
+  heat_legend_length:float = 100;
+  heat_legend_horizontal:bool;
+  polar_angle_offset:float = 5;
+  polar_radius_offset:float = 1;
+  gauge_pointer_radius:float = 5;
+  gauge_pointer_cap_color:uint = 0xFFFFFFFF;
+  gauge_pointer_cap:bool = true;
+  water_amplitude:float = 10;
+  water_wavelength:float = 80;
+  water_moves_left:bool;
+  pie_3d_tilt:float = 26;
+  pie_3d_inner_multiple:float = 2;
+  gauge_fill_by_value:bool = true;
+  gauge_name_above:bool;
+  gauge_name_offset:float;
+  gauge_value_offset:float = nan;
+  gauge_value_bold:bool;
+  gauge_scale_decimals:ubyte;
+  gauge_scale_percent:bool;
+  racing_play_revision:uint;
+  racing_delay:float = 1;
+  racing_show_period:bool;
+  bubble_size_data:bool = true;
+  bubble_scale:float = 1;
+  bar3d_options:Bar3dOptions;
+  label_font:ChartFont;
+  theme:ChartTheme = Dark;
+  flow_enabled:bool = false;
+  flow_color:uint;
+  flow_speed:float = 1;
+  tooltip_pointer_label:bool = false;
+  tooltip_pointer_label_color:uint;
+  tooltip_pointer_label_size:float = 12;
+  tooltip_pointer_label_bg:uint;
+  tooltip_pointer_shadow_color:uint;
+  tooltip_pointer_shadow_blur:float = 0;
+  zoom_text_color:uint;
+  reference_line_names:[string];
+  reference_line_widths:[float];
+  highlight_unit_colors:[uint];
+  highlight_unit_sizes:[float];
+  bar_top_shape_type:TopShapeType = Polygon;
+  bar_top_shape_image_key:string;
+  bar_top_shape_highlight_image_key:string;
+  bar_top_shape_image_width:float = 14;
+  bar_top_shape_image_height:float = 6;
+  bar_top_shape_image_opacity:float = 100;
+  dynamic_bar_top_image_enabled:bool = false;
+  dynamic_bar_top_image_key:string;
+  dynamic_bar_top_image_width:float = 16;
+  dynamic_bar_top_image_height:float = 16;
+  dynamic_bar_top_image_offset_x:float = 0;
+  dynamic_bar_top_image_offset_y:float = 0;
+  bar_texture_animation:bool = false;
+  pie_ring_ratio:float = 100;
+  pie_ring_round:bool = false;
+  pie_ring_bg_size:float = 30;
+  pie_ring_bg_color:uint;
+  pie_decoration_show:bool = false;
+  pie_decoration_type:PieDecorationType = Image;
+  pie_decoration_image_key:string;
+  pie_decoration_text:string;
+  pie_decoration_width:float = 60;
+  pie_decoration_height:float = 60;
+  pie_decoration_inner_radius:float = 30;
+  pie_decoration_outer_radius:float = 60;
+  pie_decoration_opacity:float = 100;
+  pie_decoration_direction:RotationDirection = Cw;
+  pie_decoration_speed:float = 10;
+  pie_highlight_color:uint;
+  pie_highlight_follow_color:bool = true;
+  pie_glow_color:uint;
+  pie_glow_blur:float = 0;
+  pie_label_inside_name:bool = false;
+  pie_label_inside_value:bool = false;
+  pie_label_inside_size:float = 12;
+  pie_label_inside_color:uint;
+  pie3d_background_color:uint;
+  pie3d_label_line_color:uint;
+  pie3d_label_name_max_len:ushort = 0;
+  gauge_sections:[GaugeScaleSection];
+  gauge_axis_shape:GaugeAxisShape = Butt;
+  gauge_gradual:bool = false;
+  gauge_pointer_type:GaugePointerType = Normal;
+  gauge_pointer_image_key:string;
+  gauge_show_percent:bool = false;
+  gauge_percent_font_size:float = 18;
+  radial_selected_color:uint;
+  radial_point_enabled:bool = false;
+  radial_point_radius:float = 4;
+  heatmap_legend_handle_size:float = 110;
+  heatmap_legend_offset_x:float = 0;
+  heatmap_legend_offset_y:float = 0;
+  color_conditions:[ColorConditionRule];
+  row_carousel:bool = false;
+  svg_path_d:string;
+  path_line_color:uint;
+  path_line_width:float = 2;
+  graph_fill:uint;
+  graph_auto_rotation:bool = false;
+  progress_vertical:bool = false;
+  progress_fill_mode:ubyte = 0;
+  progress_burst_count:ushort = 20;
+  progress_burst_gap:float = 10;
+  progress_burst_background:bool = false;
+  progress_corner:float = 0;
+  progress_end_image_key:string;
+  progress_end_image_width:float = 30;
+  progress_end_image_height:float = 30;
+  tooltip_field_x:string;
+  tooltip_field_category:string;
+  tooltip_field_value:string;
+  tooltip_field_name_color:uint = 0xCCCCCCFF;
+  tooltip_field_name_size:float = 14;
+  tooltip_field_value_size:float = 14;
+  tooltip_box_padding_x:float = 10;
+  tooltip_box_padding_y:float = 5;
+  tooltip_box_radius:float = 5;
+  bubble_time_calendar:bool;
+  pie_label_name_follow_color:bool = false;
+  pie_label_value_color:uint;
+  pie_inner_radius_px:float = 0;
+  grouped_column_layout:bool = false;
+  pie3d_label_auto_align:bool = false;
+  pie3d_label_auto_line:bool = false;
+  pie3d_label_auto_vertical_distance:float = 0;
+  pie3d_label_auto_horizontal_distance:float = 0;
+  pie3d_label_format:AxisValueFormat = Normal;
+  label_format:AxisValueFormat = Normal;
+  tooltip_field_end:string;
+  label_color_mode:bool = false;
+  path_svg_viewbox:bool = false;
+  path_marker_square:bool = false;
+  // The 3D pie family's name and value labels have independent styles.
+  // Zero keeps older snapshots' single-font behaviour.
+  pie3d_label_name_size:float = 0;
+  pie3d_label_name_color:uint = 0;
+  pie3d_label_name_font:ChartFont = Proportional;
+  // Older snapshots keep their explicit row and column layout.
+  waffle_auto_grid:bool = false;
+  // Older snapshots keep the original circular waterball.
+  water_rect:bool = false;
+  // Older snapshots continue to show the water level as a percentage.
+  water_label_number:bool = false;
+  // Defaults preserve the transparent waterball background and border.
+  water_background_color:uint = 0;
+  water_border_color:uint = 0;
+  water_border_width:float = 2;
+  water_shape:WaterShape = Circle;
+  // Calendar bounds are inclusive; empty strings select the automatic range.
+  calendar_start:string;
+  calendar_end:string;
+  calendar_show_year:bool = true;
+  calendar_separator_color:uint = 0x444854ff;
+  calendar_separator_width:float = 1;
+  // Distinguish a custom zero-width Gantt bar from the legacy automatic width.
+  gantt_custom_height:bool = false;
+  // Older snapshots show labels at all angles.
+  sunburst_min_label_angle:float = 0;
+  // Zero preserves the centered percentage label in older snapshots.
+  progress_label_position:ubyte = 0;
+  progress_label_number:bool = false;
+  // Older horizontal charts retain their stored, already-expanded padding.
+  horizontal_contain_labels:bool = false;
+  // Older snapshots retain their existing automatic value-axis intervals.
+  horizontal_nearest_ticks:bool = false;
+  // Existing pizza charts keep their proportional, regular axis labels.
+  pizza_label_font:ChartFont = Proportional;
+  pizza_label_bold:bool = false;
+  pizza_label_italic:bool = false;
+  // Circle top-cap radius, non-rectangular bar shapes, and percent denominator modes.
+  bar_top_radius:float = 6;
+  bar_shape:BarShape = Bar;
+  percent_denominator_mode:PercentDenominatorMode = Sum;
+  percent_denominator_custom:double = 100;
+  // Legend pagination & native text outer glow (Shanhaibi v4.7.14).
+  legend_paginated:bool = false;
+  legend_page_icon_size:float = 12;
+  legend_page_icon_color:uint = 0x5b9fe9ff;
+  legend_page_inactive_color:uint = 0x444854ff;
+  legend_page_text_size:float = 12;
+  legend_page_text_color:uint = 0xa9b1c9ff;
+  legend_page_item_gap:float = 12;
+  legend_page_gap:float = 12;
+  legend_shadow_color:uint = 0;
+  legend_shadow_blur:float = 0;
+  legend_shadow_offset_x:float = 0;
+  legend_shadow_offset_y:float = 0;
+  label_shadow_color:uint = 0;
+  label_shadow_blur:float = 0;
+  label_shadow_offset_x:float = 0;
+  label_shadow_offset_y:float = 0;
+  x_label_shadow_color:uint = 0;
+  x_label_shadow_blur:float = 0;
+  x_label_shadow_offset_x:float = 0;
+  x_label_shadow_offset_y:float = 0;
+  y_label_shadow_color:uint = 0;
+  y_label_shadow_blur:float = 0;
+  y_label_shadow_offset_x:float = 0;
+  y_label_shadow_offset_y:float = 0;
+  // Secondary style parity: legend pager images & max chars, label tilt, right-axis glow, tooltip shadow/blur.
+  legend_page_left_image_key:string;
+  legend_page_right_image_key:string;
+  legend_max_chars:ushort = 0;
+  label_tilt:float = 0;
+  line_label_tilt:float = 0;
+  right_label_shadow_color:uint = 0;
+  right_label_shadow_blur:float = 0;
+  right_label_shadow_offset_x:float = 0;
+  right_label_shadow_offset_y:float = 0;
+  tooltip_shadow_color:uint = 0;
+  tooltip_background_blur:float = 0;
+  tooltip_pointer_shadow_offset_x:float = 0;
+  tooltip_pointer_shadow_offset_y:float = 0;
+  extended:ChartExtendedStyle;
+}
+
+table ChartTick {
+  label:string;
+  position:double;
+}
+
+table ChartSnapshot {
+  layout:ChartLayout;
+  rows:[ChartRow];
+  series:[ChartSeries];
+  palette:[uint];
+  style:ChartStyle;
+  ticks:[ChartTick];
+}
+
+root_type ChartSnapshot;
+file_identifier "DTCH";

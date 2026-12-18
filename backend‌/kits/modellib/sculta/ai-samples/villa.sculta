@@ -1,0 +1,5 @@
+base = box(5.0, 4.2, 0.30) | align_z0(0) | mat("stone", color=(0.64, 0.62, 0.58), roughness=0.80)
+f1 = box(4.4, 3.6, 1.75) | align_z0(0.30) | mat("stucco", color=(0.90, 0.86, 0.80), roughness=0.72)
+f2 = box(3.2, 3.2, 1.55) | align_z0(2.05) | move(0.35, 0, 0) | mat("stucco", color=(0.92, 0.88, 0.82), roughness=0.70)
+win = box(1.9, 3.66, 1.05) | align_z0(0.70) | move(-0.75, 0, 0) | mat("glass", color=(0.20, 0.38, 0.54), metallic=0.55, roughness=0.16)
+roof = extrude2d([(-2.0, 0), (0, 1.05), (2.0, 0)], -1.8, 1.8) | rot(90, 0, 0) | move(0.35, 0, 3.60) | mat("tile", color=(0.60, 0.30, 0.22), roughness=0.74)

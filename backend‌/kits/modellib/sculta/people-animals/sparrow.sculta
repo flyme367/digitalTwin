@@ -1,0 +1,68 @@
+# 麻雀 (Sparrow) - Y-up target [0.24, 0.20, 0.22], base-centered z0=0, facing -Y
+def oval(rx, ry, cx=0.0, cy=0.0, n=18) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+
+_body_base = loft([
+  (-0.070, oval(0.012, 0.014, 0.00, 0.0, 16)),
+  (-0.032, oval(0.036, 0.034, 0.00, 0.0, 18)),
+  (0.005,  oval(0.042, 0.038, 0.00, 0.0, 18)),
+  (0.032,  oval(0.030, 0.030, -0.01, 0.0, 18)),
+  (0.046,  oval(0.008, 0.008, -0.012, 0.0, 14))
+], segs=18) | rot(0, 90, 0) | rot(0, 0, -90) | rot(26, 0, 0) | move(0, -0.015, 0.092) | mat("sparrow_belly", color=(0.66, 0.62, 0.58), roughness=0.68)
+_chest_pad = sphere(0.036, segs=16) | scale(0.95, 1.05, 0.92) | move(0, -0.028, 0.096) | mat("sparrow_belly", color=(0.66, 0.62, 0.58), roughness=0.68)
+_mantle = sphere(0.032, segs=16) | scale(0.92, 1.25, 0.60) | rot(-26, 0, 0) | move(0, 0.002, 0.114) | mat("sparrow_cap", color=(0.36, 0.28, 0.21), roughness=0.68)
+_body_geo = _body_base | add(_chest_pad) | add(_mantle) | smooth()
+sp_body = inst(_body_geo, at=[(0.0, 0.0, 0.0)], group="麻雀", name="麻雀_body")
+
+_h_throat = sphere(0.029, segs=16) | scale(0.94, 1.05, 0.96) | move(0, -0.008, 0.015) | mat("sparrow_belly", color=(0.66, 0.62, 0.58), roughness=0.68)
+_h_cap = sphere(0.030, segs=16) | scale(0.96, 1.12, 0.92) | move(0, 0.0, 0.028) | mat("sparrow_cap", color=(0.42, 0.33, 0.25), roughness=0.68)
+_bu = cone(0.008, 0.001, 0.022, segs=10) | rot(98, 0, 0) | move(0, -0.038, 0.024) | mat("beak", color=(0.72, 0.56, 0.50), roughness=0.45)
+_bl = cone(0.006, 0.001, 0.018, segs=10) | rot(72, 0, 0) | move(0, -0.036, 0.016) | mat("beak", color=(0.72, 0.56, 0.50), roughness=0.45)
+_eyel = sphere(0.0055, segs=10) | move(0.022, -0.022, 0.028) | mat("eye", color=(0.05, 0.05, 0.05), roughness=0.12)
+_eyer = sphere(0.0055, segs=10) | move(-0.022, -0.022, 0.028) | mat("eye", color=(0.05, 0.05, 0.05), roughness=0.12)
+_head_geo = _h_throat | add(_h_cap) | add(_bu) | add(_bl) | add(_eyel) | add(_eyer) | smooth()
+sp_head = inst(_head_geo, at=[(0.0, -0.060, 0.125)], group="麻雀", name="麻雀_head")
+
+# Steeply raised V-wings (~62 deg up -> wingspan ~0.24m, height ~0.20m)
+def wsec_l(chord, thick, camber, yoff=0.0, zoff=0.0, n=14) = [(-zoff - thick*0.5*sin(2*pi*i/n) - camber*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n)), yoff + chord*0.5*cos(2*pi*i/n)) for i in range(n)]
+def wsec_r(chord, thick, camber, yoff=0.0, zoff=0.0, n=14) = [(zoff + thick*0.5*sin(2*pi*i/n) + camber*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n)), yoff + chord*0.5*cos(2*pi*i/n)) for i in range(n)]
+
+_wl_main = loft([
+  (0.00, wsec_l(0.065, 0.014, 0.006, 0.00, 0.00, 14)),
+  (0.04, wsec_l(0.075, 0.009, 0.008, 0.015, 0.045, 14)),
+  (0.08, wsec_l(0.055, 0.006, 0.005, 0.035, 0.090, 14)),
+  (0.10, wsec_l(0.022, 0.004, 0.002, 0.050, 0.110, 14))
+], segs=14) | rot(0, 90, 0) | mat("wing_tan", color=(0.54, 0.42, 0.32), roughness=0.65)
+_wl_tip = loft([
+  (0.045, wsec_l(0.045, 0.006, 0.005, 0.028, 0.046, 12)),
+  (0.082, wsec_l(0.044, 0.004, 0.004, 0.042, 0.092, 12)),
+  (0.102, wsec_l(0.018, 0.003, 0.002, 0.054, 0.112, 12))
+], segs=12) | rot(0, 90, 0) | mat("wing_dark", color=(0.17, 0.13, 0.10), roughness=0.68)
+_wing_l_geo = _wl_main | add(_wl_tip) | smooth()
+sp_wing_l = inst(_wing_l_geo, at=[(0.018, -0.025, 0.10)], group="麻雀", name="麻雀_wing_l")
+
+_wr_main = loft([
+  (0.00, wsec_r(0.065, 0.014, 0.006, 0.00, 0.00, 14)),
+  (0.04, wsec_r(0.075, 0.009, 0.008, 0.015, 0.045, 14)),
+  (0.08, wsec_r(0.055, 0.006, 0.005, 0.035, 0.090, 14)),
+  (0.10, wsec_r(0.022, 0.004, 0.002, 0.050, 0.110, 14))
+], segs=14) | rot(0, -90, 0) | mat("wing_tan", color=(0.54, 0.42, 0.32), roughness=0.65)
+_wr_tip = loft([
+  (0.045, wsec_r(0.045, 0.006, 0.005, 0.028, 0.046, 12)),
+  (0.082, wsec_r(0.044, 0.004, 0.004, 0.042, 0.092, 12)),
+  (0.102, wsec_r(0.018, 0.003, 0.002, 0.054, 0.112, 12))
+], segs=12) | rot(0, -90, 0) | mat("wing_dark", color=(0.17, 0.13, 0.10), roughness=0.68)
+_wing_r_geo = _wr_main | add(_wr_tip) | smooth()
+sp_wing_r = inst(_wing_r_geo, at=[(-0.018, -0.025, 0.10)], group="麻雀", name="麻雀_wing_r")
+
+_tail_geo = extrude2d([(-0.012, 0.0), (-0.030, 0.080), (0.0, 0.088), (0.030, 0.080), (0.012, 0.0)], z0=-0.003, z1=0.003) | bevel(outer_rim, 0.002, segs=1) | rot(16, 0, 0) | smooth() | mat("wing_dark", color=(0.18, 0.14, 0.11), roughness=0.68)
+sp_tail = inst(_tail_geo, at=[(0.0, 0.030, 0.072)], group="麻雀", name="麻雀_tail")
+
+def make_leg() = (
+  sweep(oval(0.0035, 0.0035, 0, 0, 8), bezier([(0, 0, 0), (0, 0.006, -0.032), (0, -0.002, -0.062)], segs=8), scale_end=0.75)
+  | add(cyl(0.0022, 0.024, segs=8, axis=y) | move(0, -0.012, -0.0628))
+  | add(cyl(0.0022, 0.022, segs=8, axis=y) | rot(0, 0, 28) | move(-0.004, -0.010, -0.0628))
+  | add(cyl(0.0022, 0.022, segs=8, axis=y) | rot(0, 0, -28) | move(0.004, -0.010, -0.0628))
+  | add(cyl(0.0022, 0.014, segs=8, axis=y) | move(0, 0.005, -0.0628))
+) | smooth() | mat("legs", color=(0.70, 0.52, 0.46), roughness=0.50)
+sp_leg_l = inst(make_leg(), at=[(0.020, -0.015, 0.065)], group="麻雀", name="麻雀_leg_l")
+sp_leg_r = inst(make_leg(), at=[(-0.020, -0.015, 0.065)], group="麻雀", name="麻雀_leg_r")

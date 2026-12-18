@@ -1,0 +1,12 @@
+# Clippy configuration for the workspace lints declared in Cargo.toml.
+# Mapping to the verbatim source texts: docs/rust-constraints-and-clippy.md
+
+# "Prefer expect over unwrap" (Google Rust Style Guide) applies to production
+# code; "Examples use `?`, not `try!`, not `unwrap`" and the per-codebase test
+# framework sections allow assertions in tests.
+allow-unwrap-in-tests = true
+
+# The workspace is publish = false. Keep the default so Clippy does not suggest
+# signature changes that would break the public API of a crate ("Apply
+# #[non_exhaustive] to publicly-exposed enums", C-STABLE).
+avoid-breaking-exported-api = true

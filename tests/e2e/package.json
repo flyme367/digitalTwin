@@ -1,0 +1,36 @@
+{
+  "name": "digitaltwin-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated Playwright opaque-box E2E test suite for DigitalTwin / ShanhaiBI workbench",
+  "scripts": {
+    "codegen:fb": "node support/codegen-fb.mjs",
+    "typecheck": "tsc --noEmit",
+    "dry-run": "playwright test --list",
+    "test": "playwright test",
+    "test:smoke": "playwright test specs/smoke.spec.ts",
+    "test:tier1": "playwright test specs/tier1_*.spec.ts",
+    "test:tier2": "playwright test specs/tier2_*.spec.ts",
+    "test:tier3": "playwright test specs/tier3_*.spec.ts",
+    "test:tier4": "playwright test specs/tier4_*.spec.ts",
+    "test:data-connection": "playwright test specs/data_connection_tier*.spec.ts",
+    "test:data-connection:tier1": "playwright test specs/data_connection_tier1.spec.ts",
+    "test:data-connection:tier2": "playwright test specs/data_connection_tier2.spec.ts",
+    "test:data-connection:tier3": "playwright test specs/data_connection_tier3.spec.ts",
+    "test:data-connection:tier4": "playwright test specs/data_connection_tier4.spec.ts",
+    "test:data-connection:tier5": "playwright test specs/data_connection_tier5.spec.ts",
+    "test:3d": "playwright test specs/*_3d_*.spec.ts",
+    "test:3d:baseline": "playwright test specs/*_3d_*.spec.ts --grep @baseline"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.0.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/ws": "^8.5.14",
+    "flatbuffers": "^25.9.23",
+    "playwright": "^1.65.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.9.3",
+    "ws": "^8.18.0"
+  }
+}

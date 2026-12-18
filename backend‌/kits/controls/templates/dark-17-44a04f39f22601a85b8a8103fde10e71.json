@@ -1,0 +1,19 @@
+{
+  "uid": "drkfe4wpm802",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      200,
+      200
+    ]
+  },
+  "type": "widget.basic.graphical",
+  "widgets": [],
+  "pieces": [],
+  "widgetType": "widget.basic.graphical",
+  "name": "基础图形/形状",
+  "size": [
+    200,
+    200
+  ]
+}

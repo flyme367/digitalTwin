@@ -1,0 +1,104 @@
+{
+  "uid": "wcvrcwyjk83q",
+  "name": "基础日历",
+  "options": {
+    "background": true,
+    "border-color": "#1087E4FF",
+    "border-radius": 8,
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(22, 24, 28, 0.803921568627451)",
+          "position": 1
+        }
+      ]
+    },
+    "calendar-header-height": "40",
+    "calendar-header-font": {
+      "family": "sans-serif",
+      "size": 12,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "calendar-header-hover-font-color": "#1087E4FF",
+    "calendar-header-border-bottom-color": "#9297C939",
+    "cell-today-font": {
+      "family": "sans-serif",
+      "size": 12,
+      "color": "#1087E4FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-selected-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(73, 141, 255, 0.16999999999999993)",
+          "position": 1
+        }
+      ]
+    },
+    "cell-hover-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(16, 135, 228, 0.4)",
+          "position": 1
+        }
+      ]
+    },
+    "cell-other-font": {
+      "family": "sans-serif",
+      "size": 12,
+      "color": "#878787FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-font": {
+      "family": "sans-serif",
+      "size": 12,
+      "color": "#D5D5D6FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "cell-border-color": "#9297C939",
+    "size": [
+      200,
+      250
+    ],
+    "current-date": 1721923200000,
+    "cell-selected-today-bg-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgb(0, 137, 255)",
+          "position": 1
+        }
+      ]
+    }
+  },
+  "type": "widget.basic.calendar",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "calendar-styles": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.calendar",
+  "size": [
+    200,
+    250
+  ]
+}

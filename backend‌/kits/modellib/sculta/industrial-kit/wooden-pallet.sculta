@@ -1,0 +1,45 @@
+# 托盘 - wooden-pallet
+# Target approxSizeMeters: [1.2, 0.16, 1.0] -> Sculta [1.20, 1.00, 0.16]
+# rootName: 托盘 (static)
+
+# 1. Bottom deck boards (3 longitudinal boards along X, z0=0..0.022)
+_bottom_boards = union([
+  box(1.20, 0.135, 0.022, at=(0, -0.4325, 0.011)) | bevel(top_rim, 0.002, segs=1),
+  box(1.20, 0.135, 0.022, at=(0,  0.0000, 0.011)) | bevel(top_rim, 0.002, segs=1),
+  box(1.20, 0.135, 0.022, at=(0,  0.4325, 0.011)) | bevel(top_rim, 0.002, segs=1)
+]) | mat("timber_stringers", color=(0.67, 0.51, 0.32), roughness=0.78)
+
+# 2. 9 Spacer blocks (3x3 grid, z0=0.022..0.116)
+def blk_row(sy) = union([
+  box(0.145, 0.135, 0.094, at=(-0.5275, sy, 0.069)) | bevel(vertical, 0.003, segs=1),
+  box(0.145, 0.135, 0.094, at=( 0.0000, sy, 0.069)) | bevel(vertical, 0.003, segs=1),
+  box(0.145, 0.135, 0.094, at=( 0.5275, sy, 0.069)) | bevel(vertical, 0.003, segs=1)
+])
+_blocks = union([blk_row(-0.4325), blk_row(0.0), blk_row(0.4325)])
+  | mat("timber_blocks", color=(0.61, 0.46, 0.29), roughness=0.82)
+
+# 3. 3 Transverse stringer boards (along Y, z0=0.116..0.138)
+_stringers = union([
+  box(0.145, 1.00, 0.022, at=(-0.5275, 0, 0.127)),
+  box(0.145, 1.00, 0.022, at=( 0.0000, 0, 0.127)),
+  box(0.145, 1.00, 0.022, at=( 0.5275, 0, 0.127))
+]) | mat("timber_stringers", color=(0.67, 0.51, 0.32), roughness=0.78)
+
+# 4. 7 Top deck slats (along X, z0=0.138..0.160)
+_top_slats = union([
+  box(1.20, 0.105, 0.022, at=(0, -0.4475 + i * 0.149166, 0.149)) | bevel(top_rim, 0.002, segs=1)
+  for i in range(7)
+]) | mat("timber_slats", color=(0.72, 0.56, 0.36), roughness=0.76)
+
+# 5. Nail heads flush on top deck intersections
+def nail_line(sx) = union([
+  cyl(0.0045, 0.003, segs=6, at=(sx, -0.4475 + i * 0.149166, 0.160)) for i in range(7)
+])
+_nails = union([nail_line(-0.5275), nail_line(0.0), nail_line(0.5275)])
+  | mat("nail_steel", color=(0.45, 0.47, 0.50), metallic=0.82, roughness=0.35)
+
+inst(_bottom_boards, at=[(0,0,0)], group="托盘", name="bottom_boards")
+inst(_blocks,        at=[(0,0,0)], group="托盘", name="spacer_blocks")
+inst(_stringers,     at=[(0,0,0)], group="托盘", name="stringer_boards")
+inst(_top_slats,     at=[(0,0,0)], group="托盘", name="top_deck_slats")
+inst(_nails,         at=[(0,0,0)], group="托盘", name="nail_fasteners")

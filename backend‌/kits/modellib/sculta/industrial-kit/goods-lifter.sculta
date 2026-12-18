@@ -1,0 +1,104 @@
+# 提货机 - goods-lifter
+# Target approxSizeMeters: [1.8, 1.9, 1.6] -> Sculta [1.80, 1.60, 1.90]
+# Track: lift_carriage (translateOscillate scultaDelta=[0, 0, -0.65], symmetric=false)
+
+_post_x = 0.82
+_post_y = 0.72
+_post_h = 1.70
+
+_foot_pads = box(0.16, 0.16, 0.03, z0=0, at=[
+  (-_post_x, -_post_y, 0),
+  ( _post_x, -_post_y, 0),
+  (-_post_x,  _post_y, 0),
+  ( _post_x,  _post_y, 0)
+])
+
+_posts = box(0.085, 0.085, _post_h, z0=0.025, at=[
+  (-_post_x, -_post_y, 0),
+  ( _post_x, -_post_y, 0),
+  (-_post_x,  _post_y, 0),
+  ( _post_x,  _post_y, 0)
+])
+
+_top_beams = union([
+  box(1.72, 0.08, 0.09, at=(0, -_post_y, 1.67)),
+  box(1.72, 0.08, 0.09, at=(0,  _post_y, 1.67)),
+  box(0.08, 1.52, 0.09, at=(-_post_x, 0, 1.67)),
+  box(0.08, 1.52, 0.09, at=( _post_x, 0, 1.67))
+])
+
+_side_ties = union([
+  # Side rails (left and right)
+  box(0.055, 1.44, 0.055, at=(-_post_x, 0, 0.34)),
+  box(0.055, 1.44, 0.055, at=( _post_x, 0, 0.34)),
+  box(0.055, 1.44, 0.055, at=(-_post_x, 0, 1.04)),
+  box(0.055, 1.44, 0.055, at=( _post_x, 0, 1.04)),
+  # Rear braces (+Y), keeping -Y front open for loading
+  box(1.64, 0.055, 0.055, at=(0, _post_y, 0.34)),
+  box(1.64, 0.055, 0.055, at=(0, _post_y, 1.04)),
+  # Corner gusset plates at top
+  box(0.18, 0.03, 0.14, at=(-0.71,  _post_y, 1.56)),
+  box(0.18, 0.03, 0.14, at=( 0.71,  _post_y, 1.56)),
+  box(0.18, 0.03, 0.14, at=(-0.71, -_post_y, 1.56)),
+  box(0.18, 0.03, 0.14, at=( 0.71, -_post_y, 1.56))
+])
+
+_gantry_frame = union([_foot_pads, _posts, _top_beams, _side_ties])
+  | mat("steel_silver", color=(0.50, 0.53, 0.57), metallic=0.75, roughness=0.36)
+
+# Yellow overhead cantilever rail & cross saddles
+_yellow_rail = union([
+  # Cross saddle beams resting on top frame
+  box(0.15, 1.56, 0.065, at=(-0.44, 0, 1.74)),
+  box(0.15, 1.56, 0.065, at=( 0.44, 0, 1.74)),
+  # Main longitudinal yellow I-beam / cantilever girder with -Y overhang jib
+  box(1.78, 0.14, 0.11, at=(0, 0, 1.825)) | bevel(vertical, 0.015, segs=1),
+  box(0.16, 0.86, 0.10, at=(0, -0.34, 1.82)) | bevel(vertical, 0.015, segs=1),
+  # End stops
+  box(0.04, 0.22, 0.16, at=(-0.88, 0, 1.82)),
+  box(0.04, 0.22, 0.16, at=( 0.88, 0, 1.82)),
+  box(0.22, 0.04, 0.16, at=(0, -0.78, 1.82))
+]) | mat("safety_yellow", color=(0.88, 0.66, 0.14), metallic=0.35, roughness=0.34)
+
+# Dark hoist motor, winch drum & control cabinet on top
+_hoist_motor = union([
+  cyl(0.095, 0.24, segs=18, axis=x, at=(-0.56, 0.15, 1.82)),
+  box(0.20, 0.18, 0.18, at=(-0.34, 0.15, 1.81)),
+  cyl(0.08, 0.16, segs=16, axis=y, at=(0, 0.0, 1.73)),
+  box(0.22, 0.14, 0.34, at=(0.84, 0.45, 1.24)) | bevel(vertical, 0.015, segs=1)
+]) | mat("hoist_dark", color=(0.17, 0.19, 0.22), metallic=0.60, roughness=0.40)
+
+# Lift carriage modeled around local pivot (0, 0, 0), placed at pz=1.25
+# Stroke: translateOscillate scultaDelta=[0, 0, -0.65] -> descends from z=1.25 to z=0.60
+_carriage_yellow = union([
+  # Upper spreader beam & crosshead
+  box(1.18, 0.11, 0.09, at=(0, 0, 0.22)) | bevel(vertical, 0.01, segs=1),
+  box(0.11, 1.04, 0.08, at=(-0.54, 0, 0.19)),
+  box(0.11, 1.04, 0.08, at=( 0.54, 0, 0.19)),
+  # 4 vertical drop hanger arms
+  box(0.065, 0.065, 0.44, at=(-0.54, -0.48, -0.01)),
+  box(0.065, 0.065, 0.44, at=( 0.54, -0.48, -0.01)),
+  box(0.065, 0.065, 0.44, at=(-0.54,  0.48, -0.01)),
+  box(0.065, 0.065, 0.44, at=( 0.54,  0.48, -0.01)),
+  # Side guide bumper rails
+  box(1.14, 0.04, 0.08, at=(0, -0.49, -0.17)),
+  box(1.14, 0.04, 0.08, at=(0,  0.49, -0.17))
+]) | mat("safety_yellow", color=(0.88, 0.66, 0.14), metallic=0.35, roughness=0.34)
+
+_carriage_platform = union([
+  # Load deck tray
+  box(1.16, 1.00, 0.055, at=(0, 0, -0.23)) | bevel(vertical, 0.015, segs=1),
+  # Ribbed pallet deck slats
+  box(1.10, 0.08, 0.03, at=(0, -0.30, -0.19)),
+  box(1.10, 0.08, 0.03, at=(0,  0.00, -0.19)),
+  box(1.10, 0.08, 0.03, at=(0,  0.30, -0.19)),
+  # Top hoist clevis pin block
+  cyl(0.045, 0.14, segs=14, axis=y, at=(0, 0, 0.28))
+]) | mat("platform_dark", color=(0.20, 0.22, 0.25), metallic=0.65, roughness=0.38)
+
+_lift_carriage = union([_carriage_yellow, _carriage_platform])
+
+inst(_gantry_frame,    at=[(0, 0, 0)],    group="提货机", name="gantry_frame")
+inst(_yellow_rail,     at=[(0, 0, 0)],    group="提货机", name="top_yellow_rail")
+inst(_hoist_motor,     at=[(0, 0, 0)],    group="提货机", name="hoist_motor")
+inst(_lift_carriage,   at=[(0, 0, 1.25)], group="提货机", name="lift_carriage")

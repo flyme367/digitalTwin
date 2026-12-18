@@ -1,0 +1,148 @@
+# 六轴机械臂 - six-axis-robot-arm
+# Target approxSizeMeters: [1.8, 2.2, 1.2] -> Sculta [1.80, 1.20, 2.20]
+_root = "六轴机械臂"
+
+# 1. Pedestal Base: ABB-IRB5720_180kg-260_01-1 at (-0.34, 0, 0)
+_base_plate = box(0.76, 0.76, 0.08, z0=0)
+  | bevel(vertical, 0.07, segs=2)
+  | bevel(top_rim, 0.012, segs=1)
+  | mat("cast_iron", color=(0.17, 0.18, 0.20), metallic=0.65, roughness=0.42)
+
+_bolts = cyl(0.022, 0.035, segs=6, at=[
+  (-0.30, -0.30, 0.09), (0.30, -0.30, 0.09), (-0.30, 0.30, 0.09), (0.30, 0.30, 0.09),
+  (0.00, -0.32, 0.09), (0.00, 0.32, 0.09), (-0.32, 0.00, 0.09), (0.32, 0.00, 0.09)
+]) | mat("bolt_steel", color=(0.62, 0.65, 0.68), metallic=0.88, roughness=0.26)
+
+_pedestal_col = union([
+  cone(0.31, 0.26, 0.32, segs=28, z0=0.07),
+  cyl(0.27, 0.07, segs=28, z0=0.38),
+  box(0.20, 0.34, 0.24, at=(-0.28, 0, 0.20)) | bevel(all, 0.02, segs=1)
+]) | smooth(42) | mat("cast_iron", color=(0.17, 0.18, 0.20), metallic=0.65, roughness=0.42)
+
+_base_gland = cyl(0.038, 0.10, segs=12, axis=x, at=(-0.38, -0.08, 0.22))
+  | smooth(42)
+  | mat("cable_black", color=(0.07, 0.07, 0.08), metallic=0.05, roughness=0.78)
+
+_link_01 = union([_base_plate, _bolts, _pedestal_col, _base_gland])
+
+# 2. Turret / Waist (J1): ABB-IRB5720_180kg-260_02-1.1294 at (-0.34, 0, 0.44), scultaAxis=[0,0,1]
+_turret_ring = cyl(0.26, 0.10, segs=28, z0=-0.01) | smooth(42)
+_yoke_core = box(0.46, 0.44, 0.32, at=(0.00, 0, 0.20)) | bevel(all, 0.04, segs=1)
+_yoke_left = box(0.34, 0.14, 0.36, at=(0.10, -0.18, 0.24)) | bevel(all, 0.04, segs=1)
+_yoke_right = box(0.34, 0.14, 0.36, at=(0.10, 0.18, 0.24)) | bevel(all, 0.04, segs=1)
+_cw_rear = box(0.28, 0.42, 0.28, at=(-0.26, 0, 0.20)) | bevel(all, 0.04, segs=1)
+
+_turret_blue = union([_turret_ring, _yoke_core, _yoke_left, _yoke_right, _cw_rear])
+  | mat("abb_blue", color=(0.14, 0.40, 0.78), metallic=0.35, roughness=0.32)
+
+_j2_motors = union([
+  cyl(0.15, 0.16, segs=24, axis=y, at=(0.16, -0.28, 0.34)),
+  cyl(0.14, 0.14, segs=24, axis=y, at=(0.16, 0.27, 0.34)),
+  cyl(0.13, 0.14, segs=24, axis=x, at=(-0.40, 0, 0.18))
+]) | smooth(42) | mat("servo_dark", color=(0.12, 0.13, 0.15), metallic=0.52, roughness=0.42)
+
+_turret_hose = tube(bezier([
+  (-0.22, -0.20, 0.04),
+  (-0.34, -0.28, 0.18),
+  (-0.18, -0.34, 0.36),
+  (0.06, -0.30, 0.38)
+], segs=18), r=0.032) | smooth(42) | mat("cable_black", color=(0.07, 0.07, 0.08), metallic=0.05, roughness=0.78)
+
+_link_02 = union([_turret_blue, _j2_motors, _turret_hose])
+
+# 3. Lower Arm (J2): ABB-IRB5720_180kg-260_03-1.393 at (-0.18, 0, 0.78), scultaAxis=[0,1,0]
+# Spans from (0,0,0) up-back to elbow (-0.18, 0, 0.96)
+_arm2_l = loft([
+  (0.00, [(-0.16, -0.14), (0.16, -0.14), (0.16, 0.14), (-0.16, 0.14)]),
+  (0.48, [(-0.12, -0.13), (0.12, -0.13), (0.12, 0.13), (-0.12, 0.13)]),
+  (0.98, [(-0.13, -0.12), (0.13, -0.12), (0.13, 0.12), (-0.13, 0.12)])
+], segs=16) | bevel(vertical, 0.025, segs=1) | rot(0, -10.6, 0)
+
+_shoulder_hub = cyl(0.18, 0.30, segs=24, axis=y, at=(0, 0, 0)) | smooth(42)
+_elbow_hub = cyl(0.16, 0.28, segs=24, axis=y, at=(-0.18, 0, 0.96)) | smooth(42)
+
+_arm2_blue = union([_arm2_l, _shoulder_hub, _elbow_hub])
+  | mat("abb_blue", color=(0.14, 0.40, 0.78), metallic=0.35, roughness=0.32)
+
+_balancer_cyl = union([
+  cyl(0.08, 0.42, segs=20, at=(-0.02, 0.18, 0.26)) | rot(0, -10.6, 0),
+  cyl(0.045, 0.36, segs=16, at=(-0.08, 0.18, 0.56)) | rot(0, -10.6, 0)
+]) | smooth(42) | mat("servo_dark", color=(0.12, 0.13, 0.15), metallic=0.52, roughness=0.42)
+
+_arm2_hose = tube(bezier([
+  (0.02, -0.16, 0.04),
+  (-0.14, -0.22, 0.32),
+  (-0.22, -0.22, 0.68),
+  (-0.14, -0.16, 0.94)
+], segs=20), r=0.030) | smooth(42) | mat("cable_black", color=(0.07, 0.07, 0.08), metallic=0.05, roughness=0.78)
+
+_hose_clamps2 = union([
+  cyl(0.045, 0.05, segs=12, axis=z, at=(-0.12, -0.17, 0.35)),
+  cyl(0.045, 0.05, segs=12, axis=z, at=(-0.18, -0.17, 0.68))
+]) | smooth(42) | mat("bolt_steel", color=(0.62, 0.65, 0.68), metallic=0.88, roughness=0.26)
+
+_link_03 = union([_arm2_blue, _balancer_cyl, _arm2_hose, _hose_clamps2])
+
+# 4. Upper Arm + Elbow Motor (J3): ABB-IRB5720_180kg-260_04-1.340 at (-0.36, 0, 1.74), scultaAxis=[0,1,0]
+# Reaches forward along +X to wrist at (1.02, 0, 0), rear housing up to z=+0.42 (world Z=2.16)
+_elbow_cap = cyl(0.17, 0.32, segs=24, axis=y, at=(0, 0, 0)) | smooth(42)
+_rear_housing = box(0.46, 0.30, 0.40, at=(-0.14, 0, 0.18)) | bevel(all, 0.05, segs=1)
+_boom = loft([
+  (0.00, [(-0.14, -0.13), (0.14, -0.13), (0.14, 0.13), (-0.14, 0.13)]),
+  (0.55, [(-0.10, -0.10), (0.10, -0.10), (0.10, 0.10), (-0.10, 0.10)]),
+  (1.04, [(-0.085, -0.085), (0.085, -0.085), (0.085, 0.085), (-0.085, 0.085)])
+], segs=16) | bevel(vertical, 0.02, segs=1) | rot(0, 90, 0) | move(0, 0, 0.01)
+
+_arm3_blue = union([_elbow_cap, _rear_housing, _boom])
+  | mat("abb_blue", color=(0.14, 0.40, 0.78), metallic=0.35, roughness=0.32)
+
+_elbow_motors = union([
+  cyl(0.13, 0.22, segs=24, axis=x, at=(-0.40, 0, 0.20)),
+  cyl(0.11, 0.16, segs=20, axis=y, at=(-0.02, -0.20, 0.02)),
+  cyl(0.10, 0.16, segs=20, axis=y, at=(-0.18, 0.20, 0.22))
+]) | smooth(42) | mat("servo_dark", color=(0.12, 0.13, 0.15), metallic=0.52, roughness=0.42)
+
+_arm3_hose = tube(bezier([
+  (-0.22, -0.14, 0.34),
+  (0.16, -0.15, 0.28),
+  (0.62, -0.12, 0.16),
+  (0.96, -0.08, 0.09)
+], segs=22), r=0.026) | smooth(42) | mat("cable_black", color=(0.07, 0.07, 0.08), metallic=0.05, roughness=0.78)
+
+_hose_clamps3 = union([
+  cyl(0.036, 0.04, segs=12, axis=x, at=(0.24, -0.13, 0.24)),
+  cyl(0.036, 0.04, segs=12, axis=x, at=(0.70, -0.11, 0.13))
+]) | smooth(42) | mat("bolt_steel", color=(0.62, 0.65, 0.68), metallic=0.88, roughness=0.26)
+
+_link_04 = union([_arm3_blue, _elbow_motors, _arm3_hose, _hose_clamps3])
+
+# 5. Wrist Clevis (J4/J5): ABB-IRB5720_180kg-260_05-1 at (0.66, 0, 1.74), scultaAxis=[1,0,0]
+_wrist_barrel = cyl(0.086, 0.14, segs=24, axis=x, at=(0.05, 0, 0)) | smooth(42)
+  | mat("servo_dark", color=(0.12, 0.13, 0.15), metallic=0.52, roughness=0.42)
+_wrist_fork = union([
+  box(0.16, 0.16, 0.055, at=(0.16, 0, 0.055)) | bevel(all, 0.012, segs=1),
+  box(0.16, 0.16, 0.055, at=(0.16, 0, -0.055)) | bevel(all, 0.012, segs=1),
+  cyl(0.075, 0.18, segs=20, axis=z, at=(0.21, 0, 0)) | smooth(42)
+]) | mat("abb_blue", color=(0.14, 0.40, 0.78), metallic=0.35, roughness=0.32)
+
+_link_05 = union([_wrist_barrel, _wrist_fork])
+
+# 6. Tool Flange (J6): ABB-IRB5720_180kg-260_06-1.291 at (0.88, 0, 1.74), scultaAxis=[1,0,0]
+_flange_neck = cyl(0.068, 0.06, segs=24, axis=x, at=(0.02, 0, 0)) | smooth(42)
+  | mat("servo_dark", color=(0.12, 0.13, 0.15), metallic=0.52, roughness=0.42)
+_flange_plate = union([
+  cyl(0.088, 0.032, segs=28, axis=x, at=(0.062, 0, 0)),
+  cyl(0.028, 0.024, segs=16, axis=x, at=(0.086, 0, 0))
+]) | smooth(42) | mat("flange_steel", color=(0.72, 0.75, 0.78), metallic=0.88, roughness=0.24)
+_flange_bolts = cyl(0.009, 0.016, segs=6, axis=x, at=[
+  (0.080, 0.065 * cos(i * pi / 3), 0.065 * sin(i * pi / 3)) for i in range(6)
+]) | mat("bolt_steel", color=(0.62, 0.65, 0.68), metallic=0.88, roughness=0.26)
+
+_link_06 = union([_flange_neck, _flange_plate, _flange_bolts])
+
+inst(_link_01, at=[(-0.34, 0, 0.00)], group=_root, name="ABB-IRB5720_180kg-260_01-1")
+inst(_link_02, at=[(-0.34, 0, 0.44)], group=_root, name="ABB-IRB5720_180kg-260_02-1.1294")
+inst(_link_03, at=[(-0.18, 0, 0.78)], group=_root, name="ABB-IRB5720_180kg-260_03-1.393")
+inst(_link_04, at=[(-0.36, 0, 1.74)], group=_root, name="ABB-IRB5720_180kg-260_04-1.340")
+inst(_link_05, at=[( 0.66, 0, 1.74)], group=_root, name="ABB-IRB5720_180kg-260_05-1")
+inst(_link_06, at=[( 0.88, 0, 1.74)], group=_root, name="ABB-IRB5720_180kg-260_06-1.291")

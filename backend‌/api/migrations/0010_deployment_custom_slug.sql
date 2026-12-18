@@ -1,0 +1,2 @@
+ALTER TABLE projects
+    MODIFY COLUMN published_slug VARCHAR(80) CHARACTER SET ascii NULL;

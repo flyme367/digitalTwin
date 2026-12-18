@@ -1,0 +1,6 @@
+pad = box(3.0, 2.3, 0.22) | align_z0(0) | mat("concrete", color=(0.56, 0.58, 0.62), roughness=0.82)
+shell_b = box(2.72, 2.04, 1.92) | align_z0(0.22) | mat("sub_grey", color=(0.74, 0.78, 0.82), metallic=0.35, roughness=0.46)
+roof = box(2.94, 2.26, 0.16) | align_z0(2.14) | mat("roof_b", color=(0.24, 0.46, 0.70), metallic=0.45, roughness=0.40)
+door1 = box(0.76, 0.05, 1.56) | align_z0(0.30) | move(-0.76, -1.03, 0) | mat("door", color=(0.56, 0.62, 0.68), metallic=0.45, roughness=0.44)
+door2 = box(0.76, 0.05, 1.56) | align_z0(0.30) | move(0.06, -1.03, 0) | mat("door", color=(0.56, 0.62, 0.68), metallic=0.45, roughness=0.44)
+vent = box(0.62, 0.06, 0.74) | align_z0(1.06) | move(0.86, -1.03, 0) | mat("vent", color=(0.24, 0.28, 0.32), metallic=0.6, roughness=0.48)

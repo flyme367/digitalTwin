@@ -1,0 +1,4 @@
+top = box(2.40, 1.20, 0.07) | bevel("all", 0.02, segs=2) | align_z0(0.73) | mat("oak", color=(0.66, 0.46, 0.28), roughness=0.52)
+leg1 = box(0.12, 0.88, 0.73) | align_z0(0) | move(-0.92, 0, 0) | mat("steel_dk", color=(0.22, 0.24, 0.28), metallic=0.7, roughness=0.36)
+leg2 = box(0.12, 0.88, 0.73) | align_z0(0) | move(0.92, 0, 0) | mat("steel_dk", color=(0.22, 0.24, 0.28), metallic=0.7, roughness=0.36)
+bar = box(1.84, 0.08, 0.08) | align_z0(0.28) | mat("steel_dk", color=(0.22, 0.24, 0.28), metallic=0.7, roughness=0.36)

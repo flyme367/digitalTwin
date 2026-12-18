@@ -1,0 +1,171 @@
+# 采油机 - oil-pumpjack (Beam Pumping Unit / Nodding Donkey)
+# Target approxSizeMeters: [4.2, 2.9, 1.5] -> Sculta [4.20, 1.50, 2.90]
+# Required nodes: 采油机 (root group), 采油机_摆臂, 采油机_臂, 采油机_杆, 采油机_绳, 采油机_绳.002
+
+_root = "采油机"
+
+# --- 1. Skid Base & Wellhead Pedestal ---
+_skid_rails = union([
+  box(4.06, 0.12, 0.16, at=(0.00, -0.50, 0.08)) | bevel(all, 0.012, segs=1),
+  box(4.06, 0.12, 0.16, at=(0.00,  0.50, 0.08)) | bevel(all, 0.012, segs=1),
+  box(0.14, 1.12, 0.14, at=(-1.92, 0, 0.07)),
+  box(0.14, 1.12, 0.14, at=(-0.45, 0, 0.07)),
+  box(0.16, 1.12, 0.14, at=( 0.55, 0, 0.07)),
+  box(0.22, 1.12, 0.14, at=( 1.10, 0, 0.07)),
+  box(0.14, 1.12, 0.14, at=( 1.88, 0, 0.07)),
+  box(0.76, 0.96, 0.06, at=( 1.56, 0, 0.16)),
+  box(0.62, 0.72, 0.08, at=( 1.10, 0, 0.18))
+]) | mat("frame_grey", color=(0.44, 0.47, 0.52), metallic=0.65, roughness=0.42)
+
+# Wellhead stuffing box pedestal at x = -1.62 (reaches Z=0.78 so animated rod never unseats)
+_wellhead_ped = union([
+  box(0.46, 0.56, 0.06, at=(-1.62, 0, 0.17)),
+  cyl(0.14, 0.42, segs=20, z0=0.18) | move(-1.62, 0, 0),
+  cyl(0.20, 0.04, segs=20, z0=0.58) | move(-1.62, 0, 0),
+  cyl(0.09, 0.20, segs=18, z0=0.61) | move(-1.62, 0, 0),
+  cyl(0.055, 0.28, segs=14, axis=x, at=(-1.74, 0, 0.42)),
+  cyl(0.085, 0.025, segs=16, axis=x, at=(-1.88, 0, 0.42))
+]) | smooth(38) | mat("gearbox_dark", color=(0.17, 0.19, 0.22), metallic=0.72, roughness=0.40)
+
+_skid_base = union([_skid_rails, _wellhead_ped])
+
+# --- 2. Grey A-Frame Samson Post & Access Ladder ---
+_leg_fl = tube([(-0.42, -0.50, 0.14), (0.01, -0.20, 2.04)], r=0.058, segs=12)
+_leg_fr = tube([(-0.42,  0.50, 0.14), (0.01,  0.20, 2.04)], r=0.058, segs=12)
+_leg_rl = tube([( 0.52, -0.50, 0.14), (0.09, -0.20, 2.04)], r=0.058, segs=12)
+_leg_rr = tube([( 0.52,  0.50, 0.14), (0.09,  0.20, 2.04)], r=0.058, segs=12)
+
+_samson_braces = union([
+  tube([(-0.24, -0.37, 0.96), (0.34, -0.37, 0.96)], r=0.032, segs=10),
+  tube([(-0.24,  0.37, 0.96), (0.34,  0.37, 0.96)], r=0.032, segs=10),
+  tube([(-0.24, -0.37, 0.96), (-0.24, 0.37, 0.96)], r=0.030, segs=10),
+  tube([( 0.34, -0.37, 0.96), ( 0.34, 0.37, 0.96)], r=0.030, segs=10),
+  tube([(-0.12, -0.29, 1.50), (0.22, -0.29, 1.50)], r=0.028, segs=10),
+  tube([(-0.12,  0.29, 1.50), (0.22,  0.29, 1.50)], r=0.028, segs=10)
+])
+
+_saddle_cradle = union([
+  box(0.36, 0.54, 0.12, at=(0.05, 0, 2.04)) | bevel(all, 0.015, segs=1),
+  box(0.18, 0.14, 0.16, at=(0.05, -0.20, 2.12)) | bevel(all, 0.012, segs=1),
+  box(0.18, 0.14, 0.16, at=(0.05,  0.20, 2.12)) | bevel(all, 0.012, segs=1)
+])
+
+_lad_rungs = union([
+  tube([(-0.56 + 0.065*i, -0.54 + 0.035*i, 0.30 + 0.25*i),
+        (-0.36 + 0.065*i, -0.54 + 0.035*i, 0.30 + 0.25*i)], r=0.012, segs=8) for i in range(7)
+])
+_ladder = union([
+  tube([(-0.56, -0.54, 0.16), (-0.12, -0.30, 2.06)], r=0.016, segs=8),
+  tube([(-0.36, -0.54, 0.16), ( 0.08, -0.30, 2.06)], r=0.016, segs=8),
+  _lad_rungs
+])
+
+_samson_frame = union([
+  _leg_fl, _leg_fr, _leg_rl, _leg_rr, _samson_braces, _saddle_cradle, _ladder
+]) | mat("frame_grey", color=(0.44, 0.47, 0.52), metallic=0.65, roughness=0.42)
+
+# --- 3. Gearbox Reducer, Rear Motor, Belt Shroud & Guard Rails ---
+_gb_pedestal = box(0.62, 0.58, 0.60, at=(1.10, 0, 0.50)) | bevel(all, 0.02, segs=1)
+_gb_case     = box(0.54, 0.56, 0.44, at=(1.10, 0, 0.88)) | bevel(all, 0.04, segs=2)
+_gb_shaft_boss = cyl(0.14, 0.72, segs=22, axis=y, at=(1.10, 0, 0.92))
+_motor_fins  = union([
+  pipe(0.165, 0.148, 0.012, segs=22) | rot(0, 90, 0) | move(1.56 + i*0.045, 0, 0.40) for i in range(7)
+])
+_motor_body  = union([
+  box(0.42, 0.34, 0.08, at=(1.74, 0, 0.22)),
+  cyl(0.15, 0.44, segs=22, axis=x, at=(1.74, 0, 0.40)),
+  _motor_fins
+])
+_belt_guard  = box(0.84, 0.12, 0.40, at=(1.42, -0.34, 0.62)) | bevel(all, 0.05, segs=1)
+_guard_rails = union([
+  cyl(0.018, 0.90, segs=10, z0=0.14) | move(0.32, -0.68, 0),
+  cyl(0.018, 0.90, segs=10, z0=0.14) | move(1.94, -0.68, 0),
+  cyl(0.018, 0.90, segs=10, z0=0.14) | move(0.32,  0.68, 0),
+  cyl(0.018, 0.90, segs=10, z0=0.14) | move(1.94,  0.68, 0),
+  tube([(0.32, -0.68, 1.04), (1.94, -0.68, 1.04), (1.94, 0.68, 1.04), (0.32, 0.68, 1.04)], r=0.018, segs=8),
+  tube([(0.32, -0.68, 0.62), (1.94, -0.68, 0.62), (1.94, 0.68, 0.62), (0.32, 0.68, 0.62)], r=0.015, segs=8)
+])
+
+_gearbox_drive = union([
+  union([_gb_pedestal, _gb_case, _gb_shaft_boss, _motor_body, _belt_guard]) | mat("gearbox_dark", color=(0.17, 0.19, 0.22), metallic=0.72, roughness=0.40),
+  _guard_rails | mat("pumpjack_red", color=(0.76, 0.12, 0.14), metallic=0.35, roughness=0.36)
+]) | smooth(38)
+
+# --- 4. Articulated Walking Beam + Horsehead ("采油机_摆臂") at pivot (0.05, 0, 2.12) ---
+_beam_web   = box(2.68, 0.10, 0.24, at=(-0.22, 0, 0.14))
+_beam_top   = box(2.74, 0.22, 0.045, at=(-0.22, 0, 0.26)) | bevel(vertical, 0.01, segs=1)
+_beam_bot   = box(2.70, 0.22, 0.045, at=(-0.22, 0, 0.02)) | bevel(vertical, 0.01, segs=1)
+_pivot_boss = cyl(0.11, 0.46, segs=20, axis=y, at=(0, 0, 0))
+_rear_tail  = box(0.28, 0.36, 0.16, at=(1.05, 0, 0.08)) | bevel(all, 0.02, segs=1)
+
+_hh_profile = [
+  (-1.42, -0.10), (-1.52, -0.52), (-1.62, -0.62), (-1.75, -0.45),
+  (-1.82, -0.12), (-1.82,  0.34), (-1.74,  0.66), (-1.60,  0.76),
+  (-1.44,  0.54), (-1.42,  0.26)
+]
+_horsehead = extrude2d(_hh_profile, -0.14, 0.14) | rot(90, 0, 0) | bevel(sharp, 0.015, segs=1)
+_hh_ribs   = union([
+  box(0.06, 0.32, 0.05, at=(-1.56, 0,  0.52)),
+  box(0.06, 0.32, 0.05, at=(-1.62, 0, -0.42))
+])
+
+_walking_beam = union([
+  union([_beam_web, _beam_top, _beam_bot, _rear_tail, _horsehead, _hh_ribs]) | mat("pumpjack_red", color=(0.76, 0.12, 0.14), metallic=0.35, roughness=0.36),
+  _pivot_boss | mat("gearbox_dark", color=(0.17, 0.19, 0.22), metallic=0.72, roughness=0.40)
+]) | smooth(38)
+
+# --- 5. Articulated Crank Arms + Counterweights ("采油机_臂") at pivot (1.10, 0, 0.92) ---
+_crank_arm_L = box(0.18, 0.08, 0.74, at=(0.00, -0.44, -0.26)) | bevel(vertical, 0.02, segs=1)
+_crank_arm_R = box(0.18, 0.08, 0.74, at=(0.00,  0.44, -0.26)) | bevel(vertical, 0.02, segs=1)
+_crank_hubs  = union([
+  cyl(0.13, 0.12, segs=22, axis=y, at=(0, -0.44, 0)),
+  cyl(0.13, 0.12, segs=22, axis=y, at=(0,  0.44, 0))
+])
+_cw_profile = [
+  (-0.26, -0.38), (0.26, -0.38), (0.34, -0.58), (0.22, -0.74),
+  (-0.22, -0.74), (-0.34, -0.58)
+]
+_cw_L = extrude2d(_cw_profile, -0.56, -0.40) | rot(90, 0, 0) | bevel(sharp, 0.015, segs=1)
+_cw_R = extrude2d(_cw_profile,  0.40,  0.56) | rot(90, 0, 0) | bevel(sharp, 0.015, segs=1)
+_crank_pins = cyl(0.042, 0.98, segs=16, axis=y, at=(0, 0, -0.28))
+
+_crank_arms = union([
+  union([_crank_arm_L, _crank_arm_R, _crank_hubs]) | mat("pumpjack_red", color=(0.76, 0.12, 0.14), metallic=0.35, roughness=0.36),
+  union([_cw_L, _cw_R]) | mat("gearbox_dark", color=(0.17, 0.19, 0.22), metallic=0.72, roughness=0.40),
+  _crank_pins | mat("polished_steel", color=(0.76, 0.79, 0.83), metallic=0.88, roughness=0.22)
+]) | smooth(38)
+
+# --- 6. Articulated Pitman Connecting Rods ("采油机_杆") at pivot (1.10, 0, 1.50) ---
+_pitman_L = cyl(0.032, 1.50, segs=14, at=(0, -0.40, -0.09))
+_pitman_R = cyl(0.032, 1.50, segs=14, at=(0,  0.40, -0.09))
+_eq_beam  = box(0.14, 0.88, 0.10, at=(0, 0, 0.62)) | bevel(all, 0.015, segs=1)
+_pin_clevis = union([
+  cyl(0.055, 0.10, segs=16, axis=y, at=(0, -0.40, -0.82)),
+  cyl(0.055, 0.10, segs=16, axis=y, at=(0,  0.40, -0.82))
+])
+
+_pitman_rods = union([
+  union([_pitman_L, _pitman_R]) | mat("polished_steel", color=(0.76, 0.79, 0.83), metallic=0.88, roughness=0.22),
+  union([_eq_beam, _pin_clevis]) | mat("gearbox_dark", color=(0.17, 0.19, 0.22), metallic=0.72, roughness=0.40)
+]) | smooth(38)
+
+# --- 7. Articulated Bridle Cables ("采油机_绳", "采油机_绳.002") at (-1.62, ±0.055, 1.40) ---
+def make_bridle() = union([
+  cyl(0.013, 2.50, segs=12, at=(0, 0, 0.03)),
+  cyl(0.030, 0.10, segs=14, at=(0, 0, -0.52)),
+  box(0.08, 0.06, 0.06, at=(0, 0, -0.52)) | bevel(all, 0.008, segs=1),
+  cyl(0.022, 0.08, segs=12, at=(0, 0, 1.24))
+]) | smooth(35) | mat("polished_steel", color=(0.76, 0.79, 0.83), metallic=0.88, roughness=0.22)
+
+_cable_1 = make_bridle()
+_cable_2 = make_bridle()
+
+# --- Export Scene Graph under rootName "采油机" ---
+inst(_skid_base,     at=[( 0.00,  0.000, 0.00)], group=_root, name="skid_base")
+inst(_samson_frame,  at=[( 0.00,  0.000, 0.00)], group=_root, name="samson_frame")
+inst(_gearbox_drive, at=[( 0.00,  0.000, 0.00)], group=_root, name="gearbox_drive")
+inst(_walking_beam,  at=[( 0.05,  0.000, 2.12)], group=_root, name="采油机_摆臂")
+inst(_crank_arms,    at=[( 1.10,  0.000, 0.92)], group=_root, name="采油机_臂")
+inst(_pitman_rods,   at=[( 1.10,  0.000, 1.50)], group=_root, name="采油机_杆")
+inst(_cable_1,       at=[(-1.62, -0.055, 1.40)], group=_root, name="采油机_绳")
+inst(_cable_2,       at=[(-1.62,  0.055, 1.40)], group=_root, name="采油机_绳.002")

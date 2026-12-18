@@ -1,0 +1,260 @@
+// Data proxy, file parse, and real-time streaming/telemetry wire protocol (DTDF).
+// Pure native FlatBuffers (zero JSON envelope).
+
+enum DataValueKind : ubyte {
+  Null = 0,
+  Boolean = 1,
+  Int = 2,
+  Float = 3,
+  Text = 4,
+  Bytes = 5,
+  List = 6,
+  Map = 7
+}
+
+table DataKvEntry {
+  key:string (required);
+  value:DataValue (required);
+}
+
+table DataValue {
+  kind:DataValueKind = Null;
+  bool_val:bool = false;
+  int_val:long = 0;
+  float_val:double = 0;
+  text_val:string;
+  bytes_val:[ubyte];
+  list_val:[DataValue];
+  map_val:[DataKvEntry];
+}
+
+table DataRow {
+  cells:[DataValue];
+}
+
+enum DataParseFormat : ubyte {
+  Json = 0,
+  Csv = 1,
+  Xlsx = 2,
+  Text = 3,
+  GeoJson = 4,
+  Xls = 5
+}
+
+enum DataProxyAuthKind : ubyte {
+  None = 0,
+  Basic = 1,
+  Bearer = 2,
+  ApiKey = 3
+}
+
+table DataProxyAuth {
+  kind:DataProxyAuthKind = None;
+  username:string;
+  password:string;
+  token:string;
+  header_name:string;
+  header_value:string;
+}
+
+table DataHeader {
+  name:string (required);
+  value:string (required);
+}
+
+table DataProxyRequestMsg {
+  url:string (required);
+  method:string;
+  headers:[DataHeader];
+  query:[DataHeader];
+  body_bytes:[ubyte];
+  body_content_type:string;
+  auth:DataProxyAuth;
+  timeout_ms:uint = 10000;
+  parse_format:DataParseFormat = Json;
+  has_parse_format:bool = false;
+}
+
+table DataParsedTable {
+  sheets:[string];
+  active_sheet:string;
+  columns:[string];
+  rows:[DataRow];
+  table_name:string;
+}
+
+table DataProxyResponseMsg {
+  status:ushort = 200;
+  headers:[DataHeader];
+  body_bytes:[ubyte];
+  body_text:string;
+  parsed_table:DataParsedTable;
+  elapsed_ms:ulong = 0;
+  body_value:DataValue;
+}
+
+table DataParseRequestMsg {
+  format:DataParseFormat = Csv;
+  filename:string;
+  content_bytes:[ubyte];
+  delimiter:string;
+  sheet_name:string;
+  header_row:bool = true;
+}
+
+table DataParseResponseMsg {
+  table:DataParsedTable (required);
+  tables:[DataParsedTable];
+}
+
+enum DataStreamMode : ubyte {
+  Replace = 0,
+  Append = 1
+}
+
+table DataStreamFrame {
+  source_id:string (required);
+  sequence:ulong = 0;
+  timestamp_ms:ulong = 0;
+  mode:DataStreamMode = Replace;
+  table:DataParsedTable;
+  payload:DataValue;
+}
+
+enum DbKind : ubyte {
+  Mysql = 0,
+  Mssql = 1,
+  Postgres = 2,
+  Mongodb = 3,
+  Influxdb = 4,
+  Sqlite = 5
+}
+
+enum DbQueryMode : ubyte {
+  Tables = 0,
+  Sql = 1,
+  Flux = 2,
+  Collection = 3
+}
+
+enum DbAuthMode : ubyte {
+  Password = 0,
+  Token = 1,
+  None = 2
+}
+
+table DbTableInfo {
+  name:string (required);
+  kind:string;
+}
+
+table DbParamEntry {
+  name:string (required);
+  value:string (required);
+}
+
+table DbConnectRequest {
+  kind:DbKind = Mysql;
+  host:string;
+  port:ushort = 0;
+  username:string;
+  password:string;
+  database:string;
+  schema:string;
+  charset:string;
+  ssl:bool = false;
+  trust_server_certificate:bool = false;
+  server_version:string;
+  deployment:string;
+  influx_version:string;
+  org:string;
+  token:string;
+  auth_mode:DbAuthMode = Password;
+  sqlite_bytes:[ubyte];
+}
+
+table DbConnectResponse {
+  ok:bool = false;
+  databases:[string];
+  schemas:[string];
+  tables:[DbTableInfo];
+  message:string;
+}
+
+table DbQueryRequest {
+  kind:DbKind = Mysql;
+  host:string;
+  port:ushort = 0;
+  username:string;
+  password:string;
+  database:string;
+  schema:string;
+  charset:string;
+  ssl:bool = false;
+  trust_server_certificate:bool = false;
+  server_version:string;
+  deployment:string;
+  influx_version:string;
+  org:string;
+  token:string;
+  auth_mode:DbAuthMode = Password;
+  mode:DbQueryMode = Tables;
+  selected_tables:[string];
+  sql:string;
+  params:[DbParamEntry];
+  max_rows:uint = 1000;
+  sqlite_bytes:[ubyte];
+}
+
+table DbQueryResponse {
+  tables:[DataParsedTable];
+  elapsed_ms:ulong = 0;
+  warnings:[string];
+}
+
+table WebhookPollRequest {
+  project_id:string (required);
+  channel:string (required);
+  clear:bool = false;
+  max_rows:uint = 100;
+}
+
+table WebhookPollResponse {
+  events:[DataValue];
+  tables:[DataParsedTable];
+  total_received:ulong = 0;
+}
+
+enum DataFeedKind : ubyte {
+  ProxyRequest = 0,
+  ProxyResponse = 1,
+  ParseRequest = 2,
+  ParseResponse = 3,
+  StreamFrame = 4,
+  Error = 5,
+  DbConnectRequest = 6,
+  DbConnectResponse = 7,
+  DbQueryRequest = 8,
+  DbQueryResponse = 9,
+  WebhookPollRequest = 10,
+  WebhookPollResponse = 11
+}
+
+table DataFeedEnvelope {
+  kind:DataFeedKind = ProxyRequest;
+  proxy_request:DataProxyRequestMsg;
+  proxy_response:DataProxyResponseMsg;
+  parse_request:DataParseRequestMsg;
+  parse_response:DataParseResponseMsg;
+  stream_frame:DataStreamFrame;
+  error_message:string;
+  db_connect_request:DbConnectRequest;
+  db_connect_response:DbConnectResponse;
+  db_query_request:DbQueryRequest;
+  db_query_response:DbQueryResponse;
+  webhook_poll_request:WebhookPollRequest;
+  webhook_poll_response:WebhookPollResponse;
+}
+
+root_type DataFeedEnvelope;
+file_identifier "DTDF";

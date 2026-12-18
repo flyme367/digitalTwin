@@ -1,0 +1,6 @@
+deck = box(3.4, 3.4, 0.25) | align_z0(0) | mat("deck", color=(0.68, 0.66, 0.62), roughness=0.78)
+p1 = cyl(0.11, 2.25, segs=14) | align_z0(0.25) | move(-1.25, -1.25, 0) | mat("wood", color=(0.52, 0.34, 0.20), roughness=0.74)
+p2 = cyl(0.11, 2.25, segs=14) | align_z0(0.25) | move(1.25, -1.25, 0) | mat("wood", color=(0.52, 0.34, 0.20), roughness=0.74)
+p3 = cyl(0.11, 2.25, segs=14) | align_z0(0.25) | move(1.25, 1.25, 0) | mat("wood", color=(0.52, 0.34, 0.20), roughness=0.74)
+p4 = cyl(0.11, 2.25, segs=14) | align_z0(0.25) | move(-1.25, 1.25, 0) | mat("wood", color=(0.52, 0.34, 0.20), roughness=0.74)
+eave = cone(2.45, 0.35, 0.95, segs=4) | rot(0, 0, 45) | align_z0(2.45) | mat("pav_roof", color=(0.30, 0.36, 0.44), roughness=0.62)

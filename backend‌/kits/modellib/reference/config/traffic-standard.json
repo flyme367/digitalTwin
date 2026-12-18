@@ -1,0 +1,1066 @@
+{
+  "id": "traffic-standard",
+  "appliesTo": [
+    "trash-bin",
+    "highway-guardrail",
+    "highway-guardrail-left",
+    "highway-guardrail-right",
+    "traffic-cone-barrel",
+    "bollard",
+    "highway-billboard",
+    "highway-sign",
+    "highway-sign-4lane",
+    "bus-stop",
+    "road-planter",
+    "crash-barrier",
+    "speed-bump",
+    "warning-post",
+    "warning-railing",
+    "traffic-cone",
+    "railing",
+    "pole-camera",
+    "pedestal",
+    "folding-barrier",
+    "pillar-display"
+  ],
+  "sections": [
+    {
+      "title": "组级基础设置（库模型容器）",
+      "fields": [
+        {
+          "key": "independent-origin-enable",
+          "label": "使用独立原点",
+          "control": "switch",
+          "default": false,
+          "description": "库模型组节点（model-manager-v2）选择设置开关"
+        },
+        {
+          "key": "independent-origin-point",
+          "label": "独立原点",
+          "control": "vec3",
+          "default": [
+            120,
+            30.28,
+            0
+          ],
+          "step": 0.0001,
+          "dependsOn": {
+            "key": "independent-origin-enable",
+            "equals": true
+          }
+        },
+        {
+          "key": "origin-current",
+          "label": "选择原点",
+          "control": "select",
+          "default": 0,
+          "options": [
+            {
+              "label": "位置1",
+              "value": 0
+            }
+          ],
+          "dependsOn": {
+            "key": "independent-origin-enable",
+            "equals": false
+          }
+        },
+        {
+          "key": "group-enable",
+          "label": "组是否显示",
+          "control": "switch",
+          "default": true,
+          "description": "对应山海鲸组节点 model-manager-v2 基础设置中的「是否显示」"
+        },
+        {
+          "key": "ssr-enabled",
+          "label": "产生SSR反射",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "ssr-depth",
+          "label": "反射厚度值",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 1000,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "ssr-enabled",
+            "equals": true
+          }
+        },
+        {
+          "key": "receive-ao-area",
+          "label": "是否接收AO区域",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "基础设置",
+      "fields": [
+        {
+          "key": "child-selection-exclusive",
+          "label": "子元素选中互斥",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "enable",
+          "label": "是否显示",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "show-at-night",
+          "label": "仅在夜晚显示",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "sync-rotation",
+          "label": "跟随路径旋转",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "pickable",
+          "label": "是否可选中",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "highlight-on-pick",
+          "label": "选中高亮",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "allow-unhighlight-on-pick",
+          "label": "允许取消高亮",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "highlight-color",
+          "label": "高亮颜色",
+          "control": "color",
+          "default": "#FFFF00",
+          "dependsOn": {
+            "key": "pickable",
+            "equals": true
+          }
+        },
+        {
+          "key": "receive-decal",
+          "label": "接受贴花",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "follow-mesh",
+          "label": "跟随物体",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "不跟随",
+              "value": ""
+            },
+            {
+              "label": "天空",
+              "value": "sky"
+            },
+            {
+              "label": "相机",
+              "value": "camera"
+            },
+            {
+              "label": "模型层",
+              "value": "models"
+            },
+            {
+              "label": "形状",
+              "value": "shapes"
+            },
+            {
+              "label": "标绘层",
+              "value": "plotting"
+            }
+          ]
+        },
+        {
+          "key": "castShadows",
+          "label": "产生阴影",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "receiveShadows",
+          "label": "接受阴影",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "title": "变换",
+      "fields": [
+        {
+          "key": "position",
+          "label": "位置",
+          "control": "vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "step": 0.01,
+          "unit": "m"
+        },
+        {
+          "key": "rotation",
+          "label": "旋转",
+          "control": "vec3",
+          "default": [
+            0,
+            0,
+            0
+          ],
+          "step": 0.1,
+          "unit": "°"
+        },
+        {
+          "key": "scaling",
+          "label": "缩放",
+          "control": "vec3",
+          "default": [
+            1,
+            1,
+            1
+          ],
+          "step": 0.01,
+          "description": "支持等比缩放锁定开关"
+        }
+      ]
+    },
+    {
+      "title": "面板",
+      "fields": [
+        {
+          "key": "panel",
+          "label": "启用面板",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "panel-uid",
+          "label": "选择弹窗",
+          "control": "select",
+          "default": "",
+          "options": [
+            {
+              "label": "空",
+              "value": ""
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-detail-view",
+          "label": "查看面板详情",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-way",
+          "label": "显示方式",
+          "control": "select",
+          "default": "3D",
+          "options": [
+            {
+              "label": "三维跟随",
+              "value": "3D"
+            },
+            {
+              "label": "二维跟随",
+              "value": "2D"
+            },
+            {
+              "label": "二维固定",
+              "value": "2D_static"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-size-3D",
+          "label": "三维尺寸",
+          "control": "vec2",
+          "default": [
+            100,
+            100
+          ],
+          "step": 1,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-offset-3D",
+          "label": "三维偏移",
+          "control": "vec3",
+          "default": [
+            0,
+            20,
+            0
+          ],
+          "step": 0.1,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-face-mode",
+          "label": "弹窗朝向",
+          "control": "select",
+          "default": "y",
+          "options": [
+            {
+              "label": "普通",
+              "value": "normal"
+            },
+            {
+              "label": "面朝上",
+              "value": "face-sky"
+            },
+            {
+              "label": "垂直转向摄像机",
+              "value": "y"
+            },
+            {
+              "label": "一直面向摄像机",
+              "value": "all"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-show-mode",
+          "label": "显示模式",
+          "control": "select",
+          "default": "default-show",
+          "options": [
+            {
+              "label": "默认显示",
+              "value": "default-show"
+            },
+            {
+              "label": "悬停显示",
+              "value": "hover-show"
+            },
+            {
+              "label": "选中显示",
+              "value": "click-show"
+            }
+          ],
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        },
+        {
+          "key": "panel-click-enabled",
+          "label": "同步点击悬停",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "panel",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "物理仿真",
+      "fields": [
+        {
+          "key": "enable-physics",
+          "label": "启用物理仿真",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "dynamic",
+          "label": "是否动态",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "disable-sync",
+          "label": "禁用同步",
+          "control": "switch",
+          "default": true,
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "mass",
+          "label": "质量",
+          "control": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "step": 0.1,
+          "unit": "kg",
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        },
+        {
+          "key": "shape",
+          "label": "形状",
+          "control": "select",
+          "default": "box",
+          "options": [
+            {
+              "label": "盒子",
+              "value": "box"
+            }
+          ],
+          "dependsOn": {
+            "key": "enable-physics",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "title": "空间位置检测",
+      "fields": [
+        {
+          "key": "camera-distance-check",
+          "label": "开启距离检测",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "check-camera",
+          "label": "检测对象",
+          "control": "select",
+          "default": "activeCamera",
+          "options": [
+            {
+              "label": "主相机",
+              "value": "activeCamera"
+            },
+            {
+              "label": "天空",
+              "value": "sky"
+            },
+            {
+              "label": "相机",
+              "value": "camera"
+            },
+            {
+              "label": "模型层",
+              "value": "models"
+            },
+            {
+              "label": "形状",
+              "value": "shapes"
+            },
+            {
+              "label": "标绘层",
+              "value": "plotting"
+            }
+          ],
+          "dependsOn": {
+            "key": "camera-distance-check",
+            "equals": true
+          }
+        }
+      ]
+    }
+  ],
+  "layerAssociation": {
+    "rootParent": "模型层",
+    "groupNode": {
+      "naming": "<name> [<count>]",
+      "typeLabel": "库模型",
+      "kitPieceType": "model-manager-v2",
+      "version": "4.7.14",
+      "contextMenu": [
+        "重命名",
+        "删除",
+        "隐藏",
+        "锁定",
+        "复制交互",
+        "折叠所有",
+        "展开所有",
+        "置于顶层",
+        "置于底层",
+        "上移一层",
+        "下移一层"
+      ],
+      "sectionOverflowMenu": [
+        "锁定",
+        "重置"
+      ],
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ]
+    },
+    "instanceNode": {
+      "naming": "<name><index>",
+      "typeLabel": "库模型",
+      "kitPieceType": "model-piece-v2",
+      "version": "4.7.14",
+      "placement": "click-card-creates-group-then-click-viewport-places-instance",
+      "statesDropdown": [
+        "新建状态",
+        "默认状态"
+      ],
+      "contextMenu": [
+        "重命名",
+        "删除",
+        "隐藏",
+        "锁定",
+        "复制交互",
+        "复制数据",
+        "定位",
+        "折叠所有",
+        "展开所有",
+        "置于顶层",
+        "置于底层",
+        "上移一层",
+        "下移一层"
+      ],
+      "tabs": [
+        "样式",
+        "交互",
+        "数据",
+        "代码"
+      ],
+      "dataSections": [
+        "联动字段绑定",
+        "数据联动",
+        "数据筛选",
+        "数据条件字段",
+        "看板公共数据",
+        "组件自有数据",
+        "开启数据逐条轮播"
+      ],
+      "interactionControls": [
+        "添加交互",
+        "批量设置交互"
+      ],
+      "distanceCheckCodeProperty": "当「空间位置检测 > 开启距离检测」开启时，代码 Tab 额外暴露 `检测物体距离` 只读实时值。"
+    },
+    "inlineContainer": {
+      "naming": "内联节点",
+      "typeLabel": "内联节点",
+      "styleFields": []
+    },
+    "inlineMeshNode": {
+      "typeLabel": "内联库模型节点（多子网格） / 内联库高性能模型（单子网格）",
+      "version": "4.7.14",
+      "primitiveLeaves": {
+        "naming": "<meshName>_primitive<index>",
+        "lockedByDefault": true,
+        "contextMenu": [
+          "隐藏",
+          "解锁"
+        ]
+      }
+    },
+    "showHideLinkage": "Group `enable` hides/shows all instances; instance `enable` toggles that instance subtree; `_primitive` leaf `隐藏` toggles individual submeshes."
+  },
+  "visualEffects": [
+    {
+      "key": "ssr-reflection",
+      "label": "屏幕空间反射 (模型)",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "ssr-enabled",
+          "label": "产生SSR反射",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "ssr-depth",
+          "label": "反射厚度值",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 1000,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "ssr-enabled",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "ao-area",
+      "label": "AO区域接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "receive-ao-area",
+          "label": "是否接收AO区域",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "shadows",
+      "label": "阴影投射与接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "castShadows",
+          "label": "产生阴影",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "receiveShadows",
+          "label": "接受阴影",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "decal-projection",
+      "label": "贴花接收",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "receive-decal",
+          "label": "接受贴花",
+          "control": "switch",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "night-only",
+      "label": "昼夜显隐控制",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "show-at-night",
+          "label": "仅在夜晚显示",
+          "control": "switch",
+          "default": false
+        }
+      ]
+    },
+    {
+      "key": "scene-bloom",
+      "label": "场景泛光",
+      "defaultEnabled": true,
+      "fields": [
+        {
+          "key": "bloom",
+          "label": "泛光",
+          "control": "switch",
+          "default": true
+        },
+        {
+          "key": "bloom-weight",
+          "label": "泛光强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        },
+        {
+          "key": "bloom-texture-ratio",
+          "label": "泛光清晰度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "bloom",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-glow",
+      "label": "场景辉光",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "glow",
+          "label": "辉光",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "glow-intensity",
+          "label": "辉光强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        },
+        {
+          "key": "glow-main-texture-ratio",
+          "label": "辉光清晰度",
+          "control": "number",
+          "default": 0.5,
+          "min": 0,
+          "max": 2,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "glow",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-ssr",
+      "label": "场景屏幕空间反射",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "SSR",
+          "label": "屏幕空间反射",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "SSR-strength",
+          "label": "反射强度",
+          "control": "number",
+          "default": 5,
+          "min": 0,
+          "max": 5,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-reflection-energy-attenuation",
+          "label": "反射能量衰减",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-blur-strength",
+          "label": "模糊强度",
+          "control": "number",
+          "default": 0.03,
+          "min": 0.01,
+          "max": 1,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        },
+        {
+          "key": "SSR-high-precision-edge",
+          "label": "使用高精度边缘",
+          "control": "switch",
+          "default": false,
+          "dependsOn": {
+            "key": "SSR",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-ao",
+      "label": "场景环境光遮蔽",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "ao",
+          "label": "环境光遮蔽",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "ao-mode",
+          "label": "遮蔽模式",
+          "control": "select",
+          "default": "ssao",
+          "options": [
+            {
+              "label": "SSAO",
+              "value": "ssao"
+            },
+            {
+              "label": "GTAO",
+              "value": "gtao"
+            }
+          ],
+          "dependsOn": {
+            "key": "ao",
+            "equals": true
+          }
+        },
+        {
+          "key": "ssao-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        },
+        {
+          "key": "ssao-radius",
+          "label": "半径",
+          "control": "number",
+          "default": 1,
+          "min": 0.01,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "ao-mode",
+            "equals": "ssao"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-motion-blur",
+      "label": "场景运动模糊",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "motionBlur",
+          "label": "运动模糊",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "motion-blur-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 3,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        },
+        {
+          "key": "motion-blur-samples",
+          "label": "采样数",
+          "control": "number",
+          "default": 32,
+          "min": 8,
+          "max": 64,
+          "step": 1,
+          "dependsOn": {
+            "key": "motionBlur",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-dof",
+      "label": "场景景深",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "depthOfField",
+          "label": "景深",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "depth-of-field-factor",
+          "label": "范围系数",
+          "control": "number",
+          "default": 10,
+          "min": 0,
+          "max": 30,
+          "step": 0.1,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-focus-distance",
+          "label": "对焦距离",
+          "control": "number",
+          "default": 2000,
+          "min": 0,
+          "max": 50000,
+          "step": 100,
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        },
+        {
+          "key": "depth-of-field-blur-level",
+          "label": "模糊程度",
+          "control": "select",
+          "default": "medium",
+          "options": [
+            {
+              "label": "低",
+              "value": "low"
+            },
+            {
+              "label": "中",
+              "value": "medium"
+            },
+            {
+              "label": "高",
+              "value": "high"
+            }
+          ],
+          "dependsOn": {
+            "key": "depthOfField",
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "key": "scene-heat-distortion",
+      "label": "场景热扭曲",
+      "defaultEnabled": false,
+      "fields": [
+        {
+          "key": "heatDistortion",
+          "label": "热扭曲",
+          "control": "switch",
+          "default": false
+        },
+        {
+          "key": "heat-distortion-strength",
+          "label": "强度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-density",
+          "label": "密度",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        },
+        {
+          "key": "heat-distortion-frequency",
+          "label": "频率",
+          "control": "number",
+          "default": 1,
+          "min": 0,
+          "max": 2,
+          "step": 0.01,
+          "dependsOn": {
+            "key": "heatDistortion",
+            "equals": true
+          }
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    "/kits/modellib/reference/screens/cards-traffic.png",
+    "/kits/modellib/reference/screens/traffic-bottom-row.png",
+    "/kits/modellib/reference/screens/traffic-trashbin.png",
+    "/kits/modellib/reference/screens/traffic-guardrail.png",
+    "/kits/modellib/reference/screens/traffic-cone.png",
+    "/kits/modellib/reference/screens/traffic-camera.png",
+    "/kits/modellib/reference/screens/traffic-pillar-display.png",
+    "/kits/modellib/reference/screens/traffic-bus-stop.png",
+    "/kits/modellib/reference/screens/traffic-flowerbed.png"
+  ],
+  "notes": "Verified against live ShanHaiBi v4.7.14 captures (`panel-traffic.json`): 垃圾桶, 公路护栏, 警示锥, 立式摄像头, 柱体显示器, 公交站台, 花池（道路） all match shared 库模型 container/instance/内联节点 schema."
+}

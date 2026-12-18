@@ -1,0 +1,88 @@
+# 金鱼 (Goldfish) - Y-up target [0.35, 0.25, 0.20], base-centered z0=0, facing +X
+def oval(rx, ry, cx=0.0, cy=0.0, n=20) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+def fish_sec(rh, rw, cz_off=0.0, belly=0.16, n=20) = [(-cz_off + rh * cos(2 * pi * i / n), rw * (1.0 + belly * cos(2 * pi * i / n)) * sin(2 * pi * i / n)) for i in range(n)]
+def fin_arc(w, thick, curve, n=14) = [(thick*0.5*sin(2*pi*i/n) + curve*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n)), w*0.5*cos(2*pi*i/n)) for i in range(n)]
+
+# Main orange-red plump torso + subtle warm belly + lower pelvic fins (rotated +90 Z -> facing +X, scaled to [0.35, 0.25, 0.20])
+_body_orange = loft([
+  (-0.088, oval(0.011, 0.009, 0.000, 0.0, 20)),
+  (-0.056, fish_sec(0.034, 0.026, 0.000, 0.12, 20)),
+  (-0.018, fish_sec(0.052, 0.042, -0.004, 0.16, 20)),
+  (0.020,  fish_sec(0.054, 0.044, -0.004, 0.16, 20)),
+  (0.048,  fish_sec(0.040, 0.034, 0.000, 0.10, 20)),
+  (0.068,  oval(0.016, 0.016, 0.002, 0.0, 20))
+], segs=22) | rot(0, 90, 0) | rot(0, 0, -90) | move(0, -0.0327, 0.0665) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.28)
+
+_belly_pale = loft([
+  (-0.052, oval(0.020, 0.018, 0.014, 0.0, 18)),
+  (-0.015, oval(0.034, 0.033, 0.018, 0.0, 18)),
+  (0.020,  oval(0.036, 0.035, 0.018, 0.0, 18)),
+  (0.048,  oval(0.022, 0.022, 0.012, 0.0, 18))
+], segs=16) | rot(0, 90, 0) | rot(0, 0, -90) | move(0, -0.0327, 0.0625) | mat("goldfish_belly", color=(0.86, 0.62, 0.48), roughness=0.32)
+
+_vent_l = (
+  extrude2d([(0.008, 0.0), (0.012, 0.026), (-0.012, 0.048), (-0.026, 0.032), (-0.010, 0.006)], z0=-0.002, z1=0.002)
+  | bevel(outer_rim, 0.0012, segs=1) | rot(0, 0, -90) | rot(-58, 0, 10) | move(0.018, -0.0247, 0.0225) | mat("fin_white", color=(0.91, 0.90, 0.91), roughness=0.34)
+)
+_vent_base_l = extrude2d([(0.006, 0.0), (0.008, 0.018), (-0.010, 0.022), (-0.010, 0.005)], z0=-0.0025, z1=0.0025) | bevel(outer_rim, 0.0012, segs=1) | rot(0, 0, -90) | rot(-58, 0, 10) | move(0.018, -0.0247, 0.0225) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_vent_r = (_vent_base_l | add(_vent_l)) | mirror(x)
+
+_body_geo = (_body_orange | add(_belly_pale) | add(_vent_base_l) | add(_vent_r)) | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+gf_body = inst(_body_geo, at=[(0.0, 0.0, 0.0)], group="body", name="金鱼_body")
+
+# Head seamlessly matched to neck collar + smooth orange headgrowth + reddish-dark eye
+_h_skull = loft([
+  (-0.036, oval(0.022, 0.020, 0.002, 0.0, 18)),
+  (-0.012, oval(0.039, 0.034, 0.000, 0.0, 18)),
+  (0.016,  oval(0.035, 0.032, 0.002, 0.0, 18)),
+  (0.044,  oval(0.025, 0.023, 0.004, 0.0, 18)),
+  (0.062,  oval(0.012, 0.012, 0.005, 0.0, 18)),
+  (0.068,  oval(0.004, 0.004, 0.005, 0.0, 18))
+], segs=16) | rot(0, 90, 0) | rot(0, 0, -90) | mat("goldfish_face", color=(0.86, 0.56, 0.34), roughness=0.30)
+_wen = sphere(0.025, segs=16) | scale(1.06, 1.15, 0.68) | rot(-14, 0, 0) | move(0, -0.022, 0.014) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_lip = sphere(0.011, segs=12) | scale(1.1, 0.9, 0.8) | move(0, -0.062, -0.005) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_eyel = sphere(0.0075, segs=12) | move(0.025, -0.036, 0.006) | mat("eye", color=(0.24, 0.04, 0.03), roughness=0.14)
+_eyer = _eyel | mirror(x)
+_head_geo = (_h_skull | add(_wen) | add(_lip) | add(_eyel) | add(_eyer)) | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+gf_head = inst(_head_geo, at=[(0.0976, 0.0, 0.0942)], group="body", name="金鱼_head")
+
+# Curved dorsal fin reaching Z~0.250
+_d_white = extrude2d([
+  (0.036, 0.00), (0.020, 0.046), (-0.016, 0.068), (-0.072, 0.063), (-0.098, 0.034), (-0.076, 0.00)
+], z0=-0.0024, z1=0.0024) | bevel(outer_rim, 0.0016, segs=1) | rot(90, 0, -90) | mat("fin_white", color=(0.91, 0.90, 0.91), roughness=0.34)
+_d_orange = extrude2d([
+  (0.032, 0.00), (0.014, 0.034), (-0.064, 0.038), (-0.072, 0.00)
+], z0=-0.0031, z1=0.0031) | bevel(outer_rim, 0.0014, segs=1) | rot(90, 0, -90) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_dorsal_geo = (_d_white | add(_d_orange)) | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+gf_dorsal = inst(_dorsal_geo, at=[(0.0416, 0.0, 0.1536)], group="body", name="金鱼_fin_dorsal")
+
+# Lush wide ruffled veil tail with orange base fading to white skirt
+_t_skirt_l = loft([
+  (0.000, fin_arc(0.018, 0.006, 0.002, 14)),
+  (0.036, fin_arc(0.064, 0.005, 0.009, 14)),
+  (0.078, fin_arc(0.102, 0.004, 0.014, 14)),
+  (0.110, fin_arc(0.092, 0.003, 0.010, 14))
+], segs=16) | rot(0, 90, 0) | rot(0, 0, 90) | rot(0, 36, 0) | rot(-18, 0, -28) | move(0.016, 0.0, 0.0) | mat("fin_white", color=(0.91, 0.90, 0.91), roughness=0.34)
+_t_base_l = loft([
+  (-0.006, fin_arc(0.022, 0.010, 0.002, 14)),
+  (0.032,  fin_arc(0.054, 0.008, 0.008, 14)),
+  (0.058,  fin_arc(0.068, 0.006, 0.011, 14))
+], segs=14) | rot(0, 90, 0) | rot(0, 0, 90) | rot(0, 36, 0) | rot(-18, 0, -28) | move(0.016, 0.0, 0.0) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_tail_l = _t_skirt_l | add(_t_base_l)
+_tail_r = _tail_l | mirror(x)
+_tail_geo = (_tail_l | add(_tail_r)) | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+gf_tail = inst(_tail_geo, at=[(-0.0487, 0.0, 0.0885)], group="body", name="金鱼_tail")
+
+# Graceful swept pectoral fins angled down-and-back (after rot(0,0,90): +Y is left, -Y is right)
+_fin_l_white = extrude2d([
+  (0.010, 0.0), (0.020, 0.032), (-0.014, 0.072), (-0.042, 0.055), (-0.018, 0.010)
+], z0=-0.002, z1=0.002) | bevel(outer_rim, 0.0014, segs=1) | rot(0, 0, -90) | rot(-38, -22, -20) | mat("fin_white", color=(0.91, 0.90, 0.91), roughness=0.34)
+_fin_l_org = extrude2d([
+  (0.008, 0.0), (0.014, 0.018), (-0.012, 0.028), (-0.020, 0.016), (-0.008, 0.004)
+], z0=-0.0026, z1=0.0026) | bevel(outer_rim, 0.0012, segs=1) | rot(0, 0, -90) | rot(-38, -22, -20) | mat("goldfish_orange", color=(0.85, 0.31, 0.11), roughness=0.30)
+_fin_l_pre = _fin_l_white | add(_fin_l_org)
+_fin_r_pre = _fin_l_pre | mirror(x)
+_fin_l_geo = _fin_l_pre | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+_fin_r_geo = _fin_r_pre | rot(0, 0, 90) | scale(1.076, 0.929, 1.416) | smooth()
+gf_fin_l = inst(_fin_l_geo, at=[(0.0718, 0.0353, 0.0573)], group="body", name="金鱼_fin_l")
+gf_fin_r = inst(_fin_r_geo, at=[(0.0718, -0.0353, 0.0573)], group="body", name="金鱼_fin_r")

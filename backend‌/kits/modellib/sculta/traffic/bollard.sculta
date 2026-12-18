@@ -1,0 +1,13 @@
+# 路桩 - bollard - target [0.28, 0.85, 0.28]
+
+_flange = cyl(0.140, 0.024, segs=28, z0=0.0) | bevel(top_rim, 0.007, segs=1)
+  | mat("bollard_gray", color=(0.78, 0.79, 0.81), metallic=0.45, roughness=0.34)
+_body = cyl(0.106, 0.826, segs=28, z0=0.024) | bevel(top_rim, 0.015, segs=2)
+  | mat("bollard_body", color=(0.76, 0.77, 0.79), metallic=0.40, roughness=0.35)
+_p0 = _flange | add(_body)
+
+_p1 = pipe(0.108, 0.104, 0.065, segs=28) | align_z0(0.68)
+  | mat("reflective_red", color=(0.88, 0.14, 0.12), roughness=0.22)
+
+inst(_p0, at=[(0,0,0)], name="路桩_primitive0")
+inst(_p1, at=[(0,0,0)], name="路桩_primitive1")

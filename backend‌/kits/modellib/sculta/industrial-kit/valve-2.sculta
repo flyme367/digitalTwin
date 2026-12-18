@@ -1,0 +1,57 @@
+# 不锈钢对夹式蝶阀 - valve-2
+# Target approxSizeMeters: [0.85, 0.8, 0.7] -> Sculta [0.85, 0.70, 0.80]
+
+# Stainless wafer valve body centered at z=0.28 with lugs at 22.5 deg offsets and bottom foot at z0=0
+_wafer_ring = pipe(0.250, 0.165, 0.24, segs=36) | rot(0, 90, 0) | move(0, 0, 0.28)
+_bottom_cap = cyl(0.080, 0.055, segs=20, z0=0.0)
+_lugs = union([
+  cyl(0.036, 0.20, segs=16, rot=(0, 90, 0),
+      at=(0, 0.265 * cos((22.5 + i * 45) * pi / 180), 0.28 + 0.265 * sin((22.5 + i * 45) * pi / 180)))
+  for i in range(8)
+])
+_disc = cyl(0.155, 0.022, segs=32, rot=(0, 90, 22), at=(0, 0, 0.28))
+_stem_shaft = cyl(0.024, 0.70, segs=16, z0=0.02)
+_wafer_steel = union([_wafer_ring, _bottom_cap, _lugs, _disc, _stem_shaft])
+  | smooth(42)
+  | mat("valve2_stainless", color=(0.78, 0.81, 0.85), metallic=0.90, roughness=0.22)
+
+# Dark rubber EPDM seat liner inside wafer bore
+_seat_liner = pipe(0.168, 0.150, 0.25, segs=36) | rot(0, 90, 0) | move(0, 0, 0.28)
+  | smooth(40)
+  | mat("valve2_epdm_liner", color=(0.14, 0.15, 0.17), metallic=0.05, roughness=0.72)
+
+# Neck tower + vibrant royal blue mounting collar + 90-degree quadrant stop plate
+_neck_col = cyl(0.055, 0.20, segs=24, z0=0.50)
+_top_plate = extrude2d([
+  (0.0, -0.055), (0.15, -0.15), (0.19, -0.06), (0.19, 0.06), (0.15, 0.15), (0.0, 0.055), (-0.065, 0.055), (-0.065, -0.055)
+], 0.695, 0.725)
+_neck_steel = union([_neck_col, _top_plate])
+  | smooth(38)
+  | mat("valve2_neck_steel", color=(0.74, 0.77, 0.81), metallic=0.88, roughness=0.24)
+
+_blue_collar = cyl(0.110, 0.034, segs=28, z0=0.64)
+_blue_sleeve = cyl(0.074, 0.100, segs=28, z0=0.57)
+_blue_neck = union([_blue_collar, _blue_sleeve])
+  | smooth(42)
+  | mat("valve2_blue_collar", color=(0.10, 0.36, 0.80), metallic=0.50, roughness=0.30)
+
+# Articulated actuator_lever modeled at local (0, 0, 0), oscillating +-45 deg around Z [0, 0, 1]
+_lev_hub = cyl(0.048, 0.044, segs=24, z0=-0.022)
+_lev_nut = cyl(0.026, 0.022, segs=6, z0=0.022)
+_lev_arm_1 = box(0.20, 0.040, 0.024, at=(0.09, 0, 0.012)) | bevel(vertical, 0.008, segs=1)
+_lev_arm_2 = box(0.36, 0.036, 0.024, at=(0.33, 0, 0.038), rot=(0, -10, 0)) | bevel(vertical, 0.008, segs=1)
+_lev_trigger = box(0.20, 0.020, 0.016, at=(0.21, 0, -0.015), rot=(0, -6, 0))
+_lev_steel = union([_lev_hub, _lev_nut, _lev_arm_1, _lev_arm_2, _lev_trigger])
+  | smooth(35)
+  | mat("valve2_lever_steel", color=(0.78, 0.81, 0.85), metallic=0.90, roughness=0.22)
+
+_lev_grip = box(0.20, 0.048, 0.036, at=(0.42, 0, 0.052), rot=(0, -10, 0)) | bevel(all, 0.010, segs=1)
+  | mat("valve2_lever_grip_blue", color=(0.10, 0.36, 0.80), metallic=0.20, roughness=0.45)
+
+_actuator_lever = union([_lev_steel, _lev_grip])
+
+inst(_wafer_steel,    at=[(0, 0, 0)], group="阀门2", name="wafer_body")
+inst(_seat_liner,     at=[(0, 0, 0)], group="阀门2", name="epdm_seat_liner")
+inst(_neck_steel,     at=[(0, 0, 0)], group="阀门2", name="neck_quadrant")
+inst(_blue_neck,      at=[(0, 0, 0)], group="阀门2", name="blue_neck_collar")
+inst(_actuator_lever, at=[(0, 0, 0.755)], group="阀门2", name="actuator_lever")

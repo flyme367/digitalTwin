@@ -1,0 +1,62 @@
+# 斜角光伏板 - tilted-solar-panel
+# Target approxSizeMeters: [3.6, 1.6, 1.6] -> Sculta [3.60, 1.60, 1.60]
+# rootName: 斜角光伏板 (static)
+_root = "斜角光伏板"
+
+# 1. Multi-post long-bank galvanized steel racking (4 front + 4 rear posts on z0=0)
+# px = -1.38 + i * 0.92 for i in range(4)
+_foot_f = union([box(0.16, 0.16, 0.025, z0=0, at=(-1.38 + i * 0.92, -0.44, 0)) for i in range(4)])
+_foot_b = union([box(0.16, 0.16, 0.025, z0=0, at=(-1.38 + i * 0.92,  0.44, 0)) for i in range(4)])
+_post_f = union([box(0.055, 0.055, 0.68, z0=0.02, at=(-1.38 + i * 0.92, -0.44, 0)) for i in range(4)])
+_post_b = union([box(0.055, 0.055, 1.30, z0=0.02, at=(-1.38 + i * 0.92,  0.44, 0)) for i in range(4)])
+_ties   = union([box(0.04, 0.88, 0.04, at=(-1.38 + i * 0.92, 0.00, 0.58)) for i in range(4)])
+_rafters = union([
+  tube([(-1.38 + i * 0.92, -0.56, 0.61), (-1.38 + i * 0.92, 0.56, 1.39)], r=0.026, segs=8)
+  for i in range(4)
+])
+_purlins = union([
+  box(3.40, 0.05, 0.05, at=(0, -0.42, -0.045)) | rot(35, 0, 0) | move(0, 0, 1.07),
+  box(3.40, 0.05, 0.05, at=(0,  0.42, -0.045)) | rot(35, 0, 0) | move(0, 0, 1.07),
+  box(3.40, 0.05, 0.05, at=(0,  0.00, -0.045)) | rot(35, 0, 0) | move(0, 0, 1.07)
+])
+_support_posts_and_rails = union([_foot_f, _foot_b, _post_f, _post_b, _ties, _rafters, _purlins])
+  | mat("galvanized_steel", color=(0.66, 0.69, 0.73), metallic=0.80, roughness=0.30)
+
+# 2. Rear DC combiner/junction box & vertical cable conduit
+_junction_box = union([
+  box(0.24, 0.14, 0.28, at=(1.24, 0.50, 0.82)) | bevel(vertical, 0.015, segs=1),
+  cyl(0.018, 0.68, segs=10, z0=0.04, at=(1.24, 0.48, 0))
+]) | mat("combiner_grey", color=(0.50, 0.54, 0.58), metallic=0.45, roughness=0.42)
+
+# 3. Six side-by-side portrait tilted solar panels (3.58m X x 1.54m slant height, 35 deg tilt)
+_tilt = 35.0
+_pz = 1.07
+
+def portrait_frame(mx) = union([
+  box(0.58, 0.03, 0.042, at=(mx, -0.75, 0)),
+  box(0.58, 0.03, 0.042, at=(mx,  0.75, 0)),
+  box(0.03, 1.54, 0.042, at=(mx - 0.275, 0, 0)),
+  box(0.03, 1.54, 0.042, at=(mx + 0.275, 0, 0)),
+  box(0.55, 1.48, 0.014, at=(mx, 0, -0.014)),
+  box(0.008, 1.48, 0.010, at=(mx - 0.09, 0, 0.014)),
+  box(0.008, 1.48, 0.010, at=(mx + 0.09, 0, 0.014)),
+  box(0.54, 0.008, 0.010, at=(mx, -0.48, 0.014)),
+  box(0.54, 0.008, 0.010, at=(mx, -0.16, 0.014)),
+  box(0.54, 0.008, 0.010, at=(mx,  0.16, 0.014)),
+  box(0.54, 0.008, 0.010, at=(mx,  0.48, 0.014))
+])
+
+_panel_frames = union([
+  portrait_frame(-1.49 + i * 0.596) for i in range(6)
+]) | rot(_tilt, 0, 0) | move(0, 0, _pz)
+  | mat("alu_frame", color=(0.78, 0.81, 0.85), metallic=0.82, roughness=0.25)
+
+_solar_cells = union([
+  box(0.52, 1.46, 0.018, at=(-1.49 + i * 0.596, 0, 0.005)) for i in range(6)
+]) | rot(_tilt, 0, 0) | move(0, 0, _pz)
+  | mat("solar_cell_blue", color=(0.06, 0.22, 0.46), metallic=0.35, roughness=0.14)
+
+inst(_support_posts_and_rails, at=[(0, 0, 0)], group=_root, name="support_posts_and_rails")
+inst(_junction_box,           at=[(0, 0, 0)], group=_root, name="junction_box")
+inst(_panel_frames,           at=[(0, 0, 0)], group=_root, name="panel_frames")
+inst(_solar_cells,            at=[(0, 0, 0)], group=_root, name="solar_cells")

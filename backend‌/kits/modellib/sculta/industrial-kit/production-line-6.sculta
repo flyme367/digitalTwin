@@ -1,0 +1,96 @@
+# 产线设备6 - production-line-6 (Vented multi-door sintering/heat-treatment line)
+# Target approxSizeMeters: [3.6, 1.85, 1.3] -> Sculta [3.60, 1.30, 1.85]
+
+# --- 1. Elevated frame legs, tunnel body & slate-blue accent bands ---
+_feet = cyl(0.045, 0.04, segs=12, at=[
+  (-1.62 + (i % 5) * 0.81, -0.52 + floor(i / 5) * 1.04, 0.02) for i in range(10)
+]) | mat("rubber_foot", color=(0.10, 0.11, 0.13), roughness=0.82)
+
+_leg_cols = [
+  box(0.08, 0.08, 0.24, at=(-1.62 + (i % 5) * 0.81, -0.52 + floor(i / 5) * 1.04, 0.15))
+  for i in range(10)
+]
+_legs = box(3.32, 0.06, 0.06, at=(0, -0.52, 0.12))
+  | add(box(3.32, 0.06, 0.06, at=(0, 0.52, 0.12)))
+  | add(_leg_cols)
+  | mat("leg_dark", color=(0.14, 0.16, 0.20), metallic=0.50, roughness=0.45)
+
+_body_main = box(3.40, 1.22, 1.32, at=(0, 0, 0.92)) | bevel(vertical, 0.025, segs=2)
+  | add(box(3.60, 0.62, 0.34, at=(0, 0, 0.84)))
+  | mat("furnace_charcoal", color=(0.18, 0.21, 0.26), metallic=0.38, roughness=0.44)
+
+_slate_blue_trim = union([
+  box(3.44, 1.26, 0.12, at=(0, 0, 1.53)) | bevel(vertical, 0.015, segs=1),
+  box(3.44, 1.26, 0.09, at=(0, 0, 0.29)) | bevel(vertical, 0.015, segs=1),
+  box(0.09, 1.25, 1.12, at=(-1.68, 0, 0.91)),
+  box(0.09, 1.25, 1.12, at=( 1.68, 0, 0.91))
+]) | mat("trim_slate_blue", color=(0.30, 0.44, 0.58), metallic=0.32, roughness=0.40)
+
+_end_belts = union([
+  box(0.18, 0.44, 0.04, at=(-1.74, 0, 0.65)),
+  box(0.18, 0.44, 0.04, at=( 1.74, 0, 0.65))
+]) | mat("belt_dark", color=(0.11, 0.12, 0.14), roughness=0.78)
+
+# --- 2. Row of 5 insulated front chamber doors, latches & vent ports ---
+_door_plates = union([
+  box(0.52, 0.03, 0.96, at=(-1.20 + i * 0.60, -0.628, 0.90))
+  for i in range(5)
+]) | mat("door_gunmetal", color=(0.24, 0.28, 0.34), metallic=0.42, roughness=0.40)
+
+_door_handles = union([
+  box(0.025, 0.035, 0.22, at=(-1.00 + i * 0.60, -0.662, 0.90))
+  for i in range(5)
+]) | mat("latch_silver", color=(0.74, 0.77, 0.81), metallic=0.80, roughness=0.26)
+
+_door_latches_top = union([
+  box(0.035, 0.026, 0.07, at=(-1.38 + i * 0.60, -0.658, 1.22))
+  for i in range(5)
+]) | mat("latch_silver", color=(0.74, 0.77, 0.81), metallic=0.80, roughness=0.26)
+
+_door_latches_bot = union([
+  box(0.035, 0.026, 0.07, at=(-1.38 + i * 0.60, -0.658, 0.58))
+  for i in range(5)
+]) | mat("latch_silver", color=(0.74, 0.77, 0.81), metallic=0.80, roughness=0.26)
+
+_sight_ports = union([
+  box(0.24, 0.018, 0.12, at=(-1.20 + i * 0.60, -0.654, 1.18))
+  for i in range(5)
+]) | mat("sight_amber", color=(0.86, 0.50, 0.16), emissive=(0.65, 0.32, 0.08), emissive_strength=0.6)
+
+_ctrl_box = box(0.26, 0.05, 0.42, at=(1.54, -0.638, 1.12))
+  | mat("ctrl_dark", color=(0.13, 0.15, 0.19), roughness=0.42)
+
+_ctrl_hmi = box(0.18, 0.018, 0.14, at=(1.54, -0.674, 1.20))
+  | mat("hmi_cyan", color=(0.14, 0.58, 0.88), emissive=(0.10, 0.44, 0.78), emissive_strength=0.9)
+
+# --- 3. Four stepped top exhaust hoods & flue vents ---
+_exhaust_bases = union([
+  box(0.56, 0.68, 0.10, at=(-1.05 + i * 0.70, 0, 1.64)) | bevel(top_rim, 0.01, segs=1)
+  for i in range(4)
+]) | mat("hood_slate", color=(0.28, 0.34, 0.42), metallic=0.45, roughness=0.38)
+
+_exhaust_stacks = union([
+  cyl(0.14, 0.15, segs=20, at=(-1.05 + i * 0.70, 0, 1.765))
+  for i in range(4)
+]) | mat("flue_stainless", color=(0.74, 0.77, 0.81), metallic=0.80, roughness=0.28)
+
+_exhaust_collars = union([
+  cyl(0.17, 0.03, segs=20, at=(-1.05 + i * 0.70, 0, 1.835))
+  for i in range(4)
+]) | mat("flue_collar", color=(0.78, 0.80, 0.84), metallic=0.82, roughness=0.26)
+
+inst(_feet,              at=[(0, 0, 0)], group="产线设备6", name="leveling_feet")
+inst(_legs,              at=[(0, 0, 0)], group="产线设备6", name="support_legs")
+inst(_body_main,         at=[(0, 0, 0)], group="产线设备6", name="furnace_tunnel_body")
+inst(_slate_blue_trim,   at=[(0, 0, 0)], group="产线设备6", name="slate_blue_trim")
+inst(_end_belts,         at=[(0, 0, 0)], group="产线设备6", name="end_feed_belts")
+inst(_door_plates,       at=[(0, 0, 0)], group="产线设备6", name="chamber_doors")
+inst(_door_handles,      at=[(0, 0, 0)], group="产线设备6", name="door_handles")
+inst(_door_latches_top,  at=[(0, 0, 0)], group="产线设备6", name="door_latches_top")
+inst(_door_latches_bot,  at=[(0, 0, 0)], group="产线设备6", name="door_latches_bottom")
+inst(_sight_ports,       at=[(0, 0, 0)], group="产线设备6", name="pyrometer_ports")
+inst(_ctrl_box,          at=[(0, 0, 0)], group="产线设备6", name="temp_controller_box")
+inst(_ctrl_hmi,          at=[(0, 0, 0)], group="产线设备6", name="temp_controller_hmi")
+inst(_exhaust_bases,     at=[(0, 0, 0)], group="产线设备6", name="exhaust_hoods")
+inst(_exhaust_stacks,    at=[(0, 0, 0)], group="产线设备6", name="exhaust_stacks")
+inst(_exhaust_collars,   at=[(0, 0, 0)], group="产线设备6", name="exhaust_collars")

@@ -1,0 +1,4 @@
+base = box(0.42, 0.42, 0.08) | align_z0(0) | mat("steel", color=(0.36, 0.40, 0.44), metallic=0.6, roughness=0.44)
+pole = cyl(0.04, 1.55, segs=12) | align_z0(0.08) | mat("steel", color=(0.68, 0.72, 0.76), metallic=0.75, roughness=0.32)
+tri = extrude2d([(-0.42, 0.0), (0.42, 0.0), (0.0, 0.72)], -0.025, 0.025) | rot(90, 0, 0) | move(0, 0.05, 1.15) | mat("warn_y", color=(0.96, 0.78, 0.14), roughness=0.32)
+mark = box(0.07, 0.07, 0.34) | move(0, 0.06, 1.48) | mat("blk", color=(0.14, 0.15, 0.18), roughness=0.45)

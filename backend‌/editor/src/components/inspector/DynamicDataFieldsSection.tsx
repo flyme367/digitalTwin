@@ -1,0 +1,232 @@
+import { useState } from "react"
+import { ExternalLink, X } from "lucide-react"
+import { InspectorSection } from "@/components/inspector/primitives"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import type { DataSourceDef } from "@/lib/api"
+import type { OptionRoleMetaMap } from "@/lib/editorTypes"
+
+/** 右侧「数据」面板中的 `动态数据字段` 一级配置区，使用统一 InspectorSection */
+export function DynamicDataFieldsSection({
+  meta,
+  dataSources,
+  disabled = false,
+  onUpdateMeta,
+  onApplyBoundFieldValue,
+}: {
+  meta?: OptionRoleMetaMap
+  dataSources: readonly DataSourceDef[]
+  disabled?: boolean
+  onUpdateMeta: (updater: (prev: OptionRoleMetaMap) => OptionRoleMetaMap) => void
+  onApplyBoundFieldValue?: (optionKey: string, value: unknown) => void
+}) {
+  const [sectionOpen, setSectionOpen] = useState(true)
+  const [sectionLocked, setSectionLocked] = useState(false)
+  const entries = Object.values(meta?.relatedFields ?? {})
+  if (entries.length === 0) return null
+
+  const effectiveDisabled = disabled || sectionLocked
+  const availableFields: {
+    token: string
+    sourceId: string
+    fieldName: string
+    sampleVal: unknown
+  }[] = []
+
+  for (const ds of dataSources) {
+    const firstTable = ds.tables?.[0]
+    const firstRow = firstTable?.rows?.[0]
+    if (firstRow && typeof firstRow === "object") {
+      for (const [col, val] of Object.entries(firstRow)) {
+        availableFields.push({
+          token: `${ds.name}.${col}`,
+          sourceId: ds.id,
+          fieldName: col,
+          sampleVal: val,
+        })
+      }
+    } else if (ds.sampleJson) {
+      try {
+        const parsed: unknown = JSON.parse(ds.sampleJson)
+        if (Array.isArray(parsed) && parsed[0] && typeof parsed[0] === "object") {
+          for (const [col, val] of Object.entries(parsed[0] as Record<string, unknown>)) {
+            availableFields.push({
+              token: `${ds.name}.${col}`,
+              sourceId: ds.id,
+              fieldName: col,
+              sampleVal: val,
+            })
+          }
+        }
+      } catch {
+        // ignore invalid sampleJson
+      }
+    }
+  }
+
+  return (
+    <InspectorSection
+      title="动态数据字段"
+      open={sectionOpen}
+      onOpenChange={setSectionOpen}
+      locked={sectionLocked}
+      onToggleLock={() => setSectionLocked((v) => !v)}
+      menuDisabled={disabled}
+      onReset={() => {
+        if (effectiveDisabled) return
+        onUpdateMeta((prev) => ({
+          ...prev,
+          relatedFields: Object.fromEntries(
+            Object.entries(prev.relatedFields ?? {}).map(([key, item]) => [
+              key,
+              {
+                ...item,
+                boundField: "",
+                boundSourceId: undefined,
+              },
+            ]),
+          ),
+        }))
+      }}
+    >
+      <div className="flex flex-col gap-2 px-2.5 py-2">
+        {entries.map((entry) => (
+          <div key={entry.key} className="panel-subgroup">
+            <div className="panel-subgroup-header justify-between">
+              <span className="truncate text-xs">▾ 字段设置 - {entry.label}</span>
+              <button
+                type="button"
+                title="移除数据字段"
+                aria-label={`移除数据字段 ${entry.label}`}
+                disabled={effectiveDisabled}
+                onClick={() =>
+                  onUpdateMeta((prev) => {
+                    const next = { ...prev.relatedFields }
+                    delete next[entry.key]
+                    return { ...prev, relatedFields: next }
+                  })
+                }
+                className="flex size-4 items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex items-center gap-2 px-2.5 pb-2.5">
+              <span className="w-[64px] shrink-0 text-xs text-[var(--editor-text-regular)]">
+                数据字段
+              </span>
+              <div className="relative flex min-w-0 flex-1 items-center gap-1">
+                <Input
+                  value={entry.boundField ?? ""}
+                  disabled={effectiveDisabled}
+                  placeholder="拖入数据字段"
+                  aria-label={`${entry.label}数据字段`}
+                  onDragOver={(event) => {
+                    if (effectiveDisabled) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = "copy"
+                  }}
+                  onDrop={(event) => {
+                    if (effectiveDisabled) return
+                    event.preventDefault()
+                    const rawField =
+                      event.dataTransfer.getData("application/x-dt-data-field") ||
+                      event.dataTransfer.getData("text/plain")
+                    const nextField = rawField.trim()
+                    if (!nextField) return
+                    const matched = availableFields.find(
+                      (f) => f.token === nextField || f.fieldName === nextField,
+                    )
+                    onUpdateMeta((prev) => ({
+                      ...prev,
+                      relatedFields: {
+                        ...prev.relatedFields,
+                        [entry.key]: {
+                          ...entry,
+                          boundField: matched ? matched.token : nextField,
+                          boundSourceId: matched?.sourceId,
+                        },
+                      },
+                    }))
+                    if (matched && onApplyBoundFieldValue) {
+                      onApplyBoundFieldValue(entry.key, matched.sampleVal)
+                    }
+                  }}
+                  onChange={(event) => {
+                    const nextField = event.target.value
+                    const matched = availableFields.find(
+                      (f) => f.token === nextField || f.fieldName === nextField,
+                    )
+                    onUpdateMeta((prev) => ({
+                      ...prev,
+                      relatedFields: {
+                        ...prev.relatedFields,
+                        [entry.key]: {
+                          ...entry,
+                          boundField: nextField,
+                          boundSourceId: matched?.sourceId,
+                        },
+                      },
+                    }))
+                    if (matched && onApplyBoundFieldValue) {
+                      onApplyBoundFieldValue(entry.key, matched.sampleVal)
+                    }
+                  }}
+                  className="h-6 min-w-0 flex-1 rounded-[2px] border-[#545556] bg-[#161719] px-2 text-xs"
+                />
+                {availableFields.length > 0 && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        disabled={effectiveDisabled}
+                        title="选择已有数据源字段"
+                        aria-label={`选择${entry.label}数据源字段`}
+                        className="size-6 shrink-0 rounded-[2px]"
+                      >
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-52 p-1">
+                      <div className="flex max-h-48 flex-col overflow-y-auto">
+                        {availableFields.map((f) => (
+                          <button
+                            key={`${f.sourceId}:${f.fieldName}`}
+                            type="button"
+                            onClick={() => {
+                              onUpdateMeta((prev) => ({
+                                ...prev,
+                                relatedFields: {
+                                  ...prev.relatedFields,
+                                  [entry.key]: {
+                                    ...entry,
+                                    boundField: f.token,
+                                    boundSourceId: f.sourceId,
+                                  },
+                                },
+                              }))
+                              onApplyBoundFieldValue?.(entry.key, f.sampleVal)
+                            }}
+                            className="flex items-center justify-between rounded-[2px] px-2 py-1 text-left text-xs hover:bg-secondary"
+                          >
+                            <span className="truncate">{f.token}</span>
+                            <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
+                              {String(f.sampleVal)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </InspectorSection>
+  )
+}

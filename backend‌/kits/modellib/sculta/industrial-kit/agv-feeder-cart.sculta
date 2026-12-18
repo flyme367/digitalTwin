@@ -1,0 +1,83 @@
+# AVG送料车 - agv-feeder-cart
+# Target approxSizeMeters: [0.9, 1.7, 1.1] -> Sculta [0.90, 1.10, 1.70]
+_root = "AVG送料车"
+
+# 1. Lower Drive Chassis with recessed LiDAR pockets
+_lidar_cut_f = box(0.56, 0.14, 0.11, at=(0, -0.52, 0.14))
+_lidar_cut_r = box(0.56, 0.14, 0.11, at=(0,  0.52, 0.14))
+_chassis = box(0.88, 1.08, 0.28, z0=0.05)
+  | bevel(vertical, 0.08, segs=2)
+  | bevel(top_rim, 0.015, segs=1)
+  | cut([_lidar_cut_f, _lidar_cut_r])
+  | mat("chassis_dark", color=(0.15, 0.16, 0.18), metallic=0.48, roughness=0.44)
+
+# 2. LiDAR sensor visors + cyan LED indicator strips + rear e-stop
+_lidar_visor = union([
+  box(0.52, 0.06, 0.08, at=(0, -0.49, 0.14)) | bevel(all, 0.01, segs=1),
+  box(0.52, 0.06, 0.08, at=(0,  0.49, 0.14)) | bevel(all, 0.01, segs=1)
+]) | mat("lidar_glass", color=(0.04, 0.04, 0.06), metallic=0.20, roughness=0.12)
+
+_led_bars = union([
+  box(0.46, 0.02, 0.018, at=(0, -0.535, 0.25)),
+  box(0.46, 0.02, 0.018, at=(0,  0.535, 0.25))
+]) | mat("status_cyan", color=(0.12, 0.85, 0.96), emissive=(0.12, 0.85, 0.98), emissive_strength=1.8)
+
+_lidar_bumper = union([_lidar_visor, _led_bars])
+
+# 3. 4 AGV Drive/Caster Wheels touching z0=0
+_wheel_rubber = cyl(0.075, 0.055, segs=20, axis=x, at=[
+  (-0.34, -0.36, 0.075), ( 0.34, -0.36, 0.075),
+  (-0.34,  0.36, 0.075), ( 0.34,  0.36, 0.075)
+]) | smooth(42) | mat("tire_black", color=(0.09, 0.09, 0.10), roughness=0.82)
+
+_wheel_hubs = union([
+  cyl(0.042, 0.062, segs=16, axis=x, at=[
+    (-0.34, -0.36, 0.075), ( 0.34, -0.36, 0.075),
+    (-0.34,  0.36, 0.075), ( 0.34,  0.36, 0.075)
+  ]),
+  box(0.72, 0.05, 0.05, at=(0, -0.36, 0.075)),
+  box(0.72, 0.05, 0.05, at=(0,  0.36, 0.075))
+]) | smooth(42) | mat("hub_steel", color=(0.56, 0.59, 0.62), metallic=0.80, roughness=0.30)
+
+_wheels = union([_wheel_rubber, _wheel_hubs])
+
+# 4. Tall White Multi-Tier Open-Front Shelving Cabinet (z=0.32..1.70, open toward -Y)
+_cab_outer = box(0.84, 1.04, 1.38, z0=0.32)
+  | bevel(vertical, 0.04, segs=2)
+  | bevel(top_rim, 0.02, segs=1)
+_cab_cut = box(0.74, 0.96, 1.24, at=(0, -0.08, 0.99))
+_rack_enclosure = _cab_outer
+  | cut(_cab_cut)
+  | mat("cabinet_white", color=(0.95, 0.96, 0.97), metallic=0.05, roughness=0.30)
+
+# 5. Internal Shelves + Dark Liners + Front Retaining Lips
+_shelf_plates = box(0.76, 0.92, 0.032, at=[
+  (0, 0.01, 0.375),
+  (0, 0.01, 0.815),
+  (0, 0.01, 1.245)
+]) | mat("cabinet_white", color=(0.95, 0.96, 0.97), metallic=0.05, roughness=0.30)
+
+_shelf_liners = union([
+  box(0.72, 0.86, 0.012, at=(0, 0.01, 0.395)),
+  box(0.72, 0.86, 0.012, at=(0, 0.01, 0.835)),
+  box(0.72, 0.86, 0.012, at=(0, 0.01, 1.265)),
+  box(0.74, 0.025, 0.045, at=(0, -0.44, 0.40)),
+  box(0.74, 0.025, 0.045, at=(0, -0.44, 0.84)),
+  box(0.74, 0.025, 0.045, at=(0, -0.44, 1.27))
+]) | mat("liner_grey", color=(0.24, 0.26, 0.29), metallic=0.25, roughness=0.60)
+
+_shelves = union([_shelf_plates, _shelf_liners])
+
+# 6. Side Grab Handles & Vertical Accent Trim
+_side_handles = union([
+  arc_tube(center=(-0.42, 0.26, 1.00), rx=0.05, rz=0.22, start=90, end=270, r=0.016),
+  arc_tube(center=( 0.42, 0.26, 1.00), rx=0.05, rz=0.22, start=-90, end=90, r=0.016),
+  box(0.02, 0.14, 0.08, at=(0.42, -0.10, 1.56))
+]) | smooth(42) | mat("hub_steel", color=(0.56, 0.59, 0.62), metallic=0.80, roughness=0.30)
+
+inst(_chassis,        at=[(0,0,0)], group=_root, name="chassis")
+inst(_wheels,         at=[(0,0,0)], group=_root, name="wheels")
+inst(_lidar_bumper,   at=[(0,0,0)], group=_root, name="lidar_bumper")
+inst(_rack_enclosure, at=[(0,0,0)], group=_root, name="rack_enclosure")
+inst(_shelves,        at=[(0,0,0)], group=_root, name="shelves")
+inst(_side_handles,   at=[(0,0,0)], group=_root, name="side_handles")

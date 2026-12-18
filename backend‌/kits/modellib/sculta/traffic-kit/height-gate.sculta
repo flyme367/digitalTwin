@@ -1,0 +1,5 @@
+p1 = cyl(0.12, 3.0, segs=16) | align_z0(0) | move(-1.85, 0, 0) | mat("ylw", color=(0.94, 0.72, 0.14), metallic=0.4, roughness=0.38)
+p2 = cyl(0.12, 3.0, segs=16) | align_z0(0) | move(1.85, 0, 0) | mat("ylw", color=(0.94, 0.72, 0.14), metallic=0.4, roughness=0.38)
+beam = box(3.95, 0.22, 0.26) | align_z0(2.85) | mat("ylw", color=(0.94, 0.72, 0.14), metallic=0.4, roughness=0.38)
+sign = cyl(0.34, 0.06, segs=22, axis=y) | move(0, 0.12, 2.98) | mat("sign_r", color=(0.88, 0.20, 0.18), roughness=0.32)
+inner = cyl(0.24, 0.07, segs=20, axis=y) | move(0, 0.12, 2.98) | mat("wht", color=(0.96, 0.97, 0.98), roughness=0.30)

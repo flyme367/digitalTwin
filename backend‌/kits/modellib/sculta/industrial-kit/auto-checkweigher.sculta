@@ -1,0 +1,73 @@
+# 自动称重机 - auto-checkweigher
+# Target approxSizeMeters: [1.5, 1.45, 1.0] -> Sculta [1.50, 1.00, 1.45]
+# Static stainless-steel dynamic belt checkweigher with upright mast & tilted touchscreen HMI
+
+_by = -0.10
+
+_stainless_base = union([
+  # 4 tubular stainless legs + round leveling foot pads (z0=0)
+  cyl(0.045, 0.025, segs=14, z0=0, at=[(-0.36, _by - 0.26, 0), (0.36, _by - 0.26, 0), (-0.36, _by + 0.26, 0), (0.36, _by + 0.26, 0)]),
+  cyl(0.026, 0.42, segs=14, z0=0.02, at=[(-0.36, _by - 0.26, 0), (0.36, _by - 0.26, 0), (-0.36, _by + 0.26, 0), (0.36, _by + 0.26, 0)]),
+  # Lower H-frame crossbars
+  cyl(0.018, 0.72, segs=12, axis=x, at=[(0, _by - 0.26, 0.18), (0, _by + 0.26, 0.18)]),
+  cyl(0.018, 0.52, segs=12, axis=y, at=[(-0.36, _by, 0.18), (0.36, _by, 0.18)]),
+  # Central stainless load-cell enclosure cabinet
+  box(0.76, 0.56, 0.34, at=(0, _by, 0.54)) | bevel(vertical, 0.02, segs=1),
+  # Extended conveyor side rails across X=-0.75..+0.75 (3-section bed)
+  box(1.50, 0.035, 0.09, at=(0, _by - 0.28, 0.75)),
+  box(1.50, 0.035, 0.09, at=(0, _by + 0.28, 0.75)),
+  # Stainless end roller guards & under-bed support brackets
+  box(0.52, 0.52, 0.05, at=(-0.48, _by, 0.71)),
+  box(0.52, 0.52, 0.05, at=( 0.48, _by, 0.71)),
+  cyl(0.032, 0.52, segs=14, axis=y, at=[(-0.74, _by, 0.755), (0.74, _by, 0.755)])
+]) | mat("stainless_steel", color=(0.76, 0.78, 0.81), metallic=0.86, roughness=0.24)
+
+# 3 segmented dynamic checkweigher belts (infeed, isolated central weigh cell, outfeed) + side photo-eye sensors
+_belt_pads = union([
+  box(0.46, 0.50, 0.04, at=(-0.50, _by, 0.76)),
+  box(0.46, 0.50, 0.04, at=( 0.00, _by, 0.762)),
+  box(0.46, 0.50, 0.04, at=( 0.50, _by, 0.76))
+]) | mat("belt_slate", color=(0.18, 0.20, 0.23), roughness=0.72)
+
+_photo_eyes = union([
+  box(0.04, 0.04, 0.14, at=(-0.22, _by - 0.30, 0.83)),
+  box(0.04, 0.04, 0.14, at=( 0.22, _by + 0.30, 0.83))
+]) | mat("sensor_dark", color=(0.14, 0.16, 0.18), metallic=0.4, roughness=0.4)
+
+_weigh_belts = union([_belt_pads, _photo_eyes])
+
+# Upright stainless column on +Y rear side (total Y spans -0.42..+0.48 -> ~0.90-1.00m)
+_hmi_column = union([
+  # Rear outrigger support arm from central cabinet to column base
+  box(0.18, 0.30, 0.08, at=(-0.10, _by + 0.34, 0.52)),
+  box(0.14, 0.14, 0.03, at=(-0.10, 0.38, 0.57)),
+  # Vertical tubular mast rising up to z=1.28
+  cyl(0.038, 0.74, segs=16, z0=0.56, at=(-0.10, 0.38, 0)),
+  # Top forward-cantilevered neck arm toward -Y
+  box(0.08, 0.24, 0.065, at=(-0.10, 0.27, 1.26)),
+  # Status light tower post
+  cyl(0.016, 0.12, segs=10, at=(-0.10, 0.38, 1.35))
+]) | mat("stainless_steel", color=(0.76, 0.78, 0.81), metallic=0.86, roughness=0.24)
+
+# Tilted touchscreen HMI console facing forward (-Y) and slightly upward (+Z via rot(-28, 0, 0))
+_hmi_console = union([
+  box(0.40, 0.09, 0.28) | bevel(vertical, 0.015, segs=1) | rot(-28, 0, 0) | move(-0.10, 0.14, 1.26)
+    | mat("stainless_steel", color=(0.76, 0.78, 0.81), metallic=0.86, roughness=0.24),
+  box(0.35, 0.02, 0.23) | rot(-28, 0, 0) | move(-0.10, 0.10, 1.28)
+    | mat("bezel_dark", color=(0.14, 0.16, 0.19), roughness=0.40),
+  box(0.30, 0.015, 0.18) | rot(-28, 0, 0) | move(-0.10, 0.092, 1.285)
+    | mat("hmi_cyan", color=(0.24, 0.64, 0.90), emissive=(0.16, 0.52, 0.84), emissive_strength=1.1),
+  # Green start button & red E-stop on lower bevel
+  cyl(0.016, 0.02, segs=12, axis=y) | rot(-28, 0, 0) | move(0.02, 0.13, 1.175)
+    | mat("btn_green", color=(0.18, 0.82, 0.38), emissive=(0.10, 0.65, 0.28), emissive_strength=0.8),
+  cyl(0.020, 0.025, segs=12, axis=y) | rot(-28, 0, 0) | move(0.09, 0.13, 1.175)
+    | mat("estop_red", color=(0.84, 0.14, 0.14), roughness=0.35),
+  # Top green beacon cap (Z_top = 1.45)
+  cyl(0.026, 0.045, segs=14, at=(-0.10, 0.38, 1.427))
+    | mat("btn_green", color=(0.18, 0.82, 0.38), emissive=(0.14, 0.76, 0.32), emissive_strength=1.2)
+])
+
+inst(_stainless_base, at=[(0, 0, 0)], group="自动称重机", name="stainless_base")
+inst(_weigh_belts,    at=[(0, 0, 0)], group="自动称重机", name="weigh_belts")
+inst(_hmi_column,     at=[(0, 0, 0)], group="自动称重机", name="hmi_column")
+inst(_hmi_console,    at=[(0, 0, 0)], group="自动称重机", name="hmi_console")

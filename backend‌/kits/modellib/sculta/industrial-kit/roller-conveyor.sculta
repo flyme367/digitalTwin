@@ -1,0 +1,60 @@
+# 滚轮传送带 - roller-conveyor
+# Target approxSizeMeters: [3.2, 0.8, 0.9] -> Sculta [3.20, 0.90, 0.80]
+# Tracks: roller_0..roller_7 (spin [0,1,0], 2 rev)
+
+_conveyor_frame = union([
+  # Side C-channel rails
+  box(3.20, 0.055, 0.14, at=(0, -0.39, 0.71)),
+  box(3.20, 0.055, 0.14, at=(0,  0.39, 0.71)),
+  # Raised side guide guard rails (top at Z=0.80)
+  box(3.18, 0.025, 0.04, at=(0, -0.40, 0.78)),
+  box(3.18, 0.025, 0.04, at=(0,  0.40, 0.78)),
+  # End tie bars & internal cross braces
+  box(0.05, 0.76, 0.10, at=(-1.56, 0, 0.70)),
+  box(0.05, 0.76, 0.10, at=( 1.56, 0, 0.70)),
+  box(0.05, 0.76, 0.06, at=( 0.00, 0, 0.67)),
+  # Chain drive cover housing along -Y (reaches Y=-0.45 -> total Y=0.90)
+  box(2.96, 0.045, 0.10, at=(0, -0.4275, 0.715)),
+  # +Y balancing electrical bus rail
+  box(2.60, 0.035, 0.05, at=(0,  0.4325, 0.71)),
+  # Under-frame drive gearmotor
+  box(0.24, 0.22, 0.16, at=(-0.90, -0.18, 0.56)),
+  cyl(0.065, 0.22, segs=16, axis=x, at=(-0.68, -0.18, 0.56)),
+  # 4 pairs of H-frame support legs + leveling feet
+  union([
+    union([
+      cyl(0.045, 0.03, segs=12, z0=0, at=(-1.30 + 0.866 * i, -0.37, 0)),
+      cyl(0.045, 0.03, segs=12, z0=0, at=(-1.30 + 0.866 * i,  0.37, 0)),
+      box(0.055, 0.055, 0.64, z0=0.025, at=(-1.30 + 0.866 * i, -0.37, 0)),
+      box(0.055, 0.055, 0.64, z0=0.025, at=(-1.30 + 0.866 * i,  0.37, 0)),
+      box(0.045, 0.74, 0.045, at=(-1.30 + 0.866 * i, 0, 0.24))
+    ]) for i in range(4)
+  ])
+]) | mat("frame_dark", color=(0.24, 0.26, 0.29), metallic=0.55, roughness=0.40)
+
+# 7 intermediate passive stainless rollers between the 8 animated drive rollers
+_passive_rollers = union([
+  union([
+    cyl(0.044, 0.72, segs=20, axis=y, at=(-1.14 + 0.38 * i, 0, 0.735)),
+    cyl(0.014, 0.80, segs=10, axis=y, at=(-1.14 + 0.38 * i, 0, 0.735))
+  ]) for i in range(7)
+]) | mat("stainless_roller", color=(0.76, 0.78, 0.81), metallic=0.88, roughness=0.22)
+
+# Animated drive roller prototype around (0,0,0), axis=y
+# Instancing 8 times with name="roller" generates exact nodes roller_0 .. roller_7
+_roller_barrel = union([
+  cyl(0.045, 0.72, segs=22, axis=y),
+  cyl(0.015, 0.82, segs=10, axis=y),
+  # Subtle machined groove band & end-cap spline so rotation is visually legible
+  cyl(0.047, 0.02, segs=10, axis=y, at=(0, -0.32, 0)),
+  cyl(0.047, 0.02, segs=10, axis=y, at=(0,  0.32, 0))
+]) | mat("stainless_roller", color=(0.80, 0.82, 0.85), metallic=0.90, roughness=0.20)
+
+_roller_sprocket = cyl(0.051, 0.025, segs=6, axis=y, at=(0, -0.375, 0))
+  | mat("sprocket_dark", color=(0.35, 0.37, 0.40), metallic=0.75, roughness=0.32)
+
+_drive_roller = union([_roller_barrel, _roller_sprocket])
+
+inst(_conveyor_frame,  at=[(0, 0, 0)], group="滚轮传送带", name="conveyor_frame")
+inst(_passive_rollers, at=[(0, 0, 0)], group="滚轮传送带", name="passive_rollers")
+inst(_drive_roller,    at=[(-1.33 + 0.38 * i, 0, 0.735) for i in range(8)], group="滚轮传送带", name="roller")

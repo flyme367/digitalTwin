@@ -1,0 +1,258 @@
+// Project catalog, template catalog, and asset upload response FlatBuffers protocol (DTPC).
+// Pure native FlatBuffers (zero JSON transport).
+
+enum ProjectEntryKind : ubyte {
+  Project = 0,
+  Folder = 1
+}
+
+enum TemplateCategoryKind : ubyte {
+  Visualization = 0,
+  Twin = 1,
+  Physics = 2,
+  GisMap = 3,
+  BiReport = 4
+}
+
+table ProjectRecordMeta {
+  id:string (required);
+  name:string (required);
+  kind:ProjectEntryKind = Project;
+  folder_id:string;
+  tags:[string];
+  template_id:string;
+  draft_revision:string;
+  published_slug:string;
+  published_hash:string;
+  created_at_ms:ulong = 0;
+  updated_at_ms:ulong = 0;
+  dtpj_summary:[ubyte];
+  deleted_at_ms:ulong = 0;
+}
+
+table ProjectTemplateItem {
+  id:string (required);
+  category:TemplateCategoryKind = Visualization;
+  name:string (required);
+  description:string;
+  suggested_name:string;
+  dtpj_snapshot:[ubyte] (required);
+}
+
+table ProjectUpsertMsg {
+  name:string;
+  kind:ProjectEntryKind = Project;
+  has_kind:bool = false;
+  folder_id:string;
+  clear_folder_id:bool = false;
+  tags:[string];
+  has_tags:bool = false;
+  template_id:string;
+  expected_revision:string;
+  clear_expected_revision:bool = false;
+  dtpj_snapshot:[ubyte];
+  clear_scene:bool = false;
+}
+
+table ProjectDetailMsg {
+  meta:ProjectRecordMeta (required);
+  dtpj_snapshot:[ubyte];
+}
+
+table ProjectListMsg {
+  items:[ProjectRecordMeta];
+}
+
+table ProjectTemplateCatalogMsg {
+  templates:[ProjectTemplateItem];
+}
+
+table AssetUploadMsg {
+  url:string (required);
+  key:string;
+  sha256:string;
+  byte_len:ulong = 0;
+  mime_type:string;
+}
+
+enum CatalogValueKind : ubyte {
+  Null = 0,
+  Bool = 1,
+  Number = 2,
+  Text = 3,
+  List = 4,
+  Fields = 5
+}
+
+table CatalogField {
+  key:string (required);
+  value:CatalogValue (required);
+}
+
+table CatalogValue {
+  kind:CatalogValueKind = Null;
+  bool_val:bool = false;
+  num_val:double = 0;
+  text_val:string;
+  items:[CatalogValue];
+  fields:[CatalogField];
+}
+
+table AssetFolderItem {
+  id:string (required);
+  name:string (required);
+  parent_id:string;
+  created_at_ms:ulong = 0;
+  updated_at_ms:ulong = 0;
+}
+
+table AssetFolderListMsg {
+  items:[AssetFolderItem];
+}
+
+table AssetFolderDetailMsg {
+  item:AssetFolderItem (required);
+}
+
+table AssetFolderUpsertMsg {
+  name:string;
+  parent_id:string;
+  clear_parent_id:bool = false;
+}
+
+table AssetTemplateItem {
+  id:string (required);
+  folder_id:string;
+  name:string (required);
+  category:string (required);
+  sub_category:string;
+  preset_id:string;
+  description:string;
+  thumbnail_url:string;
+  payload_fields:[CatalogField];
+  created_at_ms:ulong = 0;
+  updated_at_ms:ulong = 0;
+}
+
+table AssetTemplateListMsg {
+  items:[AssetTemplateItem];
+}
+
+table AssetTemplateDetailMsg {
+  item:AssetTemplateItem (required);
+}
+
+table AssetTemplateUpsertMsg {
+  name:string;
+  folder_id:string;
+  clear_folder_id:bool = false;
+  category:string;
+  sub_category:string;
+  clear_sub_category:bool = false;
+  preset_id:string;
+  clear_preset_id:bool = false;
+  description:string;
+  clear_description:bool = false;
+  thumbnail_bytes:[ubyte];
+  thumbnail_mime:string;
+  thumbnail_url:string;
+  clear_thumbnail_url:bool = false;
+  payload_fields:[CatalogField];
+  has_payload:bool = false;
+}
+
+enum CloudSessionAction : ubyte {
+  Acquire = 0,
+  Heartbeat = 1,
+  Release = 2
+}
+
+table CloudSessionReqMsg {
+  session_id:string (required);
+  action:CloudSessionAction = Acquire;
+}
+
+table CloudSessionRespMsg {
+  allowed:bool = true;
+  active_count:uint = 0;
+  max_concurrency:uint = 0;
+  overflow_url:string;
+  stun_turn_urls:[string];
+  session_id:string;
+  ttl_sec:uint = 30;
+  cloud_render_enabled:bool = false;
+}
+
+enum ProjectTrashAction : ubyte {
+  Restore = 0,
+  Purge = 1,
+  EmptyTrash = 2
+}
+
+table ProjectTrashActionReqMsg {
+  action:ProjectTrashAction = Restore;
+  project_id:string;
+}
+
+table ProjectImportReqMsg {
+  dtpj_bytes:[ubyte];
+  restore_dynamic_sources:bool = true;
+  name:string;
+}
+
+table ProjectExportReqMsg {
+  project_id:string;
+  convert_dynamic_to_static:bool = false;
+}
+
+table ProjectExportRespMsg {
+  dtpj_bytes:[ubyte];
+  filename:string;
+}
+
+enum CatalogMessageKind : ubyte {
+  ProjectList = 0,
+  ProjectDetail = 1,
+  ProjectUpsert = 2,
+  TemplateCatalog = 3,
+  AssetUpload = 4,
+  Error = 5,
+  AssetFolderList = 6,
+  AssetFolderDetail = 7,
+  AssetFolderUpsert = 8,
+  AssetTemplateList = 9,
+  AssetTemplateDetail = 10,
+  AssetTemplateUpsert = 11,
+  Ok = 12,
+  CloudSessionRequest = 13,
+  CloudSessionResponse = 14,
+  ProjectTrashActionReq = 15,
+  ProjectImportReq = 16,
+  ProjectExportReq = 17,
+  ProjectExportResp = 18
+}
+
+table ProjectCatalogEnvelope {
+  kind:CatalogMessageKind = ProjectList;
+  project_list:ProjectListMsg;
+  project_detail:ProjectDetailMsg;
+  project_upsert:ProjectUpsertMsg;
+  template_catalog:ProjectTemplateCatalogMsg;
+  asset_upload:AssetUploadMsg;
+  error_message:string;
+  asset_folder_list:AssetFolderListMsg;
+  asset_folder_detail:AssetFolderDetailMsg;
+  asset_folder_upsert:AssetFolderUpsertMsg;
+  asset_template_list:AssetTemplateListMsg;
+  asset_template_detail:AssetTemplateDetailMsg;
+  asset_template_upsert:AssetTemplateUpsertMsg;
+  cloud_session_req:CloudSessionReqMsg;
+  cloud_session_resp:CloudSessionRespMsg;
+  project_trash_action_req:ProjectTrashActionReqMsg;
+  project_import_req:ProjectImportReqMsg;
+  project_export_req:ProjectExportReqMsg;
+  project_export_resp:ProjectExportRespMsg;
+}
+
+root_type ProjectCatalogEnvelope;
+file_identifier "DTPC";

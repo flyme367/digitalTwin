@@ -1,0 +1,4 @@
+b0 = box(5.2, 4.2, 0.3) | align_z0(0) | mat("plaza", color=(0.68, 0.66, 0.62), roughness=0.75)
+hall = box(4.2, 2.8, 2.4) | align_z0(0.3) | mat("wall", color=(0.88, 0.84, 0.78), roughness=0.68)
+band = box(4.36, 2.96, 0.42) | align_z0(2.4) | mat("red_roof", color=(0.78, 0.18, 0.16), roughness=0.52)
+cap = box(2.6, 1.8, 0.85) | align_z0(2.82) | mat("gold_top", color=(0.86, 0.68, 0.28), metallic=0.45, roughness=0.36)

@@ -1,0 +1,6 @@
+base = box(1.8, 1.8, 0.36) | align_z0(0) | mat("concrete", color=(0.56, 0.58, 0.62), roughness=0.82)
+mast = box(0.46, 0.46, 3.8) | align_z0(0.36) | mat("crane_y", color=(0.94, 0.68, 0.14), metallic=0.45, roughness=0.38)
+cab = box(0.68, 0.62, 0.62) | align_z0(3.55) | move(0.36, 0.36, 0) | mat("glass_cab", color=(0.24, 0.42, 0.60), metallic=0.5, roughness=0.20)
+jib = box(3.8, 0.30, 0.32) | align_z0(4.15) | move(0.95, 0, 0) | mat("crane_y", color=(0.94, 0.68, 0.14), metallic=0.45, roughness=0.38)
+cw = box(0.75, 0.52, 0.48) | align_z0(4.02) | move(-0.95, 0, 0) | mat("concrete", color=(0.44, 0.46, 0.50), roughness=0.80)
+hook = cyl(0.03, 1.4, segs=8) | move(2.15, 0, 3.45) | mat("steel", color=(0.30, 0.34, 0.38), metallic=0.8, roughness=0.32)

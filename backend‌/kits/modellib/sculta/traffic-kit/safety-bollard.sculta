@@ -1,0 +1,4 @@
+base = cyl(0.18, 0.06, segs=18) | align_z0(0) | mat("blk", color=(0.16, 0.18, 0.20), roughness=0.72)
+post = cyl(0.085, 0.96, segs=18) | align_z0(0.06) | smooth(45) | mat("ylw", color=(0.94, 0.72, 0.14), roughness=0.36)
+band1 = cyl(0.089, 0.14, segs=18) | align_z0(0.68) | mat("refl", color=(0.96, 0.98, 1.0), emissive=(0.18, 0.20, 0.22), roughness=0.20)
+band2 = cyl(0.089, 0.14, segs=18) | align_z0(0.40) | mat("blk_band", color=(0.14, 0.15, 0.18), roughness=0.50)

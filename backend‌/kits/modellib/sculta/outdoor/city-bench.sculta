@@ -1,0 +1,4 @@
+leg1 = box(0.10, 0.62, 0.44) | align_z0(0) | move(-0.76, 0, 0) | mat("iron", color=(0.24, 0.26, 0.30), metallic=0.7, roughness=0.42)
+leg2 = box(0.10, 0.62, 0.44) | align_z0(0) | move(0.76, 0, 0) | mat("iron", color=(0.24, 0.26, 0.30), metallic=0.7, roughness=0.42)
+seat = box(1.85, 0.52, 0.07) | align_z0(0.44) | mat("wood", color=(0.64, 0.42, 0.24), roughness=0.68)
+back = box(1.85, 0.07, 0.42) | rot(-14, 0, 0) | align_z0(0.48) | move(0, -0.24, 0) | mat("wood", color=(0.64, 0.42, 0.24), roughness=0.68)

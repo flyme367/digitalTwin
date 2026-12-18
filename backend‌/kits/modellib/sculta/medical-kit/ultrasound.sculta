@@ -1,0 +1,5 @@
+base = box(0.68, 0.78, 0.14) | align_z0(0.08) | mat("med_grey", color=(0.78, 0.82, 0.86), roughness=0.36)
+tower = box(0.52, 0.54, 0.84) | bevel("all", 0.04, segs=2) | align_z0(0.22) | mat("med_wht", color=(0.90, 0.93, 0.96), roughness=0.30)
+console = box(0.64, 0.44, 0.10) | rot(12, 0, 0) | align_z0(1.02) | move(0, 0.16, 0) | mat("kbd", color=(0.24, 0.28, 0.34), roughness=0.45)
+arm = cyl(0.045, 0.42, segs=12) | align_z0(1.04) | move(0, -0.10, 0) | mat("steel", color=(0.72, 0.76, 0.82), metallic=0.7, roughness=0.30)
+screen = box(0.58, 0.06, 0.40) | align_z0(1.36) | move(0, -0.06, 0) | mat("us_scr", color=(0.14, 0.38, 0.56), emissive=(0.06, 0.20, 0.32), roughness=0.16)

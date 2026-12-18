@@ -1,0 +1,6 @@
+hull = extrude2d([(-0.95, -2.6), (0.95, -2.6), (1.05, 1.5), (0.0, 2.95), (-1.05, 1.5)], 0.0, 0.85) | mat("hull_red", color=(0.58, 0.18, 0.18), roughness=0.62)
+deck = extrude2d([(-0.92, -2.55), (0.92, -2.55), (1.00, 1.48), (0.0, 2.86), (-1.00, 1.48)], 0.85, 1.15) | mat("hull_navy", color=(0.20, 0.30, 0.44), roughness=0.52)
+bridge = box(1.52, 0.95, 1.15) | align_z0(1.15) | move(0, -1.75, 0) | mat("bridge_wht", color=(0.90, 0.92, 0.95), roughness=0.42)
+win = box(1.56, 0.35, 0.22) | align_z0(1.92) | move(0, -1.45, 0) | mat("glass", color=(0.18, 0.32, 0.46), metallic=0.5, roughness=0.16)
+c1 = box(1.42, 1.15, 0.62) | align_z0(1.15) | move(0, -0.35, 0) | mat("cont_blue", color=(0.22, 0.54, 0.82), roughness=0.55)
+c2 = box(1.42, 1.15, 0.62) | align_z0(1.15) | move(0, 0.92, 0) | mat("cont_orange", color=(0.86, 0.42, 0.18), roughness=0.55)

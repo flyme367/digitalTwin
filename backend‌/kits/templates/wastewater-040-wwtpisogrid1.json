@@ -1,0 +1,1 @@
+{"uid": "ww-iso-grid-floor", "name": "2.5D深海蓝等轴测网格底板", "type": "widget.25d.equipment", "position": [0, 0], "size": [1920, 1080], "options": {"size": [1920, 1080], "equipment-type": "iso-grid", "equipment-index": 27, "show-label": false, "animate": true, "animation-speed": 18, "accent-color": "#22d3ee", "background": true, "background-color": "#080d1a", "no-events": true}}

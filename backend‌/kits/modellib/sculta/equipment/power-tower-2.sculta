@@ -1,0 +1,74 @@
+# 电力塔Ⅱ - power-tower-2
+# Target approxSizeMeters: [2.4, 6.0, 2.4] -> Sculta [2.40, 2.40, 6.00]
+# layerTree: 电力塔Ⅱ -> 电力塔Ⅱ_primitive0, 电力塔Ⅱ_primitive1
+def strut(x0, y0, z0, x1, y1, z1, r=0.066) = tube([(x0, y0, z0), (x1, y1, z1)], r=r, segs=6)
+
+def xbay(w0, z0, w1, z1, r=0.075) = [
+  strut(-w0, -w0, z0,  w0, -w0, z0, r),
+  strut(-w0,  w0, z0,  w0,  w0, z0, r),
+  strut(-w0, -w0, z0, -w0,  w0, z0, r),
+  strut( w0, -w0, z0,  w0,  w0, z0, r),
+  strut(-w0, -w0, z0,  w1, -w1, z1, r),
+  strut( w0, -w0, z0, -w1, -w1, z1, r),
+  strut(-w0,  w0, z0,  w1,  w1, z1, r),
+  strut( w0,  w0, z0, -w1,  w1, z1, r),
+  strut(-w0, -w0, z0, -w1,  w1, z1, r),
+  strut(-w0,  w0, z0, -w1, -w1, z1, r),
+  strut( w0, -w0, z0,  w1,  w1, z1, r),
+  strut( w0,  w0, z0,  w1, -w1, z1, r)
+]
+
+def crossarm_pair(span, w_col, z_top, z_bot, r=0.052) = [
+  strut(-w_col - 0.15, -w_col, z_top, -span, 0, z_top, r),
+  strut(-w_col - 0.15,  w_col, z_top, -span, 0, z_top, r),
+  strut(-w_col - 0.15, -w_col, z_bot, -span, 0, z_top, r * 0.92),
+  strut(-w_col - 0.15,  w_col, z_bot, -span, 0, z_top, r * 0.92),
+  strut( w_col + 0.15, -w_col, z_top,  span, 0, z_top, r),
+  strut( w_col + 0.15,  w_col, z_top,  span, 0, z_top, r),
+  strut( w_col + 0.15, -w_col, z_bot,  span, 0, z_top, r * 0.92),
+  strut( w_col + 0.15,  w_col, z_bot,  span, 0, z_top, r * 0.92)
+]
+
+_footings = union([
+  box(0.28, 0.28, 0.16, z0=0, at=(-1.98, -1.98, 0.08)),
+  box(0.28, 0.28, 0.16, z0=0, at=( 1.98, -1.98, 0.08)),
+  box(0.28, 0.28, 0.16, z0=0, at=( 1.98,  1.98, 0.08)),
+  box(0.28, 0.28, 0.16, z0=0, at=(-1.98,  1.98, 0.08))
+])
+
+_shaft = union([
+  _footings,
+  tube([(-1.98,-1.98,0.06), (-0.65,-0.65,5.20), (-0.50,-0.50,11.20)], r=0.090, segs=6),
+  tube([( 1.98,-1.98,0.06), ( 0.65,-0.65,5.20), ( 0.50,-0.50,11.20)], r=0.090, segs=6),
+  tube([( 1.98, 1.98,0.06), ( 0.65, 0.65,5.20), ( 0.50, 0.50,11.20)], r=0.090, segs=6),
+  tube([(-1.98, 1.98,0.06), (-0.65, 0.65,5.20), (-0.50, 0.50,11.20)], r=0.090, segs=6),
+  union(xbay(1.90, 0.30, 1.55, 1.75)),
+  union(xbay(1.55, 1.75, 1.10, 3.50)),
+  union(xbay(1.10, 3.50, 0.65, 5.20)),
+  union(xbay(0.65, 5.20, 0.60, 6.70)),
+  union(xbay(0.60, 6.70, 0.56, 8.20)),
+  union(xbay(0.56, 8.20, 0.53, 9.70)),
+  union(xbay(0.53, 9.70, 0.50, 11.20)),
+  strut(-0.50, -0.50, 11.20, -0.95, -0.35, 12.10, 0.066),
+  strut( 0.50, -0.50, 11.20,  0.95, -0.35, 12.10, 0.066),
+  strut(-0.50,  0.50, 11.20, -0.95,  0.35, 12.10, 0.066),
+  strut( 0.50,  0.50, 11.20,  0.95,  0.35, 12.10, 0.066),
+  strut(-0.95, -0.35, 12.10,  0.95, -0.35, 12.10, 0.062),
+  strut(-0.95,  0.35, 12.10,  0.95,  0.35, 12.10, 0.062),
+  strut(-0.95, -0.35, 12.10, -0.95,  0.35, 12.10, 0.062),
+  strut( 0.95, -0.35, 12.10,  0.95,  0.35, 12.10, 0.062)
+]) | mat("tower_steel", color=(0.40, 0.42, 0.44), metallic=0.72, roughness=0.45)
+
+_arms = union([
+  union(crossarm_pair(1.90, 0.60, 6.70, 5.85)),
+  union(crossarm_pair(2.40, 0.56, 8.40, 7.55)),
+  union(crossarm_pair(2.75, 0.53, 10.15, 9.30))
+]) | mat("tower_steel", color=(0.40, 0.42, 0.44), metallic=0.72, roughness=0.45)
+
+# Scale cleanly with base guaranteed at exact z0 = 0
+_sx = 2.40 / 5.584
+_sy = 2.40 / 4.20
+_sz = 6.00 / 12.142
+
+inst(_shaft | scale(_sx, _sy, _sz), at=[(0,0,0)], group="电力塔Ⅱ", name="电力塔Ⅱ_primitive0")
+inst(_arms  | scale(_sx, _sy, _sz), at=[(0,0,0)], group="电力塔Ⅱ", name="电力塔Ⅱ_primitive1")

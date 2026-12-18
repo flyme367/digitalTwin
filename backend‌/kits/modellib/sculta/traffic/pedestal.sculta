@@ -1,0 +1,17 @@
+# 台 - pedestal - target [1.6, 0.15, 0.6]
+
+_rim_mid = box(1.00, 0.60, 0.14, z0=0.0)
+_rim_l = cyl(0.30, 0.14, segs=28, z0=0.0) | move(-0.50, 0, 0)
+_rim_r = cyl(0.30, 0.14, segs=28, z0=0.0) | move( 0.50, 0, 0)
+_curb_rim = (_rim_mid | add(_rim_l) | add(_rim_r) | bevel(top_rim, 0.02, segs=2))
+  | mat("concrete_rim", color=(0.76, 0.77, 0.78), roughness=0.78)
+
+_pad_mid = box(0.96, 0.52, 0.015, z0=0.135)
+_pad_l = cyl(0.26, 0.015, segs=28, z0=0.135) | move(-0.48, 0, 0)
+_pad_r = cyl(0.26, 0.015, segs=28, z0=0.135) | move( 0.48, 0, 0)
+_deck = (_pad_mid | add(_pad_l) | add(_pad_r))
+  | mat("paving_taupe", color=(0.58, 0.55, 0.50), roughness=0.88)
+
+_p0 = _curb_rim | add(_deck)
+
+inst(_p0, at=[(0,0,0)], name="台_primitive0")

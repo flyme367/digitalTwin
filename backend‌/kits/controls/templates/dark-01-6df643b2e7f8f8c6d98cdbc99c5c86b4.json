@@ -1,0 +1,117 @@
+{
+  "uid": "qgj8zhxyon5u",
+  "name": "基础下拉菜单",
+  "options": {
+    "background-fill-type": "stretch",
+    "dropdown-value-text-option": [
+      "选项卡一",
+      "选项卡二",
+      "选项卡三"
+    ],
+    "dropdown-hover-background-color": "#1A488700",
+    "dropdown-background-image": {
+      "relativePath": "/kits/assets/5aa473e2bdae19edd716bb4ae928a03f2c824809ceae7b650447e3b512769485.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/5aa473e2bdae19edd716bb4ae928a03f2c824809ceae7b650447e3b512769485.webp"
+    },
+    "options-border-color": "#6996D7FF",
+    "dropdown-background-image-type": "stretch",
+    "size": [
+      184,
+      122
+    ],
+    "dropdown-selected-box-height": 36,
+    "options-border-radius": 100,
+    "options-border-style": "none",
+    "text-font": {
+      "family": "\"思源黑体 CN\"",
+      "size": 12,
+      "color": "#C5DFF1FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "top-fonts": {
+      "family": "\"思源黑体 CN\"",
+      "size": 14,
+      "color": "#C5DFF1FF",
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "dropdown-hover-font-color": "#C5DFF1FF",
+    "font-spacing": 2,
+    "options-drop-border-color": "#4D81B9FF",
+    "dropdown-option-height": 28,
+    "options-drop-border-radius": 0,
+    "options-drop-border-width": 0,
+    "options-drop-border-style": "none",
+    "dropdown-option-background-image": {
+      "relativePath": "/kits/assets/a6f55949b56c6f5a4ba7715d03a250d778d165bf1f316f812634af6bffeff2a2.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/a6f55949b56c6f5a4ba7715d03a250d778d165bf1f316f812634af6bffeff2a2.webp"
+    },
+    "dropdown-option-background-image-type": "stretch",
+    "show-default-option": true,
+    "dropdown-menu-icon": {
+      "relativePath": "/kits/assets/bf86913cc006a32a5a7b536bc9cf147f99471bbef34606f103a8badd7b7a59e2.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/bf86913cc006a32a5a7b536bc9cf147f99471bbef34606f103a8badd7b7a59e2.webp"
+    },
+    "dropdown-menu-icon-margin": 24,
+    "dropdown-drop-options-number": 3,
+    "text-position": "left",
+    "text-indent": 1,
+    "dropdown-use-nine-patch-default": true,
+    "dropdown-nine-patch-default": {
+      "top": 39.99999999999999,
+      "right": 46.136363636363626,
+      "bottom": 55.00000000000001,
+      "left": 48.863636363636374
+    },
+    "dropdown-option-use-nine-patch-default": true,
+    "dropdown-option-nine-patch-default": {
+      "top": 7.865168539325865,
+      "right": 48.04878048780489,
+      "bottom": 61.29213483146061,
+      "left": 46.95121951219511
+    },
+    "dropdown-select-padding": [
+      0,
+      0
+    ],
+    "dropdown-drop-background-image-position": [
+      0,
+      0
+    ],
+    "dropdown-drop-option-background-image-type": "stretch",
+    "dropdown-drop-option-use-nine-patch": false
+  },
+  "type": "widget.basic.dropdown-v2",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "dropdown-options": {
+      "fold": "unfold"
+    },
+    "font": {
+      "fold": "unfold"
+    },
+    "space": {
+      "locked": true
+    },
+    "border": {}
+  },
+  "widgetType": "widget.basic.dropdown-v2",
+  "size": [
+    184,
+    122
+  ]
+}

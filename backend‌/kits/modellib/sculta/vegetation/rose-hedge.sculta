@@ -1,0 +1,4 @@
+body = box(2.2, 0.72, 0.85) | bevel("top_rim", 0.14, segs=2) | align_z0(0) | mat("rh_leaf", color=(0.18, 0.46, 0.20), roughness=0.84)
+b1 = sphere(0.18, segs=10, rings=8) | move(-0.72, 0.12, 0.84) | mat("rose_r", color=(0.88, 0.18, 0.26), roughness=0.68)
+b2 = sphere(0.17, segs=10, rings=8) | move(0.0, -0.14, 0.86) | mat("rose_p", color=(0.96, 0.44, 0.56), roughness=0.68)
+b3 = sphere(0.18, segs=10, rings=8) | move(0.70, 0.10, 0.84) | mat("rose_r", color=(0.88, 0.18, 0.26), roughness=0.68)

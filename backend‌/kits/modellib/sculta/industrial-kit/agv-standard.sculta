@@ -1,0 +1,55 @@
+# AGV - agv-standard
+# Target approxSizeMeters: [1.0, 0.36, 1.25] -> Sculta [1.00, 1.25, 0.36]
+_root = "AGV"
+
+# 1. Streamlined White Upper Cowling (stadium rounded ends)
+_cowl_cut = box(0.62, 1.30, 0.10, at=(0, 0, 0.14))
+_white_cowling = box(0.98, 1.24, 0.18, z0=0.10)
+  | bevel(vertical, 0.36, segs=10)
+  | bevel(top_rim, 0.03, segs=2)
+  | mat("agv_white", color=(0.90, 0.91, 0.93), metallic=0.15, roughness=0.28)
+
+# 2. Black Lower Skirt & Recessed LiDAR Sensor Windows + Cyan Front Strip
+_skirt_base = box(0.94, 1.20, 0.09, z0=0.04)
+  | bevel(vertical, 0.34, segs=10)
+  | mat("skirt_black", color=(0.11, 0.12, 0.14), metallic=0.35, roughness=0.52)
+
+_lidar_eyes = union([
+  box(0.46, 0.04, 0.055, at=(0, -0.595, 0.085)) | bevel(vertical, 0.015, segs=1),
+  box(0.46, 0.04, 0.055, at=(0,  0.595, 0.085)) | bevel(vertical, 0.015, segs=1)
+]) | mat("lidar_glass", color=(0.04, 0.05, 0.06), metallic=0.25, roughness=0.12)
+
+_led_front = box(0.36, 0.016, 0.016, at=(0, -0.618, 0.13))
+  | mat("status_cyan", color=(0.12, 0.85, 0.96), emissive=(0.12, 0.85, 0.98), emissive_strength=1.8)
+
+_black_skirt_lidar = union([_skirt_base, _lidar_eyes, _led_front])
+
+# 3. 4 AGV Drive/Caster Wheels touching z0=0
+_wheels = cyl(0.062, 0.05, segs=20, axis=x, at=[
+  (-0.34, -0.36, 0.062), ( 0.34, -0.36, 0.062),
+  (-0.34,  0.36, 0.062), ( 0.34,  0.36, 0.062)
+]) | smooth(42) | mat("tire_black", color=(0.08, 0.08, 0.09), roughness=0.82)
+
+# 4. Rotating Top Turntable: "turntable" at (0, 0, 0.28), spin [0,0,1] 1 rev
+_platter = cyl(0.37, 0.072, segs=36, z0=0.00)
+  | bevel(top_rim, 0.014, segs=2)
+  | smooth(42)
+  | mat("turntable_black", color=(0.12, 0.13, 0.15), metallic=0.35, roughness=0.44)
+
+_ring_collar = pipe(0.28, 0.23, 0.014, segs=32, z0=0.068) | smooth(42)
+  | mat("rubber_grip", color=(0.07, 0.07, 0.08), roughness=0.78)
+
+_index_pads = box(0.065, 0.12, 0.016, at=[
+  (0, -0.28, 0.072), (0, 0.28, 0.072)
+]) | add(box(0.12, 0.065, 0.016, at=[(-0.28, 0, 0.072), (0.28, 0, 0.072)]))
+  | mat("hub_steel", color=(0.58, 0.61, 0.65), metallic=0.82, roughness=0.28)
+
+_center_hub = cyl(0.10, 0.022, segs=24, z0=0.064) | smooth(42)
+  | mat("hub_steel", color=(0.58, 0.61, 0.65), metallic=0.82, roughness=0.28)
+
+_turntable = union([_platter, _ring_collar, _index_pads, _center_hub])
+
+inst(_white_cowling,     at=[(0, 0, 0.00)], group=_root, name="white_cowling")
+inst(_black_skirt_lidar, at=[(0, 0, 0.00)], group=_root, name="black_skirt_lidar")
+inst(_wheels,            at=[(0, 0, 0.00)], group=_root, name="wheels")
+inst(_turntable,         at=[(0, 0, 0.28)], group=_root, name="turntable")

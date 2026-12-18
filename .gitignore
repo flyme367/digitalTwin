@@ -1,0 +1,21 @@
+# macOS & tooling caches
+.DS_Store
+.vite/
+
+# Node dependencies & build outputs
+node_modules/
+/frontend/dist/
+
+# Rust build artifacts (including vendored sub-crates)
+target/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Test outputs & Playwright runtime state
+/test-results/
+playwright-report/
+
+# Large synced binary assets (>100MB GitHub limit without LFS)
+/backend‌/kits/assets/

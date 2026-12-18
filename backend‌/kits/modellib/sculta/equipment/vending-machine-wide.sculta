@@ -1,0 +1,89 @@
+# 售货机（宽体） - vending-machine-wide
+# Target approxSizeMeters: [1.45, 1.85, 0.9] -> Sculta [1.45, 0.90, 1.85]
+# layerTree: 售货机（宽体） -> _primitive0, _primitive1
+W = 1.45
+D = 0.85
+H = 1.85
+foot_h = 0.03
+body_z0 = foot_h
+body_h = H - foot_h
+
+_feet = cyl(0.028, foot_h, segs=12, at=[
+  (-W/2 + 0.08, -D/2 + 0.08, foot_h/2),
+  ( W/2 - 0.08, -D/2 + 0.08, foot_h/2),
+  (-W/2 + 0.08,  D/2 - 0.08, foot_h/2),
+  ( W/2 - 0.08,  D/2 - 0.08, foot_h/2)
+]) | mat("foot_chrome", color=(0.55, 0.58, 0.62), metallic=0.85, roughness=0.25)
+
+_win_cx = -0.26
+_win_w = 0.74
+_win_z0 = 0.54
+_win_z1 = 1.69
+_win_h = _win_z1 - _win_z0
+_bay_cut = box(_win_w, 0.44, _win_h, at=(_win_cx, -D/2 + 0.20, (_win_z0 + _win_z1)/2))
+
+_cabinet = box(W, D, body_h, z0=body_z0)
+  | bevel(vertical, 0.018, segs=2)
+  | cut(_bay_cut)
+  | mat("body_white", color=(0.81, 0.83, 0.84), metallic=0.12, roughness=0.38)
+
+_door_seam = box(0.012, 0.015, body_h - 0.06, at=(0.16, -D/2 - 0.0075, body_z0 + body_h/2))
+  | mat("seam_grey", color=(0.58, 0.60, 0.62), roughness=0.5)
+
+_push_bezel = box(0.42, 0.022, 0.15, at=(_win_cx, -D/2 - 0.011, 0.28))
+  | bevel(vertical, 0.008, segs=3)
+  | mat("push_bezel", color=(0.84, 0.85, 0.86), roughness=0.35)
+_push_flap = box(0.32, 0.014, 0.085, at=(_win_cx, -D/2 - 0.029, 0.28))
+  | bevel(vertical, 0.005, segs=2)
+  | mat("push_flap", color=(0.68, 0.70, 0.72), roughness=0.4)
+
+_shelves = union([
+  box(_win_w - 0.03, 0.34, 0.015, at=(_win_cx, -D/2 + 0.22, 0.60 + r * 0.18))
+  for r in range(6)
+]) | mat("shelf_silver", color=(0.85, 0.86, 0.88), metallic=0.4, roughness=0.3)
+
+_items_top = box(0.052, 0.05, 0.10, at=[(_win_cx - 0.28 + i * 0.07, -D/2 + 0.14, 1.56) for i in range(9)])
+  | mat("snack_top", color=(0.35, 0.38, 0.42), roughness=0.45)
+_items_yellow = box(0.05, 0.05, 0.11, at=[(_win_cx - 0.28 + i * 0.07, -D/2 + 0.14, 1.385) for i in range(9)])
+  | mat("snack_yellow", color=(0.82, 0.68, 0.26), roughness=0.45)
+_items_red = cyl(0.024, 0.11, segs=10, at=[(_win_cx - 0.28 + i * 0.068, -D/2 + 0.14, 1.205) for i in range(5)])
+  | mat("snack_red", color=(0.74, 0.22, 0.24), roughness=0.35)
+_items_green = cyl(0.024, 0.11, segs=10, at=[(_win_cx + 0.06 + i * 0.068, -D/2 + 0.14, 1.205) for i in range(5)])
+  | mat("snack_green", color=(0.24, 0.62, 0.32), roughness=0.35)
+_items_blue = cyl(0.024, 0.11, segs=10, at=[(_win_cx - 0.28 + i * 0.065, -D/2 + 0.14, 1.025) for i in range(10)])
+  | mat("snack_blue", color=(0.24, 0.56, 0.82), roughness=0.32)
+_items_peach = box(0.05, 0.05, 0.10, at=[(_win_cx - 0.28 + i * 0.07, -D/2 + 0.14, 0.84) for i in range(9)])
+  | mat("snack_peach", color=(0.84, 0.66, 0.52), roughness=0.45)
+_items_coral = cyl(0.024, 0.10, segs=10, at=[(_win_cx - 0.28 + i * 0.065, -D/2 + 0.14, 0.66) for i in range(10)])
+  | mat("snack_coral", color=(0.80, 0.38, 0.30), roughness=0.35)
+
+_glass = box(_win_w - 0.02, 0.012, _win_h - 0.02, at=(_win_cx, -D/2 + 0.03, (_win_z0 + _win_z1)/2))
+  | mat("glass", color=(0.84, 0.92, 0.96), alpha=0.20, roughness=0.06)
+
+_pay_strip = union([
+  box(0.075, 0.016, 0.11, at=(0.24, -D/2 - 0.008, 1.37)),
+  box(0.075, 0.016, 0.11, at=(0.24, -D/2 - 0.008, 1.20)),
+  box(0.075, 0.016, 0.08, at=(0.24, -D/2 - 0.008, 0.84)),
+  box(0.075, 0.016, 0.09, at=(0.24, -D/2 - 0.008, 0.68))
+]) | mat("pay_hardware", color=(0.18, 0.20, 0.22), metallic=0.4, roughness=0.4)
+
+_pay_red = box(0.07, 0.016, 0.15, at=(0.24, -D/2 - 0.008, 1.00))
+  | mat("pay_red", color=(0.76, 0.24, 0.22), roughness=0.4)
+
+_touch_bezel = box(0.36, 0.024, 0.72, at=(0.50, -D/2 - 0.012, 1.31))
+  | bevel(vertical, 0.010, segs=2)
+  | mat("touch_bezel", color=(0.12, 0.14, 0.16), roughness=0.28)
+_touch_screen = box(0.31, 0.008, 0.66, at=(0.50, -D/2 - 0.028, 1.31))
+  | mat("touch_screen", color=(0.22, 0.62, 0.84), emissive=(0.14, 0.48, 0.72), emissive_strength=0.65, roughness=0.15)
+
+_poster_panel = box(0.32, 0.014, 0.52, at=(0.50, -D/2 - 0.007, 0.53))
+  | mat("poster_gold", color=(0.76, 0.52, 0.26), roughness=0.45)
+_poster_accent = box(0.28, 0.008, 0.22, at=(0.50, -D/2 - 0.018, 0.66))
+  | mat("poster_sky", color=(0.34, 0.62, 0.82), roughness=0.4)
+
+_dy = 0.025
+_p0 = union([_feet, _cabinet, _door_seam, _push_bezel, _push_flap, _shelves, _items_top, _items_yellow, _items_red, _items_green, _items_blue, _items_peach, _items_coral]) | move(0, _dy, 0)
+_p1 = union([_glass, _pay_strip, _pay_red, _touch_bezel, _touch_screen, _poster_panel, _poster_accent]) | move(0, _dy, 0)
+
+inst(_p0, at=[(0,0,0)], group="售货机（宽体）", name="售货机（宽体）_primitive0")
+inst(_p1, at=[(0,0,0)], group="售货机（宽体）", name="售货机（宽体）_primitive1")

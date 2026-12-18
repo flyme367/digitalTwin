@@ -1,0 +1,31 @@
+{
+  "uid": "s0tjuak4r965",
+  "name": "复选框",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      69,
+      48
+    ],
+    "checkbox-checked-border-color": "#2492F7FF",
+    "checkbox-checked-background-color": "#2492F7FF"
+  },
+  "type": "widget.basic.checkbox",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "checkbox-style": {},
+    "layout": {},
+    "font": {}
+  },
+  "widgetType": "widget.basic.checkbox",
+  "size": [
+    69,
+    48
+  ]
+}

@@ -1,0 +1,58 @@
+# 卧式回转燃烧炉 - combustion-furnace
+# Target approxSizeMeters: [2.6, 1.65, 1.4] -> Sculta [2.60, 1.40, 1.65]
+
+_rail_F = box(2.48, 0.12, 0.16, at=(0, -0.48, 0.08)) | bevel(all, 0.015, segs=1)
+_rail_B = box(2.48, 0.12, 0.16, at=(0,  0.48, 0.08)) | bevel(all, 0.015, segs=1)
+_cross = union([box(0.12, 1.06, 0.13, at=(-1.05 + i * 0.70, 0, 0.07)) for i in range(4)])
+_cradle_L = box(0.24, 1.04, 0.24, at=(-0.68, 0, 0.24)) | bevel(vertical, 0.02, segs=1)
+_cradle_R = box(0.24, 1.04, 0.24, at=( 0.68, 0, 0.24)) | bevel(vertical, 0.02, segs=1)
+_rollers = cyl(0.125, 0.18, segs=24, axis=x, at=[
+  (-0.68, -0.34, 0.36), (-0.68, 0.34, 0.36),
+  ( 0.68, -0.34, 0.36), ( 0.68, 0.34, 0.36)
+])
+_skid_frame = union([_rail_F, _rail_B, _cross, _cradle_L, _cradle_R, _rollers])
+  | smooth(35)
+  | mat("furnace_skid", color=(0.19, 0.21, 0.24), metallic=0.76, roughness=0.45)
+
+_drum_prof = [
+  (0.0, -1.28), (0.28, -1.25), (0.46, -1.16), (0.52, -1.04),
+  (0.52,  1.04), (0.46,  1.16), (0.28,  1.25), (0.0,  1.28)
+]
+_drum = revolve(_drum_prof, segs=40) | rot(0, 90, 0) | move(0, 0, 0.82)
+_end_hatch_L = cyl(0.22, 0.06, segs=24, axis=x, at=(-1.27, 0, 0.82))
+_end_hatch_R = cyl(0.22, 0.06, segs=24, axis=x, at=( 1.27, 0, 0.82))
+_furnace_drum = union([_drum, _end_hatch_L, _end_hatch_R])
+  | smooth(45)
+  | mat("furnace_gunmetal", color=(0.25, 0.27, 0.31), metallic=0.72, roughness=0.40)
+
+_tire_L = pipe(0.57, 0.50, 0.13, segs=40) | rot(0, 90, 0) | move(-0.68, 0, 0.82)
+_tire_R = pipe(0.57, 0.50, 0.13, segs=40) | rot(0, 90, 0) | move( 0.68, 0, 0.82)
+_collar_L = pipe(0.555, 0.50, 0.06, segs=40) | rot(0, 90, 0) | move(-1.02, 0, 0.82)
+_collar_R = pipe(0.555, 0.50, 0.06, segs=40) | rot(0, 90, 0) | move( 1.02, 0, 0.82)
+_drive_gear = gear(36, module=0.032, h=0.09, bore=0.50) | rot(0, 90, 0) | move(-0.22, 0, 0.82)
+_flue_pipe = cyl(0.175, 0.34, segs=28, z0=1.28, at=(0.50, 0, 1.45))
+_flue_flange = cyl(0.235, 0.030, segs=28, z0=1.62, at=(0.50, 0, 1.635))
+_flue_bolts = cyl(0.011, 0.042, segs=6, at=[(0.50 + 0.205 * cos(2*pi*i/10), 0.205 * sin(2*pi*i/10), 1.635) for i in range(10)])
+_steel_rings_flue = union([_tire_L, _tire_R, _collar_L, _collar_R, _drive_gear, _flue_pipe, _flue_flange, _flue_bolts])
+  | smooth(42)
+  | mat("furnace_steel_trim", color=(0.72, 0.75, 0.79), metallic=0.88, roughness=0.28)
+
+_blast_tube = cyl(0.125, 0.26, segs=24, axis=y, at=(-0.38, -0.52, 0.78))
+_blower_scroll = cyl(0.175, 0.14, segs=28, axis=x, at=(-0.44, -0.62, 0.84))
+_burner_motor = cyl(0.095, 0.20, segs=24, axis=x, at=(-0.26, -0.62, 0.84))
+_ctrl_box = box(0.24, 0.14, 0.28, at=(0.06, -0.56, 0.76)) | bevel(all, 0.015, segs=1)
+_side_burner = union([_blast_tube, _blower_scroll, _burner_motor, _ctrl_box])
+  | smooth(40)
+  | mat("burner_dark_grey", color=(0.30, 0.33, 0.37), metallic=0.70, roughness=0.38)
+
+_fuel_pipe = tube([(-0.42, -0.66, 0.20), (-0.42, -0.66, 0.68), (-0.38, -0.62, 0.74)], r=0.018, segs=10)
+_fuel_valve = cyl(0.032, 0.045, segs=12, at=(-0.42, -0.66, 0.45))
+_fuel_brass = union([_fuel_pipe, _fuel_valve])
+  | smooth(35)
+  | mat("burner_brass", color=(0.78, 0.56, 0.20), metallic=0.84, roughness=0.30)
+
+inst(_skid_frame,       at=[(0, 0, 0)], group="燃烧炉", name="skid_frame")
+inst(_furnace_drum,     at=[(0, 0, 0)], group="燃烧炉", name="furnace_drum")
+inst(_steel_rings_flue, at=[(0, 0, 0)], group="燃烧炉", name="steel_rings_and_flue")
+inst(_side_burner,      at=[(0, 0, 0)], group="燃烧炉", name="side_burner_unit")
+inst(_fuel_brass,       at=[(0, 0, 0)], group="燃烧炉", name="fuel_manifold")

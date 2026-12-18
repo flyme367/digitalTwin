@@ -1,0 +1,12 @@
+[package]
+name = "digitaltwin-protocol"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+digitaltwin-scene.workspace = true
+flatbuffers = "=25.12.19"
+
+[lints]
+workspace = true

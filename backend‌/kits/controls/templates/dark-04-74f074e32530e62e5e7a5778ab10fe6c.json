@@ -1,0 +1,180 @@
+{
+  "uid": "n5ctq1m4698p",
+  "name": "按钮",
+  "options": {
+    "background-fill-type": "stretch",
+    "text-offset-default": [
+      0,
+      -3
+    ],
+    "text-offset-click": [
+      0,
+      -3
+    ],
+    "text-offset-hover": [
+      0,
+      -3
+    ],
+    "background-default-image": {
+      "relativePath": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp"
+    },
+    "show-hover": true,
+    "text-hover-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(255, 255, 255)",
+            "position": 63
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "font-hover-spacing": 0,
+    "text-hover-indent": 0,
+    "text-hover-position": "center",
+    "text-hover-vertical": "center",
+    "font-hover-shadow-color": "#ffffff",
+    "font-hover-shadow-blur": -1,
+    "font-hover-shadow-offset": [
+      0,
+      0
+    ],
+    "border-hover-color": "#CCCCCCFF",
+    "border-hover-width": 0,
+    "border-hover-radius": 0,
+    "border-hover-style": "solid",
+    "background-hover-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(7, 95, 196, 0)",
+          "position": 1
+        }
+      ]
+    },
+    "background-hover-image": {
+      "relativePath": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp"
+    },
+    "background-hover-fill-type": "stretch",
+    "background-hover-blur": 0,
+    "use-nine-patch-hover": true,
+    "nine-patch-hover": {
+      "top": 10.344827586206895,
+      "bottom": 10.344827586206895,
+      "right": 3.658536585365854,
+      "left": 3.048780487804878
+    },
+    "show-click": true,
+    "text-click-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(255, 255, 255)",
+            "position": 84.5
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "font-click-spacing": 0,
+    "text-click-indent": 0,
+    "text-click-position": "center",
+    "text-click-vertical": "center",
+    "font-click-shadow-color": "#ffffff",
+    "font-click-shadow-blur": -1,
+    "font-click-shadow-offset": [
+      0,
+      0
+    ],
+    "border-click-color": "#CCCCCCFF",
+    "border-click-width": 0,
+    "border-click-radius": 0,
+    "border-click-style": "solid",
+    "background-click-color": "#FFFFFF00",
+    "background-click-image": {
+      "relativePath": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp"
+    },
+    "background-click-fill-type": "stretch",
+    "background-click-blur": 0,
+    "use-nine-patch-click": true,
+    "nine-patch-click": {
+      "top": 10.344827586206895,
+      "left": 3.048780487804878,
+      "bottom": 10.344827586206895,
+      "right": 2.4390243902439024
+    },
+    "animation-click-show": false,
+    "border-default-width": 0,
+    "border-default-radius": 0,
+    "use-nine-patch-default": true,
+    "nine-patch-default": {
+      "top": 10.344827586206897,
+      "right": 3.658536585365854,
+      "bottom": 10.344827586206895,
+      "left": 3.048780487804878
+    },
+    "text": "功能按钮",
+    "text-default-font": {
+      "family": "sans-serif",
+      "size": 16,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(203, 203, 203)",
+            "position": 71.5
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "size": [
+      108,
+      34
+    ],
+    "font-default-spacing": 0
+  },
+  "type": "widget.basic.button-v2",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "font": {
+      "fold": "unfold"
+    },
+    "basic": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    }
+  },
+  "widgetType": "widget.basic.button-v2",
+  "size": [
+    108,
+    34
+  ]
+}

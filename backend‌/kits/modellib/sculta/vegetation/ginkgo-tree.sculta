@@ -1,0 +1,5 @@
+trunk = cone(0.24, 0.11, 2.7, segs=12) | align_z0(0) | smooth(40) | mat("bark", color=(0.42, 0.35, 0.28), roughness=0.88)
+t1 = cone(1.52, 0.65, 1.65, segs=16) | move(0, 0, 2.05) | smooth(45) | mat("gk1", color=(0.88, 0.72, 0.14), roughness=0.76)
+t2 = sphere(1.22, segs=18, rings=12) | scale(1.12, 1.08, 0.88) | move(0, 0, 3.55) | smooth(50) | mat("gk2", color=(0.94, 0.78, 0.18), roughness=0.74)
+t3 = sphere(0.88, segs=16, rings=10) | move(0.68, 0.34, 3.25) | smooth(50) | mat("gk3", color=(0.84, 0.66, 0.12), roughness=0.78)
+t4 = sphere(0.76, segs=14, rings=10) | move(-0.55, -0.38, 4.45) | smooth(50) | mat("gk4", color=(0.96, 0.82, 0.22), roughness=0.72)

@@ -1,0 +1,172 @@
+{
+  "category": "交通工具",
+  "subGroup": "模型库",
+  "slug": "vehicles",
+  "tertiaryTags": ["中小型汽车"],
+  "items": [
+    {
+      "id": "hatchback-white",
+      "name": "俩厢车白",
+      "tertiaryTag": "中小型汽车",
+      "premium": false,
+      "thumb": "thumbs/vehicles/hatchback-white.png",
+      "glbUrl": "glb/vehicles/hatchback-white.glb",
+      "approxSizeMeters": [1.84, 1.44, 4.36],
+      "description": "山海鲸空白地面3D场景同款白色运动两厢车，含前后轮滚动动画、左右大灯体积光与11组自动注册PBR材质。",
+      "layerTree": [
+        {
+          "name": "俩厢车白",
+          "type": "库模型组",
+          "children": [
+            {
+              "name": "俩厢车白1",
+              "type": "库模型",
+              "children": [
+                { "name": "前轮滚动动画", "type": "动画" },
+                { "name": "后轮滚动动画", "type": "动画" },
+                { "name": "右大灯", "type": "聚光灯" },
+                { "name": "左大灯", "type": "聚光灯" },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "车身",
+                      "type": "内联库模型节点",
+                      "children": [
+                        { "name": "车身_primitive0", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive1", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive2", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive3", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive4", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive5", "type": "内联库高性能模型" },
+                        { "name": "车身_primitive6", "type": "内联库高性能模型" },
+                        { "name": "前轮_TextureMerged_2", "type": "内联库高性能模型" },
+                        { "name": "后轮_TextureMerged_2", "type": "内联库高性能模型" }
+                      ]
+                    },
+                    {
+                      "name": "右大灯",
+                      "type": "内联库模型节点",
+                      "children": [
+                        { "name": "右大灯", "type": "内联库高性能模型" }
+                      ]
+                    },
+                    {
+                      "name": "左大灯",
+                      "type": "内联库模型节点",
+                      "children": [
+                        { "name": "左大灯", "type": "内联库高性能模型" }
+                      ]
+                    },
+                    { "name": "车灯", "type": "内联库高性能模型" },
+                    { "name": "车身_TextureMerged_2", "type": "内联库高性能模型" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "Car_Mercedes_A45-2015_Wheel.001_TextureMerged_2_Material",
+          "gltfMaterialName": "Car_Mercedes_A45-2015_Wheel.001_TextureMerged_2_Material",
+          "albedoColor": "#2d323b",
+          "metallic": 0.45,
+          "roughness": 0.42,
+          "meshNames": ["前轮_TextureMerged_2"]
+        },
+        {
+          "name": "Car_Mercedes_A45-2015_Wheel.034_TextureMerged_2_Material",
+          "gltfMaterialName": "Car_Mercedes_A45-2015_Wheel.034_TextureMerged_2_Material",
+          "albedoColor": "#2d323b",
+          "metallic": 0.45,
+          "roughness": 0.42,
+          "meshNames": ["后轮_TextureMerged_2"]
+        },
+        {
+          "name": "材质",
+          "gltfMaterialName": "材质",
+          "albedoColor": "#faf4ea",
+          "metallic": 0.1,
+          "roughness": 0.1,
+          "emissiveColor": "#f2ead0",
+          "emissiveIntensity": 1.6,
+          "meshNames": ["车灯"]
+        },
+        {
+          "name": "车身_TextureMerged_2_Material",
+          "gltfMaterialName": "车身_TextureMerged_2_Material",
+          "albedoColor": "#1d1f24",
+          "metallic": 0.12,
+          "roughness": 0.78,
+          "meshNames": ["车身_TextureMerged_2"]
+        },
+        {
+          "name": "车漆",
+          "gltfMaterialName": "车漆",
+          "albedoColor": "#f2f5fa",
+          "metallic": 0.18,
+          "roughness": 0.16,
+          "meshNames": ["车身_primitive0"]
+        },
+        {
+          "name": "黑色",
+          "gltfMaterialName": "黑色",
+          "albedoColor": "#1a1d24",
+          "metallic": 0.14,
+          "roughness": 0.62,
+          "meshNames": ["车身_primitive1"]
+        },
+        {
+          "name": "金属",
+          "gltfMaterialName": "金属",
+          "albedoColor": "#cfd8e3",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": ["车身_primitive2"]
+        },
+        {
+          "name": "车牌",
+          "gltfMaterialName": "车牌",
+          "albedoColor": "#1f57d6",
+          "metallic": 0.15,
+          "roughness": 0.35,
+          "meshNames": ["车身_primitive3"]
+        },
+        {
+          "name": "车玻璃",
+          "gltfMaterialName": "车玻璃",
+          "albedoColor": "#10161f",
+          "metallic": 0.14,
+          "roughness": 0.06,
+          "alpha": 0.94,
+          "transparencyMode": "alphaBlend",
+          "ior": 1.52,
+          "meshNames": ["车身_primitive4"]
+        },
+        {
+          "name": "中网",
+          "gltfMaterialName": "中网",
+          "albedoColor": "#22262d",
+          "metallic": 0.45,
+          "roughness": 0.42,
+          "meshNames": ["车身_primitive5"]
+        },
+        {
+          "name": "刹车卡钳",
+          "gltfMaterialName": "刹车卡钳",
+          "albedoColor": "#db2424",
+          "metallic": 0.25,
+          "roughness": 0.22,
+          "emissiveColor": "#a61010",
+          "emissiveIntensity": 0.6,
+          "meshNames": ["车身_primitive6"]
+        }
+      ],
+      "visualEffects": [],
+      "tags": ["俩厢车白", "两厢车", "白色汽车", "交通工具", "中小型汽车", "汽车", "车辆"]
+    }
+  ]
+}

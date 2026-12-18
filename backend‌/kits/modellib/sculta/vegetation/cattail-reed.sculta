@@ -1,0 +1,5 @@
+s1 = cyl(0.028, 1.55, segs=8) | align_z0(0) | move(-0.14, -0.06, 0) | mat("ct_stem", color=(0.24, 0.52, 0.22), roughness=0.78)
+s2 = cyl(0.028, 1.72, segs=8) | align_z0(0) | move(0.12, 0.08, 0) | mat("ct_stem", color=(0.26, 0.55, 0.24), roughness=0.78)
+c1 = cyl(0.068, 0.36, segs=12) | move(-0.14, -0.06, 1.25) | smooth(40) | mat("ct_head", color=(0.36, 0.20, 0.12), roughness=0.88)
+c2 = cyl(0.070, 0.40, segs=12) | move(0.12, 0.08, 1.38) | smooth(40) | mat("ct_head", color=(0.38, 0.22, 0.13), roughness=0.88)
+l1 = cone(0.10, 0.015, 1.25, segs=6) | align_z0(0) | rot(16, 8, 0) | move(0.0, -0.14, 0) | mat("ct_leaf", color=(0.28, 0.58, 0.24), roughness=0.80)

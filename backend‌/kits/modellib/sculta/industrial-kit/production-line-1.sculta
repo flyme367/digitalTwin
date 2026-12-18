@@ -1,0 +1,107 @@
+# 产线设备1 - production-line-1 (White windowed workstation + dual-gantry stainless module)
+# Target approxSizeMeters: [2.6, 2.0, 1.4] -> Sculta [2.60, 1.40, 2.00]
+
+# --- 1. Left white enclosed workstation (-X side) ---
+_plinth_l = box(1.20, 1.32, 0.10, at=(-0.68, 0, 0.05))
+  | mat("plinth_dark", color=(0.16, 0.18, 0.21), roughness=0.55)
+
+_win_cut = box(0.76, 0.50, 0.58, at=(-0.68, -0.52, 1.32))
+_chamber_cut = box(0.92, 0.88, 0.66, at=(-0.68, -0.08, 1.32))
+
+_cab_white_body = box(1.24, 1.36, 1.76, at=(-0.68, 0, 0.98))
+  | bevel(vertical, 0.025, segs=2)
+  | cut(_win_cut)
+  | cut(_chamber_cut)
+_roof_duct = box(0.76, 0.68, 0.14, at=(-0.68, 0.12, 1.93)) | bevel(top_rim, 0.015, segs=1)
+
+_cab_white = _cab_white_body | add(_roof_duct)
+  | mat("enclosure_white", color=(0.86, 0.87, 0.89), metallic=0.15, roughness=0.36)
+
+_interior_chuck = box(0.88, 0.84, 0.06, at=(-0.68, -0.06, 1.01))
+  | add(cyl(0.14, 0.14, segs=20, at=(-0.68, -0.06, 1.10)))
+  | add(cyl(0.08, 0.24, segs=16, at=(-0.68, -0.06, 1.50)))
+  | mat("interior_steel", color=(0.48, 0.52, 0.58), metallic=0.72, roughness=0.32)
+
+_win_frame = box(0.82, 0.04, 0.04, at=(-0.68, -0.66, 1.62))
+  | add(box(0.82, 0.04, 0.04, at=(-0.68, -0.66, 1.02)))
+  | add(box(0.04, 0.04, 0.64, at=(-1.07, -0.66, 1.32)))
+  | add(box(0.04, 0.04, 0.64, at=(-0.29, -0.66, 1.32)))
+  | mat("frame_charcoal", color=(0.22, 0.24, 0.28), metallic=0.45, roughness=0.40)
+
+_win_glass = box(0.74, 0.02, 0.56, at=(-0.68, -0.66, 1.32))
+  | mat("window_glass", color=(0.60, 0.76, 0.88), metallic=0.1, roughness=0.08, alpha=0.32)
+
+_ctrl_panel = box(0.84, 0.04, 0.24, at=(-0.68, -0.702, 0.82))
+  | mat("ctrl_dark", color=(0.18, 0.20, 0.24), roughness=0.42)
+
+_ctrl_screen = box(0.24, 0.02, 0.15, at=(-0.86, -0.732, 0.83))
+  | mat("hmi_blue", color=(0.16, 0.56, 0.88), emissive=(0.10, 0.42, 0.78), emissive_strength=0.9)
+
+_ctrl_btns = union([
+  cyl(0.018, 0.02, segs=10, axis=y, at=(-0.44, -0.734, 0.84)),
+  cyl(0.018, 0.02, segs=10, axis=y, at=(-0.52, -0.734, 0.84))
+]) | mat("btn_green", color=(0.18, 0.78, 0.36), emissive=(0.12, 0.62, 0.26), emissive_strength=0.7)
+
+_door_panel = union([
+  box(0.48, 0.02, 0.54, at=(-0.92, -0.692, 0.40)),
+  box(0.48, 0.02, 0.54, at=(-0.42, -0.692, 0.40))
+]) | mat("door_offwhite", color=(0.80, 0.82, 0.85), metallic=0.18, roughness=0.40)
+
+# --- 2. Right stainless dual-gantry actuator module (+X side) ---
+_table_feet = cyl(0.045, 0.04, segs=12, at=[
+  (0.08, -0.56, 0.02), (1.22, -0.56, 0.02),
+  (0.08,  0.56, 0.02), (1.22,  0.56, 0.02)
+]) | mat("rubber_foot", color=(0.14, 0.15, 0.17), roughness=0.80)
+
+_base_table = box(1.26, 1.24, 0.08, at=(0.65, 0, 0.84)) | bevel(vertical, 0.015, segs=1)
+  | add(box(0.07, 0.07, 0.80, at=(0.08, -0.56, 0.44)))
+  | add(box(0.07, 0.07, 0.80, at=(1.22, -0.56, 0.44)))
+  | add(box(0.07, 0.07, 0.80, at=(0.08,  0.56, 0.44)))
+  | add(box(0.07, 0.07, 0.80, at=(1.22,  0.56, 0.44)))
+  | add(box(1.14, 0.05, 0.05, at=(0.65, -0.56, 0.24)))
+  | add(box(1.14, 0.05, 0.05, at=(0.65,  0.56, 0.24)))
+  | add(box(0.05, 1.12, 0.05, at=(1.22,  0.00, 0.24)))
+
+_gantry_posts = box(0.07, 0.07, 0.98, at=(0.34, -0.52, 1.37))
+  | add(box(0.07, 0.07, 0.98, at=(0.34,  0.52, 1.37)))
+  | add(box(0.07, 0.07, 0.98, at=(0.98, -0.52, 1.37)))
+  | add(box(0.07, 0.07, 0.98, at=(0.98,  0.52, 1.37)))
+  | add(box(0.08, 1.14, 0.10, at=(0.34, 0, 1.84)))
+  | add(box(0.08, 1.14, 0.10, at=(0.98, 0, 1.84)))
+  | add(box(0.84, 0.07, 0.08, at=(0.66, -0.52, 1.84)))
+  | add(box(0.84, 0.07, 0.08, at=(0.66,  0.52, 1.84)))
+
+_dual_heads = box(0.12, 0.14, 0.12, at=(0.34, 0, 1.83))
+  | add(box(0.12, 0.14, 0.12, at=(0.98, 0, 1.83)))
+  | add(cyl(0.042, 0.46, segs=16, at=(0.34, 0, 1.56)))
+  | add(cyl(0.042, 0.46, segs=16, at=(0.98, 0, 1.56)))
+  | add(box(0.11, 0.11, 0.12, at=(0.34, 0, 1.28)))
+  | add(box(0.11, 0.11, 0.12, at=(0.98, 0, 1.28)))
+  | add(cyl(0.022, 0.14, segs=12, at=(0.34, 0, 1.16)))
+  | add(cyl(0.022, 0.14, segs=12, at=(0.98, 0, 1.16)))
+
+_transfer_fixture = box(1.16, 0.56, 0.05, at=(0.56, 0, 0.905))
+  | add(box(0.24, 0.36, 0.06, at=(0.34, 0, 0.95)))
+  | add(box(0.24, 0.36, 0.06, at=(0.98, 0, 0.95)))
+
+_gantry_stainless = _base_table | add(_gantry_posts) | add(_dual_heads) | add(_transfer_fixture)
+  | mat("gantry_stainless", color=(0.76, 0.79, 0.82), metallic=0.80, roughness=0.28)
+
+_head_servos = union([
+  cyl(0.055, 0.11, segs=16, at=(0.34, 0, 1.945)),
+  cyl(0.055, 0.11, segs=16, at=(0.98, 0, 1.945)),
+  box(0.42, 0.08, 0.06, at=(0.14, 0.22, 1.80))
+]) | mat("servo_dark", color=(0.18, 0.21, 0.26), metallic=0.52, roughness=0.38)
+
+inst(_plinth_l,         at=[(0, 0, 0)], group="产线设备1", name="workstation_plinth")
+inst(_cab_white,        at=[(0, 0, 0)], group="产线设备1", name="enclosure_cabinet")
+inst(_interior_chuck,   at=[(0, 0, 0)], group="产线设备1", name="interior_chuck")
+inst(_win_frame,        at=[(0, 0, 0)], group="产线设备1", name="window_frame")
+inst(_win_glass,        at=[(0, 0, 0)], group="产线设备1", name="window_glass")
+inst(_ctrl_panel,       at=[(0, 0, 0)], group="产线设备1", name="control_panel")
+inst(_ctrl_screen,      at=[(0, 0, 0)], group="产线设备1", name="control_screen")
+inst(_ctrl_btns,        at=[(0, 0, 0)], group="产线设备1", name="control_buttons")
+inst(_door_panel,       at=[(0, 0, 0)], group="产线设备1", name="service_doors")
+inst(_table_feet,       at=[(0, 0, 0)], group="产线设备1", name="gantry_feet")
+inst(_gantry_stainless, at=[(0, 0, 0)], group="产线设备1", name="dual_gantry_module")
+inst(_head_servos,      at=[(0, 0, 0)], group="产线设备1", name="gantry_servos")

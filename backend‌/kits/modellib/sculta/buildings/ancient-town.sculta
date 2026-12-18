@@ -1,0 +1,5 @@
+b0 = box(5.4, 4.8, 0.25) | align_z0(0) | mat("stone", color=(0.56, 0.54, 0.50), roughness=0.82)
+w1 = box(2.2, 1.8, 1.5) | align_z0(0.25) | move(-1.1, -0.7, 0) | mat("wall", color=(0.88, 0.86, 0.82), roughness=0.78)
+r1 = extrude2d([(-1.25, 0), (0, 0.72), (1.25, 0)], -1.1, 1.1) | rot(90, 0, 0) | move(-1.1, -0.7, 1.75) | mat("slate", color=(0.28, 0.32, 0.36), roughness=0.72)
+w2 = box(2.1, 1.9, 1.8) | align_z0(0.25) | move(1.1, 0.7, 0) | mat("wall", color=(0.86, 0.84, 0.80), roughness=0.78)
+r2 = extrude2d([(-1.2, 0), (0, 0.78), (1.2, 0)], -1.15, 1.15) | rot(90, 0, 0) | move(1.1, 0.7, 2.05) | mat("slate", color=(0.28, 0.32, 0.36), roughness=0.72)

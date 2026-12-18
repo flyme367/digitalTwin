@@ -1,0 +1,4 @@
+legs = [cyl(0.06, 0.35, segs=10) | align_z0(0) | move(0.42 * cos(2*pi*i/4), 0.42 * sin(2*pi*i/4), 0) for i in range(4)] | mat("steel", color=(0.36, 0.40, 0.46), metallic=0.7, roughness=0.40)
+tank = cyl(0.56, 1.35, segs=24) | align_z0(0.32) | smooth(50) | mat("tank_b", color=(0.22, 0.58, 0.86), metallic=0.25, roughness=0.36)
+dome = sphere(0.56, segs=22, rings=12) | scale(1.0, 1.0, 0.42) | move(0, 0, 1.67) | smooth(50) | mat("tank_b", color=(0.22, 0.58, 0.86), metallic=0.25, roughness=0.36)
+cap = cyl(0.14, 0.12, segs=14) | align_z0(1.88) | mat("blk", color=(0.18, 0.20, 0.24), roughness=0.52)

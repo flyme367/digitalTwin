@@ -1,0 +1,103 @@
+# 冷却箱 - cooling-box
+# Target approxSizeMeters: [1.8, 1.9, 1.8] -> Sculta [1.80, 1.80, 1.90]
+# Animated node: top_fan (spin around Z=[0,0,1])
+
+_root = "冷却箱"
+
+# 1. Animated top_fan modeled around (0,0,0) with Z-up
+def blade_sec(c, t, deg) = [
+  ( 0.45*c*cos(deg*pi/180) - 0.5*t*sin(deg*pi/180),  0.45*c*sin(deg*pi/180) + 0.5*t*cos(deg*pi/180)),
+  (-0.45*c*cos(deg*pi/180) - 0.5*t*sin(deg*pi/180), -0.45*c*sin(deg*pi/180) + 0.5*t*cos(deg*pi/180)),
+  (-0.45*c*cos(deg*pi/180) + 0.5*t*sin(deg*pi/180), -0.45*c*sin(deg*pi/180) - 0.5*t*cos(deg*pi/180)),
+  ( 0.45*c*cos(deg*pi/180) + 0.5*t*sin(deg*pi/180),  0.45*c*sin(deg*pi/180) - 0.5*t*cos(deg*pi/180))
+]
+_blade_one = loft([
+  (0.10, blade_sec(0.14, 0.026, 32)),
+  (0.28, blade_sec(0.17, 0.022, 24)),
+  (0.49, blade_sec(0.13, 0.016, 16))
+], segs=12) | rot(0, 90, 0)
+
+_fan_hub = cyl(0.115, 0.11, segs=28, z0=-0.055)
+_fan_cap = cone(0.115, 0.04, 0.055, segs=28, z0=0.05)
+_fan_blades = union([_blade_one | rot(0, 0, i * 60) for i in range(6)])
+_top_fan = union([_fan_hub, _fan_cap, _fan_blades])
+  | smooth(45) | mat("fan_alloy", color=(0.76, 0.79, 0.82), metallic=0.80, roughness=0.25)
+
+# 2. Corner Steel Legs & Base Skid Frame (z0=0)
+_pads = cyl(0.075, 0.03, segs=16, at=[(-0.74, -0.74, 0.015), (0.74, -0.74, 0.015), (-0.74, 0.74, 0.015), (0.74, 0.74, 0.015)])
+_legs = union([
+  box(0.12, 0.12, 0.20, at=(-0.74, -0.74, 0.11)) | bevel(vertical, 0.015, segs=1),
+  box(0.12, 0.12, 0.20, at=( 0.74, -0.74, 0.11)) | bevel(vertical, 0.015, segs=1),
+  box(0.12, 0.12, 0.20, at=(-0.74,  0.74, 0.11)) | bevel(vertical, 0.015, segs=1),
+  box(0.12, 0.12, 0.20, at=( 0.74,  0.74, 0.11)) | bevel(vertical, 0.015, segs=1),
+  box(0.12, 0.12, 0.18, at=( 0.00, -0.74, 0.11)),
+  box(0.12, 0.12, 0.18, at=( 0.00,  0.74, 0.11))
+])
+_base_frame = box(1.68, 1.68, 0.08, at=(0, 0, 0.21)) | bevel(vertical, 0.025, segs=1)
+_base_legs_frame = union([_pads, _legs, _base_frame])
+  | mat("base_charcoal", color=(0.24, 0.27, 0.31), metallic=0.58, roughness=0.45)
+
+# 3. Louvered Light-Grey Cabinet Shell
+_cab_main = box(1.68, 1.68, 1.48, z0=0.23) | bevel(vertical, 0.03, segs=2)
+  | cut(box(1.16, 0.14, 0.42, at=(0, -0.82, 0.56)))
+  | cut(box(1.16, 0.14, 0.42, at=(0,  0.82, 0.56)))
+  | cut(box(0.14, 1.16, 0.42, at=(-0.82, 0, 0.56)))
+  | cut(box(0.14, 1.16, 0.42, at=( 0.82, 0, 0.56)))
+  | cut(cyl(0.54, 0.26, segs=40, at=(0, 0, 1.68)))
+
+_louver_slats_fb = union([
+  union([box(1.14, 0.045, 0.022, at=(0, -0.80, 0.40 + i * 0.055), rot=(28, 0, 0)) for i in range(7)]),
+  union([box(1.14, 0.045, 0.022, at=(0,  0.80, 0.40 + i * 0.055), rot=(-28, 0, 0)) for i in range(7)])
+])
+_louver_slats_lr = union([
+  union([box(0.045, 1.14, 0.022, at=(-0.80, 0, 0.40 + i * 0.055), rot=(0, -28, 0)) for i in range(7)]),
+  union([box(0.045, 1.14, 0.022, at=( 0.80, 0, 0.40 + i * 0.055), rot=(0,  28, 0)) for i in range(7)])
+])
+_corner_trim = union([
+  box(0.10, 0.10, 1.48, at=(-0.81, -0.81, 0.97)) | bevel(vertical, 0.015, segs=1),
+  box(0.10, 0.10, 1.48, at=( 0.81, -0.81, 0.97)) | bevel(vertical, 0.015, segs=1),
+  box(0.10, 0.10, 1.48, at=(-0.81,  0.81, 0.97)) | bevel(vertical, 0.015, segs=1),
+  box(0.10, 0.10, 1.48, at=( 0.81,  0.81, 0.97)) | bevel(vertical, 0.015, segs=1)
+])
+_door_frame = box(0.68, 0.025, 0.72, at=(0, -0.845, 1.24)) | bevel(all, 0.008, segs=1)
+_top_deck = box(1.74, 1.74, 0.06, at=(0, 0, 1.70)) | bevel(vertical, 0.03, segs=2)
+  | cut(cyl(0.54, 0.14, segs=40, at=(0, 0, 1.70)))
+
+_louver_dark_backing = box(1.48, 1.48, 0.46, at=(0, 0, 0.56))
+  | mat("plenum_dark", color=(0.14, 0.16, 0.19), metallic=0.35, roughness=0.65)
+_door_latch = union([
+  box(0.04, 0.03, 0.12, at=(0.26, -0.865, 1.24)),
+  box(0.03, 0.025, 0.08, at=(-0.33, -0.86, 1.44)),
+  box(0.03, 0.025, 0.08, at=(-0.33, -0.86, 1.04)),
+  box(0.24, 0.14, 0.34, at=(-0.56, -0.88, 1.32)) | bevel(all, 0.012, segs=1)
+]) | mat("trim_dark", color=(0.22, 0.25, 0.29), metallic=0.55, roughness=0.40)
+
+_louvered_cabinet = union([
+  union([_cab_main, _louver_slats_fb, _louver_slats_lr, _corner_trim, _door_frame, _top_deck])
+    | mat("cabinet_lightgrey", color=(0.76, 0.78, 0.80), metallic=0.25, roughness=0.38),
+  _louver_dark_backing,
+  _door_latch
+])
+
+# 4. Side Piping Flanges & Gauge
+_pipes = union([
+  cyl(0.055, 0.18, segs=20, axis=x, at=(0.86, -0.34, 1.32)),
+  cyl(0.098, 0.024, segs=20, axis=x, at=(0.94, -0.34, 1.32)),
+  cyl(0.055, 0.18, segs=20, axis=x, at=(0.86,  0.34, 1.02)),
+  cyl(0.098, 0.024, segs=20, axis=x, at=(0.94,  0.34, 1.02)),
+  cyl(0.040, 0.025, segs=18, axis=x, at=(0.86, -0.14, 1.38))
+]) | smooth(38) | mat("steel_pipes", color=(0.58, 0.62, 0.66), metallic=0.82, roughness=0.28)
+
+# 5. Top Embedded Fan Shroud, Spider Bracket & Motor Pod
+_shroud_ring = pipe(0.60, 0.54, 0.18, segs=40, z0=1.71)
+_shroud_lip = torus(0.57, 0.032, segs=40, rings=12) | move(0, 0, 1.875)
+_spider = union([box(1.12, 0.055, 0.055, at=(0, 0, 1.66), rot=(0, 0, i * 45)) for i in range(4)])
+_motor_pod = cyl(0.115, 0.22, segs=24, z0=1.54)
+_top_fan_shroud = union([_shroud_ring, _shroud_lip, _spider, _motor_pod])
+  | smooth(42) | mat("shroud_grey", color=(0.30, 0.33, 0.37), metallic=0.50, roughness=0.40)
+
+inst(_top_fan,             at=[(0, 0, 1.77)], group=_root, name="top_fan")
+inst(_base_legs_frame,     at=[(0, 0, 0)],    group=_root, name="base_legs_frame")
+inst(_louvered_cabinet,    at=[(0, 0, 0)],    group=_root, name="louvered_cabinet")
+inst(_pipes,               at=[(0, 0, 0)],    group=_root, name="side_piping_flanges")
+inst(_top_fan_shroud,      at=[(0, 0, 0)],    group=_root, name="top_fan_shroud")

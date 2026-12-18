@@ -1,0 +1,33 @@
+# 防撞墩 - crash-barrier - target [1.6, 0.95, 0.65]
+
+_base = box(1.50, 0.65, 0.24, z0=0.0) | bevel(vertical, 0.04, segs=2)
+_upper = loft([
+  (0.22, [(-0.73, -0.31), (0.73, -0.31), (0.73, 0.31), (-0.73, 0.31)]),
+  (0.55, [(-0.72, -0.23), (0.72, -0.23), (0.72, 0.23), (-0.72, 0.23)]),
+  (0.92, [(-0.70, -0.15), (0.70, -0.15), (0.70, 0.15), (-0.70, 0.15)])
+]) | bevel(top_rim, 0.02, segs=2)
+_cutout_l = box(0.26, 0.72, 0.14, at=(-0.38, 0.0, 0.06))
+_cutout_r = box(0.26, 0.72, 0.14, at=( 0.38, 0.0, 0.06))
+_cap = cyl(0.055, 0.04, segs=16, at=(-0.45, 0.0, 0.93))
+_lug = box(0.10, 0.14, 0.68, at=(0.76, 0.0, 0.46)) | bevel(vertical, 0.02, segs=1)
+
+_p0 = (_base | add(_upper) | add(_cap) | add(_lug) | cut(_cutout_l) | cut(_cutout_r))
+  | mat("safety_yellow", color=(0.95, 0.83, 0.16), metallic=0.05, roughness=0.42)
+
+# Slope of upper wall: dy=0.16 over dz=0.70 -> ~12.8 deg; surface at z=0.70 is ~ +/-0.197
+_sign_f = box(1.16, 0.018, 0.30) | rot(-12.8, 0, 0) | move(0.0, -0.20, 0.70)
+_sign_b = box(1.16, 0.018, 0.30) | rot( 12.8, 0, 0) | move(0.0,  0.20, 0.70)
+_stripe_f = box(0.08, 0.016, 0.26) | rot(0,  28, 0) | rot(-12.8, 0, 0) | move(-0.42, -0.208, 0.70)
+_stripe_b = box(0.08, 0.016, 0.26) | rot(0, -28, 0) | rot( 12.8, 0, 0) | move(-0.42,  0.208, 0.70)
+
+_p1 = (_sign_f | add(_sign_b)) | mat("sign_white", color=(0.96, 0.96, 0.97), roughness=0.32)
+  | add(((_stripe_f | array(5, step=(0.21, 0, 0))) | add(_stripe_b | array(5, step=(0.21, 0, 0))))
+        | mat("warning_red", color=(0.88, 0.14, 0.12), roughness=0.32))
+
+# Center whole assembly around X=0, Y=0, Z>=0 (exact 1.60 width)
+_sx = 1.60 / 1.56
+_p0_c = _p0 | move(-0.03, 0, 0) | scale(_sx, 1.0, 1.0)
+_p1_c = _p1 | move(-0.03, 0, 0) | scale(_sx, 1.0, 1.0)
+
+inst(_p0_c, at=[(0,0,0)], name="防撞墩_primitive0")
+inst(_p1_c, at=[(0,0,0)], name="防撞墩_primitive1")

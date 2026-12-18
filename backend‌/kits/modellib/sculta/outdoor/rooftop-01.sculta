@@ -1,0 +1,4 @@
+skid = box(1.75, 1.45, 0.14) | align_z0(0) | mat("steel_dk", color=(0.30, 0.34, 0.38), metallic=0.6, roughness=0.48)
+unit = box(1.55, 1.22, 0.96) | bevel("top_rim", 0.04, segs=2) | align_z0(0.14) | mat("hvac_grey", color=(0.72, 0.76, 0.80), metallic=0.4, roughness=0.44)
+fan1 = cyl(0.38, 0.14, segs=20) | align_z0(1.10) | move(-0.34, 0, 0) | mat("fan_ring", color=(0.24, 0.28, 0.32), metallic=0.65, roughness=0.36)
+fan2 = cyl(0.38, 0.14, segs=20) | align_z0(1.10) | move(0.34, 0, 0) | mat("fan_ring", color=(0.24, 0.28, 0.32), metallic=0.65, roughness=0.36)

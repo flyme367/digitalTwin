@@ -1,0 +1,30 @@
+def oval(rx, ry, cx=0.0, cy=0.0, n=18) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+
+_neck = cyl(0.052, 0.09, segs=14, z0=0.0) | mat("skin", color=(0.78, 0.60, 0.45), roughness=0.55)
+_skull = sphere(0.105, segs=20) | scale(0.86, 0.96, 1.12) | move(0, -0.005, 0.17) | mat("skin", color=(0.78, 0.60, 0.45), roughness=0.55)
+_glasses = box(0.145, 0.035, 0.032) | bevel(vertical, 0.006, segs=1) | move(0, -0.092, 0.185) | mat("glasses", color=(0.07, 0.07, 0.09), roughness=0.20)
+_head_geo = _neck | add(_skull) | add(_glasses) | smooth()
+op_head = inst(_head_geo, at=[(0.0, 0.03, 1.43)], group="工人_Body", name="操作员_head")
+
+_hcrown = sphere(0.114, segs=20) | scale(0.94, 1.05, 0.92) | bisect(normal=(0, 0, 1), offset=0.0, clear_inner=true)
+_hbrim = cyl(0.126, 0.014, segs=22) | scale(0.95, 1.24, 1.0) | move(0, -0.028, 0.0)
+_helmet_geo = _hcrown | add(_hbrim) | smooth() | mat("helmet_white", color=(0.90, 0.90, 0.92), roughness=0.30)
+op_helmet = inst(_helmet_geo, at=[(0.0, 0.025, 1.645)], group="工人_Body", name="操作员_helmet")
+
+_pelvis = loft([(0.79, oval(0.168, 0.104)), (0.94, oval(0.156, 0.098))], segs=18) | mat("navy", color=(0.09, 0.10, 0.22), roughness=0.72)
+_upper = loft([(0.92, oval(0.156, 0.096)), (1.16, oval(0.164, 0.104)), (1.38, oval(0.205, 0.112)), (1.45, oval(0.118, 0.085))], segs=20) | mat("navy", color=(0.09, 0.10, 0.22), roughness=0.70)
+_vest = loft([(0.94, oval(0.172, 0.112)), (1.18, oval(0.180, 0.118)), (1.37, oval(0.186, 0.120)), (1.42, oval(0.138, 0.096))], segs=20) | mat("vest_orange", color=(0.86, 0.34, 0.07), roughness=0.55)
+_sh1 = loft([(1.01, oval(0.177, 0.117)), (1.05, oval(0.179, 0.118))], segs=18) | mat("stripe_yellow", color=(0.88, 0.80, 0.16), roughness=0.25)
+_sh2 = loft([(1.15, oval(0.184, 0.121)), (1.19, oval(0.186, 0.122))], segs=18) | mat("stripe_yellow", color=(0.88, 0.80, 0.16), roughness=0.25)
+_sv_l = box(0.032, 0.242, 0.36, z0=1.02) | move(0.086, 0, 0) | mat("stripe_yellow", color=(0.88, 0.80, 0.16), roughness=0.25)
+_sv_r = box(0.032, 0.242, 0.36, z0=1.02) | move(-0.086, 0, 0) | mat("stripe_yellow", color=(0.88, 0.80, 0.16), roughness=0.25)
+_torso_geo = _pelvis | add(_upper) | add(_vest) | add(_sh1) | add(_sh2) | add(_sv_l) | add(_sv_r) | smooth()
+op_torso = inst(_torso_geo, at=[(0.0, 0.03, 0.0)], group="工人_Body", name="操作员_torso")
+
+def make_arm(s) = (sphere(0.058, segs=14) | mat("navy", color=(0.09, 0.10, 0.22), roughness=0.70)) | add(sweep(oval(0.054, 0.050, 0, 0, 14), bezier([(0, 0, 0), (0.068*s, -0.01, -0.21), (0.082*s, -0.025, -0.44)], segs=12), scale_end=0.72) | mat("navy", color=(0.09, 0.10, 0.22), roughness=0.70)) | add(sphere(0.042, segs=14) | scale(0.72, 0.92, 1.45) | move(0.082*s, -0.030, -0.52) | mat("skin", color=(0.78, 0.60, 0.45), roughness=0.55)) | smooth()
+op_arm_l = inst(make_arm(1), at=[(0.205, 0.03, 1.36)], group="工人_Body", name="操作员_arm_l")
+op_arm_r = inst(make_arm(-1), at=[(-0.205, 0.03, 1.36)], group="工人_Body", name="操作员_arm_r")
+
+def make_leg(dy) = (loft([(-0.73, oval(0.062, 0.068, 0, dy*0.3)), (-0.39, oval(0.072, 0.076, 0, dy*0.15)), (0.00, oval(0.090, 0.094, 0, 0))], segs=16) | mat("navy", color=(0.09, 0.10, 0.22), roughness=0.72)) | add(loft([(-0.84, [(0.055, 0.072+dy), (-0.055, 0.072+dy), (-0.058, -0.190+dy), (0.058, -0.190+dy)]), (-0.795, [(0.052, 0.066+dy), (-0.052, 0.066+dy), (-0.050, -0.178+dy), (0.050, -0.178+dy)]), (-0.71, oval(0.058, 0.062, 0, dy*0.3, 14))], segs=14) | bevel(bottom_rim, 0.008, segs=1) | mat("boot_tan", color=(0.66, 0.44, 0.16), roughness=0.58)) | smooth()
+op_leg_l = inst(make_leg(-0.025), at=[(0.105, 0.03, 0.84)], group="工人_Body", name="操作员_leg_l")
+op_leg_r = inst(make_leg(0.025), at=[(-0.105, 0.03, 0.84)], group="工人_Body", name="操作员_leg_r")

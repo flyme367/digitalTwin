@@ -1,0 +1,15 @@
+# 警示锥 - traffic-cone - target [0.4, 0.7, 0.4]
+
+_base_oct = cyl(0.2165, 0.032, segs=8, z0=0.0) | rot(0, 0, 22.5) | bevel(top_rim, 0.008, segs=1)
+_cone_body = cone(0.155, 0.036, 0.648) | align_z0(0.030)
+_top_tip = sphere(0.036) | scale(1.0, 1.0, 0.61) | move(0, 0, 0.678)
+_p0 = (_base_oct | add(_cone_body) | add(_top_tip))
+  | mat("coral_orange", color=(0.93, 0.39, 0.21), roughness=0.42)
+
+_band1 = cone(0.130, 0.111, 0.105) | align_z0(0.19)
+_band2 = cone(0.095, 0.076, 0.105) | align_z0(0.38)
+_p1 = (_band1 | add(_band2))
+  | mat("reflective_white", color=(0.95, 0.95, 0.96), roughness=0.22)
+
+_mesh = _p0 | add(_p1)
+inst(_mesh, at=[(0,0,0)], name="警示锥")

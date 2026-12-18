@@ -1,0 +1,7 @@
+base = box(1.06, 2.04, 0.18) | align_z0(0.28) | mat("steel", color=(0.80, 0.84, 0.88), metallic=0.5, roughness=0.34)
+matt = box(1.02, 1.98, 0.18) | bevel("top_rim", 0.04, segs=2) | align_z0(0.46) | mat("med_b", color=(0.76, 0.88, 0.96), roughness=0.76)
+head = box(1.08, 0.08, 0.64) | align_z0(0.32) | move(0, -1.04, 0) | mat("med_wht", color=(0.90, 0.93, 0.96), roughness=0.36)
+foot = box(1.08, 0.08, 0.52) | align_z0(0.32) | move(0, 1.04, 0) | mat("med_wht", color=(0.90, 0.93, 0.96), roughness=0.36)
+rail1 = box(0.05, 1.15, 0.28) | align_z0(0.56) | move(-0.54, 0, 0) | mat("med_blue", color=(0.32, 0.60, 0.88), roughness=0.38)
+rail2 = box(0.05, 1.15, 0.28) | align_z0(0.56) | move(0.54, 0, 0) | mat("med_blue", color=(0.32, 0.60, 0.88), roughness=0.38)
+pole = cyl(0.025, 1.45, segs=10) | align_z0(0.45) | move(-0.48, -0.92, 0) | mat("chrome", color=(0.84, 0.88, 0.92), metallic=0.85, roughness=0.20)

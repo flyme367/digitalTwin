@@ -1,0 +1,11 @@
+# Modern curved-arm street lamp post (h=5.2, arm pointing +X, z0=0)
+_pole = cone(0.11, 0.065, 5.05, segs=12, z0=0)
+_base = cyl(0.20, 0.32, segs=12, z0=0)
+_arm = tube([(0.0, 0.0, 4.95), (0.35, 0.0, 5.28), (1.05, 0.0, 5.38), (1.42, 0.0, 5.34)], r=0.055)
+_head = box(0.55, 0.24, 0.09, at=(1.58, 0.0, 5.32)) | bevel(all, 0.02, segs=1)
+lamp_pole = union([_pole, _base, _arm, _head])
+  | smooth(35)
+  | mat("lamp_pole", color=(0.24, 0.29, 0.36), metallic=0.65, roughness=0.38)
+
+lamp_bulb = box(0.42, 0.16, 0.04, at=(1.58, 0.0, 5.265))
+  | mat("lamp_bulb", color=(0.82, 0.90, 1.0), emissive=(0.75, 0.88, 1.0), emissive_strength=2.2)

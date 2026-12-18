@@ -1,0 +1,11 @@
+# Curved 90-degree elbow duct from gallery (y=0, z=4.1) down to vessel (y=-3.2, z=2.1)
+elbow_duct = tube([
+  (0.0,  0.40, 4.10),
+  (0.0, -1.10, 4.10),
+  (0.0, -2.05, 3.92),
+  (0.0, -2.72, 3.42),
+  (0.0, -3.10, 2.70),
+  (0.0, -3.20, 1.65)
+], r=0.82)
+  | smooth(45)
+  | mat("elbow_duct", color=(0.24, 0.68, 1.0), metallic=0.1, roughness=0.22)

@@ -1,0 +1,28 @@
+# 道路灯 - road-lamp - target [2.2, 8.5, 0.6]
+
+_pole = revolve([
+  (0.30, 0.00), (0.30, 0.05), (0.20, 0.10), (0.16, 0.18), (0.145, 1.28),
+  (0.175, 1.36), (0.13, 1.46), (0.105, 1.54), (0.062, 8.20),
+  (0.080, 8.24), (0.088, 8.30), (0.036, 8.41), (0.00, 8.50)
+], segs=24) | mat("iron_bronze", color=(0.24, 0.21, 0.18), metallic=0.72, roughness=0.40)
+
+_arm_path = bezier([(0.00, 0.0, 7.86), (0.46, 0.0, 8.32), (1.14, 0.0, 8.44), (1.66, 0.0, 8.24)], segs=20)
+_arm_prof = [(0.038 * cos(2 * pi * i / 12), 0.038 * sin(2 * pi * i / 12)) for i in range(12)]
+_main_arm = sweep(_arm_prof, _arm_path, scale_end=0.80)
+
+_brace_path = bezier([(0.00, 0.0, 7.02), (0.36, 0.0, 7.52), (0.86, 0.0, 8.04), (1.28, 0.0, 8.28)], segs=18)
+_brace_prof = [(0.024 * cos(2 * pi * i / 10), 0.024 * sin(2 * pi * i / 10)) for i in range(10)]
+_brace = sweep(_brace_prof, _brace_path)
+
+_ring_scroll = pipe(0.17, 0.13, 0.036, segs=20) | rot(90, 0, 0) | move(0.38, 0.0, 7.82)
+_head_cap = revolve([(0.0, 8.32), (0.07, 8.30), (0.20, 8.21), (0.22, 8.14), (0.18, 8.11), (0.0, 8.11)], segs=24) | move(1.68, 0.0, 0.0)
+
+_bracket = (_main_arm | add(_brace) | add(_ring_scroll) | add(_head_cap))
+  | mat("iron_bronze", color=(0.26, 0.23, 0.19), metallic=0.72, roughness=0.38)
+
+_light = cone(0.16, 0.11, 0.08) | align_z0(8.04) | move(1.68, 0.0, 0.0)
+  | mat("warm_glow", color=(1.0, 0.84, 0.42), emissive=(0.95, 0.74, 0.32), emissive_strength=1.8, roughness=0.20)
+
+inst(_pole,    at=[(0,0,0)], group="路灯", name="路灯_primitive0")
+inst(_bracket, at=[(0,0,0)], group="路灯", name="路灯_primitive1")
+inst(_light,   at=[(0,0,0)], group="路灯", name="路灯-光源")

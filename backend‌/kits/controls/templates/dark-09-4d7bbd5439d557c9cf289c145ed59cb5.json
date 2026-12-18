@@ -1,0 +1,261 @@
+{
+  "uid": "6u2724aok3kl",
+  "name": "搜索框",
+  "options": {
+    "background-fill-type": "stretch",
+    "border-default-radius": 50,
+    "border-default-width": 1,
+    "show-click": true,
+    "text-arrangement": "horizontal",
+    "clear-size": 19,
+    "clear-offset": 1,
+    "border-click-radius": 50,
+    "border-click-color": "#BFECFFFF",
+    "background": true,
+    "background-color": {
+      "angle": "0",
+      "colors": [
+        {
+          "color": "rgba(168, 43, 43, 0)",
+          "position": 1
+        }
+      ]
+    },
+    "background-image": {
+      "relativePath": "/kits/assets/5aa473e2bdae19edd716bb4ae928a03f2c824809ceae7b650447e3b512769485.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/5aa473e2bdae19edd716bb4ae928a03f2c824809ceae7b650447e3b512769485.webp"
+    },
+    "background-image-scale": 100,
+    "search-border": true,
+    "border-default-color": "#BFECFF80",
+    "show-hover": true,
+    "border-hover-color": "#BFECFFFF",
+    "border-hover-radius": 50,
+    "text-font": {
+      "family": "",
+      "size": 16,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(242, 251, 255)",
+            "position": 48.5
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "placeholder-text-font": {
+      "family": "",
+      "size": 14,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(197, 217, 227)",
+            "position": 55
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "clear-default-color": "#BAD2DEFF",
+    "size": [
+      183,
+      36
+    ],
+    "placeholder-font-spacing": 1,
+    "placeholder-text-indent": 30,
+    "text-indent": 30,
+    "font-spacing": 0,
+    "text-position": "left",
+    "text-vertical": "center",
+    "axis-fields": [
+      {
+        "uid": [
+          "c_private",
+          "t_private",
+          "f_1"
+        ],
+        "__opt_type": "field",
+        "summary": ""
+      }
+    ],
+    "linkage-advanced": false,
+    "placeholderText": "请输入...",
+    "linkage-out": false,
+    "no-events": false,
+    "use-nine-patch": true,
+    "nine-patch": {
+      "top": 39.47368421052631,
+      "right": 45.312500000000014,
+      "bottom": 55.263157894736814,
+      "left": 49.687499999999986
+    },
+    "button-show": true,
+    "button-text": "",
+    "button-size": [
+      20,
+      20
+    ],
+    "button-background-default-image": {
+      "relativePath": "/kits/assets/986ab828b08e197743e7087126de5ebcc68dbbe878d1f8b6407f75efbd04db50.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/986ab828b08e197743e7087126de5ebcc68dbbe878d1f8b6407f75efbd04db50.webp"
+    },
+    "button-border-default-color": "#CCCCCCFF",
+    "button-border-default-width": 0,
+    "button-border-default-radius": 0,
+    "button-left-margin": 0,
+    "search-input-setting": false,
+    "button-right-margin": 21,
+    "button-background-default-fill-type": "stretch",
+    "button-use-nine-patch-default": true,
+    "button-show-click": true,
+    "button-text-click-font": {
+      "family": "sans-serif",
+      "color": "#d5d5d6",
+      "size": 20,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "button-font-click-spacing": 0,
+    "button-text-offset-click": [
+      0,
+      0
+    ],
+    "button-font-click-shadow-color": "#ffffff",
+    "button-font-click-shadow-blur": -1,
+    "button-font-click-shadow-offset": [
+      0,
+      0
+    ],
+    "button-border-click-color": "#CCCCCCFF",
+    "button-border-click-width": 0,
+    "button-border-click-radius": 0,
+    "button-border-click-style": "solid",
+    "button-background-click-color": "#FFFFFF00",
+    "button-background-click-image": {
+      "relativePath": "/kits/assets/ddfb6d4add8c5eb6e8d663ea59e11dbfd8cbb41de4a6aa96e631b7e9bc5978a5.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/ddfb6d4add8c5eb6e8d663ea59e11dbfd8cbb41de4a6aa96e631b7e9bc5978a5.webp"
+    },
+    "button-background-click-fill-type": "stretch",
+    "button-background-click-blur": 0,
+    "button-use-nine-patch-click": true,
+    "button-nine-patch-click": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "button-show-hover": true,
+    "button-text-hover-font": {
+      "family": "sans-serif",
+      "color": "#d5d5d6",
+      "size": 20,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "button-font-hover-spacing": 0,
+    "button-text-offset-hover": [
+      0,
+      0
+    ],
+    "button-font-hover-shadow-color": "#ffffff",
+    "button-font-hover-shadow-blur": -1,
+    "button-font-hover-shadow-offset": [
+      0,
+      0
+    ],
+    "button-border-hover-color": "#CCCCCCFF",
+    "button-border-hover-width": 0,
+    "button-border-hover-radius": 0,
+    "button-border-hover-style": "solid",
+    "button-background-hover-color": "#FFFFFF00",
+    "button-background-hover-image": {
+      "relativePath": "/kits/assets/ddfb6d4add8c5eb6e8d663ea59e11dbfd8cbb41de4a6aa96e631b7e9bc5978a5.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/ddfb6d4add8c5eb6e8d663ea59e11dbfd8cbb41de4a6aa96e631b7e9bc5978a5.webp"
+    },
+    "button-background-hover-fill-type": "stretch",
+    "button-background-hover-blur": 0,
+    "button-use-nine-patch-hover": true,
+    "button-nine-patch-hover": {
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    }
+  },
+  "type": "widget.basic.search",
+  "statesOptions": {},
+  "privateData": {
+    "fields": [
+      {
+        "uid": "f_1",
+        "alias": "姓名",
+        "type": "string"
+      }
+    ],
+    "rows": [
+      {
+        "f_1": "小刘"
+      },
+      {
+        "f_1": "小张"
+      },
+      {
+        "f_1": "小李"
+      },
+      {
+        "f_1": "小徐"
+      }
+    ]
+  },
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "clear-button": {},
+    "search-border": {},
+    "font": {},
+    "placeholder": {},
+    "background": {},
+    "cover": {},
+    "space": {
+      "locked": true
+    },
+    "linkage": {
+      "locked": true
+    },
+    "filter": {},
+    "text": {
+      "fold": "unfold"
+    },
+    "button": {
+      "fold": "unfold"
+    },
+    "search-input-setting": {},
+    "responsive": {}
+  },
+  "widgetType": "widget.basic.search",
+  "size": [
+    183,
+    36
+  ]
+}

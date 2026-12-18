@@ -1,0 +1,70 @@
+# 货架 - warehouse-shelf
+# Target approxSizeMeters: [2.4, 2.2, 0.85] -> Sculta [2.40, 0.85, 2.20]
+# rootName: 货架 (static)
+
+_xp = 1.155
+_yp = 0.385
+
+# 1. Footplates + anchor bolts + 4 upright posts
+_footplates = union([
+  box(0.11, 0.11, 0.022, at=(-_xp, -_yp, 0.011)),
+  box(0.11, 0.11, 0.022, at=( _xp, -_yp, 0.011)),
+  box(0.11, 0.11, 0.022, at=(-_xp,  _yp, 0.011)),
+  box(0.11, 0.11, 0.022, at=( _xp,  _yp, 0.011))
+]) | mat("galv_steel", color=(0.62, 0.65, 0.68), metallic=0.78, roughness=0.32)
+
+def foot_bolts(cx, cy) = union([
+  cyl(0.010, 0.014, segs=6, at=(cx - 0.035, cy - 0.035, 0.029)),
+  cyl(0.010, 0.014, segs=6, at=(cx + 0.035, cy - 0.035, 0.029)),
+  cyl(0.010, 0.014, segs=6, at=(cx - 0.035, cy + 0.035, 0.029)),
+  cyl(0.010, 0.014, segs=6, at=(cx + 0.035, cy + 0.035, 0.029))
+])
+_bolts = union([
+  foot_bolts(-_xp, -_yp), foot_bolts(_xp, -_yp),
+  foot_bolts(-_xp,  _yp), foot_bolts(_xp,  _yp)
+]) | mat("galv_steel", color=(0.62, 0.65, 0.68), metallic=0.78, roughness=0.32)
+
+def corner_post(cx, cy) = box(0.065, 0.065, 2.178, at=(cx, cy, 0.022 + 1.089)) | bevel(vertical, 0.007, segs=1)
+_posts = union([
+  corner_post(-_xp, -_yp), corner_post(_xp, -_yp),
+  corner_post(-_xp,  _yp), corner_post(_xp,  _yp)
+]) | mat("shelf_blue", color=(0.14, 0.38, 0.68), metallic=0.55, roughness=0.38)
+
+# 2. End-frame horizontal ties & diagonal bracing between front & back posts
+def end_brace(sx) = union([
+  box(0.04, 0.77, 0.04, at=(sx * _xp, 0, 0.24)),
+  box(0.04, 0.77, 0.04, at=(sx * _xp, 0, 1.08)),
+  box(0.04, 0.77, 0.04, at=(sx * _xp, 0, 2.02)),
+  tube([(sx * _xp, -_yp, 0.24), (sx * _xp,  _yp, 1.08)], r=0.016, segs=8),
+  tube([(sx * _xp,  _yp, 1.08), (sx * _xp, -_yp, 2.02)], r=0.016, segs=8)
+])
+_end_bracing = union([end_brace(-1), end_brace(1)])
+  | mat("shelf_blue_dark", color=(0.10, 0.28, 0.54), metallic=0.58, roughness=0.42)
+
+# 3. 3 Open shelf beam tiers + transverse deck crossbars + corner gussets
+_tier_beams = union([
+  box(2.26, 0.048, 0.088, at=(0, -_yp, 0)) | bevel(vertical, 0.005, segs=1),
+  box(2.26, 0.048, 0.088, at=(0,  _yp, 0)) | bevel(vertical, 0.005, segs=1),
+  box(2.26, 0.062, 0.022, at=(0, -_yp + 0.007, 0.033)),
+  box(2.26, 0.062, 0.022, at=(0,  _yp - 0.007, 0.033))
+]) | mat("shelf_blue", color=(0.14, 0.38, 0.68), metallic=0.55, roughness=0.38)
+
+_tier_gussets = union([
+  box(0.09, 0.065, 0.11, at=(-1.11, -_yp, 0)),
+  box(0.09, 0.065, 0.11, at=( 1.11, -_yp, 0)),
+  box(0.09, 0.065, 0.11, at=(-1.11,  _yp, 0)),
+  box(0.09, 0.065, 0.11, at=( 1.11,  _yp, 0))
+]) | mat("shelf_blue_dark", color=(0.10, 0.28, 0.54), metallic=0.58, roughness=0.42)
+
+_tier_ribs = union([
+  box(0.042, 0.74, 0.032, at=(-0.96 + i * 0.32, 0, 0.026))
+  for i in range(7)
+]) | mat("galv_steel", color=(0.62, 0.65, 0.68), metallic=0.78, roughness=0.32)
+
+_shelf_tier = union([_tier_beams, _tier_gussets, _tier_ribs])
+
+inst(_footplates,  at=[(0,0,0)], group="货架", name="base_footplates")
+inst(_bolts,       at=[(0,0,0)], group="货架", name="anchor_bolts")
+inst(_posts,       at=[(0,0,0)], group="货架", name="upright_posts")
+inst(_end_bracing, at=[(0,0,0)], group="货架", name="end_bracing")
+inst(_shelf_tier,  at=[(0, 0, 0.24), (0, 0, 1.08), (0, 0, 1.92)], group="货架", name="shelf_tiers")

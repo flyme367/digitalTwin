@@ -1,0 +1,1868 @@
+{
+  "category": "交通设施",
+  "slug": "traffic",
+  "tertiaryTags": [
+    "全部",
+    "路灯",
+    "道路",
+    "基础设施",
+    "构筑物",
+    "道路设施"
+  ],
+  "notes": "Updated from live ShanHaiBi v4.7.14 captures (`panel-traffic.json` + 13 `traffic-*.png` screenshots): all 30 crowns confirmed (only `常规路灯` is free); lamps use `聚光灯` volumetric spotlight + inline bulb mesh `路灯-光源`/`路灯光源`; `铁轨` uses `圈地 -> 围墙` spline extrusion; 11 representative models sampled live.",
+  "items": [
+    {
+      "id": "streetlight-standard",
+      "name": "常规路灯",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": false,
+      "thumb": "thumbs/traffic/streetlight-standard.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ow2vybetg7As2k3q0msbd91ot5k82vb5.png",
+      "approxSizeMeters": [
+        1.5,
+        8.0,
+        0.5
+      ],
+      "description": "单悬臂灰色金属圆柱形市政路灯，顶部弯臂末端配扁平LED灯头与发光面，底座带法兰加劲板。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "常规路灯 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "常规路灯1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "路灯体积光",
+                      "type": "聚光灯",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "路灯-1",
+                      "type": "内联库高性能模型"
+                    },
+                    {
+                      "name": "路灯-光源",
+                      "type": "内联库高性能模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=4, hasAnimation=false; volumetric spotlight child 路灯体积光 (聚光灯, intensity=0.8, tyndallIntensity=0, diffuseColor=#FFB169, range=15, origin-radius=1, target-radius=40) + inline bulb 路灯-光源 (内联库高性能模型). No 灯头自发光 UI. Screen: traffic-lamp-regular.png."
+    },
+    {
+      "id": "park-lamp",
+      "name": "公园路灯",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/park-lamp.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/athmi0fcyouy8swwiljkcoorqzmbvark.png",
+      "approxSizeMeters": [
+        0.8,
+        3.5,
+        0.8
+      ],
+      "description": "古典青铜色铸铁公园庭院灯，双层装饰底座、竖杆及四方向雕花挑臂，配有5枚乳白球形磨砂灯罩。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "公园路灯 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公园路灯1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "体积光1",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公园路灯",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "体积光1",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "体积光1",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "公园路灯_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "公园路灯_primitive1",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "公园路灯_primitive2",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "公园路灯_primitive3",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=6, hasAnimation=false; volumetric spotlight child 体积光1 (聚光灯) + inline 公园路灯 -> 公园路灯_primitive0..3 + 路灯光源 (内联库高性能模型). No 灯头自发光 UI. Screen: traffic-lamp-park.png."
+    },
+    {
+      "id": "landscape-light-column",
+      "name": "现代景观灯柱",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/landscape-light-column.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ufcbf7begj0emgbdiophgebhxnjute4j.png",
+      "approxSizeMeters": [
+        0.35,
+        3.2,
+        0.35
+      ],
+      "description": "深灰金属方柱形现代景观照明灯柱，柱身正面带纵向窄条暖白透光灯槽。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "现代景观灯柱 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "现代景观灯柱1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "现代景观灯柱",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "现代景观灯柱_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Inferred from live 常规路灯/公园路灯/道路灯 captures (panel-traffic.json): uses traffic-lamp (路灯体积光 聚光灯 + 路灯-光源 bulb mesh; no 灯头自发光 UI; not individually dropped in 3d-2)."
+    },
+    {
+      "id": "road-lamp",
+      "name": "道路灯",
+      "tertiaryTag": "道路",
+      "tags": [
+        "全部",
+        "道路"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/road-lamp.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/i7x4ntunar6za0qhvzwf9jcxjrl83kmq.png",
+      "approxSizeMeters": [
+        2.2,
+        8.5,
+        0.6
+      ],
+      "description": "深灰金属弧形单挑臂道路路灯，阶梯圆柱底座配平滑弓形上臂与流线型发光灯头。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "道路灯 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "道路灯1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "路灯",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "路灯_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯_primitive1",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=4, hasAnimation=false; volumetric spotlight child 路灯体积光 (聚光灯) + inline 路灯 -> 路灯_primitive0..1 + 路灯-光源 (内联库高性能模型). No 灯头自发光 UI. Screen: traffic-lamp-road.png."
+    },
+    {
+      "id": "trash-bin",
+      "name": "垃圾桶",
+      "tertiaryTag": "基础设施",
+      "tags": [
+        "全部",
+        "基础设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/trash-bin.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/e662a75b4c86ca433384631675e2b2aa.png",
+      "approxSizeMeters": [
+        1.2,
+        1.1,
+        0.6
+      ],
+      "description": "双联式户外分类垃圾桶（可回收/其他），深绿与浅灰金属桶体配橙绿分色弧形遮雨顶盖及投口框。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "垃圾桶 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "垃圾桶1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "垃圾桶",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "垃圾桶_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "垃圾桶_primitive1",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "垃圾桶_primitive2",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=3 (垃圾桶 -> 垃圾桶_primitive0..2); standard 库模型 schema. Screen: traffic-trashbin.png."
+    },
+    {
+      "id": "highway-guardrail",
+      "name": "公路护栏",
+      "tertiaryTag": "构筑物",
+      "tags": [
+        "全部",
+        "构筑物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-guardrail.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/9ercfywtavuahadzvdfn2cx9pjegqids.png",
+      "approxSizeMeters": [
+        3.5,
+        0.9,
+        0.4
+      ],
+      "description": "双立柱镀锌波形梁公路护栏标准节，含两根方管立柱、防阻块及双波浪钢板护栏横梁。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公路护栏 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公路护栏1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公路护栏",
+                      "type": "内联库高性能模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=1 single 内联库高性能模型 公路护栏; standard 库模型 schema. Screen: traffic-guardrail.png."
+    },
+    {
+      "id": "highway-guardrail-left",
+      "name": "公路护栏（左）",
+      "tertiaryTag": "构筑物",
+      "tags": [
+        "全部",
+        "构筑物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-guardrail-left.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/tmfzcAh8c4lvgge7wxjl6qr1hu82ltrr.png",
+      "approxSizeMeters": [
+        4.0,
+        0.85,
+        0.35
+      ],
+      "description": "左立柱拼接段镀锌波形梁公路护栏，左侧单立柱配延伸波形钢板护栏板用于连续拼装。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公路护栏（左） [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公路护栏（左）1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公路护栏（左）_primitive0",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "highway-guardrail-right",
+      "name": "公路护栏（右）",
+      "tertiaryTag": "构筑物",
+      "tags": [
+        "全部",
+        "构筑物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-guardrail-right.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/gpukdetir6jgmojrztguqrcihkliksxi.png",
+      "approxSizeMeters": [
+        4.0,
+        0.85,
+        0.35
+      ],
+      "description": "右立柱拼接段镀锌波形梁公路护栏，右侧单立柱配延伸波形钢板护栏板用于连续拼装。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公路护栏（右） [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公路护栏（右）1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公路护栏（右）_primitive0",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "traffic-cone-barrel",
+      "name": "路障筒",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/traffic-cone-barrel.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/gpswaahmxmiotma2or8zxsa10tp9nqtx.png",
+      "approxSizeMeters": [
+        0.45,
+        0.75,
+        0.45
+      ],
+      "description": "高可见度橙白反光环纹警示路障锥筒，带加宽黑色防滑橡胶底座与四角垫块。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "路障筒 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "路障筒1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "路障筒_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "路障筒_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "bollard",
+      "name": "路桩",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/bollard.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/3ro5chorcryzfa5hpjgtunpb2ev1moob.png",
+      "approxSizeMeters": [
+        0.28,
+        0.85,
+        0.28
+      ],
+      "description": "不锈钢拉丝金属圆柱形防撞路桩，顶部倒角配红黑警示反光环及圆形法兰底盘。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "路桩 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "路桩1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "路桩_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "路桩_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "municipal-streetlight",
+      "name": "市政道路路灯",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/municipal-streetlight.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/iu3nr9a365anqvmsukjntshtkfaeuht8.png",
+      "approxSizeMeters": [
+        3.2,
+        8.5,
+        0.5
+      ],
+      "description": "高杆Y形对称双挑臂市政主干道路灯，锥形灰色灯杆、双侧弧形挑臂与两枚扁平LED灯头。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "市政道路路灯 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "市政道路路灯1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "市政道路路灯",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "市政道路路灯_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Inferred from live 常规路灯/公园路灯/道路灯 captures (panel-traffic.json): uses traffic-lamp (路灯体积光 聚光灯 + 路灯-光源 bulb mesh; no 灯头自发光 UI; not individually dropped in 3d-2)."
+    },
+    {
+      "id": "highway-billboard",
+      "name": "大型道路广告牌",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-billboard.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/olukemclev3syfofuikqyblkyfpndcik.png",
+      "approxSizeMeters": [
+        5.0,
+        6.5,
+        4.5
+      ],
+      "description": "立柱式三面高炮大型道路广告牌，白色钢柱支架配三角形顶部广告牌体与三面外伸照明灯架。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "大型道路广告牌 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "大型道路广告牌1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "大型道路广告牌_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "大型道路广告牌_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "streetlight-2-7m",
+      "name": "路灯2  7米",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/streetlight-2-7m.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ac9Ai3pc7b6w2am2udqigefnbx94ltv5.png",
+      "approxSizeMeters": [
+        2.0,
+        7.0,
+        0.4
+      ],
+      "description": "7米高深灰色折臂式单臂道路路灯，阶梯底座、直立主杆、斜面过渡臂与宽幅LED发光灯头。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "路灯2  7米 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "路灯2  7米1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "路灯2  7米",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "路灯2  7米_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Inferred from live 常规路灯/公园路灯/道路灯 captures (panel-traffic.json): uses traffic-lamp (路灯体积光 聚光灯 + 路灯-光源 bulb mesh; no 灯头自发光 UI; not individually dropped in 3d-2)."
+    },
+    {
+      "id": "park-lamp-3",
+      "name": "公园路灯3",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/park-lamp-3.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/2gh2yccne5il1odaAgliffzkAjAcvvbu.png",
+      "approxSizeMeters": [
+        0.55,
+        4.0,
+        0.55
+      ],
+      "description": "中式复古单头高杆庭院灯，细长深褐铸铁柱配四面梯形透光灯笼与翘角四坡攒尖顶帽。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "公园路灯3 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公园路灯31",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公园路灯3",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "公园路灯3_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Inferred from live 常规路灯/公园路灯/道路灯 captures (panel-traffic.json): uses traffic-lamp (路灯体积光 聚光灯 + 路灯-光源 bulb mesh; no 灯头自发光 UI; not individually dropped in 3d-2)."
+    },
+    {
+      "id": "park-lamp-4",
+      "name": "公园路灯4",
+      "tertiaryTag": "路灯",
+      "tags": [
+        "全部",
+        "路灯"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/park-lamp-4.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/kbdtp1AzwtcfAcoxubcnvq9jhzkrilud.png",
+      "approxSizeMeters": [
+        1.2,
+        4.5,
+        1.2
+      ],
+      "description": "三头古典园林景观高灯，雕饰底座柱头分出三向装饰托臂，托举三盏锥顶六角透光宫灯。",
+      "configSchema": "traffic-lamp",
+      "layerTree": [
+        {
+          "name": "公园路灯4 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公园路灯41",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "路灯体积光",
+                  "type": "聚光灯"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公园路灯4",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "路灯体积光",
+                          "type": "聚光灯",
+                          "children": [
+                            {
+                              "name": "路灯体积光",
+                              "type": "聚光灯"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "公园路灯4_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "路灯-光源",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "volumetric-spot-light"
+      ],
+      "notes": "Inferred from live 常规路灯/公园路灯/道路灯 captures (panel-traffic.json): uses traffic-lamp (路灯体积光 聚光灯 + 路灯-光源 bulb mesh; no 灯头自发光 UI; not individually dropped in 3d-2)."
+    },
+    {
+      "id": "highway-sign",
+      "name": "公路路牌",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-sign.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/g5p7xjwqtzhwgmo05xkxlclftehoh6qp.png",
+      "approxSizeMeters": [
+        8.5,
+        5.5,
+        0.45
+      ],
+      "description": "双立柱门架式城市快速路/高速指示牌，银灰圆柱双柱与桁架横梁，正面配绿底白字指路牌及限速80标志牌。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公路路牌 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公路路牌1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公路路牌_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "公路路牌_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "highway-sign-4lane",
+      "name": "公路路牌四车道型",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/highway-sign-4lane.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/kaph1rhrvvl8hlwi2smn71ndzd3uey0c.png",
+      "approxSizeMeters": [
+        10.5,
+        6.0,
+        0.45
+      ],
+      "description": "四车道宽跨度门架式道路龙门架标牌，粗壮双柱与横置桁架梁，正面挂有绿底白字四块复合方向指示牌。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公路路牌四车道型 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公路路牌四车道型1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "公路路牌四车道型_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "公路路牌四车道型_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "bus-stop",
+      "name": "公交站台",
+      "tertiaryTag": "",
+      "tags": [
+        "全部"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/bus-stop.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/aafdc1fmae29djwx1abkbwrauselsfor.jpg",
+      "approxSizeMeters": [
+        6.0,
+        2.8,
+        1.8
+      ],
+      "description": "现代城市公交候车亭组合模型，含浅灰石材加高台基、蓝白钢结构长棚顶与三联灯箱广告牌、候车长椅及右侧独立公交站牌立柱（仅全部标签下显示）。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "公交站台 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "公交站台1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "站台",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "站台_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive1",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive2",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive3",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive4",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive5",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive6",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive7",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive8",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive9",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "站台_primitive10",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): 全部-only card (tertiaryTag: \"\"); meshCount=11 (internal node 站台 -> 站台_primitive0..10); standard 库模型 schema. Screen: traffic-bus-stop.png."
+    },
+    {
+      "id": "road-planter",
+      "name": "花池（道路）",
+      "tertiaryTag": "",
+      "tags": [
+        "全部"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/road-planter.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/hjk441aittok8a1qtnAqtdamig1cqrdy.png",
+      "approxSizeMeters": [
+        2.2,
+        0.4,
+        2.2
+      ],
+      "description": "方形路侧行道树花池围堰，由浅灰花岗岩条石直角拼接而成，中空用于种植行道树或地被（仅全部标签下显示）。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "花池（道路） [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "花池（道路）1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "绿化带花池",
+                      "type": "内联库高性能模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): 全部-only card (tertiaryTag: \"\"); meshCount=1 single 内联库高性能模型 绿化带花池; standard 库模型 schema. Screen: traffic-flowerbed.png."
+    },
+    {
+      "id": "crash-barrier",
+      "name": "防撞墩",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/crash-barrier.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/uxaj74ju6sznnvchy7df4qaqn2qywmrp.png",
+      "approxSizeMeters": [
+        1.6,
+        0.95,
+        0.65
+      ],
+      "description": "塑料注水式交通隔离防撞墩（水马），明黄色壳体带梯形加强筋、顶盖及红白斜纹反光警示带。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "防撞墩 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "防撞墩1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "防撞墩_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "防撞墩_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "speed-bump",
+      "name": "减速带",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/speed-bump.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ytqygAj15xjpucnpyazudwjg57sco9nh.png",
+      "approxSizeMeters": [
+        3.5,
+        0.06,
+        0.35
+      ],
+      "description": "黄黑相间梯形橡胶道路减速带（8段拼接条带），低矮梯形截面带防滑凸纹。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "减速带 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "减速带1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "减速带_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "减速带_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "warning-post",
+      "name": "警示棒",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/warning-post.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/kjsyj2v0dajn2ufdskazdnxweopykdal.png",
+      "approxSizeMeters": [
+        4.0,
+        0.8,
+        0.35
+      ],
+      "description": "连排式交通警示弹力柱（6根橙色立柱配双段白色反光环，固定于黑色条形导向底座）。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "警示棒 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "警示棒1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "警示棒_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "警示棒_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "warning-railing",
+      "name": "警示栏杆",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/warning-railing.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ot59urgkmykw848itczsrt5wpAdz0ydm.png",
+      "approxSizeMeters": [
+        2.0,
+        1.0,
+        0.8
+      ],
+      "description": "移动式折叠A字型交通铁马警示围栏，红白斜纹栏板架配黄色警示灯条与底部万向滚轮支架。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "警示栏杆 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "警示栏杆1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "警示栏杆_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "警示栏杆_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "traffic-cone",
+      "name": "警示锥",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/traffic-cone.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/s5pxm2lhrlkyeaevzqmryz8nmko5cjia.png",
+      "approxSizeMeters": [
+        0.4,
+        0.7,
+        0.4
+      ],
+      "description": "标准橙红反光交通警示路锥，八角方形宽底盘配锥身双圈高反光白色条带。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "警示锥 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "警示锥1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "警示锥",
+                      "type": "内联库高性能模型"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): meshCount=1 single 内联库高性能模型 警示锥; standard 库模型 schema. Screen: traffic-cone.png."
+    },
+    {
+      "id": "railing",
+      "name": "栏杆",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/railing.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/5xo2gijfhg1nfsas9vcufnpfak7v4vwm.png",
+      "approxSizeMeters": [
+        4.5,
+        1.25,
+        0.45
+      ],
+      "description": "智慧停车场直杆广告道闸，深蓝白机箱带橙蓝提示灯带、长横杆、广告牌叶片及尾端支撑杆。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "栏杆 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "栏杆1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "栏杆_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "栏杆_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Crown confirmed in cards-traffic.png; standard 库模型 configSchema inferred from live traffic-standard captures (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "pole-camera",
+      "name": "立式摄像头",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/pole-camera.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/3pgpxl2mpkkh3habbwet94qflhrhmhnw.png",
+      "approxSizeMeters": [
+        0.5,
+        3.5,
+        0.5
+      ],
+      "description": "交通路口立杆箱式监控摄像机，白色圆杆柱顶横向支架装配带遮阳罩与镜头护罩的方型枪机。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "立式摄像头 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "立式摄像头1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "摄像头",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "摄像头_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "摄像头_primitive1",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "摄像头_primitive2",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "摄像头_primitive3",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): last-row crown confirmed (premium: true); meshCount=4 (internal node 摄像头 -> 摄像头_primitive0..3); standard 库模型 schema. Screens: traffic-bottom-row.png, traffic-camera.png."
+    },
+    {
+      "id": "pedestal",
+      "name": "台",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/pedestal.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/jkdfiyki6m26dfbpflzwilpt5ouwhenp.png",
+      "approxSizeMeters": [
+        1.6,
+        0.15,
+        0.6
+      ],
+      "description": "跑道圆胶囊形灰色混凝土地台安全岛，用于托载道闸机箱、柱体显示器或岗亭设施。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "台 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "台1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "台_primitive0",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Last-row crown confirmed (traffic-bottom-row.png, panel-traffic.json); standard 库模型 configSchema inferred from traffic-standard (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "folding-barrier",
+      "name": "折叠栏杆",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/folding-barrier.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/vab0gttohrckutq9a8vrjm31fpvqad6b.png",
+      "approxSizeMeters": [
+        4.2,
+        1.2,
+        0.4
+      ],
+      "description": "曲臂折叠式停车场道闸（含蓝白机箱与P字标识牌），适配地下车库或低矮限高出入口。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "折叠栏杆 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "折叠栏杆1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "折叠栏杆_primitive0",
+                      "type": "内联库模型节点"
+                    },
+                    {
+                      "name": "折叠栏杆_primitive1",
+                      "type": "内联库模型节点"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Last-row crown confirmed (traffic-bottom-row.png, panel-traffic.json); standard 库模型 configSchema inferred from traffic-standard (not individually dropped in 3d-2)."
+    },
+    {
+      "id": "pillar-display",
+      "name": "柱体显示器",
+      "tertiaryTag": "道路设施",
+      "tags": [
+        "全部",
+        "道路设施"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/pillar-display.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/z5mprfhlec0py1u7ggezvblnrm3m3slk.png",
+      "approxSizeMeters": [
+        1.0,
+        2.0,
+        0.6
+      ],
+      "description": "智慧道口立柱式车牌识别与信息显示屏，褐黑金属柱体配发光WELCOME显示面板、补光灯与扫码区。",
+      "configSchema": "traffic-standard",
+      "layerTree": [
+        {
+          "name": "柱体显示器 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "柱体显示器1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "状体显示器",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "状体显示器_primitive0",
+                          "type": "内联库高性能模型"
+                        },
+                        {
+                          "name": "状体显示器_primitive1",
+                          "type": "内联库高性能模型"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-traffic.json): last-row crown confirmed (premium: true); meshCount=2 (internal node named 状体显示器 -> 状体显示器_primitive0..1); standard 库模型 schema. Screens: traffic-bottom-row.png, traffic-pillar-display.png."
+    },
+    {
+      "id": "rail-track",
+      "name": "铁轨",
+      "tertiaryTag": "构筑物",
+      "tags": [
+        "全部",
+        "构筑物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/traffic/rail-track.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/qAyzgmmw8zxhmkx21lziwysu42oykla9.png",
+      "approxSizeMeters": [
+        1.5,
+        0.7,
+        5.0
+      ],
+      "description": "有砟铁路标准双股钢轨直线段，含梯形碎石道床底座、等距混凝土轨枕、扣件及两根工字型钢轨。",
+      "configSchema": "traffic-rail-enclosure",
+      "layerTree": [
+        {
+          "name": "铁轨",
+          "type": "圈地",
+          "children": [
+            {
+              "name": "围墙",
+              "type": "围墙",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "notes": "Sampled live (panel-traffic.json): last-row crown confirmed (premium: true); spawns 铁轨 (圈地 | v4.7.14) -> 围墙 (围墙 | v4.7.14, 尺寸=[4.59, 0.693] 米) in spline draw mode instead of 库模型. Screens: traffic-all-bottom-rail.png, traffic-rail-wall.png."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+def oval(rx, ry, cx=0.0, cy=0.0, n=18) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+
+_neck = cyl(0.048, 0.09, segs=14, z0=0.0) | mat("skin", color=(0.76, 0.60, 0.48), roughness=0.52)
+_skull = sphere(0.104, segs=20) | scale(0.84, 0.96, 1.10) | move(0, -0.005, 0.168) | mat("skin", color=(0.76, 0.60, 0.48), roughness=0.52)
+_hair = sphere(0.106, segs=18) | scale(0.86, 0.98, 0.92) | bisect(normal=(0, 0.0, 1), offset=0.02, clear_inner=true) | move(0, 0.012, 0.206) | mat("hair", color=(0.09, 0.08, 0.08), roughness=0.65)
+_head_geo = _neck | add(_skull) | add(_hair) | smooth()
+sm_head = inst(_head_geo, at=[(0.0, 0.04, 1.448)], group="男人", name="西装男_head")
+
+_jacket = loft([(0.77, oval(0.172, 0.106)), (0.96, oval(0.154, 0.096)), (1.22, oval(0.172, 0.106)), (1.41, oval(0.208, 0.114)), (1.47, oval(0.115, 0.080))], segs=20) | mat("suit_black", color=(0.08, 0.08, 0.09), roughness=0.55)
+_shirt = loft([(1.22, oval(0.055, 0.035)), (1.37, oval(0.075, 0.042)), (1.47, oval(0.062, 0.038))], segs=12) | move(0, -0.074, 0) | mat("shirt_white", color=(0.90, 0.90, 0.91), roughness=0.45)
+_tie = extrude2d([(-0.015, 0.0), (-0.022, -0.18), (0.0, -0.22), (0.022, -0.18), (0.015, 0.0)], z0=-0.008, z1=0.008) | bevel(outer_rim, 0.003, segs=1) | rot(90, 0, 0) | move(0, -0.116, 1.45) | mat("tie_silver", color=(0.56, 0.57, 0.60), roughness=0.35)
+_torso_geo = _jacket | add(_shirt) | add(_tie) | smooth()
+sm_torso = inst(_torso_geo, at=[(0.0, 0.04, 0.0)], group="男人", name="西装男_torso")
+
+def make_arm(s) = (sphere(0.054, segs=14) | mat("suit_black", color=(0.08, 0.08, 0.09), roughness=0.55)) | add(sweep(oval(0.050, 0.048, 0, 0, 14), bezier([(0, 0, 0), (0.058*s, -0.01, -0.22), (0.068*s, -0.02, -0.47)], segs=12), scale_end=0.72) | mat("suit_black", color=(0.08, 0.08, 0.09), roughness=0.55)) | add(sphere(0.040, segs=14) | scale(0.70, 0.90, 1.45) | move(0.068*s, -0.022, -0.55) | mat("skin", color=(0.76, 0.60, 0.48), roughness=0.52)) | smooth()
+sm_arm_l = inst(make_arm(1), at=[(0.198, 0.04, 1.38)], group="男人", name="西装男_arm_l")
+sm_arm_r = inst(make_arm(-1), at=[(-0.198, 0.04, 1.38)], group="男人", name="西装男_arm_r")
+
+def make_leg(dy) = (loft([(-0.77, oval(0.056, 0.060, 0, dy*0.3)), (-0.39, oval(0.068, 0.072, 0, dy*0.15)), (0.00, oval(0.088, 0.090, 0, 0))], segs=16) | mat("suit_black", color=(0.08, 0.08, 0.09), roughness=0.58)) | add(loft([(-0.86, [(0.046, 0.064+dy), (-0.046, 0.064+dy), (-0.042, -0.188+dy), (0.042, -0.188+dy)]), (-0.822, [(0.042, 0.058+dy), (-0.042, 0.058+dy), (-0.036, -0.172+dy), (0.036, -0.172+dy)]), (-0.77, oval(0.052, 0.055, 0, dy*0.3, 14))], segs=14) | bevel(bottom_rim, 0.006, segs=1) | mat("shoe_black", color=(0.04, 0.04, 0.05), roughness=0.25)) | smooth()
+sm_leg_l = inst(make_leg(-0.045), at=[(0.096, 0.04, 0.86)], group="男人", name="西装男_leg_l")
+sm_leg_r = inst(make_leg(0.045), at=[(-0.096, 0.04, 0.86)], group="男人", name="西装男_leg_r")

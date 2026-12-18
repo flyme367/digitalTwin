@@ -1,0 +1,35 @@
+{
+  "uid": "htnfnse1xa18",
+  "options": {
+    "background-fill-type": "stretch",
+    "image": {
+      "relativePath": "/kits/assets/0b845f60cd7fab5795ee1c2f4778bf62cc717241847f781ab76deed0800513cf.webp",
+      "__opt_type": "file",
+      "url": "/kits/assets/0b845f60cd7fab5795ee1c2f4778bf62cc717241847f781ab76deed0800513cf.webp"
+    },
+    "no-events": true,
+    "size": [
+      64,
+      64
+    ]
+  },
+  "type": "widget.basic.ai-chat",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "chatbody": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.ai-chat",
+  "name": "鲸AI",
+  "size": [
+    64,
+    64
+  ]
+}

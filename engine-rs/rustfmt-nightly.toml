@@ -1,0 +1,18 @@
+# Google Rust Style Guide, "Use the appropriate formatting tool" (verbatim options):
+#   - Maximum of 100 columns per line: max_width = 100
+#   - Usage of lowercase alphabets in hex literals: hex_literal_case = Lower
+#   - Macro matcher formatting: format_macro_matchers = true
+#   - One `use` statement per module ("A use statement should import items
+#     from one module"): imports_granularity = Module
+#
+# These rustfmt options are unstable and require nightly:
+#   cargo +nightly fmt --all -- --config-path rustfmt-nightly.toml
+# To check only:
+#   cargo +nightly fmt --all -- --check --config-path rustfmt-nightly.toml
+unstable_features = true
+max_width = 100
+edition = "2024"
+style_edition = "2024"
+imports_granularity = "Module"
+hex_literal_case = "Lower"
+format_macro_matchers = true

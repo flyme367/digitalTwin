@@ -1,0 +1,1279 @@
+{
+  "category": "人和动物",
+  "slug": "people-animals",
+  "tertiaryTags": [
+    "全部",
+    "人物",
+    "鸟类",
+    "鱼类",
+    "家畜"
+  ],
+  "notes": "Updated from live ShanHaiBi v4.7.14 captures (`panel-people-animals.json` + 10 `people-*.png` screenshots) and #103 rules: DOM-verified crowns (`operator`, `eagle` free; 13 others `premium: true`), 8 live-sampled items + 7 family-inferred items, 8 animated (`people-animals-animated`) + 7 static (`people-animals-static`), live wrapper group under `内联节点` wrapping articulated sculta parts.",
+  "items": [
+    {
+      "id": "operator",
+      "name": "操作员",
+      "tertiaryTag": "人物",
+      "tags": [
+        "全部",
+        "人物"
+      ],
+      "premium": false,
+      "thumb": "thumbs/people-animals/operator.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/f66f5ohqpse2rh8ezldxlnes5uivtxov.png",
+      "approxSizeMeters": [
+        0.65,
+        1.75,
+        0.35
+      ],
+      "description": "站立的工厂/市政安全操作员，戴黄色安全帽，穿藏青工作服外套橙色双反光条安全背心及工装靴。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "操作员 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "操作员1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "idle",
+                  "type": "动画"
+                },
+                {
+                  "name": "walk",
+                  "type": "动画"
+                },
+                {
+                  "name": "run",
+                  "type": "动画"
+                },
+                {
+                  "name": "down",
+                  "type": "动画"
+                },
+                {
+                  "name": "inspect",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "工人_Body",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "操作员_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_helmet",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_torso",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_arm_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_arm_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "操作员_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=74, meshCount=1; 动画 nodes: idle/walk/run/down/inspect (all play=true, loop=true, speed=1, subframes=true, ~198 frames); wrapper group `工人_Body` under `内联节点` wraps articulated sculta leaves (`操作员_head..leg_r`). Screen: people-operator.png."
+    },
+    {
+      "id": "cleanroom-suit",
+      "name": "洁净服",
+      "tertiaryTag": "",
+      "tags": [
+        "全部"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/cleanroom-suit.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/edoy8wsim3rnxnqtnl1a2edmbyiud61t.png",
+      "approxSizeMeters": [
+        0.6,
+        1.75,
+        0.35
+      ],
+      "description": "身穿全套白色连体无尘洁净服的作业人员，头戴连体防护兜帽配透明面罩、蓝色无尘手套及防静电鞋套（仅全部标签下显示）。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "洁净服 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "洁净服1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "idle",
+                  "type": "动画"
+                },
+                {
+                  "name": "walk",
+                  "type": "动画"
+                },
+                {
+                  "name": "run",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "洁净服",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "洁净服_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_visor",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_torso",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_arm_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_arm_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "洁净服_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): 全部-only card (tertiaryTag: \"\"); childCount=57, meshCount=8; 动画 nodes: idle/walk/run (all play=true, ~198 frames); wrapper group `洁净服` under `内联节点` wraps articulated sculta leaves (`洁净服_head..leg_r`). Screen: people-clean-suit-idle.png."
+    },
+    {
+      "id": "eagle",
+      "name": "鹰",
+      "tertiaryTag": "鸟类",
+      "tags": [
+        "全部",
+        "鸟类"
+      ],
+      "premium": false,
+      "thumb": "thumbs/people-animals/eagle.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/bnv84gp8im8szhal6makxhrzeiAq0qck.png",
+      "approxSizeMeters": [
+        1.3,
+        0.45,
+        0.8
+      ],
+      "description": "展翅翱翔的棕色雄鹰，双翼宽展、翼尖初级飞羽呈扇形展开，配金色弯喙与舒展扇尾。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "鹰 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "鹰1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "Action",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "鹰",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "鹰_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鹰_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鹰_wing_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鹰_wing_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鹰_tail",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=3, meshCount=1; 动画 node: Action (play=true, loop=true, speed=1, subframes=true, 1125 frames); wrapper group `鹰` under `内联节点` wraps articulated sculta leaves (`鹰_body..tail`). Screen: people-eagle-action.png."
+    },
+    {
+      "id": "goldfish",
+      "name": "金鱼",
+      "tertiaryTag": "鱼类",
+      "tags": [
+        "全部",
+        "鱼类"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/goldfish.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/2go5fyc8x8zrdxo3tgtiujhlfet8kkfh.png",
+      "approxSizeMeters": [
+        0.35,
+        0.25,
+        0.2
+      ],
+      "description": "橙白相间扇尾金鱼，圆润体型配飘逸分叉半透明尾鳍及胸背鳍。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "金鱼 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "金鱼1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "body",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "金鱼_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "金鱼_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "金鱼_tail",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "金鱼_fin_dorsal",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "金鱼_fin_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "金鱼_fin_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=67, meshCount=1; 0 动画 nodes in live 山海鲸 (`people-animals-static`); wrapper group `body` under `内联节点` wraps articulated sculta leaves (`金鱼_body..fin_r`). Screen: people-goldfish.png."
+    },
+    {
+      "id": "koi",
+      "name": "锦鲤",
+      "tertiaryTag": "鱼类",
+      "tags": [
+        "全部",
+        "鱼类"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/koi.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/thyimhzrtjrvzufpd4sohaqg9sxomdum.png",
+      "approxSizeMeters": [
+        0.22,
+        0.2,
+        0.6
+      ],
+      "description": "红白黑三色大正锦鲤，流线型修长鱼身配舒展宽尾鳍、胸鳍及头须。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "锦鲤 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "锦鲤1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "锦鲤",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "锦鲤_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "锦鲤_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "锦鲤_tail",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "锦鲤_fin_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "锦鲤_fin_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "inferred from 金鱼 (0 动画 nodes, static `people-animals-static`; wrapper group `锦鲤` -> articulated sculta leaves)."
+    },
+    {
+      "id": "chick",
+      "name": "小鸡",
+      "tertiaryTag": "家畜",
+      "tags": [
+        "全部",
+        "家畜"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/chick.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/ainz9y81eqnaxepfnsyc48qipbn4vkk3.png",
+      "approxSizeMeters": [
+        0.14,
+        0.18,
+        0.18
+      ],
+      "description": "绒毛鲜黄色的立姿幼雏小鸡，圆滚身体、橘黄短喙与细小橙色爪足。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "小鸡 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "小鸡1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "小鸡",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "小鸡_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "小鸡_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "小鸡_wing_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "小鸡_wing_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "小鸡_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "小鸡_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "inferred from 黄牛 (0 动画 nodes, static `people-animals-static`; DOM-verified premium: true; wrapper group `小鸡` -> articulated sculta leaves)."
+    },
+    {
+      "id": "hen",
+      "name": "母鸡",
+      "tertiaryTag": "家畜",
+      "tags": [
+        "全部",
+        "家畜"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/hen.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/nivav967n92kl1rqy8fiboksovpovrfi.png",
+      "approxSizeMeters": [
+        0.3,
+        0.42,
+        0.45
+      ],
+      "description": "棕褐麻羽田园母鸡，头顶鲜红鸡冠与肉垂，羽翼贴身、尾羽微翘配双爪。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "母鸡 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "母鸡1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "母鸡",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "母鸡_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_wing_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_wing_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_tail",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "母鸡_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "inferred from 黄牛 (0 动画 nodes, static `people-animals-static`; wrapper group `母鸡` -> articulated sculta leaves)."
+    },
+    {
+      "id": "duck",
+      "name": "鸭子",
+      "tertiaryTag": "家畜",
+      "tags": [
+        "全部",
+        "家畜"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/duck.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/cabjimavosggaodg7pvll9sedes54v8h.png",
+      "approxSizeMeters": [
+        0.28,
+        0.42,
+        0.5
+      ],
+      "description": "立姿绿头雄性野鸭，翠绿头部、黄色扁嘴、红棕胸羽及灰白躯干配橙色蹼足。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "鸭子 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "鸭子1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "鸭子",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "鸭子_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_wing_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_wing_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_tail",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "鸭子_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "inferred from 黄牛 (0 动画 nodes, static `people-animals-static`; wrapper group `鸭子` -> articulated sculta leaves)."
+    },
+    {
+      "id": "cattle",
+      "name": "黄牛",
+      "tertiaryTag": "家畜",
+      "tags": [
+        "全部",
+        "家畜"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/cattle.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/kkrntou3jjbdsynd4pu9irnjomleurea.png",
+      "approxSizeMeters": [
+        0.8,
+        1.4,
+        2.4
+      ],
+      "description": "体格健壮的站立棕色黄牛，肩峰微隆、头部带短弯双角，四肢稳重配垂尾。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "黄牛 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "黄牛1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "黄牛",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "黄牛_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_leg_fl",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_leg_fr",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_leg_bl",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_leg_br",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "黄牛_tail",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=2, meshCount=1; 0 动画 nodes in live 山海鲸 (`people-animals-static`); wrapper group `黄牛` under `内联节点` wraps articulated sculta leaves (`黄牛_body..tail`). Screen: people-cow.png."
+    },
+    {
+      "id": "suit-man",
+      "name": "西装男",
+      "tertiaryTag": "人物",
+      "tags": [
+        "全部",
+        "人物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/suit-man.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/jbsbpqhxa3r2ywAclrtvzawx5codycq2.png",
+      "approxSizeMeters": [
+        0.6,
+        1.75,
+        0.35
+      ],
+      "description": "商务正装男性人物，黑色修身西装外套、白衬衫配深色领带、黑西裤与皮鞋。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "西装男 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "西装男1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "idle",
+                  "type": "动画"
+                },
+                {
+                  "name": "walk",
+                  "type": "动画"
+                },
+                {
+                  "name": "run",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "男人",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "西装男_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "西装男_torso",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "西装男_arm_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "西装男_arm_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "西装男_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "西装男_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=80, meshCount=7; 动画 nodes: idle (play=true), walk (play=false), run (play=false) (~198 frames); wrapper group `男人` under `内联节点` wraps articulated sculta leaves (`西装男_head..leg_r`). Screens: people-suit-man.png, people-suit-man-idle.png."
+    },
+    {
+      "id": "male-student",
+      "name": "男学生",
+      "tertiaryTag": "人物",
+      "tags": [
+        "全部",
+        "人物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/male-student.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/tgdl1oqap6shjwput2ogvn6lw6kcmw36.png",
+      "approxSizeMeters": [
+        0.55,
+        1.72,
+        0.4
+      ],
+      "description": "休闲穿搭男学生，深灰短袖T恤、卡其休闲五分短裤配白色运动鞋。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "男学生 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "男学生1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "idle",
+                  "type": "动画"
+                },
+                {
+                  "name": "walk",
+                  "type": "动画"
+                },
+                {
+                  "name": "run",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "男学生",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "男学生_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "男学生_torso",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "男学生_arm_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "男学生_arm_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "男学生_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "男学生_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "inferred from 西装男 (idle:true, walk:false, run:false, ~198 frames; wrapper group `男学生` -> articulated sculta leaves)."
+    },
+    {
+      "id": "female-student",
+      "name": "女学生",
+      "tertiaryTag": "人物",
+      "tags": [
+        "全部",
+        "人物"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/female-student.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/vzb5qf1oqijo8ecsema3dqdep5vzt7wg.png",
+      "approxSizeMeters": [
+        0.55,
+        1.65,
+        0.45
+      ],
+      "description": "背黑色双肩背包、穿白色针织长袖与浅蓝牛仔长裤的女学生，双手持翻开书本。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "女学生 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "女学生1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "idle",
+                  "type": "动画"
+                },
+                {
+                  "name": "walk",
+                  "type": "动画"
+                },
+                {
+                  "name": "run",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "女学生",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "女学生_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_torso",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_backpack",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_book",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_arm_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_arm_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "女学生_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "inferred from 西装男 (idle:true, walk:false, run:false, ~198 frames; wrapper group `女学生` -> articulated sculta leaves)."
+    },
+    {
+      "id": "sparrow",
+      "name": "麻雀",
+      "tertiaryTag": "鸟类",
+      "tags": [
+        "全部",
+        "鸟类"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/sparrow.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/a9iargvdqftlttj1v1z5hpqarw57yrww.png",
+      "approxSizeMeters": [
+        0.24,
+        0.2,
+        0.22
+      ],
+      "description": "轻振双翼的棕白褐羽麻雀，黑白颊斑清晰、双翅略扬、短尾及细脚爪。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "麻雀 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "麻雀1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "Action",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "麻雀",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "麻雀_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_wing_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_wing_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_tail",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_leg_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "麻雀_leg_r",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "inferred from 鹰 (Action node, 1125 frames, play:true; wrapper group `麻雀` -> articulated sculta leaves)."
+    },
+    {
+      "id": "dolphin",
+      "name": "海豚",
+      "tertiaryTag": "鱼类",
+      "tags": [
+        "全部",
+        "鱼类"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/dolphin.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/hspaplow4erk1i2vvz2itwmopnmhfvge.png",
+      "approxSizeMeters": [
+        0.85,
+        0.7,
+        2.5
+      ],
+      "description": "跃水弧线姿态蓝灰海豚，浅灰白腹部、流线长吻、背鳍、胸鳍及水平尾叶。",
+      "configSchema": "people-animals-static",
+      "layerTree": [
+        {
+          "name": "海豚 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "海豚1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "海豚",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "海豚_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "海豚_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "海豚_fin_dorsal",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "海豚_fin_l",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "海豚_fin_r",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "海豚_tail",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): childCount=44, meshCount=1; 0 动画 nodes in live 山海鲸 (`people-animals-static`); wrapper group `海豚` under `内联节点` wraps articulated sculta leaves (`海豚_body..tail`). Screen: people-dolphin.png."
+    },
+    {
+      "id": "capybara",
+      "name": "卡皮巴拉",
+      "tertiaryTag": "",
+      "tags": [
+        "全部"
+      ],
+      "premium": true,
+      "thumb": "thumbs/people-animals/capybara.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/r3phsuanqxamoajmzmlcf0106qpt4zaf.png",
+      "approxSizeMeters": [
+        0.55,
+        0.65,
+        1.1
+      ],
+      "description": "慵懒俯卧休息的棕色水豚（卡皮巴拉），圆钝吻部、小立耳、粗壮躯干与弯曲前肢（仅全部标签下显示）。",
+      "configSchema": "people-animals-animated",
+      "layerTree": [
+        {
+          "name": "卡皮巴拉 [1]",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "卡皮巴拉1",
+              "type": "库模型",
+              "children": [
+                {
+                  "name": "down",
+                  "type": "动画"
+                },
+                {
+                  "name": "内联节点",
+                  "type": "内联节点",
+                  "children": [
+                    {
+                      "name": "卡皮巴拉",
+                      "type": "内联库模型节点",
+                      "children": [
+                        {
+                          "name": "卡皮巴拉_body",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "卡皮巴拉_head",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "卡皮巴拉_leg_fl",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "卡皮巴拉_leg_fr",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "卡皮巴拉_leg_bl",
+                          "type": "内联库模型节点"
+                        },
+                        {
+                          "name": "卡皮巴拉_leg_br",
+                          "type": "内联库模型节点"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only",
+        "idle-animation"
+      ],
+      "notes": "Sampled live (panel-people-animals.json): 全部-only card (tertiaryTag: \"\"); childCount=58, meshCount=1; 动画 node: down (play=true, loop=true, speed=1, subframes=true, 297.5 frames); wrapper group `卡皮巴拉` under `内联节点` wraps articulated sculta leaves (`卡皮巴拉_body..leg_br`). Screens: people-capybara.png, people-capybara-down.png."
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+trunk = cone(0.22, 0.11, 1.9, segs=8) | align_z0(0) | flat() | mat("bark", color=(0.32, 0.22, 0.20), roughness=0.86)
+c0 = sphere(1.30, segs=10, rings=7) | scale(1.24, 1.16, 0.74) | move(0, 0, 2.9) | flat() | mat("ps1", color=(0.98, 0.66, 0.78), roughness=0.72)
+c1 = sphere(0.88, segs=10, rings=7) | move(0.82, 0.38, 2.75) | flat() | mat("ps2", color=(0.99, 0.78, 0.86), roughness=0.70)
+c2 = sphere(0.84, segs=10, rings=7) | move(-0.78, -0.35, 3.35) | flat() | mat("ps3", color=(0.92, 0.56, 0.70), roughness=0.74)

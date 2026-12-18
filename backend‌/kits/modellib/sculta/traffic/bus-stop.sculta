@@ -1,0 +1,104 @@
+# 公交站台 - bus-stop - target [6.0, 2.8, 1.8]
+
+# 0: sidewalk slab [6.00 x 1.80 x 0.10]
+_p0 = box(6.00, 1.80, 0.10, z0=0.0) | bevel(top_rim, 0.02, segs=1)
+  | mat("paving_stone", color=(0.76, 0.74, 0.71), roughness=0.85)
+
+# 1: 6 shelter columns + rear tie beam + cantilevered brackets
+_col = cyl(0.055, 2.52, segs=16, z0=0.10)
+_col_base = cyl(0.080, 0.04, segs=16, z0=0.10)
+_col_full = _col | add(_col_base)
+_beam = box(4.82, 0.10, 0.10, at=(0.40, 0.30, 2.57))
+_rafter = box(0.08, 1.48, 0.08) | rot(3.5, 0, 0) | move(0, -0.10, 2.64)
+_p1 = (_col_full | move(-1.95, 0.30, 0)
+  | add(_col_full | move(-1.15, 0.30, 0))
+  | add(_col_full | move(-0.55, 0.30, 0))
+  | add(_col_full | move( 1.35, 0.30, 0))
+  | add(_col_full | move( 1.95, 0.30, 0))
+  | add(_col_full | move( 2.75, 0.30, 0))
+  | add(_beam)
+  | add(_rafter | move(-1.95, 0, 0))
+  | add(_rafter | move(-1.15, 0, 0))
+  | add(_rafter | move(-0.55, 0, 0))
+  | add(_rafter | move( 1.35, 0, 0))
+  | add(_rafter | move( 1.95, 0, 0))
+  | add(_rafter | move( 2.75, 0, 0)))
+  | mat("shelter_alu", color=(0.76, 0.78, 0.80), metallic=0.80, roughness=0.28)
+
+# 2: canopy frame rails & mullions
+_rail_f = box(5.06, 0.12, 0.08, at=(0.40, -0.78, 0.0))
+_rail_r = box(5.06, 0.12, 0.08, at=(0.40,  0.58, 0.0))
+_rib    = box(0.09, 1.48, 0.08, at=(0.00, -0.10, 0.0))
+_canopy_frame = (_rail_f | add(_rail_r)
+  | add(_rib | move(-2.08, 0, 0))
+  | add(_rib | move(-1.15, 0, 0))
+  | add(_rib | move(-0.55, 0, 0))
+  | add(_rib | move( 1.35, 0, 0))
+  | add(_rib | move( 1.95, 0, 0))
+  | add(_rib | move( 2.88, 0, 0)))
+  | rot(3.5, 0, 0) | move(0.0, 0.0, 2.71)
+_p2 = _canopy_frame | mat("canopy_trim", color=(0.68, 0.71, 0.75), metallic=0.72, roughness=0.30)
+
+# 3: 5 dark tinted roof glass panels
+_g0 = box(0.86, 1.24, 0.04, at=(-1.615, -0.10, 0.0))
+_g1 = box(0.52, 1.24, 0.04, at=(-0.850, -0.10, 0.0))
+_g2 = box(1.82, 1.24, 0.04, at=( 0.400, -0.10, 0.0))
+_g3 = box(0.52, 1.24, 0.04, at=( 1.650, -0.10, 0.0))
+_g4 = box(0.86, 1.24, 0.04, at=( 2.415, -0.10, 0.0))
+_p3 = (_g0 | add(_g1) | add(_g2) | add(_g3) | add(_g4))
+  | rot(3.5, 0, 0) | move(0.0, 0.0, 2.71)
+  | mat("roof_slate", color=(0.20, 0.24, 0.30), metallic=0.55, roughness=0.26)
+
+# 4, 5, 6: left, center, right lightbox black frames
+_p4 = box(0.72, 0.14, 1.96, z0=0.24) | move(-1.55, 0.30, 0) | mat("frame_dark", color=(0.18, 0.20, 0.23), metallic=0.65, roughness=0.36)
+_p5 = box(1.80, 0.14, 1.56, z0=0.56) | move( 0.40, 0.30, 0) | mat("frame_dark", color=(0.18, 0.20, 0.23), metallic=0.65, roughness=0.36)
+_p6 = box(0.72, 0.14, 1.96, z0=0.24) | move( 2.35, 0.30, 0) | mat("frame_dark", color=(0.18, 0.20, 0.23), metallic=0.65, roughness=0.36)
+
+# 7: illuminated poster faces + red accents
+_pan_l = box(0.60, 0.155, 1.78, at=(-1.55, 0.30, 1.22))
+_pan_c = box(1.64, 0.155, 1.38, at=( 0.40, 0.30, 1.34))
+_pan_r = box(0.60, 0.155, 1.78, at=( 2.35, 0.30, 1.22))
+_lb_screens = (_pan_l | add(_pan_c) | add(_pan_r))
+  | mat("lightbox_glow", color=(0.95, 0.90, 0.92), emissive=(0.86, 0.84, 0.88), emissive_strength=0.85, roughness=0.22)
+_accent = (box(1.58, 0.162, 0.18, at=(0.40, 0.30, 1.90))
+  | add(box(1.58, 0.162, 0.14, at=(0.40, 0.30, 0.76)))
+  | add(box(0.56, 0.162, 0.22, at=(-1.55, 0.30, 1.88)))
+  | add(box(0.56, 0.162, 0.22, at=( 2.35, 0.30, 1.88))))
+  | mat("map_red", color=(0.80, 0.18, 0.16), roughness=0.35)
+_p7 = _lb_screens | add(_accent)
+
+# 8: 2 passenger benches between column pairs
+_bench_one = box(0.54, 0.38, 0.05, at=(0, -0.02, 0.50)) | bevel(sharp, 0.01, segs=1)
+  | add(box(0.06, 0.30, 0.38, z0=0.10) | move(-0.20, -0.02, 0))
+  | add(box(0.06, 0.30, 0.38, z0=0.10) | move( 0.20, -0.02, 0))
+_p8 = ((_bench_one | move(-0.85, 0, 0)) | add(_bench_one | move(1.65, 0, 0)))
+  | mat("bench_steel", color=(0.68, 0.70, 0.73), metallic=0.75, roughness=0.30)
+
+# 9: standalone arched bus-route sign frame
+_t_posts = (box(0.05, 0.05, 1.82, z0=0.10) | move(-2.82, -0.25, 0))
+  | add(box(0.05, 0.05, 1.82, z0=0.10) | move(-2.42, -0.25, 0))
+_t_top = cyl(0.20, 0.06, segs=20, axis=y, at=(-2.62, -0.25, 1.94))
+_t_frame = box(0.45, 0.06, 1.02, at=(-2.62, -0.25, 1.34))
+_p9 = (_t_posts | add(_t_top) | add(_t_frame))
+  | mat("totem_green", color=(0.14, 0.44, 0.26), metallic=0.35, roughness=0.42)
+
+# 10: route schedule board insert
+_totem_board = box(0.36, 0.074, 0.90, at=(-2.62, -0.25, 1.34))
+  | mat("totem_white", color=(0.94, 0.95, 0.96), roughness=0.30)
+_sched_bars = (box(0.30, 0.080, 0.14, at=(-2.62, -0.25, 1.62))
+  | add(box(0.30, 0.080, 0.14, at=(-2.62, -0.25, 1.36)))
+  | add(box(0.30, 0.080, 0.14, at=(-2.62, -0.25, 1.10))))
+  | mat("sched_green", color=(0.45, 0.68, 0.30), roughness=0.38)
+_p10 = _totem_board | add(_sched_bars)
+
+inst(_p0,  at=[(0,0,0)], group="站台", name="站台_primitive0")
+inst(_p1,  at=[(0,0,0)], group="站台", name="站台_primitive1")
+inst(_p2,  at=[(0,0,0)], group="站台", name="站台_primitive2")
+inst(_p3,  at=[(0,0,0)], group="站台", name="站台_primitive3")
+inst(_p4,  at=[(0,0,0)], group="站台", name="站台_primitive4")
+inst(_p5,  at=[(0,0,0)], group="站台", name="站台_primitive5")
+inst(_p6,  at=[(0,0,0)], group="站台", name="站台_primitive6")
+inst(_p7,  at=[(0,0,0)], group="站台", name="站台_primitive7")
+inst(_p8,  at=[(0,0,0)], group="站台", name="站台_primitive8")
+inst(_p9,  at=[(0,0,0)], group="站台", name="站台_primitive9")
+inst(_p10, at=[(0,0,0)], group="站台", name="站台_primitive10")

@@ -1,0 +1,55 @@
+[package]
+name = "digitaltwin-player"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "digitaltwin_player"
+path = "src/lib.rs"
+
+[[bin]]
+name = "digitaltwin-player"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, features = [
+    "std",
+    "async_executor",
+    "bevy_animation",
+    "bevy_anti_alias",
+    "bevy_asset",
+    "bevy_camera",
+    "bevy_color",
+    "bevy_core_pipeline",
+    "bevy_gltf",
+    "bevy_image",
+    "bevy_light",
+    "bevy_log",
+    "bevy_mesh",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_render",
+    "bevy_window",
+    "bevy_winit",
+    "bevy_world_serialization",
+    "gltf_animation",
+    "jpeg",
+    "ktx2",
+    "png",
+    "reflect_auto_register",
+    "webp",
+] }
+bevy_egui.workspace = true
+digitaltwin-charts.workspace = true
+digitaltwin-controls.workspace = true
+digitaltwin-kits.workspace = true
+digitaltwin-media.workspace = true
+digitaltwin-protocol.workspace = true
+digitaltwin-render.workspace = true
+digitaltwin-scene.workspace = true
+digitaltwin-scripting.workspace = true
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lints]
+workspace = true

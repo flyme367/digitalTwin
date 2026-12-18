@@ -1,0 +1,144 @@
+# 切割机械臂 - cutting-robot-arm
+# Target approxSizeMeters: [1.7, 2.0, 1.1] -> Sculta [1.70, 1.10, 2.00]
+_root = "切割机械臂"
+
+# 1. Cast-Iron Base: 切割机械臂_base at (-0.34, 0, 0)
+_base_plate = box(0.74, 0.74, 0.08, z0=0)
+  | bevel(vertical, 0.07, segs=2)
+  | bevel(top_rim, 0.012, segs=1)
+  | mat("cast_iron", color=(0.17, 0.18, 0.20), metallic=0.68, roughness=0.44)
+
+_bolts = cyl(0.022, 0.032, segs=6, at=[
+  (-0.28, -0.28, 0.09), (0.28, -0.28, 0.09), (-0.28, 0.28, 0.09), (0.28, 0.28, 0.09)
+]) | mat("steel", color=(0.64, 0.66, 0.70), metallic=0.88, roughness=0.25)
+
+_plinth = union([
+  cone(0.30, 0.25, 0.28, segs=24, z0=0.07),
+  cyl(0.26, 0.07, segs=28, z0=0.34),
+  box(0.18, 0.26, 0.20, at=(-0.26, 0, 0.18)) | bevel(all, 0.02, segs=1),
+  box(0.56, 0.06, 0.18, at=(0, 0, 0.15)),
+  box(0.06, 0.56, 0.18, at=(0, 0, 0.15))
+]) | smooth(42) | mat("cast_iron", color=(0.17, 0.18, 0.20), metallic=0.68, roughness=0.44)
+
+_base_link = union([_base_plate, _bolts, _plinth])
+
+# 2. J1 Turret: 切割机械臂_j1 at (-0.34, 0, 0.40), scultaAxis=[0,0,1]
+_turret_ring = cyl(0.25, 0.09, segs=28, z0=-0.01) | smooth(42)
+_yoke_body = box(0.44, 0.42, 0.28, at=(0.02, 0, 0.18)) | bevel(all, 0.04, segs=1)
+_yoke_cheeks = union([
+  box(0.30, 0.13, 0.34, at=(0.14, -0.17, 0.24)) | bevel(all, 0.03, segs=1),
+  box(0.30, 0.13, 0.34, at=(0.14,  0.17, 0.24)) | bevel(all, 0.03, segs=1),
+  box(0.26, 0.38, 0.26, at=(-0.22, 0, 0.18)) | bevel(all, 0.04, segs=1)
+])
+
+_j1_orange = union([_turret_ring, _yoke_body, _yoke_cheeks])
+  | mat("kuka_orange", color=(0.90, 0.52, 0.08), metallic=0.32, roughness=0.32)
+
+_j1_pods = union([
+  cyl(0.14, 0.15, segs=24, axis=y, at=(0.16, -0.26, 0.32)),
+  cyl(0.13, 0.13, segs=24, axis=y, at=(0.16,  0.25, 0.32)),
+  box(0.14, 0.24, 0.18, at=(-0.35, 0, 0.16)) | bevel(all, 0.02, segs=1)
+]) | smooth(42) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_j1_link = union([_j1_orange, _j1_pods])
+
+# 3. J2 Lower Arm: 切割机械臂_j2 at (-0.18, 0, 0.72), scultaAxis=[0,1,0]
+# Rises to elbow (-0.14, 0, 0.90) -> world (-0.32, 0, 1.62)
+_arm_l = loft([
+  (0.00, [(-0.15, -0.13), (0.15, -0.13), (0.15, 0.13), (-0.15, 0.13)]),
+  (0.46, [(-0.12, -0.11), (0.12, -0.11), (0.12, 0.11), (-0.12, 0.11)]),
+  (0.92, [(-0.125, -0.11), (0.125, -0.11), (0.125, 0.11), (-0.125, 0.11)])
+], segs=16) | bevel(vertical, 0.025, segs=1) | rot(0, -8.8, 0)
+
+_sh_hub = cyl(0.17, 0.28, segs=24, axis=y, at=(0, 0, 0)) | smooth(42)
+_el_hub = cyl(0.15, 0.26, segs=24, axis=y, at=(-0.14, 0, 0.90)) | smooth(42)
+
+_j2_orange = union([_arm_l, _sh_hub, _el_hub])
+  | mat("kuka_orange", color=(0.90, 0.52, 0.08), metallic=0.32, roughness=0.32)
+
+_j2_balancer = union([
+  cyl(0.078, 0.38, segs=20, at=(0.00, 0.17, 0.25)) | rot(0, -8.8, 0),
+  cyl(0.042, 0.34, segs=16, at=(-0.05, 0.17, 0.54)) | rot(0, -8.8, 0),
+  box(0.09, 0.26, 0.54, at=(-0.07, 0, 0.45)) | rot(0, -8.8, 0)
+]) | smooth(42) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_j2_hose = tube(bezier([
+  (0.02, -0.15, 0.04),
+  (-0.14, -0.21, 0.32),
+  (-0.20, -0.20, 0.64),
+  (-0.10, -0.15, 0.88)
+], segs=18), r=0.026) | smooth(42) | mat("cable_black", color=(0.07, 0.07, 0.08), roughness=0.78)
+
+_j2_link = union([_j2_orange, _j2_balancer, _j2_hose])
+
+# 4. J3 Upper Arm: 切割机械臂_j3 at (-0.32, 0, 1.62), scultaAxis=[0,1,0]
+# Horizontal boom reaching +X to (0.88, 0, 0), rear motor hump to z=+0.38 (world Z=2.00)
+_el_cap = cyl(0.16, 0.29, segs=24, axis=y, at=(0, 0, 0)) | smooth(42)
+_rear_motor = box(0.42, 0.28, 0.36, at=(-0.14, 0, 0.17)) | bevel(all, 0.04, segs=1)
+_boom_3 = loft([
+  (0.00, [(-0.13, -0.12), (0.13, -0.12), (0.13, 0.12), (-0.13, 0.12)]),
+  (0.46, [(-0.095, -0.095), (0.095, -0.095), (0.095, 0.095), (-0.095, 0.095)]),
+  (0.90, [(-0.08, -0.08), (0.08, -0.08), (0.08, 0.08), (-0.08, 0.08)])
+], segs=16) | bevel(vertical, 0.02, segs=1) | rot(0, 90, 0)
+
+_j3_orange = union([_el_cap, _rear_motor, _boom_3])
+  | mat("kuka_orange", color=(0.90, 0.52, 0.08), metallic=0.32, roughness=0.32)
+
+_j3_pods = union([
+  cyl(0.12, 0.20, segs=24, axis=x, at=(-0.38, 0, 0.18)),
+  cyl(0.10, 0.15, segs=20, axis=y, at=(-0.02, -0.18, 0.00))
+]) | smooth(42) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_j3_hose = tube(bezier([
+  (-0.20, -0.12, 0.32),
+  (0.12, -0.13, 0.29),
+  (0.48, -0.11, 0.17),
+  (0.82, -0.08, 0.09)
+], segs=20), r=0.024) | smooth(42) | mat("cable_black", color=(0.07, 0.07, 0.08), roughness=0.78)
+
+_j3_clamps = union([
+  box(0.04, 0.10, 0.12, at=(0.14, -0.10, 0.23)) | bevel(all, 0.008, segs=1),
+  box(0.04, 0.09, 0.10, at=(0.56, -0.08, 0.11)) | bevel(all, 0.008, segs=1)
+]) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_j3_link = union([_j3_orange, _j3_pods, _j3_hose, _j3_clamps])
+
+# 5. J4 Wrist Barrel: 切割机械臂_j4 at (0.56, 0, 1.62)
+_j4_barrel = union([
+  cyl(0.082, 0.14, segs=24, axis=x, at=(0.05, 0, 0)),
+  cyl(0.068, 0.14, segs=20, axis=y, at=(0.17, 0, 0))
+]) | smooth(42) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_j4_collar = box(0.10, 0.15, 0.14, at=(0.13, 0, 0)) | bevel(all, 0.02, segs=1)
+  | mat("kuka_orange", color=(0.90, 0.52, 0.08), metallic=0.32, roughness=0.32)
+
+_j4_link = union([_j4_barrel, _j4_collar])
+
+# 6. J5 Laser/Plasma Cutting Head: 切割机械臂_j5 at (0.74, 0, 1.62), scultaAxis=[0,1,0], ampDeg=30
+_j5_clevis = union([
+  cyl(0.064, 0.12, segs=20, axis=y, at=(0, 0, 0)),
+  cyl(0.056, 0.16, segs=24, axis=x, at=(0.08, 0, 0))
+]) | smooth(42) | mat("kuka_orange", color=(0.90, 0.52, 0.08), metallic=0.32, roughness=0.32)
+
+_cutter_body = union([
+  box(0.14, 0.10, 0.11, at=(0.18, 0, 0)) | bevel(all, 0.015, segs=1),
+  cyl(0.044, 0.12, segs=24, axis=x, at=(0.26, 0, 0)),
+  cyl(0.052, 0.018, segs=24, axis=x, at=(0.24, 0, 0)),
+  cyl(0.052, 0.018, segs=24, axis=x, at=(0.27, 0, 0)),
+  cyl(0.052, 0.018, segs=24, axis=x, at=(0.30, 0, 0))
+]) | smooth(42) | mat("gunmetal", color=(0.30, 0.32, 0.36), metallic=0.72, roughness=0.34)
+
+_copper_nozzle = cone(0.042, 0.010, 0.12, segs=24, z0=0)
+  | rot(0, 90, 0)
+  | move(0.31, 0, 0)
+  | smooth(42)
+  | mat("copper_nozzle", color=(0.84, 0.56, 0.26), metallic=0.88, roughness=0.25)
+
+_j5_link = union([_j5_clevis, _cutter_body, _copper_nozzle])
+
+inst(_base_link, at=[(-0.34, 0, 0.00)], group=_root, name="切割机械臂_base")
+inst(_j1_link,   at=[(-0.34, 0, 0.40)], group=_root, name="切割机械臂_j1")
+inst(_j2_link,   at=[(-0.18, 0, 0.72)], group=_root, name="切割机械臂_j2")
+inst(_j3_link,   at=[(-0.32, 0, 1.62)], group=_root, name="切割机械臂_j3")
+inst(_j4_link,   at=[( 0.56, 0, 1.62)], group=_root, name="切割机械臂_j4")
+inst(_j5_link,   at=[( 0.74, 0, 1.62)], group=_root, name="切割机械臂_j5")

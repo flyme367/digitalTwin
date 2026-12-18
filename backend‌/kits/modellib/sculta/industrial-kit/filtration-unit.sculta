@@ -1,0 +1,96 @@
+# 过滤设备 - filtration-unit (Skid-Mounted Solid-Liquid Filtration Unit)
+# Target approxSizeMeters: [2.4, 1.8, 1.6] -> Sculta [2.40, 1.60, 1.80]
+
+_root = "过滤设备"
+
+# --- 1. Cool Blue-Grey Skid Base & Drip Tray ---
+_skid_deck = box(2.38, 1.56, 0.12, z0=0) | bevel(vertical, 0.04, segs=2) | bevel(top_rim, 0.015, segs=1)
+_skid_rails = union([
+  box(2.38, 0.06, 0.06, at=(0, -0.75, 0.14)),
+  box(2.38, 0.06, 0.06, at=(0,  0.75, 0.14)),
+  box(0.06, 1.56, 0.06, at=(-1.16, 0, 0.14)),
+  box(0.06, 1.56, 0.06, at=( 1.16, 0, 0.14))
+])
+_skid_pads = box(0.22, 0.22, 0.03, at=[
+  (-1.02, -0.62, 0.135), (1.02, -0.62, 0.135), (-1.02, 0.62, 0.135), (1.02, 0.62, 0.135)
+])
+_skid_base = union([_skid_deck, _skid_rails, _skid_pads]) | smooth(36) | mat("skid_steel_blue", color=(0.40, 0.47, 0.55), metallic=0.72, roughness=0.40)
+
+# --- 2. Main Filter Chamber Housing & Top Manway Cover ---
+_main_cabinet = box(1.16, 0.94, 1.44, at=(-0.44, 0.12, 0.84))
+  | bevel(vertical, 0.08, segs=2)
+  | bevel(top_rim, 0.03, segs=1)
+_side_ribs = union([
+  box(0.05, 0.98, 1.24, at=(-0.82 + i * 0.38, 0.12, 0.84)) | bevel(all, 0.01, segs=1)
+  for i in range(3)
+])
+_top_dome = cyl(0.36, 0.14, segs=28, z0=1.54) | move(-0.44, 0.12, 0)
+_top_flange = cyl(0.42, 0.04, segs=28, z0=1.66) | move(-0.44, 0.12, 0)
+_top_bolts = cyl(0.012, 0.045, segs=6, at=[
+  (-0.44 + 0.37 * cos(2*pi*i/10), 0.12 + 0.37 * sin(2*pi*i/10), 1.68) for i in range(10)
+])
+_top_riser = cyl(0.06, 0.12, segs=16, z0=1.68) | move(-0.44, 0.12, 0)
+
+_filter_housing = union([
+  _main_cabinet, _side_ribs, _top_dome, _top_flange, _top_bolts, _top_riser
+]) | smooth(40) | mat("filter_pale_blue", color=(0.68, 0.74, 0.80), metallic=0.45, roughness=0.36)
+
+# --- 3. Sloped Solids Discharge Hopper Chute ---
+_chute_body = loft([
+  (0.34, [(0.42, -0.68), (0.88, -0.68), (0.88, -0.18), (0.42, -0.18)]),
+  (1.06, [(-0.08, -0.44), (0.36, -0.44), (0.36, 0.14), (-0.08, 0.14)])
+], segs=8)
+_chute_flange = box(0.56, 0.58, 0.04, at=(0.65, -0.43, 0.33)) | bevel(vertical, 0.02, segs=1)
+_chute_support = union([
+  cyl(0.032, 0.24, segs=12, z0=0.12) | move(0.46, -0.60, 0),
+  cyl(0.032, 0.24, segs=12, z0=0.12) | move(0.84, -0.60, 0),
+  cyl(0.032, 0.24, segs=12, z0=0.12) | move(0.84, -0.24, 0)
+])
+
+_discharge_chute = union([
+  union([_chute_body, _chute_flange]) | mat("filter_pale_blue", color=(0.68, 0.74, 0.80), metallic=0.45, roughness=0.36),
+  _chute_support | mat("skid_steel_blue", color=(0.40, 0.47, 0.55), metallic=0.72, roughness=0.40)
+]) | smooth(36)
+
+# --- 4. Auxiliary Drum Filter, Drive Motor, Piping & PLC Control Box ---
+_aux_drum = union([
+  cyl(0.28, 0.72, segs=28, axis=x, at=(0.48, 0.34, 0.72)),
+  cyl(0.32, 0.04, segs=28, axis=x, at=(0.14, 0.34, 0.72)),
+  cyl(0.32, 0.04, segs=28, axis=x, at=(0.82, 0.34, 0.72)),
+  box(0.56, 0.36, 0.36, at=(0.48, 0.34, 0.30)) | bevel(vertical, 0.02, segs=1)
+])
+_motor_fins = union([
+  pipe(0.155, 0.138, 0.012, segs=22) | rot(0, 90, 0) | move(0.86 + i * 0.042, 0.34, 0.72) for i in range(6)
+])
+_drive_motor = union([
+  cyl(0.14, 0.34, segs=22, axis=x, at=(0.98, 0.34, 0.72)),
+  _motor_fins,
+  box(0.12, 0.12, 0.10, at=(0.98, 0.34, 0.89))
+])
+_piping = union([
+  tube([(-0.44, 0.12, 1.66), (-0.44, 0.12, 1.84), (0.48, 0.34, 1.84), (0.48, 0.34, 0.94)], r=0.040, segs=12),
+  tube([(-0.88, -0.28, 0.56), (-1.12, -0.28, 0.56), (-1.12, 0.28, 0.56), (-0.88, 0.28, 0.56)], r=0.038, segs=12),
+  tube([(0.48, 0.34, 0.44), (0.48, 0.62, 0.44), (1.14, 0.62, 0.44)], r=0.040, segs=12),
+  cyl(0.085, 0.024, segs=18, axis=x, at=(1.14, 0.62, 0.44)),
+  cyl(0.085, 0.024, segs=18, axis=x, at=(-1.12, -0.28, 0.28)),
+  tube([(-0.92, -0.28, 0.28), (-1.12, -0.28, 0.28)], r=0.040, segs=12)
+])
+_valve_wheels = union([
+  torus(0.072, 0.014, segs=18, rings=8) | rot(90, 0, 0) | move(-1.12, -0.40, 0.56),
+  torus(0.072, 0.014, segs=18, rings=8) | rot(0, 90, 0) | move(0.10, 0.34, 1.24)
+])
+_plc_box = box(0.32, 0.22, 0.54, at=(-0.62, -0.48, 0.84)) | bevel(all, 0.02, segs=1)
+_plc_hmi = box(0.18, 0.018, 0.14, at=(-0.62, -0.592, 0.94))
+
+_auxiliary_drum_and_piping = union([
+  _aux_drum | mat("filter_pale_blue", color=(0.68, 0.74, 0.80), metallic=0.45, roughness=0.36),
+  union([_drive_motor, _valve_wheels]) | mat("motor_charcoal", color=(0.18, 0.21, 0.25), metallic=0.62, roughness=0.42),
+  _piping | mat("process_stainless", color=(0.76, 0.79, 0.83), metallic=0.88, roughness=0.24),
+  _plc_box | mat("skid_steel_blue", color=(0.40, 0.47, 0.55), metallic=0.72, roughness=0.40),
+  _plc_hmi | mat("hmi_cyan", color=(0.14, 0.62, 0.85), emissive=(0.10, 0.45, 0.75), emissive_strength=0.7, roughness=0.2)
+]) | smooth(38)
+
+inst(_skid_base,                 at=[(0,0,0)], group=_root, name="skid_base")
+inst(_filter_housing,            at=[(0,0,0)], group=_root, name="filter_housing")
+inst(_discharge_chute,           at=[(0,0,0)], group=_root, name="discharge_chute")
+inst(_auxiliary_drum_and_piping, at=[(0,0,0)], group=_root, name="auxiliary_drum_and_piping")

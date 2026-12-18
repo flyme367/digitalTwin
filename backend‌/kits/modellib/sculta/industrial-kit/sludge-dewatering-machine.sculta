@@ -1,0 +1,99 @@
+# 污泥脱水机 - sludge-dewatering-machine
+# Target approxSizeMeters: [3.2, 1.6, 1.3] -> Sculta [3.20, 1.30, 1.60]
+# Animated node: auger_shaft (spin around X=[1,0,0], tilted 10 deg around Y)
+
+_root = "污泥脱水机"
+_cx = -0.16
+_cz = 0.92
+_tilt = 10
+
+# 1. Animated auger_shaft modeled around (0,0,0) along X axis, spawned at (-0.16, 0, 0.92) with rot=(0,10,0)
+_auger_core = cyl(0.052, 2.04, segs=24, axis=x)
+_auger_flights = thread(0.048, 0.162, 0.18, 9) | rot(0, 90, 0) | move(-0.81, 0, 0)
+_auger_shaft = union([_auger_core, _auger_flights])
+  | smooth(38) | mat("auger_stainless", color=(0.82, 0.85, 0.88), metallic=0.88, roughness=0.22)
+
+# 2. Stainless Support Frame, A-Legs & Inclined Drain Tray (z0=0)
+_feet = cyl(0.055, 0.04, segs=14, at=[
+  (-1.38, -0.52, 0.02), (-1.38, 0.52, 0.02),
+  ( 0.26, -0.52, 0.02), ( 0.26, 0.52, 0.02),
+  ( 1.38, -0.52, 0.02), ( 1.38, 0.52, 0.02)
+]) | mat("rubber_foot", color=(0.14, 0.15, 0.17), roughness=0.80)
+
+_base_skid = union([
+  box(2.96, 0.08, 0.08, at=(0, -0.52, 0.08)),
+  box(2.96, 0.08, 0.08, at=(0,  0.52, 0.08)),
+  box(0.08, 1.12, 0.08, at=(-1.38, 0, 0.08)),
+  box(0.08, 1.12, 0.08, at=( 0.26, 0, 0.08)),
+  box(0.08, 1.12, 0.08, at=( 1.38, 0, 0.08))
+])
+_frame_legs = union([
+  box(0.10, 0.09, 1.02, at=(-1.16, -0.44, 0.59)),
+  box(0.10, 0.09, 1.02, at=(-1.16,  0.44, 0.59)),
+  box(0.10, 0.09, 0.72, at=( 0.26, -0.44, 0.44)),
+  box(0.10, 0.09, 0.72, at=( 0.26,  0.44, 0.44)),
+  box(0.08, 0.96, 0.08, at=(-1.16, 0, 0.52)),
+  box(0.08, 0.96, 0.08, at=( 0.26, 0, 0.36))
+])
+_drip_pan = (box(1.88, 0.58, 0.05, at=(0, 0, -0.24))
+  | add(box(1.88, 0.04, 0.12, at=(0, -0.27, -0.18)))
+  | add(box(1.88, 0.04, 0.12, at=(0,  0.27, -0.18)))) | rot(0, _tilt, 0) | move(_cx, 0, _cz)
+_support_frame = union([
+  union([_base_skid, _frame_legs, _drip_pan]) | mat("frame_stainless", color=(0.74, 0.77, 0.80), metallic=0.80, roughness=0.30),
+  _feet
+])
+
+# 3. Inclined Volute Ring Drum, Open Top Dewatering Trough & Drive Motor
+_trough_box = box(1.94, 0.48, 0.38, at=(0, 0, -0.02)) | cut(box(1.86, 0.38, 0.38, at=(0, 0, 0.06)))
+_volute_rings = union([
+  pipe(0.195, 0.172, 0.022, segs=32) | rot(0, 90, 0) | move(-0.74 + i * 0.096, 0, 0)
+  for i in range(16)
+])
+_tie_rods = union([
+  cyl(0.014, 1.88, segs=10, axis=x, at=(0, -0.20,  0.14)),
+  cyl(0.014, 1.88, segs=10, axis=x, at=(0,  0.20,  0.14)),
+  cyl(0.014, 1.88, segs=10, axis=x, at=(0, -0.20, -0.14)),
+  cyl(0.014, 1.88, segs=10, axis=x, at=(0,  0.20, -0.14))
+])
+_end_plate = box(0.08, 0.50, 0.46, at=(-1.00, 0, 0.02)) | bevel(vertical, 0.015, segs=1)
+_volute_local = union([_trough_box, _volute_rings, _tie_rods, _end_plate]) | rot(0, _tilt, 0) | move(_cx, 0, _cz)
+
+_cake_chute = box(0.32, 0.38, 0.34, at=(-1.28, 0, 0.88)) | bevel(vertical, 0.02, segs=1)
+  | cut(box(0.24, 0.30, 0.40, at=(-1.28, 0, 0.84)))
+_drive_motor = union([
+  cyl(0.115, 0.30, segs=22, axis=x, at=(-1.32, 0, 1.15)),
+  box(0.18, 0.22, 0.24, at=(-1.16, 0, 1.12)) | bevel(all, 0.015, segs=1)
+]) | rot(0, _tilt, 0) | move(0, 0, 0.02)
+
+_inclined_volute_trough = union([
+  union([_volute_local, _cake_chute]) | smooth(38) | mat("trough_silver", color=(0.78, 0.81, 0.84), metallic=0.82, roughness=0.28),
+  _drive_motor | smooth(40) | mat("motor_charcoal", color=(0.24, 0.27, 0.32), metallic=0.60, roughness=0.38)
+])
+
+# 4. Flocculation Mixing Cabinet & Side Electrical Control Box (+X lower end)
+_floc_tank = box(0.76, 0.90, 0.98, at=(1.12, 0, 0.61)) | bevel(vertical, 0.03, segs=2)
+_floc_lid = box(0.78, 0.92, 0.05, at=(1.12, 0, 1.11)) | bevel(top_rim, 0.01, segs=1)
+_inlet_pipe = cyl(0.055, 0.16, segs=20, axis=x, at=(1.54, 0, 0.56))
+_inlet_flange = cyl(0.098, 0.025, segs=20, axis=x, at=(1.61, 0, 0.56))
+_floc_stainless = union([_floc_tank, _floc_lid, _inlet_pipe, _inlet_flange])
+  | smooth(38) | mat("trough_silver", color=(0.78, 0.81, 0.84), metallic=0.82, roughness=0.28)
+
+_agitator = union([
+  cyl(0.09, 0.24, segs=22, at=(1.12, 0, 1.26)),
+  cyl(0.11, 0.06, segs=22, at=(1.12, 0, 1.14)),
+  cyl(0.06, 0.10, segs=18, at=(1.12, 0, 1.41))
+]) | smooth(40) | mat("motor_charcoal", color=(0.24, 0.27, 0.32), metallic=0.60, roughness=0.38)
+
+_ctrl_box = box(0.42, 0.18, 0.52, at=(1.12, -0.54, 0.72)) | bevel(all, 0.015, segs=1)
+  | mat("ctrl_silver", color=(0.72, 0.75, 0.79), metallic=0.40, roughness=0.38)
+_ctrl_face = box(0.32, 0.02, 0.38, at=(1.12, -0.635, 0.72))
+  | mat("motor_charcoal", color=(0.24, 0.27, 0.32), metallic=0.60, roughness=0.38)
+_ctrl_hmi = box(0.16, 0.012, 0.12, at=(1.12, -0.648, 0.80))
+  | mat("hmi_blue", color=(0.14, 0.56, 0.88), emissive=(0.08, 0.40, 0.76), emissive_strength=0.9)
+
+_flocculation_cabinet = union([_floc_stainless, _agitator, _ctrl_box, _ctrl_face, _ctrl_hmi])
+
+inst(_auger_shaft,            at=[(_cx, 0, _cz)], rot=[(0, _tilt, 0)], group=_root, name="auger_shaft")
+inst(_support_frame,          at=[(0, 0, 0)],                          group=_root, name="support_frame")
+inst(_inclined_volute_trough, at=[(0, 0, 0)],                          group=_root, name="inclined_volute_trough")
+inst(_flocculation_cabinet,   at=[(0, 0, 0)],                          group=_root, name="flocculation_cabinet")

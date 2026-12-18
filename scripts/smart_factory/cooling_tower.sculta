@@ -1,0 +1,21 @@
+# Precision hyperbolic cooling tower shell (unit base, centered XY, z0=0)
+# Sculta 0.4.6 — Z-up meters, exported with --strict --scene
+
+_prof = [
+  (5.00, 0.00), (5.05, 0.60), (4.72, 2.20), (4.26, 4.20),
+  (3.78, 6.40), (3.36, 8.60), (3.08, 10.60), (2.98, 12.00),
+  (3.06, 13.40), (3.30, 14.80), (3.62, 16.00), (3.85, 16.60)
+]
+cooling_shell = revolve(_prof, segs=64)
+  | shell(0.26, open_top=true)
+  | smooth(55)
+  | mat("cooling_shell", color=(0.25, 0.65, 1.0), metallic=0.1, roughness=0.25)
+
+cooling_top_rim = torus(3.72, 0.16, segs=64, rings=16)
+  | move(0, 0, 16.58)
+  | smooth(55)
+  | mat("cooling_rim", color=(0.55, 0.85, 1.0), metallic=0.15, roughness=0.2)
+
+cooling_base_ring = pipe(5.18, 4.55, 0.42, segs=64, z0=0.0)
+  | smooth(45)
+  | mat("cooling_base", color=(0.14, 0.18, 0.24), metallic=0.45, roughness=0.4)

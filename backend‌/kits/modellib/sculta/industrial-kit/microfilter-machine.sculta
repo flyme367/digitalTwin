@@ -1,0 +1,107 @@
+# 微滤机 - microfilter-machine
+# Target approxSizeMeters: [2.6, 1.45, 1.3] -> Sculta [2.60, 1.30, 1.45]
+# Animated node: filter_drum (spin around X=[1,0,0])
+
+_root = "微滤机"
+_drum_cx = 0.04
+_drum_cz = 0.86
+
+# 1. Animated filter_drum centered at (0,0,0) along X axis
+_shaft = cyl(0.042, 1.98, segs=24, axis=x)
+_hub_l = cyl(0.11, 0.06, segs=24, axis=x, at=(-0.71, 0, 0))
+_hub_r = cyl(0.11, 0.06, segs=24, axis=x, at=( 0.71, 0, 0))
+_spokes_l = union([box(0.025, 0.045, 0.68, at=(-0.71, 0, 0), rot=(i * 60, 0, 0)) for i in range(3)])
+_spokes_r = union([box(0.025, 0.045, 0.68, at=( 0.71, 0, 0), rot=(i * 60, 0, 0)) for i in range(3)])
+_end_rings = union([
+  pipe(0.425, 0.33, 0.055, segs=40) | rot(0, 90, 0) | move(-0.70, 0, 0),
+  pipe(0.425, 0.33, 0.055, segs=40) | rot(0, 90, 0) | move( 0.70, 0, 0)
+])
+_axial_ribs = union([
+  box(1.42, 0.022, 0.024, at=(0, 0.405 * cos(2 * pi * i / 12), 0.405 * sin(2 * pi * i / 12)), rot=(i * 30, 0, 0))
+  for i in range(12)
+])
+_hoop_rings = union([
+  torus(0.415, 0.011, segs=36, rings=10) | rot(0, 90, 0) | move(-0.62 + i * 0.124, 0, 0)
+  for i in range(11)
+])
+_drum_outer_steel = union([_shaft, _hub_l, _hub_r, _spokes_l, _spokes_r, _end_rings, _axial_ribs, _hoop_rings])
+  | smooth(42) | mat("stainless_bright", color=(0.78, 0.81, 0.85), metallic=0.88, roughness=0.22)
+
+_drum_screen_core = cyl(0.375, 1.40, segs=36, axis=x)
+  | smooth(42) | mat("screen_mesh_dark", color=(0.34, 0.38, 0.42), metallic=0.72, roughness=0.38)
+
+_filter_drum = union([_drum_outer_steel, _drum_screen_core])
+
+# 2. Stainless Tubular Support Frame & Pillow Blocks
+_feet = cyl(0.052, 0.03, segs=14, at=[
+  (-1.12 + (i % 3) * 1.12, -0.52 + floor(i / 3) * 1.04, 0.015) for i in range(6)
+]) | mat("rubber_foot", color=(0.14, 0.15, 0.17), roughness=0.80)
+
+_legs = union([
+  box(0.07, 0.07, 0.84, at=(-1.12 + (i % 3) * 1.12, -0.52 + floor(i / 3) * 1.04, 0.45)) for i in range(6)
+])
+_rails = union([
+  box(2.34, 0.06, 0.06, at=(0, -0.52, 0.24)),
+  box(2.34, 0.06, 0.06, at=(0,  0.52, 0.24)),
+  box(2.34, 0.06, 0.06, at=(0, -0.52, 0.82)),
+  box(2.34, 0.06, 0.06, at=(0,  0.52, 0.82)),
+  box(0.06, 1.10, 0.06, at=(-1.12, 0, 0.24)),
+  box(0.06, 1.10, 0.06, at=( 0.00, 0, 0.24)),
+  box(0.06, 1.10, 0.06, at=( 1.12, 0, 0.24)),
+  box(0.06, 1.10, 0.06, at=(-0.86, 0, 0.78)),
+  box(0.06, 1.10, 0.06, at=( 0.94, 0, 0.78))
+])
+_bearings = union([
+  box(0.14, 0.18, 0.16, at=(-0.86, 0, 0.84)) | bevel(vertical, 0.015, segs=1),
+  box(0.14, 0.18, 0.16, at=( 0.94, 0, 0.84)) | bevel(vertical, 0.015, segs=1)
+])
+_support_frame = union([
+  (_legs | add(_rails) | add(_bearings)) | mat("frame_stainless", color=(0.74, 0.77, 0.80), metallic=0.82, roughness=0.28),
+  _feet
+])
+
+# 3. Open Stainless Collection Trough & Chutes
+_trough_outer = box(1.66, 1.00, 0.62, at=(0.04, 0, 0.56)) | bevel(vertical, 0.03, segs=1)
+_trough_cavity = box(1.52, 0.92, 0.60, at=(0.04, 0, 0.62))
+_trough_body = _trough_outer | cut(_trough_cavity)
+_trough_rim = box(1.74, 1.08, 0.04, at=(0.04, 0, 0.87)) | cut(box(1.54, 0.92, 0.10, at=(0.04, 0, 0.87)))
+_trough_ribs = union([
+  union([box(0.045, 0.04, 0.56, at=(-0.56 + i * 0.30, -0.51, 0.56)) for i in range(5)]),
+  union([box(0.045, 0.04, 0.56, at=(-0.56 + i * 0.30,  0.51, 0.56)) for i in range(5)])
+])
+_inlet_chute = box(0.32, 0.44, 0.34, at=(-0.90, 0, 0.56)) | bevel(vertical, 0.02, segs=1)
+_inlet_flange = cyl(0.15, 0.03, segs=24, axis=x, at=(-1.16, 0, 0.56))
+_inlet_stub = cyl(0.095, 0.16, segs=24, axis=x, at=(-1.08, 0, 0.56))
+_out_chute = box(0.36, 0.52, 0.32, at=(0.98, 0, 0.56)) | bevel(vertical, 0.02, segs=1)
+_drain_pipe = cyl(0.075, 0.16, segs=20, at=(0.04, 0, 0.22))
+_drain_flange = cyl(0.125, 0.025, segs=20, at=(0.04, 0, 0.14))
+_collection_trough = union([_trough_body, _trough_rim, _trough_ribs, _inlet_chute, _inlet_stub, _inlet_flange, _out_chute, _drain_pipe, _drain_flange])
+  | smooth(38) | mat("trough_stainless", color=(0.76, 0.79, 0.82), metallic=0.80, roughness=0.30)
+
+# 4. Side Drive Gearmotor & Control Junction Box
+_gearbox = box(0.22, 0.24, 0.26, at=(-1.02, -0.10, 0.88)) | bevel(all, 0.02, segs=1)
+_motor_cyl = cyl(0.115, 0.30, segs=24, axis=x, at=(-1.18, -0.18, 0.92))
+_motor_fins = union([pipe(0.126, 0.114, 0.014, segs=24) | rot(0, 90, 0) | move(-1.26 + i * 0.035, -0.18, 0.92) for i in range(6)])
+_chain_guard = box(0.14, 0.28, 0.34, at=(-0.98, -0.05, 0.86)) | bevel(vertical, 0.02, segs=1)
+_ctrl_box = box(0.26, 0.16, 0.34, at=(0.98, -0.58, 0.88)) | bevel(all, 0.015, segs=1)
+_drive_gearmotor = union([
+  union([_gearbox, _motor_cyl, _motor_fins]) | smooth(40) | mat("drive_slate", color=(0.24, 0.29, 0.36), metallic=0.65, roughness=0.34),
+  union([_chain_guard, _ctrl_box]) | mat("trough_stainless", color=(0.76, 0.79, 0.82), metallic=0.80, roughness=0.30)
+])
+
+# 5. Backwash Spray Pipe Manifold & Valve
+_spray_bar = tube([(-0.66, -0.44, 1.36), (0.76, -0.44, 1.36)], r=0.028)
+_spray_riser = tube([(0.76, -0.44, 1.36), (0.76, -0.44, 0.56), (0.94, -0.58, 0.56)], r=0.026)
+_nozzles = union([cyl(0.014, 0.08, segs=10, rot=(35, 0, 0), at=(-0.50 + i * 0.26, -0.39, 1.32)) for i in range(5)])
+_spray_flange = cyl(0.058, 0.022, segs=16, axis=x, at=(0.96, -0.58, 0.56))
+_spray_pipe = union([_spray_bar, _spray_riser, _nozzles, _spray_flange])
+  | smooth(38) | mat("stainless_bright", color=(0.78, 0.81, 0.85), metallic=0.88, roughness=0.22)
+_valve_wheel = (torus(0.055, 0.012, segs=20, rings=8) | rot(0, 90, 0) | move(0.84, -0.58, 0.64))
+  | smooth(35) | mat("valve_red", color=(0.82, 0.18, 0.14), metallic=0.35, roughness=0.38)
+_spray_manifold = union([_spray_pipe, _valve_wheel])
+
+inst(_filter_drum,       at=[(_drum_cx, 0, _drum_cz)], group=_root, name="filter_drum")
+inst(_support_frame,     at=[(0, 0, 0)],               group=_root, name="support_frame")
+inst(_collection_trough, at=[(0, 0, 0)],               group=_root, name="collection_trough")
+inst(_drive_gearmotor,   at=[(0, 0, 0)],               group=_root, name="drive_gearmotor")
+inst(_spray_manifold,    at=[(0, 0, 0)],               group=_root, name="spray_manifold")

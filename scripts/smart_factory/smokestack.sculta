@@ -1,0 +1,20 @@
+# Tall slender tapered smokestack (z0=0, h=21.5m)
+_stack_prof = [
+  (2.15, 0.00), (2.15, 0.55), (1.92, 0.90), (1.58, 5.50),
+  (1.26, 11.50), (0.98, 17.00), (0.76, 21.20), (0.86, 21.50),
+  (0.60, 21.50), (0.60, 20.40), (0.00, 20.40)
+]
+smokestack_body = revolve(_stack_prof, segs=48)
+  | smooth(45)
+  | mat("stack_dark", color=(0.09, 0.11, 0.15), metallic=0.55, roughness=0.38)
+
+smokestack_base_glow = pipe(2.38, 2.08, 0.36, segs=48, z0=0.02)
+  | smooth(45)
+  | mat("stack_glow", color=(0.25, 0.72, 1.0), metallic=0.1, roughness=0.2)
+
+_r1 = torus(1.48, 0.08, segs=48, rings=12) | move(0, 0, 7.2)
+_r2 = torus(1.16, 0.075, segs=48, rings=12) | move(0, 0, 13.5)
+_r3 = torus(0.87, 0.07, segs=48, rings=12) | move(0, 0, 19.2)
+smokestack_rings = union([_r1, _r2, _r3])
+  | smooth(45)
+  | mat("stack_ring", color=(0.14, 0.17, 0.22), metallic=0.68, roughness=0.32)

@@ -1,0 +1,15 @@
+# 路障筒 - traffic-cone-barrel - target [0.45, 0.75, 0.45]
+
+_base = box(0.45, 0.45, 0.04, z0=0.0) | bevel(vertical, 0.04, segs=3) | bevel(top_rim, 0.008, segs=2)
+_cone_body = cone(0.18, 0.042, 0.69) | align_z0(0.038)
+_top_tip = sphere(0.042) | scale(1.0, 1.0, 0.65) | move(0, 0, 0.725)
+_p0 = (_base | add(_cone_body) | add(_top_tip))
+  | mat("cone_orange", color=(0.90, 0.36, 0.08), roughness=0.45)
+
+_band1 = cone(0.142, 0.120, 0.115) | align_z0(0.23)
+_band2 = cone(0.100, 0.078, 0.115) | align_z0(0.45)
+_p1 = (_band1 | add(_band2))
+  | mat("reflective_white", color=(0.95, 0.95, 0.96), roughness=0.22)
+
+inst(_p0, at=[(0,0,0)], name="路障筒_primitive0")
+inst(_p1, at=[(0,0,0)], name="路障筒_primitive1")

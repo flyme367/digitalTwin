@@ -1,0 +1,81 @@
+# 斜角光伏板塔 - tilted-solar-tower
+# Target approxSizeMeters: [2.6, 2.6, 2.2] -> Sculta [2.60, 2.20, 2.60]
+# rootName: 斜角光伏板塔 | animated node: tracker_head (oscillate ampDeg 38 around Z)
+_root = "斜角光伏板塔"
+
+# 1. Bolted pedestal & vertical steel tower column (z0=0..1.48)
+_base_plate = box(0.68, 0.68, 0.045, z0=0) | bevel(vertical, 0.03, segs=1)
+_anchor_bolts = cyl(0.016, 0.032, segs=6, at=[
+  (-0.25, -0.25, 0.055), ( 0.25, -0.25, 0.055), (-0.25,  0.25, 0.055), ( 0.25,  0.25, 0.055),
+  ( 0.00, -0.27, 0.055), ( 0.00,  0.27, 0.055), (-0.27,  0.00, 0.055), ( 0.27,  0.00, 0.055)
+])
+_gussets = union([
+  box(0.18, 0.032, 0.30, at=(0.19 * cos(i * pi / 2), 0.19 * sin(i * pi / 2), 0.18), rot=(0, 0, i * 90))
+  for i in range(4)
+])
+_base_pedestal = union([
+  union([_base_plate, _gussets])
+    | mat("tower_steel", color=(0.64, 0.68, 0.72), metallic=0.80, roughness=0.30),
+  _anchor_bolts
+    | mat("bolt_steel", color=(0.45, 0.48, 0.52), metallic=0.86, roughness=0.28)
+])
+
+_tower_column = union([
+  cyl(0.135, 1.42, segs=28, z0=0.04) | smooth(42),
+  cyl(0.185, 0.08, segs=28, z0=1.42) | smooth(42)
+]) | mat("tower_steel", color=(0.64, 0.68, 0.72), metallic=0.80, roughness=0.30)
+
+_control_cabinet = union([
+  box(0.28, 0.18, 0.38, at=(0.00, 0.21, 0.74)) | bevel(vertical, 0.015, segs=1),
+  box(0.24, 0.04, 0.06, at=(0.00, 0.14, 0.64)),
+  box(0.24, 0.04, 0.06, at=(0.00, 0.14, 0.84))
+]) | mat("cabinet_grey", color=(0.48, 0.52, 0.56), metallic=0.50, roughness=0.38)
+
+# 2. Pivoting "tracker_head" centered around local (0, 0, 0), placed at (0, 0, 1.50)
+_tilt = 36.0
+_slew_yoke = union([
+  cyl(0.17, 0.14, segs=28, z0=-0.02) | smooth(42),
+  cyl(0.055, 2.30, segs=18, axis=x, at=(0, 0, 0.16)) | smooth(42),
+  box(0.14, 0.24, 0.20, at=(0, 0, 0.08)) | bevel(vertical, 0.02, segs=1),
+  box(0.06, 0.96, 0.055, at=(-0.68, 0, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22),
+  box(0.06, 0.96, 0.055, at=( 0.68, 0, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22),
+  box(1.06, 0.045, 0.045, at=(-0.68, -0.44, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22),
+  box(1.06, 0.045, 0.045, at=(-0.68,  0.44, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22),
+  box(1.06, 0.045, 0.045, at=( 0.68, -0.44, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22),
+  box(1.06, 0.045, 0.045, at=( 0.68,  0.44, -0.045)) | rot(_tilt, 0, 0) | move(0, 0, 0.22)
+]) | mat("tower_steel", color=(0.64, 0.68, 0.72), metallic=0.80, roughness=0.30)
+
+def wing_frame(wx) = union([
+  box(1.18, 0.036, 0.046, at=(wx, -0.80, 0)),
+  box(1.18, 0.036, 0.046, at=(wx,  0.80, 0)),
+  box(0.036, 1.64, 0.046, at=(wx - 0.57, 0, 0)),
+  box(0.036, 1.64, 0.046, at=(wx + 0.57, 0, 0)),
+  box(1.14, 1.58, 0.014, at=(wx, 0, -0.014)),
+  box(0.022, 1.58, 0.032, at=(wx, 0, 0.008)),
+  box(1.14, 0.022, 0.032, at=(wx, -0.27, 0.008)),
+  box(1.14, 0.022, 0.032, at=(wx,  0.27, 0.008)),
+  box(0.008, 1.58, 0.010, at=(wx - 0.28, 0, 0.018)),
+  box(0.008, 1.58, 0.010, at=(wx + 0.28, 0, 0.018)),
+  box(1.14, 0.008, 0.010, at=(wx, -0.54, 0.018)),
+  box(1.14, 0.008, 0.010, at=(wx,  0.00, 0.018)),
+  box(1.14, 0.008, 0.010, at=(wx,  0.54, 0.018))
+])
+
+_wing_frames = union([wing_frame(-0.69), wing_frame(0.69)])
+  | rot(_tilt, 0, 0) | move(0, 0, 0.22)
+  | mat("alu_frame", color=(0.78, 0.81, 0.85), metallic=0.82, roughness=0.25)
+
+def wing_cells(wx) = union([
+  box(0.53, 0.49, 0.018, at=(wx - 0.285 + (i % 2) * 0.57, -0.535 + floor(i / 2) * 0.535, 0.006))
+  for i in range(6)
+])
+_wing_cells = union([wing_cells(-0.69), wing_cells(0.69)])
+  | rot(_tilt, 0, 0) | move(0, 0, 0.22)
+  | mat("solar_cell_blue", color=(0.06, 0.22, 0.46), metallic=0.35, roughness=0.14)
+
+_tracker_head = union([_slew_yoke, _wing_frames, _wing_cells])
+
+inst(_base_pedestal,   at=[(0, 0, 0)],    group=_root, name="base_pedestal")
+inst(_tower_column,    at=[(0, 0, 0)],    group=_root, name="tower_column")
+inst(_control_cabinet, at=[(0, 0, 0)],    group=_root, name="control_cabinet")
+inst(_tracker_head,    at=[(0, 0, 1.50)], group=_root, name="tracker_head")

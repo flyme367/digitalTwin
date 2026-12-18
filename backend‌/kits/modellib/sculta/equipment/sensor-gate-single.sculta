@@ -1,0 +1,66 @@
+# 感应门(单个) - sensor-gate-single
+# Target approxSizeMeters: [1.5, 1.1, 1.4] -> Sculta [1.50, 1.40, 1.10]
+# layerTree: 感应门(单个) -> 感应门(单个)_primitive0, 感应门(单个)_primitive1
+lane_x = 0.62
+ped_w = 0.26
+ped_d = 1.40
+ped_h = 1.08
+
+_crown_cut_l = box(ped_w + 0.04, 0.30, 0.28, at=(-lane_x, -ped_d/2 + 0.13, ped_h - 0.12))
+_crown_cut_r = box(ped_w + 0.04, 0.30, 0.28, at=( lane_x, -ped_d/2 + 0.13, ped_h - 0.12))
+
+_pedestals = union([
+  box(ped_w, ped_d, ped_h, at=(-lane_x, 0, ped_h/2)) | bevel(vertical, 0.02, segs=2) | cut(_crown_cut_l),
+  box(ped_w, ped_d, ped_h, at=( lane_x, 0, ped_h/2)) | bevel(vertical, 0.02, segs=2) | cut(_crown_cut_r)
+]) | mat("pedestal_grey", color=(0.36, 0.38, 0.40), metallic=0.55, roughness=0.35)
+
+_front_fascia = union([
+  box(ped_w - 0.04, 0.014, 0.80, at=(-lane_x, -ped_d/2 - 0.007, 0.41)),
+  box(ped_w - 0.04, 0.014, 0.80, at=( lane_x, -ped_d/2 - 0.007, 0.41))
+]) | mat("fascia_dark", color=(0.15, 0.16, 0.18), roughness=0.38)
+
+def reader_cap(cx) = loft([
+  (0.82, [(cx - 0.12, -ped_d/2 - 0.01), (cx + 0.12, -ped_d/2 - 0.01), (cx + 0.12, -ped_d/2 + 0.28), (cx - 0.12, -ped_d/2 + 0.28)]),
+  (1.10, [(cx - 0.12, -ped_d/2 + 0.08), (cx + 0.12, -ped_d/2 + 0.08), (cx + 0.12, -ped_d/2 + 0.28), (cx - 0.12, -ped_d/2 + 0.28)])
+])
+
+_reader_caps = union([
+  reader_cap(-lane_x),
+  reader_cap( lane_x)
+]) | mat("cap_silver", color=(0.64, 0.66, 0.68), metallic=0.65, roughness=0.3)
+
+_scanner_screens = union([
+  box(0.14, 0.10, 0.010, rot=(56, 0, 0), at=(-lane_x, -ped_d/2 + 0.015, 0.98)),
+  box(0.14, 0.10, 0.010, rot=(56, 0, 0), at=( lane_x, -ped_d/2 + 0.015, 0.98))
+]) | mat("scanner_screen", color=(0.14, 0.36, 0.54), emissive=(0.08, 0.32, 0.56), emissive_strength=0.6, roughness=0.15)
+
+_led_top_green = union([
+  cyl(0.028, 0.008, segs=12, at=(-lane_x, -ped_d/2 + 0.44, ped_h + 0.004)),
+  cyl(0.028, 0.008, segs=12, at=( lane_x, -ped_d/2 + 0.44, ped_h + 0.004))
+]) | mat("led_green", color=(0.18, 0.86, 0.38), emissive=(0.15, 0.82, 0.34), emissive_strength=1.4)
+
+_led_front_cyan = union([
+  cyl(0.042, 0.010, segs=16, axis=y, at=(-lane_x, -ped_d/2 - 0.019, 0.60)),
+  cyl(0.042, 0.010, segs=16, axis=y, at=( lane_x, -ped_d/2 - 0.019, 0.60))
+]) | mat("led_cyan", color=(0.24, 0.64, 0.96), emissive=(0.20, 0.62, 0.98), emissive_strength=1.6)
+
+_flap_left = extrude2d([
+  (0.0, 0.0), (0.44, 0.12), (0.44, 0.34), (0.0, 0.54)
+], 0, 0.028)
+  | rot(90, 0, 0)
+  | move(-lane_x + ped_w/2, -0.02, 0.38)
+  | mat("flap_silver", color=(0.50, 0.52, 0.56), metallic=0.5, roughness=0.35)
+
+_flap_right = extrude2d([
+  (0.0, 0.0), (-0.44, 0.12), (-0.44, 0.34), (0.0, 0.54)
+], 0, 0.028)
+  | rot(90, 0, 0)
+  | move(lane_x - ped_w/2, -0.02, 0.38)
+  | mat("flap_silver", color=(0.50, 0.52, 0.56), metallic=0.5, roughness=0.35)
+
+_dy = 0.01
+_p0 = union([_pedestals, _front_fascia, _reader_caps, _scanner_screens, _led_top_green, _led_front_cyan]) | move(0, _dy, 0)
+_p1 = union([_flap_left, _flap_right]) | move(0, _dy, 0)
+
+inst(_p0, at=[(0,0,0)], group="感应门(单个)", name="感应门(单个)_primitive0")
+inst(_p1, at=[(0,0,0)], group="感应门(单个)", name="感应门(单个)_primitive1")

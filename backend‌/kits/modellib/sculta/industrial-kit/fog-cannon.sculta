@@ -1,0 +1,93 @@
+# 雾炮机 - fog-cannon (Industrial Dust-Suppression Mist Cannon)
+# Target approxSizeMeters: [1.6, 1.5, 1.9] -> Sculta [1.60, 1.90, 1.50]
+# Reparent: [["fan_rotor", "turret"]]
+# Tracks: turret (oscillate [0,0,1], ampDeg=35), fan_rotor (spin [0,1,0], 4 rev)
+
+_root = "雾炮机"
+
+# --- 1. Static Grey Pedestal Base, Booster Pump & Slewing Turntable Ring ---
+_skid_plinth = box(1.24, 1.38, 0.36, z0=0) | bevel(vertical, 0.05, segs=2) | bevel(top_rim, 0.02, segs=1)
+_corner_lugs = box(0.18, 0.18, 0.04, at=[
+  (-0.56, -0.62, 0.02), (0.56, -0.62, 0.02), (-0.56, 0.62, 0.02), (0.56, 0.62, 0.02)
+])
+_slew_ring   = cyl(0.42, 0.12, segs=32, z0=0.35)
+_side_ctrl   = box(0.24, 0.46, 0.32, at=(-0.60, 0.18, 0.20)) | bevel(all, 0.018, segs=1)
+_pump_tray   = box(0.26, 0.56, 0.08, at=(0.56, 0.12, 0.04)) | bevel(all, 0.01, segs=1)
+_water_pump  = union([
+  cyl(0.10, 0.32, segs=20, axis=y, at=(0.56, 0.18, 0.17)),
+  cyl(0.14, 0.12, segs=20, axis=y, at=(0.56, -0.02, 0.17))
+])
+
+_base_pedestal = union([
+  union([_skid_plinth, _corner_lugs, _slew_ring, _side_ctrl, _pump_tray]) | mat("pedestal_grey", color=(0.30, 0.33, 0.38), metallic=0.68, roughness=0.40),
+  _water_pump | mat("pump_charcoal", color=(0.15, 0.17, 0.20), metallic=0.55, roughness=0.45)
+]) | smooth(38)
+
+# --- 2. Articulated Turret ("turret") at world pivot (0, 0, 0.48), barrel centered at z_local=0.57 ---
+_turret_plate = cyl(0.40, 0.07, segs=32, z0=0.00)
+_yoke_base    = box(1.06, 0.32, 0.08, at=(0, 0, 0.09)) | bevel(all, 0.015, segs=1)
+_yoke_arm_L   = loft([
+  (0.10, [(-0.53, -0.15), (-0.42, -0.15), (-0.42, 0.15), (-0.53, 0.15)]),
+  (0.62, [(-0.53, -0.09), (-0.42, -0.09), (-0.42, 0.09), (-0.53, 0.09)])
+], segs=8)
+_yoke_arm_R   = loft([
+  (0.10, [(0.42, -0.15), (0.53, -0.15), (0.53, 0.15), (0.42, 0.15)]),
+  (0.62, [(0.42, -0.09), (0.53, -0.09), (0.53, 0.09), (0.42, 0.09)])
+], segs=8)
+_trunnions    = union([
+  cyl(0.08, 0.16, segs=18, axis=x, at=(-0.44, 0, 0.57)),
+  cyl(0.08, 0.16, segs=18, axis=x, at=( 0.44, 0, 0.57))
+])
+
+_barrel_prof = [
+  (0.36, -0.88), (0.44, -0.88), (0.44, -0.78), (0.39, -0.66),
+  (0.39,  0.14), (0.31,  0.90), (0.34,  0.92), (0.28,  0.92),
+  (0.28,  0.86), (0.35,  0.14), (0.35, -0.68), (0.36, -0.84)
+]
+_barrel_blue = revolve(_barrel_prof, segs=36) | rot(90, 0, 0) | move(0, 0, 0.57)
+_barrel_bands = union([
+  torus(0.398, 0.016, segs=36, rings=10) | rot(90, 0, 0) | move(0,  0.48, 0.57),
+  torus(0.398, 0.016, segs=36, rings=10) | rot(90, 0, 0) | move(0, -0.14, 0.57)
+])
+
+_spray_ring = torus(0.31, 0.016, segs=32, rings=10) | rot(90, 0, 0) | move(0, -0.92, 0.57)
+_nozzle_tips = cyl(0.012, 0.045, segs=10, rot=(90, 0, 0), at=[
+  (0.31 * cos(2*pi*i/12), -0.95, 0.57 + 0.31 * sin(2*pi*i/12)) for i in range(12)
+])
+_rear_guard = union([
+  box(0.76, 0.025, 0.025, at=(0, 0.87, 0.57), rot=(0, i * 45, 0)) for i in range(4)
+])
+_feed_pipe = tube([
+  (0.36, 0.12, 0.12), (0.48, 0.12, 0.57), (0.42, -0.88, 0.57), (0.31, -0.92, 0.57)
+], r=0.018, segs=10)
+
+_turret = union([
+  union([_turret_plate, _yoke_base, _yoke_arm_L, _yoke_arm_R, _trunnions]) | mat("pedestal_grey", color=(0.30, 0.33, 0.38), metallic=0.68, roughness=0.40),
+  union([_barrel_blue, _barrel_bands]) | mat("cannon_blue", color=(0.10, 0.42, 0.80), metallic=0.45, roughness=0.30),
+  union([_spray_ring, _nozzle_tips, _rear_guard, _feed_pipe]) | mat("stainless_nozzle", color=(0.78, 0.81, 0.85), metallic=0.90, roughness=0.20)
+]) | smooth(40)
+
+# --- 3. Articulated Fan Rotor ("fan_rotor") at world (0, 0.25, 1.05) ---
+# Blades extend radially along +Z in the X-Z plane (rotated around Y), overlapping hub R=0.105
+def fan_blade_sec(c, t, deg) = [
+  ( 0.45*c*cos(deg*pi/180) - 0.5*t*sin(deg*pi/180),  0.45*c*sin(deg*pi/180) + 0.5*t*cos(deg*pi/180)),
+  (-0.45*c*cos(deg*pi/180) - 0.5*t*sin(deg*pi/180), -0.45*c*sin(deg*pi/180) + 0.5*t*cos(deg*pi/180)),
+  (-0.45*c*cos(deg*pi/180) + 0.5*t*sin(deg*pi/180), -0.45*c*sin(deg*pi/180) - 0.5*t*cos(deg*pi/180)),
+  ( 0.45*c*cos(deg*pi/180) + 0.5*t*sin(deg*pi/180),  0.45*c*sin(deg*pi/180) - 0.5*t*cos(deg*pi/180))
+]
+_f_blade = loft([
+  (0.085, fan_blade_sec(0.09, 0.020, 28)),
+  (0.210, fan_blade_sec(0.11, 0.017, 22)),
+  (0.335, fan_blade_sec(0.08, 0.013, 16))
+], segs=10)
+
+_f_hub  = cyl(0.105, 0.16, segs=24, axis=y, at=(0, 0.01, 0))
+_f_cone = cone(0.105, 0.02, 0.08, segs=24) | rot(90, 0, 0) | move(0, -0.06, 0)
+_f_blades = union([_f_blade | rot(0, i * 45, 0) for i in range(8)])
+
+_fan_rotor = union([_f_hub, _f_cone, _f_blades]) | smooth(42) | mat("stainless_nozzle", color=(0.78, 0.81, 0.85), metallic=0.90, roughness=0.20)
+
+# --- Export Scene Graph under rootName "雾炮机" ---
+inst(_base_pedestal, at=[(0, 0.00, 0.00)], group=_root, name="base_pedestal")
+inst(_turret,        at=[(0, 0.00, 0.48)], group=_root, name="turret")
+inst(_fan_rotor,     at=[(0, 0.25, 1.05)], group=_root, name="fan_rotor")

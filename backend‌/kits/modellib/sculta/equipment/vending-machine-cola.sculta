@@ -1,0 +1,77 @@
+# 售货机（可乐专用） - vending-machine-cola
+# Target approxSizeMeters: [0.8, 1.95, 0.75] -> Sculta [0.80, 0.75, 1.95]
+# layerTree: 售货机（可乐专用） -> _primitive0, _primitive1
+W = 0.76
+D = 0.69
+H = 1.95
+foot_h = 0.025
+body_z0 = foot_h
+body_h = H - foot_h
+
+_feet = cyl(0.025, foot_h, segs=12, at=[
+  (-W/2 + 0.07, -D/2 + 0.07, foot_h/2),
+  ( W/2 - 0.07, -D/2 + 0.07, foot_h/2),
+  (-W/2 + 0.07,  D/2 - 0.07, foot_h/2),
+  ( W/2 - 0.07,  D/2 - 0.07, foot_h/2)
+]) | mat("foot_dark", color=(0.15, 0.16, 0.18), metallic=0.7, roughness=0.4)
+
+_win_w = 0.58
+_win_z0 = 0.32
+_win_z1 = 1.64
+_win_h = _win_z1 - _win_z0
+_cavity = box(_win_w, 0.40, _win_h, at=(0, -D/2 + 0.18, (_win_z0 + _win_z1)/2))
+
+_cabinet = box(W, D, body_h, z0=body_z0)
+  | bevel(vertical, 0.015, segs=2)
+  | cut(_cavity)
+  | mat("cola_dark", color=(0.10, 0.12, 0.17), metallic=0.25, roughness=0.38)
+
+_interior_liner = box(_win_w - 0.02, 0.02, _win_h - 0.02, at=(0, -D/2 + 0.37, (_win_z0 + _win_z1)/2))
+  | mat("interior_white", color=(0.86, 0.89, 0.92), roughness=0.38)
+
+_side_blue = union([
+  box(0.012, 0.40, 1.48, at=(-W/2 - 0.006, 0, 1.03)),
+  box(0.012, 0.40, 1.48, at=( W/2 + 0.006, 0, 1.03))
+]) | mat("side_blue", color=(0.16, 0.38, 0.68), roughness=0.35)
+
+_side_red = union([
+  box(0.008, 0.16, 1.10, at=(-W/2 - 0.016, -0.09, 1.00)),
+  box(0.008, 0.16, 1.10, at=( W/2 + 0.016, -0.09, 1.00))
+]) | mat("side_red", color=(0.72, 0.18, 0.20), roughness=0.35)
+
+_marquee = box(W - 0.04, 0.044, 0.21, at=(0, -D/2 - 0.022, 1.79))
+  | bevel(vertical, 0.015, segs=2)
+  | mat("marquee_blue", color=(0.18, 0.54, 0.84), emissive=(0.10, 0.38, 0.72), emissive_strength=0.75, roughness=0.22)
+
+_globe_red = cyl(0.052, 0.012, segs=18, axis=y, at=(0.04, -D/2 - 0.050, 1.81))
+  | mat("globe_red", color=(0.82, 0.16, 0.18), roughness=0.25)
+_globe_blue = cyl(0.048, 0.010, segs=18, axis=y, at=(0.04, -D/2 - 0.061, 1.79))
+  | mat("globe_blue", color=(0.12, 0.24, 0.60), roughness=0.25)
+
+_shelves = union([
+  box(_win_w - 0.03, 0.30, 0.014, at=(0, -D/2 + 0.19, 0.45 + r * 0.23))
+  for r in range(5)
+]) | mat("shelf_wire", color=(0.78, 0.82, 0.85), metallic=0.6, roughness=0.35)
+
+_cans_blue = cyl(0.025, 0.125, segs=10, at=[
+  (-0.21 + (k % 7) * 0.07, -D/2 + 0.14, 0.45 + floor(k / 7) * 0.23 + 0.070)
+  for k in range(35)
+]) | mat("cola_cans", color=(0.18, 0.42, 0.76), metallic=0.35, roughness=0.28)
+
+_glass = box(_win_w - 0.02, 0.012, _win_h - 0.02, at=(0, -D/2 + 0.03, (_win_z0 + _win_z1)/2))
+  | mat("door_glass", color=(0.84, 0.92, 0.96), alpha=0.20, roughness=0.06)
+
+_grille = union([
+  box(W - 0.12, 0.014, 0.016, at=(0, -D/2 - 0.007, 0.07 + i * 0.034))
+  for i in range(5)
+]) | mat("grille_black", color=(0.16, 0.17, 0.19), roughness=0.6)
+
+_coin_display = box(0.09, 0.014, 0.034, at=(0.20, -D/2 - 0.007, 0.25))
+  | mat("display_white", color=(0.86, 0.88, 0.90), emissive=(0.45, 0.52, 0.58), emissive_strength=0.4)
+
+_dy = 0.03
+_p0 = union([_feet, _cabinet, _interior_liner, _side_blue, _side_red, _grille, _shelves, _cans_blue]) | move(0, _dy, 0)
+_p1 = union([_marquee, _globe_red, _globe_blue, _glass, _coin_display]) | move(0, _dy, 0)
+
+inst(_p0, at=[(0,0,0)], group="售货机（可乐专用）", name="售货机（可乐专用）_primitive0")
+inst(_p1, at=[(0,0,0)], group="售货机（可乐专用）", name="售货机（可乐专用）_primitive1")

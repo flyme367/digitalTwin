@@ -1,0 +1,82 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/charts",
+    "crates/controls",
+    "crates/kits",
+    "crates/media",
+    "crates/model-import-wasm",
+    "crates/player",
+    "crates/protocol",
+    "crates/render",
+    "crates/scene",
+    "crates/scripting",
+    "crates/web",
+    "crates/widgets",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Lints are the executable part of docs/rust-constraints-and-clippy.md.
+# Each entry maps to a section of the Google Rust Style Guide / Rust API Guidelines;
+# the full verbatim texts are in docs/reference/.
+# Levels stay at "warn" on purpose: the baseline still has warnings, see
+# scripts/check-style.sh --strict for the opt-in gate.
+[workspace.lints.rust]
+# "Unsafe code" and "When and how to write documentation" are review-only here:
+# unsafe_code / missing_docs would emit 816 + 449 warnings, most of them in
+# FlatBuffers-generated modules. See docs/rust-constraints-and-clippy.md.
+
+[workspace.lints.clippy]
+all = "warn"
+
+# "Accept flexible references for immutable data" / C-GENERIC
+borrowed_box = "warn"
+ptr_arg = "warn"
+# "Implement known standard library traits instead of custom methods" / C-CONV
+should_implement_trait = "warn"
+# "Naming methods" / C-CONV
+wrong_self_convention = "warn"
+# "Specific guidance for important traits" / C-COMMON-TRAITS
+new_without_default = "warn"
+# "Implement expected API sets together" / C-ITER
+len_without_is_empty = "warn"
+# "When and how to write documentation" / C-FAILURE
+missing_panics_doc = "warn"
+missing_errors_doc = "warn"
+missing_safety_doc = "warn"
+# "Don't use glob imports" / "Avoid abbreviations" / "Prefer enum over bool in APIs"
+wildcard_imports = "warn"
+upper_case_acronyms = "warn"
+fn_params_excessive_bools = "warn"
+# "Prefer expect over unwrap" / "Unsafe code" (SAFETY: comments)
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[workspace.dependencies]
+bevy = { version = "0.20", default-features = false }
+bevy_egui = { version = "=0.43.1", default-features = false, features = ["render"] }
+earcutr = "0.5"
+egui = { version = "=0.36.2", default-features = false }
+lyon_tessellation = "1.0"
+tobj = { version = "4.0", default-features = false }
+digitaltwin-scene = { path = "crates/scene" }
+digitaltwin-scripting = { path = "crates/scripting" }
+digitaltwin-protocol = { path = "crates/protocol" }
+digitaltwin-charts = { path = "crates/charts", default-features = false }
+digitaltwin-controls = { path = "crates/controls" }
+digitaltwin-kits = { path = "crates/kits" }
+digitaltwin-media = { path = "crates/media" }
+digitaltwin-widgets = { path = "crates/widgets" }
+digitaltwin-render = { path = "crates/render" }
+
+[profile.chart-wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

@@ -1,0 +1,54 @@
+[package]
+name = "digitaltwin-render"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+webgpu = ["bevy/webgpu"]
+webgl2 = ["bevy/webgl2"]
+
+[dependencies]
+bevy = { workspace = true, features = [
+    "std",
+    "bevy_animation",
+    "bevy_anti_alias",
+    "bevy_asset",
+    "bevy_camera",
+    "bevy_color",
+    "bevy_core_pipeline",
+    "bevy_gltf",
+    "bevy_image",
+    "bevy_light",
+    "bevy_mesh",
+    "bevy_pbr",
+    "bevy_post_process",
+    "bevy_render",
+    "bevy_window",
+    "bevy_world_serialization",
+    "gltf_animation",
+    "jpeg",
+    "ktx2",
+    "png",
+    "webp",
+] }
+bevy_egui.workspace = true
+digitaltwin-charts.workspace = true
+digitaltwin-controls.workspace = true
+digitaltwin-kits.workspace = true
+digitaltwin-media.workspace = true
+digitaltwin-protocol.workspace = true
+digitaltwin-scene.workspace = true
+digitaltwin-scripting.workspace = true
+digitaltwin-widgets.workspace = true
+earcutr.workspace = true
+egui.workspace = true
+lyon_tessellation.workspace = true
+tobj.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lints]
+workspace = true

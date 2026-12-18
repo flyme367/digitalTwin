@@ -1,0 +1,1 @@
+{"uid": "ww-standalone-search", "name": "关键词搜索", "type": "widget.basic.search", "position": [0, 0], "size": [272, 36], "options": {"size": [272, 36], "position": [0, 0], "placeholder": "请输入关键词", "background": true, "background-color": "rgba(15, 23, 42, 0.9)", "border": true, "border-color": "#1e3a8a", "border-width": 1, "border-radius": 18}}

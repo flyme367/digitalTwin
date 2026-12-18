@@ -1,0 +1,83 @@
+# 水箱 - vertical-water-tank (Slender Vertical Cone-Bottom & Cone-Top Tank on 4 Legs)
+# Target approxSizeMeters: [1.4, 2.8, 1.4] -> Sculta [1.40, 1.40, 2.80]
+
+_root = "水箱"
+
+# --- 1. Four Sturdy Steel Support Legs + Diagonal Cross-Bracing ---
+_legs = union([
+  cyl(0.044, 1.08, segs=16, z0=0.02) | move(0.56 * cos((45 + k * 90) * pi / 180), 0.56 * sin((45 + k * 90) * pi / 180), 0)
+  for k in range(4)
+])
+_footpads = union([
+  cyl(0.088, 0.028, segs=20, z0=0.00) | move(0.56 * cos((45 + k * 90) * pi / 180), 0.56 * sin((45 + k * 90) * pi / 180), 0)
+  for k in range(4)
+])
+_gussets = union([
+  box(0.14, 0.04, 0.24,
+      at=(0.52 * cos((45 + k * 90) * pi / 180), 0.52 * sin((45 + k * 90) * pi / 180), 1.00),
+      rot=(0, 0, 45 + k * 90))
+  for k in range(4)
+])
+
+_x_braces = union([
+  union([
+    tube([
+      (0.56 * cos((45 + k * 90) * pi / 180),       0.56 * sin((45 + k * 90) * pi / 180),       0.32),
+      (0.56 * cos((45 + (k + 1) * 90) * pi / 180), 0.56 * sin((45 + (k + 1) * 90) * pi / 180), 0.32)
+    ], r=0.018, segs=8),
+    tube([
+      (0.56 * cos((45 + k * 90) * pi / 180),       0.56 * sin((45 + k * 90) * pi / 180),       0.32),
+      (0.56 * cos((45 + (k + 1) * 90) * pi / 180), 0.56 * sin((45 + (k + 1) * 90) * pi / 180), 0.84)
+    ], r=0.015, segs=8),
+    tube([
+      (0.56 * cos((45 + (k + 1) * 90) * pi / 180), 0.56 * sin((45 + (k + 1) * 90) * pi / 180), 0.32),
+      (0.56 * cos((45 + k * 90) * pi / 180),       0.56 * sin((45 + k * 90) * pi / 180),       0.84)
+    ], r=0.015, segs=8)
+  ]) for k in range(4)
+])
+
+_support_legs = union([_legs, _footpads, _gussets, _x_braces]) | smooth(36) | mat("leg_steel", color=(0.48, 0.51, 0.56), metallic=0.78, roughness=0.34)
+
+# --- 2. Slender Silver-Grey Cone-Bottom & Cone-Top Tank Shell (Z=0.26..2.80) ---
+_vessel_prof = [
+  (0.00, 0.28), (0.09, 0.28), (0.09, 0.34), (0.58, 0.94),
+  (0.58, 2.46), (0.14, 2.68), (0.14, 2.78), (0.00, 2.78)
+]
+_vessel = revolve(_vessel_prof, segs=40)
+_welds = union([
+  torus(0.584, 0.009, segs=40, rings=8) | move(0, 0, 0.94),
+  torus(0.584, 0.009, segs=40, rings=8) | move(0, 0, 1.70),
+  torus(0.584, 0.009, segs=40, rings=8) | move(0, 0, 2.46)
+])
+_top_lid = cyl(0.18, 0.025, segs=24, z0=2.775)
+
+_tank_body = union([_vessel, _welds, _top_lid]) | smooth(44) | mat("tank_silver", color=(0.77, 0.80, 0.84), metallic=0.86, roughness=0.25)
+
+# --- 3. Side Manway Hatch, Level Sight Tube & Bottom Discharge Elbow ---
+_manway = union([
+  cyl(0.16, 0.10, segs=24, axis=y, at=(0, -0.58, 1.38)),
+  cyl(0.19, 0.028, segs=24, axis=y, at=(0, -0.635, 1.38)),
+  cyl(0.008, 0.036, segs=6, rot=(90, 0, 0), at=[
+    (0.165 * cos(2*pi*i/8), -0.635, 1.38 + 0.165 * sin(2*pi*i/8)) for i in range(8)
+  ])
+])
+_drain_elbow = union([
+  tube([(0, 0, 0.29), (0, 0, 0.14), (0.52, 0, 0.14)], r=0.042, segs=12),
+  cyl(0.085, 0.022, segs=18, axis=x, at=(0.52, 0, 0.14))
+])
+_inlet_nozzle = union([
+  cyl(0.045, 0.14, segs=18, axis=x, at=(-0.60, 0, 2.16)),
+  cyl(0.088, 0.022, segs=20, axis=x, at=(-0.66, 0, 2.16))
+])
+_sight_gauge = tube([
+  (0.56, -0.06, 1.08), (0.64, -0.06, 1.08), (0.64, -0.06, 2.34), (0.56, -0.06, 2.34)
+], r=0.015, segs=10)
+
+_nozzles_and_gauge = union([
+  union([_manway, _drain_elbow, _inlet_nozzle]) | mat("tank_silver", color=(0.77, 0.80, 0.84), metallic=0.86, roughness=0.25),
+  _sight_gauge | mat("trim_dark", color=(0.20, 0.23, 0.27), metallic=0.65, roughness=0.42)
+]) | smooth(38)
+
+inst(_support_legs,      at=[(0,0,0)], group=_root, name="support_legs")
+inst(_tank_body,         at=[(0,0,0)], group=_root, name="tank_body")
+inst(_nozzles_and_gauge, at=[(0,0,0)], group=_root, name="nozzles_and_gauge")

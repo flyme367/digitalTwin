@@ -1,0 +1,70 @@
+# AGV小车2 - agv-cart-2
+# Target approxSizeMeters: [1.0, 0.38, 1.45] -> Sculta [1.00, 1.45, 0.38]
+_root = "AGV小车2"
+
+# 1. Silver-Grey Flatbed Deck Body
+_deck_main = box(0.96, 1.14, 0.25, z0=0.10)
+  | bevel(vertical, 0.06, segs=2)
+  | bevel(top_rim, 0.018, segs=1)
+  | mat("deck_silver", color=(0.58, 0.61, 0.65), metallic=0.55, roughness=0.34)
+
+_top_mat = box(0.84, 1.02, 0.032, z0=0.348)
+  | bevel(vertical, 0.04, segs=1)
+  | mat("mat_dark", color=(0.18, 0.20, 0.22), metallic=0.25, roughness=0.65)
+
+_tie_slots = box(0.06, 0.14, 0.03, at=[
+  (-0.38, -0.36, 0.355), (0.38, -0.36, 0.355),
+  (-0.38,  0.36, 0.355), (0.38,  0.36, 0.355)
+]) | mat("steel_accent", color=(0.35, 0.38, 0.42), metallic=0.75, roughness=0.32)
+
+_deck_body = union([_deck_main, _top_mat, _tie_slots])
+
+# 2. Prominent Crimson Red Curved Front & Rear Bumper Skirts (total Y = 1.45)
+_f_cut = box(0.56, 0.12, 0.10, at=(0, -0.70, 0.12))
+_r_cut = box(0.56, 0.12, 0.10, at=(0,  0.70, 0.12))
+
+_bumper_f = box(0.99, 0.22, 0.23, at=(0, -0.615, 0.185))
+  | bevel(vertical, 0.09, segs=3)
+  | bevel(top_rim, 0.02, segs=1)
+  | cut(_f_cut)
+_bumper_r = box(0.99, 0.22, 0.23, at=(0,  0.615, 0.185))
+  | bevel(vertical, 0.09, segs=3)
+  | bevel(top_rim, 0.02, segs=1)
+  | cut(_r_cut)
+
+_red_bumpers = union([_bumper_f, _bumper_r])
+  | mat("bumper_red", color=(0.76, 0.14, 0.16), metallic=0.18, roughness=0.34)
+
+# 3. Matte Black Protective Side Rub Rails / Skirts & Under-frame
+_under_chassis = box(0.88, 1.32, 0.09, z0=0.04)
+  | bevel(vertical, 0.08, segs=2)
+_side_rail_l = box(0.06, 1.06, 0.14, at=(-0.485, 0, 0.14)) | bevel(all, 0.015, segs=1)
+_side_rail_r = box(0.06, 1.06, 0.14, at=( 0.485, 0, 0.14)) | bevel(all, 0.015, segs=1)
+
+_black_side_skirts = union([_under_chassis, _side_rail_l, _side_rail_r])
+  | mat("skirt_black", color=(0.11, 0.12, 0.14), metallic=0.32, roughness=0.55)
+
+# 4. Wheels touching z0=0
+_wheels = cyl(0.066, 0.055, segs=20, axis=x, at=[
+  (-0.36, -0.45, 0.066), ( 0.36, -0.45, 0.066),
+  (-0.36,  0.45, 0.066), ( 0.36,  0.45, 0.066)
+]) | smooth(42) | mat("tire_black", color=(0.08, 0.08, 0.09), roughness=0.82)
+
+# 5. Recessed Front/Rear LiDAR Windows & Status Strip
+_lidar_glass = union([
+  box(0.50, 0.04, 0.07, at=(0, -0.68, 0.12)),
+  box(0.50, 0.04, 0.07, at=(0,  0.68, 0.12))
+]) | mat("lidar_glass", color=(0.04, 0.05, 0.06), metallic=0.25, roughness=0.12)
+
+_leds = union([
+  box(0.40, 0.02, 0.016, at=(0, -0.718, 0.24)),
+  box(0.40, 0.02, 0.016, at=(0,  0.718, 0.24))
+]) | mat("status_amber", color=(0.96, 0.65, 0.12), emissive=(0.96, 0.60, 0.10), emissive_strength=1.4)
+
+_lidar_sensors = union([_lidar_glass, _leds])
+
+inst(_deck_body,         at=[(0,0,0)], group=_root, name="deck_body")
+inst(_red_bumpers,       at=[(0,0,0)], group=_root, name="red_bumpers")
+inst(_black_side_skirts, at=[(0,0,0)], group=_root, name="black_side_skirts")
+inst(_wheels,            at=[(0,0,0)], group=_root, name="wheels")
+inst(_lidar_sensors,     at=[(0,0,0)], group=_root, name="lidar_sensors")

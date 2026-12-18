@@ -1,0 +1,6 @@
+plinth = box(5.4, 4.4, 0.35) | align_z0(0) | mat("stone", color=(0.66, 0.64, 0.60), roughness=0.78)
+floor1 = box(4.8, 3.8, 1.85) | align_z0(0.35) | mat("stucco", color=(0.90, 0.87, 0.82), roughness=0.72)
+floor2 = box(3.6, 3.4, 1.65) | align_z0(2.20) | move(-0.4, 0, 0) | mat("stucco", color=(0.92, 0.89, 0.84), roughness=0.70)
+win1 = box(1.8, 3.88, 1.15) | align_z0(0.75) | move(0.9, 0, 0) | mat("win_glass", color=(0.20, 0.36, 0.50), metallic=0.55, roughness=0.18)
+win2 = box(1.6, 3.48, 1.05) | align_z0(2.52) | move(-0.4, 0, 0) | mat("win_glass", color=(0.20, 0.36, 0.50), metallic=0.55, roughness=0.18)
+roof = extrude2d([(-2.35, 0.0), (0.0, 1.15), (2.35, 0.0)], -1.95, 1.95) | rot(90, 0, 0) | move(-0.4, 0, 3.85) | mat("tile_roof", color=(0.56, 0.30, 0.22), roughness=0.76)

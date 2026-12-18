@@ -1,0 +1,795 @@
+{
+  "category": "环境",
+  "slug": "environment",
+  "tertiaryTags": [
+    "全部",
+    "地形",
+    "岩石"
+  ],
+  "items": [
+    {
+      "id": "mountain-a",
+      "name": "山体A",
+      "tertiaryTag": "地形",
+      "premium": true,
+      "thumb": "thumbs/environment/mountain-a.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/rdhbbzkoAgvttddhpvq5vkuni3wgzf6g.png",
+      "approxSizeMeters": [
+        4695.8,
+        449.2,
+        5078.7
+      ],
+      "description": "千米级沿海多峰海岛地形（Blender 5.3 Geometry Nodes 三维岩崖雕塑 + Cycles 4K 光追 AO/林冠/分层岩壁烘焙，4.7×5.1 km 真机尺度），对应山海鲸模型库「环境 > 地形 > 山体A」。",
+      "configSchema": "environment-terrain",
+      "layerTree": [
+        {
+          "name": "山",
+          "children": [
+            {
+              "name": "山_primitive0",
+              "children": []
+            },
+            {
+              "name": "山_primitive1",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 山体A [N] (库模型) > 山体A1 > 内联节点 > 山 -> [山_primitive0, 山_primitive1]. Built by Blender 5.3.1 Geometry Nodes + Cycles 4K raytraced bake.",
+      "glbUrl": "mountain-a.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "地形",
+        "mountain-a"
+      ],
+      "materials": [
+        {
+          "name": "shore_sand",
+          "gltfMaterialName": "shore_sand",
+          "albedoColor": "#ffffff",
+          "metallic": 0,
+          "roughness": 0.9,
+          "meshNames": [
+            "山_primitive0"
+          ]
+        },
+        {
+          "name": "forest_ridge",
+          "gltfMaterialName": "forest_ridge",
+          "albedoColor": "#ffffff",
+          "metallic": 0,
+          "roughness": 0.9,
+          "meshNames": [
+            "山_primitive1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mountain-b",
+      "name": "山体B",
+      "tertiaryTag": "地形",
+      "premium": true,
+      "thumb": "thumbs/environment/mountain-b.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/1crf8byp2fjt1epdvjclama6xpyqahep.png",
+      "approxSizeMeters": [
+        3402.6,
+        442.4,
+        6430.4
+      ],
+      "description": "千米级南北向山脊半岛地形（Blender 5.3 Geometry Nodes 三维岩崖雕塑 + Cycles 4K 光追 AO/林冠/海湾浅滩烘焙，3.4×6.5 km 真机尺度），对应山海鲸模型库「环境 > 地形 > 山体B」。",
+      "configSchema": "environment-terrain",
+      "layerTree": [
+        {
+          "name": "Rectangle_#1_高程_Level.001",
+          "type": "内联库高性能模型",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Live ShanHaiBi 3d-2 verified single-mesh hierarchy Rectangle_#1_高程_Level.001. Built by Blender 5.3.1 Geometry Nodes + Cycles 4K raytraced bake.",
+      "glbUrl": "mountain-b.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "地形",
+        "mountain-b"
+      ],
+      "materials": [
+        {
+          "name": "mountain_terrain",
+          "gltfMaterialName": "mountain_terrain",
+          "albedoColor": "#ffffff",
+          "metallic": 0,
+          "roughness": 0.9,
+          "meshNames": [
+            "Rectangle_#1_高程_Level.001"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-1",
+      "name": "岩石1",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-1.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/lfzzm5cjdbprz9gcxxwAujan7ij5ph5a.png",
+      "approxSizeMeters": [
+        2.2,
+        1.3,
+        1.4
+      ],
+      "description": "深灰褐色长条棱角块状岩石，对应「环境 > 岩石 > 岩石1」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石1",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石1 [N] (库模型) > 岩石11 > 内联节点 > 岩石1 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-1.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-1"
+      ],
+      "materials": [
+        {
+          "name": "charcoal_mid",
+          "gltfMaterialName": "charcoal_mid",
+          "albedoColor": "#453d3b",
+          "metallic": 0,
+          "roughness": 0.92,
+          "meshNames": [
+            "岩石1"
+          ]
+        },
+        {
+          "name": "charcoal_dark",
+          "gltfMaterialName": "charcoal_dark",
+          "albedoColor": "#36302e",
+          "metallic": 0,
+          "roughness": 0.94,
+          "meshNames": [
+            "岩石1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-2",
+      "name": "岩石2",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-2.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/9frs0qowqdbedm8hfvouwhisagaw2fai.png",
+      "approxSizeMeters": [
+        2.4,
+        0.9,
+        1.6
+      ],
+      "description": "斜向层理深灰片状岩石，对应「环境 > 岩石 > 岩石2」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石2",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石2 [N] (库模型) > 岩石21 > 内联节点 > 岩石2 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-2.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-2"
+      ],
+      "materials": [
+        {
+          "name": "slate_top",
+          "gltfMaterialName": "slate_top",
+          "albedoColor": "#403836",
+          "metallic": 0,
+          "roughness": 0.91,
+          "meshNames": [
+            "岩石2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-3",
+      "name": "岩石3",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-3.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/opqutnsziwn4rsnidkeaxAdht8yvcgAr.png",
+      "approxSizeMeters": [
+        2.5,
+        1.3,
+        1.7
+      ],
+      "description": "深褐色多棱峭壁斜坡岩石，对应「环境 > 岩石 > 岩石3」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石3",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石3 [N] (库模型) > 岩石31 > 内联节点 > 岩石3 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-3.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-3"
+      ],
+      "materials": [
+        {
+          "name": "dark_basalt",
+          "gltfMaterialName": "dark_basalt",
+          "albedoColor": "#362e2b",
+          "metallic": 0,
+          "roughness": 0.93,
+          "meshNames": [
+            "岩石3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-4",
+      "name": "岩石4",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-4.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/qlkxwgt1htcl9e4efan0shj3i5fzmlbh.png",
+      "approxSizeMeters": [
+        3.6,
+        1.1,
+        2.4
+      ],
+      "description": "低矮宽阔的灰岩礁石群簇，对应「环境 > 岩石 > 岩石4」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石4",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石4 [N] (库模型) > 岩石41 > 内联节点 > 岩石4 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-4.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-4"
+      ],
+      "materials": [
+        {
+          "name": "grey_reef",
+          "gltfMaterialName": "grey_reef",
+          "albedoColor": "#696663",
+          "metallic": 0,
+          "roughness": 0.93,
+          "meshNames": [
+            "岩石4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-5",
+      "name": "岩石5",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-5.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/4z8ajp2ackhruibnehssyeAtkb20kvug.png",
+      "approxSizeMeters": [
+        1.8,
+        1.4,
+        1.5
+      ],
+      "description": "浅顶斜面褐岩块石，对应「环境 > 岩石 > 岩石5」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石5",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石5 [N] (库模型) > 岩石51 > 内联节点 > 岩石5 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-5.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-5"
+      ],
+      "materials": [
+        {
+          "name": "brown_rock",
+          "gltfMaterialName": "brown_rock",
+          "albedoColor": "#544036",
+          "metallic": 0,
+          "roughness": 0.92,
+          "meshNames": [
+            "岩石5"
+          ]
+        },
+        {
+          "name": "pale_shear",
+          "gltfMaterialName": "pale_shear",
+          "albedoColor": "#b3a394",
+          "metallic": 0,
+          "roughness": 0.84,
+          "meshNames": [
+            "岩石5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-6",
+      "name": "岩石6",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-6.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/zhgxzAhf4wtdfsqrkxsvordke0eiv0fz.png",
+      "approxSizeMeters": [
+        1.7,
+        1.3,
+        1.5
+      ],
+      "description": "深棕硬朗风化块状岩石，对应「环境 > 岩石 > 岩石6」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石6",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石6 [N] (库模型) > 岩石61 > 内联节点 > 岩石6 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-6.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-6"
+      ],
+      "materials": [
+        {
+          "name": "umber_base",
+          "gltfMaterialName": "umber_base",
+          "albedoColor": "#452e24",
+          "metallic": 0,
+          "roughness": 0.93,
+          "meshNames": [
+            "岩石6"
+          ]
+        },
+        {
+          "name": "ochre_warm",
+          "gltfMaterialName": "ochre_warm",
+          "albedoColor": "#6e4d30",
+          "metallic": 0,
+          "roughness": 0.89,
+          "meshNames": [
+            "岩石6"
+          ]
+        },
+        {
+          "name": "olive_slope",
+          "gltfMaterialName": "olive_slope",
+          "albedoColor": "#7a7052",
+          "metallic": 0,
+          "roughness": 0.91,
+          "meshNames": [
+            "岩石6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-7",
+      "name": "岩石7",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-7.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/fygov9iea2a7aafcgtphjzzamzAu50h3.png",
+      "approxSizeMeters": [
+        2.8,
+        0.8,
+        1.1
+      ],
+      "description": "细长卧地棕灰条状岩脊，对应「环境 > 岩石 > 岩石7」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石7",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石7 [N] (库模型) > 岩石71 > 内联节点 > 岩石7 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-7.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-7"
+      ],
+      "materials": [
+        {
+          "name": "weathered_brown",
+          "gltfMaterialName": "weathered_brown",
+          "albedoColor": "#705c4d",
+          "metallic": 0,
+          "roughness": 0.92,
+          "meshNames": [
+            "岩石7"
+          ]
+        },
+        {
+          "name": "weathered_dark",
+          "gltfMaterialName": "weathered_dark",
+          "albedoColor": "#5e4d3d",
+          "metallic": 0,
+          "roughness": 0.94,
+          "meshNames": [
+            "岩石7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-8",
+      "name": "岩石8",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-8.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/a5hisdkuvAzkj94j3uab2aaahbwc2wuc.png",
+      "approxSizeMeters": [
+        2,
+        1.3,
+        1.5
+      ],
+      "description": "暖黄褐斜层理楔形砂岩，对应「环境 > 岩石 > 岩石8」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石8",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石8 [N] (库模型) > 岩石81 > 内联节点 > 岩石8 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-8.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-8"
+      ],
+      "materials": [
+        {
+          "name": "sandstone_tan",
+          "gltfMaterialName": "sandstone_tan",
+          "albedoColor": "#947559",
+          "metallic": 0,
+          "roughness": 0.9,
+          "meshNames": [
+            "岩石8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-9",
+      "name": "岩石9",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-9.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/dvwifqaznfgmbjAsAjpfqyhfxjAhbhg5.png",
+      "approxSizeMeters": [
+        2.6,
+        0.65,
+        1.6
+      ],
+      "description": "扁平浅棕层状石板岩块，对应「环境 > 岩石 > 岩石9」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石9",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石9 [N] (库模型) > 岩石91 > 内联节点 > 岩石9 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-9.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-9"
+      ],
+      "materials": [
+        {
+          "name": "ledge_dark",
+          "gltfMaterialName": "ledge_dark",
+          "albedoColor": "#6e5c45",
+          "metallic": 0,
+          "roughness": 0.93,
+          "meshNames": [
+            "岩石9"
+          ]
+        },
+        {
+          "name": "ledge_top",
+          "gltfMaterialName": "ledge_top",
+          "albedoColor": "#968a7a",
+          "metallic": 0,
+          "roughness": 0.88,
+          "meshNames": [
+            "岩石9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-10",
+      "name": "岩石10",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-10.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/seoxwm11npthaa2v2odhgmpdgfkkhfb5.png",
+      "approxSizeMeters": [
+        2.2,
+        1.1,
+        1.7
+      ],
+      "description": "斜剖沉积层理黄褐岩石，对应「环境 > 岩石 > 岩石10」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石10",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石10 [N] (库模型) > 岩石101 > 内联节点 > 岩石10 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-10.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-10"
+      ],
+      "materials": [
+        {
+          "name": "strata_dark",
+          "gltfMaterialName": "strata_dark",
+          "albedoColor": "#736152",
+          "metallic": 0,
+          "roughness": 0.92,
+          "meshNames": [
+            "岩石10"
+          ]
+        },
+        {
+          "name": "sandstone_top",
+          "gltfMaterialName": "sandstone_top",
+          "albedoColor": "#998773",
+          "metallic": 0,
+          "roughness": 0.87,
+          "meshNames": [
+            "岩石10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-11",
+      "name": "岩石11",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-11.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/xnx0nnn2alcthhwiyktocprg613u4yj2.png",
+      "approxSizeMeters": [
+        1.6,
+        2,
+        1.1
+      ],
+      "description": "高耸灰白石灰岩立石块，对应「环境 > 岩石 > 岩石11」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石11",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石11 [N] (库模型) > 岩石111 > 内联节点 > 岩石11 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-11.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-11"
+      ],
+      "materials": [
+        {
+          "name": "pale_limestone",
+          "gltfMaterialName": "pale_limestone",
+          "albedoColor": "#b5b0a1",
+          "metallic": 0,
+          "roughness": 0.89,
+          "meshNames": [
+            "岩石11"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rock-12",
+      "name": "岩石12",
+      "tertiaryTag": "岩石",
+      "premium": true,
+      "thumb": "thumbs/environment/rock-12.webp",
+      "thumbUrl": "https://static.shanhaibi.com/client/city-builder/models/AnuAqc5zbfnpngsz0p5pibhagdehjpi1.png",
+      "approxSizeMeters": [
+        2.1,
+        1.2,
+        1.5
+      ],
+      "description": "平切面暖棕风化巨石，对应「环境 > 岩石 > 岩石12」。",
+      "configSchema": "environment-rock",
+      "layerTree": [
+        {
+          "name": "岩石12",
+          "children": []
+        }
+      ],
+      "visualEffects": [
+        "vertex-color",
+        "ssr-reflection",
+        "ao-area",
+        "shadows",
+        "decal-projection",
+        "night-only"
+      ],
+      "notes": "Editor tree wraps as 模型层 > 岩石12 [N] (库模型) > 岩石121 > 内联节点 > 岩石12 (内联库高性能模型, 使用顶点颜色=true). Placed without paywall despite crown badge.",
+      "glbUrl": "rock-12.glb",
+      "tags": [
+        "环境",
+        "山海鲸1:1",
+        "岩石",
+        "rock-12"
+      ],
+      "materials": [
+        {
+          "name": "ochre_boulder",
+          "gltfMaterialName": "ochre_boulder",
+          "albedoColor": "#735945",
+          "metallic": 0,
+          "roughness": 0.92,
+          "meshNames": [
+            "岩石12"
+          ]
+        },
+        {
+          "name": "ochre_shear",
+          "gltfMaterialName": "ochre_shear",
+          "albedoColor": "#9c8269",
+          "metallic": 0,
+          "roughness": 0.85,
+          "meshNames": [
+            "岩石12"
+          ]
+        }
+      ]
+    }
+  ]
+}

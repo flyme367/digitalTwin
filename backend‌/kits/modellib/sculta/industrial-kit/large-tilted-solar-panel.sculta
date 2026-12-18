@@ -1,0 +1,75 @@
+# 大型斜角光伏板 - large-tilted-solar-panel
+# Target approxSizeMeters: [2.8, 2.4, 2.4] -> Sculta [2.80, 2.40, 2.40]
+# rootName: 大型斜角光伏板 (static)
+_root = "大型斜角光伏板"
+
+# 1. Single central heavy bolted steel pedestal column (z0=0..1.38)
+_base_plate = box(0.72, 0.72, 0.045, z0=0) | bevel(vertical, 0.03, segs=1)
+_anchor_bolts = cyl(0.018, 0.035, segs=6, at=[
+  (-0.26, -0.26, 0.055), ( 0.26, -0.26, 0.055), (-0.26,  0.26, 0.055), ( 0.26,  0.26, 0.055),
+  ( 0.00, -0.28, 0.055), ( 0.00,  0.28, 0.055), (-0.28,  0.00, 0.055), ( 0.28,  0.00, 0.055)
+])
+_gussets = union([
+  box(0.18, 0.035, 0.34, at=(0.20 * cos(i * pi / 2), 0.20 * sin(i * pi / 2), 0.20), rot=(0, 0, i * 90))
+  for i in range(4)
+])
+_pedestal_col = cyl(0.14, 1.20, segs=28, z0=0.04) | smooth(42)
+_col_collar = cyl(0.19, 0.06, segs=28, z0=1.20) | smooth(42)
+
+_base_pedestal = union([
+  union([_base_plate, _gussets, _pedestal_col, _col_collar])
+    | mat("galvanized_steel", color=(0.64, 0.67, 0.71), metallic=0.78, roughness=0.32),
+  _anchor_bolts
+    | mat("bolt_steel", color=(0.45, 0.48, 0.52), metallic=0.86, roughness=0.28)
+])
+
+# 2. Heavy upper tilt saddle yoke & rear brace struts (cleanly behind panel)
+_tilt_bracket = union([
+  box(0.46, 0.32, 0.14, at=(0, 0.06, 1.29)) | bevel(vertical, 0.02, segs=1),
+  cyl(0.055, 0.56, segs=18, axis=x, at=(0, 0.06, 1.33)),
+  tube([(0.0, 0.08, 0.88), (0.0, 0.58, 1.74)], r=0.040, segs=10),
+  tube([(-0.14, 0.06, 0.88), (-0.70, 0.58, 1.74)], r=0.028, segs=8),
+  tube([( 0.14, 0.06, 0.88), ( 0.70, 0.58, 1.74)], r=0.028, segs=8)
+]) | mat("galvanized_steel", color=(0.64, 0.67, 0.71), metallic=0.78, roughness=0.32)
+
+# 3. Tilted 4x3 PV array (2.76m wide X x 2.50m slant height, tilted 38 deg around X)
+_tilt = 38.0
+_pivot_z = 1.48
+
+_purlins_x = union([box(2.58, 0.055, 0.065, at=(0, -0.82 + i * 0.82, -0.055)) for i in range(3)])
+_purlins_y = union([
+  box(0.065, 2.36, 0.065, at=(-0.72, 0, -0.09)),
+  box(0.065, 2.36, 0.065, at=( 0.72, 0, -0.09))
+])
+_purlins = union([_purlins_x, _purlins_y]) | rot(_tilt, 0, 0) | move(0, 0, _pivot_z)
+  | mat("galvanized_steel", color=(0.64, 0.67, 0.71), metallic=0.78, roughness=0.32)
+
+_outer_frame = union([
+  box(2.76, 0.045, 0.055, at=(0, -1.23, 0.005)),
+  box(2.76, 0.045, 0.055, at=(0,  1.23, 0.005)),
+  box(0.045, 2.50, 0.055, at=(-1.36, 0, 0.005)),
+  box(0.045, 2.50, 0.055, at=( 1.36, 0, 0.005)),
+  box(2.70, 2.44, 0.018, at=(0, 0, -0.018))
+])
+_mullions_x = union([box(0.026, 2.44, 0.036, at=(-0.68 + i * 0.68, 0, 0.010)) for i in range(3)])
+_mullions_y = union([box(2.70, 0.026, 0.036, at=(0, -0.41 + j * 0.82, 0.010)) for j in range(2)])
+_grid_x = union([box(0.009, 2.44, 0.010, at=(-1.19 + k * 0.17, 0, 0.024)) for k in range(15)])
+_grid_y = union([box(2.70, 0.009, 0.010, at=(0, -1.02 + m * 0.205, 0.024)) for m in range(11)])
+
+_panel_frame = union([_outer_frame, _mullions_x, _mullions_y, _grid_x, _grid_y])
+  | rot(_tilt, 0, 0) | move(0, 0, _pivot_z)
+  | mat("alu_frame", color=(0.78, 0.81, 0.85), metallic=0.82, roughness=0.25)
+
+_panel_frame_and_purlins = union([_purlins, _panel_frame])
+
+# 4. Monocrystalline dark blue solar cells (4x3 modules)
+_solar_cells = union([
+  box(0.64, 0.78, 0.022, at=(-1.02 + (i % 4) * 0.68, -0.82 + floor(i / 4) * 0.82, 0.014))
+  for i in range(12)
+]) | rot(_tilt, 0, 0) | move(0, 0, _pivot_z)
+  | mat("solar_cell_blue", color=(0.06, 0.22, 0.46), metallic=0.35, roughness=0.14)
+
+inst(_base_pedestal,           at=[(0, 0, 0)], group=_root, name="base_pedestal")
+inst(_tilt_bracket,            at=[(0, 0, 0)], group=_root, name="tilt_bracket")
+inst(_panel_frame_and_purlins, at=[(0, 0, 0)], group=_root, name="panel_frame_and_purlins")
+inst(_solar_cells,             at=[(0, 0, 0)], group=_root, name="solar_cells")

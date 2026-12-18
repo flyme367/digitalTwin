@@ -1,0 +1,5 @@
+base = sphere(0.72, segs=16, rings=10) | scale(1.28, 1.16, 0.65) | align_z0(0) | smooth(50) | mat("az_leaf", color=(0.18, 0.46, 0.20), roughness=0.84)
+f1 = sphere(0.24, segs=10, rings=8) | move(0.45, 0.25, 0.66) | smooth(45) | mat("az_flw1", color=(0.90, 0.24, 0.48), roughness=0.70)
+f2 = sphere(0.22, segs=10, rings=8) | move(-0.42, 0.30, 0.64) | smooth(45) | mat("az_flw2", color=(0.96, 0.34, 0.56), roughness=0.70)
+f3 = sphere(0.25, segs=10, rings=8) | move(0.08, -0.44, 0.68) | smooth(45) | mat("az_flw1", color=(0.92, 0.26, 0.50), roughness=0.70)
+f4 = sphere(0.20, segs=10, rings=8) | move(-0.18, -0.12, 0.82) | smooth(45) | mat("az_flw2", color=(0.98, 0.40, 0.60), roughness=0.68)

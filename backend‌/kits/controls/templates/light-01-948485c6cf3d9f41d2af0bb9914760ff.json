@@ -1,0 +1,100 @@
+{
+  "uid": "hpcnv9fxkfk1",
+  "options": {
+    "background-fill-type": "stretch",
+    "placeholder-text-font": {
+      "family": "",
+      "size": 14,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(137, 137, 137)",
+            "position": 1
+          }
+        ]
+      },
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "placeholderText": "请输入",
+    "placeholder-font-spacing": 2,
+    "text-position": "left",
+    "text-indent": 16,
+    "text-font": {
+      "family": "",
+      "size": 14,
+      "color": {
+        "angle": "0",
+        "colors": [
+          {
+            "color": "rgb(24, 24, 24)",
+            "position": 1
+          }
+        ]
+      },
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "size": [
+      242,
+      42
+    ],
+    "border-default-color": "#DCDCDCFF",
+    "border-default-radius": 6,
+    "border-default-width": 2,
+    "button-show": false,
+    "button-text": "",
+    "search-input-setting": true,
+    "input-background-default-image": {},
+    "input-background-default-fill-type": "none",
+    "clear-offset": 12,
+    "clear-size": 18,
+    "placeholder-text-indent": 16,
+    "show-click": true,
+    "input-background-click-image": {},
+    "border-click-width": 2,
+    "border-click-radius": 6,
+    "border-click-color": "#5D6DE2FF",
+    "input-background-click-fill-type": "none",
+    "font-spacing": 2,
+    "clear-default-color": "#181818FF",
+    "clear-hover-color": "#181818FF"
+  },
+  "type": "widget.basic.search",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "text": {
+      "fold": "unfold"
+    },
+    "button": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    },
+    "search-input-setting": {
+      "fold": "unfold"
+    },
+    "cover": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.basic.search",
+  "name": "搜索框",
+  "size": [
+    242,
+    42
+  ]
+}

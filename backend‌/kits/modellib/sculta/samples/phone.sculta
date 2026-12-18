@@ -1,0 +1,3 @@
+body = box(0.62, 0.09, 1.28) | bevel("all", 0.03, segs=2) | align_z0(0) | mat("ti", color=(0.24, 0.28, 0.34), metallic=0.82, roughness=0.24)
+screen = box(0.56, 0.025, 1.20) | align_z0(0.04) | move(0, -0.045, 0) | mat("oled", color=(0.14, 0.48, 0.82), emissive=(0.08, 0.30, 0.56), roughness=0.10)
+island = box(0.18, 0.03, 0.05) | align_z0(1.16) | move(0, -0.05, 0) | mat("blk", color=(0.08, 0.10, 0.12), roughness=0.20)

@@ -1,0 +1,84 @@
+# 鹰 (Eagle) - Y-up target [1.80, 0.45, 1.10], base-centered z0=0, facing -Y
+def oval(rx, ry, cx=0.0, cy=0.0, n=18) = [(cx + rx * cos(2 * pi * i / n), cy + ry * sin(2 * pi * i / n)) for i in range(n)]
+def airfoil(chord, thick, camber, xoff=0.0, zoff=0.0, n=16) = [(xoff + chord*0.5*cos(2*pi*i/n), zoff + thick*0.5*sin(2*pi*i/n) + camber*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n))) for i in range(n)]
+
+_torso = loft([
+  (-0.26, oval(0.032, 0.036, 0.02, 0.0, 16)),
+  (-0.14, oval(0.072, 0.078, 0.00, 0.0, 18)),
+  (0.02,  oval(0.095, 0.092, -0.01, 0.0, 18)),
+  (0.16,  oval(0.085, 0.078, -0.02, 0.0, 18)),
+  (0.25,  oval(0.052, 0.050, -0.03, 0.0, 16))
+], segs=22) | rot(0, 90, 0) | rot(0, 0, -90) | move(0, 0.02, 0.14) | mat("eagle_brown", color=(0.28, 0.18, 0.11), roughness=0.58)
+_tal_l = sweep(oval(0.016, 0.016, 0, 0, 10), bezier([(0.042, 0.10, 0.11), (0.040, 0.20, 0.04), (0.038, 0.26, 0.016)], segs=8), scale_end=0.6) | mat("eagle_gold", color=(0.48, 0.36, 0.18), roughness=0.5)
+_tal_r = sweep(oval(0.016, 0.016, 0, 0, 10), bezier([(-0.042, 0.10, 0.11), (-0.040, 0.20, 0.04), (-0.038, 0.26, 0.016)], segs=8), scale_end=0.6) | mat("eagle_gold", color=(0.48, 0.36, 0.18), roughness=0.5)
+_body_geo = _torso | add(_tal_l) | add(_tal_r) | scale(0.726, 0.752, 1.0) | smooth()
+eg_body = inst(_body_geo, at=[(0.0, -0.0564, -0.0076)], group="鹰", name="鹰_body")
+
+_neck_skull = loft([
+  (-0.03, oval(0.052, 0.048, 0.0, 0.0, 16)),
+  (0.06,  oval(0.045, 0.044, -0.01, 0.0, 16)),
+  (0.14,  oval(0.040, 0.040, -0.02, 0.0, 16)),
+  (0.18,  oval(0.018, 0.018, -0.01, 0.0, 14))
+], segs=16) | rot(0, 90, 0) | rot(0, 0, -90) | mat("eagle_gold", color=(0.42, 0.29, 0.17), roughness=0.55)
+_beak = loft([
+  (0.00, oval(0.016, 0.014, 0.0, 0.0, 12)),
+  (0.035, oval(0.011, 0.009, 0.004, 0.0, 12)),
+  (0.062, oval(0.004, 0.003, 0.018, 0.0, 12))
+], segs=10) | rot(0, 90, 0) | rot(0, 0, -90) | move(0, -0.175, 0.015) | mat("beak_yellow", color=(0.78, 0.63, 0.28), roughness=0.38)
+_eye_l = sphere(0.009, segs=10) | move(0.034, -0.145, 0.032) | mat("eye", color=(0.05, 0.05, 0.05), roughness=0.15)
+_eye_r = sphere(0.009, segs=10) | move(-0.034, -0.145, 0.032) | mat("eye", color=(0.05, 0.05, 0.05), roughness=0.15)
+_head_geo = _neck_skull | add(_beak) | add(_eye_l) | add(_eye_r) | scale(0.726, 0.752, 1.0) | smooth()
+eg_head = inst(_head_geo, at=[(0.0, -0.2218, 0.1624)], group="鹰", name="鹰_head")
+
+# Left wing (+X) built directly along +X via rot(0, 90, 0) (so local +Z -> +X, local +Y -> +Y back, local -X -> +Z up!)
+def wsec(chord, thick, camber, yoff=0.0, zoff=0.0, n=16) = [(-zoff - thick*0.5*sin(2*pi*i/n) - camber*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n)), yoff + chord*0.5*cos(2*pi*i/n)) for i in range(n)]
+
+_wl_main = loft([
+  (0.00, wsec(0.28, 0.050, 0.018, 0.00, 0.00, 16)),
+  (0.24, wsec(0.30, 0.034, 0.022, -0.02, 0.08, 16)),
+  (0.50, wsec(0.25, 0.020, 0.015, 0.04, 0.17, 16)),
+  (0.68, wsec(0.16, 0.014, 0.008, 0.11, 0.22, 16))
+], segs=20) | rot(0, 90, 0) | mat("eagle_wing", color=(0.24, 0.15, 0.09), roughness=0.62)
+
+_wl_cov = loft([
+  (0.02, wsec(0.15, 0.038, 0.016, -0.05, 0.008, 14)),
+  (0.26, wsec(0.16, 0.026, 0.018, -0.07, 0.088, 14)),
+  (0.48, wsec(0.12, 0.016, 0.012, -0.01, 0.176, 14))
+], segs=16) | rot(0, 90, 0) | mat("eagle_gold", color=(0.45, 0.32, 0.20), roughness=0.58)
+
+def pfeath_l(ang, len_x, dy, dz) = extrude2d([
+  (0.0, -0.022), (len_x, -0.011), (len_x + 0.025, 0.0), (len_x, 0.011), (0.0, 0.022)
+], z0=-0.004, z1=0.004) | bevel(outer_rim, 0.002, segs=1) | rot(0, -14, ang) | move(0.62, 0.10 + dy, 0.22 + dz)
+
+_wl_prim = (pfeath_l(14, 0.22, -0.04, -0.005) | add(pfeath_l(0, 0.25, 0.0, 0.0)) | add(pfeath_l(-14, 0.24, 0.04, 0.005)) | add(pfeath_l(-28, 0.20, 0.07, 0.008))) | mat("eagle_dark", color=(0.12, 0.08, 0.05), roughness=0.65)
+_wing_l_geo = (_wl_main | add(_wl_cov) | add(_wl_prim)) | scale(0.693, 0.752, 1.0) | smooth()
+eg_wing_l = inst(_wing_l_geo, at=[(0.0348, -0.0865, 0.1524)], group="鹰", name="鹰_wing_l")
+
+# Right wing (-X) built cleanly with rot(0, -90, 0) (local +Z -> -X, local +Y -> +Y back, local +X -> +Z up!)
+def wsec_r(chord, thick, camber, yoff=0.0, zoff=0.0, n=16) = [(zoff + thick*0.5*sin(2*pi*i/n) + camber*(1.0 - cos(2*pi*i/n)*cos(2*pi*i/n)), yoff + chord*0.5*cos(2*pi*i/n)) for i in range(n)]
+
+_wr_main = loft([
+  (0.00, wsec_r(0.28, 0.050, 0.018, 0.00, 0.00, 16)),
+  (0.24, wsec_r(0.30, 0.034, 0.022, -0.02, 0.08, 16)),
+  (0.50, wsec_r(0.25, 0.020, 0.015, 0.04, 0.17, 16)),
+  (0.68, wsec_r(0.16, 0.014, 0.008, 0.11, 0.22, 16))
+], segs=20) | rot(0, -90, 0) | mat("eagle_wing", color=(0.24, 0.15, 0.09), roughness=0.62)
+
+_wr_cov = loft([
+  (0.02, wsec_r(0.15, 0.038, 0.016, -0.05, 0.008, 14)),
+  (0.26, wsec_r(0.16, 0.026, 0.018, -0.07, 0.088, 14)),
+  (0.48, wsec_r(0.12, 0.016, 0.012, -0.01, 0.176, 14))
+], segs=16) | rot(0, -90, 0) | mat("eagle_gold", color=(0.45, 0.32, 0.20), roughness=0.58)
+
+def pfeath_r(ang, len_x, dy, dz) = extrude2d([
+  (0.0, -0.022), (-len_x, -0.011), (-len_x - 0.025, 0.0), (-len_x, 0.011), (0.0, 0.022)
+], z0=-0.004, z1=0.004) | bevel(outer_rim, 0.002, segs=1) | rot(0, 14, ang) | move(-0.62, 0.10 + dy, 0.22 + dz)
+
+_wr_prim = (pfeath_r(-14, 0.22, -0.04, -0.005) | add(pfeath_r(0, 0.25, 0.0, 0.0)) | add(pfeath_r(14, 0.24, 0.04, 0.005)) | add(pfeath_r(28, 0.20, 0.07, 0.008))) | mat("eagle_dark", color=(0.12, 0.08, 0.05), roughness=0.65)
+_wing_r_geo = (_wr_main | add(_wr_cov) | add(_wr_prim)) | scale(0.693, 0.752, 1.0) | smooth()
+eg_wing_r = inst(_wing_r_geo, at=[(-0.0348, -0.0865, 0.1524)], group="鹰", name="鹰_wing_r")
+
+_tail_geo = extrude2d([
+  (-0.040, 0.00), (-0.165, 0.32), (-0.065, 0.36), (0.0, 0.37), (0.065, 0.36), (0.165, 0.32), (0.040, 0.00)
+], z0=-0.006, z1=0.006) | bevel(outer_rim, 0.003, segs=1) | rot(-8, 0, 0) | scale(0.726, 0.752, 1.0) | smooth() | mat("eagle_dark", color=(0.14, 0.09, 0.06), roughness=0.65)
+eg_tail = inst(_tail_geo, at=[(0.0, 0.1241, 0.1124)], group="鹰", name="鹰_tail")

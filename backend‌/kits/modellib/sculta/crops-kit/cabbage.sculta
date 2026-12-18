@@ -1,0 +1,5 @@
+core = sphere(0.32, segs=16, rings=12) | align_z0(0.02) | smooth(50) | mat("cab_in", color=(0.74, 0.88, 0.56), roughness=0.76)
+l1 = sphere(0.28, segs=14, rings=10) | scale(1.25, 0.72, 0.95) | move(0, 0.24, 0.32) | smooth(50) | mat("cab_out", color=(0.28, 0.66, 0.26), roughness=0.78)
+l2 = sphere(0.28, segs=14, rings=10) | scale(1.25, 0.72, 0.95) | move(0, -0.24, 0.32) | smooth(50) | mat("cab_out", color=(0.28, 0.66, 0.26), roughness=0.78)
+l3 = sphere(0.28, segs=14, rings=10) | scale(0.72, 1.25, 0.95) | move(0.24, 0, 0.32) | smooth(50) | mat("cab_out2", color=(0.34, 0.72, 0.30), roughness=0.76)
+l4 = sphere(0.28, segs=14, rings=10) | scale(0.72, 1.25, 0.95) | move(-0.24, 0, 0.32) | smooth(50) | mat("cab_out2", color=(0.34, 0.72, 0.30), roughness=0.76)

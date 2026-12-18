@@ -1,0 +1,54 @@
+# Tall open steel lattice distillation / process tower (base 6.4x6.4, h=22.5m, z0=0)
+W = 3.05
+H = 22.2
+
+_cols = [
+  box(0.32, 0.32, H, at=((i % 3 - 1) * W, (floor(i / 3) * 2 - 1) * W, H / 2))
+  for i in range(6)
+]
+_mid_cols = [
+  box(0.28, 0.28, H, at=((i * 2 - 1) * W, 0, H / 2))
+  for i in range(2)
+]
+_decks = [
+  box(W * 2 + 0.35, W * 2 + 0.35, 0.20, at=(0, 0, 2.8 + i * 2.95))
+  for i in range(7)
+]
+_rails_x = [
+  box(W * 2 + 0.35, 0.08, 0.08, at=(0, (floor(i / 7) * 2 - 1) * (W + 0.14), 3.65 + (i % 7) * 2.95))
+  for i in range(14)
+]
+_rails_y = [
+  box(0.08, W * 2 + 0.35, 0.08, at=((floor(i / 7) * 2 - 1) * (W + 0.14), 0, 3.65 + (i % 7) * 2.95))
+  for i in range(14)
+]
+_base_pad = box(W * 2 + 0.8, W * 2 + 0.8, 0.45, at=(0, 0, 0.225))
+_sub_cols = [
+  box(0.26, 0.26, 11.8, at=(-W - 1.9, (i * 2 - 1) * W, 5.9))
+  for i in range(2)
+]
+_sub_decks = [
+  box(2.1, W * 2 + 0.25, 0.18, at=(-W - 1.0, 0, 2.8 + i * 2.95))
+  for i in range(4)
+]
+
+_vessel = cyl(1.38, 19.6, segs=32, z0=0.8)
+_vessel_top = sphere(1.38, segs=32, rings=16) | move(0, 0, 20.4)
+_vessel_vent = cyl(0.38, 2.2, segs=18, z0=21.2)
+_vessel_side = cyl(0.68, 12.0, segs=24, at=(1.85, 1.35, 6.8))
+_vessel_rings = [torus(1.48, 0.09, segs=32, rings=10) | move(0, 0, 4.2 + i * 3.0) for i in range(6)]
+
+lattice_frame = _base_pad
+  | add(_cols)
+  | add(_mid_cols)
+  | add(_decks)
+  | add(_rails_x)
+  | add(_rails_y)
+  | add(_sub_cols)
+  | add(_sub_decks)
+  | mat("lattice_steel", color=(0.09, 0.11, 0.16), metallic=0.68, roughness=0.40)
+
+lattice_column = union([_vessel, _vessel_top, _vessel_vent, _vessel_side])
+  | add(_vessel_rings)
+  | smooth(40)
+  | mat("lattice_vessel", color=(0.14, 0.17, 0.23), metallic=0.72, roughness=0.30)

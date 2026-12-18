@@ -1,0 +1,64 @@
+# 卧式管壳式换热散热器 - heat-exchanger
+# Target approxSizeMeters: [2.8, 1.15, 1.0] -> Sculta [2.80, 1.00, 1.15]
+
+# Twin stainless saddle supports at X=+-0.74 resting at z0=0
+def saddle(sx) = union([
+  box(0.22, 0.78, 0.035, at=(sx, 0, 0.0175)) | bevel(vertical, 0.015, segs=1),
+  box(0.06, 0.70, 0.38, at=(sx, 0, 0.22)),
+  box(0.20, 0.05, 0.38, at=(sx, -0.32, 0.22)),
+  box(0.20, 0.05, 0.38, at=(sx,  0.32, 0.22)),
+  box(0.20, 0.05, 0.32, at=(sx,  0.00, 0.19)),
+  cyl(0.014, 0.040, segs=6, at=[
+    (sx - 0.06, -0.34, 0.038), (sx + 0.06, -0.34, 0.038),
+    (sx - 0.06,  0.34, 0.038), (sx + 0.06,  0.34, 0.038)
+  ])
+])
+
+_saddle_supports = union([saddle(-0.74), saddle(0.74)])
+  | smooth(35)
+  | mat("exchanger_saddles", color=(0.68, 0.71, 0.75), metallic=0.86, roughness=0.28)
+
+# Horizontal stainless shell + channel bonnets (revolve rotated to X axis)
+_shell_prof = [
+  (0.0, -1.39), (0.18, -1.36), (0.33, -1.28), (0.38, -1.16),
+  (0.38,  1.16), (0.33,  1.28), (0.18,  1.36), (0.0,  1.39)
+]
+_shell_body = revolve(_shell_prof, segs=40) | rot(0, 90, 0) | move(0, 0, 0.56)
+  | smooth(45)
+  | mat("exchanger_stainless", color=(0.80, 0.83, 0.86), metallic=0.92, roughness=0.20)
+
+# Heavy bolted body flange pairs at X=+-0.92 and X=+-0.86 + lifting lugs
+def flange_pair(fx) = union([
+  pipe(0.455, 0.37, 0.042, segs=36) | rot(0, 90, 0) | move(fx - 0.025, 0, 0.56),
+  pipe(0.455, 0.37, 0.042, segs=36) | rot(0, 90, 0) | move(fx + 0.025, 0, 0.56),
+  cyl(0.012, 0.115, segs=6, rot=(0, 90, 0), at=[(fx, 0.42 * cos(2*pi*i/14), 0.56 + 0.42 * sin(2*pi*i/14)) for i in range(14)])
+])
+_lug_1 = box(0.07, 0.03, 0.09, at=(-0.45, 0, 0.96)) | bevel(vertical, 0.01, segs=1)
+_lug_2 = box(0.07, 0.03, 0.09, at=( 0.45, 0, 0.96)) | bevel(vertical, 0.01, segs=1)
+_bolted_flanges = union([flange_pair(-0.90), flange_pair(0.90), _lug_1, _lug_2])
+  | smooth(40)
+  | mat("exchanger_flanges", color=(0.74, 0.77, 0.81), metallic=0.90, roughness=0.23)
+
+# 4 flanged process nozzles (2 top up to Z=1.15, 2 front/side within Y=+-0.50)
+def top_nozzle(nx) = union([
+  cyl(0.085, 0.22, segs=24, z0=0.91, at=(nx, 0, 1.02)),
+  cyl(0.140, 0.028, segs=24, z0=1.122, at=(nx, 0, 1.136)),
+  cyl(0.010, 0.040, segs=6, at=[(nx + 0.114 * cos(2*pi*i/8), 0.114 * sin(2*pi*i/8), 1.136) for i in range(8)])
+])
+def side_nozzle(nx) = union([
+  cyl(0.072, 0.14, segs=24, axis=y, at=(nx, -0.41, 0.56)),
+  cyl(0.120, 0.026, segs=24, axis=y, at=(nx, -0.487, 0.56)),
+  cyl(0.009, 0.038, segs=6, rot=(90, 0, 0), at=[(nx + 0.096 * cos(2*pi*i/8), -0.487, 0.56 + 0.096 * sin(2*pi*i/8)) for i in range(8)])
+])
+_process_nozzles = union([top_nozzle(-0.60), top_nozzle(0.60), side_nozzle(-1.12), side_nozzle(1.12)])
+  | smooth(40)
+  | mat("exchanger_nozzles", color=(0.75, 0.78, 0.82), metallic=0.90, roughness=0.22)
+
+_nameplate = box(0.28, 0.02, 0.14, at=(0, -0.378, 0.56)) | bevel(all, 0.005, segs=1)
+  | mat("exchanger_plate", color=(0.18, 0.22, 0.28), metallic=0.65, roughness=0.35)
+
+inst(_saddle_supports, at=[(0, 0, 0)], group="散热器", name="saddle_supports")
+inst(_shell_body,      at=[(0, 0, 0)], group="散热器", name="shell_and_bonnets")
+inst(_bolted_flanges,  at=[(0, 0, 0)], group="散热器", name="bolted_flanges")
+inst(_process_nozzles, at=[(0, 0, 0)], group="散热器", name="process_nozzles")
+inst(_nameplate,       at=[(0, 0, 0)], group="散热器", name="nameplate")

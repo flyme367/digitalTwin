@@ -1,0 +1,40 @@
+{
+  "uid": "4i4jbf2yc386",
+  "name": "输入框",
+  "options": {
+    "background-fill-type": "stretch",
+    "size": [
+      140,
+      55
+    ],
+    "placeholder": "请输入",
+    "text": "",
+    "input-background-color": "#1E1E1EFF",
+    "input-border-color": "#A2B1BF66",
+    "input-focus-border-color": "#A2B1BFFF",
+    "caret-color": "#FFFFFFFF",
+    "input-radius": 4
+  },
+  "type": "widget.basic.input",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "interact": {
+      "locked": "locked",
+      "fold": "always-unfold"
+    },
+    "input-style": {
+      "fold": "unfold"
+    },
+    "space": {
+      "fold": "unfold",
+      "locked": true
+    }
+  },
+  "widgetType": "widget.basic.input",
+  "size": [
+    140,
+    55
+  ]
+}

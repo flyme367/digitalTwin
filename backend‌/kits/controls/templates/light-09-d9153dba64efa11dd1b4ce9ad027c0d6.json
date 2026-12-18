@@ -1,0 +1,43 @@
+{
+  "uid": "0hh2ui263k8u",
+  "name": "基础计时器",
+  "options": {
+    "size": [
+      105,
+      48
+    ],
+    "font-shadow-color": "#0C7ECEFF",
+    "font-shadow-blur": -2,
+    "font": {
+      "family": "\"DIN\"",
+      "size": 24,
+      "color": "#181818FF",
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "line-through": false
+    },
+    "timing-unit": "seconds",
+    "timing-mode": "clockwise",
+    "background-fill-type": "stretch",
+    "opacity": 100,
+    "font-spacing": 0
+  },
+  "type": "widget.basic.timing",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "font": {
+      "fold": "unfold"
+    },
+    "cover": {
+      "fold": "fold"
+    }
+  },
+  "widgetType": "widget.basic.timing",
+  "size": [
+    105,
+    48
+  ]
+}

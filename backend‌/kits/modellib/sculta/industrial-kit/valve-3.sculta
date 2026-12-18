@@ -1,0 +1,57 @@
+# 蓝色法兰手动闸阀 - valve-3
+# Target approxSizeMeters: [1.2, 0.7, 0.55] -> Sculta [1.20, 0.55, 0.70]
+
+def ring_yz(n, r, x, cz) = [(x, r * cos(2 * pi * i / n), cz + r * sin(2 * pi * i / n)) for i in range(n)]
+def ring_xy(n, r, z) = [(r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z) for i in range(n)]
+
+# Silver metallic left/right flanged pipe spools centered at z=0.22 (flange r=0.22 touches z0=0)
+_pipe_L = pipe(0.115, 0.088, 0.36, segs=32) | rot(0, 90, 0) | move(-0.41, 0, 0.22)
+_pipe_R = pipe(0.115, 0.088, 0.36, segs=32) | rot(0, 90, 0) | move( 0.41, 0, 0.22)
+_flange_L = pipe(0.220, 0.088, 0.032, segs=32) | rot(0, 90, 0) | move(-0.584, 0, 0.22)
+_flange_R = pipe(0.220, 0.088, 0.032, segs=32) | rot(0, 90, 0) | move( 0.584, 0, 0.22)
+_bolts_L = cyl(0.012, 0.044, segs=6, rot=(0, 90, 0), at=ring_yz(8, 0.178, -0.584, 0.22))
+_bolts_R = cyl(0.012, 0.044, segs=6, rot=(0, 90, 0), at=ring_yz(8, 0.178,  0.584, 0.22))
+_pipe_spools = union([_pipe_L, _pipe_R, _flange_L, _flange_R, _bolts_L, _bolts_R])
+  | smooth(42)
+  | mat("valve3_pipe_steel", color=(0.76, 0.79, 0.83), metallic=0.88, roughness=0.24)
+
+# Blue cast steel valve body + inner bolted flanges + bonnet + yoke
+_body_tube = cyl(0.145, 0.48, segs=32, axis=x, at=(0, 0, 0.22))
+_body_chest = box(0.26, 0.28, 0.34, at=(0, 0, 0.24)) | bevel(all, 0.045, segs=1)
+_foot_rib = box(0.18, 0.22, 0.08, z0=0, at=(0, 0, 0.04)) | bevel(vertical, 0.02, segs=1)
+_inner_fl_L = cyl(0.215, 0.040, segs=32, axis=x, at=(-0.225, 0, 0.22))
+_inner_fl_R = cyl(0.215, 0.040, segs=32, axis=x, at=( 0.225, 0, 0.22))
+_inner_bolts_L = cyl(0.011, 0.056, segs=6, rot=(0, 90, 0), at=ring_yz(8, 0.175, -0.225, 0.22))
+_inner_bolts_R = cyl(0.011, 0.056, segs=6, rot=(0, 90, 0), at=ring_yz(8, 0.175,  0.225, 0.22))
+_bonnet_flange = cyl(0.165, 0.036, segs=28, z0=0.38)
+_bonnet_bolts = cyl(0.010, 0.048, segs=6, at=ring_xy(8, 0.132, 0.398))
+_bonnet_neck = cone(0.11, 0.068, 0.14, segs=24, z0=0.41)
+_packing_nut = cyl(0.052, 0.045, segs=6, z0=0.54)
+_valve_body = union([
+  _body_tube, _body_chest, _foot_rib, _inner_fl_L, _inner_fl_R,
+  _inner_bolts_L, _inner_bolts_R, _bonnet_flange, _bonnet_bolts, _bonnet_neck, _packing_nut
+]) | smooth(40) | mat("valve3_cobalt_blue", color=(0.10, 0.34, 0.76), metallic=0.48, roughness=0.35)
+
+# Rising vertical brass stem
+_stem = cyl(0.024, 0.11, segs=16, z0=0.56)
+  | smooth(35)
+  | mat("valve3_brass_stem", color=(0.80, 0.63, 0.24), metallic=0.86, roughness=0.26)
+
+# Articulated handwheel modeled at local (0, 0, 0), spinning around Sculta Z [0, 0, 1]
+_hw_hub = cyl(0.044, 0.048, segs=24, z0=-0.024)
+_hw_rim = torus(0.195, 0.021, segs=32, rings=14)
+_hw_spokes = union([
+  cyl(0.013, 0.185, segs=10) | rot(0, 90, i * 72) | move(0.095 * cos(i * 72 * pi / 180), 0.095 * sin(i * 72 * pi / 180), 0)
+  for i in range(5)
+])
+_hw_knob = cyl(0.015, 0.048, segs=14, at=(0.195, 0, 0.032))
+_hw_nut = cyl(0.026, 0.022, segs=6, z0=0.020)
+_handwheel = union([
+  union([_hw_hub, _hw_rim, _hw_spokes, _hw_knob]) | mat("valve3_wheel_dark", color=(0.17, 0.20, 0.24), metallic=0.60, roughness=0.36),
+  _hw_nut | mat("valve3_wheel_brass", color=(0.80, 0.63, 0.24), metallic=0.86, roughness=0.26)
+]) | smooth(40)
+
+inst(_pipe_spools, at=[(0, 0, 0)], group="阀门3", name="pipe_spools")
+inst(_valve_body,  at=[(0, 0, 0)], group="阀门3", name="valve_body_blue")
+inst(_stem,        at=[(0, 0, 0)], group="阀门3", name="valve_stem")
+inst(_handwheel,   at=[(0, 0, 0.645)], group="阀门3", name="handwheel")

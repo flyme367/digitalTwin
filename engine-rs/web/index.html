@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>数字孪生渲染示例</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0a0f17;
+        color: white;
+        font: 1rem system-ui, sans-serif;
+      }
+
+      main {
+        width: 100%;
+        height: 100dvh;
+      }
+
+      canvas {
+        display: block;
+      }
+
+      #status {
+        position: absolute;
+        inset: 1rem 1rem auto;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="digitaltwin-canvas" aria-label="三维方块场景"></canvas>
+      <p id="status" role="status">正在加载渲染引擎…</p>
+    </main>
+    <script type="module">
+      const status = document.querySelector("#status");
+
+      try {
+        const { default: init, start_from_flatbuffers, uses_webgpu } =
+          await import("./pkg/digitaltwin_web.js");
+        await init();
+        if (uses_webgpu() && !navigator.gpu) {
+          status.textContent = "WebGPU 不可用。请使用支持 WebGPU 的浏览器，并通过 HTTPS 或本机地址访问。";
+        } else {
+          const response = await fetch("./demo_scene.dtscene");
+          if (!response.ok) {
+            throw new Error(`场景数据请求失败（HTTP ${response.status}）`);
+          }
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          start_from_flatbuffers("#digitaltwin-canvas", bytes);
+          status.hidden = true;
+        }
+      } catch (error) {
+        status.textContent = "渲染引擎启动失败，请查看浏览器控制台。";
+        console.error(error);
+      }
+    </script>
+  </body>
+</html>

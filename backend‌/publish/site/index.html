@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>发布场景</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css?v=m5-1">
+  </head>
+  <body>
+    <main class="viewport">
+      <canvas class="scene" aria-label="发布场景"></canvas>
+
+      <div class="watermark-layer" aria-hidden="true" hidden></div>
+
+      <div class="missing-data-badge" role="status" hidden>未设置数据</div>
+
+      <div class="light3d-plotting-overlay" role="status" aria-label="轻 3D 标绘层" hidden></div>
+
+      <div class="capability-banner" role="alert" hidden>
+        <div class="capability-text"></div>
+        <button type="button" class="capability-close" aria-label="关闭提示">×</button>
+      </div>
+
+      <aside class="debug-hud" aria-label="3D 调试性能面板" hidden></aside>
+
+      <section class="light3d-prompt" role="dialog" aria-modal="true" aria-label="轻 3D 模式选择" hidden>
+        <div class="password-card">
+          <h2 class="password-title">选择 3D 渲染模式</h2>
+          <p class="password-subtitle">当前场景配置了“加载前询问”轻 3D 策略，请选择加载模式。</p>
+          <div class="light3d-actions">
+            <button type="button" class="bar-btn light3d-full-btn">使用完整 3D</button>
+            <button type="button" class="light3d-lite-btn">启用轻 3D 模式</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="password-gate" aria-label="访客访问验证" hidden>
+        <form class="password-card">
+          <h1 class="password-title">访客验证</h1>
+          <p class="password-subtitle">请输入访问密码以查看发布看板</p>
+          <input
+            type="password"
+            class="password-input"
+            autocomplete="current-password"
+            placeholder="请输入访客密码"
+            aria-label="访客密码"
+          >
+          <p class="password-error" role="alert" hidden></p>
+          <button type="submit" class="password-submit">进入看板</button>
+        </form>
+      </section>
+
+      <nav class="viewer-bar" aria-label="发布画面控制栏" hidden>
+        <span class="project-title"></span>
+        <span class="edit-lock-badge" hidden></span>
+        <span class="guest-badge" hidden>访客模式</span>
+        <button type="button" class="bar-btn guest-logout-btn" title="退出访客会话" aria-label="退出访客" hidden>退出访客</button>
+        <div class="board-controls" hidden>
+          <button type="button" class="bar-btn prev-board-btn" title="上一看板" aria-label="上一看板">‹</button>
+          <select aria-label="切换看板" class="board-selection"></select>
+          <button type="button" class="bar-btn next-board-btn" title="下一看板" aria-label="下一看板">›</button>
+          <button type="button" class="bar-btn carousel-btn" title="自动轮播" aria-label="自动轮播">▶</button>
+        </div>
+        <select aria-label="显示模式" class="display-mode-selection">
+          <option value="contain">等比缩放</option>
+          <option value="cover">等比铺满</option>
+          <option value="responsive">等比响应式</option>
+          <option value="original">原始大小</option>
+          <option value="stretch">全屏铺满</option>
+        </select>
+        <div class="cloud-controls" hidden>
+          <span class="cloud-status-pill" hidden></span>
+          <select aria-label="云渲染画质" class="cloud-quality-select">
+            <option value="auto">画质: 自动</option>
+            <option value="high">画质: 高</option>
+            <option value="balanced">画质: 均衡</option>
+            <option value="fluency">画质: 流畅</option>
+          </select>
+          <select aria-label="云渲染分辨率" class="cloud-resolution-select">
+            <option value="1920x1080">1920×1080</option>
+            <option value="2560x1440">2560×1440</option>
+            <option value="3840x2160">3840×2160</option>
+            <option value="1280x720">1280×720</option>
+          </select>
+          <select aria-label="云渲染比例" class="cloud-aspect-select">
+            <option value="16:9">16:9</option>
+            <option value="16:10">16:10</option>
+            <option value="21:9">21:9</option>
+            <option value="4:3">4:3</option>
+          </select>
+          <button type="button" class="bar-btn cloud-ime-btn" title="远程中文输入辅助" aria-label="输入中文">输入中文</button>
+        </div>
+        <button type="button" class="bar-btn sync-refresh-btn" title="手动同步数据" aria-label="手动同步数据" hidden>手动刷新</button>
+        <button type="button" class="bar-btn toggle-bar-btn" title="隐藏工具栏 (Ctrl+Alt+H)" aria-label="隐藏工具栏">隐藏</button>
+        <button type="button" class="bar-btn fullscreen-btn" title="全屏切换" aria-label="全屏切换">全屏</button>
+      </nav>
+
+      <div class="cloud-ime-overlay" hidden>
+        <input type="text" class="cloud-ime-input" placeholder="输入中文后发送" aria-label="中文输入辅助">
+        <button type="button" class="bar-btn cloud-ime-send">发送</button>
+      </div>
+
+      <div class="status-wrap" data-state="loading">
+        <div class="loader-visual" data-testid="canvas-loading-overlay" aria-label="正在加载数字孪生画布">
+          <img class="oem-loading-logo" alt="加载标识" hidden>
+
+          <div class="loader-emblem" aria-hidden="true">
+            <svg viewBox="-24 -24 304 304" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="pub-bh-well" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="var(--cp-void)" stop-opacity="1" />
+                  <stop offset="52%" stop-color="var(--cp-void)" stop-opacity="0.96" />
+                  <stop offset="76%" stop-color="var(--cp-void)" stop-opacity="0.72" />
+                  <stop offset="100%" stop-color="var(--cp-void)" stop-opacity="0" />
+                </radialGradient>
+                <clipPath id="pub-bh-clip">
+                  <path d="M 10.24 200.19 C 33.41 177.33, 42.25 164.49, 38.88 140.53 A 90 90 0 0 1 186.65 59.73 L 164.84 74.44 A 65 65 0 0 0 68.24 153.57 C 54.15 165.15, 35.54 180.48, 10.24 200.19 Z M 245.76 55.81 C 222.59 78.67, 213.75 91.51, 217.12 115.47 A 90 90 0 0 1 69.35 196.27 L 91.16 181.56 A 65 65 0 0 0 187.76 102.43 C 201.85 90.85, 220.46 75.52, 245.76 55.81 Z" />
+                </clipPath>
+                <mask id="pub-bh-occlude">
+                  <rect x="-32" y="-32" width="320" height="320" fill="#ffffff" />
+                  <g transform="rotate(-34 128 128)">
+                    <rect x="-40" y="106" width="336" height="44" fill="#000000" />
+                  </g>
+                </mask>
+                <filter id="pub-bh-blur" x="-60%" y="-60%" width="220%" height="220%">
+                  <feGaussianBlur stdDeviation="16" />
+                </filter>
+                <filter id="pub-bh-bloom" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="2" result="b1" />
+                  <feGaussianBlur stdDeviation="6" result="b2" />
+                  <feMerge>
+                    <feMergeNode in="b2" />
+                    <feMergeNode in="b1" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <g class="loader-blackhole">
+                <circle cx="128" cy="128" r="126" fill="url(#pub-bh-well)" class="loader-gravity-well" />
+                <path fill="var(--cp-primary)" fill-opacity="0.24" d="M 10.24 200.19 C 33.41 177.33, 42.25 164.49, 38.88 140.53 A 90 90 0 0 1 186.65 59.73 L 164.84 74.44 A 65 65 0 0 0 68.24 153.57 C 54.15 165.15, 35.54 180.48, 10.24 200.19 Z M 245.76 55.81 C 222.59 78.67, 213.75 91.51, 217.12 115.47 A 90 90 0 0 1 69.35 196.27 L 91.16 181.56 A 65 65 0 0 0 187.76 102.43 C 201.85 90.85, 220.46 75.52, 245.76 55.81 Z" />
+                <g clip-path="url(#pub-bh-clip)" filter="url(#pub-bh-bloom)">
+                  <g filter="url(#pub-bh-blur)">
+                    <circle cx="128" cy="128" r="96" pathLength="360" stroke="var(--cp-bright)" stroke-width="102" stroke-linecap="round" stroke-dasharray="172 188" class="loader-doppler" />
+                    <circle cx="128" cy="128" r="96" pathLength="360" stroke="var(--cp-bright)" stroke-width="84" stroke-linecap="round" stroke-dasharray="78 282" class="loader-doppler-core" />
+                  </g>
+                </g>
+                <circle cx="128" cy="128" r="61" fill="var(--cp-void)" class="loader-horizon" />
+                <g mask="url(#pub-bh-occlude)">
+                  <circle cx="128" cy="128" r="59.5" pathLength="360" stroke="var(--cp-knife)" stroke-opacity="0.88" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="76 104 42 138" class="loader-photon-ring" />
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <div class="loader-caption" aria-hidden="true">
+            <div class="loader-track"><span class="loader-sweep"></span></div>
+            <span class="loader-stage">正在打开项目</span>
+          </div>
+        </div>
+
+        <p class="status" role="status" hidden></p>
+
+        <div class="offline-loader" hidden>
+          <p class="offline-hint">选择或拖拽导出的 <code>*-deploy.dtpj</code> 部署文件离线打开</p>
+          <label class="offline-btn">
+            选择部署文件
+            <input type="file" class="offline-file-input" accept=".dtpj,application/x-flatbuffers,application/octet-stream" hidden>
+          </label>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./main.js?v=m5-8"></script>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+cube = box(1.2, 1.2, 1.2) | bevel("all", 0.025, segs=2) | align_z0(0) | mat("clay", color=(0.86, 0.88, 0.91), metallic=0.02, roughness=0.58)

@@ -1,0 +1,4 @@
+trunk = cyl(0.18, 1.5, segs=6) | align_z0(0) | flat() | mat("bark", color=(0.38, 0.26, 0.16), roughness=0.88)
+p1 = cone(1.45, 0.12, 1.70, segs=6) | move(0, 0, 1.25) | flat() | mat("lp1", color=(0.16, 0.46, 0.22), roughness=0.78)
+p2 = cone(1.12, 0.10, 1.60, segs=6) | rot(0, 0, 30) | move(0, 0, 2.35) | flat() | mat("lp2", color=(0.22, 0.54, 0.26), roughness=0.76)
+p3 = cone(0.74, 0.03, 1.35, segs=6) | move(0, 0, 3.45) | flat() | mat("lp3", color=(0.28, 0.62, 0.30), roughness=0.74)

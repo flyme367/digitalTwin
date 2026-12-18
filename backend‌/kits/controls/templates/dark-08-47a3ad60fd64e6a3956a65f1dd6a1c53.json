@@ -1,0 +1,188 @@
+{
+  "uid": "f7klc7dnwhym",
+  "name": "横向菜单",
+  "options": {
+    "background-fill-type": "stretch",
+    "item-style-cluster": {
+      "indexes": [
+        "idx-ah4e34tzfstz"
+      ],
+      "idx-ah4e34tzfstz": {
+        "background-color-selected": {
+          "angle": "0",
+          "colors": [
+            {
+              "color": "rgba(7, 95, 196, 0)",
+              "position": 1
+            }
+          ]
+        },
+        "font-selected": {
+          "family": "sans-serif",
+          "size": 16,
+          "color": {
+            "angle": "0",
+            "colors": [
+              {
+                "color": "rgb(255, 255, 255)",
+                "position": 30.5
+              }
+            ]
+          },
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "background-color-default": "#9297C900",
+        "font-default": {
+          "family": "sans-serif",
+          "size": 16,
+          "color": "#A8A8A8FF",
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "border-size-default": 0,
+        "border-size-selected": 0,
+        "font-hover": {
+          "family": "sans-serif",
+          "size": 16,
+          "color": {
+            "angle": "0",
+            "colors": [
+              {
+                "color": "rgb(255, 255, 255)",
+                "position": 75.5
+              }
+            ]
+          },
+          "bold": false,
+          "italic": false,
+          "underline": false,
+          "line-through": false
+        },
+        "border-size-hover": 0,
+        "border-color-selected": "#459DE2FF",
+        "border-radius-selected": 0,
+        "border-radius-default": 0,
+        "background-image-selected": {
+          "relativePath": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp",
+          "__opt_type": "file",
+          "url": "/kits/assets/111fb1c5f7cc12e73a2a4567eb80c1e09d76bc2eb692112761d114a8f12a6537.webp"
+        },
+        "use-nine-patch-selected": true,
+        "nine-patch-selected": {
+          "top": 5.769230769230769,
+          "right": 2.027027027027028,
+          "bottom": 3.846153846153845,
+          "left": 2.7027027027027026
+        },
+        "background-image-default": {
+          "relativePath": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp",
+          "__opt_type": "file",
+          "url": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp"
+        },
+        "background-image-hover": {
+          "relativePath": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp",
+          "__opt_type": "file",
+          "url": "/kits/assets/1b79b041eab523836e113cefc79660e6b1c86dab887218e521656d86cf7436d5.webp"
+        },
+        "background-color-hover": "#9297C900",
+        "use-nine-patch-default": true,
+        "nine-patch-default": {
+          "top": 15.384615384615385,
+          "right": 4.0540540540540535,
+          "bottom": 9.615384615384613,
+          "left": 4.0540540540540535
+        },
+        "use-nine-patch-hover": true,
+        "nine-patch-hover": {
+          "top": 7.6923076923076925,
+          "right": 4.0540540540540535,
+          "bottom": 9.615384615384615,
+          "left": 4.0540540540540535
+        },
+        "text-spacing-hover": 0,
+        "text-align-hover": "center",
+        "text-offset-hover": [
+          0,
+          0
+        ],
+        "font-shadow-color-hover": "#ffffff",
+        "font-shadow-blur-hover": -1,
+        "font-shadow-offset-hover": [
+          0,
+          0
+        ],
+        "border-color-hover": "#3d4451",
+        "border-radius-hover": 0,
+        "border-style-hover": "solid",
+        "background-image-fill-hover": "stretch",
+        "background-blur-hover": 0
+      }
+    },
+    "layout-cluster": {
+      "indexes": [
+        "idx-tpb7e2gsb36h",
+        "idx-ah94cgx7wxr4",
+        "idx-pm0v49ztopdq"
+      ]
+    },
+    "selected-key": "菜单1-0",
+    "button-name-option": [
+      "菜单1",
+      "菜单2",
+      "菜单3"
+    ],
+    "layout": [
+      1,
+      3
+    ],
+    "size": [
+      365,
+      49
+    ],
+    "item-size": [
+      100,
+      30
+    ],
+    "last-button-list": [
+      {
+        "label": "菜单1",
+        "key": "菜单1-0",
+        "value": "菜单1"
+      },
+      {
+        "label": "菜单2",
+        "key": "菜单2-1",
+        "value": "菜单2"
+      },
+      {
+        "label": "菜单3",
+        "key": "菜单3-2",
+        "value": "菜单3"
+      }
+    ],
+    "overflow": "visible"
+  },
+  "type": "widget.group.buttons-v2",
+  "statesOptions": {},
+  "widgets": [],
+  "pieces": [],
+  "groupStatus": {
+    "space": {
+      "locked": true,
+      "fold": "unfold"
+    },
+    "layoutStyle": {
+      "fold": "unfold"
+    }
+  },
+  "widgetType": "widget.group.buttons-v2",
+  "size": [
+    365,
+    49
+  ]
+}

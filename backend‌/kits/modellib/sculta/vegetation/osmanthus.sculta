@@ -1,0 +1,7 @@
+trunk = cone(0.22, 0.12, 1.65, segs=12) | align_z0(0) | smooth(40) | mat("bark", color=(0.36, 0.26, 0.18), roughness=0.88)
+c0 = sphere(1.32, segs=18, rings=12) | scale(1.10, 1.08, 0.94) | move(0.0, 0.0, 2.75) | smooth(50) | mat("osm_base", color=(0.16, 0.46, 0.22), roughness=0.80)
+c1 = sphere(0.92, segs=16, rings=10) | move(0.72, 0.38, 2.48) | smooth(50) | mat("osm_mid", color=(0.20, 0.52, 0.25), roughness=0.78)
+c2 = sphere(0.88, segs=16, rings=10) | move(-0.68, -0.45, 2.58) | smooth(50) | mat("osm_dark", color=(0.14, 0.42, 0.19), roughness=0.82)
+c3 = sphere(0.82, segs=16, rings=10) | move(-0.22, 0.68, 3.05) | smooth(50) | mat("osm_top", color=(0.24, 0.56, 0.28), roughness=0.76)
+blossom1 = sphere(0.26, segs=10, rings=8) | move(0.88, 0.22, 3.05) | smooth(40) | mat("gold_flw", color=(0.88, 0.72, 0.22), roughness=0.72)
+blossom2 = sphere(0.24, segs=10, rings=8) | move(-0.55, 0.72, 3.35) | smooth(40) | mat("gold_flw", color=(0.88, 0.72, 0.22), roughness=0.72)
