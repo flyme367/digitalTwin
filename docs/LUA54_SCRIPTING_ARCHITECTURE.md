@@ -69,7 +69,7 @@ flowchart LR
 - **字节码禁用**：`load` 强制锁定文本模式 `"t"`，拒绝 `\x1bLua` 二进制字节码并绑定到脚本独立 `_ENV`。
 - **共享库与快照深度只读冻结**：`math`、`string`、`table`、`utf8`、`coroutine`、`twin` 以及 `snapshot.nodes` / `telemetry_list` / `events` 均深度冻结并受 `rawset`/`setmetatable` 保护（禁止 `rawset` 绕过与 `__gc` 析构逃逸）；字符串元表指向裁剪后的 `safe_string` 且锁定 `getmetatable("") == false`。
 - **全链路防逃逸与防 C 层卡死**：包装 `pcall`、`xpcall`、`coroutine.resume`/`wrap`/`close`，使子协程在两端（Wasmoon `debug.sethook(co, ...)` 与 mlua `Thread::set_hook`）继承同一燃料/超时钩子且不可吞噬中止信号；防止 Lua 5.4 `<close>` 覆盖中止原因；对 `string.find`/`match`/`gmatch`/`gsub` 限制量词数量与目标长度以拦截灾难性回溯；Web 端主线程 Watchdog 连续超时达阈值触发熔断。
-- **持久化兼容**：通过 `-- @lang: lua54` / `-- @hook:` / `-- @settings:` 合法 Lua 注释头无损透传现有 `DTCD`/`DTPJ` FlatBuffers（`TwinExtensionScript.code`），不影响存量 JS 脚本。
+- **持久化兼容**：通过 `-- @lang: lua54` / `-- @hook:` / `-- @settings:` 合法 Lua 注释头无损透传现有 `DTCD`/`DTPJ` FlatBuffers（`TwinExtensionScript.code`）。
 
 ### 统一脚本回调与 `twin` 命令接口
 - 生命周期回调：`on_init(ctx)`、`on_tick(snapshot, ctx)`、`on_telemetry(samples, ctx)`、`on_event(ev, ctx)`、`on_destroy(ctx)`。
@@ -80,12 +80,12 @@ flowchart LR
 ## 4. 模块清单与后续演进
 
 ### 已落地模块
-- `engine-rs/crates/scene/src/twin_v2.rs`：`TwinScriptLanguage` 与 `-- @lang: lua54` 解析辅助。
+- `engine-rs/crates/scene/src/twin_v2.rs`：纯 Lua 5.4 `-- @lang:`/`-- @hook:`/`-- @settings:` pragma 解析与剥离辅助。
 - `engine-rs/crates/scripting/`：`digitaltwin-scripting` crate（`protocol`、`wire` (`DTLB` v1)、`sandbox_prelude.lua`、`runtime::{native, wasm}`、`plugin::TwinScriptingPlugin`）。
 - `engine-rs/crates/render/src/scripting_bridge.rs`：`ScriptCommand` 与 `TwinSurfaceState::patch_3d_nodes` O(K) 零重建桥接。
 - `engine-rs/crates/web/src/twin_canvas.rs`：`TwinCanvas` 二进制批处理与 Worker 桥接接口（`snapshot_lua_tick_batch`、`apply_lua_command_batch`、`attach_lua_worker`、`detach_lua_worker`、`send_lua_input_batch`、`sync_lua_scripts_from_scene`、`dispatch_lua_tick_to_worker`）。
 - `backend‌/editor/src/lib/luaScript{Wire,Prelude,Sandbox,Host}.ts` & `luaScript.worker.ts`：Wasmoon Web Worker 运行时、二进制编解码与 Watchdog 宿主。
-- `backend‌/editor/src/components/{InspectorPanel,ProjectPreview}.tsx` & `backend‌/editor/src/charts/publishedBoard.ts`：编辑器 Lua 5.4 语言切换、官方模板、实时 Wasmoon 语法校验及预览/发布态运行时接入。
+- `backend‌/editor/src/components/{InspectorPanel,ProjectPreview}.tsx` & `backend‌/editor/src/charts/publishedBoard.ts`：纯 Lua 5.4 编辑器官方模板、实时 Wasmoon 语法校验及预览/发布态统一沙箱运行时。
 
 ### 后续演进点
 1. **`digitaltwin-player` 原生播放器接入**：直接在原生 Bevy App 注册 `TwinScriptingPlugin` 并调用 `ScriptRuntimeHandle::spawn_native(...)`，通过 `apply_script_commands_to_surface` 无缝复用全部逻辑。

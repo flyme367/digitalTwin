@@ -30,8 +30,8 @@ import {
   ShanhaibiRemovePropDataSourceIcon,
   ShanhaibiResetRollbackIcon,
   ShanhaibiSampleCodeIcon,
+  buildLuaSampleCodeSnippets,
   buildPropertyDataSourceDef,
-  buildSampleCodeSnippets,
   interpolateOptionAnimationValue,
 } from "@/components/inspector/OptionRoleMenu"
 import {
@@ -185,29 +185,26 @@ describe("Shanhaibi 1:1 Inspector Option 3-Dot Menu & 6 Role Features Parity", (
     assert.ok(iconsHtml.includes("M793 242H366v-74c0-6.7-7.7-10.4-12.9-6.3"))
   })
 
-  it("generates 1:1 Shanhaibi 调用代码示例 snippets for getOption, setOption, and postMessage", () => {
-    const snippets = buildSampleCodeSnippets(["size"], [1920, 1080], ["sub-board-1"])
+  it("generates 1:1 Lua 5.4 调用代码示例 snippets for get_option, set_option, and option-changed", () => {
+    const snippets = buildLuaSampleCodeSnippets(["size"], [1920, 1080], ["sub-board-1"])
 
     assert.equal(
       snippets.getOptionCode,
-      'this.element.getOption(\n    ["size"]\n);',
+      'local value = self.element:get_option(\n    { "size" }\n)',
     )
     assert.equal(
       snippets.setOptionCode,
-      'this.element.setOption(\n    ["size"],\n    [1920,1080]\n);',
+      'self.element:set_option(\n    { "size" },\n    { 1920, 1080 }\n)',
     )
-    assert.equal(
-      snippets.postMessageCode,
-      "const data = {\n" +
-        "    action: 'setOption',\n" +
-        "    data: {\n" +
-        '        elementUID: ["sub-board-1"],\n' +
-        '        optionPaths: ["size"],\n' +
-        "        optionValue: [1920,1080],\n" +
-        "    }\n" +
-        "};\n" +
-        "iframe.contentWindow.postMessage(data, '*');",
+    assert.ok(snippets.postMessageCode.includes('-- 目标组件 UID: sub-board-1'))
+    assert.ok(snippets.postMessageCode.includes('self.element:get_option({ "size" })'))
+    assert.ok(snippets.postMessageCode.includes('self.element:add_event_listener("option-changed"'))
+    assert.ok(
+      snippets.postMessageCode.indexOf('self.element:get_option({ "size" })') <
+        snippets.postMessageCode.indexOf('self.element:add_event_listener("option-changed"'),
+      "option-changed snippet must arm observation with get_option before registering listener",
     )
+    assert.ok(snippets.postMessageCode.includes('Paths.equals(ev.path, { "size" })'))
   })
 
   it("builds 1:1 property DataSourceDef and renders .has-diy-connection emerald-green row highlight", () => {

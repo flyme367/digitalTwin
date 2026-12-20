@@ -558,7 +558,7 @@ export function ValidatedNumberInput({
         disabled={disabled}
         aria-label={ariaLabel}
         aria-invalid={invalid}
-        className="h-6 min-w-0 px-1 text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="h-6 w-full min-w-0 px-1 text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         onChange={(event) => {
           const text = event.target.value
           setDraft(text)

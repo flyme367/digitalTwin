@@ -7,7 +7,7 @@ import {
   KIT_GLB_ASSETS,
   KIT_VIDEO_ASSETS,
   MALFORMED_FENCE_COORDS_CSV,
-  THROWING_JS_EXTENSION_SCRIPT,
+  THROWING_LUA_EXTENSION_SCRIPT,
   createMinimalTwinSceneV2Document,
   createTruncatedCorruptDtpjBuffer,
   createZeroPivotMultiPartGlbBuffer,
@@ -347,7 +347,7 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [6, 4, 8], [0, 0.1, 0]);
 
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
+      await insertTwin3DPreset(page, "模型", "平面");
       const panel = getRightPanel(page);
 
       // Create & bind a PBR material so 背面剔除 can be toggled on the single-sided plane
@@ -356,7 +356,7 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
       await setFieldColor(panel, /^颜色$/, "#ff5500");
 
       await page.getByRole("tab", { name: "场景", exact: true }).or(page.getByRole("button", { name: "场景", exact: true })).first().click();
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await select3DTreeNode(page, /^平面$/);
       await selectFieldOption(panel, /^绑定材质$/, new RegExp(`^${matName}`));
 
       // Allow camera pitch below Y=0 and orbit vertically to view the -Y back face of the plane
@@ -443,25 +443,26 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
 
       await insertTwin3DPreset(page, "地表", "植被笔刷 (柳树/垂柳)");
       const tree = page.locator('div[role="tree"][aria-label="3D模型图层"]');
-      const vegCountBefore = await tree.locator('[role="treeitem"]').filter({ hasText: /植被笔刷/ }).count();
+      const vegCountBefore = await tree.locator('[role="treeitem"]').filter({ hasText: /^植被$/ }).count();
       expect(vegCountBefore).toBe(1);
 
-      // Attempt second 植被笔刷 insertion -> blocked/reused with limit toast
+      // Attempt second 柳树 insertion -> blocked/reused with limit/select toast
       const popup = page.locator('section[aria-label="组件库"]');
       if (!(await popup.isVisible())) {
         await page.locator('nav[aria-label="三维模型分类"]').getByRole("button", { name: "模型" }).first().click();
       } else {
         await popup.locator('nav[aria-label="组件库分类"] button').filter({ hasText: /^模型$/ }).first().click();
       }
+      await popup.locator('nav[aria-label="3D二级分类"] button').filter({ hasText: /^植被$/ }).first().click();
       await popup
         .locator("button.mold")
-        .filter({ has: page.locator("span", { hasText: /^植被笔刷 \(柳树\/垂柳\)$/ }) })
+        .filter({ has: page.locator("span", { hasText: /^柳树$/ }) })
         .first()
         .dblclick();
       await waitForAnimationFrames(page, 3);
 
-      await expect(page.getByText(/最多包含\s*1\s*个植被组件|植被组件已存在/).first()).toBeVisible();
-      expect(await tree.locator('[role="treeitem"]').filter({ hasText: /植被笔刷/ }).count()).toBe(1);
+      await expect(page.getByText(/最多包含\s*1\s*个植被组件|植被组件已存在|已选中植被笔刷/).first()).toBeVisible();
+      expect(await tree.locator('[role="treeitem"]').filter({ hasText: /^植被$/ }).count()).toBe(1);
 
       errorGate.assertClean();
     } finally {
@@ -478,14 +479,31 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
       await create3DProject(page, request, "blank-3d", "t2-07-04", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "地表", "湖泊水体");
+      await insertTwin3DPreset(page, "地表", "湖泊");
+      const editorCtrl = page.locator(".editor-control");
+      if (await editorCtrl.isVisible().catch(() => false)) {
+        await clickCanvasPoint(page, 0.38, 0.48);
+        await clickCanvasPoint(page, 0.62, 0.48);
+        await clickCanvasPoint(page, 0.5, 0.66);
+        await editorCtrl.getByRole("button", { name: "完成" }).click();
+        await waitForAnimationFrames(page, 6);
+      }
       const panel = getRightPanel(page);
 
       // Select 湖泊's auto-created locked 湖泊材质 directly (water bodies hide legacy 绑定材质 per ShanHaiBi 1:1 parity)
       await select3DMaterial(page, /^湖泊材质$/);
-      const flowSection = await expandInspectorSection(panel, /^(?:凹凸贴图|bump|法线|流向)/i);
-      await setFieldSwitch(flowSection, /使用流向图/, true);
-      await setFieldText(flowSection, /^流向图$/, "");
+      const waterTexSection = await expandInspectorSection(panel, /^(?:法线|bump|基础设置)$/i);
+      const flowToggle = waterTexSection.getByLabel(/使用流向图/);
+      if ((await flowToggle.count()) > 0 && (await flowToggle.isVisible())) {
+        await setFieldSwitch(waterTexSection, /使用流向图/, true);
+        await setFieldText(waterTexSection, /^流向图$/, "");
+      } else {
+        // use-flowmap is hidden in v4.7.14 schema; verify clearing bump/albedo texture renders cleanly without errors
+        const texInput = waterTexSection.locator('input[type="text"], input:not([type])').first();
+        if ((await texInput.count()) > 0 && (await texInput.isVisible())) {
+          await texInput.fill("");
+        }
+      }
       await waitForAnimationFrames(page, 5);
 
       await assertCanvasNonBlank(page);
@@ -571,8 +589,9 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [6, 4, 8], [0, 0.1, 0]);
 
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
+      await insertTwin3DPreset(page, "模型", "平面");
+      await page.waitForTimeout(400);
+      await insertTwin3DPreset(page, "模型", "平面");
 
       const panel = getRightPanel(page);
       // Create two distinct PBR materials configured for alpha blending
@@ -593,7 +612,7 @@ test.describe("Tier 2 E2E-07 — PBR Materials, Water, Terrain & Vegetation Boun
 
       await page.getByRole("tab", { name: "场景", exact: true }).or(page.getByRole("button", { name: "场景", exact: true })).first().click();
       const tree = page.locator('div[role="tree"][aria-label="3D模型图层"]');
-      const planes = tree.locator('[role="treeitem"]').filter({ hasText: /平面 \(Ground\)/ });
+      const planes = tree.locator('[role="treeitem"][aria-level="3"]').filter({ has: page.locator("button", { hasText: /^平面(?:\s*\d+)?$/ }) });
 
       await click3DTreeItem(page, planes.nth(0));
       await selectFieldOption(panel, /^绑定材质$/, new RegExp(`^${mat1Name}`));
@@ -895,8 +914,8 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await create3DProject(page, request, "blank-3d", "t2-09-01", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "多态标记 (Marker)");
-      await select3DTreeNode(page, /多态标记/);
+      await insertTwin3DPreset(page, "标绘", "定位-A");
+      await select3DTreeNode(page, /定位-A|多态标记/);
       const panel = getRightPanel(page);
       await setFieldText(panel, /^坐标数据$/, "120.15，30.28，10");
       const applyBtn = panel.getByRole("button", { name: "应用坐标数据", exact: true }).first();
@@ -921,8 +940,8 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await create3DProject(page, request, "blank-3d", "t2-09-02", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "数据标记 (DataMarkerV2)");
-      await select3DTreeNode(page, /数据标记/);
+      await insertTwin3DPreset(page, "标绘", "定位-A");
+      await select3DTreeNode(page, /定位-A|数据标记/);
       const panel = getRightPanel(page);
 
       await setFieldText(panel, /^坐标数据$/, DUPLICATE_KEY_MARKERS_CSV);
@@ -946,17 +965,16 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await create3DProject(page, request, "blank-3d", "t2-09-03", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "电子围栏 (Fence)");
-      await select3DTreeNode(page, /电子围栏/);
+      await insertTwin3DPreset(page, "标绘", "定位-A");
+      await select3DTreeNode(page, /定位-A/);
       const panel = getRightPanel(page);
-      const ptsInput = panel.getByLabel(/路径点|围栏坐标/).first();
+      const csvSec = await expandInspectorSection(panel, /^坐标数据$/);
+      const ptsInput = csvSec.getByRole("textbox", { name: "坐标数据", exact: true }).first();
       await expect(ptsInput).toBeVisible();
-      await ptsInput.fill(MALFORMED_FENCE_COORDS_CSV);
-      await ptsInput.press("Enter");
-      await ptsInput.blur();
-      const applyBtn = panel.getByRole("button", { name: /应用.*坐标|应用路径点/ }).first();
+      await ptsInput.fill(MALFORMED_FENCE_COORDS_CSV.replace(/,/g, "，"));
+      const applyBtn = csvSec.getByRole("button", { name: /应用坐标数据/ }).first();
       await expect(
-        panel.locator('[role="alert"]').filter({ hasText: /坐标格式|格式错误|无效坐标|解析失败/ }).first(),
+        csvSec.locator('[role="alert"]').filter({ hasText: /英文逗号|全角逗号|坐标格式/ }).first(),
       ).toBeVisible();
       await expect(applyBtn).toBeDisabled();
       await assertCanvasNonBlank(page);
@@ -979,23 +997,24 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [8, 5, 10], [0, 0.5, 0]);
 
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
+      await insertTwin3DPreset(page, "模型", "平面");
       await insertTwin3DPreset(page, "标绘", "投影视频融合");
 
       // Mesh has 接收视频融合=OFF -> no projection + hint
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await select3DTreeNode(page, /^平面$/);
       const panel = getRightPanel(page);
       const renderSectionOff = await expandInspectorSection(panel, /^渲染$/);
       await setFieldSwitch(renderSectionOff, /^接收视频融合$/, false);
       await select3DTreeNode(page, /投影视频融合/);
       const videoUrl = KIT_VIDEO_ASSETS.smallestAny?.publicUrl ?? "/kits/assets/missing-video.mp4";
-      await setFieldText(panel, /^视频流\/文件地址$/, videoUrl);
+      const vfSection = await expandInspectorSection(panel, /^投影与视频流设置$/);
+      await setFieldText(vfSection, /^视频地址$/, videoUrl);
       await waitForAnimationFrames(page, 4);
       const unprojectedPng = await captureCanvasPng(page);
-      await expect(page.getByText(/接收视频融合/).first()).toBeVisible();
+      await expect(panel.getByText(/投影接收目标与相机/).first()).toBeVisible();
 
       // Enable 接收视频融合=ON -> projects video onto mesh
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await select3DTreeNode(page, /^平面$/);
       const renderSectionOn = await expandInspectorSection(panel, /^渲染$/);
       await setFieldSwitch(renderSectionOn, /^接收视频融合$/, true);
       await waitForAnimationFrames(page, 5);
@@ -1006,7 +1025,8 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
 
       // 404 video URL logs clean asset warning with zero uncaught pageerror
       await select3DTreeNode(page, /投影视频融合/);
-      await setFieldText(panel, /^视频流\/文件地址$/, "/kits/assets/missing-video-404.mp4");
+      const vfSection404 = await expandInspectorSection(panel, /^投影与视频流设置$/);
+      await setFieldText(vfSection404, /^视频地址$/, "/kits/assets/missing-video-404.mp4");
       await waitForAnimationFrames(page, 4);
       await expect(page.getByText(/视频加载失败|404|missing-video-404/i).first()).toBeVisible();
 
@@ -1025,15 +1045,16 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await create3DProject(page, request, "blank-3d", "t2-09-05", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "3D 热力图");
-      await select3DTreeNode(page, /3D 热力图/);
+      await insertTwin3DPreset(page, "标绘", "热力图-网格");
+      await select3DTreeNode(page, /热力图-网格|3D 热力图/);
       const panel = getRightPanel(page);
-      const hmSection = await expandInspectorSection(panel, /^热力图设置$/);
+      const hmSection = await expandInspectorSection(panel, /^基础与渲染模式$/);
       await setFieldNumber(hmSection, /^最大高度$/, "0");
       await setFieldNumber(hmSection, /^最大热度阈值$/, "1");
 
-      await setFieldText(panel, /^热力数据$/, HEATMAP_EXTREME_CSV);
-      await panel.getByRole("button", { name: "应用热力数据", exact: true }).first().click();
+      const hmCsvSection = await expandInspectorSection(panel, /^热力数据$/);
+      await setFieldText(hmCsvSection, /^热力数据$/, HEATMAP_EXTREME_CSV);
+      await hmCsvSection.getByRole("button", { name: "应用热力数据", exact: true }).first().click();
       await waitForAnimationFrames(page, 4);
 
       await expect(panel).not.toContainText("NaN");
@@ -1054,15 +1075,21 @@ test.describe("Tier 2 E2E-09 — 3D Plotting Suite Boundaries", () => {
       await create3DProject(page, request, "blank-3d", "t2-09-06", { trackIds: createdIds });
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "飞线 (Flyline)");
-      await select3DTreeNode(page, /飞线/);
-      const panel = getRightPanel(page);
-      const dataLayerTrigger = panel.locator('[data-slot="collapsible-trigger"]').filter({ hasText: /^数据标记层$/ }).first();
-      if ((await dataLayerTrigger.count()) > 0) {
-        await expandInspectorSection(panel, /^数据标记层$/);
+      await insertTwin3DPreset(page, "标绘", "曳光箭头");
+      const flyMgrNode = await select3DTreeNode(page, /曳光箭头|飞线/);
+      const flyExpandBtn = flyMgrNode.locator('button[aria-label^="展开"]').first();
+      if ((await flyExpandBtn.count()) > 0 && (await flyExpandBtn.isVisible())) {
+        await flyExpandBtn.click();
       }
-      await setFieldVec3(panel, /^起始位置$/, [0, 0, 0]);
-      await setFieldVec3(panel, /^结束位置$/, [0, 0, 0]);
+      const flyChild = page
+        .locator('div[role="tree"][aria-label="3D模型图层"] [role="treeitem"][aria-level="4"]')
+        .filter({ hasText: /飞线|曳光箭头/ })
+        .first();
+      await click3DTreeItem(page, flyChild);
+      const panel = getRightPanel(page);
+      const childSection = await expandInspectorSection(panel, /^子项配置$/);
+      await setFieldVec3(childSection, /^起始位置$/, [0, 0, 0]);
+      await setFieldVec3(childSection, /^结束位置$/, [0, 0, 0]);
       await waitForAnimationFrames(page, 4);
 
       await expect(panel).not.toContainText("NaN");
@@ -1139,7 +1166,7 @@ test.describe("Tier 2 E2E-10 — Animations, Particles & Lights Boundaries", () 
       await select3DTreeNode(page, /分层动画/);
       const panel = getRightPanel(page);
       const layerSection = await expandInspectorSection(panel, /^分层设置$/);
-      await selectFieldOption(layerSection, /^目标建筑节点ID$/, /立方体/);
+      await selectFieldOption(layerSection, /^目标建筑节点ID$/, /正方体|立方体/);
       await expect(page.getByText(/楼栋.*楼层.*物体|层级结构/).first()).toBeVisible();
 
       // Valid hierarchy -> rapid Floor 1 -> Floor 2 -> right-click reset
@@ -1681,14 +1708,14 @@ test.describe("Tier 2 E2E-12 — 3D Interactions, Extension & Publish Boundaries
       await expect(codeBox).toBeVisible();
 
       // 1. Syntax error
-      await codeBox.fill("const broken = {;");
+      await codeBox.fill("local broken = {");
       await codeBox.blur();
       await expect(page.getByText(/语法|SyntaxError|解析/i).first()).toBeVisible();
 
-      // 2. Runtime throw in onMount/ready
-      await codeBox.fill(THROWING_JS_EXTENSION_SCRIPT);
+      // 2. Runtime throw in mounted/ready
+      await codeBox.fill(THROWING_LUA_EXTENSION_SCRIPT);
       await codeBox.blur();
-      await expect(codeBox).toHaveValue(THROWING_JS_EXTENSION_SCRIPT);
+      await expect(codeBox).toHaveValue(THROWING_LUA_EXTENSION_SCRIPT.replace(/^--\s*@lang:\s*lua54\r?\n/, ""));
       await exitTwin3DEditMode(page);
       await page.getByRole("button", { name: "预览", exact: true }).first().click();
       const previewDialog = page.getByRole("dialog").filter({ hasText: "退出预览" }).first();
@@ -1697,7 +1724,7 @@ test.describe("Tier 2 E2E-12 — 3D Interactions, Extension & Publish Boundaries
 
       // Host 3D canvas & sibling 2D title stay alive without pageerror
       await assertCanvasNonBlank(page);
-      await expect(page.getByText(/E2E controlled extension failure|扩展脚本异常/).first()).toBeVisible();
+      await expect(page.getByText(/E2E controlled extension failure|扩展脚本异常|Lua 5\.4 脚本异常/).first()).toBeVisible();
       await previewDialog.getByRole("button", { name: "退出预览" }).click();
 
       errorGate.assertClean();

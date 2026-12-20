@@ -803,6 +803,27 @@ end
             assert!(renders_distinct_cjk(&mut noto_ctx));
         }
 
+        let repo_subset = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../backend\u{200c}/editor/src/vendor/data-wind/fonts/NotoSansSC-Subset.otf",
+        );
+        if repo_subset.is_file() {
+            let subset_bytes = std::fs::read(&repo_subset).expect("read NotoSansSC-Subset.otf");
+            assert!(
+                subset_bytes.len() < 2_500_000,
+                "web subset font should stay compact (<2.5 MB), got {} bytes",
+                subset_bytes.len()
+            );
+            assert!(is_supported_font_bytes(&subset_bytes));
+            let subset_defs = build_cjk_font_definitions(subset_bytes)
+                .expect("NotoSansSC-Subset.otf must parse cleanly in egui with CJK coverage");
+            let mut subset_ctx = EguiContext::default();
+            assert!(apply_cjk_fonts_to_egui_context(
+                &mut subset_ctx,
+                Some(&subset_defs)
+            ));
+            assert!(renders_distinct_cjk(&mut subset_ctx));
+        }
+
         // Applying None returns false without panicking; applying real discovered CJK font renders
         // distinct Chinese glyphs for the demo badge text without panicking.
         let mut ctx = EguiContext::default();

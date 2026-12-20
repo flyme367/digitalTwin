@@ -16,8 +16,10 @@ import type {
   LuaWorkerInboundMessage,
   LuaWorkerOutboundMessage,
 } from "@/lib/luaScript.worker"
+export type { LuaWorkerInboundMessage, LuaWorkerOutboundMessage }
 import {
-  parseTwinExtensionLanguage,
+  maskLuaCommentsAndStrings,
+  parseTwinExtensionSettingsJson,
   stripTwinExtensionHookPragma,
 } from "@/lib/cesiumCompatBridge"
 import {
@@ -112,6 +114,36 @@ export interface LuaScriptWorkerLike {
   terminate(): void
 }
 
+export const LUA_INTERNAL_RPC_EVENT = "__shb_rpc__"
+
+const CANVAS_COMMAND_KINDS = new Set<LuaScriptCommand["kind"]>([
+  "patchNodes",
+  "switchNodeState",
+  "selectNodes",
+  "setCameraPose",
+  "flyToPreset",
+  "setNodeHighlight",
+  "controlAnimation",
+  "setNodeBadgeText",
+])
+
+export interface LuaExtensionRpcEvent {
+  scriptId: string
+  targetNodeId: string
+  payloadJson: string
+}
+
+export interface LuaExtensionScriptMeta {
+  scriptId: string
+  name: string
+  isExtension: boolean
+  enabled: boolean
+  elementId: string
+  layerId?: string
+  settingsJson?: string
+  rawSettings?: Record<string, unknown>
+}
+
 export interface LuaScriptWorkerHostOptions {
   /** Fixed tick rate in Hz (`1..=10`, default `5`). */
   fixedHz?: number
@@ -137,7 +169,9 @@ export interface LuaScriptWorkerHostOptions {
   onAlarm?: (alarm: Extract<LuaScriptCommand, { kind: "raiseAlarm" }>) => void
   /** Callback fired for custom events (`twin.emit_event`). */
   onEmitEvent?: (event: Extract<LuaScriptCommand, { kind: "emitEvent" }>) => void
-  /** Callback fired for script logs (`twin.log` / `print`). */
+  /** Callback fired for internal ShanHaiBi Extension RPC requests (`__shb_rpc__`). */
+  onExtensionRpc?: (rpc: LuaExtensionRpcEvent) => void
+  /** Callback fired for script logs (`twin.log` / `print` / `console.*`). */
   onLog?: (log: Extract<LuaScriptCommand, { kind: "log" }>) => void
   /** Callback fired for script syntax/runtime/fuel/timeout/memory/worker errors. */
   onError?: (err: Extract<LuaScriptCommand, { kind: "scriptError" }>) => void
@@ -170,6 +204,7 @@ export function applyLuaCommandsToCanvasHost(
   rawBuffer?: ArrayBuffer,
 ): number {
   if (!host || commands.length === 0) return 0
+  if (!commands.some((cmd) => CANVAS_COMMAND_KINDS.has(cmd.kind))) return 0
   if (rawBuffer && typeof host.applyLuaCommandBatch === "function") {
     try {
       const applied = host.applyLuaCommandBatch(new Uint8Array(rawBuffer))
@@ -462,7 +497,8 @@ export class LuaScriptWorkerHost {
   /** Immediately dispatches a discrete 3D/custom event without waiting for the fixed tick cadence. */
   dispatchEvent(event: LuaScriptEventInput): void {
     if (this.disposed || this.circuitBreakerTripped) return
-    if (!this.activeScripts.some((s) => s.enabled)) return
+    const isInternalBridgeEvent = event.eventName.startsWith("__shb_")
+    if (!this.activeScripts.some((s) => s.enabled) && !isInternalBridgeEvent) return
     this.ensureWorker()
     this.sendInput({ kind: "dispatchEvent", event }, false)
   }
@@ -750,7 +786,15 @@ export class LuaScriptWorkerHost {
       } else if (cmd.kind === "raiseAlarm") {
         this.options.onAlarm?.(cmd)
       } else if (cmd.kind === "emitEvent") {
-        this.options.onEmitEvent?.(cmd)
+        if (cmd.eventName === LUA_INTERNAL_RPC_EVENT) {
+          this.options.onExtensionRpc?.({
+            scriptId: cmd.scriptId,
+            targetNodeId: cmd.targetNodeId ?? "",
+            payloadJson: cmd.payloadJson,
+          })
+        } else {
+          this.options.onEmitEvent?.(cmd)
+        }
       } else if (cmd.kind === "log") {
         this.options.onLog?.(cmd)
       } else if (cmd.kind === "scriptError") {
@@ -825,6 +869,153 @@ function normalizeLuaTargetNodeId(raw: string | undefined): string | undefined {
   return trimmed
 }
 
+const LUA_EXTENSION_SIGNATURE_RE =
+  /(?:function\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*[:.]\s*)?(?:created|mounted|ready|update|destroy|on_enable|on_disable|on_property_changed|onEnable|onDisable|onPropertyChanged)\s*\(|\b(?:created|mounted|ready|update|destroy|on_enable|on_disable|on_property_changed|onEnable|onDisable|onPropertyChanged)\s*=\s*function\s*\(|\bExtension\.(?:extend|define|create)\s*(?:\(|\{)|\b(?:Decimal|Vector|Select|Color|Paragraph|Font|File|Field)(?:\.default)?\s*\(|\b(?:Element|ElementArray)\.(?:empty|default)\s*\()/
+
+/**
+ * Returns true when a Lua 5.4 script uses the ShanHaiBi Extension class/descriptor API
+ * (as opposed to legacy `on_init` / `on_tick` / `on_event` hooks only).
+ */
+export function detectLuaExtensionScript(code: string): boolean {
+  if (typeof code !== "string" || !code.trim()) return false
+  return LUA_EXTENSION_SIGNATURE_RE.test(maskLuaCommentsAndStrings(code))
+}
+
+function parseSettingsRecord(settingsJson?: string): Record<string, unknown> | undefined {
+  if (typeof settingsJson !== "string" || !settingsJson.trim()) return undefined
+  try {
+    const parsed = JSON.parse(settingsJson) as unknown
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>
+    }
+  } catch {
+    // ignore malformed settingsJson
+  }
+  return undefined
+}
+
+export function collectLua54ExtensionScriptsFromScene(
+  scene?: {
+    extensions?: readonly TwinExtensionScript[] | null
+    cuboids?: ReadonlyArray<{
+      id?: string
+      twinScene?: { extensions?: readonly TwinExtensionScript[] | null } | null
+      widgetConfig?: unknown
+      chart?: { data?: unknown } | null
+    }> | null
+  } | null,
+  options?: { extensionsOnly?: boolean },
+): {
+  sources: LuaScriptSource[]
+  scriptMeta: Record<string, LuaExtensionScriptMeta>
+} {
+  if (!scene) return { sources: [], scriptMeta: {} }
+  const sources: LuaScriptSource[] = []
+  const scriptMeta: Record<string, LuaExtensionScriptMeta> = {}
+  const seenIds = new Set<string>()
+  const extensionsOnly = options?.extensionsOnly === true
+
+  const pushEntry = (params: {
+    id: string
+    name: string
+    targetNodeId?: string
+    layerId?: string
+    enabled: boolean
+    code: string
+    settingsJson?: string
+  }) => {
+    if (!params.id || seenIds.has(params.id)) return
+    const stripped = stripTwinExtensionHookPragma(params.code)
+    const isExtension = detectLuaExtensionScript(stripped)
+    if (extensionsOnly && !isExtension) return
+    // Keep legacy non-Extension disabled scripts unloaded; Extensions load with enabled=true
+    // so toggle/lifecycle state updates live via `__shb_set_enabled__` without full reloads.
+    if (!isExtension && !params.enabled) return
+    seenIds.add(params.id)
+    const targetNodeId = normalizeLuaTargetNodeId(params.targetNodeId)
+    const elementId = targetNodeId ?? params.layerId ?? ""
+    sources.push({
+      id: params.id,
+      name: params.name,
+      ...(elementId ? { targetNodeId: elementId } : {}),
+      enabled: true,
+      code: stripped,
+    })
+    const rawSettings = parseSettingsRecord(params.settingsJson)
+    scriptMeta[params.id] = {
+      scriptId: params.id,
+      name: params.name,
+      isExtension,
+      enabled: params.enabled,
+      elementId,
+      ...(params.layerId ? { layerId: params.layerId } : {}),
+      ...(params.settingsJson ? { settingsJson: params.settingsJson } : {}),
+      ...(rawSettings ? { rawSettings } : {}),
+    }
+  }
+
+  const pushExts = (exts: readonly TwinExtensionScript[] | null | undefined, layerId?: string) => {
+    if (!Array.isArray(exts)) return
+    for (const ext of exts) {
+      if (!ext || typeof ext.code !== "string") continue
+      pushEntry({
+        id: ext.id,
+        name: ext.name || ext.id,
+        targetNodeId: ext.targetNodeId,
+        layerId,
+        enabled: ext.enabled !== false,
+        code: ext.code,
+        settingsJson: parseTwinExtensionSettingsJson(ext),
+      })
+    }
+  }
+
+  const pushRawTBarScripts = (rawScripts: unknown, layerId?: string) => {
+    if (!Array.isArray(rawScripts)) return
+    for (const item of rawScripts) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue
+      const raw = item as Record<string, unknown>
+      if (typeof raw.code !== "string") continue
+      const id =
+        typeof raw.id === "string" && raw.id
+          ? raw.id
+          : `lua-${layerId || "board"}-${sources.length + 1}`
+      const name = typeof raw.name === "string" && raw.name ? raw.name : id
+      const targetNodeId =
+        typeof raw.targetNodeId === "string" ? raw.targetNodeId : layerId
+      const settingsJson = typeof raw.settingsJson === "string" ? raw.settingsJson : undefined
+      pushEntry({
+        id,
+        name,
+        targetNodeId,
+        layerId,
+        enabled: raw.enabled !== false,
+        code: raw.code,
+        settingsJson,
+      })
+    }
+  }
+
+  pushExts(scene.extensions)
+  if (Array.isArray(scene.cuboids)) {
+    for (const layer of scene.cuboids) {
+      pushExts(layer?.twinScene?.extensions, layer?.id)
+      const widgetCfg =
+        layer?.widgetConfig && typeof layer.widgetConfig === "object"
+          ? (layer.widgetConfig as Record<string, unknown>)
+          : undefined
+      const chartData =
+        layer?.chart?.data && typeof layer.chart.data === "object"
+          ? (layer.chart.data as Record<string, unknown>)
+          : undefined
+      pushRawTBarScripts(widgetCfg?.tBarScripts, layer?.id)
+      pushRawTBarScripts(chartData?.tBarScripts, layer?.id)
+    }
+  }
+
+  return { sources, scriptMeta }
+}
+
 /**
  * Extracts all enabled Lua 5.4 extension scripts from a 3D scene, embedded WhaleTwin layers,
  * and layer-attached `tBarScripts`.
@@ -844,7 +1035,6 @@ export function collectLua54ScriptsFromScene(scene?: {
     if (!Array.isArray(exts)) return
     for (const ext of exts) {
       if (!ext || typeof ext.code !== "string" || ext.enabled === false) continue
-      if (parseTwinExtensionLanguage(ext) !== "lua54") continue
       const targetNodeId = normalizeLuaTargetNodeId(ext.targetNodeId)
       out.push({
         id: ext.id,
@@ -861,12 +1051,6 @@ export function collectLua54ScriptsFromScene(scene?: {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue
       const raw = item as Record<string, unknown>
       if (typeof raw.code !== "string" || raw.enabled === false) continue
-      const lang = parseTwinExtensionLanguage({
-        language: typeof raw.language === "string" ? raw.language : undefined,
-        fileName: typeof raw.fileName === "string" ? raw.fileName : undefined,
-        code: raw.code,
-      })
-      if (lang !== "lua54") continue
       const id = typeof raw.id === "string" && raw.id ? raw.id : `lua-${out.length + 1}`
       const name = typeof raw.name === "string" && raw.name ? raw.name : id
       const targetNodeId = normalizeLuaTargetNodeId(

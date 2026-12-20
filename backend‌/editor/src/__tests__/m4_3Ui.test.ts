@@ -41,9 +41,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
-  CESIUM_VIEWER_ANTI_PATTERN_WARNING,
+  CESIUM_CAMERA_MAIN_GUARD_WARNING,
   createMountedCesiumBridge,
-  detectCesiumViewerAntiPattern,
 } from "@/lib/cesiumCompatBridge"
 import {
   DEFAULT_BOARD_SETTINGS,
@@ -208,14 +207,14 @@ describe("M4.3 UI: @shadcn/checkbox, 11 Triggers + Primitive Guard, 8 Actions & 
           targetNodeId: "node-a",
           name: "节点A脚本",
           enabled: true,
-          code: "// @hook: ready\nconsole.log('a')",
+          code: "-- @hook: ready\nprint('a')",
         },
         {
           id: "ext-b",
           targetNodeId: "node-b",
           name: "节点B脚本",
           enabled: true,
-          code: "// @hook: update\nconsole.log('b')",
+          code: "-- @hook: update\nprint('b')",
         },
       ],
     })
@@ -235,14 +234,14 @@ describe("M4.3 UI: @shadcn/checkbox, 11 Triggers + Primitive Guard, 8 Actions & 
     const scopedExtA = scopeTwinExtensionsForTarget(scene.extensions, "node-a")
     assert.equal(scopedExtA.length, 1)
     assert.equal(scopedExtA[0]?.hook, "ready")
-    assert.equal(scopedExtA[0]?.code, "console.log('a')")
+    assert.equal(scopedExtA[0]?.code, "print('a')")
 
     const mergedExts = mergeScopedTwinExtensions(scene.extensions, "node-a", [
-      { id: "ext-a", name: "节点A脚本", hook: "click", enabled: true, code: "console.log('a2')" },
+      { id: "ext-a", name: "节点A脚本", hook: "click", enabled: true, code: "print('a2')" },
     ])
     assert.equal(mergedExts.length, 2)
     assert.equal(mergedExts.find((e) => e.id === "ext-b")?.targetNodeId, "node-b")
-    assert.match(mergedExts.find((e) => e.id === "ext-a")?.code ?? "", /^\/\/ @hook: click\n/)
+    assert.match(mergedExts.find((e) => e.id === "ext-a")?.code ?? "", /^-- @lang: lua54\n-- @hook: click\n/)
 
     const html = renderToStaticMarkup(
       React.createElement(
@@ -371,12 +370,11 @@ describe("M4.3 UI: E8 Data Diagnostics, E4 Cesium Static Warning & Preview Non-M
           targetNodeId: "cam-script-node",
           name: "E4测试脚本",
           enabled: true,
-          code: '// @hook: ready\nconst viewer = new Cesium.Viewer("cesiumContainer");',
+          code: `-- @hook: ready\nlocal inst = self.element:get_mounted_instance()\ninst.viewer.camera:fly_to({ destination = inst.Cesium.Cartesian3.fromDegrees(116.3974, 39.9087, 350) })`,
         },
       ],
     })
 
-    assert.equal(detectCesiumViewerAntiPattern('new Cesium.Viewer("x")'), true)
     assert.equal(DEV_SCRIPT_HOOK_OPTIONS.length, 7)
 
     const html = renderToStaticMarkup(
@@ -406,9 +404,9 @@ describe("M4.3 UI: E8 Data Diagnostics, E4 Cesium Static Warning & Preview Non-M
         }),
       ),
     )
-    assert.ok(html.includes("E4 Cesium 兼容警告"))
-    assert.ok(html.includes(CESIUM_VIEWER_ANTI_PATTERN_WARNING))
-    assert.ok(html.includes("插入 getMountedInstance() 桥接"))
+    assert.ok(html.includes(CESIUM_CAMERA_MAIN_GUARD_WARNING))
+    assert.ok(html.includes("原点经纬度校准建议"))
+    assert.equal(html.includes('aria-label="脚本语言"'), false)
     assert.ok(html.includes("[&quot;cam-script-node&quot;]"))
   })
 
@@ -577,14 +575,14 @@ describe("M4.3 UI: EditorViewport DTEV Dispatch & ProjectPreview Lifecycle/Banne
                   targetNodeId: "node-1",
                   name: "就绪扩展",
                   enabled: true,
-                  code: "// @hook: ready\nconst b = Element.getMountedInstance();",
+                  code: "-- @hook: ready\nlocal b = self.element:get_mounted_instance()",
                 },
                 {
                   id: "ext-custom",
                   targetNodeId: "node-1",
                   name: "自定义事件扩展",
                   enabled: true,
-                  code: "// @hook: custom\nreturn true;",
+                  code: "-- @hook: custom\nreturn true",
                 },
               ],
             },
@@ -595,7 +593,7 @@ describe("M4.3 UI: EditorViewport DTEV Dispatch & ProjectPreview Lifecycle/Banne
             id: "root-destroy",
             name: "销毁扩展",
             enabled: true,
-            code: "// @hook: destroy\nreturn;",
+            code: "-- @hook: destroy\nreturn",
           },
         ],
       },
@@ -607,7 +605,7 @@ describe("M4.3 UI: EditorViewport DTEV Dispatch & ProjectPreview Lifecycle/Banne
       collected.map((c) => c.script.hook),
       ["destroy", "mounted", "ready", "custom"],
     )
-    assert.equal(collected[2]?.script.code, "const b = Element.getMountedInstance();")
+    assert.equal(collected[2]?.script.code, "local b = self.element:get_mounted_instance()")
 
     const customMatched = matchCustomEventInteractionRules(
       [

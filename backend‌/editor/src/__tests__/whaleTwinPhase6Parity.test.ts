@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 
 import { newControl } from "../controls/catalog"
 import {
-  OFFICIAL_DEV_SCRIPT_TEMPLATES,
+  OFFICIAL_LUA54_SCRIPT_TEMPLATES,
   createMountedCesiumBridge,
   createShanhaibiBoardScriptRegistry,
   ecefToLonLatAlt,
@@ -202,7 +202,7 @@ describe("WhaleTwin Phase 6 Practice Templates, WhaleMap 2D & Cesium/Clone Deep 
   })
 
   it("Item 3: supports CesiumJS ECEF + 3DTiles + entities.add + zoomTo, origin suggestion, and async-batched 3D clone()/remove()", async () => {
-    for (const tpl of OFFICIAL_DEV_SCRIPT_TEMPLATES) {
+    for (const tpl of OFFICIAL_LUA54_SCRIPT_TEMPLATES) {
       assert.equal(validateExtensionScriptSyntax(tpl.code), null, `Syntax error in template ${tpl.id}`)
     }
 
@@ -212,10 +212,12 @@ describe("WhaleTwin Phase 6 Practice Templates, WhaleMap 2D & Cesium/Clone Deep 
     assert.ok(ecefLlh.lon > 2 && ecefLlh.lon < 4)
 
     const sugDeg = extractScriptOriginSuggestion(
-      `viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(116.391935, 39.907123) })`,
+      OFFICIAL_LUA54_SCRIPT_TEMPLATES[0]!.code,
     )
-    assert.deepEqual(sugDeg, { lon: 116.391935, lat: 39.907123, alt: 0, source: "fromDegrees" })
-    const sugEcef = extractScriptOriginSuggestion(OFFICIAL_DEV_SCRIPT_TEMPLATES[0]!.code)
+    assert.deepEqual(sugDeg, { lon: 116.3974, lat: 39.9087, alt: 350, source: "fromDegrees" })
+    const sugEcef = extractScriptOriginSuggestion(
+      `local p = Cesium.Cartesian3(4401744.644145314, 225051.41078911052, 4595420.374784433)`,
+    )
     assert.equal(sugEcef?.source, "ecef")
 
     // Execute CesiumJS bridge APIs from official chapters 373 & 374

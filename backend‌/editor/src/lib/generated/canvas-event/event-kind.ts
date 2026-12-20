@@ -32,5 +32,6 @@ export enum EventKind {
   PlottingDiagnostic = 25,
   FxDiagnostic = 26,
   CameraFocusNearVertical = 27,
-  CameraFocusFarVertical = 28
+  CameraFocusFarVertical = 28,
+  AssetLoadProgress = 29
 }

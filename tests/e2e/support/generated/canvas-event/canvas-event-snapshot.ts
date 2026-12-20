@@ -397,8 +397,28 @@ hasPrevDistance():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+assetsLoading():number {
+  const offset = this.bb!.__offset(this.bb_pos, 126);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+assetsLoaded():number {
+  const offset = this.bb!.__offset(this.bb_pos, 128);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+assetsFailed():number {
+  const offset = this.bb!.__offset(this.bb_pos, 130);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+assetsRevision():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 132);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
 static startCanvasEventSnapshot(builder:flatbuffers.Builder) {
-  builder.startObject(61);
+  builder.startObject(65);
 }
 
 static addKind(builder:flatbuffers.Builder, kind:EventKind) {
@@ -693,6 +713,22 @@ static addHasPrevDistance(builder:flatbuffers.Builder, hasPrevDistance:boolean) 
   builder.addFieldInt8(60, +hasPrevDistance, +false);
 }
 
+static addAssetsLoading(builder:flatbuffers.Builder, assetsLoading:number) {
+  builder.addFieldInt32(61, assetsLoading, 0);
+}
+
+static addAssetsLoaded(builder:flatbuffers.Builder, assetsLoaded:number) {
+  builder.addFieldInt32(62, assetsLoaded, 0);
+}
+
+static addAssetsFailed(builder:flatbuffers.Builder, assetsFailed:number) {
+  builder.addFieldInt32(63, assetsFailed, 0);
+}
+
+static addAssetsRevision(builder:flatbuffers.Builder, assetsRevision:bigint) {
+  builder.addFieldInt64(64, assetsRevision, BigInt('0'));
+}
+
 static endCanvasEventSnapshot(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -769,7 +805,11 @@ unpack(): CanvasEventSnapshotT {
     this.fxDiagnosticCode(),
     (this.rotationEuler() !== null ? this.rotationEuler()!.unpack() : null),
     this.prevDistanceM(),
-    this.hasPrevDistance()
+    this.hasPrevDistance(),
+    this.assetsLoading(),
+    this.assetsLoaded(),
+    this.assetsFailed(),
+    this.assetsRevision()
   );
 }
 
@@ -836,6 +876,10 @@ unpackTo(_o: CanvasEventSnapshotT): void {
   _o.rotationEuler = (this.rotationEuler() !== null ? this.rotationEuler()!.unpack() : null);
   _o.prevDistanceM = this.prevDistanceM();
   _o.hasPrevDistance = this.hasPrevDistance();
+  _o.assetsLoading = this.assetsLoading();
+  _o.assetsLoaded = this.assetsLoaded();
+  _o.assetsFailed = this.assetsFailed();
+  _o.assetsRevision = this.assetsRevision();
 }
 }
 
@@ -901,7 +945,11 @@ constructor(
   public fxDiagnosticCode: FxDiagnosticCode = FxDiagnosticCode.None,
   public rotationEuler: EventVec3T|null = null,
   public prevDistanceM: number = 0.0,
-  public hasPrevDistance: boolean = false
+  public hasPrevDistance: boolean = false,
+  public assetsLoading: number = 0,
+  public assetsLoaded: number = 0,
+  public assetsFailed: number = 0,
+  public assetsRevision: bigint = BigInt('0')
 ){}
 
 
@@ -987,6 +1035,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   CanvasEventSnapshot.addRotationEuler(builder, (this.rotationEuler !== null ? this.rotationEuler!.pack(builder) : 0));
   CanvasEventSnapshot.addPrevDistanceM(builder, this.prevDistanceM);
   CanvasEventSnapshot.addHasPrevDistance(builder, this.hasPrevDistance);
+  CanvasEventSnapshot.addAssetsLoading(builder, this.assetsLoading);
+  CanvasEventSnapshot.addAssetsLoaded(builder, this.assetsLoaded);
+  CanvasEventSnapshot.addAssetsFailed(builder, this.assetsFailed);
+  CanvasEventSnapshot.addAssetsRevision(builder, this.assetsRevision);
 
   return CanvasEventSnapshot.endCanvasEventSnapshot(builder);
 }

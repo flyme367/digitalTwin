@@ -1,14 +1,22 @@
 import { Builder, ByteBuffer } from "flatbuffers"
 import {
   AssetFolderUpsertMsg,
+  AssetGcReqMsg,
   AssetTemplateUpsertMsg,
+  AssetTrashAction,
+  AssetTrashActionReqMsg,
+  AuthLoginReqMsg,
+  AuthRegisterReqMsg,
   CatalogField,
   CatalogMessageKind,
   CatalogValue,
   CatalogValueKind,
+  MultipartUploadCompleteReqMsg,
+  MultipartUploadInitReqMsg,
   ProjectCatalogEnvelope,
   ProjectEntryKind,
   ProjectExportReqMsg,
+  ProjectHistoryAction,
   ProjectImportReqMsg,
   ProjectTrashAction,
   ProjectTrashActionReqMsg,
@@ -40,6 +48,20 @@ export type ProjectUpsertWireInput = {
   expectedRevision?: string | null
   dtpjSnapshot?: Uint8Array
   clearScene?: boolean
+  historySnapshotUrl?: string | null
+  pinned?: boolean
+  coverUrl?: string | null
+}
+
+export type ProjectHistoryVersionItem = {
+  id: string
+  projectId: string
+  revision: string
+  snapshotUrl: string | null
+  action: "save" | "restore"
+  restoreTargetTimestampMs: number | null
+  createdAtMs: number
+  isCurrent: boolean
 }
 
 export type AssetUploadWireResult = {
@@ -67,6 +89,7 @@ export type AssetTemplateUpsertWireInput = {
   thumbnailMime?: string
   thumbnailUrl?: string | null
   payload?: Record<string, unknown>
+  changeNote?: string
 }
 
 function isoFromMs(ms: bigint): string {
@@ -81,6 +104,7 @@ function decodeMeta(meta: ProjectRecordMeta): Project {
     if (t !== null) tags.push(t)
   }
   const deletedMs = meta.deletedAtMs()
+  const pinnedMs = meta.pinnedAtMs()
   return {
     id: meta.id() ?? "",
     name: meta.name() ?? "",
@@ -94,6 +118,8 @@ function decodeMeta(meta: ProjectRecordMeta): Project {
     createdAt: isoFromMs(meta.createdAtMs()),
     updatedAt: isoFromMs(meta.updatedAtMs()),
     deletedAt: deletedMs > 0n ? isoFromMs(deletedMs) : null,
+    pinnedAt: pinnedMs > 0n ? isoFromMs(pinnedMs) : null,
+    coverUrl: meta.coverUrl() ?? null,
     publishedSlug: meta.publishedSlug() ?? null,
   }
 }
@@ -128,6 +154,16 @@ export function encodeProjectUpsert(input: ProjectUpsertWireInput): Uint8Array {
   const dtpjOff = input.dtpjSnapshot?.length
     ? ProjectUpsertMsg.createDtpjSnapshotVector(builder, input.dtpjSnapshot)
     : 0
+  const historySnapshotUrlOff =
+    typeof input.historySnapshotUrl === "string" && input.historySnapshotUrl.trim().length > 0
+      ? builder.createString(input.historySnapshotUrl.trim())
+      : 0
+  const hasPinned = input.pinned !== undefined
+  const clearCoverUrl = input.coverUrl === null
+  const coverUrlOff =
+    typeof input.coverUrl === "string" && input.coverUrl.trim().length > 0
+      ? builder.createString(input.coverUrl.trim())
+      : 0
 
   ProjectUpsertMsg.startProjectUpsertMsg(builder)
   if (nameOff) ProjectUpsertMsg.addName(builder, nameOff)
@@ -144,6 +180,13 @@ export function encodeProjectUpsert(input: ProjectUpsertWireInput): Uint8Array {
   if (clearExpectedRevision) ProjectUpsertMsg.addClearExpectedRevision(builder, true)
   if (dtpjOff) ProjectUpsertMsg.addDtpjSnapshot(builder, dtpjOff)
   if (input.clearScene) ProjectUpsertMsg.addClearScene(builder, true)
+  if (historySnapshotUrlOff) ProjectUpsertMsg.addHistorySnapshotUrl(builder, historySnapshotUrlOff)
+  if (hasPinned) {
+    ProjectUpsertMsg.addHasPinned(builder, true)
+    ProjectUpsertMsg.addPinned(builder, Boolean(input.pinned))
+  }
+  if (coverUrlOff) ProjectUpsertMsg.addCoverUrl(builder, coverUrlOff)
+  if (clearCoverUrl) ProjectUpsertMsg.addClearCoverUrl(builder, true)
   const upsertOff = ProjectUpsertMsg.endProjectUpsertMsg(builder)
 
   ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
@@ -382,15 +425,18 @@ export function encodeProjectImportReq(input: {
   dtpjBytes: Uint8Array
   restoreDynamicSources: boolean
   name?: string
+  folderId?: string | null
 }): Uint8Array {
-  const builder = new Builder(Math.max(512, input.dtpjBytes.byteLength + 128))
+  const builder = new Builder(Math.max(512, input.dtpjBytes.byteLength + 192))
   const bytesOff = ProjectImportReqMsg.createDtpjBytesVector(builder, input.dtpjBytes)
   const nameOff = input.name?.trim() ? builder.createString(input.name.trim()) : 0
+  const folderIdOff = input.folderId?.trim() ? builder.createString(input.folderId.trim()) : 0
 
   ProjectImportReqMsg.startProjectImportReqMsg(builder)
   ProjectImportReqMsg.addDtpjBytes(builder, bytesOff)
   ProjectImportReqMsg.addRestoreDynamicSources(builder, input.restoreDynamicSources)
   if (nameOff) ProjectImportReqMsg.addName(builder, nameOff)
+  if (folderIdOff) ProjectImportReqMsg.addFolderId(builder, folderIdOff)
   const reqOff = ProjectImportReqMsg.endProjectImportReqMsg(builder)
 
   ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
@@ -404,13 +450,18 @@ export function encodeProjectImportReq(input: {
 export function encodeProjectExportReq(input: {
   projectId?: string
   convertDynamicToStatic: boolean
+  dtpjSnapshot?: Uint8Array
 }): Uint8Array {
-  const builder = new Builder(128)
+  const builder = new Builder(Math.max(256, (input.dtpjSnapshot?.byteLength ?? 0) + 256))
   const projectIdOff = input.projectId ? builder.createString(input.projectId) : 0
+  const snapOff = input.dtpjSnapshot?.byteLength
+    ? ProjectExportReqMsg.createDtpjSnapshotVector(builder, input.dtpjSnapshot)
+    : 0
 
   ProjectExportReqMsg.startProjectExportReqMsg(builder)
   if (projectIdOff) ProjectExportReqMsg.addProjectId(builder, projectIdOff)
   ProjectExportReqMsg.addConvertDynamicToStatic(builder, input.convertDynamicToStatic)
+  if (snapOff) ProjectExportReqMsg.addDtpjSnapshot(builder, snapOff)
   const reqOff = ProjectExportReqMsg.endProjectExportReqMsg(builder)
 
   ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
@@ -574,12 +625,15 @@ function readCatalogValue(
 }
 
 function decodeAssetFolderItem(item: AssetFolderItem): AssetFolder {
+  const deletedMs = item.deletedAtMs()
   return {
     id: item.id() ?? "",
     name: item.name() ?? "",
     parentId: item.parentId() ?? null,
     createdAt: isoFromMs(item.createdAtMs()),
     updatedAt: isoFromMs(item.updatedAtMs()),
+    deletedAt: deletedMs > 0n ? isoFromMs(deletedMs) : null,
+    ownerScope: item.ownerScope() ?? "default",
   }
 }
 
@@ -593,6 +647,7 @@ function decodeAssetTemplateItem(item: AssetTemplateItem): AssetTemplate {
       payload[k] = readCatalogValue(f?.value() ?? null, 0, budget)
     }
   }
+  const deletedMs = item.deletedAtMs()
   return {
     id: item.id() ?? "",
     folderId: item.folderId() ?? null,
@@ -605,6 +660,8 @@ function decodeAssetTemplateItem(item: AssetTemplateItem): AssetTemplate {
     payload,
     createdAt: isoFromMs(item.createdAtMs()),
     updatedAt: isoFromMs(item.updatedAtMs()),
+    deletedAt: deletedMs > 0n ? isoFromMs(deletedMs) : null,
+    ownerScope: item.ownerScope() ?? "default",
   }
 }
 
@@ -723,6 +780,10 @@ export function encodeAssetTemplateUpsert(input: AssetTemplateUpsertWireInput): 
 
   const hasPayload = input.payload !== undefined
   const payloadFieldsOff = input.payload ? buildCatalogFields(builder, input.payload) : 0
+  const changeNoteOff =
+    typeof input.changeNote === "string" && input.changeNote.trim().length > 0
+      ? builder.createString(input.changeNote.trim())
+      : 0
 
   AssetTemplateUpsertMsg.startAssetTemplateUpsertMsg(builder)
   if (nameOff) AssetTemplateUpsertMsg.addName(builder, nameOff)
@@ -741,6 +802,7 @@ export function encodeAssetTemplateUpsert(input: AssetTemplateUpsertWireInput): 
   if (clearThumbnailUrl) AssetTemplateUpsertMsg.addClearThumbnailUrl(builder, true)
   if (payloadFieldsOff) AssetTemplateUpsertMsg.addPayloadFields(builder, payloadFieldsOff)
   if (hasPayload) AssetTemplateUpsertMsg.addHasPayload(builder, true)
+  if (changeNoteOff) AssetTemplateUpsertMsg.addChangeNote(builder, changeNoteOff)
   const upsertOff = AssetTemplateUpsertMsg.endAssetTemplateUpsertMsg(builder)
 
   ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
@@ -777,5 +839,467 @@ export function decodeAssetTemplateDetail(bytes: ArrayBuffer): AssetTemplate {
       throw new Error("DTPC 响应缺少资产模板详情。")
     }
     return decodeAssetTemplateItem(item)
+  })
+}
+
+export type AssetTrashListWireResult = {
+  folders: AssetFolder[]
+  templates: AssetTemplate[]
+}
+
+export type MultipartUploadInitWireResult = {
+  uploadId: string
+  chunkBytes: number
+  maxFileBytes: number
+}
+
+export type MultipartUploadPartWireResult = {
+  partNumber: number
+  byteLen: number
+  sha256?: string
+}
+
+export type AssetGcWireResult = {
+  dryRun: boolean
+  scannedObjects: number
+  referencedObjects: number
+  orphanObjects: number
+  deletedObjects: number
+  skippedRecentObjects: number
+  reclaimedBytes: number
+  sampleOrphanKeys: string[]
+}
+
+export function decodeAssetTrashList(bytes: ArrayBuffer): AssetTrashListWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.AssetTrashList) {
+      throw new Error("DTPC 响应类型不是 AssetTrashList。")
+    }
+    const msg = env.assetTrashList()
+    if (!msg) return { folders: [], templates: [] }
+    const folders: AssetFolder[] = []
+    for (let i = 0; i < msg.foldersLength(); i += 1) {
+      const f = msg.folders(i)
+      if (f) folders.push(decodeAssetFolderItem(f))
+    }
+    const templates: AssetTemplate[] = []
+    for (let i = 0; i < msg.templatesLength(); i += 1) {
+      const t = msg.templates(i)
+      if (t) templates.push(decodeAssetTemplateItem(t))
+    }
+    return { folders, templates }
+  })
+}
+
+export function encodeAssetTrashActionReq(input: {
+  action: "restore" | "purge" | "empty_trash"
+  targetId?: string
+}): Uint8Array {
+  const builder = new Builder(128)
+  const targetOff = input.targetId ? builder.createString(input.targetId) : 0
+  const action =
+    input.action === "purge"
+      ? AssetTrashAction.Purge
+      : input.action === "empty_trash"
+        ? AssetTrashAction.EmptyTrash
+        : AssetTrashAction.Restore
+
+  AssetTrashActionReqMsg.startAssetTrashActionReqMsg(builder)
+  AssetTrashActionReqMsg.addAction(builder, action)
+  if (targetOff) AssetTrashActionReqMsg.addTargetId(builder, targetOff)
+  const reqOff = AssetTrashActionReqMsg.endAssetTrashActionReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.AssetTrashActionReq)
+  ProjectCatalogEnvelope.addAssetTrashActionReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function encodeMultipartUploadInitReq(input: {
+  filename?: string
+  mimeType?: string
+  totalBytes: number
+  chunkBytes?: number
+}): Uint8Array {
+  const builder = new Builder(256)
+  const filenameOff = input.filename ? builder.createString(input.filename) : 0
+  const mimeOff = input.mimeType ? builder.createString(input.mimeType) : 0
+
+  MultipartUploadInitReqMsg.startMultipartUploadInitReqMsg(builder)
+  if (filenameOff) MultipartUploadInitReqMsg.addFilename(builder, filenameOff)
+  if (mimeOff) MultipartUploadInitReqMsg.addMimeType(builder, mimeOff)
+  MultipartUploadInitReqMsg.addTotalBytes(builder, BigInt(Math.max(0, Math.trunc(input.totalBytes))))
+  if (input.chunkBytes && input.chunkBytes > 0) {
+    MultipartUploadInitReqMsg.addChunkBytes(builder, Math.trunc(input.chunkBytes))
+  }
+  const reqOff = MultipartUploadInitReqMsg.endMultipartUploadInitReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.MultipartUploadInitReq)
+  ProjectCatalogEnvelope.addMultipartUploadInitReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function decodeMultipartUploadInitResp(bytes: ArrayBuffer): MultipartUploadInitWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.MultipartUploadInitResp) {
+      throw new Error("DTPC 响应类型不是 MultipartUploadInitResp。")
+    }
+    const resp = env.multipartUploadInitResp()
+    const uploadId = resp?.uploadId() ?? ""
+    if (!resp || !uploadId) {
+      throw new Error("DTPC 分片上传初始化响应缺少 uploadId。")
+    }
+    return {
+      uploadId,
+      chunkBytes: resp.chunkBytes(),
+      maxFileBytes: Number(resp.maxFileBytes()),
+    }
+  })
+}
+
+export function decodeMultipartUploadPartResp(bytes: ArrayBuffer): MultipartUploadPartWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.MultipartUploadPartResp) {
+      throw new Error("DTPC 响应类型不是 MultipartUploadPartResp。")
+    }
+    const resp = env.multipartUploadPartResp()
+    if (!resp) {
+      throw new Error("DTPC 分片上传响应缺少载荷。")
+    }
+    return {
+      partNumber: resp.partNumber(),
+      byteLen: Number(resp.byteLen()),
+      ...(resp.sha256() ? { sha256: resp.sha256() ?? undefined } : {}),
+    }
+  })
+}
+
+export function encodeMultipartUploadCompleteReq(input: {
+  expectedSha256?: string
+  partCount: number
+}): Uint8Array {
+  const builder = new Builder(256)
+  const shaOff = input.expectedSha256 ? builder.createString(input.expectedSha256) : 0
+
+  MultipartUploadCompleteReqMsg.startMultipartUploadCompleteReqMsg(builder)
+  if (shaOff) MultipartUploadCompleteReqMsg.addExpectedSha256(builder, shaOff)
+  MultipartUploadCompleteReqMsg.addPartCount(builder, Math.max(0, Math.trunc(input.partCount)))
+  const reqOff = MultipartUploadCompleteReqMsg.endMultipartUploadCompleteReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.MultipartUploadCompleteReq)
+  ProjectCatalogEnvelope.addMultipartUploadCompleteReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function encodeAssetGcReq(input: {
+  dryRun: boolean
+  minAgeSeconds?: number
+}): Uint8Array {
+  const builder = new Builder(128)
+  AssetGcReqMsg.startAssetGcReqMsg(builder)
+  AssetGcReqMsg.addDryRun(builder, input.dryRun)
+  AssetGcReqMsg.addMinAgeSeconds(
+    builder,
+    BigInt(Math.max(0, Math.trunc(input.minAgeSeconds ?? 3600))),
+  )
+  const reqOff = AssetGcReqMsg.endAssetGcReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.AssetGcReq)
+  ProjectCatalogEnvelope.addAssetGcReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function decodeAssetGcResp(bytes: ArrayBuffer): AssetGcWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.AssetGcResp) {
+      throw new Error("DTPC 响应类型不是 AssetGcResp。")
+    }
+    const resp = env.assetGcResp()
+    if (!resp) {
+      throw new Error("DTPC 资产 GC 响应缺少载荷。")
+    }
+    const sampleOrphanKeys: string[] = []
+    for (let i = 0; i < resp.sampleOrphanKeysLength(); i += 1) {
+      const k = resp.sampleOrphanKeys(i)
+      if (k) sampleOrphanKeys.push(k)
+    }
+    return {
+      dryRun: resp.dryRun(),
+      scannedObjects: Number(resp.scannedObjects()),
+      referencedObjects: Number(resp.referencedObjects()),
+      orphanObjects: Number(resp.orphanObjects()),
+      deletedObjects: Number(resp.deletedObjects()),
+      skippedRecentObjects: Number(resp.skippedRecentObjects()),
+      reclaimedBytes: Number(resp.reclaimedBytes()),
+      sampleOrphanKeys,
+    }
+  })
+}
+
+export type AuthSessionWireResult = {
+  authenticated: boolean
+  authRequired: boolean
+  userId?: string
+  username?: string
+  displayName?: string
+  tenantId?: string
+  role?: string
+  effectiveOwnerScope: string
+  boundByAuth: boolean
+  expiresAt?: string
+  accessToken?: string
+}
+
+export type AssetProjectReference = {
+  projectId: string
+  projectName: string
+  inTrash: boolean
+  inDraft: boolean
+  inPublished: boolean
+  matchedHashes: string[]
+}
+
+export type AssetReferencesWireResult = {
+  targetId: string
+  assetHashes: string[]
+  references: AssetProjectReference[]
+}
+
+export type MultipartUploadStatusWireResult = {
+  uploadId: string
+  filename?: string
+  mimeType?: string
+  totalBytes: number
+  chunkBytes: number
+  uploadedPartNumbers: number[]
+  uploadedBytes: number
+  expiresAt?: string
+}
+
+export type AssetVersionWireItem = {
+  id: string
+  templateId: string
+  versionNumber: number
+  name: string
+  category: AssetCategory
+  subCategory?: string
+  description?: string
+  thumbnailUrl?: string
+  changeNote?: string
+  createdBy?: string
+  createdAt: string
+  payloadByteLen: number
+}
+
+export function encodeAuthRegisterReq(input: {
+  username: string
+  password: string
+  displayName?: string
+  tenantId?: string
+}): Uint8Array {
+  const builder = new Builder(256)
+  const userOff = builder.createString(input.username)
+  const passOff = builder.createString(input.password)
+  const displayOff = input.displayName?.trim() ? builder.createString(input.displayName.trim()) : 0
+  const tenantOff = input.tenantId?.trim() ? builder.createString(input.tenantId.trim()) : 0
+
+  AuthRegisterReqMsg.startAuthRegisterReqMsg(builder)
+  AuthRegisterReqMsg.addUsername(builder, userOff)
+  AuthRegisterReqMsg.addPassword(builder, passOff)
+  if (displayOff) AuthRegisterReqMsg.addDisplayName(builder, displayOff)
+  if (tenantOff) AuthRegisterReqMsg.addTenantId(builder, tenantOff)
+  const reqOff = AuthRegisterReqMsg.endAuthRegisterReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.AuthRegisterReq)
+  ProjectCatalogEnvelope.addAuthRegisterReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function encodeAuthLoginReq(input: {
+  username: string
+  password: string
+}): Uint8Array {
+  const builder = new Builder(256)
+  const userOff = builder.createString(input.username)
+  const passOff = builder.createString(input.password)
+
+  AuthLoginReqMsg.startAuthLoginReqMsg(builder)
+  AuthLoginReqMsg.addUsername(builder, userOff)
+  AuthLoginReqMsg.addPassword(builder, passOff)
+  const reqOff = AuthLoginReqMsg.endAuthLoginReqMsg(builder)
+
+  ProjectCatalogEnvelope.startProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.addKind(builder, CatalogMessageKind.AuthLoginReq)
+  ProjectCatalogEnvelope.addAuthLoginReq(builder, reqOff)
+  const root = ProjectCatalogEnvelope.endProjectCatalogEnvelope(builder)
+  ProjectCatalogEnvelope.finishProjectCatalogEnvelopeBuffer(builder, root)
+  return builder.asUint8Array()
+}
+
+export function decodeAuthSessionResp(bytes: ArrayBuffer): AuthSessionWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.AuthSessionResp) {
+      throw new Error("DTPC 响应类型不是 AuthSessionResp。")
+    }
+    const resp = env.authSessionResp()
+    if (!resp) {
+      throw new Error("DTPC 会话响应缺少载荷。")
+    }
+    const expMs = resp.expiresAtMs()
+    return {
+      authenticated: resp.authenticated(),
+      authRequired: resp.authRequired(),
+      ...(resp.userId() ? { userId: resp.userId() ?? undefined } : {}),
+      ...(resp.username() ? { username: resp.username() ?? undefined } : {}),
+      ...(resp.displayName() ? { displayName: resp.displayName() ?? undefined } : {}),
+      ...(resp.tenantId() ? { tenantId: resp.tenantId() ?? undefined } : {}),
+      ...(resp.role() ? { role: resp.role() ?? undefined } : {}),
+      effectiveOwnerScope: resp.effectiveOwnerScope() ?? "default",
+      boundByAuth: resp.boundByAuth(),
+      ...(expMs > 0n ? { expiresAt: isoFromMs(expMs) } : {}),
+      ...(resp.accessToken() ? { accessToken: resp.accessToken() ?? undefined } : {}),
+    }
+  })
+}
+
+export function decodeAssetReferencesResp(bytes: ArrayBuffer): AssetReferencesWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.AssetReferencesResp) {
+      throw new Error("DTPC 响应类型不是 AssetReferencesResp。")
+    }
+    const resp = env.assetReferencesResp()
+    if (!resp) {
+      throw new Error("DTPC 引用反查响应缺少载荷。")
+    }
+    const assetHashes: string[] = []
+    for (let i = 0; i < resp.assetHashesLength(); i += 1) {
+      const h = resp.assetHashes(i)
+      if (h) assetHashes.push(h)
+    }
+    const references: AssetProjectReference[] = []
+    for (let i = 0; i < resp.referencesLength(); i += 1) {
+      const item = resp.references(i)
+      if (!item) continue
+      const matchedHashes: string[] = []
+      for (let j = 0; j < item.matchedHashesLength(); j += 1) {
+        const h = item.matchedHashes(j)
+        if (h) matchedHashes.push(h)
+      }
+      references.push({
+        projectId: item.projectId() ?? "",
+        projectName: item.projectName() ?? "",
+        inTrash: item.inTrash(),
+        inDraft: item.inDraft(),
+        inPublished: item.inPublished(),
+        matchedHashes,
+      })
+    }
+    return {
+      targetId: resp.targetId() ?? "",
+      assetHashes,
+      references,
+    }
+  })
+}
+
+export function decodeMultipartUploadStatusResp(
+  bytes: ArrayBuffer,
+): MultipartUploadStatusWireResult {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.MultipartUploadStatusResp) {
+      throw new Error("DTPC 响应类型不是 MultipartUploadStatusResp。")
+    }
+    const resp = env.multipartUploadStatusResp()
+    if (!resp) {
+      throw new Error("DTPC 分片上传状态响应缺少载荷。")
+    }
+    const uploadedPartNumbers: number[] = []
+    for (let i = 0; i < resp.uploadedPartNumbersLength(); i += 1) {
+      const n = resp.uploadedPartNumbers(i)
+      if (typeof n === "number") uploadedPartNumbers.push(n)
+    }
+    const expMs = resp.expiresAtMs()
+    return {
+      uploadId: resp.uploadId() ?? "",
+      ...(resp.filename() ? { filename: resp.filename() ?? undefined } : {}),
+      ...(resp.mimeType() ? { mimeType: resp.mimeType() ?? undefined } : {}),
+      totalBytes: Number(resp.totalBytes()),
+      chunkBytes: resp.chunkBytes(),
+      uploadedPartNumbers,
+      uploadedBytes: Number(resp.uploadedBytes()),
+      ...(expMs > 0n ? { expiresAt: isoFromMs(expMs) } : {}),
+    }
+  })
+}
+
+export function decodeAssetVersionList(bytes: ArrayBuffer): AssetVersionWireItem[] {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.AssetVersionList) {
+      throw new Error("DTPC 响应类型不是 AssetVersionList。")
+    }
+    const list = env.assetVersionList()
+    if (!list) return []
+    const items: AssetVersionWireItem[] = []
+    for (let i = 0; i < list.itemsLength(); i += 1) {
+      const row = list.items(i)
+      if (!row) continue
+      items.push({
+        id: row.id() ?? "",
+        templateId: row.templateId() ?? "",
+        versionNumber: row.versionNumber(),
+        name: row.name() ?? "",
+        category: (row.category() ?? "3d") as AssetCategory,
+        ...(row.subCategory() ? { subCategory: row.subCategory() ?? undefined } : {}),
+        ...(row.description() ? { description: row.description() ?? undefined } : {}),
+        ...(row.thumbnailUrl() ? { thumbnailUrl: row.thumbnailUrl() ?? undefined } : {}),
+        ...(row.changeNote() ? { changeNote: row.changeNote() ?? undefined } : {}),
+        ...(row.createdBy() ? { createdBy: row.createdBy() ?? undefined } : {}),
+        createdAt: isoFromMs(row.createdAtMs()),
+        payloadByteLen: row.payloadByteLen(),
+      })
+    }
+    return items
+  })
+}
+
+export function decodeProjectHistoryList(bytes: ArrayBuffer): ProjectHistoryVersionItem[] {
+  return decodeWithEnvelope(bytes, (env) => {
+    if (env.kind() !== CatalogMessageKind.ProjectHistoryList) {
+      throw new Error("DTPC 响应类型不是 ProjectHistoryList。")
+    }
+    const list = env.projectHistoryList()
+    if (!list) return []
+    const items: ProjectHistoryVersionItem[] = []
+    for (let i = 0; i < list.itemsLength(); i += 1) {
+      const row = list.items(i)
+      if (!row) continue
+      const restoreMs = Number(row.restoreTargetTimestampMs())
+      const snapshotRaw = row.snapshotUrl()
+      items.push({
+        id: row.id() ?? "",
+        projectId: row.projectId() ?? "",
+        revision: row.revision() ?? "",
+        snapshotUrl: snapshotRaw && snapshotRaw.trim().length > 0 ? snapshotRaw : null,
+        action: row.action() === ProjectHistoryAction.Restore ? "restore" : "save",
+        restoreTargetTimestampMs: Number.isFinite(restoreMs) && restoreMs > 0 ? restoreMs : null,
+        createdAtMs: Number(row.createdAtMs()),
+        isCurrent: row.isCurrent(),
+      })
+    }
+    return items
   })
 }

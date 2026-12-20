@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import type { OptionRoleDescriptor } from "@/components/inspector/OptionRoleMenu"
 import { InspectorSection, PanelOptionRow, SHANHAIBI_TOOLTIPS, ValidatedNumberInput } from "./primitives"
 import {
   SHANHAIBI_RESPONSIVE_X_OPTIONS,
@@ -116,15 +117,22 @@ function Row({
   label,
   tooltip,
   disabled,
+  roleDescriptor,
   children,
 }: {
   label: string
   tooltip?: string
   disabled?: boolean
+  roleDescriptor?: Partial<OptionRoleDescriptor>
   children: React.ReactNode
 }) {
   return (
-    <PanelOptionRow label={label} tooltip={tooltip} disabled={disabled}>
+    <PanelOptionRow
+      label={label}
+      tooltip={tooltip}
+      disabled={disabled}
+      roleDescriptor={roleDescriptor}
+    >
       {children}
     </PanelOptionRow>
   )
@@ -310,9 +318,27 @@ export function ControlConfigPanel({ layer, disabled, onUpdateLayer }: Props) {
           }}
         >
           <div className="panel-body">
-            <Row label="不透明度" disabled={disabled}>
+            <Row
+              label="不透明度"
+              disabled={disabled}
+              roleDescriptor={{
+                optionPaths: ["opacity"],
+                valueKind: "number",
+                currentValue: Math.round((layer.opacity ?? 1) * 100),
+                defaultValue: 100,
+                unitSuffix: "%",
+                onApplyValue: (val) => {
+                  const n = Number(val)
+                  if (Number.isFinite(n)) {
+                    onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, n / 100)) })
+                  }
+                },
+              }}
+            >
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="text-[11px] text-muted-foreground">100%</span>
+                <span className="text-[11px] text-muted-foreground">
+                  {Math.round((layer.opacity ?? 1) * 100)}%
+                </span>
               </div>
             </Row>
             <ToggleRow

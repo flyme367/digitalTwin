@@ -885,9 +885,13 @@ pub fn draw_stage_and_boards(
         _ => (1.0, 1.0, 1.0),
     };
 
+    let map2d_edit_isolating =
+        doc.mode == RenderMode::Editor && data.map2d_editing_layer_id.is_some();
+
     // Shanhaibi 6-layer composition order (bottom to top):
     // 6. Backboard background -> 5. Backboard layers
-    if doc.active_role != ActiveRole::Back
+    if !map2d_edit_isolating
+        && doc.active_role != ActiveRole::Back
         && let Some(back) = &doc.backboard
     {
         draw_board_background(
@@ -1016,7 +1020,8 @@ pub fn draw_stage_and_boards(
     }
 
     // 2. Foreboard background -> 1. Foreboard layers
-    if doc.active_role != ActiveRole::Fore
+    if !map2d_edit_isolating
+        && doc.active_role != ActiveRole::Fore
         && let Some(fore) = &doc.foreboard
     {
         if fore.settings.background_enabled
@@ -1324,6 +1329,12 @@ fn draw_board_contents(
         HashSet::new()
     };
     for layer in &board.layers {
+        if mode == RenderMode::Editor
+            && let Some(edit_id) = data.map2d_editing_layer_id
+            && layer.id != edit_id
+        {
+            continue;
+        }
         if digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers) {
             continue;
         }
@@ -1408,7 +1419,21 @@ fn draw_board_contents(
             .with_clip_rect(clipped_artboard);
         unclipped_painter.set_opacity(alpha);
 
-        let allow_interact = mode != RenderMode::Editor;
+        let is_outline_map = layer.category == digitaltwin_scene::WidgetCategory::Map
+            && layer.preset_id.as_deref().is_some_and(|p| {
+                matches!(
+                    p,
+                    "map-china"
+                        | "map-world"
+                        | "map-world-1"
+                        | "map-world-2"
+                        | "map-usa"
+                        | "map-custom"
+                )
+            });
+        let allow_interact = mode != RenderMode::Editor
+            || data.map2d_editing_layer_id == Some(layer.id.as_str())
+            || (is_outline_map && data.editor_hovered_layer == Some(layer.id.as_str()));
         components::draw_layer_widget(
             &painter,
             &unclipped_painter,
@@ -1602,12 +1627,16 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
         let ctx = egui::Context::default();
         let vp = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
@@ -2002,12 +2031,16 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 1.5,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
 
         let ctx = egui::Context::default();

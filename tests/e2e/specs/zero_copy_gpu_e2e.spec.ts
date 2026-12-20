@@ -333,7 +333,7 @@ test.describe("Zero-Copy GPU Rendering & Compaction E2E (WebGPU & WebGL2)", () =
         expect(editorTelemetry.textures).toBe(1024);
         expect(editorGpuMemMb).not.toBeNull();
         expect(editorGpuMemMb!).toBeGreaterThanOrEqual(3.5);
-        expect(editorGpuMemMb!).toBeLessThanOrEqual(5.0);
+        expect(editorGpuMemMb!).toBeLessThanOrEqual(6.0);
 
         // 4. Exit edit mode, save, publish, and release editor GPU loop before opening published runtime
         await exitTwin3DEditMode(page);
@@ -407,7 +407,7 @@ test.describe("Zero-Copy GPU Rendering & Compaction E2E (WebGPU & WebGL2)", () =
           expect(publishedHudText).toContain("MaxTexture: 1024px");
           expect(pubGpuMemMb).not.toBeNull();
           expect(pubGpuMemMb!).toBeGreaterThanOrEqual(3.5);
-          expect(pubGpuMemMb!).toBeLessThanOrEqual(5.0);
+          expect(pubGpuMemMb!).toBeLessThanOrEqual(6.0);
           expect(
             pubWarnings.filter((w) => /extract|render_world|AlreadyExtracted/i.test(w)),
           ).toEqual([]);

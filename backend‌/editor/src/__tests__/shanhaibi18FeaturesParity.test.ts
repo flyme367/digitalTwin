@@ -25,12 +25,11 @@ import {
   layerToPixelRect,
   pixelRectToLayerGeometry,
 } from "@/lib/boardResponsiveLayout"
-import {
-  buildExtensionFunctionBody,
-  createShanhaibiElementRuntime,
-  extractElementEmptyFieldNames,
-  invokeExtensionDefaultLifecycle,
-} from "@/lib/cesiumCompatBridge"
+import { extractExtensionCustomPropertyDefs } from "@/lib/cesiumCompatBridge"
+import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
+import { LUA_INTERNAL_RPC_EVENT } from "@/lib/luaScriptHost"
+import type { LuaScriptCommand } from "@/lib/luaScriptWire"
 import { evaluateDirectJudgeRowFilter } from "@/lib/dataEngine"
 import {
   DEFAULT_BOARD_SETTINGS,
@@ -432,7 +431,7 @@ describe("Shanhaibi v4.7.14 18-Feature Board Editing Full Parity", () => {
     )
   })
 
-  it("Items 8/10/12/17 (二次开发触发选中传递、地图下钻触发器、交互与动态值传递公式计算): executes export class Button Element.empty() selection transfer and evaluates {:payload.*} + {:param} arithmetic", () => {
+  it("Items 8/10/12/17 (二次开发触发选中传递、地图下钻触发器、交互与动态值传递公式计算): executes Lua 5.4 Element.empty() selection transfer and evaluates {:payload.*} + {:param} arithmetic", async () => {
     // Item 10: 2D Map triggers
     const mapTriggerLabels: string[] = MAP_2D_LAYER_TRIGGER_OPTIONS.map((t) => t.label)
     for (const expected of [
@@ -447,96 +446,114 @@ describe("Shanhaibi v4.7.14 18-Feature Board Editing Full Parity", () => {
       assert.ok(mapTriggerLabels.includes(expected), `missing map trigger ${expected}`)
     }
 
-    // Item 8: Official Shanhaibi doc `export class Button` secondary dev selection transfer
-    const officialDocCode = `
-export class Button {
-    选中传递组件 = Element.empty();
-    init() {
-        this.element.addEventListener("触发选中", () => {
-            this.选中传递组件.applySelection({ "姓名": "小张" });
-        });
-        this.element.addEventListener("取消选中", () => {
-            this.选中传递组件.withdrawSelection();
-        });
-    }
+    // Item 8: Official Shanhaibi Lua 5.4 Extension selection transfer
+    const officialLuaCode = `
+local Button = {
+  selectedTarget = Element.empty({ label = "选中传递组件" }),
 }
-`
-    assert.deepEqual(extractElementEmptyFieldNames(officialDocCode), ["选中传递组件"])
+function Button:mounted()
+  self.element:add_event_listener("触发选中", function()
+    self.selectedTarget:apply_selection({ ["姓名"] = "小张" })
+  end)
+  self.element:add_event_listener("取消选中", function()
+    self.selectedTarget:withdraw_selection()
+  end)
+end
+return Button
+`.trim()
 
-    const appliedLog: Array<{ targetId?: string; selection: Record<string, unknown> }> = []
-    const withdrawnLog: Array<{ targetId?: string }> = []
-    const elemRt = createShanhaibiElementRuntime({
-      selfLayerId: "btn-1",
-      onApplySelection: (targetId, selection) => {
-        appliedLog.push({ targetId, selection })
-      },
-      onWithdrawSelection: (targetId) => {
-        withdrawnLog.push({ targetId })
-      },
-    })
-
-    const { body } = buildExtensionFunctionBody(officialDocCode)
-    const fn = new Function(
-      "getOption",
-      "setOption",
-      "getFullData",
-      "setBasicProp",
-      "Extension",
-      "Element",
-      "element",
-      "dw",
-      "ctx",
-      "__payload",
-      "__event",
-      "__dw",
-      "__hookName",
-      body,
+    const propDefs = extractExtensionCustomPropertyDefs(officialLuaCode)
+    assert.deepEqual(
+      propDefs.map((p) => p.name),
+      ["selectedTarget"],
     )
-    const ElementMock = {
-      empty: elemRt.empty,
-      addEventListener: elemRt.addEventListener,
-      removeEventListener: elemRt.removeEventListener,
-      dispatchEvent: elemRt.dispatchEvent,
+
+    const appliedLog: Array<{ targetId?: string; selection: unknown }> = []
+    const withdrawnLog: Array<{ targetId?: string }> = []
+    const engine = await LuaScriptSandboxEngine.create()
+    try {
+      let bridge: LuaExtensionBridge
+      const pendingEvents: Array<{ targetNodeId?: string; eventName: string; payloadJson: string }> = []
+      let draining = false
+      const drainCmds = (cmds: LuaScriptCommand[]) => {
+        for (const cmd of cmds) {
+          if (cmd.kind === "emitEvent" && cmd.eventName === LUA_INTERNAL_RPC_EVENT) {
+            bridge.handleRpc({
+              scriptId: cmd.scriptId,
+              targetNodeId: cmd.targetNodeId ?? "",
+              payloadJson: cmd.payloadJson,
+            })
+          }
+        }
+      }
+      bridge = new LuaExtensionBridge(
+        wrapLuaWorkerHostDispatch({
+          dispatchEvent(ev) {
+            pendingEvents.push({
+              ...(ev.targetNodeId !== undefined ? { targetNodeId: ev.targetNodeId } : {}),
+              eventName: ev.eventName,
+              payloadJson: ev.payloadJson ?? "{}",
+            })
+            if (draining) return
+            draining = true
+            try {
+              while (pendingEvents.length > 0) {
+                drainCmds(engine.handleInput({ kind: "dispatchEvent", event: pendingEvents.shift()! }))
+              }
+            } finally {
+              draining = false
+            }
+          },
+        }),
+        {
+          getProjectSnapshot: () => ({ id: "b1", name: "Proj", title: "Proj", currentBoardId: "b1", variables: {} }),
+          getSceneNodesSnapshot: () => ({
+            "btn-1": { id: "btn-1", key: "btn-1", name: "Btn", type: "control", visible: true, childIds: [], options: {} },
+            "dropdown-target-1": { id: "dropdown-target-1", key: "dropdown-target-1", name: "Dropdown", type: "control", visible: true, childIds: [], options: {} },
+          }),
+          readLayerOption: () => undefined,
+          writeLayerOption: () => {},
+          applyLinkage: () => {},
+          withdrawLinkage: () => {},
+          readData: () => [],
+          applySelection: (targetId, selection) => {
+            appliedLog.push({ targetId, selection })
+          },
+          withdrawSelection: (targetId) => {
+            withdrawnLog.push({ targetId })
+          },
+        },
+      )
+
+      const settingsJson = JSON.stringify({ selectedTarget: "dropdown-target-1" })
+      engine.handleInput({
+        kind: "loadScripts",
+        scripts: [{ id: "btn-ext", name: "Button", targetNodeId: "btn-1", enabled: true, code: officialLuaCode }],
+      })
+      bridge.syncAll({
+        "btn-ext": {
+          scriptId: "btn-ext",
+          name: "Button",
+          isExtension: true,
+          enabled: true,
+          elementId: "btn-1",
+          layerId: "btn-1",
+          settingsJson,
+        },
+      })
+      bridge.startLifecycle(["btn-ext"])
+
+      bridge.dispatchElementEvent("btn-1", "触发选中", { eventName: "触发选中" })
+      assert.equal(appliedLog.length, 1)
+      assert.equal(appliedLog[0]?.targetId, "dropdown-target-1")
+      assert.deepEqual(appliedLog[0]?.selection, { 姓名: "小张" })
+
+      bridge.dispatchElementEvent("btn-1", "取消选中", { eventName: "取消选中" })
+      assert.equal(withdrawnLog.length, 1)
+      assert.equal(withdrawnLog[0]?.targetId, "dropdown-target-1")
+    } finally {
+      engine.close()
     }
-    const dwMock = { settings: { 选中传递组件: "dropdown-target-1" } }
-    const mountedEnv = fn(
-      noop,
-      noop,
-      () => [],
-      noop,
-      {},
-      ElementMock,
-      ElementMock,
-      dwMock,
-      {},
-      {},
-      {},
-      dwMock,
-      "mounted",
-    ) as { defaultExport: unknown }
-
-    assert.ok(mountedEnv.defaultExport)
-
-    // Dispatching "触发选中" via lifecycle custom event invokes applySelection({ "姓名": "小张" })
-    invokeExtensionDefaultLifecycle(mountedEnv.defaultExport, "custom", {
-      ctx: {},
-      payload: { eventName: "触发选中" },
-      event: { eventName: "触发选中" },
-      dw: dwMock,
-    })
-    assert.equal(appliedLog.length, 1)
-    assert.equal(appliedLog[0]?.targetId, "dropdown-target-1")
-    assert.deepEqual(appliedLog[0]?.selection, { 姓名: "小张" })
-
-    // Dispatching "取消选中" invokes withdrawSelection()
-    invokeExtensionDefaultLifecycle(mountedEnv.defaultExport, "custom", {
-      ctx: {},
-      payload: { eventName: "取消选中" },
-      event: { eventName: "取消选中" },
-      dw: dwMock,
-    })
-    assert.equal(withdrawnLog.length, 1)
-    assert.equal(withdrawnLog[0]?.targetId, "dropdown-target-1")
 
     // Items 12 & 17: Dynamic value passing {:payload.*}, {:<param>}, arithmetic & noop payload logging
     assert.equal(evaluateSafeArithmeticExpression("(10 + 5) * 2 - 4 / 2"), 28)

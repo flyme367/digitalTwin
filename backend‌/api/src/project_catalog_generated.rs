@@ -284,6 +284,94 @@ impl<'a> ::flatbuffers::Verifiable for CatalogValueKind {
 
 impl ::flatbuffers::SimpleToVerifyInSlice for CatalogValueKind {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_ASSET_TRASH_ACTION: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_ASSET_TRASH_ACTION: u8 = 2;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_ASSET_TRASH_ACTION: [AssetTrashAction; 3] = [
+  AssetTrashAction::Restore,
+  AssetTrashAction::Purge,
+  AssetTrashAction::EmptyTrash,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct AssetTrashAction(pub u8);
+#[allow(non_upper_case_globals)]
+impl AssetTrashAction {
+  pub const Restore: Self = Self(0);
+  pub const Purge: Self = Self(1);
+  pub const EmptyTrash: Self = Self(2);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Restore,
+    Self::Purge,
+    Self::EmptyTrash,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Restore => Some("Restore"),
+      Self::Purge => Some("Purge"),
+      Self::EmptyTrash => Some("EmptyTrash"),
+      _ => None,
+    }
+  }
+}
+impl ::core::fmt::Debug for AssetTrashAction {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for AssetTrashAction {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl ::flatbuffers::Push for AssetTrashAction {
+    type Output = AssetTrashAction;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for AssetTrashAction {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> ::flatbuffers::Verifiable for AssetTrashAction {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for AssetTrashAction {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_CLOUD_SESSION_ACTION: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MAX_CLOUD_SESSION_ACTION: u8 = 2;
@@ -460,12 +548,96 @@ impl<'a> ::flatbuffers::Verifiable for ProjectTrashAction {
 
 impl ::flatbuffers::SimpleToVerifyInSlice for ProjectTrashAction {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MIN_CATALOG_MESSAGE_KIND: u8 = 0;
+pub const ENUM_MIN_PROJECT_HISTORY_ACTION: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_CATALOG_MESSAGE_KIND: u8 = 18;
+pub const ENUM_MAX_PROJECT_HISTORY_ACTION: u8 = 1;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_CATALOG_MESSAGE_KIND: [CatalogMessageKind; 19] = [
+pub const ENUM_VALUES_PROJECT_HISTORY_ACTION: [ProjectHistoryAction; 2] = [
+  ProjectHistoryAction::Save,
+  ProjectHistoryAction::Restore,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct ProjectHistoryAction(pub u8);
+#[allow(non_upper_case_globals)]
+impl ProjectHistoryAction {
+  pub const Save: Self = Self(0);
+  pub const Restore: Self = Self(1);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 1;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Save,
+    Self::Restore,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Save => Some("Save"),
+      Self::Restore => Some("Restore"),
+      _ => None,
+    }
+  }
+}
+impl ::core::fmt::Debug for ProjectHistoryAction {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for ProjectHistoryAction {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl ::flatbuffers::Push for ProjectHistoryAction {
+    type Output = ProjectHistoryAction;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for ProjectHistoryAction {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> ::flatbuffers::Verifiable for ProjectHistoryAction {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for ProjectHistoryAction {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_CATALOG_MESSAGE_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_CATALOG_MESSAGE_KIND: u8 = 33;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_CATALOG_MESSAGE_KIND: [CatalogMessageKind; 34] = [
   CatalogMessageKind::ProjectList,
   CatalogMessageKind::ProjectDetail,
   CatalogMessageKind::ProjectUpsert,
@@ -485,6 +657,21 @@ pub const ENUM_VALUES_CATALOG_MESSAGE_KIND: [CatalogMessageKind; 19] = [
   CatalogMessageKind::ProjectImportReq,
   CatalogMessageKind::ProjectExportReq,
   CatalogMessageKind::ProjectExportResp,
+  CatalogMessageKind::AssetTrashList,
+  CatalogMessageKind::AssetTrashActionReq,
+  CatalogMessageKind::MultipartUploadInitReq,
+  CatalogMessageKind::MultipartUploadInitResp,
+  CatalogMessageKind::MultipartUploadPartResp,
+  CatalogMessageKind::MultipartUploadCompleteReq,
+  CatalogMessageKind::AssetGcReq,
+  CatalogMessageKind::AssetGcResp,
+  CatalogMessageKind::AuthRegisterReq,
+  CatalogMessageKind::AuthLoginReq,
+  CatalogMessageKind::AuthSessionResp,
+  CatalogMessageKind::AssetReferencesResp,
+  CatalogMessageKind::MultipartUploadStatusResp,
+  CatalogMessageKind::AssetVersionList,
+  CatalogMessageKind::ProjectHistoryList,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -511,9 +698,24 @@ impl CatalogMessageKind {
   pub const ProjectImportReq: Self = Self(16);
   pub const ProjectExportReq: Self = Self(17);
   pub const ProjectExportResp: Self = Self(18);
+  pub const AssetTrashList: Self = Self(19);
+  pub const AssetTrashActionReq: Self = Self(20);
+  pub const MultipartUploadInitReq: Self = Self(21);
+  pub const MultipartUploadInitResp: Self = Self(22);
+  pub const MultipartUploadPartResp: Self = Self(23);
+  pub const MultipartUploadCompleteReq: Self = Self(24);
+  pub const AssetGcReq: Self = Self(25);
+  pub const AssetGcResp: Self = Self(26);
+  pub const AuthRegisterReq: Self = Self(27);
+  pub const AuthLoginReq: Self = Self(28);
+  pub const AuthSessionResp: Self = Self(29);
+  pub const AssetReferencesResp: Self = Self(30);
+  pub const MultipartUploadStatusResp: Self = Self(31);
+  pub const AssetVersionList: Self = Self(32);
+  pub const ProjectHistoryList: Self = Self(33);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 18;
+  pub const ENUM_MAX: u8 = 33;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::ProjectList,
     Self::ProjectDetail,
@@ -534,6 +736,21 @@ impl CatalogMessageKind {
     Self::ProjectImportReq,
     Self::ProjectExportReq,
     Self::ProjectExportResp,
+    Self::AssetTrashList,
+    Self::AssetTrashActionReq,
+    Self::MultipartUploadInitReq,
+    Self::MultipartUploadInitResp,
+    Self::MultipartUploadPartResp,
+    Self::MultipartUploadCompleteReq,
+    Self::AssetGcReq,
+    Self::AssetGcResp,
+    Self::AuthRegisterReq,
+    Self::AuthLoginReq,
+    Self::AuthSessionResp,
+    Self::AssetReferencesResp,
+    Self::MultipartUploadStatusResp,
+    Self::AssetVersionList,
+    Self::ProjectHistoryList,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -557,6 +774,21 @@ impl CatalogMessageKind {
       Self::ProjectImportReq => Some("ProjectImportReq"),
       Self::ProjectExportReq => Some("ProjectExportReq"),
       Self::ProjectExportResp => Some("ProjectExportResp"),
+      Self::AssetTrashList => Some("AssetTrashList"),
+      Self::AssetTrashActionReq => Some("AssetTrashActionReq"),
+      Self::MultipartUploadInitReq => Some("MultipartUploadInitReq"),
+      Self::MultipartUploadInitResp => Some("MultipartUploadInitResp"),
+      Self::MultipartUploadPartResp => Some("MultipartUploadPartResp"),
+      Self::MultipartUploadCompleteReq => Some("MultipartUploadCompleteReq"),
+      Self::AssetGcReq => Some("AssetGcReq"),
+      Self::AssetGcResp => Some("AssetGcResp"),
+      Self::AuthRegisterReq => Some("AuthRegisterReq"),
+      Self::AuthLoginReq => Some("AuthLoginReq"),
+      Self::AuthSessionResp => Some("AuthSessionResp"),
+      Self::AssetReferencesResp => Some("AssetReferencesResp"),
+      Self::MultipartUploadStatusResp => Some("MultipartUploadStatusResp"),
+      Self::AssetVersionList => Some("AssetVersionList"),
+      Self::ProjectHistoryList => Some("ProjectHistoryList"),
       _ => None,
     }
   }
@@ -640,6 +872,8 @@ impl<'a> ProjectRecordMeta<'a> {
   pub const VT_UPDATED_AT_MS: ::flatbuffers::VOffsetT = 24;
   pub const VT_DTPJ_SUMMARY: ::flatbuffers::VOffsetT = 26;
   pub const VT_DELETED_AT_MS: ::flatbuffers::VOffsetT = 28;
+  pub const VT_PINNED_AT_MS: ::flatbuffers::VOffsetT = 30;
+  pub const VT_COVER_URL: ::flatbuffers::VOffsetT = 32;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -651,9 +885,11 @@ impl<'a> ProjectRecordMeta<'a> {
     args: &'args ProjectRecordMetaArgs<'args>
   ) -> ::flatbuffers::WIPOffset<ProjectRecordMeta<'bldr>> {
     let mut builder = ProjectRecordMetaBuilder::new(_fbb);
+    builder.add_pinned_at_ms(args.pinned_at_ms);
     builder.add_deleted_at_ms(args.deleted_at_ms);
     builder.add_updated_at_ms(args.updated_at_ms);
     builder.add_created_at_ms(args.created_at_ms);
+    if let Some(x) = args.cover_url { builder.add_cover_url(x); }
     if let Some(x) = args.dtpj_summary { builder.add_dtpj_summary(x); }
     if let Some(x) = args.published_hash { builder.add_published_hash(x); }
     if let Some(x) = args.published_slug { builder.add_published_slug(x); }
@@ -759,6 +995,20 @@ impl<'a> ProjectRecordMeta<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u64>(ProjectRecordMeta::VT_DELETED_AT_MS, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn pinned_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ProjectRecordMeta::VT_PINNED_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn cover_url(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectRecordMeta::VT_COVER_URL, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for ProjectRecordMeta<'_> {
@@ -780,6 +1030,8 @@ impl ::flatbuffers::Verifiable for ProjectRecordMeta<'_> {
      .visit_field::<u64>("updated_at_ms", Self::VT_UPDATED_AT_MS, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("dtpj_summary", Self::VT_DTPJ_SUMMARY, false)?
      .visit_field::<u64>("deleted_at_ms", Self::VT_DELETED_AT_MS, false)?
+     .visit_field::<u64>("pinned_at_ms", Self::VT_PINNED_AT_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("cover_url", Self::VT_COVER_URL, false)?
      .finish();
     Ok(())
   }
@@ -798,6 +1050,8 @@ pub struct ProjectRecordMetaArgs<'a> {
     pub updated_at_ms: u64,
     pub dtpj_summary: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
     pub deleted_at_ms: u64,
+    pub pinned_at_ms: u64,
+    pub cover_url: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for ProjectRecordMetaArgs<'a> {
   #[inline]
@@ -816,6 +1070,8 @@ impl<'a> Default for ProjectRecordMetaArgs<'a> {
       updated_at_ms: 0,
       dtpj_summary: None,
       deleted_at_ms: 0,
+      pinned_at_ms: 0,
+      cover_url: None,
     }
   }
 }
@@ -878,6 +1134,14 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectRecordMetaBuilder<'a, 
     self.fbb_.push_slot::<u64>(ProjectRecordMeta::VT_DELETED_AT_MS, deleted_at_ms, 0);
   }
   #[inline]
+  pub fn add_pinned_at_ms(&mut self, pinned_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(ProjectRecordMeta::VT_PINNED_AT_MS, pinned_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_cover_url(&mut self, cover_url: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectRecordMeta::VT_COVER_URL, cover_url);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectRecordMetaBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ProjectRecordMetaBuilder {
@@ -910,6 +1174,8 @@ impl ::core::fmt::Debug for ProjectRecordMeta<'_> {
       ds.field("updated_at_ms", &self.updated_at_ms());
       ds.field("dtpj_summary", &self.dtpj_summary());
       ds.field("deleted_at_ms", &self.deleted_at_ms());
+      ds.field("pinned_at_ms", &self.pinned_at_ms());
+      ds.field("cover_url", &self.cover_url());
       ds.finish()
   }
 }
@@ -1125,6 +1391,11 @@ impl<'a> ProjectUpsertMsg<'a> {
   pub const VT_CLEAR_EXPECTED_REVISION: ::flatbuffers::VOffsetT = 22;
   pub const VT_DTPJ_SNAPSHOT: ::flatbuffers::VOffsetT = 24;
   pub const VT_CLEAR_SCENE: ::flatbuffers::VOffsetT = 26;
+  pub const VT_HISTORY_SNAPSHOT_URL: ::flatbuffers::VOffsetT = 28;
+  pub const VT_HAS_PINNED: ::flatbuffers::VOffsetT = 30;
+  pub const VT_PINNED: ::flatbuffers::VOffsetT = 32;
+  pub const VT_COVER_URL: ::flatbuffers::VOffsetT = 34;
+  pub const VT_CLEAR_COVER_URL: ::flatbuffers::VOffsetT = 36;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1136,12 +1407,17 @@ impl<'a> ProjectUpsertMsg<'a> {
     args: &'args ProjectUpsertMsgArgs<'args>
   ) -> ::flatbuffers::WIPOffset<ProjectUpsertMsg<'bldr>> {
     let mut builder = ProjectUpsertMsgBuilder::new(_fbb);
+    if let Some(x) = args.cover_url { builder.add_cover_url(x); }
+    if let Some(x) = args.history_snapshot_url { builder.add_history_snapshot_url(x); }
     if let Some(x) = args.dtpj_snapshot { builder.add_dtpj_snapshot(x); }
     if let Some(x) = args.expected_revision { builder.add_expected_revision(x); }
     if let Some(x) = args.template_id { builder.add_template_id(x); }
     if let Some(x) = args.tags { builder.add_tags(x); }
     if let Some(x) = args.folder_id { builder.add_folder_id(x); }
     if let Some(x) = args.name { builder.add_name(x); }
+    builder.add_clear_cover_url(args.clear_cover_url);
+    builder.add_pinned(args.pinned);
+    builder.add_has_pinned(args.has_pinned);
     builder.add_clear_scene(args.clear_scene);
     builder.add_clear_expected_revision(args.clear_expected_revision);
     builder.add_has_tags(args.has_tags);
@@ -1236,6 +1512,41 @@ impl<'a> ProjectUpsertMsg<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(ProjectUpsertMsg::VT_CLEAR_SCENE, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn history_snapshot_url(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectUpsertMsg::VT_HISTORY_SNAPSHOT_URL, None)}
+  }
+  #[inline]
+  pub fn has_pinned(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ProjectUpsertMsg::VT_HAS_PINNED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn pinned(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ProjectUpsertMsg::VT_PINNED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn cover_url(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectUpsertMsg::VT_COVER_URL, None)}
+  }
+  #[inline]
+  pub fn clear_cover_url(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ProjectUpsertMsg::VT_CLEAR_COVER_URL, Some(false)).unwrap()}
+  }
 }
 
 impl ::flatbuffers::Verifiable for ProjectUpsertMsg<'_> {
@@ -1256,6 +1567,11 @@ impl ::flatbuffers::Verifiable for ProjectUpsertMsg<'_> {
      .visit_field::<bool>("clear_expected_revision", Self::VT_CLEAR_EXPECTED_REVISION, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("dtpj_snapshot", Self::VT_DTPJ_SNAPSHOT, false)?
      .visit_field::<bool>("clear_scene", Self::VT_CLEAR_SCENE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("history_snapshot_url", Self::VT_HISTORY_SNAPSHOT_URL, false)?
+     .visit_field::<bool>("has_pinned", Self::VT_HAS_PINNED, false)?
+     .visit_field::<bool>("pinned", Self::VT_PINNED, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("cover_url", Self::VT_COVER_URL, false)?
+     .visit_field::<bool>("clear_cover_url", Self::VT_CLEAR_COVER_URL, false)?
      .finish();
     Ok(())
   }
@@ -1273,6 +1589,11 @@ pub struct ProjectUpsertMsgArgs<'a> {
     pub clear_expected_revision: bool,
     pub dtpj_snapshot: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
     pub clear_scene: bool,
+    pub history_snapshot_url: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub has_pinned: bool,
+    pub pinned: bool,
+    pub cover_url: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub clear_cover_url: bool,
 }
 impl<'a> Default for ProjectUpsertMsgArgs<'a> {
   #[inline]
@@ -1290,6 +1611,11 @@ impl<'a> Default for ProjectUpsertMsgArgs<'a> {
       clear_expected_revision: false,
       dtpj_snapshot: None,
       clear_scene: false,
+      history_snapshot_url: None,
+      has_pinned: false,
+      pinned: false,
+      cover_url: None,
+      clear_cover_url: false,
     }
   }
 }
@@ -1348,6 +1674,26 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectUpsertMsgBuilder<'a, '
     self.fbb_.push_slot::<bool>(ProjectUpsertMsg::VT_CLEAR_SCENE, clear_scene, false);
   }
   #[inline]
+  pub fn add_history_snapshot_url(&mut self, history_snapshot_url: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectUpsertMsg::VT_HISTORY_SNAPSHOT_URL, history_snapshot_url);
+  }
+  #[inline]
+  pub fn add_has_pinned(&mut self, has_pinned: bool) {
+    self.fbb_.push_slot::<bool>(ProjectUpsertMsg::VT_HAS_PINNED, has_pinned, false);
+  }
+  #[inline]
+  pub fn add_pinned(&mut self, pinned: bool) {
+    self.fbb_.push_slot::<bool>(ProjectUpsertMsg::VT_PINNED, pinned, false);
+  }
+  #[inline]
+  pub fn add_cover_url(&mut self, cover_url: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectUpsertMsg::VT_COVER_URL, cover_url);
+  }
+  #[inline]
+  pub fn add_clear_cover_url(&mut self, clear_cover_url: bool) {
+    self.fbb_.push_slot::<bool>(ProjectUpsertMsg::VT_CLEAR_COVER_URL, clear_cover_url, false);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectUpsertMsgBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ProjectUpsertMsgBuilder {
@@ -1377,6 +1723,11 @@ impl ::core::fmt::Debug for ProjectUpsertMsg<'_> {
       ds.field("clear_expected_revision", &self.clear_expected_revision());
       ds.field("dtpj_snapshot", &self.dtpj_snapshot());
       ds.field("clear_scene", &self.clear_scene());
+      ds.field("history_snapshot_url", &self.history_snapshot_url());
+      ds.field("has_pinned", &self.has_pinned());
+      ds.field("pinned", &self.pinned());
+      ds.field("cover_url", &self.cover_url());
+      ds.field("clear_cover_url", &self.clear_cover_url());
       ds.finish()
   }
 }
@@ -2168,6 +2519,8 @@ impl<'a> AssetFolderItem<'a> {
   pub const VT_PARENT_ID: ::flatbuffers::VOffsetT = 8;
   pub const VT_CREATED_AT_MS: ::flatbuffers::VOffsetT = 10;
   pub const VT_UPDATED_AT_MS: ::flatbuffers::VOffsetT = 12;
+  pub const VT_DELETED_AT_MS: ::flatbuffers::VOffsetT = 14;
+  pub const VT_OWNER_SCOPE: ::flatbuffers::VOffsetT = 16;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2179,8 +2532,10 @@ impl<'a> AssetFolderItem<'a> {
     args: &'args AssetFolderItemArgs<'args>
   ) -> ::flatbuffers::WIPOffset<AssetFolderItem<'bldr>> {
     let mut builder = AssetFolderItemBuilder::new(_fbb);
+    builder.add_deleted_at_ms(args.deleted_at_ms);
     builder.add_updated_at_ms(args.updated_at_ms);
     builder.add_created_at_ms(args.created_at_ms);
+    if let Some(x) = args.owner_scope { builder.add_owner_scope(x); }
     if let Some(x) = args.parent_id { builder.add_parent_id(x); }
     if let Some(x) = args.name { builder.add_name(x); }
     if let Some(x) = args.id { builder.add_id(x); }
@@ -2223,6 +2578,20 @@ impl<'a> AssetFolderItem<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u64>(AssetFolderItem::VT_UPDATED_AT_MS, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn deleted_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetFolderItem::VT_DELETED_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn owner_scope(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetFolderItem::VT_OWNER_SCOPE, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for AssetFolderItem<'_> {
@@ -2236,6 +2605,8 @@ impl ::flatbuffers::Verifiable for AssetFolderItem<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("parent_id", Self::VT_PARENT_ID, false)?
      .visit_field::<u64>("created_at_ms", Self::VT_CREATED_AT_MS, false)?
      .visit_field::<u64>("updated_at_ms", Self::VT_UPDATED_AT_MS, false)?
+     .visit_field::<u64>("deleted_at_ms", Self::VT_DELETED_AT_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("owner_scope", Self::VT_OWNER_SCOPE, false)?
      .finish();
     Ok(())
   }
@@ -2246,6 +2617,8 @@ pub struct AssetFolderItemArgs<'a> {
     pub parent_id: Option<::flatbuffers::WIPOffset<&'a str>>,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+    pub deleted_at_ms: u64,
+    pub owner_scope: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for AssetFolderItemArgs<'a> {
   #[inline]
@@ -2256,6 +2629,8 @@ impl<'a> Default for AssetFolderItemArgs<'a> {
       parent_id: None,
       created_at_ms: 0,
       updated_at_ms: 0,
+      deleted_at_ms: 0,
+      owner_scope: None,
     }
   }
 }
@@ -2286,6 +2661,14 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetFolderItemBuilder<'a, 'b
     self.fbb_.push_slot::<u64>(AssetFolderItem::VT_UPDATED_AT_MS, updated_at_ms, 0);
   }
   #[inline]
+  pub fn add_deleted_at_ms(&mut self, deleted_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(AssetFolderItem::VT_DELETED_AT_MS, deleted_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_owner_scope(&mut self, owner_scope: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetFolderItem::VT_OWNER_SCOPE, owner_scope);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetFolderItemBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     AssetFolderItemBuilder {
@@ -2310,6 +2693,8 @@ impl ::core::fmt::Debug for AssetFolderItem<'_> {
       ds.field("parent_id", &self.parent_id());
       ds.field("created_at_ms", &self.created_at_ms());
       ds.field("updated_at_ms", &self.updated_at_ms());
+      ds.field("deleted_at_ms", &self.deleted_at_ms());
+      ds.field("owner_scope", &self.owner_scope());
       ds.finish()
   }
 }
@@ -2663,6 +3048,8 @@ impl<'a> AssetTemplateItem<'a> {
   pub const VT_PAYLOAD_FIELDS: ::flatbuffers::VOffsetT = 20;
   pub const VT_CREATED_AT_MS: ::flatbuffers::VOffsetT = 22;
   pub const VT_UPDATED_AT_MS: ::flatbuffers::VOffsetT = 24;
+  pub const VT_DELETED_AT_MS: ::flatbuffers::VOffsetT = 26;
+  pub const VT_OWNER_SCOPE: ::flatbuffers::VOffsetT = 28;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -2674,8 +3061,10 @@ impl<'a> AssetTemplateItem<'a> {
     args: &'args AssetTemplateItemArgs<'args>
   ) -> ::flatbuffers::WIPOffset<AssetTemplateItem<'bldr>> {
     let mut builder = AssetTemplateItemBuilder::new(_fbb);
+    builder.add_deleted_at_ms(args.deleted_at_ms);
     builder.add_updated_at_ms(args.updated_at_ms);
     builder.add_created_at_ms(args.created_at_ms);
+    if let Some(x) = args.owner_scope { builder.add_owner_scope(x); }
     if let Some(x) = args.payload_fields { builder.add_payload_fields(x); }
     if let Some(x) = args.thumbnail_url { builder.add_thumbnail_url(x); }
     if let Some(x) = args.description { builder.add_description(x); }
@@ -2766,6 +3155,20 @@ impl<'a> AssetTemplateItem<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u64>(AssetTemplateItem::VT_UPDATED_AT_MS, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn deleted_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetTemplateItem::VT_DELETED_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn owner_scope(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetTemplateItem::VT_OWNER_SCOPE, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for AssetTemplateItem<'_> {
@@ -2785,6 +3188,8 @@ impl ::flatbuffers::Verifiable for AssetTemplateItem<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<CatalogField>>>>("payload_fields", Self::VT_PAYLOAD_FIELDS, false)?
      .visit_field::<u64>("created_at_ms", Self::VT_CREATED_AT_MS, false)?
      .visit_field::<u64>("updated_at_ms", Self::VT_UPDATED_AT_MS, false)?
+     .visit_field::<u64>("deleted_at_ms", Self::VT_DELETED_AT_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("owner_scope", Self::VT_OWNER_SCOPE, false)?
      .finish();
     Ok(())
   }
@@ -2801,6 +3206,8 @@ pub struct AssetTemplateItemArgs<'a> {
     pub payload_fields: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<CatalogField<'a>>>>>,
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
+    pub deleted_at_ms: u64,
+    pub owner_scope: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for AssetTemplateItemArgs<'a> {
   #[inline]
@@ -2817,6 +3224,8 @@ impl<'a> Default for AssetTemplateItemArgs<'a> {
       payload_fields: None,
       created_at_ms: 0,
       updated_at_ms: 0,
+      deleted_at_ms: 0,
+      owner_scope: None,
     }
   }
 }
@@ -2871,6 +3280,14 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetTemplateItemBuilder<'a, 
     self.fbb_.push_slot::<u64>(AssetTemplateItem::VT_UPDATED_AT_MS, updated_at_ms, 0);
   }
   #[inline]
+  pub fn add_deleted_at_ms(&mut self, deleted_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(AssetTemplateItem::VT_DELETED_AT_MS, deleted_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_owner_scope(&mut self, owner_scope: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetTemplateItem::VT_OWNER_SCOPE, owner_scope);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetTemplateItemBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     AssetTemplateItemBuilder {
@@ -2902,6 +3319,1083 @@ impl ::core::fmt::Debug for AssetTemplateItem<'_> {
       ds.field("payload_fields", &self.payload_fields());
       ds.field("created_at_ms", &self.created_at_ms());
       ds.field("updated_at_ms", &self.updated_at_ms());
+      ds.field("deleted_at_ms", &self.deleted_at_ms());
+      ds.field("owner_scope", &self.owner_scope());
+      ds.finish()
+  }
+}
+pub enum AssetTrashListMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetTrashListMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetTrashListMsg<'a> {
+  type Inner = AssetTrashListMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetTrashListMsg<'a> {
+  pub const VT_FOLDERS: ::flatbuffers::VOffsetT = 4;
+  pub const VT_TEMPLATES: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetTrashListMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetTrashListMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetTrashListMsg<'bldr>> {
+    let mut builder = AssetTrashListMsgBuilder::new(_fbb);
+    if let Some(x) = args.templates { builder.add_templates(x); }
+    if let Some(x) = args.folders { builder.add_folders(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn folders(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetFolderItem<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetFolderItem>>>>(AssetTrashListMsg::VT_FOLDERS, None)}
+  }
+  #[inline]
+  pub fn templates(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetTemplateItem<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetTemplateItem>>>>(AssetTrashListMsg::VT_TEMPLATES, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetTrashListMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<AssetFolderItem>>>>("folders", Self::VT_FOLDERS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<AssetTemplateItem>>>>("templates", Self::VT_TEMPLATES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetTrashListMsgArgs<'a> {
+    pub folders: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetFolderItem<'a>>>>>,
+    pub templates: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetTemplateItem<'a>>>>>,
+}
+impl<'a> Default for AssetTrashListMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetTrashListMsgArgs {
+      folders: None,
+      templates: None,
+    }
+  }
+}
+
+pub struct AssetTrashListMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetTrashListMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_folders(&mut self, folders: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<AssetFolderItem<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetTrashListMsg::VT_FOLDERS, folders);
+  }
+  #[inline]
+  pub fn add_templates(&mut self, templates: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<AssetTemplateItem<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetTrashListMsg::VT_TEMPLATES, templates);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetTrashListMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetTrashListMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetTrashListMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetTrashListMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetTrashListMsg");
+      ds.field("folders", &self.folders());
+      ds.field("templates", &self.templates());
+      ds.finish()
+  }
+}
+pub enum AssetTrashActionReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetTrashActionReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetTrashActionReqMsg<'a> {
+  type Inner = AssetTrashActionReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetTrashActionReqMsg<'a> {
+  pub const VT_ACTION: ::flatbuffers::VOffsetT = 4;
+  pub const VT_TARGET_ID: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetTrashActionReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetTrashActionReqMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetTrashActionReqMsg<'bldr>> {
+    let mut builder = AssetTrashActionReqMsgBuilder::new(_fbb);
+    if let Some(x) = args.target_id { builder.add_target_id(x); }
+    builder.add_action(args.action);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn action(&self) -> AssetTrashAction {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<AssetTrashAction>(AssetTrashActionReqMsg::VT_ACTION, Some(AssetTrashAction::Restore)).unwrap()}
+  }
+  #[inline]
+  pub fn target_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetTrashActionReqMsg::VT_TARGET_ID, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetTrashActionReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<AssetTrashAction>("action", Self::VT_ACTION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("target_id", Self::VT_TARGET_ID, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetTrashActionReqMsgArgs<'a> {
+    pub action: AssetTrashAction,
+    pub target_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for AssetTrashActionReqMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetTrashActionReqMsgArgs {
+      action: AssetTrashAction::Restore,
+      target_id: None,
+    }
+  }
+}
+
+pub struct AssetTrashActionReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetTrashActionReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_action(&mut self, action: AssetTrashAction) {
+    self.fbb_.push_slot::<AssetTrashAction>(AssetTrashActionReqMsg::VT_ACTION, action, AssetTrashAction::Restore);
+  }
+  #[inline]
+  pub fn add_target_id(&mut self, target_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetTrashActionReqMsg::VT_TARGET_ID, target_id);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetTrashActionReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetTrashActionReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetTrashActionReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetTrashActionReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetTrashActionReqMsg");
+      ds.field("action", &self.action());
+      ds.field("target_id", &self.target_id());
+      ds.finish()
+  }
+}
+pub enum MultipartUploadInitReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct MultipartUploadInitReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for MultipartUploadInitReqMsg<'a> {
+  type Inner = MultipartUploadInitReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> MultipartUploadInitReqMsg<'a> {
+  pub const VT_FILENAME: ::flatbuffers::VOffsetT = 4;
+  pub const VT_MIME_TYPE: ::flatbuffers::VOffsetT = 6;
+  pub const VT_TOTAL_BYTES: ::flatbuffers::VOffsetT = 8;
+  pub const VT_CHUNK_BYTES: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    MultipartUploadInitReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args MultipartUploadInitReqMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<MultipartUploadInitReqMsg<'bldr>> {
+    let mut builder = MultipartUploadInitReqMsgBuilder::new(_fbb);
+    builder.add_total_bytes(args.total_bytes);
+    builder.add_chunk_bytes(args.chunk_bytes);
+    if let Some(x) = args.mime_type { builder.add_mime_type(x); }
+    if let Some(x) = args.filename { builder.add_filename(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn filename(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadInitReqMsg::VT_FILENAME, None)}
+  }
+  #[inline]
+  pub fn mime_type(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadInitReqMsg::VT_MIME_TYPE, None)}
+  }
+  #[inline]
+  pub fn total_bytes(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadInitReqMsg::VT_TOTAL_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn chunk_bytes(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(MultipartUploadInitReqMsg::VT_CHUNK_BYTES, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for MultipartUploadInitReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("filename", Self::VT_FILENAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("mime_type", Self::VT_MIME_TYPE, false)?
+     .visit_field::<u64>("total_bytes", Self::VT_TOTAL_BYTES, false)?
+     .visit_field::<u32>("chunk_bytes", Self::VT_CHUNK_BYTES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct MultipartUploadInitReqMsgArgs<'a> {
+    pub filename: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub mime_type: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub total_bytes: u64,
+    pub chunk_bytes: u32,
+}
+impl<'a> Default for MultipartUploadInitReqMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    MultipartUploadInitReqMsgArgs {
+      filename: None,
+      mime_type: None,
+      total_bytes: 0,
+      chunk_bytes: 0,
+    }
+  }
+}
+
+pub struct MultipartUploadInitReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MultipartUploadInitReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_filename(&mut self, filename: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadInitReqMsg::VT_FILENAME, filename);
+  }
+  #[inline]
+  pub fn add_mime_type(&mut self, mime_type: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadInitReqMsg::VT_MIME_TYPE, mime_type);
+  }
+  #[inline]
+  pub fn add_total_bytes(&mut self, total_bytes: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadInitReqMsg::VT_TOTAL_BYTES, total_bytes, 0);
+  }
+  #[inline]
+  pub fn add_chunk_bytes(&mut self, chunk_bytes: u32) {
+    self.fbb_.push_slot::<u32>(MultipartUploadInitReqMsg::VT_CHUNK_BYTES, chunk_bytes, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MultipartUploadInitReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    MultipartUploadInitReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<MultipartUploadInitReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for MultipartUploadInitReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("MultipartUploadInitReqMsg");
+      ds.field("filename", &self.filename());
+      ds.field("mime_type", &self.mime_type());
+      ds.field("total_bytes", &self.total_bytes());
+      ds.field("chunk_bytes", &self.chunk_bytes());
+      ds.finish()
+  }
+}
+pub enum MultipartUploadInitRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct MultipartUploadInitRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for MultipartUploadInitRespMsg<'a> {
+  type Inner = MultipartUploadInitRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> MultipartUploadInitRespMsg<'a> {
+  pub const VT_UPLOAD_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_CHUNK_BYTES: ::flatbuffers::VOffsetT = 6;
+  pub const VT_MAX_FILE_BYTES: ::flatbuffers::VOffsetT = 8;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    MultipartUploadInitRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args MultipartUploadInitRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<MultipartUploadInitRespMsg<'bldr>> {
+    let mut builder = MultipartUploadInitRespMsgBuilder::new(_fbb);
+    builder.add_max_file_bytes(args.max_file_bytes);
+    builder.add_chunk_bytes(args.chunk_bytes);
+    if let Some(x) = args.upload_id { builder.add_upload_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn upload_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadInitRespMsg::VT_UPLOAD_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn chunk_bytes(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(MultipartUploadInitRespMsg::VT_CHUNK_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn max_file_bytes(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadInitRespMsg::VT_MAX_FILE_BYTES, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for MultipartUploadInitRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("upload_id", Self::VT_UPLOAD_ID, true)?
+     .visit_field::<u32>("chunk_bytes", Self::VT_CHUNK_BYTES, false)?
+     .visit_field::<u64>("max_file_bytes", Self::VT_MAX_FILE_BYTES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct MultipartUploadInitRespMsgArgs<'a> {
+    pub upload_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub chunk_bytes: u32,
+    pub max_file_bytes: u64,
+}
+impl<'a> Default for MultipartUploadInitRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    MultipartUploadInitRespMsgArgs {
+      upload_id: None, // required field
+      chunk_bytes: 0,
+      max_file_bytes: 0,
+    }
+  }
+}
+
+pub struct MultipartUploadInitRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MultipartUploadInitRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_upload_id(&mut self, upload_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadInitRespMsg::VT_UPLOAD_ID, upload_id);
+  }
+  #[inline]
+  pub fn add_chunk_bytes(&mut self, chunk_bytes: u32) {
+    self.fbb_.push_slot::<u32>(MultipartUploadInitRespMsg::VT_CHUNK_BYTES, chunk_bytes, 0);
+  }
+  #[inline]
+  pub fn add_max_file_bytes(&mut self, max_file_bytes: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadInitRespMsg::VT_MAX_FILE_BYTES, max_file_bytes, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MultipartUploadInitRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    MultipartUploadInitRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<MultipartUploadInitRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, MultipartUploadInitRespMsg::VT_UPLOAD_ID,"upload_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for MultipartUploadInitRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("MultipartUploadInitRespMsg");
+      ds.field("upload_id", &self.upload_id());
+      ds.field("chunk_bytes", &self.chunk_bytes());
+      ds.field("max_file_bytes", &self.max_file_bytes());
+      ds.finish()
+  }
+}
+pub enum MultipartUploadPartRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct MultipartUploadPartRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for MultipartUploadPartRespMsg<'a> {
+  type Inner = MultipartUploadPartRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> MultipartUploadPartRespMsg<'a> {
+  pub const VT_PART_NUMBER: ::flatbuffers::VOffsetT = 4;
+  pub const VT_BYTE_LEN: ::flatbuffers::VOffsetT = 6;
+  pub const VT_SHA256: ::flatbuffers::VOffsetT = 8;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    MultipartUploadPartRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args MultipartUploadPartRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<MultipartUploadPartRespMsg<'bldr>> {
+    let mut builder = MultipartUploadPartRespMsgBuilder::new(_fbb);
+    builder.add_byte_len(args.byte_len);
+    if let Some(x) = args.sha256 { builder.add_sha256(x); }
+    builder.add_part_number(args.part_number);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn part_number(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(MultipartUploadPartRespMsg::VT_PART_NUMBER, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn byte_len(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadPartRespMsg::VT_BYTE_LEN, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn sha256(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadPartRespMsg::VT_SHA256, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for MultipartUploadPartRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u32>("part_number", Self::VT_PART_NUMBER, false)?
+     .visit_field::<u64>("byte_len", Self::VT_BYTE_LEN, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("sha256", Self::VT_SHA256, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct MultipartUploadPartRespMsgArgs<'a> {
+    pub part_number: u32,
+    pub byte_len: u64,
+    pub sha256: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for MultipartUploadPartRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    MultipartUploadPartRespMsgArgs {
+      part_number: 0,
+      byte_len: 0,
+      sha256: None,
+    }
+  }
+}
+
+pub struct MultipartUploadPartRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MultipartUploadPartRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_part_number(&mut self, part_number: u32) {
+    self.fbb_.push_slot::<u32>(MultipartUploadPartRespMsg::VT_PART_NUMBER, part_number, 0);
+  }
+  #[inline]
+  pub fn add_byte_len(&mut self, byte_len: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadPartRespMsg::VT_BYTE_LEN, byte_len, 0);
+  }
+  #[inline]
+  pub fn add_sha256(&mut self, sha256: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadPartRespMsg::VT_SHA256, sha256);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MultipartUploadPartRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    MultipartUploadPartRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<MultipartUploadPartRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for MultipartUploadPartRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("MultipartUploadPartRespMsg");
+      ds.field("part_number", &self.part_number());
+      ds.field("byte_len", &self.byte_len());
+      ds.field("sha256", &self.sha256());
+      ds.finish()
+  }
+}
+pub enum MultipartUploadCompleteReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct MultipartUploadCompleteReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for MultipartUploadCompleteReqMsg<'a> {
+  type Inner = MultipartUploadCompleteReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> MultipartUploadCompleteReqMsg<'a> {
+  pub const VT_EXPECTED_SHA256: ::flatbuffers::VOffsetT = 4;
+  pub const VT_PART_COUNT: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    MultipartUploadCompleteReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args MultipartUploadCompleteReqMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<MultipartUploadCompleteReqMsg<'bldr>> {
+    let mut builder = MultipartUploadCompleteReqMsgBuilder::new(_fbb);
+    builder.add_part_count(args.part_count);
+    if let Some(x) = args.expected_sha256 { builder.add_expected_sha256(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn expected_sha256(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadCompleteReqMsg::VT_EXPECTED_SHA256, None)}
+  }
+  #[inline]
+  pub fn part_count(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(MultipartUploadCompleteReqMsg::VT_PART_COUNT, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for MultipartUploadCompleteReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("expected_sha256", Self::VT_EXPECTED_SHA256, false)?
+     .visit_field::<u32>("part_count", Self::VT_PART_COUNT, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct MultipartUploadCompleteReqMsgArgs<'a> {
+    pub expected_sha256: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub part_count: u32,
+}
+impl<'a> Default for MultipartUploadCompleteReqMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    MultipartUploadCompleteReqMsgArgs {
+      expected_sha256: None,
+      part_count: 0,
+    }
+  }
+}
+
+pub struct MultipartUploadCompleteReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MultipartUploadCompleteReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_expected_sha256(&mut self, expected_sha256: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadCompleteReqMsg::VT_EXPECTED_SHA256, expected_sha256);
+  }
+  #[inline]
+  pub fn add_part_count(&mut self, part_count: u32) {
+    self.fbb_.push_slot::<u32>(MultipartUploadCompleteReqMsg::VT_PART_COUNT, part_count, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MultipartUploadCompleteReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    MultipartUploadCompleteReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<MultipartUploadCompleteReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for MultipartUploadCompleteReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("MultipartUploadCompleteReqMsg");
+      ds.field("expected_sha256", &self.expected_sha256());
+      ds.field("part_count", &self.part_count());
+      ds.finish()
+  }
+}
+pub enum AssetGcReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetGcReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetGcReqMsg<'a> {
+  type Inner = AssetGcReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetGcReqMsg<'a> {
+  pub const VT_DRY_RUN: ::flatbuffers::VOffsetT = 4;
+  pub const VT_MIN_AGE_SECONDS: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetGcReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetGcReqMsgArgs
+  ) -> ::flatbuffers::WIPOffset<AssetGcReqMsg<'bldr>> {
+    let mut builder = AssetGcReqMsgBuilder::new(_fbb);
+    builder.add_min_age_seconds(args.min_age_seconds);
+    builder.add_dry_run(args.dry_run);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn dry_run(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AssetGcReqMsg::VT_DRY_RUN, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn min_age_seconds(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcReqMsg::VT_MIN_AGE_SECONDS, Some(3600)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetGcReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<bool>("dry_run", Self::VT_DRY_RUN, false)?
+     .visit_field::<u64>("min_age_seconds", Self::VT_MIN_AGE_SECONDS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetGcReqMsgArgs {
+    pub dry_run: bool,
+    pub min_age_seconds: u64,
+}
+impl<'a> Default for AssetGcReqMsgArgs {
+  #[inline]
+  fn default() -> Self {
+    AssetGcReqMsgArgs {
+      dry_run: true,
+      min_age_seconds: 3600,
+    }
+  }
+}
+
+pub struct AssetGcReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetGcReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_dry_run(&mut self, dry_run: bool) {
+    self.fbb_.push_slot::<bool>(AssetGcReqMsg::VT_DRY_RUN, dry_run, true);
+  }
+  #[inline]
+  pub fn add_min_age_seconds(&mut self, min_age_seconds: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcReqMsg::VT_MIN_AGE_SECONDS, min_age_seconds, 3600);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetGcReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetGcReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetGcReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetGcReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetGcReqMsg");
+      ds.field("dry_run", &self.dry_run());
+      ds.field("min_age_seconds", &self.min_age_seconds());
+      ds.finish()
+  }
+}
+pub enum AssetGcRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetGcRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetGcRespMsg<'a> {
+  type Inner = AssetGcRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetGcRespMsg<'a> {
+  pub const VT_DRY_RUN: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SCANNED_OBJECTS: ::flatbuffers::VOffsetT = 6;
+  pub const VT_REFERENCED_OBJECTS: ::flatbuffers::VOffsetT = 8;
+  pub const VT_ORPHAN_OBJECTS: ::flatbuffers::VOffsetT = 10;
+  pub const VT_DELETED_OBJECTS: ::flatbuffers::VOffsetT = 12;
+  pub const VT_SKIPPED_RECENT_OBJECTS: ::flatbuffers::VOffsetT = 14;
+  pub const VT_RECLAIMED_BYTES: ::flatbuffers::VOffsetT = 16;
+  pub const VT_SAMPLE_ORPHAN_KEYS: ::flatbuffers::VOffsetT = 18;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetGcRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetGcRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetGcRespMsg<'bldr>> {
+    let mut builder = AssetGcRespMsgBuilder::new(_fbb);
+    builder.add_reclaimed_bytes(args.reclaimed_bytes);
+    builder.add_skipped_recent_objects(args.skipped_recent_objects);
+    builder.add_deleted_objects(args.deleted_objects);
+    builder.add_orphan_objects(args.orphan_objects);
+    builder.add_referenced_objects(args.referenced_objects);
+    builder.add_scanned_objects(args.scanned_objects);
+    if let Some(x) = args.sample_orphan_keys { builder.add_sample_orphan_keys(x); }
+    builder.add_dry_run(args.dry_run);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn dry_run(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AssetGcRespMsg::VT_DRY_RUN, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn scanned_objects(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_SCANNED_OBJECTS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn referenced_objects(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_REFERENCED_OBJECTS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn orphan_objects(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_ORPHAN_OBJECTS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn deleted_objects(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_DELETED_OBJECTS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn skipped_recent_objects(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_SKIPPED_RECENT_OBJECTS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn reclaimed_bytes(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetGcRespMsg::VT_RECLAIMED_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn sample_orphan_keys(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(AssetGcRespMsg::VT_SAMPLE_ORPHAN_KEYS, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetGcRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<bool>("dry_run", Self::VT_DRY_RUN, false)?
+     .visit_field::<u64>("scanned_objects", Self::VT_SCANNED_OBJECTS, false)?
+     .visit_field::<u64>("referenced_objects", Self::VT_REFERENCED_OBJECTS, false)?
+     .visit_field::<u64>("orphan_objects", Self::VT_ORPHAN_OBJECTS, false)?
+     .visit_field::<u64>("deleted_objects", Self::VT_DELETED_OBJECTS, false)?
+     .visit_field::<u64>("skipped_recent_objects", Self::VT_SKIPPED_RECENT_OBJECTS, false)?
+     .visit_field::<u64>("reclaimed_bytes", Self::VT_RECLAIMED_BYTES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("sample_orphan_keys", Self::VT_SAMPLE_ORPHAN_KEYS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetGcRespMsgArgs<'a> {
+    pub dry_run: bool,
+    pub scanned_objects: u64,
+    pub referenced_objects: u64,
+    pub orphan_objects: u64,
+    pub deleted_objects: u64,
+    pub skipped_recent_objects: u64,
+    pub reclaimed_bytes: u64,
+    pub sample_orphan_keys: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+}
+impl<'a> Default for AssetGcRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetGcRespMsgArgs {
+      dry_run: true,
+      scanned_objects: 0,
+      referenced_objects: 0,
+      orphan_objects: 0,
+      deleted_objects: 0,
+      skipped_recent_objects: 0,
+      reclaimed_bytes: 0,
+      sample_orphan_keys: None,
+    }
+  }
+}
+
+pub struct AssetGcRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetGcRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_dry_run(&mut self, dry_run: bool) {
+    self.fbb_.push_slot::<bool>(AssetGcRespMsg::VT_DRY_RUN, dry_run, true);
+  }
+  #[inline]
+  pub fn add_scanned_objects(&mut self, scanned_objects: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_SCANNED_OBJECTS, scanned_objects, 0);
+  }
+  #[inline]
+  pub fn add_referenced_objects(&mut self, referenced_objects: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_REFERENCED_OBJECTS, referenced_objects, 0);
+  }
+  #[inline]
+  pub fn add_orphan_objects(&mut self, orphan_objects: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_ORPHAN_OBJECTS, orphan_objects, 0);
+  }
+  #[inline]
+  pub fn add_deleted_objects(&mut self, deleted_objects: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_DELETED_OBJECTS, deleted_objects, 0);
+  }
+  #[inline]
+  pub fn add_skipped_recent_objects(&mut self, skipped_recent_objects: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_SKIPPED_RECENT_OBJECTS, skipped_recent_objects, 0);
+  }
+  #[inline]
+  pub fn add_reclaimed_bytes(&mut self, reclaimed_bytes: u64) {
+    self.fbb_.push_slot::<u64>(AssetGcRespMsg::VT_RECLAIMED_BYTES, reclaimed_bytes, 0);
+  }
+  #[inline]
+  pub fn add_sample_orphan_keys(&mut self, sample_orphan_keys: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetGcRespMsg::VT_SAMPLE_ORPHAN_KEYS, sample_orphan_keys);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetGcRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetGcRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetGcRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetGcRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetGcRespMsg");
+      ds.field("dry_run", &self.dry_run());
+      ds.field("scanned_objects", &self.scanned_objects());
+      ds.field("referenced_objects", &self.referenced_objects());
+      ds.field("orphan_objects", &self.orphan_objects());
+      ds.field("deleted_objects", &self.deleted_objects());
+      ds.field("skipped_recent_objects", &self.skipped_recent_objects());
+      ds.field("reclaimed_bytes", &self.reclaimed_bytes());
+      ds.field("sample_orphan_keys", &self.sample_orphan_keys());
       ds.finish()
   }
 }
@@ -3130,6 +4624,7 @@ impl<'a> AssetTemplateUpsertMsg<'a> {
   pub const VT_CLEAR_THUMBNAIL_URL: ::flatbuffers::VOffsetT = 30;
   pub const VT_PAYLOAD_FIELDS: ::flatbuffers::VOffsetT = 32;
   pub const VT_HAS_PAYLOAD: ::flatbuffers::VOffsetT = 34;
+  pub const VT_CHANGE_NOTE: ::flatbuffers::VOffsetT = 36;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -3141,6 +4636,7 @@ impl<'a> AssetTemplateUpsertMsg<'a> {
     args: &'args AssetTemplateUpsertMsgArgs<'args>
   ) -> ::flatbuffers::WIPOffset<AssetTemplateUpsertMsg<'bldr>> {
     let mut builder = AssetTemplateUpsertMsgBuilder::new(_fbb);
+    if let Some(x) = args.change_note { builder.add_change_note(x); }
     if let Some(x) = args.payload_fields { builder.add_payload_fields(x); }
     if let Some(x) = args.thumbnail_url { builder.add_thumbnail_url(x); }
     if let Some(x) = args.thumbnail_mime { builder.add_thumbnail_mime(x); }
@@ -3273,6 +4769,13 @@ impl<'a> AssetTemplateUpsertMsg<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(AssetTemplateUpsertMsg::VT_HAS_PAYLOAD, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn change_note(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetTemplateUpsertMsg::VT_CHANGE_NOTE, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for AssetTemplateUpsertMsg<'_> {
@@ -3297,6 +4800,7 @@ impl ::flatbuffers::Verifiable for AssetTemplateUpsertMsg<'_> {
      .visit_field::<bool>("clear_thumbnail_url", Self::VT_CLEAR_THUMBNAIL_URL, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<CatalogField>>>>("payload_fields", Self::VT_PAYLOAD_FIELDS, false)?
      .visit_field::<bool>("has_payload", Self::VT_HAS_PAYLOAD, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("change_note", Self::VT_CHANGE_NOTE, false)?
      .finish();
     Ok(())
   }
@@ -3318,6 +4822,7 @@ pub struct AssetTemplateUpsertMsgArgs<'a> {
     pub clear_thumbnail_url: bool,
     pub payload_fields: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<CatalogField<'a>>>>>,
     pub has_payload: bool,
+    pub change_note: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for AssetTemplateUpsertMsgArgs<'a> {
   #[inline]
@@ -3339,6 +4844,7 @@ impl<'a> Default for AssetTemplateUpsertMsgArgs<'a> {
       clear_thumbnail_url: false,
       payload_fields: None,
       has_payload: false,
+      change_note: None,
     }
   }
 }
@@ -3413,6 +4919,10 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetTemplateUpsertMsgBuilder
     self.fbb_.push_slot::<bool>(AssetTemplateUpsertMsg::VT_HAS_PAYLOAD, has_payload, false);
   }
   #[inline]
+  pub fn add_change_note(&mut self, change_note: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetTemplateUpsertMsg::VT_CHANGE_NOTE, change_note);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetTemplateUpsertMsgBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     AssetTemplateUpsertMsgBuilder {
@@ -3446,6 +4956,1446 @@ impl ::core::fmt::Debug for AssetTemplateUpsertMsg<'_> {
       ds.field("clear_thumbnail_url", &self.clear_thumbnail_url());
       ds.field("payload_fields", &self.payload_fields());
       ds.field("has_payload", &self.has_payload());
+      ds.field("change_note", &self.change_note());
+      ds.finish()
+  }
+}
+pub enum AuthRegisterReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AuthRegisterReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AuthRegisterReqMsg<'a> {
+  type Inner = AuthRegisterReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AuthRegisterReqMsg<'a> {
+  pub const VT_USERNAME: ::flatbuffers::VOffsetT = 4;
+  pub const VT_PASSWORD: ::flatbuffers::VOffsetT = 6;
+  pub const VT_DISPLAY_NAME: ::flatbuffers::VOffsetT = 8;
+  pub const VT_TENANT_ID: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AuthRegisterReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AuthRegisterReqMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AuthRegisterReqMsg<'bldr>> {
+    let mut builder = AuthRegisterReqMsgBuilder::new(_fbb);
+    if let Some(x) = args.tenant_id { builder.add_tenant_id(x); }
+    if let Some(x) = args.display_name { builder.add_display_name(x); }
+    if let Some(x) = args.password { builder.add_password(x); }
+    if let Some(x) = args.username { builder.add_username(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn username(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthRegisterReqMsg::VT_USERNAME, None)}
+  }
+  #[inline]
+  pub fn password(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthRegisterReqMsg::VT_PASSWORD, None)}
+  }
+  #[inline]
+  pub fn display_name(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthRegisterReqMsg::VT_DISPLAY_NAME, None)}
+  }
+  #[inline]
+  pub fn tenant_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthRegisterReqMsg::VT_TENANT_ID, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AuthRegisterReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("username", Self::VT_USERNAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("password", Self::VT_PASSWORD, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("display_name", Self::VT_DISPLAY_NAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("tenant_id", Self::VT_TENANT_ID, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AuthRegisterReqMsgArgs<'a> {
+    pub username: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub password: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub display_name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub tenant_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for AuthRegisterReqMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AuthRegisterReqMsgArgs {
+      username: None,
+      password: None,
+      display_name: None,
+      tenant_id: None,
+    }
+  }
+}
+
+pub struct AuthRegisterReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AuthRegisterReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_username(&mut self, username: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthRegisterReqMsg::VT_USERNAME, username);
+  }
+  #[inline]
+  pub fn add_password(&mut self, password: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthRegisterReqMsg::VT_PASSWORD, password);
+  }
+  #[inline]
+  pub fn add_display_name(&mut self, display_name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthRegisterReqMsg::VT_DISPLAY_NAME, display_name);
+  }
+  #[inline]
+  pub fn add_tenant_id(&mut self, tenant_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthRegisterReqMsg::VT_TENANT_ID, tenant_id);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AuthRegisterReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AuthRegisterReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AuthRegisterReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AuthRegisterReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AuthRegisterReqMsg");
+      ds.field("username", &self.username());
+      ds.field("password", &self.password());
+      ds.field("display_name", &self.display_name());
+      ds.field("tenant_id", &self.tenant_id());
+      ds.finish()
+  }
+}
+pub enum AuthLoginReqMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AuthLoginReqMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AuthLoginReqMsg<'a> {
+  type Inner = AuthLoginReqMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AuthLoginReqMsg<'a> {
+  pub const VT_USERNAME: ::flatbuffers::VOffsetT = 4;
+  pub const VT_PASSWORD: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AuthLoginReqMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AuthLoginReqMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AuthLoginReqMsg<'bldr>> {
+    let mut builder = AuthLoginReqMsgBuilder::new(_fbb);
+    if let Some(x) = args.password { builder.add_password(x); }
+    if let Some(x) = args.username { builder.add_username(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn username(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthLoginReqMsg::VT_USERNAME, None)}
+  }
+  #[inline]
+  pub fn password(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthLoginReqMsg::VT_PASSWORD, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AuthLoginReqMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("username", Self::VT_USERNAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("password", Self::VT_PASSWORD, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AuthLoginReqMsgArgs<'a> {
+    pub username: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub password: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for AuthLoginReqMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AuthLoginReqMsgArgs {
+      username: None,
+      password: None,
+    }
+  }
+}
+
+pub struct AuthLoginReqMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AuthLoginReqMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_username(&mut self, username: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthLoginReqMsg::VT_USERNAME, username);
+  }
+  #[inline]
+  pub fn add_password(&mut self, password: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthLoginReqMsg::VT_PASSWORD, password);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AuthLoginReqMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AuthLoginReqMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AuthLoginReqMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AuthLoginReqMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AuthLoginReqMsg");
+      ds.field("username", &self.username());
+      ds.field("password", &self.password());
+      ds.finish()
+  }
+}
+pub enum AuthSessionRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AuthSessionRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AuthSessionRespMsg<'a> {
+  type Inner = AuthSessionRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AuthSessionRespMsg<'a> {
+  pub const VT_AUTHENTICATED: ::flatbuffers::VOffsetT = 4;
+  pub const VT_AUTH_REQUIRED: ::flatbuffers::VOffsetT = 6;
+  pub const VT_USER_ID: ::flatbuffers::VOffsetT = 8;
+  pub const VT_USERNAME: ::flatbuffers::VOffsetT = 10;
+  pub const VT_DISPLAY_NAME: ::flatbuffers::VOffsetT = 12;
+  pub const VT_TENANT_ID: ::flatbuffers::VOffsetT = 14;
+  pub const VT_ROLE: ::flatbuffers::VOffsetT = 16;
+  pub const VT_EFFECTIVE_OWNER_SCOPE: ::flatbuffers::VOffsetT = 18;
+  pub const VT_BOUND_BY_AUTH: ::flatbuffers::VOffsetT = 20;
+  pub const VT_EXPIRES_AT_MS: ::flatbuffers::VOffsetT = 22;
+  pub const VT_ACCESS_TOKEN: ::flatbuffers::VOffsetT = 24;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AuthSessionRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AuthSessionRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AuthSessionRespMsg<'bldr>> {
+    let mut builder = AuthSessionRespMsgBuilder::new(_fbb);
+    builder.add_expires_at_ms(args.expires_at_ms);
+    if let Some(x) = args.access_token { builder.add_access_token(x); }
+    if let Some(x) = args.effective_owner_scope { builder.add_effective_owner_scope(x); }
+    if let Some(x) = args.role { builder.add_role(x); }
+    if let Some(x) = args.tenant_id { builder.add_tenant_id(x); }
+    if let Some(x) = args.display_name { builder.add_display_name(x); }
+    if let Some(x) = args.username { builder.add_username(x); }
+    if let Some(x) = args.user_id { builder.add_user_id(x); }
+    builder.add_bound_by_auth(args.bound_by_auth);
+    builder.add_auth_required(args.auth_required);
+    builder.add_authenticated(args.authenticated);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn authenticated(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AuthSessionRespMsg::VT_AUTHENTICATED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn auth_required(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AuthSessionRespMsg::VT_AUTH_REQUIRED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn user_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_USER_ID, None)}
+  }
+  #[inline]
+  pub fn username(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_USERNAME, None)}
+  }
+  #[inline]
+  pub fn display_name(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_DISPLAY_NAME, None)}
+  }
+  #[inline]
+  pub fn tenant_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_TENANT_ID, None)}
+  }
+  #[inline]
+  pub fn role(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_ROLE, None)}
+  }
+  #[inline]
+  pub fn effective_owner_scope(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_EFFECTIVE_OWNER_SCOPE, None)}
+  }
+  #[inline]
+  pub fn bound_by_auth(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AuthSessionRespMsg::VT_BOUND_BY_AUTH, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn expires_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AuthSessionRespMsg::VT_EXPIRES_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn access_token(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AuthSessionRespMsg::VT_ACCESS_TOKEN, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AuthSessionRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<bool>("authenticated", Self::VT_AUTHENTICATED, false)?
+     .visit_field::<bool>("auth_required", Self::VT_AUTH_REQUIRED, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("user_id", Self::VT_USER_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("username", Self::VT_USERNAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("display_name", Self::VT_DISPLAY_NAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("tenant_id", Self::VT_TENANT_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("role", Self::VT_ROLE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("effective_owner_scope", Self::VT_EFFECTIVE_OWNER_SCOPE, false)?
+     .visit_field::<bool>("bound_by_auth", Self::VT_BOUND_BY_AUTH, false)?
+     .visit_field::<u64>("expires_at_ms", Self::VT_EXPIRES_AT_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("access_token", Self::VT_ACCESS_TOKEN, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AuthSessionRespMsgArgs<'a> {
+    pub authenticated: bool,
+    pub auth_required: bool,
+    pub user_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub username: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub display_name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub tenant_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub role: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub effective_owner_scope: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub bound_by_auth: bool,
+    pub expires_at_ms: u64,
+    pub access_token: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for AuthSessionRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AuthSessionRespMsgArgs {
+      authenticated: false,
+      auth_required: false,
+      user_id: None,
+      username: None,
+      display_name: None,
+      tenant_id: None,
+      role: None,
+      effective_owner_scope: None,
+      bound_by_auth: false,
+      expires_at_ms: 0,
+      access_token: None,
+    }
+  }
+}
+
+pub struct AuthSessionRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AuthSessionRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_authenticated(&mut self, authenticated: bool) {
+    self.fbb_.push_slot::<bool>(AuthSessionRespMsg::VT_AUTHENTICATED, authenticated, false);
+  }
+  #[inline]
+  pub fn add_auth_required(&mut self, auth_required: bool) {
+    self.fbb_.push_slot::<bool>(AuthSessionRespMsg::VT_AUTH_REQUIRED, auth_required, false);
+  }
+  #[inline]
+  pub fn add_user_id(&mut self, user_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_USER_ID, user_id);
+  }
+  #[inline]
+  pub fn add_username(&mut self, username: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_USERNAME, username);
+  }
+  #[inline]
+  pub fn add_display_name(&mut self, display_name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_DISPLAY_NAME, display_name);
+  }
+  #[inline]
+  pub fn add_tenant_id(&mut self, tenant_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_TENANT_ID, tenant_id);
+  }
+  #[inline]
+  pub fn add_role(&mut self, role: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_ROLE, role);
+  }
+  #[inline]
+  pub fn add_effective_owner_scope(&mut self, effective_owner_scope: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_EFFECTIVE_OWNER_SCOPE, effective_owner_scope);
+  }
+  #[inline]
+  pub fn add_bound_by_auth(&mut self, bound_by_auth: bool) {
+    self.fbb_.push_slot::<bool>(AuthSessionRespMsg::VT_BOUND_BY_AUTH, bound_by_auth, false);
+  }
+  #[inline]
+  pub fn add_expires_at_ms(&mut self, expires_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(AuthSessionRespMsg::VT_EXPIRES_AT_MS, expires_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_access_token(&mut self, access_token: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AuthSessionRespMsg::VT_ACCESS_TOKEN, access_token);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AuthSessionRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AuthSessionRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AuthSessionRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AuthSessionRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AuthSessionRespMsg");
+      ds.field("authenticated", &self.authenticated());
+      ds.field("auth_required", &self.auth_required());
+      ds.field("user_id", &self.user_id());
+      ds.field("username", &self.username());
+      ds.field("display_name", &self.display_name());
+      ds.field("tenant_id", &self.tenant_id());
+      ds.field("role", &self.role());
+      ds.field("effective_owner_scope", &self.effective_owner_scope());
+      ds.field("bound_by_auth", &self.bound_by_auth());
+      ds.field("expires_at_ms", &self.expires_at_ms());
+      ds.field("access_token", &self.access_token());
+      ds.finish()
+  }
+}
+pub enum AssetProjectRefItemOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetProjectRefItem<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetProjectRefItem<'a> {
+  type Inner = AssetProjectRefItem<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetProjectRefItem<'a> {
+  pub const VT_PROJECT_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_PROJECT_NAME: ::flatbuffers::VOffsetT = 6;
+  pub const VT_IN_TRASH: ::flatbuffers::VOffsetT = 8;
+  pub const VT_IN_DRAFT: ::flatbuffers::VOffsetT = 10;
+  pub const VT_IN_PUBLISHED: ::flatbuffers::VOffsetT = 12;
+  pub const VT_MATCHED_HASHES: ::flatbuffers::VOffsetT = 14;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetProjectRefItem { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetProjectRefItemArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetProjectRefItem<'bldr>> {
+    let mut builder = AssetProjectRefItemBuilder::new(_fbb);
+    if let Some(x) = args.matched_hashes { builder.add_matched_hashes(x); }
+    if let Some(x) = args.project_name { builder.add_project_name(x); }
+    if let Some(x) = args.project_id { builder.add_project_id(x); }
+    builder.add_in_published(args.in_published);
+    builder.add_in_draft(args.in_draft);
+    builder.add_in_trash(args.in_trash);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn project_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetProjectRefItem::VT_PROJECT_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn project_name(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetProjectRefItem::VT_PROJECT_NAME, None).unwrap()}
+  }
+  #[inline]
+  pub fn in_trash(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AssetProjectRefItem::VT_IN_TRASH, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn in_draft(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AssetProjectRefItem::VT_IN_DRAFT, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn in_published(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(AssetProjectRefItem::VT_IN_PUBLISHED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn matched_hashes(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(AssetProjectRefItem::VT_MATCHED_HASHES, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetProjectRefItem<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("project_id", Self::VT_PROJECT_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("project_name", Self::VT_PROJECT_NAME, true)?
+     .visit_field::<bool>("in_trash", Self::VT_IN_TRASH, false)?
+     .visit_field::<bool>("in_draft", Self::VT_IN_DRAFT, false)?
+     .visit_field::<bool>("in_published", Self::VT_IN_PUBLISHED, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("matched_hashes", Self::VT_MATCHED_HASHES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetProjectRefItemArgs<'a> {
+    pub project_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub project_name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub in_trash: bool,
+    pub in_draft: bool,
+    pub in_published: bool,
+    pub matched_hashes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+}
+impl<'a> Default for AssetProjectRefItemArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetProjectRefItemArgs {
+      project_id: None, // required field
+      project_name: None, // required field
+      in_trash: false,
+      in_draft: false,
+      in_published: false,
+      matched_hashes: None,
+    }
+  }
+}
+
+pub struct AssetProjectRefItemBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetProjectRefItemBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_project_id(&mut self, project_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetProjectRefItem::VT_PROJECT_ID, project_id);
+  }
+  #[inline]
+  pub fn add_project_name(&mut self, project_name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetProjectRefItem::VT_PROJECT_NAME, project_name);
+  }
+  #[inline]
+  pub fn add_in_trash(&mut self, in_trash: bool) {
+    self.fbb_.push_slot::<bool>(AssetProjectRefItem::VT_IN_TRASH, in_trash, false);
+  }
+  #[inline]
+  pub fn add_in_draft(&mut self, in_draft: bool) {
+    self.fbb_.push_slot::<bool>(AssetProjectRefItem::VT_IN_DRAFT, in_draft, false);
+  }
+  #[inline]
+  pub fn add_in_published(&mut self, in_published: bool) {
+    self.fbb_.push_slot::<bool>(AssetProjectRefItem::VT_IN_PUBLISHED, in_published, false);
+  }
+  #[inline]
+  pub fn add_matched_hashes(&mut self, matched_hashes: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetProjectRefItem::VT_MATCHED_HASHES, matched_hashes);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetProjectRefItemBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetProjectRefItemBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetProjectRefItem<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, AssetProjectRefItem::VT_PROJECT_ID,"project_id");
+    self.fbb_.required(o, AssetProjectRefItem::VT_PROJECT_NAME,"project_name");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetProjectRefItem<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetProjectRefItem");
+      ds.field("project_id", &self.project_id());
+      ds.field("project_name", &self.project_name());
+      ds.field("in_trash", &self.in_trash());
+      ds.field("in_draft", &self.in_draft());
+      ds.field("in_published", &self.in_published());
+      ds.field("matched_hashes", &self.matched_hashes());
+      ds.finish()
+  }
+}
+pub enum AssetReferencesRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetReferencesRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetReferencesRespMsg<'a> {
+  type Inner = AssetReferencesRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetReferencesRespMsg<'a> {
+  pub const VT_TARGET_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_ASSET_HASHES: ::flatbuffers::VOffsetT = 6;
+  pub const VT_REFERENCES: ::flatbuffers::VOffsetT = 8;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetReferencesRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetReferencesRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetReferencesRespMsg<'bldr>> {
+    let mut builder = AssetReferencesRespMsgBuilder::new(_fbb);
+    if let Some(x) = args.references { builder.add_references(x); }
+    if let Some(x) = args.asset_hashes { builder.add_asset_hashes(x); }
+    if let Some(x) = args.target_id { builder.add_target_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn target_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetReferencesRespMsg::VT_TARGET_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn asset_hashes(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(AssetReferencesRespMsg::VT_ASSET_HASHES, None)}
+  }
+  #[inline]
+  pub fn references(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetProjectRefItem<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetProjectRefItem>>>>(AssetReferencesRespMsg::VT_REFERENCES, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetReferencesRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("target_id", Self::VT_TARGET_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("asset_hashes", Self::VT_ASSET_HASHES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<AssetProjectRefItem>>>>("references", Self::VT_REFERENCES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetReferencesRespMsgArgs<'a> {
+    pub target_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub asset_hashes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub references: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetProjectRefItem<'a>>>>>,
+}
+impl<'a> Default for AssetReferencesRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetReferencesRespMsgArgs {
+      target_id: None, // required field
+      asset_hashes: None,
+      references: None,
+    }
+  }
+}
+
+pub struct AssetReferencesRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetReferencesRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_target_id(&mut self, target_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetReferencesRespMsg::VT_TARGET_ID, target_id);
+  }
+  #[inline]
+  pub fn add_asset_hashes(&mut self, asset_hashes: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetReferencesRespMsg::VT_ASSET_HASHES, asset_hashes);
+  }
+  #[inline]
+  pub fn add_references(&mut self, references: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<AssetProjectRefItem<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetReferencesRespMsg::VT_REFERENCES, references);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetReferencesRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetReferencesRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetReferencesRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, AssetReferencesRespMsg::VT_TARGET_ID,"target_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetReferencesRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetReferencesRespMsg");
+      ds.field("target_id", &self.target_id());
+      ds.field("asset_hashes", &self.asset_hashes());
+      ds.field("references", &self.references());
+      ds.finish()
+  }
+}
+pub enum MultipartUploadStatusRespMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct MultipartUploadStatusRespMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for MultipartUploadStatusRespMsg<'a> {
+  type Inner = MultipartUploadStatusRespMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> MultipartUploadStatusRespMsg<'a> {
+  pub const VT_UPLOAD_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_FILENAME: ::flatbuffers::VOffsetT = 6;
+  pub const VT_MIME_TYPE: ::flatbuffers::VOffsetT = 8;
+  pub const VT_TOTAL_BYTES: ::flatbuffers::VOffsetT = 10;
+  pub const VT_CHUNK_BYTES: ::flatbuffers::VOffsetT = 12;
+  pub const VT_UPLOADED_PART_NUMBERS: ::flatbuffers::VOffsetT = 14;
+  pub const VT_UPLOADED_BYTES: ::flatbuffers::VOffsetT = 16;
+  pub const VT_EXPIRES_AT_MS: ::flatbuffers::VOffsetT = 18;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    MultipartUploadStatusRespMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args MultipartUploadStatusRespMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<MultipartUploadStatusRespMsg<'bldr>> {
+    let mut builder = MultipartUploadStatusRespMsgBuilder::new(_fbb);
+    builder.add_expires_at_ms(args.expires_at_ms);
+    builder.add_uploaded_bytes(args.uploaded_bytes);
+    builder.add_total_bytes(args.total_bytes);
+    if let Some(x) = args.uploaded_part_numbers { builder.add_uploaded_part_numbers(x); }
+    builder.add_chunk_bytes(args.chunk_bytes);
+    if let Some(x) = args.mime_type { builder.add_mime_type(x); }
+    if let Some(x) = args.filename { builder.add_filename(x); }
+    if let Some(x) = args.upload_id { builder.add_upload_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn upload_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadStatusRespMsg::VT_UPLOAD_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn filename(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadStatusRespMsg::VT_FILENAME, None)}
+  }
+  #[inline]
+  pub fn mime_type(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(MultipartUploadStatusRespMsg::VT_MIME_TYPE, None)}
+  }
+  #[inline]
+  pub fn total_bytes(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadStatusRespMsg::VT_TOTAL_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn chunk_bytes(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(MultipartUploadStatusRespMsg::VT_CHUNK_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn uploaded_part_numbers(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(MultipartUploadStatusRespMsg::VT_UPLOADED_PART_NUMBERS, None)}
+  }
+  #[inline]
+  pub fn uploaded_bytes(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadStatusRespMsg::VT_UPLOADED_BYTES, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn expires_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(MultipartUploadStatusRespMsg::VT_EXPIRES_AT_MS, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for MultipartUploadStatusRespMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("upload_id", Self::VT_UPLOAD_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("filename", Self::VT_FILENAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("mime_type", Self::VT_MIME_TYPE, false)?
+     .visit_field::<u64>("total_bytes", Self::VT_TOTAL_BYTES, false)?
+     .visit_field::<u32>("chunk_bytes", Self::VT_CHUNK_BYTES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>("uploaded_part_numbers", Self::VT_UPLOADED_PART_NUMBERS, false)?
+     .visit_field::<u64>("uploaded_bytes", Self::VT_UPLOADED_BYTES, false)?
+     .visit_field::<u64>("expires_at_ms", Self::VT_EXPIRES_AT_MS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct MultipartUploadStatusRespMsgArgs<'a> {
+    pub upload_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub filename: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub mime_type: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub total_bytes: u64,
+    pub chunk_bytes: u32,
+    pub uploaded_part_numbers: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
+    pub uploaded_bytes: u64,
+    pub expires_at_ms: u64,
+}
+impl<'a> Default for MultipartUploadStatusRespMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    MultipartUploadStatusRespMsgArgs {
+      upload_id: None, // required field
+      filename: None,
+      mime_type: None,
+      total_bytes: 0,
+      chunk_bytes: 0,
+      uploaded_part_numbers: None,
+      uploaded_bytes: 0,
+      expires_at_ms: 0,
+    }
+  }
+}
+
+pub struct MultipartUploadStatusRespMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MultipartUploadStatusRespMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_upload_id(&mut self, upload_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadStatusRespMsg::VT_UPLOAD_ID, upload_id);
+  }
+  #[inline]
+  pub fn add_filename(&mut self, filename: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadStatusRespMsg::VT_FILENAME, filename);
+  }
+  #[inline]
+  pub fn add_mime_type(&mut self, mime_type: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadStatusRespMsg::VT_MIME_TYPE, mime_type);
+  }
+  #[inline]
+  pub fn add_total_bytes(&mut self, total_bytes: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadStatusRespMsg::VT_TOTAL_BYTES, total_bytes, 0);
+  }
+  #[inline]
+  pub fn add_chunk_bytes(&mut self, chunk_bytes: u32) {
+    self.fbb_.push_slot::<u32>(MultipartUploadStatusRespMsg::VT_CHUNK_BYTES, chunk_bytes, 0);
+  }
+  #[inline]
+  pub fn add_uploaded_part_numbers(&mut self, uploaded_part_numbers: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u32>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(MultipartUploadStatusRespMsg::VT_UPLOADED_PART_NUMBERS, uploaded_part_numbers);
+  }
+  #[inline]
+  pub fn add_uploaded_bytes(&mut self, uploaded_bytes: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadStatusRespMsg::VT_UPLOADED_BYTES, uploaded_bytes, 0);
+  }
+  #[inline]
+  pub fn add_expires_at_ms(&mut self, expires_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(MultipartUploadStatusRespMsg::VT_EXPIRES_AT_MS, expires_at_ms, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MultipartUploadStatusRespMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    MultipartUploadStatusRespMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<MultipartUploadStatusRespMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, MultipartUploadStatusRespMsg::VT_UPLOAD_ID,"upload_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for MultipartUploadStatusRespMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("MultipartUploadStatusRespMsg");
+      ds.field("upload_id", &self.upload_id());
+      ds.field("filename", &self.filename());
+      ds.field("mime_type", &self.mime_type());
+      ds.field("total_bytes", &self.total_bytes());
+      ds.field("chunk_bytes", &self.chunk_bytes());
+      ds.field("uploaded_part_numbers", &self.uploaded_part_numbers());
+      ds.field("uploaded_bytes", &self.uploaded_bytes());
+      ds.field("expires_at_ms", &self.expires_at_ms());
+      ds.finish()
+  }
+}
+pub enum AssetVersionItemOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetVersionItem<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetVersionItem<'a> {
+  type Inner = AssetVersionItem<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetVersionItem<'a> {
+  pub const VT_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_TEMPLATE_ID: ::flatbuffers::VOffsetT = 6;
+  pub const VT_VERSION_NUMBER: ::flatbuffers::VOffsetT = 8;
+  pub const VT_NAME: ::flatbuffers::VOffsetT = 10;
+  pub const VT_CATEGORY: ::flatbuffers::VOffsetT = 12;
+  pub const VT_SUB_CATEGORY: ::flatbuffers::VOffsetT = 14;
+  pub const VT_DESCRIPTION: ::flatbuffers::VOffsetT = 16;
+  pub const VT_THUMBNAIL_URL: ::flatbuffers::VOffsetT = 18;
+  pub const VT_CHANGE_NOTE: ::flatbuffers::VOffsetT = 20;
+  pub const VT_CREATED_BY: ::flatbuffers::VOffsetT = 22;
+  pub const VT_CREATED_AT_MS: ::flatbuffers::VOffsetT = 24;
+  pub const VT_PAYLOAD_BYTE_LEN: ::flatbuffers::VOffsetT = 26;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetVersionItem { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetVersionItemArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetVersionItem<'bldr>> {
+    let mut builder = AssetVersionItemBuilder::new(_fbb);
+    builder.add_created_at_ms(args.created_at_ms);
+    builder.add_payload_byte_len(args.payload_byte_len);
+    if let Some(x) = args.created_by { builder.add_created_by(x); }
+    if let Some(x) = args.change_note { builder.add_change_note(x); }
+    if let Some(x) = args.thumbnail_url { builder.add_thumbnail_url(x); }
+    if let Some(x) = args.description { builder.add_description(x); }
+    if let Some(x) = args.sub_category { builder.add_sub_category(x); }
+    if let Some(x) = args.category { builder.add_category(x); }
+    if let Some(x) = args.name { builder.add_name(x); }
+    builder.add_version_number(args.version_number);
+    if let Some(x) = args.template_id { builder.add_template_id(x); }
+    if let Some(x) = args.id { builder.add_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn template_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_TEMPLATE_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn version_number(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(AssetVersionItem::VT_VERSION_NUMBER, Some(1)).unwrap()}
+  }
+  #[inline]
+  pub fn name(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_NAME, None).unwrap()}
+  }
+  #[inline]
+  pub fn category(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_CATEGORY, None).unwrap()}
+  }
+  #[inline]
+  pub fn sub_category(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_SUB_CATEGORY, None)}
+  }
+  #[inline]
+  pub fn description(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_DESCRIPTION, None)}
+  }
+  #[inline]
+  pub fn thumbnail_url(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_THUMBNAIL_URL, None)}
+  }
+  #[inline]
+  pub fn change_note(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_CHANGE_NOTE, None)}
+  }
+  #[inline]
+  pub fn created_by(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(AssetVersionItem::VT_CREATED_BY, None)}
+  }
+  #[inline]
+  pub fn created_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(AssetVersionItem::VT_CREATED_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn payload_byte_len(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(AssetVersionItem::VT_PAYLOAD_BYTE_LEN, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetVersionItem<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("id", Self::VT_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("template_id", Self::VT_TEMPLATE_ID, true)?
+     .visit_field::<u32>("version_number", Self::VT_VERSION_NUMBER, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("name", Self::VT_NAME, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("category", Self::VT_CATEGORY, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("sub_category", Self::VT_SUB_CATEGORY, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("description", Self::VT_DESCRIPTION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("thumbnail_url", Self::VT_THUMBNAIL_URL, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("change_note", Self::VT_CHANGE_NOTE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("created_by", Self::VT_CREATED_BY, false)?
+     .visit_field::<u64>("created_at_ms", Self::VT_CREATED_AT_MS, false)?
+     .visit_field::<u32>("payload_byte_len", Self::VT_PAYLOAD_BYTE_LEN, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetVersionItemArgs<'a> {
+    pub id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub template_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub version_number: u32,
+    pub name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub category: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sub_category: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub description: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub thumbnail_url: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub change_note: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub created_by: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub created_at_ms: u64,
+    pub payload_byte_len: u32,
+}
+impl<'a> Default for AssetVersionItemArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetVersionItemArgs {
+      id: None, // required field
+      template_id: None, // required field
+      version_number: 1,
+      name: None, // required field
+      category: None, // required field
+      sub_category: None,
+      description: None,
+      thumbnail_url: None,
+      change_note: None,
+      created_by: None,
+      created_at_ms: 0,
+      payload_byte_len: 0,
+    }
+  }
+}
+
+pub struct AssetVersionItemBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetVersionItemBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_id(&mut self, id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_ID, id);
+  }
+  #[inline]
+  pub fn add_template_id(&mut self, template_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_TEMPLATE_ID, template_id);
+  }
+  #[inline]
+  pub fn add_version_number(&mut self, version_number: u32) {
+    self.fbb_.push_slot::<u32>(AssetVersionItem::VT_VERSION_NUMBER, version_number, 1);
+  }
+  #[inline]
+  pub fn add_name(&mut self, name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_NAME, name);
+  }
+  #[inline]
+  pub fn add_category(&mut self, category: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_CATEGORY, category);
+  }
+  #[inline]
+  pub fn add_sub_category(&mut self, sub_category: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_SUB_CATEGORY, sub_category);
+  }
+  #[inline]
+  pub fn add_description(&mut self, description: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_DESCRIPTION, description);
+  }
+  #[inline]
+  pub fn add_thumbnail_url(&mut self, thumbnail_url: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_THUMBNAIL_URL, thumbnail_url);
+  }
+  #[inline]
+  pub fn add_change_note(&mut self, change_note: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_CHANGE_NOTE, change_note);
+  }
+  #[inline]
+  pub fn add_created_by(&mut self, created_by: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionItem::VT_CREATED_BY, created_by);
+  }
+  #[inline]
+  pub fn add_created_at_ms(&mut self, created_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(AssetVersionItem::VT_CREATED_AT_MS, created_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_payload_byte_len(&mut self, payload_byte_len: u32) {
+    self.fbb_.push_slot::<u32>(AssetVersionItem::VT_PAYLOAD_BYTE_LEN, payload_byte_len, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetVersionItemBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetVersionItemBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetVersionItem<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, AssetVersionItem::VT_ID,"id");
+    self.fbb_.required(o, AssetVersionItem::VT_TEMPLATE_ID,"template_id");
+    self.fbb_.required(o, AssetVersionItem::VT_NAME,"name");
+    self.fbb_.required(o, AssetVersionItem::VT_CATEGORY,"category");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetVersionItem<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetVersionItem");
+      ds.field("id", &self.id());
+      ds.field("template_id", &self.template_id());
+      ds.field("version_number", &self.version_number());
+      ds.field("name", &self.name());
+      ds.field("category", &self.category());
+      ds.field("sub_category", &self.sub_category());
+      ds.field("description", &self.description());
+      ds.field("thumbnail_url", &self.thumbnail_url());
+      ds.field("change_note", &self.change_note());
+      ds.field("created_by", &self.created_by());
+      ds.field("created_at_ms", &self.created_at_ms());
+      ds.field("payload_byte_len", &self.payload_byte_len());
+      ds.finish()
+  }
+}
+pub enum AssetVersionListMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct AssetVersionListMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for AssetVersionListMsg<'a> {
+  type Inner = AssetVersionListMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> AssetVersionListMsg<'a> {
+  pub const VT_ITEMS: ::flatbuffers::VOffsetT = 4;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    AssetVersionListMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args AssetVersionListMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<AssetVersionListMsg<'bldr>> {
+    let mut builder = AssetVersionListMsgBuilder::new(_fbb);
+    if let Some(x) = args.items { builder.add_items(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn items(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetVersionItem<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetVersionItem>>>>(AssetVersionListMsg::VT_ITEMS, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for AssetVersionListMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<AssetVersionItem>>>>("items", Self::VT_ITEMS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct AssetVersionListMsgArgs<'a> {
+    pub items: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<AssetVersionItem<'a>>>>>,
+}
+impl<'a> Default for AssetVersionListMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    AssetVersionListMsgArgs {
+      items: None,
+    }
+  }
+}
+
+pub struct AssetVersionListMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AssetVersionListMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_items(&mut self, items: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<AssetVersionItem<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(AssetVersionListMsg::VT_ITEMS, items);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> AssetVersionListMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    AssetVersionListMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<AssetVersionListMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for AssetVersionListMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("AssetVersionListMsg");
+      ds.field("items", &self.items());
       ds.finish()
   }
 }
@@ -3910,6 +6860,7 @@ impl<'a> ProjectImportReqMsg<'a> {
   pub const VT_DTPJ_BYTES: ::flatbuffers::VOffsetT = 4;
   pub const VT_RESTORE_DYNAMIC_SOURCES: ::flatbuffers::VOffsetT = 6;
   pub const VT_NAME: ::flatbuffers::VOffsetT = 8;
+  pub const VT_FOLDER_ID: ::flatbuffers::VOffsetT = 10;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -3921,6 +6872,7 @@ impl<'a> ProjectImportReqMsg<'a> {
     args: &'args ProjectImportReqMsgArgs<'args>
   ) -> ::flatbuffers::WIPOffset<ProjectImportReqMsg<'bldr>> {
     let mut builder = ProjectImportReqMsgBuilder::new(_fbb);
+    if let Some(x) = args.folder_id { builder.add_folder_id(x); }
     if let Some(x) = args.name { builder.add_name(x); }
     if let Some(x) = args.dtpj_bytes { builder.add_dtpj_bytes(x); }
     builder.add_restore_dynamic_sources(args.restore_dynamic_sources);
@@ -3949,6 +6901,13 @@ impl<'a> ProjectImportReqMsg<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectImportReqMsg::VT_NAME, None)}
   }
+  #[inline]
+  pub fn folder_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectImportReqMsg::VT_FOLDER_ID, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for ProjectImportReqMsg<'_> {
@@ -3960,6 +6919,7 @@ impl ::flatbuffers::Verifiable for ProjectImportReqMsg<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("dtpj_bytes", Self::VT_DTPJ_BYTES, false)?
      .visit_field::<bool>("restore_dynamic_sources", Self::VT_RESTORE_DYNAMIC_SOURCES, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("name", Self::VT_NAME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("folder_id", Self::VT_FOLDER_ID, false)?
      .finish();
     Ok(())
   }
@@ -3968,6 +6928,7 @@ pub struct ProjectImportReqMsgArgs<'a> {
     pub dtpj_bytes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
     pub restore_dynamic_sources: bool,
     pub name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub folder_id: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for ProjectImportReqMsgArgs<'a> {
   #[inline]
@@ -3976,6 +6937,7 @@ impl<'a> Default for ProjectImportReqMsgArgs<'a> {
       dtpj_bytes: None,
       restore_dynamic_sources: true,
       name: None,
+      folder_id: None,
     }
   }
 }
@@ -3998,6 +6960,10 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectImportReqMsgBuilder<'a
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectImportReqMsg::VT_NAME, name);
   }
   #[inline]
+  pub fn add_folder_id(&mut self, folder_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectImportReqMsg::VT_FOLDER_ID, folder_id);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectImportReqMsgBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ProjectImportReqMsgBuilder {
@@ -4018,6 +6984,7 @@ impl ::core::fmt::Debug for ProjectImportReqMsg<'_> {
       ds.field("dtpj_bytes", &self.dtpj_bytes());
       ds.field("restore_dynamic_sources", &self.restore_dynamic_sources());
       ds.field("name", &self.name());
+      ds.field("folder_id", &self.folder_id());
       ds.finish()
   }
 }
@@ -4039,6 +7006,7 @@ impl<'a> ::flatbuffers::Follow<'a> for ProjectExportReqMsg<'a> {
 impl<'a> ProjectExportReqMsg<'a> {
   pub const VT_PROJECT_ID: ::flatbuffers::VOffsetT = 4;
   pub const VT_CONVERT_DYNAMIC_TO_STATIC: ::flatbuffers::VOffsetT = 6;
+  pub const VT_DTPJ_SNAPSHOT: ::flatbuffers::VOffsetT = 8;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -4050,6 +7018,7 @@ impl<'a> ProjectExportReqMsg<'a> {
     args: &'args ProjectExportReqMsgArgs<'args>
   ) -> ::flatbuffers::WIPOffset<ProjectExportReqMsg<'bldr>> {
     let mut builder = ProjectExportReqMsgBuilder::new(_fbb);
+    if let Some(x) = args.dtpj_snapshot { builder.add_dtpj_snapshot(x); }
     if let Some(x) = args.project_id { builder.add_project_id(x); }
     builder.add_convert_dynamic_to_static(args.convert_dynamic_to_static);
     builder.finish()
@@ -4070,6 +7039,13 @@ impl<'a> ProjectExportReqMsg<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(ProjectExportReqMsg::VT_CONVERT_DYNAMIC_TO_STATIC, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn dtpj_snapshot(&self) -> Option<::flatbuffers::Vector<'a, u8>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u8>>>(ProjectExportReqMsg::VT_DTPJ_SNAPSHOT, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for ProjectExportReqMsg<'_> {
@@ -4080,6 +7056,7 @@ impl ::flatbuffers::Verifiable for ProjectExportReqMsg<'_> {
     v.visit_table(pos)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("project_id", Self::VT_PROJECT_ID, false)?
      .visit_field::<bool>("convert_dynamic_to_static", Self::VT_CONVERT_DYNAMIC_TO_STATIC, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("dtpj_snapshot", Self::VT_DTPJ_SNAPSHOT, false)?
      .finish();
     Ok(())
   }
@@ -4087,6 +7064,7 @@ impl ::flatbuffers::Verifiable for ProjectExportReqMsg<'_> {
 pub struct ProjectExportReqMsgArgs<'a> {
     pub project_id: Option<::flatbuffers::WIPOffset<&'a str>>,
     pub convert_dynamic_to_static: bool,
+    pub dtpj_snapshot: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
 }
 impl<'a> Default for ProjectExportReqMsgArgs<'a> {
   #[inline]
@@ -4094,6 +7072,7 @@ impl<'a> Default for ProjectExportReqMsgArgs<'a> {
     ProjectExportReqMsgArgs {
       project_id: None,
       convert_dynamic_to_static: false,
+      dtpj_snapshot: None,
     }
   }
 }
@@ -4110,6 +7089,10 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectExportReqMsgBuilder<'a
   #[inline]
   pub fn add_convert_dynamic_to_static(&mut self, convert_dynamic_to_static: bool) {
     self.fbb_.push_slot::<bool>(ProjectExportReqMsg::VT_CONVERT_DYNAMIC_TO_STATIC, convert_dynamic_to_static, false);
+  }
+  #[inline]
+  pub fn add_dtpj_snapshot(&mut self, dtpj_snapshot: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u8>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectExportReqMsg::VT_DTPJ_SNAPSHOT, dtpj_snapshot);
   }
   #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectExportReqMsgBuilder<'a, 'b, A> {
@@ -4131,6 +7114,7 @@ impl ::core::fmt::Debug for ProjectExportReqMsg<'_> {
     let mut ds = f.debug_struct("ProjectExportReqMsg");
       ds.field("project_id", &self.project_id());
       ds.field("convert_dynamic_to_static", &self.convert_dynamic_to_static());
+      ds.field("dtpj_snapshot", &self.dtpj_snapshot());
       ds.finish()
   }
 }
@@ -4247,6 +7231,319 @@ impl ::core::fmt::Debug for ProjectExportRespMsg<'_> {
       ds.finish()
   }
 }
+pub enum ProjectHistoryItemOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ProjectHistoryItem<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ProjectHistoryItem<'a> {
+  type Inner = ProjectHistoryItem<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ProjectHistoryItem<'a> {
+  pub const VT_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_PROJECT_ID: ::flatbuffers::VOffsetT = 6;
+  pub const VT_REVISION: ::flatbuffers::VOffsetT = 8;
+  pub const VT_SNAPSHOT_URL: ::flatbuffers::VOffsetT = 10;
+  pub const VT_ACTION: ::flatbuffers::VOffsetT = 12;
+  pub const VT_RESTORE_TARGET_TIMESTAMP_MS: ::flatbuffers::VOffsetT = 14;
+  pub const VT_CREATED_AT_MS: ::flatbuffers::VOffsetT = 16;
+  pub const VT_IS_CURRENT: ::flatbuffers::VOffsetT = 18;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ProjectHistoryItem { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ProjectHistoryItemArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ProjectHistoryItem<'bldr>> {
+    let mut builder = ProjectHistoryItemBuilder::new(_fbb);
+    builder.add_created_at_ms(args.created_at_ms);
+    builder.add_restore_target_timestamp_ms(args.restore_target_timestamp_ms);
+    if let Some(x) = args.snapshot_url { builder.add_snapshot_url(x); }
+    if let Some(x) = args.revision { builder.add_revision(x); }
+    if let Some(x) = args.project_id { builder.add_project_id(x); }
+    if let Some(x) = args.id { builder.add_id(x); }
+    builder.add_is_current(args.is_current);
+    builder.add_action(args.action);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectHistoryItem::VT_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn project_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectHistoryItem::VT_PROJECT_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn revision(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectHistoryItem::VT_REVISION, None)}
+  }
+  #[inline]
+  pub fn snapshot_url(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ProjectHistoryItem::VT_SNAPSHOT_URL, None)}
+  }
+  #[inline]
+  pub fn action(&self) -> ProjectHistoryAction {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ProjectHistoryAction>(ProjectHistoryItem::VT_ACTION, Some(ProjectHistoryAction::Save)).unwrap()}
+  }
+  #[inline]
+  pub fn restore_target_timestamp_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ProjectHistoryItem::VT_RESTORE_TARGET_TIMESTAMP_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn created_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ProjectHistoryItem::VT_CREATED_AT_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn is_current(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ProjectHistoryItem::VT_IS_CURRENT, Some(false)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ProjectHistoryItem<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("id", Self::VT_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("project_id", Self::VT_PROJECT_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("revision", Self::VT_REVISION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("snapshot_url", Self::VT_SNAPSHOT_URL, false)?
+     .visit_field::<ProjectHistoryAction>("action", Self::VT_ACTION, false)?
+     .visit_field::<u64>("restore_target_timestamp_ms", Self::VT_RESTORE_TARGET_TIMESTAMP_MS, false)?
+     .visit_field::<u64>("created_at_ms", Self::VT_CREATED_AT_MS, false)?
+     .visit_field::<bool>("is_current", Self::VT_IS_CURRENT, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ProjectHistoryItemArgs<'a> {
+    pub id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub project_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub revision: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub snapshot_url: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub action: ProjectHistoryAction,
+    pub restore_target_timestamp_ms: u64,
+    pub created_at_ms: u64,
+    pub is_current: bool,
+}
+impl<'a> Default for ProjectHistoryItemArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ProjectHistoryItemArgs {
+      id: None, // required field
+      project_id: None, // required field
+      revision: None,
+      snapshot_url: None,
+      action: ProjectHistoryAction::Save,
+      restore_target_timestamp_ms: 0,
+      created_at_ms: 0,
+      is_current: false,
+    }
+  }
+}
+
+pub struct ProjectHistoryItemBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectHistoryItemBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_id(&mut self, id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectHistoryItem::VT_ID, id);
+  }
+  #[inline]
+  pub fn add_project_id(&mut self, project_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectHistoryItem::VT_PROJECT_ID, project_id);
+  }
+  #[inline]
+  pub fn add_revision(&mut self, revision: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectHistoryItem::VT_REVISION, revision);
+  }
+  #[inline]
+  pub fn add_snapshot_url(&mut self, snapshot_url: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectHistoryItem::VT_SNAPSHOT_URL, snapshot_url);
+  }
+  #[inline]
+  pub fn add_action(&mut self, action: ProjectHistoryAction) {
+    self.fbb_.push_slot::<ProjectHistoryAction>(ProjectHistoryItem::VT_ACTION, action, ProjectHistoryAction::Save);
+  }
+  #[inline]
+  pub fn add_restore_target_timestamp_ms(&mut self, restore_target_timestamp_ms: u64) {
+    self.fbb_.push_slot::<u64>(ProjectHistoryItem::VT_RESTORE_TARGET_TIMESTAMP_MS, restore_target_timestamp_ms, 0);
+  }
+  #[inline]
+  pub fn add_created_at_ms(&mut self, created_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(ProjectHistoryItem::VT_CREATED_AT_MS, created_at_ms, 0);
+  }
+  #[inline]
+  pub fn add_is_current(&mut self, is_current: bool) {
+    self.fbb_.push_slot::<bool>(ProjectHistoryItem::VT_IS_CURRENT, is_current, false);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectHistoryItemBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ProjectHistoryItemBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ProjectHistoryItem<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, ProjectHistoryItem::VT_ID,"id");
+    self.fbb_.required(o, ProjectHistoryItem::VT_PROJECT_ID,"project_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ProjectHistoryItem<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ProjectHistoryItem");
+      ds.field("id", &self.id());
+      ds.field("project_id", &self.project_id());
+      ds.field("revision", &self.revision());
+      ds.field("snapshot_url", &self.snapshot_url());
+      ds.field("action", &self.action());
+      ds.field("restore_target_timestamp_ms", &self.restore_target_timestamp_ms());
+      ds.field("created_at_ms", &self.created_at_ms());
+      ds.field("is_current", &self.is_current());
+      ds.finish()
+  }
+}
+pub enum ProjectHistoryListMsgOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ProjectHistoryListMsg<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ProjectHistoryListMsg<'a> {
+  type Inner = ProjectHistoryListMsg<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ProjectHistoryListMsg<'a> {
+  pub const VT_ITEMS: ::flatbuffers::VOffsetT = 4;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ProjectHistoryListMsg { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ProjectHistoryListMsgArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ProjectHistoryListMsg<'bldr>> {
+    let mut builder = ProjectHistoryListMsgBuilder::new(_fbb);
+    if let Some(x) = args.items { builder.add_items(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn items(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ProjectHistoryItem<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ProjectHistoryItem>>>>(ProjectHistoryListMsg::VT_ITEMS, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ProjectHistoryListMsg<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<ProjectHistoryItem>>>>("items", Self::VT_ITEMS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ProjectHistoryListMsgArgs<'a> {
+    pub items: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ProjectHistoryItem<'a>>>>>,
+}
+impl<'a> Default for ProjectHistoryListMsgArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ProjectHistoryListMsgArgs {
+      items: None,
+    }
+  }
+}
+
+pub struct ProjectHistoryListMsgBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectHistoryListMsgBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_items(&mut self, items: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<ProjectHistoryItem<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ProjectHistoryListMsg::VT_ITEMS, items);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectHistoryListMsgBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ProjectHistoryListMsgBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ProjectHistoryListMsg<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ProjectHistoryListMsg<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ProjectHistoryListMsg");
+      ds.field("items", &self.items());
+      ds.finish()
+  }
+}
 pub enum ProjectCatalogEnvelopeOffset {}
 #[derive(Copy, Clone, PartialEq)]
 
@@ -4282,6 +7579,21 @@ impl<'a> ProjectCatalogEnvelope<'a> {
   pub const VT_PROJECT_IMPORT_REQ: ::flatbuffers::VOffsetT = 36;
   pub const VT_PROJECT_EXPORT_REQ: ::flatbuffers::VOffsetT = 38;
   pub const VT_PROJECT_EXPORT_RESP: ::flatbuffers::VOffsetT = 40;
+  pub const VT_ASSET_TRASH_LIST: ::flatbuffers::VOffsetT = 42;
+  pub const VT_ASSET_TRASH_ACTION_REQ: ::flatbuffers::VOffsetT = 44;
+  pub const VT_MULTIPART_UPLOAD_INIT_REQ: ::flatbuffers::VOffsetT = 46;
+  pub const VT_MULTIPART_UPLOAD_INIT_RESP: ::flatbuffers::VOffsetT = 48;
+  pub const VT_MULTIPART_UPLOAD_PART_RESP: ::flatbuffers::VOffsetT = 50;
+  pub const VT_MULTIPART_UPLOAD_COMPLETE_REQ: ::flatbuffers::VOffsetT = 52;
+  pub const VT_ASSET_GC_REQ: ::flatbuffers::VOffsetT = 54;
+  pub const VT_ASSET_GC_RESP: ::flatbuffers::VOffsetT = 56;
+  pub const VT_AUTH_REGISTER_REQ: ::flatbuffers::VOffsetT = 58;
+  pub const VT_AUTH_LOGIN_REQ: ::flatbuffers::VOffsetT = 60;
+  pub const VT_AUTH_SESSION_RESP: ::flatbuffers::VOffsetT = 62;
+  pub const VT_ASSET_REFERENCES_RESP: ::flatbuffers::VOffsetT = 64;
+  pub const VT_MULTIPART_UPLOAD_STATUS_RESP: ::flatbuffers::VOffsetT = 66;
+  pub const VT_ASSET_VERSION_LIST: ::flatbuffers::VOffsetT = 68;
+  pub const VT_PROJECT_HISTORY_LIST: ::flatbuffers::VOffsetT = 70;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -4293,6 +7605,21 @@ impl<'a> ProjectCatalogEnvelope<'a> {
     args: &'args ProjectCatalogEnvelopeArgs<'args>
   ) -> ::flatbuffers::WIPOffset<ProjectCatalogEnvelope<'bldr>> {
     let mut builder = ProjectCatalogEnvelopeBuilder::new(_fbb);
+    if let Some(x) = args.project_history_list { builder.add_project_history_list(x); }
+    if let Some(x) = args.asset_version_list { builder.add_asset_version_list(x); }
+    if let Some(x) = args.multipart_upload_status_resp { builder.add_multipart_upload_status_resp(x); }
+    if let Some(x) = args.asset_references_resp { builder.add_asset_references_resp(x); }
+    if let Some(x) = args.auth_session_resp { builder.add_auth_session_resp(x); }
+    if let Some(x) = args.auth_login_req { builder.add_auth_login_req(x); }
+    if let Some(x) = args.auth_register_req { builder.add_auth_register_req(x); }
+    if let Some(x) = args.asset_gc_resp { builder.add_asset_gc_resp(x); }
+    if let Some(x) = args.asset_gc_req { builder.add_asset_gc_req(x); }
+    if let Some(x) = args.multipart_upload_complete_req { builder.add_multipart_upload_complete_req(x); }
+    if let Some(x) = args.multipart_upload_part_resp { builder.add_multipart_upload_part_resp(x); }
+    if let Some(x) = args.multipart_upload_init_resp { builder.add_multipart_upload_init_resp(x); }
+    if let Some(x) = args.multipart_upload_init_req { builder.add_multipart_upload_init_req(x); }
+    if let Some(x) = args.asset_trash_action_req { builder.add_asset_trash_action_req(x); }
+    if let Some(x) = args.asset_trash_list { builder.add_asset_trash_list(x); }
     if let Some(x) = args.project_export_resp { builder.add_project_export_resp(x); }
     if let Some(x) = args.project_export_req { builder.add_project_export_req(x); }
     if let Some(x) = args.project_import_req { builder.add_project_import_req(x); }
@@ -4449,6 +7776,111 @@ impl<'a> ProjectCatalogEnvelope<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<ProjectExportRespMsg>>(ProjectCatalogEnvelope::VT_PROJECT_EXPORT_RESP, None)}
   }
+  #[inline]
+  pub fn asset_trash_list(&self) -> Option<AssetTrashListMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetTrashListMsg>>(ProjectCatalogEnvelope::VT_ASSET_TRASH_LIST, None)}
+  }
+  #[inline]
+  pub fn asset_trash_action_req(&self) -> Option<AssetTrashActionReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetTrashActionReqMsg>>(ProjectCatalogEnvelope::VT_ASSET_TRASH_ACTION_REQ, None)}
+  }
+  #[inline]
+  pub fn multipart_upload_init_req(&self) -> Option<MultipartUploadInitReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<MultipartUploadInitReqMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_INIT_REQ, None)}
+  }
+  #[inline]
+  pub fn multipart_upload_init_resp(&self) -> Option<MultipartUploadInitRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<MultipartUploadInitRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_INIT_RESP, None)}
+  }
+  #[inline]
+  pub fn multipart_upload_part_resp(&self) -> Option<MultipartUploadPartRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<MultipartUploadPartRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_PART_RESP, None)}
+  }
+  #[inline]
+  pub fn multipart_upload_complete_req(&self) -> Option<MultipartUploadCompleteReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<MultipartUploadCompleteReqMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_COMPLETE_REQ, None)}
+  }
+  #[inline]
+  pub fn asset_gc_req(&self) -> Option<AssetGcReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetGcReqMsg>>(ProjectCatalogEnvelope::VT_ASSET_GC_REQ, None)}
+  }
+  #[inline]
+  pub fn asset_gc_resp(&self) -> Option<AssetGcRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetGcRespMsg>>(ProjectCatalogEnvelope::VT_ASSET_GC_RESP, None)}
+  }
+  #[inline]
+  pub fn auth_register_req(&self) -> Option<AuthRegisterReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AuthRegisterReqMsg>>(ProjectCatalogEnvelope::VT_AUTH_REGISTER_REQ, None)}
+  }
+  #[inline]
+  pub fn auth_login_req(&self) -> Option<AuthLoginReqMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AuthLoginReqMsg>>(ProjectCatalogEnvelope::VT_AUTH_LOGIN_REQ, None)}
+  }
+  #[inline]
+  pub fn auth_session_resp(&self) -> Option<AuthSessionRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AuthSessionRespMsg>>(ProjectCatalogEnvelope::VT_AUTH_SESSION_RESP, None)}
+  }
+  #[inline]
+  pub fn asset_references_resp(&self) -> Option<AssetReferencesRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetReferencesRespMsg>>(ProjectCatalogEnvelope::VT_ASSET_REFERENCES_RESP, None)}
+  }
+  #[inline]
+  pub fn multipart_upload_status_resp(&self) -> Option<MultipartUploadStatusRespMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<MultipartUploadStatusRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_STATUS_RESP, None)}
+  }
+  #[inline]
+  pub fn asset_version_list(&self) -> Option<AssetVersionListMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<AssetVersionListMsg>>(ProjectCatalogEnvelope::VT_ASSET_VERSION_LIST, None)}
+  }
+  #[inline]
+  pub fn project_history_list(&self) -> Option<ProjectHistoryListMsg<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<ProjectHistoryListMsg>>(ProjectCatalogEnvelope::VT_PROJECT_HISTORY_LIST, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for ProjectCatalogEnvelope<'_> {
@@ -4476,6 +7908,21 @@ impl ::flatbuffers::Verifiable for ProjectCatalogEnvelope<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<ProjectImportReqMsg>>("project_import_req", Self::VT_PROJECT_IMPORT_REQ, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<ProjectExportReqMsg>>("project_export_req", Self::VT_PROJECT_EXPORT_REQ, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<ProjectExportRespMsg>>("project_export_resp", Self::VT_PROJECT_EXPORT_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetTrashListMsg>>("asset_trash_list", Self::VT_ASSET_TRASH_LIST, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetTrashActionReqMsg>>("asset_trash_action_req", Self::VT_ASSET_TRASH_ACTION_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<MultipartUploadInitReqMsg>>("multipart_upload_init_req", Self::VT_MULTIPART_UPLOAD_INIT_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<MultipartUploadInitRespMsg>>("multipart_upload_init_resp", Self::VT_MULTIPART_UPLOAD_INIT_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<MultipartUploadPartRespMsg>>("multipart_upload_part_resp", Self::VT_MULTIPART_UPLOAD_PART_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<MultipartUploadCompleteReqMsg>>("multipart_upload_complete_req", Self::VT_MULTIPART_UPLOAD_COMPLETE_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetGcReqMsg>>("asset_gc_req", Self::VT_ASSET_GC_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetGcRespMsg>>("asset_gc_resp", Self::VT_ASSET_GC_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AuthRegisterReqMsg>>("auth_register_req", Self::VT_AUTH_REGISTER_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AuthLoginReqMsg>>("auth_login_req", Self::VT_AUTH_LOGIN_REQ, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AuthSessionRespMsg>>("auth_session_resp", Self::VT_AUTH_SESSION_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetReferencesRespMsg>>("asset_references_resp", Self::VT_ASSET_REFERENCES_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<MultipartUploadStatusRespMsg>>("multipart_upload_status_resp", Self::VT_MULTIPART_UPLOAD_STATUS_RESP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<AssetVersionListMsg>>("asset_version_list", Self::VT_ASSET_VERSION_LIST, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<ProjectHistoryListMsg>>("project_history_list", Self::VT_PROJECT_HISTORY_LIST, false)?
      .finish();
     Ok(())
   }
@@ -4500,6 +7947,21 @@ pub struct ProjectCatalogEnvelopeArgs<'a> {
     pub project_import_req: Option<::flatbuffers::WIPOffset<ProjectImportReqMsg<'a>>>,
     pub project_export_req: Option<::flatbuffers::WIPOffset<ProjectExportReqMsg<'a>>>,
     pub project_export_resp: Option<::flatbuffers::WIPOffset<ProjectExportRespMsg<'a>>>,
+    pub asset_trash_list: Option<::flatbuffers::WIPOffset<AssetTrashListMsg<'a>>>,
+    pub asset_trash_action_req: Option<::flatbuffers::WIPOffset<AssetTrashActionReqMsg<'a>>>,
+    pub multipart_upload_init_req: Option<::flatbuffers::WIPOffset<MultipartUploadInitReqMsg<'a>>>,
+    pub multipart_upload_init_resp: Option<::flatbuffers::WIPOffset<MultipartUploadInitRespMsg<'a>>>,
+    pub multipart_upload_part_resp: Option<::flatbuffers::WIPOffset<MultipartUploadPartRespMsg<'a>>>,
+    pub multipart_upload_complete_req: Option<::flatbuffers::WIPOffset<MultipartUploadCompleteReqMsg<'a>>>,
+    pub asset_gc_req: Option<::flatbuffers::WIPOffset<AssetGcReqMsg<'a>>>,
+    pub asset_gc_resp: Option<::flatbuffers::WIPOffset<AssetGcRespMsg<'a>>>,
+    pub auth_register_req: Option<::flatbuffers::WIPOffset<AuthRegisterReqMsg<'a>>>,
+    pub auth_login_req: Option<::flatbuffers::WIPOffset<AuthLoginReqMsg<'a>>>,
+    pub auth_session_resp: Option<::flatbuffers::WIPOffset<AuthSessionRespMsg<'a>>>,
+    pub asset_references_resp: Option<::flatbuffers::WIPOffset<AssetReferencesRespMsg<'a>>>,
+    pub multipart_upload_status_resp: Option<::flatbuffers::WIPOffset<MultipartUploadStatusRespMsg<'a>>>,
+    pub asset_version_list: Option<::flatbuffers::WIPOffset<AssetVersionListMsg<'a>>>,
+    pub project_history_list: Option<::flatbuffers::WIPOffset<ProjectHistoryListMsg<'a>>>,
 }
 impl<'a> Default for ProjectCatalogEnvelopeArgs<'a> {
   #[inline]
@@ -4524,6 +7986,21 @@ impl<'a> Default for ProjectCatalogEnvelopeArgs<'a> {
       project_import_req: None,
       project_export_req: None,
       project_export_resp: None,
+      asset_trash_list: None,
+      asset_trash_action_req: None,
+      multipart_upload_init_req: None,
+      multipart_upload_init_resp: None,
+      multipart_upload_part_resp: None,
+      multipart_upload_complete_req: None,
+      asset_gc_req: None,
+      asset_gc_resp: None,
+      auth_register_req: None,
+      auth_login_req: None,
+      auth_session_resp: None,
+      asset_references_resp: None,
+      multipart_upload_status_resp: None,
+      asset_version_list: None,
+      project_history_list: None,
     }
   }
 }
@@ -4610,6 +8087,66 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ProjectCatalogEnvelopeBuilder
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<ProjectExportRespMsg>>(ProjectCatalogEnvelope::VT_PROJECT_EXPORT_RESP, project_export_resp);
   }
   #[inline]
+  pub fn add_asset_trash_list(&mut self, asset_trash_list: ::flatbuffers::WIPOffset<AssetTrashListMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetTrashListMsg>>(ProjectCatalogEnvelope::VT_ASSET_TRASH_LIST, asset_trash_list);
+  }
+  #[inline]
+  pub fn add_asset_trash_action_req(&mut self, asset_trash_action_req: ::flatbuffers::WIPOffset<AssetTrashActionReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetTrashActionReqMsg>>(ProjectCatalogEnvelope::VT_ASSET_TRASH_ACTION_REQ, asset_trash_action_req);
+  }
+  #[inline]
+  pub fn add_multipart_upload_init_req(&mut self, multipart_upload_init_req: ::flatbuffers::WIPOffset<MultipartUploadInitReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<MultipartUploadInitReqMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_INIT_REQ, multipart_upload_init_req);
+  }
+  #[inline]
+  pub fn add_multipart_upload_init_resp(&mut self, multipart_upload_init_resp: ::flatbuffers::WIPOffset<MultipartUploadInitRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<MultipartUploadInitRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_INIT_RESP, multipart_upload_init_resp);
+  }
+  #[inline]
+  pub fn add_multipart_upload_part_resp(&mut self, multipart_upload_part_resp: ::flatbuffers::WIPOffset<MultipartUploadPartRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<MultipartUploadPartRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_PART_RESP, multipart_upload_part_resp);
+  }
+  #[inline]
+  pub fn add_multipart_upload_complete_req(&mut self, multipart_upload_complete_req: ::flatbuffers::WIPOffset<MultipartUploadCompleteReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<MultipartUploadCompleteReqMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_COMPLETE_REQ, multipart_upload_complete_req);
+  }
+  #[inline]
+  pub fn add_asset_gc_req(&mut self, asset_gc_req: ::flatbuffers::WIPOffset<AssetGcReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetGcReqMsg>>(ProjectCatalogEnvelope::VT_ASSET_GC_REQ, asset_gc_req);
+  }
+  #[inline]
+  pub fn add_asset_gc_resp(&mut self, asset_gc_resp: ::flatbuffers::WIPOffset<AssetGcRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetGcRespMsg>>(ProjectCatalogEnvelope::VT_ASSET_GC_RESP, asset_gc_resp);
+  }
+  #[inline]
+  pub fn add_auth_register_req(&mut self, auth_register_req: ::flatbuffers::WIPOffset<AuthRegisterReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AuthRegisterReqMsg>>(ProjectCatalogEnvelope::VT_AUTH_REGISTER_REQ, auth_register_req);
+  }
+  #[inline]
+  pub fn add_auth_login_req(&mut self, auth_login_req: ::flatbuffers::WIPOffset<AuthLoginReqMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AuthLoginReqMsg>>(ProjectCatalogEnvelope::VT_AUTH_LOGIN_REQ, auth_login_req);
+  }
+  #[inline]
+  pub fn add_auth_session_resp(&mut self, auth_session_resp: ::flatbuffers::WIPOffset<AuthSessionRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AuthSessionRespMsg>>(ProjectCatalogEnvelope::VT_AUTH_SESSION_RESP, auth_session_resp);
+  }
+  #[inline]
+  pub fn add_asset_references_resp(&mut self, asset_references_resp: ::flatbuffers::WIPOffset<AssetReferencesRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetReferencesRespMsg>>(ProjectCatalogEnvelope::VT_ASSET_REFERENCES_RESP, asset_references_resp);
+  }
+  #[inline]
+  pub fn add_multipart_upload_status_resp(&mut self, multipart_upload_status_resp: ::flatbuffers::WIPOffset<MultipartUploadStatusRespMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<MultipartUploadStatusRespMsg>>(ProjectCatalogEnvelope::VT_MULTIPART_UPLOAD_STATUS_RESP, multipart_upload_status_resp);
+  }
+  #[inline]
+  pub fn add_asset_version_list(&mut self, asset_version_list: ::flatbuffers::WIPOffset<AssetVersionListMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<AssetVersionListMsg>>(ProjectCatalogEnvelope::VT_ASSET_VERSION_LIST, asset_version_list);
+  }
+  #[inline]
+  pub fn add_project_history_list(&mut self, project_history_list: ::flatbuffers::WIPOffset<ProjectHistoryListMsg<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<ProjectHistoryListMsg>>(ProjectCatalogEnvelope::VT_PROJECT_HISTORY_LIST, project_history_list);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ProjectCatalogEnvelopeBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     ProjectCatalogEnvelopeBuilder {
@@ -4646,6 +8183,21 @@ impl ::core::fmt::Debug for ProjectCatalogEnvelope<'_> {
       ds.field("project_import_req", &self.project_import_req());
       ds.field("project_export_req", &self.project_export_req());
       ds.field("project_export_resp", &self.project_export_resp());
+      ds.field("asset_trash_list", &self.asset_trash_list());
+      ds.field("asset_trash_action_req", &self.asset_trash_action_req());
+      ds.field("multipart_upload_init_req", &self.multipart_upload_init_req());
+      ds.field("multipart_upload_init_resp", &self.multipart_upload_init_resp());
+      ds.field("multipart_upload_part_resp", &self.multipart_upload_part_resp());
+      ds.field("multipart_upload_complete_req", &self.multipart_upload_complete_req());
+      ds.field("asset_gc_req", &self.asset_gc_req());
+      ds.field("asset_gc_resp", &self.asset_gc_resp());
+      ds.field("auth_register_req", &self.auth_register_req());
+      ds.field("auth_login_req", &self.auth_login_req());
+      ds.field("auth_session_resp", &self.auth_session_resp());
+      ds.field("asset_references_resp", &self.asset_references_resp());
+      ds.field("multipart_upload_status_resp", &self.multipart_upload_status_resp());
+      ds.field("asset_version_list", &self.asset_version_list());
+      ds.field("project_history_list", &self.project_history_list());
       ds.finish()
   }
 }

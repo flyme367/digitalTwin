@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,15 +13,18 @@ import {
   type RefObject,
 } from "react"
 import {
+  AlertTriangle,
   BarChart3,
   BookmarkPlus,
   Box,
   Check,
+  ChevronDown,
   ChevronRight,
   Film,
   Folder,
   FolderOpen,
   FolderPlus,
+  History,
   Layers,
   LayoutGrid,
   Loader2,
@@ -27,23 +32,61 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Share2,
   Shirt,
   SlidersHorizontal,
   Trash2,
   Type,
+  Upload,
   X,
   type LucideIcon,
 } from "lucide-react"
 import {
   assetFoldersApi,
+  assetReferencesApi,
   assetTemplatesApi,
+  assetTrashApi,
+  assetVersionsApi,
+  projectsApi,
   type AssetFolder,
+  type AssetReferencesWireResult,
   type AssetTemplate,
+  type AssetVersionWireItem,
 } from "@/lib/api"
+import {
+  buildAssetFolderTree,
+  buildUploadedAssetTemplateInput,
+  collectDescendantFolderIds,
+  filterAssetTemplatesByFolder,
+  formatAssetByteSize,
+  prepareAssetFileForUpload,
+  type AssetFolderTreeRow,
+} from "@/lib/assetFolderTree"
+import { subscribeAuthChanged } from "@/lib/authSession"
+import { loadWorkspaceSettings } from "@/lib/workspaceSettings"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { ControlThumbnail } from "@/components/ControlThumbnail"
 import {
   AssetFolderListSkeleton,
@@ -90,6 +133,7 @@ import {
   type Twin3DCategoryId,
   type Twin3DPreset,
 } from "@/lib/editorTypes"
+import { TOPOLOGY_ROLE_TAGS, type TopologyPresetMeta } from "@/lib/topologyCatalog"
 import {
   Twin3DCardThumb,
   Twin3DCategoryIcon,
@@ -115,7 +159,19 @@ import {
   WHALETWIN_MAP_CROSS_LIST_SET,
   WHALETWIN_OFFICIAL_THUMBNAILS,
 } from "@/lib/whaleTwinPresets"
+import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
+import type {
+  Map2dSelectedTarget,
+  WhaleMap2dConfig,
+  WhaleMapMilitaryPlotKind,
+} from "@/lib/whaleMap2dRuntime"
 import { cn } from "@/lib/utils"
+
+const WhaleMap2dResourceRail = lazy(() =>
+  import("@/components/map2d/WhaleMap2dResourceRail").then((m) => ({
+    default: m.WhaleMap2dResourceRail,
+  })),
+)
 
 export type ComponentRailProps = {
   mode?: "2d" | "3d"
@@ -130,7 +186,7 @@ export type ComponentRailProps = {
   ) => void
   onAddKit?: (entry: KitCatalogEntry) => Promise<void> | void
   onAddAssetTemplate?: (asset: AssetTemplate) => void
-  onSaveSelectedToAssetLibrary?: () => void
+  onSaveSelectedToAssetLibrary?: (folderId?: string | null) => void
   onImportModel?: () => void
   onImportModelFiles?: (files: File[]) => void
   onOpenAiModelGenerate?: () => void
@@ -147,6 +203,13 @@ export type ComponentRailProps = {
   onDragPresetEnd?: () => void
   onDrawerOpenChange?: (open: boolean) => void
   className?: string
+  editingMap2dId?: string | null
+  liveMap2dCameraCenter?: [number, number] | null
+  onCommitMap2dConfig?: (updater: (prev: WhaleMap2dConfig) => WhaleMap2dConfig) => void
+  onSelectMap2dTool?: (tool: WhaleMap2dPlotTool) => void
+  onSelectMap2dMilitaryKind?: (kind: WhaleMapMilitaryPlotKind) => void
+  onSelectMap2dTarget?: (target: Map2dSelectedTarget) => void
+  onOpenMap2dImageryImport?: () => void
 }
 
 export const SUITE_KIT_FAMILIES = kitFamilies.filter((family) => family.id !== "wastewater")
@@ -305,11 +368,16 @@ export function presetMatchesTheme(preset: ComponentPreset, theme: ComponentPres
 
 export function presetMatchesQuery(preset: ComponentPreset, normalizedQuery: string): boolean {
   if (!normalizedQuery) return true
+  const compactQuery = normalizedQuery.replace(/\s+/g, "")
   const twinPreset = preset as Partial<Twin3DPreset>
   return (
     preset.name.toLocaleLowerCase().includes(normalizedQuery) ||
     preset.description.toLocaleLowerCase().includes(normalizedQuery) ||
     (preset.subCategory?.toLocaleLowerCase().includes(normalizedQuery) ?? false) ||
+    (compactQuery.length > 0 &&
+      (preset.name.replace(/\s+/g, "").toLocaleLowerCase().includes(compactQuery) ||
+        (preset.subCategory?.replace(/\s+/g, "").toLocaleLowerCase().includes(compactQuery) ??
+          false))) ||
     (twinPreset.subGroup?.toLocaleLowerCase().includes(normalizedQuery) ?? false) ||
     (twinPreset.tertiaryTag?.toLocaleLowerCase().includes(normalizedQuery) ?? false) ||
     (twinPreset.assetUrl?.toLocaleLowerCase().includes(normalizedQuery) ?? false) ||
@@ -441,6 +509,14 @@ export function filterComponentPresets(params: {
       return false
     }
     if (subCategory !== "全部" && preset.subCategory !== subCategory) {
+      return false
+    }
+    if (
+      activeCategory === "topology" &&
+      tertiaryTag &&
+      tertiaryTag !== "全部" &&
+      preset.topologyEntry?.role !== tertiaryTag
+    ) {
       return false
     }
     return presetMatchesQuery(preset, normalizedQuery)
@@ -603,6 +679,10 @@ function PresetSvgFallback({
     return <WhaleTwinThumbSvg presetId={preset.id} />
   }
 
+  if (preset.category === "map") {
+    return <Map2dThumbSvg presetId={preset.id} />
+  }
+
   if ("twinCategory" in preset) {
     return <Twin3DCardThumb preset={preset as Twin3DPreset} />
   }
@@ -679,6 +759,10 @@ function PresetThumbnail({
     return <TextThumbnail entry={preset.textEntry} light={light} />
   }
 
+  if (preset.topologyEntry) {
+    return <TopologyThumbSvg preset={preset} meta={preset.topologyEntry} />
+  }
+
   if (whaleThumb && failedThumb !== whaleThumb) {
     return (
       <img
@@ -720,6 +804,501 @@ function PresetThumbnail({
   }
 
   return <PresetSvgFallback preset={preset} light={light} />
+}
+
+const MAP_BASE_BADGE_IDS: ReadonlySet<string> = new Set([
+  "map-world-1",
+  "map-world-2",
+  "map-gis-satellite",
+  "map-gis",
+  "map-gis-blackgold",
+  "map-gis-blueblack",
+  "map-gis-grassgreen",
+  "map-gis-lightblue",
+  "map-gis-darkblue",
+])
+
+const MAP2D_CHINA_PATH =
+  "M53.5,42.9L52.7,42.5L52.6,41.6L54.9,40.8ZM22.2,17.0L22.9,16.1L21.9,14.2L24.6,13.6L25.4,11.6L27.5,12.0L28.1,10.4L30.3,9.5L33.7,12.1L33.7,13.8L38.4,15.0L39.5,16.6L44.3,16.6L48.7,17.8L53.3,16.8L56.1,15.5L55.6,14.7L56.1,14.0L57.8,14.3L62.1,12.4L64.5,12.3L62.7,10.9L60.0,10.8L61.3,8.9L62.5,9.3L64.1,8.6L65.6,6.7L65.0,5.8L67.2,5.1L71.2,5.8L73.0,9.0L74.9,9.4L76.6,11.2L80.9,10.4L78.9,14.0L76.6,14.2L76.2,16.9L75.5,16.3L73.4,17.4L73.6,17.9L72.2,17.6L69.4,19.6L66.0,20.7L67.1,19.0L66.6,18.5L62.2,20.9L64.5,22.5L65.7,21.8L67.3,22.2L67.5,22.8L66.0,23.1L63.9,25.0L65.1,25.5L66.9,28.4L66.2,29.5L67.1,30.4L66.6,32.1L63.4,36.1L60.4,37.9L54.9,39.4L54.6,40.6L54.0,40.6L54.0,39.4L50.9,39.0L50.6,37.9L49.1,37.3L45.2,38.4L45.3,39.7L42.6,38.7L42.9,37.8L42.0,36.6L40.8,36.8L42.0,32.9L41.2,32.0L39.4,31.9L39.2,30.8L37.6,31.0L35.4,32.5L32.7,32.0L31.4,33.1L31.3,32.3L28.2,32.1L20.6,28.6L20.8,25.6L19.6,24.3L17.9,23.9L15.2,20.1ZM66.7,36.2L65.6,38.8L64.9,37.1L66.4,35.3Z"
+
+const MAP2D_WORLD_PATH =
+  "M90.7,35.8L91.6,36.1L90.8,37.1ZM60.2,30.2L58.8,33.0L58.9,30.9ZM83.1,30.3L85.4,33.3L84.7,36.1L82.4,36.2L80.1,34.6L76.1,35.3L75.9,32.3L80.4,29.7L82.3,31.3L82.8,29.5ZM74.6,28.6L76.3,29.0L73.8,28.6ZM80.8,27.2L84.8,29.5L81.6,29.0L79.9,27.2ZM78.6,26.6L77.2,28.2L77.3,26.8ZM76.8,26.5L76.4,27.9L74.7,27.0L76.5,25.2ZM28.5,21.4L29.9,22.0L27.2,21.6ZM82.5,17.9L79.8,19.3L82.6,16.8ZM34.3,14.5L35.0,15.5L33.5,15.3ZM83.1,14.5L82.7,15.7L82.8,13.7ZM47.3,12.6L48.4,14.4L46.7,14.7ZM5.2,10.7L6.5,10.8L4.0,11.0L4.0,10.1ZM25.9,9.9L28.1,10.4L25.2,11.8L25.4,13.0L28.5,14.4L28.9,11.7L30.0,11.7L34.4,14.2L30.6,15.5L33.4,15.7L29.3,17.4L28.4,20.8L27.4,19.6L24.4,20.0L24.5,22.2L26.7,21.7L26.3,23.0L27.6,23.2L28.1,24.8L32.9,24.3L39.5,28.7L38.0,32.3L33.7,35.2L30.6,40.1L29.5,38.3L30.8,31.8L28.1,28.4L28.9,24.9L22.7,22.5L19.9,19.2L20.6,20.9L17.6,17.1L18.0,15.0L15.2,12.7L11.2,12.0L7.7,13.6L9.6,12.5L6.9,10.9L9.7,9.5ZM20.1,9.1L23.3,9.9L18.8,9.4ZM26.8,9.1L32.9,10.6L31.4,10.7L31.8,11.8L29.0,11.2L30.2,10.4L26.0,9.5ZM18.6,9.5L17.2,9.4L19.8,9.0ZM62.1,9.6L60.6,9.3L64.8,8.2ZM74.1,8.1L80.1,9.6L91.0,9.9L92.0,11.0L88.0,12.3L86.3,14.5L86.1,13.1L88.2,11.6L81.0,13.6L82.6,14.2L79.2,17.2L79.6,18.4L76.9,17.4L77.9,17.8L77.7,20.0L73.9,22.1L74.7,23.7L73.7,24.8L72.5,23.7L73.5,26.6L70.3,21.4L67.6,23.0L67.0,25.0L64.2,20.7L59.7,19.6L62.6,21.5L58.6,23.8L55.9,19.6L58.4,24.1L60.5,24.3L57.6,28.1L58.0,30.5L55.9,34.0L52.5,35.3L50.3,26.0L45.8,25.8L43.9,24.0L43.9,21.6L46.6,18.2L50.3,17.8L52.7,19.5L56.3,19.4L56.8,18.0L54.4,17.3L58.2,16.7L57.6,15.4L55.5,15.5L53.5,18.0L51.2,15.8L51.9,17.6L50.2,16.1L45.8,17.9L45.7,16.4L47.7,16.2L46.9,15.0L50.1,13.0L52.8,13.6L55.1,12.3L53.2,12.1L54.2,11.0L53.4,10.9L51.2,13.4L49.2,11.8L54.0,9.6L58.0,10.4L56.1,10.6L57.0,11.3L58.6,10.2L64.7,10.3L64.3,9.6L65.7,9.1L65.7,10.8L66.3,9.1ZM52.5,7.5L53.3,7.6L50.6,7.5ZM31.3,6.9L32.9,6.9L28.3,8.3L26.1,8.2L28.0,7.3L25.6,6.9ZM41.4,6.9L42.9,6.9L40.2,6.9L45.0,7.1L43.1,7.3L43.3,8.8L41.6,9.8L42.5,9.8L38.3,10.9L37.4,12.2L35.4,11.4L35.6,9.8L33.7,8.5L30.1,7.9Z"
+
+const MAP2D_USA_PATH =
+  "M12.8,8.2L49.0,8.2L49.5,7.7L50.1,8.6L53.6,9.3L57.9,9.1L65.5,12.9L66.1,15.3L64.8,17.2L65.3,17.8L70.3,16.2L69.9,15.4L70.5,15.2L73.0,15.2L75.6,13.4L80.0,13.4L82.9,10.2L84.8,10.7L84.8,12.5L85.9,13.7L81.8,15.1L80.9,16.9L82.0,17.8L77.1,18.7L79.4,18.7L76.8,19.0L75.5,21.3L74.7,20.6L75.3,22.0L74.2,23.6L74.5,22.6L73.6,21.1L73.7,22.5L72.8,22.2L73.7,22.7L74.5,25.8L67.1,31.1L67.1,33.0L68.8,37.1L68.4,39.3L67.3,39.3L66.6,38.4L64.0,33.1L62.2,33.5L60.5,32.5L56.3,32.8L56.6,34.1L51.6,33.3L49.6,33.7L46.4,35.9L46.4,38.4L45.9,38.5L44.0,37.8L41.4,33.8L39.5,33.3L38.6,34.4L37.5,34.0L34.2,30.7L28.3,31.3L23.4,29.5L20.3,29.7L18.5,27.8L15.7,27.0L10.8,19.5L10.6,16.3L11.4,12.7L10.4,9.2L12.5,9.4L13.2,10.7Z"
+
+const MAP2D_OFFICIAL_THUMBS: Readonly<Record<string, string>> = {
+  "map-china": "/kits/map2d/thumbs/map-china.webp",
+  "map-world": "/kits/map2d/thumbs/map-world.webp",
+  "map-usa": "/kits/map2d/thumbs/map-usa.webp",
+  "map-custom": "/kits/map2d/thumbs/map-custom.webp",
+  "map-world-1": "/kits/map2d/thumbs/map-world-1.webp",
+  "map-world-2": "/kits/map2d/thumbs/map-world-2.webp",
+  "map-gis-satellite": "/kits/map2d/thumbs/map-gis-satellite.webp",
+  "map-gis": "/kits/map2d/thumbs/map-gis.webp",
+  "map-gis-blackgold": "/kits/map2d/thumbs/map-gis-blackgold.webp",
+  "map-gis-blueblack": "/kits/map2d/thumbs/map-gis-blueblack.webp",
+  "map-gis-grassgreen": "/kits/map2d/thumbs/map-gis-grassgreen.webp",
+  "map-gis-lightblue": "/kits/map2d/thumbs/map-gis-lightblue.webp",
+  "map-gis-darkblue": "/kits/map2d/thumbs/map-gis-darkblue.webp",
+}
+
+function Map2dThumbSvg({ presetId }: { presetId: string }) {
+  const [thumbFailed, setThumbFailed] = useState(false)
+  const thumbUrl = MAP2D_OFFICIAL_THUMBS[presetId]
+  if (thumbUrl && !thumbFailed) {
+    return (
+      <img
+        src={thumbUrl}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        data-map2d-thumb={presetId}
+        onError={() => setThumbFailed(true)}
+        className="size-full object-cover"
+      />
+    )
+  }
+
+  const gisPalettes: Record<string, { bg: string; land: string; road: string; glow: string; text: string; tag: string }> = {
+    "map-gis-satellite": { bg: "#0a2034", land: "#58704e", road: "#b8cfa4", glow: "#e8f5ff", text: "#e0f2fe", tag: "卫星" },
+    "map-gis": { bg: "#79c4f6", land: "#e7f3df", road: "#94a3b8", glow: "#1d6ef5", text: "#1e3a8a", tag: "基础" },
+    "map-gis-blackgold": { bg: "#0c0a07", land: "#241f14", road: "#ca8a04", glow: "#e8be60", text: "#fef08a", tag: "黑金" },
+    "map-gis-blueblack": { bg: "#0b1020", land: "#3c4b75", road: "#7c94cc", glow: "#d6e8ff", text: "#dbeafe", tag: "蓝黑" },
+    "map-gis-grassgreen": { bg: "#092123", land: "#1b6b4c", road: "#5eead4", glow: "#ecfff8", text: "#d1fae5", tag: "草绿" },
+    "map-gis-lightblue": { bg: "#9fd8f8", land: "#eef7fc", road: "#60a5fa", glow: "#148eeb", text: "#0c4a6e", tag: "浅蓝" },
+    "map-gis-darkblue": { bg: "#06142c", land: "#123466", road: "#2580c7", glow: "#00abff", text: "#cde6ff", tag: "深蓝" },
+  }
+  const gp = gisPalettes[presetId]
+  if (gp) {
+    return (
+      <svg viewBox="0 0 96 48" className="size-full" aria-hidden="true">
+        <rect width="96" height="48" fill={gp.bg} />
+        <g stroke={gp.road} strokeOpacity="0.28" strokeWidth="0.6" fill="none">
+          <line x1="0" y1="12" x2="96" y2="12" />
+          <line x1="0" y1="24" x2="96" y2="24" />
+          <line x1="0" y1="36" x2="96" y2="36" />
+          <line x1="24" y1="0" x2="24" y2="48" />
+          <line x1="48" y1="0" x2="48" y2="48" />
+          <line x1="72" y1="0" x2="72" y2="48" />
+          <path d="M6,38 Q28,16 50,24 T92,10" strokeOpacity="0.45" strokeWidth="0.9" />
+        </g>
+        <path
+          d={MAP2D_CHINA_PATH}
+          fill={gp.land}
+          fillOpacity="0.88"
+          stroke={gp.glow}
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <circle cx="58" cy="24" r="1.9" fill={gp.glow} />
+        <circle cx="62" cy="27" r="1.4" fill={gp.glow} fillOpacity="0.85" />
+        <circle cx="52" cy="21" r="1.3" fill={gp.glow} fillOpacity="0.75" />
+        <rect x="77" y="30" width="11" height="14" fill="none" stroke={gp.glow} strokeOpacity="0.55" strokeWidth="0.7" />
+        <text x="5" y="43" fill={gp.text} fontSize="6.5" fontWeight="600" fontFamily="sans-serif">{gp.tag}</text>
+      </svg>
+    )
+  }
+
+  if (presetId.startsWith("map-world")) {
+    const isLightWorld = presetId === "map-world-2"
+    const bg = isLightWorld ? "#dce6f2" : "#07162e"
+    const fill = isLightWorld ? "#3b5b7c" : "#2563eb"
+    const stroke = isLightWorld ? "#0f172a" : "#7dd3fc"
+    return (
+      <svg viewBox="0 0 96 48" className="size-full" aria-hidden="true">
+        <rect width="96" height="48" fill={bg} />
+        <ellipse cx="48" cy="24" rx="44" ry="20" fill="none" stroke={stroke} strokeOpacity="0.2" strokeWidth="0.7" />
+        <line x1="4" y1="24" x2="92" y2="24" stroke={stroke} strokeOpacity="0.18" strokeWidth="0.6" strokeDasharray="2 2" />
+        <path
+          d={MAP2D_WORLD_PATH}
+          fill={fill}
+          fillOpacity="0.88"
+          stroke={stroke}
+          strokeWidth="0.55"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
+
+  if (presetId === "map-usa") {
+    return (
+      <svg viewBox="0 0 96 48" className="size-full" aria-hidden="true">
+        <rect width="96" height="48" fill="#07162e" />
+        <g stroke="#38bdf8" strokeOpacity="0.18" strokeWidth="0.5">
+          <line x1="0" y1="16" x2="96" y2="16" />
+          <line x1="0" y1="32" x2="96" y2="32" />
+          <line x1="32" y1="0" x2="32" y2="48" />
+          <line x1="64" y1="0" x2="64" y2="48" />
+        </g>
+        <path
+          d={MAP2D_USA_PATH}
+          fill="#1d6fd6"
+          fillOpacity="0.9"
+          stroke="#7dd3fc"
+          strokeWidth="1"
+          strokeLinejoin="round"
+        />
+        <circle cx="15" cy="20" r="1.5" fill="#38bdf8" />
+        <circle cx="79" cy="18" r="1.6" fill="#facc15" />
+      </svg>
+    )
+  }
+
+  if (presetId === "map-custom") {
+    return (
+      <svg viewBox="0 0 96 48" className="size-full" aria-hidden="true">
+        <rect width="96" height="48" fill="#07162e" />
+        <g stroke="#38bdf8" strokeOpacity="0.16" strokeWidth="0.5">
+          <line x1="0" y1="12" x2="96" y2="12" />
+          <line x1="0" y1="24" x2="96" y2="24" />
+          <line x1="0" y1="36" x2="96" y2="36" />
+          <line x1="24" y1="0" x2="24" y2="48" />
+          <line x1="48" y1="0" x2="48" y2="48" />
+          <line x1="72" y1="0" x2="72" y2="48" />
+        </g>
+        <path
+          d="M28,11 L52,8 L72,17 L68,36 L44,40 L22,30 L24,18 Z"
+          fill="#0ea5e9"
+          fillOpacity="0.32"
+          stroke="#38bdf8"
+          strokeDasharray="3 2"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <path d="M40,26 L48,18 L57,26" fill="none" stroke="#7dd3fc" strokeWidth="1" />
+        <circle cx="48" cy="22" r="2.6" fill="#facc15" />
+        <text x="5" y="43" fill="#7dd3fc" fontSize="6" fontFamily="monospace">GeoJSON</text>
+      </svg>
+    )
+  }
+
+  return (
+    <svg viewBox="0 0 96 48" className="size-full" aria-hidden="true">
+      <rect width="96" height="48" fill="#07162e" />
+      <path
+        d={MAP2D_CHINA_PATH}
+        fill="#2563eb"
+        fillOpacity="0.92"
+        stroke="#7dd3fc"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <circle cx="58" cy="24" r="1.9" fill="#22d3ee" />
+      <circle cx="52" cy="19" r="1.5" fill="#facc15" />
+      <rect x="77" y="30" width="11" height="14" fill="none" stroke="#7dd3fc" strokeOpacity="0.65" strokeWidth="0.7" />
+    </svg>
+  )
+}
+
+function TopologyThumbSvg({
+  preset,
+  meta,
+}: {
+  preset: ComponentPreset
+  meta: TopologyPresetMeta
+}) {
+  const fill = meta.fillColor
+  const stroke = meta.strokeColor
+  const text = meta.textColor
+  const accent = meta.accentColor ?? stroke
+  const uid = preset.id.replace(/[^a-zA-Z0-9_-]/g, "-")
+  const gradId = `topo-grad-${uid}`
+  const glowId = `topo-glow-${uid}`
+  const shortLabel =
+    preset.name.length > 6 ? `${preset.name.slice(0, 5)}…` : preset.name
+
+  if (meta.role === "示例") {
+    return (
+      <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor={fill} stopOpacity="1" />
+            <stop offset="100%" stopColor="#050b14" stopOpacity="1" />
+          </linearGradient>
+        </defs>
+        <rect x="4" y="4" width="112" height="64" rx="4" fill={`url(#${gradId})`} stroke={stroke} strokeWidth="1.2" />
+        <rect x="20" y="9" width="80" height="10" rx="2.5" fill={stroke} fillOpacity="0.22" stroke={stroke} strokeWidth="0.9" />
+        <line x1="28" y1="14" x2="92" y2="14" stroke={text} strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" />
+        {/* Row 1: 4 balanced nodes + arrows */}
+        <rect x="10" y="27" width="18" height="12" rx="6" fill={fill} stroke={accent} strokeWidth="1.1" />
+        <line x1="28" y1="33" x2="34" y2="33" stroke={accent} strokeWidth="1.2" />
+        <polygon points="36,33 33,31 33,35" fill={accent} />
+        <rect x="37" y="27" width="18" height="12" rx="2" fill={fill} stroke={stroke} strokeWidth="1.1" />
+        <line x1="55" y1="33" x2="61" y2="33" stroke={accent} strokeWidth="1.2" />
+        <polygon points="63,33 60,31 60,35" fill={accent} />
+        <rect x="64" y="27" width="18" height="12" rx="2.5" fill={fill} stroke="#f59e0b" strokeWidth="1.1" />
+        <line x1="82" y1="33" x2="88" y2="33" stroke={accent} strokeWidth="1.2" />
+        <polygon points="90,33 87,31 87,35" fill={accent} />
+        <rect x="91" y="27" width="19" height="12" rx="2" fill={fill} stroke={stroke} strokeWidth="1.1" />
+        {/* Vertical connectors + Row 2 */}
+        <line x1="73" y1="39" x2="73" y2="48" stroke="#22c55e" strokeWidth="1.1" />
+        <line x1="100" y1="39" x2="100" y2="48" stroke={accent} strokeWidth="1.1" />
+        <rect x="63" y="49" width="20" height="12" rx="6" fill="#0b3d2e" stroke="#22c55e" strokeWidth="1.1" />
+        <line x1="83" y1="55" x2="89" y2="55" stroke="#22c55e" strokeWidth="1.1" />
+        <rect x="90" y="49" width="20" height="12" rx="6" fill={fill} stroke={accent} strokeWidth="1.1" />
+      </svg>
+    )
+  }
+
+  if (meta.role === "大标题") {
+    return (
+      <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor={stroke} stopOpacity="0.15" />
+            <stop offset="50%" stopColor={fill} stopOpacity="1" />
+            <stop offset="100%" stopColor={stroke} stopOpacity="0.15" />
+          </linearGradient>
+        </defs>
+        <polygon points="8,22 22,16 98,16 112,22 105,54 15,54" fill={`url(#${gradId})`} stroke={stroke} strokeWidth="1.4" />
+        <polyline points="16,20 26,20" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
+        <polyline points="94,20 104,20" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
+        <line x1="28" y1="50" x2="92" y2="50" stroke={accent} strokeOpacity="0.55" strokeWidth="1.2" />
+        <text x="60" y="39" textAnchor="middle" fill={text} fontSize="11" fontWeight="700">
+          {shortLabel}
+        </text>
+      </svg>
+    )
+  }
+
+  if (meta.role === "连接线") {
+    if (meta.shape === "pill") {
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="30" y="22" width="60" height="28" rx="14" fill={fill} stroke={stroke} strokeWidth="1.7" />
+          <rect x="33" y="25" width="54" height="22" rx="11" fill="none" stroke={accent} strokeOpacity="0.35" strokeWidth="0.8" />
+          <text x="60" y="40" textAnchor="middle" fill={text} fontSize="11" fontWeight="700">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    }
+    return (
+      <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+        <polyline
+          points="14,50 48,50 48,22 96,22"
+          fill="none"
+          stroke={stroke}
+          strokeOpacity="0.25"
+          strokeWidth={(meta.shape === "line-solid" ? 4.2 : 2.4) + 3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polyline
+          points="14,50 48,50 48,22 96,22"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={meta.shape === "line-solid" ? 4.2 : 2.4}
+          strokeDasharray={meta.dashed ? "5 4" : undefined}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <polygon points="107,22 93,15.5 96,22 93,28.5" fill={stroke} />
+        <circle cx="14" cy="50" r="4" fill={fill} stroke={accent} strokeWidth="1.8" />
+      </svg>
+    )
+  }
+
+  if (meta.role === "背景") {
+    return (
+      <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={fill} stopOpacity="1" />
+            <stop offset="100%" stopColor="#050a12" stopOpacity="1" />
+          </linearGradient>
+        </defs>
+        <rect x="9" y="9" width="102" height="54" rx="4" fill={`url(#${gradId})`} stroke={stroke} strokeOpacity="0.7" strokeWidth="1.2" />
+        <polyline points="9,21 9,9 21,9" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="square" />
+        <polyline points="99,9 111,9 111,21" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="square" />
+        <polyline points="9,51 9,63 21,63" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="square" />
+        <polyline points="99,63 111,63 111,51" fill="none" stroke={accent} strokeWidth="2.4" strokeLinecap="square" />
+        <rect x="19" y="19" width="82" height="34" rx="2" fill={stroke} fillOpacity="0.08" stroke={stroke} strokeOpacity="0.32" strokeDasharray="3 3" />
+        <line x1="25" y1="24" x2="46" y2="24" stroke={accent} strokeOpacity="0.6" strokeWidth="1.5" />
+      </svg>
+    )
+  }
+
+  switch (meta.shape) {
+    case "diamond":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <polygon points="60,10 105,36 60,62 15,36" fill={fill} stroke={stroke} strokeWidth="1.6" />
+          <polygon points="60,15 97,36 60,57 23,36" fill="none" stroke={accent} strokeOpacity="0.35" strokeWidth="0.9" />
+          <text x="60" y="39" textAnchor="middle" fill={text} fontSize="9.5" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "circle":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <circle cx="60" cy="36" r="23" fill={fill} stroke={stroke} strokeWidth="1.7" />
+          <circle cx="60" cy="36" r="18" fill="none" stroke={accent} strokeOpacity="0.45" strokeWidth="1" strokeDasharray="4 2" />
+          <text x="60" y="39.5" textAnchor="middle" fill={text} fontSize="9.5" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "pill":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="16" y="20" width="88" height="32" rx="16" fill={fill} stroke={stroke} strokeWidth="1.6" />
+          <rect x="19" y="23" width="82" height="26" rx="13" fill="none" stroke={accent} strokeOpacity="0.3" strokeWidth="0.9" />
+          <text x="60" y="40" textAnchor="middle" fill={text} fontSize="10" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "server":
+    case "host":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="33" y="9" width="54" height="54" rx="4" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <line x1="39" y1="23" x2="81" y2="23" stroke={stroke} strokeOpacity="0.5" strokeWidth="1" />
+          <line x1="39" y1="37" x2="81" y2="37" stroke={stroke} strokeOpacity="0.5" strokeWidth="1" />
+          <line x1="39" y1="51" x2="81" y2="51" stroke={stroke} strokeOpacity="0.35" strokeWidth="1" />
+          <circle cx="43" cy="16" r="2.3" fill="#22c55e" />
+          <circle cx="43" cy="30" r="2.3" fill={accent} />
+          <circle cx="43" cy="44" r="2.3" fill={accent} />
+          <rect x="51" y="14.5" width="25" height="3" rx="1.5" fill={stroke} fillOpacity="0.5" />
+          <rect x="51" y="28.5" width="25" height="3" rx="1.5" fill={stroke} fillOpacity="0.5" />
+          <rect x="51" y="42.5" width="25" height="3" rx="1.5" fill={stroke} fillOpacity="0.5" />
+        </svg>
+      )
+    case "firewall":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <path d="M60 9 L92 20 V38 C92 51 77 59 60 64 C43 59 28 51 28 38 V20 Z" fill={fill} stroke={stroke} strokeWidth="1.6" />
+          <path d="M60 14 L86 23 V37 C86 47 74 54 60 58 C46 54 34 47 34 37 V23 Z" fill="none" stroke={stroke} strokeOpacity="0.35" strokeWidth="1" />
+          <line x1="35" y1="32" x2="85" y2="32" stroke={stroke} strokeOpacity="0.7" strokeWidth="1.1" />
+          <line x1="39" y1="43" x2="81" y2="43" stroke={stroke} strokeOpacity="0.7" strokeWidth="1.1" />
+          <line x1="60" y1="21" x2="60" y2="32" stroke={stroke} strokeOpacity="0.7" strokeWidth="1.1" />
+          <line x1="50" y1="32" x2="50" y2="43" stroke={stroke} strokeOpacity="0.7" strokeWidth="1.1" />
+          <line x1="70" y1="32" x2="70" y2="43" stroke={stroke} strokeOpacity="0.7" strokeWidth="1.1" />
+        </svg>
+      )
+    case "cloud":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <path d="M34 52 H85 A12.5 12.5 0 0 0 87 27.5 A18.5 18.5 0 0 0 50.5 21.5 A14.5 14.5 0 0 0 34 52 Z" fill={fill} stroke={stroke} strokeWidth="1.7" />
+          <path d="M39 48 H81" stroke={accent} strokeOpacity="0.4" strokeWidth="1.2" strokeLinecap="round" />
+          <text x="60" y="41" textAnchor="middle" fill={text} fontSize="10" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "router":
+    case "switch":
+    case "device":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <ellipse cx="60" cy="45" rx="31" ry="12" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <path d="M29 33 V45 A31 12 0 0 0 91 45 V33" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <ellipse cx="60" cy="33" rx="31" ry="12" fill={fill} stroke={accent} strokeWidth="1.6" />
+          <path d="M44 33 H76 M60 25.5 V40.5" stroke={accent} strokeWidth="1.6" strokeLinecap="round" />
+          <polygon points="40,33 46,30.5 46,35.5" fill={accent} />
+          <polygon points="80,33 74,30.5 74,35.5" fill={accent} />
+        </svg>
+      )
+    case "laptop":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="29" y="13" width="62" height="35" rx="3" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <rect x="34" y="18" width="52" height="25" rx="1.5" fill={accent} fillOpacity="0.18" />
+          <line x1="40" y1="26" x2="68" y2="26" stroke={accent} strokeOpacity="0.7" strokeWidth="1.5" strokeLinecap="round" />
+          <line x1="40" y1="33" x2="58" y2="33" stroke={text} strokeOpacity="0.45" strokeWidth="1.3" strokeLinecap="round" />
+          <polygon points="20,51 100,51 94,58 26,58" fill={fill} stroke={stroke} strokeWidth="1.5" />
+        </svg>
+      )
+    case "furnace":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <defs>
+            <linearGradient id={glowId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={stroke} stopOpacity="0.5" />
+              <stop offset="100%" stopColor={fill} stopOpacity="0.95" />
+            </linearGradient>
+          </defs>
+          <polygon points="35,12 85,12 92,46 77,58 43,58 28,46" fill={`url(#${glowId})`} stroke={stroke} strokeWidth="1.6" />
+          <path d="M40 28 Q60 22 80 28 L76 42 H44 Z" fill={accent} fillOpacity="0.28" stroke={accent} strokeWidth="1" />
+          <text x="60" y="53" textAnchor="middle" fill={text} fontSize="8.5" fontWeight="700">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "caster":
+    case "roller":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="22" y="16" width="76" height="40" rx="5" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <circle cx="44" cy="31" r="7" fill={accent} fillOpacity="0.28" stroke={accent} strokeWidth="1.3" />
+          <circle cx="76" cy="31" r="7" fill={accent} fillOpacity="0.28" stroke={accent} strokeWidth="1.3" />
+          <line x1="28" y1="40" x2="92" y2="40" stroke={stroke} strokeWidth="2" />
+          <text x="60" y="52" textAnchor="middle" fill={text} fontSize="8.5" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "radiator":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="20" y="15" width="80" height="42" rx="3.5" fill={fill} stroke={stroke} strokeWidth="1.6" />
+          <line x1="24" y1="22" x2="96" y2="22" stroke={stroke} strokeOpacity="0.6" strokeWidth="1.2" />
+          <line x1="24" y1="50" x2="96" y2="50" stroke={stroke} strokeOpacity="0.6" strokeWidth="1.2" />
+          {[30, 40, 50, 60, 70, 80, 90].map((x) => (
+            <rect key={x} x={x - 2.5} y="24" width="5" height="24" rx="1.2" fill={accent} fillOpacity="0.6" />
+          ))}
+        </svg>
+      )
+    case "bolt":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="24" y="14" width="72" height="44" rx="6" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <polygon points="64,19 47,38 59,38 55,54 74,34 61,34" fill={stroke} />
+        </svg>
+      )
+    case "popup":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <rect x="14" y="11" width="92" height="50" rx="4" fill={fill} stroke={stroke} strokeWidth="1.5" />
+          <rect x="14" y="11" width="92" height="13" rx="4" fill={stroke} fillOpacity="0.28" />
+          <circle cx="98" cy="17.5" r="2.2" fill={accent} />
+          <circle cx="91" cy="17.5" r="2.2" fill={text} fillOpacity="0.45" />
+          <text x="60" y="44" textAnchor="middle" fill={text} fontSize="9.5" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    case "tag":
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <polygon points="16,22 96,22 106,36 96,50 16,50" fill={fill} stroke={stroke} strokeWidth="1.6" />
+          <circle cx="25" cy="36" r="3" fill={accent} />
+          <text x="62" y="40" textAnchor="middle" fill={text} fontSize="10" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+    default:
+      return (
+        <svg viewBox="0 0 120 72" className="size-full" aria-hidden="true">
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={fill} stopOpacity="1" />
+              <stop offset="100%" stopColor="#081321" stopOpacity="1" />
+            </linearGradient>
+          </defs>
+          <rect x="12" y="16" width="96" height="40" rx="5" fill={`url(#${gradId})`} stroke={stroke} strokeWidth="1.5" />
+          <rect x="16" y="21" width="3.5" height="30" rx="1.75" fill={accent} />
+          <text x="63" y="40" textAnchor="middle" fill={text} fontSize="10" fontWeight="600">
+            {shortLabel}
+          </text>
+        </svg>
+      )
+  }
 }
 
 /** 鲸孪生 3D 场景预设缩略图（1:1 复刻山海鲸 3D > 鲸孪生 卡片视觉，含 3D空场景 天际线+浅灰网格地面）。 */
@@ -1065,19 +1644,23 @@ type AssetCardItemProps = {
   isDisabled: boolean
   isRenaming: boolean
   isSelected?: boolean
+  batchMode?: boolean
+  isChecked?: boolean
   renamingAssetDraft: string
   renameAssetInputRef: RefObject<HTMLInputElement | null>
-  assetFolders: AssetFolder[]
+  assetFolderRows: AssetFolderTreeRow[]
   onDragStartCard: (asset: AssetTemplate) => void
   onDragEndCard: () => void
   onSelectCard: (asset: AssetTemplate) => void
+  onToggleCheckCard?: (assetId: string, checked: boolean) => void
   onDoubleClickCard: (asset: AssetTemplate, event: MouseEvent<HTMLButtonElement>) => void
   onChangeRenameDraft: (value: string) => void
   onCommitRename: (id: string) => void
   onCancelRename: () => void
   onStartRename: (asset: AssetTemplate) => void
+  onOpenVersions?: (asset: AssetTemplate) => void
   onMoveFolder: (assetId: string, folderId: string | null) => void
-  onDelete: (id: string) => void
+  onDelete: (asset: AssetTemplate) => void
 }
 
 function AssetCardItem({
@@ -1086,17 +1669,21 @@ function AssetCardItem({
   isDisabled,
   isRenaming,
   isSelected = false,
+  batchMode = false,
+  isChecked = false,
   renamingAssetDraft,
   renameAssetInputRef,
-  assetFolders,
+  assetFolderRows,
   onDragStartCard,
   onDragEndCard,
   onSelectCard,
+  onToggleCheckCard,
   onDoubleClickCard,
   onChangeRenameDraft,
   onCommitRename,
   onCancelRename,
   onStartRename,
+  onOpenVersions,
   onMoveFolder,
   onDelete,
 }: AssetCardItemProps) {
@@ -1108,6 +1695,15 @@ function AssetCardItem({
           "cubist-detail rounded-[4px] p-2 transition-colors hover:bg-[var(--twin-menu-hover)]",
       )}
     >
+      {batchMode && (
+        <div className="absolute top-2.5 left-2.5 z-10">
+          <Checkbox
+            aria-label={`选择资产 ${asset.name}`}
+            checked={isChecked}
+            onCheckedChange={(checked) => onToggleCheckCard?.(asset.id, Boolean(checked))}
+          />
+        </div>
+      )}
       <button
         type="button"
         disabled={isDisabled}
@@ -1202,7 +1798,7 @@ function AssetCardItem({
               {asset.name}
             </span>
             <div className="hidden shrink-0 items-center gap-1 group-hover/asset:flex">
-              {assetFolders.length > 0 && (
+              {assetFolderRows.length > 0 && (
                 <Select
                   value={asset.folderId ?? "__unassigned__"}
                   onValueChange={(nextFolderId) =>
@@ -1223,13 +1819,24 @@ function AssetCardItem({
                     <SelectItem value="__unassigned__" className="text-xs">
                       未分组
                     </SelectItem>
-                    {assetFolders.map((f) => (
-                      <SelectItem key={f.id} value={f.id} className="text-xs">
-                        {f.name}
+                    {assetFolderRows.map((row) => (
+                      <SelectItem key={row.folder.id} value={row.folder.id} className="text-xs">
+                        {row.pathLabel}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+              {onOpenVersions && (
+                <button
+                  type="button"
+                  aria-label={`版本历史 ${asset.name}`}
+                  title="版本历史"
+                  onClick={() => onOpenVersions(asset)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <History className="size-3" />
+                </button>
               )}
               <button
                 type="button"
@@ -1242,7 +1849,7 @@ function AssetCardItem({
               <button
                 type="button"
                 aria-label={`删除 ${asset.name}`}
-                onClick={() => onDelete(asset.id)}
+                onClick={() => onDelete(asset)}
                 className="text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="size-3" />
@@ -1277,6 +1884,13 @@ export function ComponentRail({
   onDragPresetEnd,
   onDrawerOpenChange,
   className,
+  editingMap2dId = null,
+  liveMap2dCameraCenter = null,
+  onCommitMap2dConfig,
+  onSelectMap2dTool,
+  onSelectMap2dMilitaryKind,
+  onSelectMap2dTarget,
+  onOpenMap2dImageryImport,
 }: ComponentRailProps) {
   const is3DMode = mode === "3d"
   const [activeCategory, setActiveCategory] = useState<string | null>(null)
@@ -1318,6 +1932,23 @@ export function ComponentRail({
   // 资产库状态
   const [assetFolders, setAssetFolders] = useState<AssetFolder[]>([])
   const [assetTemplates, setAssetTemplates] = useState<AssetTemplate[]>([])
+  const [trashFolders, setTrashFolders] = useState<AssetFolder[]>([])
+  const [trashTemplates, setTrashTemplates] = useState<AssetTemplate[]>([])
+  const [assetSubView, setAssetSubView] = useState<"active" | "trash">("active")
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(() => new Set())
+  const [batchMode, setBatchMode] = useState(false)
+  const [checkedAssetIds, setCheckedAssetIds] = useState<Set<string>>(() => new Set())
+  const [assetUploading, setAssetUploading] = useState<{ label: string; percent: number } | null>(null)
+  const [assetConfirm, setAssetConfirm] = useState<
+    | { kind: "delete-asset"; asset: AssetTemplate }
+    | { kind: "delete-folder"; folder: AssetFolder; descendantCount: number }
+    | { kind: "batch-delete"; ids: string[] }
+    | { kind: "purge-asset"; id: string; name: string }
+    | { kind: "purge-folder"; id: string; name: string }
+    | { kind: "empty-trash" }
+    | null
+  >(null)
+  const assetUploadInputRef = useRef<HTMLInputElement | null>(null)
   const [assetLoading, setAssetLoading] = useState(false)
   const [assetError, setAssetError] = useState("")
   const [selectedFolderId, setSelectedFolderId] = useState<"all" | "root" | string>("all")
@@ -1356,12 +1987,16 @@ export function ComponentRail({
     setAssetLoading(true)
     setAssetError("")
     try {
-      const [folders, templates] = await Promise.all([
+      const [folders, templates, trash] = await Promise.all([
         assetFoldersApi.list(),
         assetTemplatesApi.list(),
+        assetTrashApi.list(),
       ])
       setAssetFolders(folders)
       setAssetTemplates(templates)
+      setTrashFolders(trash.folders)
+      setTrashTemplates(trash.templates)
+      setExpandedFolderIds((prev) => (prev.size > 0 ? prev : new Set(folders.map((f) => f.id))))
     } catch (cause) {
       setAssetError(cause instanceof Error ? cause.message : "加载资产库失败")
     } finally {
@@ -1369,14 +2004,108 @@ export function ComponentRail({
     }
   }, [])
 
+  const [authRefreshNonce, setAuthRefreshNonce] = useState(0)
+  const [confirmRefsState, setConfirmRefsState] = useState<{
+    key: string
+    loading: boolean
+    data?: AssetReferencesWireResult
+    error?: string
+  } | null>(null)
+  const [versionDialog, setVersionDialog] = useState<{
+    asset: AssetTemplate
+    loading: boolean
+    items: AssetVersionWireItem[]
+    error?: string
+  } | null>(null)
+
+  useEffect(() => subscribeAuthChanged(() => setAuthRefreshNonce((n) => n + 1)), [])
+
+  useEffect(() => {
+    if (
+      !assetConfirm ||
+      (assetConfirm.kind !== "delete-asset" &&
+        assetConfirm.kind !== "purge-asset" &&
+        assetConfirm.kind !== "delete-folder" &&
+        assetConfirm.kind !== "purge-folder")
+    ) {
+      return
+    }
+    const targetId =
+      assetConfirm.kind === "delete-asset"
+        ? assetConfirm.asset.id
+        : assetConfirm.kind === "delete-folder"
+          ? assetConfirm.folder.id
+          : assetConfirm.id
+    const isFolder =
+      assetConfirm.kind === "delete-folder" || assetConfirm.kind === "purge-folder"
+    const key = `${assetConfirm.kind}:${targetId}`
+    let cancelled = false
+    const req = isFolder
+      ? assetReferencesApi.folder(targetId)
+      : assetReferencesApi.template(targetId)
+    req
+      .then((data) => {
+        if (!cancelled) setConfirmRefsState({ key, loading: false, data })
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setConfirmRefsState({
+            key,
+            loading: false,
+            error: cause instanceof Error ? cause.message : "引用检查失败",
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [assetConfirm])
+
+  function openAssetVersionDialog(asset: AssetTemplate) {
+    setVersionDialog({ asset, loading: true, items: [] })
+    assetVersionsApi
+      .list(asset.id)
+      .then((items) => {
+        setVersionDialog((prev) =>
+          prev?.asset.id === asset.id ? { asset, loading: false, items } : prev,
+        )
+      })
+      .catch((cause) => {
+        setVersionDialog((prev) =>
+          prev?.asset.id === asset.id
+            ? {
+                asset,
+                loading: false,
+                items: [],
+                error: cause instanceof Error ? cause.message : "加载版本历史失败",
+              }
+            : prev,
+        )
+      })
+  }
+
+  async function handleRestoreAssetVersion(asset: AssetTemplate, ver: AssetVersionWireItem) {
+    try {
+      const updated = await assetVersionsApi.restore(asset.id, ver.id)
+      setAssetTemplates((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
+      onNotify?.(`已将「${updated.name}」回滚至 v${ver.versionNumber}`)
+      openAssetVersionDialog(updated)
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "回滚版本失败")
+    }
+  }
+
   useEffect(() => {
     if (activeCategory === null || themeTab !== "asset") return
     let cancelled = false
-    Promise.all([assetFoldersApi.list(), assetTemplatesApi.list()])
-      .then(([folders, templates]) => {
+    Promise.all([assetFoldersApi.list(), assetTemplatesApi.list(), assetTrashApi.list()])
+      .then(([folders, templates, trash]) => {
         if (cancelled) return
         setAssetFolders(folders)
         setAssetTemplates(templates)
+        setTrashFolders(trash.folders)
+        setTrashTemplates(trash.templates)
+        setExpandedFolderIds((prev) => (prev.size > 0 ? prev : new Set(folders.map((f) => f.id))))
         setAssetError("")
         setAssetLoading(false)
       })
@@ -1388,7 +2117,7 @@ export function ComponentRail({
     return () => {
       cancelled = true
     }
-  }, [activeCategory, themeTab, assetRefreshKey])
+  }, [activeCategory, themeTab, assetRefreshKey, authRefreshNonce])
 
   useEffect(() => {
     function handleOpenSearch() {
@@ -1773,6 +2502,7 @@ export function ComponentRail({
         selectedFolderId !== "all" && selectedFolderId !== "root" ? selectedFolderId : null
       const created = await assetFoldersApi.create({ name: trimmed, parentId })
       setAssetFolders((prev) => [...prev, created])
+      if (parentId) setExpandedFolderIds((prev) => new Set(prev).add(parentId))
       setNewFolderName("")
       setCreatingFolder(false)
       setSelectedFolderId(created.id)
@@ -1796,9 +2526,25 @@ export function ComponentRail({
   async function handleDeleteFolder(id: string) {
     try {
       await assetFoldersApi.remove(id)
-      setAssetFolders((prev) => prev.filter((f) => f.id !== id && f.parentId !== id))
-      setAssetTemplates((prev) => prev.filter((t) => t.folderId !== id))
-      if (selectedFolderId === id) setSelectedFolderId("all")
+      const removedIds = collectDescendantFolderIds(assetFolders, id)
+      const nowIso = new Date().toISOString()
+      const removedFolders = assetFolders.filter((f) => removedIds.has(f.id))
+      const removedTemplates = assetTemplates.filter(
+        (t) => t.folderId !== null && removedIds.has(t.folderId),
+      )
+      setAssetFolders((prev) => prev.filter((f) => !removedIds.has(f.id)))
+      setAssetTemplates((prev) =>
+        prev.filter((t) => t.folderId === null || !removedIds.has(t.folderId)),
+      )
+      setTrashFolders((prev) => [
+        ...removedFolders.map((f) => ({ ...f, deletedAt: nowIso })),
+        ...prev,
+      ])
+      setTrashTemplates((prev) => [
+        ...removedTemplates.map((t) => ({ ...t, deletedAt: nowIso })),
+        ...prev,
+      ])
+      if (removedIds.has(selectedFolderId)) setSelectedFolderId("all")
     } catch (cause) {
       setAssetError(cause instanceof Error ? cause.message : "删除文件夹失败")
     }
@@ -1828,9 +2574,142 @@ export function ComponentRail({
   async function handleDeleteAsset(id: string) {
     try {
       await assetTemplatesApi.remove(id)
+      const removed = assetTemplates.find((a) => a.id === id)
       setAssetTemplates((prev) => prev.filter((a) => a.id !== id))
+      setCheckedAssetIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      if (removed) {
+        setTrashTemplates((prev) => [{ ...removed, deletedAt: new Date().toISOString() }, ...prev])
+      }
     } catch (cause) {
       setAssetError(cause instanceof Error ? cause.message : "删除资产失败")
+    }
+  }
+
+  function requestDeleteAsset(asset: AssetTemplate) {
+    if (!loadWorkspaceSettings().deleteConfirm) {
+      void handleDeleteAsset(asset.id)
+      return
+    }
+    setAssetConfirm({ kind: "delete-asset", asset })
+  }
+
+  function requestDeleteFolder(folder: AssetFolder) {
+    const ids = collectDescendantFolderIds(assetFolders, folder.id)
+    const descendantCount = assetTemplates.filter(
+      (t) => t.folderId !== null && ids.has(t.folderId),
+    ).length
+    setAssetConfirm({ kind: "delete-folder", folder, descendantCount })
+  }
+
+  async function handleAssetUploadFiles(fileList: FileList | File[]) {
+    const files = Array.from(fileList)
+    if (files.length === 0) return
+    setAssetError("")
+    const targetFolder =
+      selectedFolderId !== "all" && selectedFolderId !== "root" ? selectedFolderId : null
+    try {
+      const created: AssetTemplate[] = []
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i]!
+        const prepared = await prepareAssetFileForUpload(file)
+        if (prepared.warnings.length > 0) {
+          onNotify?.(`${file.name}: ${prepared.warnings[0]}`)
+        }
+        setAssetUploading({ label: `${prepared.fileName} (${i + 1}/${files.length})`, percent: 0 })
+        const uploaded = await projectsApi.uploadAsset(prepared.blob, prepared.fileName, {
+          onProgress: (p) => {
+            setAssetUploading({
+              label: `${prepared.fileName} (${i + 1}/${files.length})`,
+              percent: p.percent,
+            })
+          },
+        })
+        const tpl = await assetTemplatesApi.create(
+          buildUploadedAssetTemplateInput(prepared.templateFile, uploaded.url, targetFolder),
+        )
+        created.push(tpl)
+      }
+      setAssetTemplates((prev) => [...created, ...prev])
+      onNotify?.(`已上传 ${created.length} 项资产到资产库`)
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "上传资产失败")
+    } finally {
+      setAssetUploading(null)
+      if (assetUploadInputRef.current) assetUploadInputRef.current.value = ""
+    }
+  }
+
+  async function handleBatchMoveAssets(folderId: string | null) {
+    const ids = [...checkedAssetIds]
+    if (ids.length === 0) return
+    try {
+      const updatedList = await Promise.all(ids.map((id) => assetTemplatesApi.update(id, { folderId })))
+      const byId = new Map(updatedList.map((u) => [u.id, u]))
+      setAssetTemplates((prev) => prev.map((a) => byId.get(a.id) ?? a))
+      setCheckedAssetIds(new Set())
+      onNotify?.(`已批量移动 ${ids.length} 项资产`)
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "批量移动资产失败")
+    }
+  }
+
+  async function executeAssetConfirm() {
+    const pending = assetConfirm
+    setAssetConfirm(null)
+    if (!pending) return
+    try {
+      if (pending.kind === "delete-asset") {
+        await handleDeleteAsset(pending.asset.id)
+      } else if (pending.kind === "delete-folder") {
+        await handleDeleteFolder(pending.folder.id)
+      } else if (pending.kind === "batch-delete") {
+        await Promise.all(pending.ids.map((id) => assetTemplatesApi.remove(id)))
+        const idSet = new Set(pending.ids)
+        const nowIso = new Date().toISOString()
+        const moved = assetTemplates.filter((a) => idSet.has(a.id))
+        setAssetTemplates((prev) => prev.filter((a) => !idSet.has(a.id)))
+        setTrashTemplates((prev) => [...moved.map((t) => ({ ...t, deletedAt: nowIso })), ...prev])
+        setCheckedAssetIds(new Set())
+      } else if (pending.kind === "purge-asset") {
+        await assetTrashApi.purgeTemplate(pending.id)
+        setTrashTemplates((prev) => prev.filter((a) => a.id !== pending.id))
+      } else if (pending.kind === "purge-folder") {
+        await assetTrashApi.purgeFolder(pending.id)
+        const removedIds = collectDescendantFolderIds(trashFolders, pending.id)
+        setTrashFolders((prev) => prev.filter((f) => !removedIds.has(f.id)))
+        setTrashTemplates((prev) =>
+          prev.filter((t) => t.folderId === null || !removedIds.has(t.folderId)),
+        )
+      } else if (pending.kind === "empty-trash") {
+        await assetTrashApi.emptyTrash()
+        setTrashFolders([])
+        setTrashTemplates([])
+      }
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "资产操作失败")
+    }
+  }
+
+  async function handleRestoreTrashAsset(id: string) {
+    try {
+      const restored = await assetTrashApi.restoreTemplate(id)
+      setTrashTemplates((prev) => prev.filter((t) => t.id !== id))
+      setAssetTemplates((prev) => [restored, ...prev])
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "恢复资产失败")
+    }
+  }
+
+  async function handleRestoreTrashFolder(id: string) {
+    try {
+      await assetTrashApi.restoreFolder(id)
+      await loadAssetLibrary()
+    } catch (cause) {
+      setAssetError(cause instanceof Error ? cause.message : "恢复文件夹失败")
     }
   }
 
@@ -1885,12 +2764,29 @@ export function ComponentRail({
     [is3DMode, activeCategory, subCategory],
   )
 
-  const filteredAssetTemplates = useMemo(() => {
-    return assetTemplates.filter((asset) => {
-      if (selectedFolderId === "root" && asset.folderId !== null) return false
-      if (selectedFolderId !== "all" && selectedFolderId !== "root" && asset.folderId !== selectedFolderId) {
+  const assetFolderRows = useMemo(() => buildAssetFolderTree(assetFolders), [assetFolders])
+  const visibleAssetFolderRows = useMemo(() => {
+    const hiddenParents = new Set<string>()
+    return assetFolderRows.filter((row) => {
+      if (row.parentId && hiddenParents.has(row.parentId)) {
+        hiddenParents.add(row.folder.id)
         return false
       }
+      if (row.hasChildren && !expandedFolderIds.has(row.folder.id)) {
+        hiddenParents.add(row.folder.id)
+      }
+      return true
+    })
+  }, [assetFolderRows, expandedFolderIds])
+
+  const filteredAssetTemplates = useMemo(() => {
+    const byFolder = filterAssetTemplatesByFolder(
+      assetTemplates,
+      assetFolders,
+      selectedFolderId,
+      true,
+    )
+    return byFolder.filter((asset) => {
       if (is3DMode) {
         if (asset.category !== "3d") return false
       } else if (activeCategory && activeCategory !== "all" && asset.category !== activeCategory) {
@@ -1903,7 +2799,7 @@ export function ComponentRail({
         (asset.subCategory?.toLocaleLowerCase().includes(normalizedQuery) ?? false)
       )
     })
-  }, [assetTemplates, selectedFolderId, is3DMode, activeCategory, normalizedQuery])
+  }, [assetTemplates, assetFolders, selectedFolderId, is3DMode, activeCategory, normalizedQuery])
 
   const categoryCounts = useMemo(() => {
     if (themeTab === "asset") {
@@ -1973,8 +2869,18 @@ export function ComponentRail({
     if (!normalizedQuery && subCategory !== "全部" && subCategory !== "污水厂") {
       return []
     }
-    return filterKitEntries({ query: normalizedQuery }, WASTEWATER_TOPOLOGY_KITS)
-  }, [is3DMode, themeTab, activeCategory, subCategory, normalizedQuery])
+    const baseMatched = filterKitEntries({ query: normalizedQuery }, WASTEWATER_TOPOLOGY_KITS)
+    if (!normalizedQuery && tertiaryTag !== "全部") {
+      return baseMatched.filter((entry) => {
+        if (tertiaryTag === "示例") return entry.category === "示例"
+        if (tertiaryTag === "节点图形") {
+          return entry.category === "图标" || entry.category === "主视觉"
+        }
+        return entry.category === tertiaryTag
+      })
+    }
+    return baseMatched
+  }, [is3DMode, themeTab, activeCategory, subCategory, tertiaryTag, normalizedQuery])
 
   const filteredAllSearchKits = useMemo(() => {
     if (
@@ -2003,7 +2909,7 @@ export function ComponentRail({
         subCategory,
         normalizedQuery,
       }),
-      tertiaryTag: is3DMode && !normalizedQuery ? tertiaryTag : "全部",
+      tertiaryTag: (is3DMode || activeCategory === "topology") && !normalizedQuery ? tertiaryTag : "全部",
       normalizedQuery,
       extra3DPresets: customAiPresets,
     })
@@ -2052,6 +2958,26 @@ export function ComponentRail({
 
   const isFlushTop = !detached || floatPos.top <= anchor.top
   const isFlushLeft = detached && floatPos.left <= 0
+
+  if (editingMap2dId) {
+    return (
+      <Suspense fallback={<aside className={cn("h-full w-[50px] shrink-0 border-r border-border bg-card", className)} />}>
+        <WhaleMap2dResourceRail
+          disabled={disabled}
+          defaultOpen={false}
+          liveCameraCenter={liveMap2dCameraCenter}
+          onCommitConfig={onCommitMap2dConfig}
+          onSelectTool={onSelectMap2dTool}
+          onSelectMilitaryKind={onSelectMap2dMilitaryKind}
+          onSelectTarget={onSelectMap2dTarget}
+          onOpenImageryImport={onOpenMap2dImageryImport}
+          onNotify={onNotify}
+          onDrawerOpenChange={onDrawerOpenChange}
+          className={className}
+        />
+      </Suspense>
+    )
+  }
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -2387,19 +3313,45 @@ export function ComponentRail({
 
                       {assetLoading && assetFolders.length === 0 ? (
                         <AssetFolderListSkeleton />
-                      ) : assetFolders.map((folder) => {
+                      ) : visibleAssetFolderRows.map((row) => {
+                        const folder = row.folder
                         const isSelected = selectedFolderId === folder.id
                         const isRenaming = renamingFolderId === folder.id
+                        const isExpanded = expandedFolderIds.has(folder.id)
                         return (
                           <div
                             key={folder.id}
+                            style={{ paddingLeft: `${8 + row.depth * 12}px` }}
                             className={cn(
-                              "group/folder flex h-7 w-full items-center justify-between gap-1 px-2.5 transition-colors",
+                              "group/folder flex h-7 w-full items-center justify-between gap-1 pr-2 transition-colors",
                               isSelected
                                 ? "bg-[var(--twin-menu-tree-selected)] text-[var(--twin-menu-primary)]"
                                 : "text-[var(--twin-menu-text)] hover:bg-[var(--twin-menu-hover)]",
                             )}
                           >
+                            {row.hasChildren ? (
+                              <button
+                                type="button"
+                                aria-label={isExpanded ? "折叠文件夹" : "展开文件夹"}
+                                onClick={() =>
+                                  setExpandedFolderIds((prev) => {
+                                    const next = new Set(prev)
+                                    if (next.has(folder.id)) next.delete(folder.id)
+                                    else next.add(folder.id)
+                                    return next
+                                  })
+                                }
+                                className="shrink-0 text-muted-foreground hover:text-foreground"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="size-3" />
+                                ) : (
+                                  <ChevronRight className="size-3" />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="w-3 shrink-0" />
+                            )}
                             {isRenaming ? (
                               <Input
                                 ref={renameFolderInputRef}
@@ -2421,7 +3373,10 @@ export function ComponentRail({
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedFolderId(folder.id)}
+                                  onClick={() => {
+                                    setAssetSubView("active")
+                                    setSelectedFolderId(folder.id)
+                                  }}
                                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                                 >
                                   {isSelected ? (
@@ -2449,7 +3404,7 @@ export function ComponentRail({
                                   <button
                                     type="button"
                                     aria-label={`删除文件夹 ${folder.name}`}
-                                    onClick={() => void handleDeleteFolder(folder.id)}
+                                    onClick={() => requestDeleteFolder(folder)}
                                     className="text-muted-foreground hover:text-destructive"
                                   >
                                     <Trash2 className="size-2.5" />
@@ -2465,29 +3420,183 @@ export function ComponentRail({
                 </div>
 
                 <div className="cubist-library flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--twin-menu-content-bg)]">
-                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--twin-menu-border)] px-3 py-1.5 text-xs">
-                    <span className="text-[var(--twin-menu-count)]">
-                      {filteredAssetTemplates.length} 项资产
-                    </span>
-                    {onSaveSelectedToAssetLibrary && (
-                      <Button
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[var(--twin-menu-border)] px-3 py-1.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[var(--twin-menu-count)]">
+                        {assetSubView === "active"
+                          ? `${filteredAssetTemplates.length} 项资产`
+                          : `回收站 ${trashFolders.length + trashTemplates.length} 项`}
+                      </span>
+                      <button
                         type="button"
-                        size="xs"
-                        disabled={disabled || !hasSelectedLayer}
-                        onClick={onSaveSelectedToAssetLibrary}
+                        onClick={() =>
+                          setAssetSubView((prev) => (prev === "active" ? "trash" : "active"))
+                        }
+                        className={cn(
+                          "rounded-[2px] px-1.5 py-0.5 text-[11px] transition-colors",
+                          assetSubView === "trash"
+                            ? "bg-[var(--twin-menu-primary)] text-white"
+                            : "text-[var(--twin-menu-text)] hover:bg-[var(--twin-menu-hover)]",
+                        )}
                       >
-                        <BookmarkPlus className="size-3.5" />
-                        保存选中组件到资产库
-                      </Button>
-                    )}
+                        {assetSubView === "trash"
+                          ? "返回资产"
+                          : `回收站(${trashFolders.length + trashTemplates.length})`}
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {assetSubView === "active" && (
+                        <>
+                          <input
+                            ref={assetUploadInputRef}
+                            type="file"
+                            multiple
+                            accept=".glb,.gltf,.obj,.obj3,.stl,.ply,.splat,.hdr,.ktx2,.dds,.geojson,.json,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm"
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files) void handleAssetUploadFiles(e.target.files)
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={disabled || assetUploading !== null}
+                            onClick={() => assetUploadInputRef.current?.click()}
+                          >
+                            <Upload className="size-3.5" />
+                            上传资产
+                          </Button>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant={batchMode ? "secondary" : "outline"}
+                            onClick={() => {
+                              setBatchMode((prev) => !prev)
+                              setCheckedAssetIds(new Set())
+                            }}
+                          >
+                            {batchMode ? "退出批量" : "批量管理"}
+                          </Button>
+                          {onSaveSelectedToAssetLibrary && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              disabled={disabled || !hasSelectedLayer}
+                              onClick={() =>
+                                onSaveSelectedToAssetLibrary(
+                                  selectedFolderId !== "all" && selectedFolderId !== "root"
+                                    ? selectedFolderId
+                                    : null,
+                                )
+                              }
+                            >
+                              <BookmarkPlus className="size-3.5" />
+                              保存选中组件到资产库
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      {assetSubView === "trash" &&
+                        trashFolders.length + trashTemplates.length > 0 && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="destructive"
+                            onClick={() => setAssetConfirm({ kind: "empty-trash" })}
+                          >
+                            清空回收站
+                          </Button>
+                        )}
+                    </div>
                   </div>
+
+                  {assetUploading && (
+                    <div className="shrink-0 border-b border-[var(--twin-menu-border)] bg-[var(--twin-menu-overlay-bg)] px-3 py-1.5 text-[11px]">
+                      <div className="mb-1 flex items-center justify-between">
+                        <span className="truncate">上传中：{assetUploading.label}</span>
+                        <span className="tabular-nums">{assetUploading.percent}%</span>
+                      </div>
+                      <div className="h-1 overflow-hidden rounded bg-border">
+                        <div
+                          className="h-full bg-[var(--twin-menu-primary)] transition-all"
+                          style={{ width: `${assetUploading.percent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {batchMode && assetSubView === "active" && (
+                    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--twin-menu-border)] bg-[var(--twin-menu-overlay-bg)] px-3 py-1 text-[11px]">
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          onClick={() =>
+                            setCheckedAssetIds(
+                              checkedAssetIds.size === filteredAssetTemplates.length
+                                ? new Set()
+                                : new Set(filteredAssetTemplates.map((a) => a.id)),
+                            )
+                          }
+                        >
+                          {checkedAssetIds.size === filteredAssetTemplates.length &&
+                          filteredAssetTemplates.length > 0
+                            ? "取消全选"
+                            : "全选当前"}
+                        </Button>
+                        <span className="text-muted-foreground">已选 {checkedAssetIds.size} 项</span>
+                      </div>
+                      {checkedAssetIds.size > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <Select
+                            onValueChange={(next) =>
+                              void handleBatchMoveAssets(next === "__unassigned__" ? null : next)
+                            }
+                          >
+                            <SelectTrigger size="sm" className="h-6 w-[120px] text-[10px]">
+                              <SelectValue placeholder="移动到..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__unassigned__" className="text-xs">
+                                未分组
+                              </SelectItem>
+                              {assetFolderRows.map((row) => (
+                                <SelectItem
+                                  key={row.folder.id}
+                                  value={row.folder.id}
+                                  className="text-xs"
+                                >
+                                  {row.pathLabel}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="destructive"
+                            onClick={() =>
+                              setAssetConfirm({
+                                kind: "batch-delete",
+                                ids: [...checkedAssetIds],
+                              })
+                            }
+                          >
+                            批量删除
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div
                     data-testid="asset-library-dta-boundary"
                     className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--twin-menu-border)] bg-[var(--twin-menu-overlay-bg)] px-3 py-1.5 text-[11px] text-muted-foreground"
                   >
                     <span className="min-w-0 truncate">
-                      本地 3D 资产库支持 GLB/GLTF/OBJ/STL/PLY/SPLAT/HDR/KTX2；不支持 .dta 云端封装包，请导出标准格式后上传。
+                      本地 3D 资产库支持 GLB/GLTF/OBJ/STL/PLY/SPLAT/HDR/KTX2（超过 30 MB 自动分片）；不支持 .dta 云端封装包。
                     </span>
                     <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px]">
                       本地等效
@@ -2501,14 +3610,97 @@ export function ComponentRail({
                   )}
 
                   <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block [&_[data-slot=scroll-area-viewport]>div]:w-full">
-                    {assetLoading && filteredAssetTemplates.length === 0 ? (
+                    {assetSubView === "trash" ? (
+                      trashFolders.length === 0 && trashTemplates.length === 0 ? (
+                        <Empty className="py-14">
+                          <EmptyHeader>
+                            <EmptyDescription>资产回收站为空</EmptyDescription>
+                          </EmptyHeader>
+                        </Empty>
+                      ) : (
+                        <div className="grid gap-2 p-3 text-xs">
+                          {trashFolders.map((folder) => (
+                            <div
+                              key={folder.id}
+                              className="flex items-center justify-between gap-2 rounded border border-[var(--twin-menu-border)] px-2.5 py-1.5"
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                                <span className="truncate">{folder.name}</span>
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => void handleRestoreTrashFolder(folder.id)}
+                                >
+                                  <RotateCcw className="size-3" />
+                                  恢复
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="destructive"
+                                  onClick={() =>
+                                    setAssetConfirm({
+                                      kind: "purge-folder",
+                                      id: folder.id,
+                                      name: folder.name,
+                                    })
+                                  }
+                                >
+                                  彻底删除
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                          {trashTemplates.map((tpl) => (
+                            <div
+                              key={tpl.id}
+                              className="flex items-center justify-between gap-2 rounded border border-[var(--twin-menu-border)] px-2.5 py-1.5"
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                <Layers className="size-3.5 shrink-0 text-muted-foreground" />
+                                <span className="truncate">{tpl.name}</span>
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => void handleRestoreTrashAsset(tpl.id)}
+                                >
+                                  <RotateCcw className="size-3" />
+                                  恢复
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="destructive"
+                                  onClick={() =>
+                                    setAssetConfirm({
+                                      kind: "purge-asset",
+                                      id: tpl.id,
+                                      name: tpl.name,
+                                    })
+                                  }
+                                >
+                                  彻底删除
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    ) : assetLoading && filteredAssetTemplates.length === 0 ? (
                       <AssetLibraryGridSkeleton variant="3d" />
                     ) : filteredAssetTemplates.length === 0 ? (
                       <Empty className="py-14">
                         <EmptyHeader>
                           <EmptyDescription>
                             {assetTemplates.length === 0
-                              ? "暂无私有资产模板，选中画布组件后可保存至此"
+                              ? "暂无私有资产模板，选中画布组件后可保存至此或直接上传"
                               : "当前文件夹下没有匹配的资产模板"}
                           </EmptyDescription>
                         </EmptyHeader>
@@ -2523,15 +3715,25 @@ export function ComponentRail({
                             isDisabled={disabled || atCapacity}
                             isRenaming={renamingAssetId === asset.id}
                             isSelected={selectedCardId === `__asset__:${asset.id}`}
+                            batchMode={batchMode}
+                            isChecked={checkedAssetIds.has(asset.id)}
                             renamingAssetDraft={renamingAssetDraft}
                             renameAssetInputRef={renameAssetInputRef}
-                            assetFolders={assetFolders}
+                            assetFolderRows={assetFolderRows}
                             onDragStartCard={(item) => {
                               onDragPresetStart?.(`__asset__:${item.id}`, "asset", item)
                               beginCardDragHide()
                             }}
                             onDragEndCard={finishPresetDrag}
                             onSelectCard={(item) => setSelectedCardId(`__asset__:${item.id}`)}
+                            onToggleCheckCard={(assetId, checked) => {
+                              setCheckedAssetIds((prev) => {
+                                const next = new Set(prev)
+                                if (checked) next.add(assetId)
+                                else next.delete(assetId)
+                                return next
+                              })
+                            }}
                             onDoubleClickCard={handleAssetAdd}
                             onChangeRenameDraft={setRenamingAssetDraft}
                             onCommitRename={(id) => void handleRenameAsset(id)}
@@ -2541,10 +3743,11 @@ export function ComponentRail({
                               setRenamingAssetDraft(item.name)
                               window.requestAnimationFrame(() => renameAssetInputRef.current?.focus())
                             }}
+                            onOpenVersions={openAssetVersionDialog}
                             onMoveFolder={(assetId, folderId) =>
                               void handleMoveAssetFolder(assetId, folderId)
                             }
-                            onDelete={(id) => void handleDeleteAsset(id)}
+                            onDelete={requestDeleteAsset}
                           />
                         ))}
                       </div>
@@ -3006,10 +4209,13 @@ export function ComponentRail({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setSelectedFolderId("all")}
+                          onClick={() => {
+                            setAssetSubView("active")
+                            setSelectedFolderId("all")
+                          }}
                           className={cn(
                             "rounded-[2px] px-2 py-0.5 transition-colors",
-                            selectedFolderId === "all"
+                            assetSubView === "active" && selectedFolderId === "all"
                               ? "bg-primary/15 font-medium text-primary"
                               : "text-card-foreground hover:bg-secondary",
                           )}
@@ -3018,18 +4224,55 @@ export function ComponentRail({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setSelectedFolderId("root")}
+                          onClick={() => {
+                            setAssetSubView("active")
+                            setSelectedFolderId("root")
+                          }}
                           className={cn(
                             "rounded-[2px] px-2 py-0.5 transition-colors",
-                            selectedFolderId === "root"
+                            assetSubView === "active" && selectedFolderId === "root"
                               ? "bg-primary/15 font-medium text-primary"
                               : "text-card-foreground hover:bg-secondary",
                           )}
                         >
                           未分组 ({assetTemplates.filter((a) => !a.folderId).length})
                         </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAssetSubView((prev) => (prev === "active" ? "trash" : "active"))
+                          }
+                          className={cn(
+                            "rounded-[2px] px-2 py-0.5 transition-colors",
+                            assetSubView === "trash"
+                              ? "bg-primary/15 font-medium text-primary"
+                              : "text-card-foreground hover:bg-secondary",
+                          )}
+                        >
+                          回收站 ({trashFolders.length + trashTemplates.length})
+                        </button>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <input
+                          ref={assetUploadInputRef}
+                          type="file"
+                          multiple
+                          accept=".glb,.gltf,.obj,.obj3,.stl,.ply,.splat,.hdr,.ktx2,.dds,.geojson,.json,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm"
+                          className="hidden"
+                          onChange={(e) => {
+                            if (e.target.files) void handleAssetUploadFiles(e.target.files)
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={disabled || assetUploading !== null}
+                          onClick={() => assetUploadInputRef.current?.click()}
+                        >
+                          <Upload className="size-3.5" />
+                          上传
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -3044,7 +4287,13 @@ export function ComponentRail({
                             type="button"
                             size="xs"
                             disabled={disabled || !hasSelectedLayer}
-                            onClick={onSaveSelectedToAssetLibrary}
+                            onClick={() =>
+                              onSaveSelectedToAssetLibrary(
+                                selectedFolderId !== "all" && selectedFolderId !== "root"
+                                  ? selectedFolderId
+                                  : null,
+                              )
+                            }
                           >
                             <BookmarkPlus className="size-3.5" />
                             保存选中组件到资产库
@@ -3084,9 +4333,10 @@ export function ComponentRail({
                       </div>
                     )}
 
-                    {assetFolders.length > 0 && (
+                    {assetFolderRows.length > 0 && assetSubView === "active" && (
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/50 px-3 py-1.5 text-xs">
-                        {assetFolders.map((folder) => {
+                        {assetFolderRows.map((row) => {
+                          const folder = row.folder
                           const isSelected = selectedFolderId === folder.id
                           const isRenaming = renamingFolderId === folder.id
                           return (
@@ -3128,7 +4378,7 @@ export function ComponentRail({
                                     ) : (
                                       <Folder className="size-3" />
                                     )}
-                                    <span>{folder.name}</span>
+                                    <span>{row.pathLabel}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -3147,7 +4397,7 @@ export function ComponentRail({
                                   <button
                                     type="button"
                                     aria-label={`删除文件夹 ${folder.name}`}
-                                    onClick={() => void handleDeleteFolder(folder.id)}
+                                    onClick={() => requestDeleteFolder(folder)}
                                     className="hidden text-muted-foreground hover:text-destructive group-hover/folder:inline-flex"
                                   >
                                     <Trash2 className="size-2.5" />
@@ -3160,6 +4410,21 @@ export function ComponentRail({
                       </div>
                     )}
 
+                    {assetUploading && (
+                      <div className="shrink-0 border-b border-border bg-card/60 px-3 py-1.5 text-[11px]">
+                        <div className="mb-1 flex items-center justify-between">
+                          <span className="truncate">上传中：{assetUploading.label}</span>
+                          <span className="tabular-nums">{assetUploading.percent}%</span>
+                        </div>
+                        <div className="h-1 overflow-hidden rounded bg-border">
+                          <div
+                            className="h-full bg-primary transition-all"
+                            style={{ width: `${assetUploading.percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {assetError && (
                       <div className="shrink-0 border-b border-border bg-destructive/10 px-3 py-1.5 text-[11px] text-destructive">
                         {assetError}
@@ -3167,14 +4432,101 @@ export function ComponentRail({
                     )}
 
                     <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block [&_[data-slot=scroll-area-viewport]>div]:w-full">
-                      {assetLoading && filteredAssetTemplates.length === 0 ? (
+                      {assetSubView === "trash" ? (
+                        trashFolders.length === 0 && trashTemplates.length === 0 ? (
+                          <Empty className="py-14">
+                            <EmptyHeader>
+                              <EmptyDescription>资产回收站为空</EmptyDescription>
+                            </EmptyHeader>
+                          </Empty>
+                        ) : (
+                          <div className="grid gap-2 p-3 text-xs">
+                            <div className="flex justify-end">
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="destructive"
+                                onClick={() => setAssetConfirm({ kind: "empty-trash" })}
+                              >
+                                清空回收站
+                              </Button>
+                            </div>
+                            {trashFolders.map((folder) => (
+                              <div
+                                key={folder.id}
+                                className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
+                              >
+                                <span className="truncate">{folder.name}</span>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => void handleRestoreTrashFolder(folder.id)}
+                                  >
+                                    <RotateCcw className="size-3" />
+                                    恢复
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="destructive"
+                                    onClick={() =>
+                                      setAssetConfirm({
+                                        kind: "purge-folder",
+                                        id: folder.id,
+                                        name: folder.name,
+                                      })
+                                    }
+                                  >
+                                    彻底删除
+                                  </Button>
+                                </div>
+                              </div>
+                            ))}
+                            {trashTemplates.map((tpl) => (
+                              <div
+                                key={tpl.id}
+                                className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
+                              >
+                                <span className="truncate">{tpl.name}</span>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => void handleRestoreTrashAsset(tpl.id)}
+                                  >
+                                    <RotateCcw className="size-3" />
+                                    恢复
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="destructive"
+                                    onClick={() =>
+                                      setAssetConfirm({
+                                        kind: "purge-asset",
+                                        id: tpl.id,
+                                        name: tpl.name,
+                                      })
+                                    }
+                                  >
+                                    彻底删除
+                                  </Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      ) : assetLoading && filteredAssetTemplates.length === 0 ? (
                         <AssetLibraryGridSkeleton variant="2d" />
                       ) : filteredAssetTemplates.length === 0 ? (
                         <Empty className="py-14">
                           <EmptyHeader>
                             <EmptyDescription>
                               {assetTemplates.length === 0
-                                ? "暂无私有资产模板，选中画布组件后可保存至此"
+                                ? "暂无私有资产模板，选中画布组件后可保存至此或直接上传"
                                 : "当前文件夹下没有匹配的资产模板"}
                             </EmptyDescription>
                           </EmptyHeader>
@@ -3191,7 +4543,7 @@ export function ComponentRail({
                               isSelected={selectedCardId === `__asset__:${asset.id}`}
                               renamingAssetDraft={renamingAssetDraft}
                               renameAssetInputRef={renameAssetInputRef}
-                              assetFolders={assetFolders}
+                              assetFolderRows={assetFolderRows}
                               onDragStartCard={(item) => {
                                 onDragPresetStart?.(`__asset__:${item.id}`, "asset", item)
                                 beginCardDragHide()
@@ -3207,10 +4559,11 @@ export function ComponentRail({
                                 setRenamingAssetDraft(item.name)
                                 window.requestAnimationFrame(() => renameAssetInputRef.current?.focus())
                               }}
+                              onOpenVersions={openAssetVersionDialog}
                               onMoveFolder={(assetId, folderId) =>
                                 void handleMoveAssetFolder(assetId, folderId)
                               }
-                              onDelete={(id) => void handleDeleteAsset(id)}
+                              onDelete={requestDeleteAsset}
                             />
                           ))}
                         </div>
@@ -3375,7 +4728,10 @@ export function ComponentRail({
                             key={item}
                             type="button"
                             aria-pressed={isActive}
-                            onClick={() => setSubCategory(item)}
+                            onClick={() => {
+                              setSubCategory(item)
+                              setTertiaryTag("全部")
+                            }}
                             className={cn(
                               "type-label transition-colors",
                               isActive
@@ -3389,6 +4745,30 @@ export function ComponentRail({
                       })}
                     </div>
 
+                    {activeCategory === "topology" && themeTab === "dark" && (
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-4 pt-1 pb-2 text-xs">
+                        {TOPOLOGY_ROLE_TAGS.map((tag) => {
+                          const isTagActive = tertiaryTag === tag
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              aria-pressed={isTagActive}
+                              onClick={() => setTertiaryTag(tag)}
+                              className={cn(
+                                "h-5 rounded-[2px] px-2 text-[11px] transition-colors",
+                                isTagActive
+                                  ? "bg-[#0089ff] font-medium text-white"
+                                  : "bg-[#23262c] text-[#cccccc] hover:text-white",
+                              )}
+                            >
+                              {tag}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+
                     {atCapacity && (
                       <p className="shrink-0 border-b border-border px-3.5 py-1.5 text-xs text-muted-foreground">
                         已达到图层数量上限
@@ -3397,7 +4777,7 @@ export function ComponentRail({
 
                     <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block [&_[data-slot=scroll-area-viewport]>div]:w-full">
                       {activeCategory === "topology" ? (
-                        filteredTopologyKits.length === 0 ? (
+                        filteredPresets.length === 0 && filteredTopologyKits.length === 0 ? (
                           <Empty className="py-16">
                             <EmptyHeader>
                               <EmptyDescription>
@@ -3407,6 +4787,53 @@ export function ComponentRail({
                           </Empty>
                         ) : (
                           <div className="widgets-name-list grid grid-cols-3 gap-x-4 gap-y-4 px-4 py-3">
+                            {filteredPresets.map((preset) => {
+                              const isDisabled = disabled || atCapacity
+                              const isSelected = selectedCardId === preset.id
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  disabled={isDisabled}
+                                  draggable={!isDisabled}
+                                  aria-pressed={isSelected}
+                                  aria-label={`${preset.name} · ${preset.subCategory ?? "拓扑"}`}
+                                  title={preset.description}
+                                  onDragStart={(event) => {
+                                    if (isDisabled) {
+                                      event.preventDefault()
+                                      return
+                                    }
+                                    event.dataTransfer.setData("application/x-dt-preset", preset.id)
+                                    event.dataTransfer.setData("text/plain", preset.id)
+                                    event.dataTransfer.effectAllowed = "copy"
+                                    onDragPresetStart?.(preset.id, themeTab)
+                                    beginCardDragHide()
+                                  }}
+                                  onDragEnd={finishPresetDrag}
+                                  onClick={() => setSelectedCardId(preset.id)}
+                                  onDoubleClick={(event) => handlePresetAdd(preset, event)}
+                                  className="mold group flex w-full min-w-0 flex-col items-center text-center disabled:pointer-events-none disabled:opacity-50"
+                                >
+                                  <div
+                                    className={cn(
+                                      "relative h-[90px] w-full overflow-hidden border bg-[#1e1e1e] transition-colors",
+                                      isSelected
+                                        ? "border-[#0089ff] ring-1 ring-[#0089ff]/45"
+                                        : "border-[#545556] group-hover:border-[#0089ff]",
+                                    )}
+                                  >
+                                    <PresetThumbnail
+                                      preset={preset}
+                                      light={themeTab === "light"}
+                                    />
+                                  </div>
+                                  <span className="w-full truncate px-[5px] pt-[10px] pb-[5px] text-center text-[12px] leading-[16px] text-[#cccccc] group-hover:text-white">
+                                    {preset.name}
+                                  </span>
+                                </button>
+                              )
+                            })}
                             {filteredTopologyKits.map((entry) => {
                               const isLoading = loadingKitId === entry.id
                               const isDisabled = disabled || atCapacity || loadingKitId !== null
@@ -3509,7 +4936,7 @@ export function ComponentRail({
                               >
                                 <div
                                   className={cn(
-                                    "h-[90px] w-full overflow-hidden border transition-colors",
+                                    "relative h-[90px] w-full overflow-hidden border transition-colors",
                                     isSelected
                                       ? "border-[#0089ff] ring-1 ring-[#0089ff]/45"
                                       : "group-hover:border-[#0089ff]",
@@ -3522,6 +4949,47 @@ export function ComponentRail({
                                     preset={preset}
                                     light={themeTab === "light"}
                                   />
+                                  {((activeCategory === "map" &&
+                                    WHALETWIN_MAP_CROSS_LIST_SET.has(preset.id)) ||
+                                    (preset.category === "map" &&
+                                      MAP_BASE_BADGE_IDS.has(preset.id))) && (
+                                    <span
+                                      aria-hidden="true"
+                                      data-map-corner-ribbon={
+                                        WHALETWIN_MAP_CROSS_LIST_SET.has(preset.id) ? "3D" : "基"
+                                      }
+                                      className="pointer-events-none absolute top-0 right-0 size-[28px] overflow-hidden select-none"
+                                    >
+                                      <svg
+                                        viewBox="0 0 28 28"
+                                        className="size-full"
+                                        aria-hidden="true"
+                                      >
+                                        <polygon
+                                          points="0,0 28,0 28,28"
+                                          fill={
+                                            WHALETWIN_MAP_CROSS_LIST_SET.has(preset.id)
+                                              ? "#0ea5e9"
+                                              : "#1677ff"
+                                          }
+                                        />
+                                        <text
+                                          x="19"
+                                          y="9"
+                                          transform="rotate(45 19 9)"
+                                          textAnchor="middle"
+                                          dominantBaseline="central"
+                                          fill="#ffffff"
+                                          fontSize="9"
+                                          fontWeight="600"
+                                        >
+                                          {WHALETWIN_MAP_CROSS_LIST_SET.has(preset.id)
+                                            ? "3D"
+                                            : "基"}
+                                        </text>
+                                      </svg>
+                                    </span>
+                                  )}
                                 </div>
                                 <span className="w-full truncate px-[5px] pt-[10px] pb-[5px] text-center text-[12px] leading-[16px] text-[#cccccc] group-hover:text-white">
                                   {preset.name}
@@ -3600,6 +5068,155 @@ export function ComponentRail({
           </section>
         )}
       </aside>
+      <AlertDialog
+        open={assetConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setAssetConfirm(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {assetConfirm?.kind === "delete-folder"
+                ? "确认删除文件夹及其子项？"
+                : assetConfirm?.kind === "empty-trash"
+                  ? "确认清空资产回收站？"
+                  : assetConfirm?.kind === "purge-asset" || assetConfirm?.kind === "purge-folder"
+                    ? "确认彻底删除？"
+                    : "确认删除资产？"}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="grid gap-2 text-sm text-muted-foreground">
+                <p>
+                  {assetConfirm?.kind === "delete-folder"
+                    ? `将文件夹「${assetConfirm.folder.name}」及其所有子文件夹与 ${assetConfirm.descendantCount} 项资产移入回收站。`
+                    : assetConfirm?.kind === "batch-delete"
+                      ? `将选中的 ${assetConfirm.ids.length} 项资产移入回收站，可在回收站恢复。`
+                      : assetConfirm?.kind === "delete-asset"
+                        ? `将资产「${assetConfirm.asset.name}」移入回收站，可在回收站恢复。`
+                        : assetConfirm?.kind === "purge-folder"
+                          ? `彻底删除文件夹「${assetConfirm.name}」及其下属资产后无法恢复。`
+                          : assetConfirm?.kind === "purge-asset"
+                            ? `彻底删除资产「${assetConfirm.name}」后无法恢复。`
+                            : "清空后回收站内全部文件夹与资产将永久删除，无法恢复。"}
+                </p>
+                {assetConfirm &&
+                  (assetConfirm.kind === "delete-asset" ||
+                    assetConfirm.kind === "purge-asset" ||
+                    assetConfirm.kind === "delete-folder" ||
+                    assetConfirm.kind === "purge-folder") && (() => {
+                    const targetId =
+                      assetConfirm.kind === "delete-asset"
+                        ? assetConfirm.asset.id
+                        : assetConfirm.kind === "delete-folder"
+                          ? assetConfirm.folder.id
+                          : assetConfirm.id
+                    const activeKey = `${assetConfirm.kind}:${targetId}`
+                    const refInfo = confirmRefsState?.key === activeKey ? confirmRefsState : null
+                    if (!refInfo || refInfo.loading) {
+                      return <p className="text-xs text-muted-foreground">正在检查项目引用...</p>
+                    }
+                    if (refInfo.error) {
+                      return <p className="text-xs text-destructive">{refInfo.error}</p>
+                    }
+                    const refs = refInfo.data?.references ?? []
+                    if (refs.length === 0) {
+                      return (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                          当前未被任何项目引用，可安全操作。
+                        </p>
+                      )
+                    }
+                    return (
+                      <div className="grid gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                        <div className="flex items-center gap-1 font-medium">
+                          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>正被 {refs.length} 个项目引用：</span>
+                        </div>
+                        <ul className="grid gap-0.5">
+                          {refs.map((r) => (
+                            <li key={r.projectId} className="flex flex-wrap items-center gap-1">
+                              <span>{r.projectName}</span>
+                              {r.inDraft && <Badge variant="outline" className="h-4 px-1 text-[10px]">草稿</Badge>}
+                              {r.inPublished && <Badge variant="secondary" className="h-4 px-1 text-[10px]">已发布</Badge>}
+                              {r.inTrash && <Badge variant="destructive" className="h-4 px-1 text-[10px]">回收站</Badge>}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })()}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void executeAssetConfirm()}>
+              确认
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog
+        open={versionDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) setVersionDialog(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>版本历史：{versionDialog?.asset.name}</DialogTitle>
+            <DialogDescription>可查看历次变更快照并一键回滚为新版本。</DialogDescription>
+          </DialogHeader>
+          {versionDialog?.loading ? (
+            <p className="py-4 text-xs text-muted-foreground">正在加载版本记录...</p>
+          ) : versionDialog?.error ? (
+            <p className="py-4 text-xs text-destructive">{versionDialog.error}</p>
+          ) : (versionDialog?.items.length ?? 0) === 0 ? (
+            <p className="py-4 text-xs text-muted-foreground">暂无历史版本记录。</p>
+          ) : (
+            <ScrollArea className="max-h-72 pr-2">
+              <div className="grid gap-2">
+                {versionDialog?.items.map((ver, idx) => (
+                  <div
+                    key={ver.id}
+                    className="flex items-start justify-between gap-2 rounded-md border border-border bg-card p-2.5 text-xs"
+                  >
+                    <div className="grid gap-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={idx === 0 ? "default" : "secondary"} className="h-4 px-1 text-[10px]">
+                          v{ver.versionNumber}
+                        </Badge>
+                        <span className="font-medium">{ver.name}</span>
+                      </div>
+                      <span className="text-[11px] text-muted-foreground">
+                        {ver.changeNote || "无说明"} · {ver.createdBy || "本地用户"} ·{" "}
+                        {formatAssetByteSize(ver.payloadByteLen)}
+                      </span>
+                    </div>
+                    {idx > 0 && versionDialog && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => void handleRestoreAssetVersion(versionDialog.asset, ver)}
+                      >
+                        恢复
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setVersionDialog(null)}>
+              关闭
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </TooltipProvider>
   )
 }

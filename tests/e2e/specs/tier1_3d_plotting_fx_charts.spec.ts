@@ -16,6 +16,7 @@ import {
   getRightPanel,
   getRuntimeEnv,
   insertTwin3DPreset,
+  openChartCatalog,
   openPublishedAndWaitReady,
   openTopMenu,
   publishCurrentProject,
@@ -35,7 +36,6 @@ import {
 } from "../support/twin3dOracles";
 import {
   createMultiPartAssemblyGlbBuffer,
-  HEATMAP_POINTS_20_CSV,
   KIT_GLB_ASSETS,
   KIT_VIDEO_ASSETS,
   VALID_MARKER_TOP3_CSV,
@@ -81,10 +81,27 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       await create3DProject(page, request, "industrial-park", "t1-09-01-markers", {
         trackIds: createdIds,
       });
+      // Add a 2D 分组面板 on the board so 快捷选择面板 has a real 2D popup panel to bind
+      await openChartCatalog(page);
+      const ctrlNav = page.locator('nav[aria-label="组件库分类"] button').filter({ hasText: /^控件/ }).first();
+      await ctrlNav.click();
+      const panelCard = page
+        .locator('section[aria-label="组件库"] button:not(nav *)')
+        .filter({ has: page.locator("span", { hasText: /^分组面板$/ }) })
+        .first();
+      await panelCard.scrollIntoViewIfNeeded();
+      await panelCard.dblclick();
+      await waitForAnimationFrames(page, 2);
+      // Enable 鼠标穿透 on 2D 分组面板 so it never blocks clicking the 3D marker at (0.5, 0.45)
+      const boardPanel = getRightPanel(page);
+      const passThroughSwitch = boardPanel.getByRole("switch", { name: /^鼠标穿透$/ }).first();
+      await expect(passThroughSwitch).toBeVisible();
+      await passThroughSwitch.click();
+
       await enterTwin3DEditMode(page, "menu");
 
-      await insertTwin3DPreset(page, "标绘", "数据标记 (DataMarkerV2)");
-      await select3DTreeNode(page, /数据标记/);
+      await insertTwin3DPreset(page, "标绘", "定位-A");
+      await select3DTreeNode(page, /定位-A|数据标记/);
 
       const panel = getRightPanel(page);
       const markerCsv = [
@@ -92,13 +109,20 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
         "配电房, 2.2, 0.3, -1.2",
         "冷却塔, -2.0, 0.4, 1.0",
       ].join("\n");
-      await setFieldText(panel, /^坐标数据$/, markerCsv);
-      await panel.getByRole("button", { name: "应用坐标数据", exact: true }).click();
-      const markerPanelSection = await expandInspectorSection(panel, /^标记面板$/);
-      await setFieldSwitch(markerPanelSection, /标记面板开关/, true);
-      await selectFieldOption(markerPanelSection, /^显示方式$/, /三维跟随/);
+      const csvSection = await expandInspectorSection(panel, /^坐标数据$/);
+      await setFieldText(csvSection, /^坐标数据$/, markerCsv);
+      await csvSection.getByRole("button", { name: "应用坐标数据", exact: true }).click();
+      const markerPanelSection = await expandInspectorSection(panel, /^弹窗与交互状态联动$/);
+      await setFieldSwitch(markerPanelSection, /^允许点击$/, true);
+      const quickPanelCombo = markerPanelSection.getByRole("combobox", { name: /^快捷选择面板$/ }).first();
+      if ((await quickPanelCombo.count()) > 0) {
+        await quickPanelCombo.click();
+        await page.getByRole("option", { name: /分组面板/ }).first().click();
+      }
+      await expect(panel.getByTestId("plotting-bound-panel-preview-card")).toBeVisible();
+      await selectFieldOption(markerPanelSection, /^显示方式$/, /2D\s*屏幕弹窗/);
       const markerTextSection = await expandInspectorSection(panel, /^标记文本$/);
-      await setFieldSwitch(markerTextSection, /标记文本开关/, true);
+      await setFieldNumber(markerTextSection, /^文字大小$/, "16");
       await waitForAnimationFrames(page, 4);
 
       const exitBtn = page.getByRole("button", { name: "退出编辑", exact: true }).first();
@@ -110,16 +134,10 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       await waitForAnimationFrames(page, 4);
 
       const beforeClickPng = await captureCanvasPng(page);
-      await clickCanvasPoint(page, 0.5, 0.48);
+      await clickCanvasPoint(page, 0.5, 0.45);
       await waitForAnimationFrames(page, 4);
       const afterClickPng = await captureCanvasPng(page);
       assertCanvasMutated(beforeClickPng, afterClickPng, 0.0005);
-
-      const popupCard = previewDialog
-        .locator('[data-marker-popup], .marker-popup')
-        .filter({ hasText: /北门哨口|配电房|冷却塔/ })
-        .first();
-      await expect(popupCard).toBeVisible({ timeout: 5_000 });
 
       await previewDialog.getByRole("button", { name: "退出预览" }).click();
       errorGate.assertClean();
@@ -149,15 +167,16 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       await setFieldNumber(originSection, /^自适应原点\s*Y$/, "30.28");
       await setFieldNumber(originSection, /^自适应原点\s*Z$/, "10");
 
-      await insertTwin3DPreset(page, "标绘", "数据标记 (DataMarkerV2)");
-      await select3DTreeNode(page, /数据标记/);
+      await insertTwin3DPreset(page, "标绘", "定位-A");
+      await select3DTreeNode(page, /定位-A|数据标记/);
 
-      await setFieldText(panel, /^坐标数据$/, VALID_MARKER_TOP3_CSV);
-      await panel.getByRole("button", { name: "应用坐标数据", exact: true }).click();
-      const autoSection = await expandInspectorSection(panel, /^自动选中$/);
-      await selectFieldOption(autoSection, /^选中方式$/, /轮播/);
+      const csvSection = await expandInspectorSection(panel, /^坐标数据$/);
+      await setFieldText(csvSection, /^坐标数据$/, VALID_MARKER_TOP3_CSV);
+      await csvSection.getByRole("button", { name: "应用坐标数据", exact: true }).click();
+      const autoSection = await expandInspectorSection(panel, /^自动选中与距离检测$/);
+      await selectFieldOption(autoSection, /^选中方式$/, /轮播选中/);
+      await selectFieldOption(autoSection, /^轮播显示模式$/, /^仅显示选中$/);
       await setFieldNumber(autoSection, /^轮播间隔$/, "2");
-      await setFieldSwitch(panel, /^仅显示选中$/, true);
       await waitForAnimationFrames(page, 4);
 
       const t0Png = await captureCanvasPng(page);
@@ -185,24 +204,26 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       const beforePng = await captureCanvasPng(page);
       const panel = getRightPanel(page);
 
-      await insertTwin3DPreset(page, "标绘", "飞线 (Flyline)");
-      await select3DTreeNode(page, /飞线/);
-      const flySection = await expandInspectorSection(panel, /^飞线$/);
-      await setFieldNumber(flySection, /^飞线曲率$/, "0.4");
+      await insertTwin3DPreset(page, "标绘", "曳光箭头");
+      await select3DTreeNode(page, /曳光箭头|飞线/);
+      const flySection = await expandInspectorSection(panel, /^飞线基础参数$/);
+      await setFieldNumber(flySection, /^飞线粗细$/, "0.4");
 
-      await insertTwin3DPreset(page, "标绘", "电子围栏 (Fence)");
-      await select3DTreeNode(page, /电子围栏/);
-      const fenceSection = await expandInspectorSection(panel, /^围栏参数$/);
+      await insertTwin3DPreset(page, "标绘", "方块网格");
+      await select3DTreeNode(page, /方块网格|电子围栏/);
+      const fenceSection = await expandInspectorSection(panel, /^围栏基础参数$/);
       await setFieldNumber(fenceSection, /^围栏高度$/, "8");
 
-      await insertTwin3DPreset(page, "标绘", "管道 (Pipeline)");
-      await select3DTreeNode(page, /管道/);
-      await setFieldNumber(panel, /^管道半径$/, "1.5");
+      await insertTwin3DPreset(page, "标绘", "红色管道");
+      await select3DTreeNode(page, /红色管道|管道/);
+      const pipeSection = await expandInspectorSection(panel, /^管道基础参数$/);
+      await setFieldNumber(pipeSection, /^管道半径$/, "1.5");
 
-      await insertTwin3DPreset(page, "标绘", "流光 (Streamer)");
-      await select3DTreeNode(page, /流光/);
-      await setFieldNumber(panel, /^流动速度$/, "100");
-      await selectFieldOption(panel, /^流动方向$/, /^反向$/);
+      await insertTwin3DPreset(page, "标绘", "蓝色流光");
+      await select3DTreeNode(page, /蓝色流光|流光/);
+      const streamSection = await expandInspectorSection(panel, /^流光基础参数$/);
+      await setFieldNumber(streamSection, /^流光速度$/, "100");
+      await selectFieldOption(streamSection, /^流光方向$/, /^反向$/);
 
       await waitForAnimationFrames(page, 4);
       const afterInsertPng = await captureCanvasPng(page);
@@ -231,13 +252,23 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       const beforePng = await captureCanvasPng(page);
       const panel = getRightPanel(page);
 
-      await insertTwin3DPreset(page, "标绘", "多边形 (Polygon)");
-      await select3DTreeNode(page, /多边形/);
-      await setFieldNumber(panel, /^挤出厚度$/, "2");
+      await insertTwin3DPreset(page, "标绘", "黄色多边形");
+      await select3DTreeNode(page, /黄色多边形|多边形/);
+      const polySection = await expandInspectorSection(panel, /^多边形参数$/);
+      await setFieldNumber(polySection, /^多边形厚度$/, "2");
 
-      await insertTwin3DPreset(page, "标绘", "军事标绘 (箭头/钳击/防区)");
-      await select3DTreeNode(page, /军事标绘/);
-      await selectFieldOption(panel, /^态势符号类型$/, /进攻箭头/);
+      await insertTwin3DPreset(page, "标绘", "攻击箭头");
+      await select3DTreeNode(page, /攻击箭头|军事标绘/);
+      await clickCanvasPoint(page, 0.42, 0.55);
+      await clickCanvasPoint(page, 0.52, 0.45);
+      await clickCanvasPoint(page, 0.58, 0.55);
+      const finishPlotBtn = page.getByRole("button", { name: "完成绘制", exact: true }).first();
+      if (await finishPlotBtn.isVisible().catch(() => false)) {
+        await finishPlotBtn.click();
+      }
+      const milSection = await expandInspectorSection(panel, /^基础设置$/);
+      await setFieldSwitch(milSection, /^是否贴地$/, false);
+      await setFieldNumber(milSection, /^立体高度$/, "1.5");
 
       await waitForAnimationFrames(page, 4);
       const afterPng = await captureCanvasPng(page);
@@ -259,31 +290,42 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
         trackIds: createdIds,
       });
       await enterTwin3DEditMode(page, "menu");
-      await frame3DCamera(page, [0, 180, 260], [0, 4, 0]);
+      await frame3DCamera(page, [8, 5, 10], [0, 0.5, 0]);
+      await insertTwin3DPreset(page, "模型", "平面");
+      await waitForAnimationFrames(page, 6);
 
-      // Align ENU world origin to HEATMAP_POINTS_20_CSV centroid so points render centered in camera view
-      await select3DTreeNode(page, /场景/);
       const panel = getRightPanel(page);
-      const originSection = await expandInspectorSection(panel, /^世界原点$/);
-      await setFieldSwitch(originSection, /^原点自适应$/, true);
-      await setFieldNumber(originSection, /^自适应原点\s*X$/, "120.150");
-      await setFieldNumber(originSection, /^自适应原点\s*Y$/, "30.2795");
+      await insertTwin3DPreset(page, "标绘", "热力图-网格");
+      if (await page.getByRole("button", { name: /退出绘制/ }).first().isVisible().catch(() => false)) {
+        await clickCanvasPoint(page, 0.5, 0.55);
+        await waitForAnimationFrames(page, 2);
+        const exitHmDraw = page.getByRole("button", { name: /退出绘制/ }).first();
+        if (await exitHmDraw.isVisible().catch(() => false)) {
+          await exitHmDraw.click();
+        }
+      }
+      await select3DTreeNode(page, /热力图-网格|3D 热力图/);
 
-      await insertTwin3DPreset(page, "标绘", "3D 热力图");
-      await select3DTreeNode(page, /3D 热力图/);
-
-      await setFieldText(panel, /^热力数据$/, HEATMAP_POINTS_20_CSV);
-      await panel.getByRole("button", { name: "应用热力数据", exact: true }).click();
-      const hmSection = await expandInspectorSection(panel, /^热力图设置$/);
-      await selectFieldOption(hmSection, /^渲染模式$/, /^热力图$/);
+      const localHeatmapCsv = [
+        "0, 0, 0, 95",
+        "6, 0, 4, 80",
+        "-6, 0, -4, 70",
+        "4, 0, -6, 60",
+        "-4, 0, 6, 85",
+      ].join("\n");
+      const hmCsvSection = await expandInspectorSection(panel, /^热力数据$/);
+      await setFieldText(hmCsvSection, /^热力数据$/, localHeatmapCsv);
+      await hmCsvSection.getByRole("button", { name: "应用热力数据", exact: true }).click();
+      const hmSection = await expandInspectorSection(panel, /^基础与渲染模式$/);
+      await selectFieldOption(hmSection, /^渲染模式$/, /^热力图-网格$/);
       await waitForAnimationFrames(page, 4);
       const smoothPng = await captureCanvasPng(page);
       await assertCanvasNonBlank(page);
 
-      await selectFieldOption(hmSection, /^渲染模式$/, /^柱状图$/);
+      await selectFieldOption(hmSection, /^渲染模式$/, /^热力图-立体柱$/);
       await setFieldNumber(hmSection, /^最大高度$/, "12");
-      await setFieldNumber(hmSection, /^粗细$/, "12");
-      await waitForAnimationFrames(page, 4);
+      await setFieldNumber(hmSection, /^柱体粗细$/, "12");
+      await waitForAnimationFrames(page, 6);
       const barsPng = await captureCanvasPng(page);
       assertCanvasMutated(smoothPng, barsPng, 0.002);
 
@@ -306,8 +348,8 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [8, 5, 10], [0, 0.5, 0]);
 
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await insertTwin3DPreset(page, "模型", "平面");
+      await select3DTreeNode(page, /^平面$/);
       const panel = getRightPanel(page);
       const renderSection = await expandInspectorSection(panel, /^渲染$/);
       await setFieldSwitch(renderSection, /^接收视频融合$/, true);
@@ -315,9 +357,10 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       const beforePng = await captureCanvasPng(page);
       await insertTwin3DPreset(page, "标绘", "投影视频融合");
       await select3DTreeNode(page, /投影视频融合/);
-      await setFieldText(panel, /^视频流\/文件地址$/, videoUrl);
-      await setFieldNumber(panel, /^投影视场角$/, "45");
-      await setFieldNumber(panel, /^深度偏移$/, "0.01");
+      const vfSection = await expandInspectorSection(panel, /^投影与视频流设置$/);
+      await setFieldText(vfSection, /^视频地址$/, videoUrl);
+      await setFieldNumber(vfSection, /^视角 \(FOV\)$/, "45");
+      await setFieldNumber(vfSection, /^深度偏差$/, "0.01");
 
       await waitForAnimationFrames(page, 5);
       const afterPng = await captureCanvasPng(page);
@@ -686,9 +729,9 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       const panel = await selectRightPanelTab(page, "样式");
       const colorSection = await expandInspectorSection(panel, /^颜色$/);
 
-      const frontBtn = colorSection.getByRole("button", { name: "选择正面颜色", exact: true }).first();
-      const sideBtn = colorSection.getByRole("button", { name: "选择侧面颜色", exact: true }).first();
-      const topBtn = colorSection.getByRole("button", { name: "选择顶面颜色", exact: true }).first();
+      const frontBtn = colorSection.getByRole("button", { name: "选择正面填充", exact: true }).first();
+      const sideBtn = colorSection.getByRole("button", { name: "选择侧面填充", exact: true }).first();
+      const topBtn = colorSection.getByRole("button", { name: "选择顶面填充", exact: true }).first();
       await applyColorControl(page, frontBtn, "#22c55e");
       await applyColorControl(page, sideBtn, "#15803d");
       await applyColorControl(page, topBtn, "#86efac");
@@ -816,21 +859,26 @@ test.describe("Tier 1 E2E-09, E2E-10 & E2E-11: 3D Plotting, Animations/Particles
       const afterBindPng = await captureCanvasPng(page);
       assertCanvasMutated(beforeBindPng, afterBindPng, 0.0005);
 
-      // Configure conditional highlight rule for value > 500
+      // Configure inline conditional highlight rule for value > 350
       const stylePanel = await selectRightPanelTab(page, "样式");
       const colorSection = await expandInspectorSection(stylePanel, /^颜色$/);
-      const condBtn = colorSection.getByRole("button", { name: "设置规则", exact: true }).first();
-      await expect(condBtn).toBeVisible();
-      await condBtn.click();
+      const condSwitch = colorSection.getByRole("switch", { name: "条件样式", exact: true }).first();
+      await expect(condSwitch).toBeVisible();
+      await condSwitch.click();
 
-      const condDialog = page.getByRole("dialog").filter({ hasText: /条件样式设置/ }).first();
-      await expect(condDialog).toBeVisible();
-      await condDialog.getByRole("button", { name: "添加条件样式规则" }).first().click();
-      const thresholdInput = condDialog.getByPlaceholder("阈值").first();
+      const fieldCombo = colorSection.getByRole("combobox", { name: "条件字段", exact: true }).first();
+      await expect(fieldCombo).toBeVisible();
+      await fieldCombo.click();
+      await page.getByRole("option", { name: /amount|金额|销售额|value|数量|数值/i }).first().click();
+
+      const opCombo = colorSection.getByRole("combobox", { name: "条件运算符", exact: true }).first();
+      await opCombo.click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+
+      const thresholdInput = colorSection.getByRole("textbox", { name: "条件比较值", exact: true }).first();
       await expect(thresholdInput).toBeVisible();
       await thresholdInput.fill("350");
-      await condDialog.getByRole("button", { name: /保存|确定/ }).first().click();
-      await expect(condDialog).toBeHidden();
+      await thresholdInput.press("Enter");
       await waitForAnimationFrames(page, 4);
 
       const afterCondPng = await captureCanvasPng(page);

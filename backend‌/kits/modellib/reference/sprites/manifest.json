@@ -1,0 +1,448 @@
+{
+  "category": "精灵图",
+  "subGroup": "模型库",
+  "slug": "sprites",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "office",
+      "name": "办公楼",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/sprites/office.webp",
+      "glbUrl": "glb/sprites/office.glb",
+      "approxSizeMeters": [
+        1.12,
+        1.48,
+        0.24
+      ],
+      "description": "模型库 · 精灵图（办公楼，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "办公楼",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sprites_office_face_b_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_office_face_f_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_office_medallion_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_office_ring_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_office_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_sprites_office_icon",
+          "gltfMaterialName": "MAT_sprites_office_icon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.22,
+          "emissiveColor": "#d3d3d3",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_office_face_b_5",
+            "SM_sprites_office_face_f_4"
+          ]
+        },
+        {
+          "name": "MAT_sprites_office_rim",
+          "gltfMaterialName": "MAT_sprites_office_rim",
+          "albedoColor": "#2563eb",
+          "metallic": 0.82,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_sprites_office_medallion_3",
+            "SM_sprites_office_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_sprites_office_glow",
+          "gltfMaterialName": "MAT_sprites_office_glow",
+          "albedoColor": "#2563eb",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#296cff",
+          "emissiveIntensity": 2.16,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_office_ring_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "精灵图",
+        "办公楼",
+        "office"
+      ]
+    },
+    {
+      "id": "store",
+      "name": "便利店",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/sprites/store.webp",
+      "glbUrl": "glb/sprites/store.glb",
+      "approxSizeMeters": [
+        1.12,
+        1.48,
+        0.24
+      ],
+      "description": "模型库 · 精灵图（便利店，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "便利店",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sprites_store_face_b_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_store_face_f_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_store_medallion_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_store_ring_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_store_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_sprites_store_icon",
+          "gltfMaterialName": "MAT_sprites_store_icon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.22,
+          "emissiveColor": "#d3d3d3",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_store_face_b_5",
+            "SM_sprites_store_face_f_4"
+          ]
+        },
+        {
+          "name": "MAT_sprites_store_rim",
+          "gltfMaterialName": "MAT_sprites_store_rim",
+          "albedoColor": "#0d9488",
+          "metallic": 0.82,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_sprites_store_medallion_3",
+            "SM_sprites_store_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_sprites_store_glow",
+          "gltfMaterialName": "MAT_sprites_store_glow",
+          "albedoColor": "#0d9488",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#1ae3d1",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_store_ring_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "精灵图",
+        "便利店",
+        "store"
+      ]
+    },
+    {
+      "id": "supermarket",
+      "name": "超市",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/sprites/supermarket.webp",
+      "glbUrl": "glb/sprites/supermarket.glb",
+      "approxSizeMeters": [
+        1.12,
+        1.48,
+        0.24
+      ],
+      "description": "模型库 · 精灵图（超市，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "超市",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sprites_supermarket_face_b_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_supermarket_face_f_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_supermarket_medallion_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_supermarket_ring_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_supermarket_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_sprites_supermarket_icon",
+          "gltfMaterialName": "MAT_sprites_supermarket_icon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.22,
+          "emissiveColor": "#d3d3d3",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_supermarket_face_b_5",
+            "SM_sprites_supermarket_face_f_4"
+          ]
+        },
+        {
+          "name": "MAT_sprites_supermarket_rim",
+          "gltfMaterialName": "MAT_sprites_supermarket_rim",
+          "albedoColor": "#16a34a",
+          "metallic": 0.82,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_sprites_supermarket_medallion_3",
+            "SM_sprites_supermarket_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_sprites_supermarket_glow",
+          "gltfMaterialName": "MAT_sprites_supermarket_glow",
+          "albedoColor": "#16a34a",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#28fa75",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_supermarket_ring_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "精灵图",
+        "超市",
+        "supermarket"
+      ]
+    },
+    {
+      "id": "atm",
+      "name": "ATM",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/sprites/atm.webp",
+      "glbUrl": "glb/sprites/atm.glb",
+      "approxSizeMeters": [
+        1.12,
+        1.48,
+        0.24
+      ],
+      "description": "模型库 · 精灵图（ATM，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "ATM",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sprites_atm_face_b_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_atm_face_f_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_atm_medallion_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_atm_ring_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_atm_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_sprites_atm_icon",
+          "gltfMaterialName": "MAT_sprites_atm_icon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.22,
+          "emissiveColor": "#d3d3d3",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_atm_face_b_5",
+            "SM_sprites_atm_face_f_4"
+          ]
+        },
+        {
+          "name": "MAT_sprites_atm_rim",
+          "gltfMaterialName": "MAT_sprites_atm_rim",
+          "albedoColor": "#d97706",
+          "metallic": 0.82,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_sprites_atm_medallion_3",
+            "SM_sprites_atm_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_sprites_atm_glow",
+          "gltfMaterialName": "MAT_sprites_atm_glow",
+          "albedoColor": "#d97706",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff8d09",
+          "emissiveIntensity": 1.804,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_atm_ring_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "精灵图",
+        "ATM",
+        "atm"
+      ]
+    },
+    {
+      "id": "metro",
+      "name": "地铁站",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/sprites/metro.webp",
+      "glbUrl": "glb/sprites/metro.glb",
+      "approxSizeMeters": [
+        1.12,
+        1.48,
+        0.24
+      ],
+      "description": "模型库 · 精灵图（地铁站，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "地铁站",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sprites_metro_face_b_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_metro_face_f_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_metro_medallion_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_metro_ring_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sprites_metro_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_sprites_metro_icon",
+          "gltfMaterialName": "MAT_sprites_metro_icon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.22,
+          "emissiveColor": "#d3d3d3",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_metro_face_b_5",
+            "SM_sprites_metro_face_f_4"
+          ]
+        },
+        {
+          "name": "MAT_sprites_metro_rim",
+          "gltfMaterialName": "MAT_sprites_metro_rim",
+          "albedoColor": "#dc2626",
+          "metallic": 0.82,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_sprites_metro_medallion_3",
+            "SM_sprites_metro_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_sprites_metro_glow",
+          "gltfMaterialName": "MAT_sprites_metro_glow",
+          "albedoColor": "#dc2626",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff2e2e",
+          "emissiveIntensity": 1.861,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sprites_metro_ring_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "精灵图",
+        "地铁站",
+        "metro"
+      ]
+    }
+  ]
+}

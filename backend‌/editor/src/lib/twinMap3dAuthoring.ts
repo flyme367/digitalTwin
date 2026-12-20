@@ -4562,7 +4562,17 @@ export function extractMap3dLinkageBroadcast(
     typeof rp.map3dLinkageLevelParamName === "string" && rp.map3dLinkageLevelParamName.trim()
       ? rp.map3dLinkageLevelParamName.trim()
       : "map3dDrillLevel"
+  const levelFieldCandidates =
+    drillLevel === 0
+      ? [rp.provinceField, rp.baseProvinceField, "一级地点"]
+      : drillLevel === 1
+        ? [rp.cityField, rp.baseCityField, "二级地点"]
+        : [rp.districtField, rp.baseDistrictField, "三级地点"]
+  const levelSpecificField = levelFieldCandidates
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .find(Boolean)
   const categoryField =
+    levelSpecificField ||
     (typeof rp.controlValueNameField === "string" && rp.controlValueNameField.trim()) ||
     (typeof rp.controlColorNameField === "string" && rp.controlColorNameField.trim()) ||
     "name"

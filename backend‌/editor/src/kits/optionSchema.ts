@@ -1311,8 +1311,40 @@ const SYNTHETIC_3D_PIECE_SCHEMAS: Record<string, Record<string, RawOptionEntry>>
   },
 
   // P39 v2: GIS / Terrain / Water / Surface
+  "gis-layer": {
+    enable: { label: "是否显示", group: "基础设置", type: "boolean", defaultValue: true },
+    globeColor: { label: "地球颜色", group: "基础设置", type: "color", defaultValue: "#0b1628" },
+    cesiumToken: { label: "Cesium 令牌 (Token)", group: "全局Token", type: "text", defaultValue: "" },
+    arcgisToken: { label: "ArcGIS 令牌 (Token)", group: "全局Token", type: "text", defaultValue: "" },
+    depthTestAgainstTerrain: { label: "地形产生遮挡", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    shadows: { label: "启用阴影", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    enableLighting: { label: "估算法向", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    wireframe: { label: "显示线框", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    infoBox: { label: "信息窗 (infoBox)", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    selectionIndicator: { label: "选中指示器 (selectionIndicator)", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    splitEnabled: { label: "启用分割线", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    coordCompat: { label: "坐标转换兼容", group: "Cesium 设置", type: "boolean", defaultValue: false },
+    useFilter: { label: "使用滤镜", group: "地图滤镜", type: "boolean", defaultValue: false },
+    filterGrayscale: { label: "灰度", group: "地图滤镜", type: "number", defaultValue: 0, min: 0, max: 100, step: 1 },
+    filterInvert: { label: "反转", group: "地图滤镜", type: "number", defaultValue: 0, min: 0, max: 100, step: 1 },
+    filterSepia: { label: "深褐色", group: "地图滤镜", type: "number", defaultValue: 0, min: 0, max: 100, step: 1 },
+    filterHueRotate: { label: "色相旋转", group: "地图滤镜", type: "number", defaultValue: 0, min: -180, max: 180, step: 1 },
+    filterSaturate: { label: "饱和度", group: "地图滤镜", type: "number", defaultValue: 100, min: 0, max: 300, step: 1 },
+    filterBrightness: { label: "线性乘法", group: "地图滤镜", type: "number", defaultValue: 100, min: 0, max: 300, step: 1 },
+    filterContrast: { label: "对比度", group: "地图滤镜", type: "number", defaultValue: 100, min: 0, max: 300, step: 1 },
+  },
   "gis-imagery": {
     enable: { label: "显示影像", group: "影像服务", type: "boolean", defaultValue: true },
+    serviceMode: {
+      label: "影像服务",
+      group: "影像服务",
+      type: "select",
+      defaultValue: "test",
+      options: [
+        { label: "测试地址", value: "test" },
+        { label: "自定义", value: "custom" },
+      ],
+    },
     provider: {
       label: "服务类型",
       group: "影像服务",
@@ -1340,6 +1372,8 @@ const SYNTHETIC_3D_PIECE_SCHEMAS: Record<string, Record<string, RawOptionEntry>>
       ],
     },
     maxLod: { label: "最大层级", group: "影像服务", type: "number", defaultValue: 18, min: 0, max: 24, step: 1 },
+    level0TilesX: { label: "0级瓦片数量 X", group: "影像服务", type: "number", defaultValue: 1, min: 1, max: 16, step: 1 },
+    level0TilesY: { label: "0级瓦片数量 Y", group: "影像服务", type: "number", defaultValue: 1, min: 1, max: 16, step: 1 },
     isTestImagery: { label: "内置测试影像", group: "影像服务", type: "boolean", defaultValue: false },
     opacity: { label: "不透明度", group: "色彩与透明度", type: "number", defaultValue: 1, min: 0, max: 1, step: 0.05 },
     brightness: { label: "亮度", group: "色彩与透明度", type: "number", defaultValue: 1, min: 0, max: 5, step: 0.05 },
@@ -1358,19 +1392,31 @@ const SYNTHETIC_3D_PIECE_SCHEMAS: Record<string, Record<string, RawOptionEntry>>
   },
   "gis-terrain": {
     enable: { label: "显示地形", group: "基础设置", type: "boolean", defaultValue: true },
+    serviceMode: {
+      label: "地形服务",
+      group: "GIS 地形",
+      type: "select",
+      defaultValue: "test",
+      options: [
+        { label: "测试地址", value: "test" },
+        { label: "自定义", value: "custom" },
+      ],
+    },
     provider: {
       label: "地形源",
       group: "GIS 地形",
       type: "select",
-      defaultValue: "preset",
+      defaultValue: "cesiumTerrain",
       options: [
+        { label: "Cesium 全球地形", value: "cesiumTerrain" },
+        { label: "ArcGIS 地形", value: "arcgisTerrain" },
         { label: "内置地形", value: "preset" },
-        { label: "Cesium Ion", value: "cesiumIon" },
-        { label: "ArcGIS", value: "arcgis" },
         { label: "URL 模板", value: "urlTemplate" },
       ],
     },
     "url-template": { label: "服务地址模板", group: "GIS 地形", type: "text", defaultValue: "", visibleWhen: { key: "provider", equals: "urlTemplate" } },
+    requestVertexNormals: { label: "请求光照信息", group: "GIS 地形", type: "boolean", defaultValue: true },
+    requestWaterMask: { label: "显示水面", group: "GIS 地形", type: "boolean", defaultValue: false },
     exaggeration: { label: "高程夸张系数", group: "GIS 地形", type: "number", defaultValue: 1, min: 0.1, max: 20, step: 0.1 },
     flattenPolygons: { label: "启用地形压平", group: "GIS 地形", type: "boolean", defaultValue: false },
     flattenHeight: { label: "压平目标高程", group: "GIS 地形", type: "number", defaultValue: 0, min: -5000, max: 9000, visibleWhen: { key: "flattenPolygons", equals: true } },
@@ -1904,6 +1950,7 @@ export function resolve3dNodeSchemaType(
   switch (kind) {
     case "transformGroup":
       if (props?.folderRole === "lights") return "volumetric-layer"
+      if (props?.folderRole === "gis") return "gis-layer"
       return typeof props?.kitPieceType === "string" && props.kitPieceType.trim()
         ? props.kitPieceType.trim()
         : "transform-node"

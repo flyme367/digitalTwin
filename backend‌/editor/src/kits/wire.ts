@@ -56,6 +56,7 @@ import {
   KitVAlign,
 } from "./protocol/kit"
 import type { ReferenceKitPiece } from "./types"
+import { filteredKitRows } from "./chartAdapter"
 import {
   collectKitTextureUrls,
   extractKitTreeItems,
@@ -67,7 +68,6 @@ import {
   kitNumber,
   kitPair,
   kitRecord,
-  kitRows,
   kitString,
   kitTabIndex,
   kitTabLabels,
@@ -510,7 +510,7 @@ function encodeTableFields(
   const allRowCells =
     rawRows.length > 0
       ? rawRows
-      : kitRows(source).map((r) => columns.map((_, idx) => kitString(Object.values(r)[idx], "")))
+      : filteredKitRows(source).map((r) => columns.map((_, idx) => kitString(Object.values(r)[idx], "")))
 
   const pageSize = Math.floor(kitNumber(opts["row-count"] ?? opts["page-size"], 0))
   const totalRows = allRowCells.length
@@ -959,12 +959,20 @@ export function encodeKitSnapshot(
   switch (kind) {
     case KitKind.Popup: {
       maskColor = packColorUint32(opts["background-mask-color"], 0)
-      text = ""
+      text = boundText(kitString(opts.title ?? opts["popup-title"] ?? layer.name, "弹窗的标题"))
+      controlFlags = kitBoolean(opts["close-btn-show"], true) ? 4 : 0
+      controlSize = clamp(kitNumber(opts["close-btn-size"], 15), 8, 48)
+      controlOffsetX = clamp(kitNumber(opts["close-btn-offsetX"], 12), -200, 200)
+      controlOffsetY = clamp(kitNumber(opts["close-btn-offsetY"], 16), -200, 200)
       break
     }
 
     case KitKind.Panel: {
       text = ""
+      const hasWidgets = Array.isArray(source.widgets) && source.widgets.length > 0
+      if (!hasWidgets && !layer.kit.parentUid) {
+        subtext = "未添加组件\n请先添加到当前分组面板中\n双击组件进入编辑状态"
+      }
       break
     }
 
@@ -1369,7 +1377,15 @@ export function encodeKitSnapshot(
     }
 
     case KitKind.List: {
-      const allRows = kitRows(source)
+      const hasChildWidgets = Array.isArray(source.widgets) && source.widgets.length > 0
+      if (hasChildWidgets) {
+        items = []
+        pageCount = Math.max(1, kitNumber(opts["page-count"], 5))
+        pageIndex = clamp(layer.kit.activePageIndex ?? 0, 0, pageCount - 1)
+        showPager = kitBoolean(opts["is-show-switch-button"], true)
+        break
+      }
+      const allRows = filteredKitRows(source)
       const listDisplayCount = Math.floor(kitNumber(opts["list-display-count"], 0))
       pageCount =
         listDisplayCount > 0 && allRows.length > 0
@@ -1405,12 +1421,13 @@ export function encodeKitSnapshot(
 
     case KitKind.Graphical: {
       shapeKind = mapShapeKind(opts.graphicalType)
+      const strokeW = kitNumber(opts.strokeWidth, 10)
       fill = buildFillStyle(
         {
-          bgRaw: opts.graphicalColor ?? layer.panelBackground ?? "#38bdf8",
-          borderColorRaw: opts.strokeColor ?? layer.borderColor,
-          borderWidth: kitNumber(opts.strokeWidth, layer.borderWidth ?? 0),
-          borderStyle: layer.kit.borderStyle,
+          bgRaw: opts.graphicalColor ?? "#FFFFFFFF",
+          borderColorRaw: opts.strokeColor ?? "#0075FF",
+          borderWidth: strokeW,
+          borderStyle: strokeW > 0 ? "solid" : "none",
           borderRadius: layer.borderRadius ?? 0,
         },
         mediaUrls,
@@ -1694,12 +1711,17 @@ export function encodeKitSnapshot(
       subtext = boundText(kitString(opts.placeholderText ?? opts.placeholder, "请输入..."))
       text = boundText(kitString(layer.control?.value ?? opts["current-value"], ""))
       value = boundText(kitString(opts["button-text"], ""))
-      tabWidth = clamp(kitNumber(opts["button-width"], 36), 18, 240)
+      const btnSize = kitPair(opts["button-size"], [0, 0])
+      tabWidth = clamp(
+        kitNumber(opts["button-width"], btnSize[0] > 0 ? btnSize[0] : 36),
+        18,
+        240,
+      )
       controlPadLeft = clamp(kitNumber(opts["placeholder-text-indent"] ?? opts["text-indent"], 12), 0, 120)
       controlSize = clamp(kitNumber(opts["clear-size"], 16), 8, 64)
       controlOffsetX = clamp(kitNumber(opts["clear-offset"], 10), 0, 120)
       const searchIcon = registerUrl(
-        opts["button-icon"] ?? opts["button-background-default-image"] ?? opts["search-icon"],
+        opts["button-icon"] ?? opts["search-icon"],
         mediaUrls,
       )
       menuIconKey = searchIcon
@@ -1727,6 +1749,16 @@ export function encodeKitSnapshot(
           bgEnabled: Boolean(opts["button-background-default-color"] || kitFileUrl(opts["button-background-default-image"])),
           bgImageRaw: opts["button-background-default-image"],
           bgFit: kitString(opts["button-background-default-fill-type"], "stretch"),
+          useNinePatch: kitBoolean(
+            opts["button-use-nine-patch-default"] ??
+              opts["button-use-nine-patch-hover"] ??
+              opts["button-use-nine-patch-click"],
+            false,
+          ),
+          ninePatchRaw:
+            opts["button-nine-patch-default"] ??
+            opts["button-nine-patch-hover"] ??
+            opts["button-nine-patch-click"],
           borderColorRaw: opts["button-border-default-color"] ?? "#ffffff44",
           borderWidth: kitNumber(opts["button-border-default-width"], 0),
           borderStyle: kitString(opts["button-border-default-style"], "solid"),
@@ -1740,6 +1772,88 @@ export function encodeKitSnapshot(
         },
         mediaUrls,
       )
+      const hasBtnActiveOpts = Boolean(
+        opts["button-show-hover"] ||
+        opts["button-show-click"] ||
+        opts["button-background-hover-color"] !== undefined ||
+        opts["button-background-click-color"] !== undefined ||
+        opts["button-background-hover-image"] !== undefined ||
+        opts["button-background-click-image"] !== undefined ||
+        opts["button-nine-patch-hover"] !== undefined ||
+        opts["button-nine-patch-click"] !== undefined,
+      )
+      if (hasBtnActiveOpts) {
+        const activeBgImg =
+          opts["button-background-hover-image"] ??
+          opts["button-background-click-image"] ??
+          opts["button-background-default-image"]
+        const activeBgColor =
+          opts["button-background-hover-color"] ??
+          opts["button-background-click-color"] ??
+          opts["button-background-default-color"] ??
+          "#00000000"
+        activeStyle = buildStateStyle(
+          {
+            bgRaw: activeBgColor,
+            bgEnabled: Boolean(
+              opts["button-background-hover-color"] ||
+              opts["button-background-click-color"] ||
+              opts["button-background-default-color"] ||
+              kitFileUrl(activeBgImg),
+            ),
+            bgImageRaw: activeBgImg,
+            bgFit: kitString(
+              opts["button-background-hover-fill-type"] ??
+                opts["button-background-click-fill-type"] ??
+                opts["button-background-default-fill-type"],
+              "stretch",
+            ),
+            useNinePatch: kitBoolean(
+              opts["button-use-nine-patch-hover"] ??
+                opts["button-use-nine-patch-click"] ??
+                opts["button-use-nine-patch-default"],
+              false,
+            ),
+            ninePatchRaw:
+              opts["button-nine-patch-hover"] ??
+              opts["button-nine-patch-click"] ??
+              opts["button-nine-patch-default"],
+            borderColorRaw:
+              opts["button-border-hover-color"] ??
+              opts["button-border-click-color"] ??
+              opts["button-border-default-color"] ??
+              "#ffffff44",
+            borderWidth: kitNumber(
+              opts["button-border-hover-width"] ??
+                opts["button-border-click-width"] ??
+                opts["button-border-default-width"],
+              0,
+            ),
+            borderStyle: kitString(
+              opts["button-border-hover-style"] ??
+                opts["button-border-click-style"] ??
+                opts["button-border-default-style"],
+              "solid",
+            ),
+            borderRadius: kitNumber(
+              opts["button-border-hover-radius"] ??
+                opts["button-border-click-radius"] ??
+                opts["button-border-default-radius"],
+              0,
+            ),
+          },
+          {
+            fontRaw:
+              opts["button-text-hover-font"] ??
+              opts["button-text-click-font"] ??
+              opts["button-text-default-font"],
+            fallbackSize: 14,
+            fallbackColor: "#ffffff",
+            align: "center",
+          },
+          mediaUrls,
+        )
+      }
       textStyle = buildTextStyle({
         fontRaw: opts["text-font"],
         fallbackSize: 14,
@@ -1790,7 +1904,7 @@ export function encodeKitSnapshot(
         const rec = kitRecord(nodeCluster?.[kitString(key)])
         const nv = kitNumber(rec?.["node-value"], ((idx + 1) / (nodeIndexes.length + 1)) * controlMax)
         const r = clamp((nv - controlMin) / (controlMax - controlMin), 0, 1)
-        return new KitItemT(boundText(kitString(rec?.["node-name"], "")), String(nv), "", nv <= controlValue, r, 0)
+        return new KitItemT(boundText(kitString(rec?.["node-name"], `节点${idx + 1}`)), String(nv), "", nv <= controlValue, r, 0)
       })
       controlFlags = kitBoolean(opts["node-enable"], items.length > 0) ? 2 : 0
       break
@@ -2000,6 +2114,7 @@ export function encodeKitSnapshot(
       mainElementImageKey = registerUrl(opts.image ?? layer.kit.bgImage, mediaUrls)
       text = boundText(kitString(opts["chat-title"], "鲸AI"))
       checked = !kitBoolean(opts["auto-hidden"], true)
+      controlSize = clamp(kitNumber(opts["ball-size"], 60), 20, 200)
       textStyle = buildTextStyle({
         fontRaw: opts["font-style"] ?? opts["text-font"],
         fallbackSize: 14,
@@ -2471,7 +2586,7 @@ export function encodeKitSnapshot(
       )
       activeStyle = buildStateStyle(
         {
-          bgRaw: opts["tree-node-selected-background-color"] ?? "rgb(30, 126, 252)",
+          bgRaw: opts["tree-node-selected-background-color"] ?? "rgba(30, 126, 252, 0.22)",
           bgEnabled: true,
         },
         {

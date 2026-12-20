@@ -8,7 +8,7 @@ use digitaltwin_scene::{
 };
 use egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId, Vec2,
-    epaint::{CubicBezierShape, PathShape, QuadraticBezierShape},
+    epaint::CubicBezierShape,
     pos2, vec2,
 };
 
@@ -419,50 +419,77 @@ pub fn draw_layer_widget(
             }
         }
 
-        (WidgetCategory::Map, "map-flyline") => {
-            draw_panel_chrome(
-                painter,
-                rect,
-                corner,
-                scale,
-                border_w.max(1.0),
-                border_col,
-                accent,
-                alpha,
-                layer,
-                data.textures,
-            );
-            draw_map_flyline(painter, rect, scale, alpha, accent, font_base, time, layer);
-        }
-        (WidgetCategory::Map, "map-heatmap") => {
-            draw_panel_chrome(
-                painter,
-                rect,
-                corner,
-                scale,
-                border_w.max(1.0),
-                border_col,
-                accent,
-                alpha,
-                layer,
-                data.textures,
-            );
-            draw_map_heatmap(painter, rect, scale, alpha, accent, font_base, time, layer);
-        }
         (WidgetCategory::Map, _) => {
-            draw_panel_chrome(
-                painter,
-                rect,
-                corner,
-                scale,
-                border_w.max(1.0),
-                border_col,
-                accent,
-                alpha,
-                layer,
-                data.textures,
-            );
-            draw_map_gis(painter, rect, scale, alpha, accent, font_base, time, layer);
+            let is_world_relief = layer
+                .preset_id
+                .as_deref()
+                .is_some_and(|p| p.starts_with("map-world-1") || p.starts_with("map-world-2"));
+            if !is_world_relief {
+                if let Some(rgba) = layer.style.panel_background {
+                    painter.rect_filled(rect, corner, rgba_to_color32(rgba, alpha));
+                }
+                draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+                if border_w > 0.0 {
+                    draw_widget_border(
+                        painter,
+                        rect,
+                        corner,
+                        border_w,
+                        border_col,
+                        layer.style.border_style,
+                    );
+                }
+            }
+            let body = if is_world_relief {
+                rect
+            } else {
+                rect.shrink((border_w.max(0.0)).min(rect.width().min(rect.height()) * 0.1))
+            };
+            #[cfg(feature = "map2d")]
+            if let Some(map2d_rt) = data.map2d.as_deref_mut() {
+                digitaltwin_map2d::paint_map2d_widget_interactive(
+                    map2d_rt,
+                    painter,
+                    body,
+                    layer,
+                    data.textures,
+                    data.elapsed_sec,
+                    data.pointer,
+                    data.clicked,
+                    data.double_clicked,
+                    allow_interact,
+                );
+            } else {
+                let mut local_rt = digitaltwin_map2d::Map2dRuntime::new();
+                digitaltwin_map2d::paint_map2d_widget_interactive(
+                    &mut local_rt,
+                    painter,
+                    body,
+                    layer,
+                    data.textures,
+                    data.elapsed_sec,
+                    data.pointer,
+                    data.clicked,
+                    data.double_clicked,
+                    allow_interact,
+                );
+            }
+            #[cfg(not(feature = "map2d"))]
+            {
+                let _ = allow_interact;
+                painter.rect_filled(
+                    body,
+                    4.0,
+                    Color32::from_rgba_unmultiplied(12, 24, 44, (215.0 * alpha) as u8),
+                );
+                painter.text(
+                    body.center(),
+                    Align2::CENTER_CENTER,
+                    "2D 地图模块未在此构建中启用",
+                    FontId::proportional((13.0 * scale).clamp(9.0, 22.0)),
+                    Color32::from_rgba_unmultiplied(148, 163, 184, (220.0 * alpha) as u8),
+                );
+            }
         }
 
         (WidgetCategory::ThreeD, _) if layer.is_whaletwin() => {
@@ -1348,6 +1375,19 @@ fn draw_image_widget(
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             tint,
         );
+        if digitaltwin_media::world_relief::is_world_relief_source(media_key) {
+            digitaltwin_media::world_relief::paint_world_relief_overlay(
+                painter,
+                rect,
+                rect,
+                alpha,
+                digitaltwin_media::world_relief::is_world_relief_light_source(media_key),
+                false,
+                &digitaltwin_media::PostProcess::default(),
+                (data.elapsed_sec % 10_000.0) as f32,
+                data.textures,
+            );
+        }
         if border_w > 0.0 {
             draw_widget_border(
                 painter,
@@ -1647,175 +1687,6 @@ fn draw_switch_control(
         knob_r,
         Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha) as u8),
     );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_map_gis(
-    painter: &Painter,
-    rect: Rect,
-    scale: f32,
-    alpha: f32,
-    accent: Color32,
-    font_base: f32,
-    time: f32,
-    layer: &LayerNode,
-) {
-    let body = draw_widget_header(painter, rect, scale, alpha, accent, font_base, &layer.name);
-    if !body.is_positive() {
-        return;
-    }
-    draw_map_gis_body(painter, body, scale, alpha, accent, time);
-}
-
-fn draw_map_gis_body(
-    painter: &Painter,
-    body: Rect,
-    scale: f32,
-    _alpha: f32,
-    accent: Color32,
-    time: f32,
-) {
-    // Stylized China/region polygon silhouette.
-    let pts = [
-        (0.14, 0.45),
-        (0.28, 0.22),
-        (0.52, 0.18),
-        (0.76, 0.24),
-        (0.88, 0.46),
-        (0.74, 0.78),
-        (0.46, 0.84),
-        (0.24, 0.72),
-    ]
-    .map(|(u, v)| {
-        pos2(
-            body.left() + body.width() * u,
-            body.top() + body.height() * v,
-        )
-    });
-    painter.add(Shape::Path(PathShape::closed_line(
-        pts.to_vec(),
-        Stroke::new(1.5, accent),
-    )));
-    painter.add(Shape::convex_polygon(
-        pts.to_vec(),
-        accent.gamma_multiply(0.16),
-        Stroke::NONE,
-    ));
-
-    let markers = [(0.34, 0.46), (0.56, 0.42), (0.68, 0.62), (0.44, 0.66)];
-    for (i, (u, v)) in markers.iter().enumerate() {
-        let p = pos2(
-            body.left() + body.width() * u,
-            body.top() + body.height() * v,
-        );
-        let phase = (time * 0.9 + i as f32 * 0.25).fract();
-        let ring_r = 4.0 + phase * 14.0 * scale.max(0.5);
-        painter.circle_stroke(
-            p,
-            ring_r,
-            Stroke::new(1.1, accent.gamma_multiply(1.0 - phase)),
-        );
-        painter.circle_filled(p, 3.2 * scale.clamp(0.6, 1.5), accent);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_map_flyline(
-    painter: &Painter,
-    rect: Rect,
-    scale: f32,
-    alpha: f32,
-    accent: Color32,
-    font_base: f32,
-    time: f32,
-    layer: &LayerNode,
-) {
-    let body = draw_widget_header(painter, rect, scale, alpha, accent, font_base, &layer.name);
-    if !body.is_positive() {
-        return;
-    }
-    draw_map_gis_body(
-        painter,
-        body,
-        scale,
-        alpha * 0.65,
-        accent.gamma_multiply(0.65),
-        0.0,
-    );
-    let hub = pos2(
-        body.left() + body.width() * 0.56,
-        body.top() + body.height() * 0.44,
-    );
-    let targets = [
-        (0.22, 0.36, -0.18),
-        (0.78, 0.30, -0.16),
-        (0.72, 0.72, -0.14),
-        (0.32, 0.70, -0.16),
-    ];
-    for (i, &(u, v, lift)) in targets.iter().enumerate() {
-        let dst = pos2(
-            body.left() + body.width() * u,
-            body.top() + body.height() * v,
-        );
-        let ctrl = pos2(
-            (hub.x + dst.x) * 0.5,
-            (hub.y + dst.y) * 0.5 + body.height() * lift,
-        );
-        painter.add(Shape::QuadraticBezier(
-            QuadraticBezierShape::from_points_stroke(
-                [hub, ctrl, dst],
-                false,
-                Color32::TRANSPARENT,
-                Stroke::new(1.5, accent.gamma_multiply(0.65)),
-            ),
-        ));
-        let t = (time * 0.55 + i as f32 * 0.22).fract();
-        let inv = 1.0 - t;
-        let bead = pos2(
-            inv * inv * hub.x + 2.0 * inv * t * ctrl.x + t * t * dst.x,
-            inv * inv * hub.y + 2.0 * inv * t * ctrl.y + t * t * dst.y,
-        );
-        painter.circle_filled(bead, 3.5 * scale.clamp(0.6, 1.5), Color32::WHITE);
-        painter.circle_filled(dst, 3.0 * scale.clamp(0.6, 1.5), accent);
-    }
-    painter.circle_filled(
-        hub,
-        4.5 * scale.clamp(0.6, 1.5),
-        Color32::from_rgb(255, 200, 90),
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_map_heatmap(
-    painter: &Painter,
-    rect: Rect,
-    scale: f32,
-    alpha: f32,
-    accent: Color32,
-    font_base: f32,
-    time: f32,
-    layer: &LayerNode,
-) {
-    let body = draw_widget_header(painter, rect, scale, alpha, accent, font_base, &layer.name);
-    if !body.is_positive() {
-        return;
-    }
-    let spots = [
-        (0.34, 0.45, 0.22, Color32::from_rgb(245, 158, 11)),
-        (0.62, 0.38, 0.26, Color32::from_rgb(239, 68, 68)),
-        (0.52, 0.66, 0.18, Color32::from_rgb(34, 211, 238)),
-    ];
-    let breath = 1.0 + 0.06 * (time * 2.0).sin();
-    for (u, v, rad_f, col) in spots {
-        let center = pos2(
-            body.left() + body.width() * u,
-            body.top() + body.height() * v,
-        );
-        let max_r = body.width().min(body.height()) * rad_f * breath;
-        for (mul, a) in [(1.0, 0.14), (0.65, 0.28), (0.35, 0.55)] {
-            painter.circle_filled(center, max_r * mul, col.gamma_multiply(a * alpha));
-        }
-    }
 }
 
 fn foreshorten_3d_rect(rect: Rect, rotate_x_deg: f32, rotate_y_deg: f32) -> Rect {
@@ -2584,12 +2455,16 @@ mod tests {
                 pointer: None,
                 editor_hovered_layer: None,
                 clicked: false,
+                double_clicked: false,
+                map2d_editing_layer_id: None,
                 elapsed_sec: 0.0,
                 unix_time_sec: 0.0,
                 projected_3d_boxes: &[],
                 projected_3d_gizmo: None,
                 hud_3d: None,
                 widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: None,
             };
 
             ctx.begin_pass(egui::RawInput {
@@ -2644,12 +2519,16 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
@@ -2867,12 +2746,16 @@ mod tests {
             pointer: Some(pos2(180.0, 16.0)),
             editor_hovered_layer: None,
             clicked: true,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
@@ -2959,12 +2842,16 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 1.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
 
         ctx.begin_pass(egui::RawInput {
@@ -3037,12 +2924,16 @@ mod tests {
                 pointer: None,
                 editor_hovered_layer: None,
                 clicked: false,
+                double_clicked: false,
+                map2d_editing_layer_id: None,
                 elapsed_sec: 1.0,
                 unix_time_sec: 1_700_000_000.0,
                 projected_3d_boxes: &[],
                 projected_3d_gizmo: None,
                 hud_3d: None,
                 widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: None,
             };
 
             ctx.begin_pass(egui::RawInput {

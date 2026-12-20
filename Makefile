@@ -27,7 +27,7 @@ WASM_OPT_FLAGS      := -Oz --enable-bulk-memory --enable-bulk-memory-opt --enabl
 .PHONY: help \
 	setup install-tools install-watch install-deps \
 	infra-up infra-stop infra-down infra-ps infra-logs \
-	build build-all build-api build-api-release build-editor build-model-wasm build-publish build-publish-fast build-engine build-engine-webgl2 build-frontend \
+	build build-all build-api build-api-release build-editor build-model-wasm build-map2d-gis-wasm build-publish build-publish-fast build-engine build-engine-webgl2 build-engine-no-map2d build-frontend \
 	dev dev-api dev-editor dev-frontend dev-engine run run-api run-release health \
 	codegen check check-api check-engine lint fmt \
 	test test-api test-engine test-editor test-e2e test-e2e-smoke \
@@ -103,6 +103,18 @@ build-model-wasm: ## 构建前端独立模型导入与优化 WASM（editor/src/v
 			"$(EDITOR_DIR)/src/vendor/wasm-model/model_import_wasm_bg.wasm"; \
 	fi
 
+build-map2d-gis-wasm: ## 构建前端独立无 Bevy 的 2D GIS 纯计算 Worker WASM（editor/src/vendor/wasm-map2d-gis）
+	cargo build --locked --manifest-path "$(ENGINE_DIR)/Cargo.toml" \
+		-p digitaltwin-map2d-gis-worker --features wasm-exports --target wasm32-unknown-unknown --profile chart-wasm
+	"$(ENGINE_WASM_BINDGEN)" --target web --out-dir "$(EDITOR_DIR)/src/vendor/wasm-map2d-gis" \
+		--out-name map2d_gis_worker --remove-name-section \
+		"$(ENGINE_DIR)/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_map2d_gis_worker.wasm"
+	@if command -v wasm-opt >/dev/null 2>&1; then \
+		wasm-opt $(WASM_OPT_FLAGS) \
+			-o "$(EDITOR_DIR)/src/vendor/wasm-map2d-gis/map2d_gis_worker_bg.wasm" \
+			"$(EDITOR_DIR)/src/vendor/wasm-map2d-gis/map2d_gis_worker_bg.wasm"; \
+	fi
+
 build-publish: ## 构建发布页与 4 个 WASM 模块（publish/dist）
 	BROTLI_QUALITY="$(BROTLI_QUALITY)" sh "$(PUBLISH_DIR)/build.sh"
 
@@ -123,7 +135,19 @@ build-engine: ## 构建 Bevy Web 示例（WebGPU WASM -> engine-rs/web/pkg）
 build-engine-webgl2: ## 构建 Bevy Web 示例（WebGL2 兼容版 -> engine-rs/web/pkg）
 	cargo build --locked --manifest-path "$(ENGINE_DIR)/Cargo.toml" \
 		-p digitaltwin-web --target wasm32-unknown-unknown --profile chart-wasm \
-		--no-default-features --features webgl2,demo
+		--no-default-features --features webgl2,demo,map2d
+	"$(ENGINE_WASM_BINDGEN)" --target web --out-dir "$(ENGINE_DIR)/web/pkg" --remove-name-section \
+		"$(ENGINE_DIR)/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"
+	@if command -v wasm-opt >/dev/null 2>&1; then \
+		wasm-opt $(WASM_OPT_FLAGS) \
+			-o "$(ENGINE_DIR)/web/pkg/digitaltwin_web_bg.wasm" \
+			"$(ENGINE_DIR)/web/pkg/digitaltwin_web_bg.wasm"; \
+	fi
+
+build-engine-no-map2d: ## 构建不含 2D 地图模块的精简 Bevy WebGPU WASM（--no-default-features --features webgpu）
+	cargo build --locked --manifest-path "$(ENGINE_DIR)/Cargo.toml" \
+		-p digitaltwin-web --target wasm32-unknown-unknown --profile chart-wasm \
+		--no-default-features --features webgpu
 	"$(ENGINE_WASM_BINDGEN)" --target web --out-dir "$(ENGINE_DIR)/web/pkg" --remove-name-section \
 		"$(ENGINE_DIR)/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"
 	@if command -v wasm-opt >/dev/null 2>&1; then \

@@ -1,0 +1,5776 @@
+{
+  "category": "机房套件",
+  "subGroup": "模型套件",
+  "slug": "datacenter-kit",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "outdoor-substation",
+      "name": "户外配电室",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/outdoor-substation.webp",
+      "glbUrl": "glb/datacenter-kit/outdoor-substation.glb",
+      "approxSizeMeters": [
+        3.0,
+        2.3,
+        2.3
+      ],
+      "description": "模型套件 · 机房套件（户外配电室，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "户外配电室",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_outdoor-substation_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_door_+0.72_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_door_-0.72_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_encl_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_lvr_+0.72_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_lvr_-0.72_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_roof_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_outdoor-substation_warn_8",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_outdoor-substation_c_sub",
+          "gltfMaterialName": "MAT_dc_outdoor-substation_c_sub",
+          "albedoColor": "#8c949e",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_outdoor-substation_base_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_outdoor-substation_galv",
+          "gltfMaterialName": "MAT_dc_outdoor-substation_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_outdoor-substation_door_+0.72_6",
+            "SM_dc_outdoor-substation_door_-0.72_4",
+            "SM_dc_outdoor-substation_encl_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_outdoor-substation_rack",
+          "gltfMaterialName": "MAT_dc_outdoor-substation_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_outdoor-substation_lvr_+0.72_7",
+            "SM_dc_outdoor-substation_lvr_-0.72_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_outdoor-substation_blue",
+          "gltfMaterialName": "MAT_dc_outdoor-substation_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_outdoor-substation_roof_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_outdoor-substation_subw",
+          "gltfMaterialName": "MAT_dc_outdoor-substation_subw",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_outdoor-substation_warn_8"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "机房套件",
+        "户外配电室",
+        "outdoor-substation"
+      ]
+    },
+    {
+      "id": "ggd-cabinet",
+      "name": "GGD低压配电柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/ggd-cabinet.webp",
+      "glbUrl": "glb/datacenter-kit/ggd-cabinet.glb",
+      "approxSizeMeters": [
+        0.96,
+        2.14,
+        0.88
+      ],
+      "description": "模型套件 · 机房套件（GGD低压配电柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "GGD低压配电柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_ggd-cabinet_ameter_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_ameter_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_ameter_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_dial_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_dial_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_dial_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_door_+0.22_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_door_-0.22_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_eyebrow_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_ggd_w_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_knife_bar_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_knife_sw_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_vlvr_+0.22_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_ggd-cabinet_vlvr_-0.22_11",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_ggd-cabinet_rack",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_ameter_0_4",
+            "SM_dc_ggd-cabinet_ameter_1_6",
+            "SM_dc_ggd-cabinet_ameter_2_8",
+            "SM_dc_ggd-cabinet_knife_sw_14",
+            "SM_dc_ggd-cabinet_plinth_1",
+            "SM_dc_ggd-cabinet_vlvr_+0.22_13",
+            "SM_dc_ggd-cabinet_vlvr_-0.22_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_ggd_g",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_ggd_g",
+          "albedoColor": "#d4dbe3",
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_body_2",
+            "SM_dc_ggd-cabinet_door_+0.22_12",
+            "SM_dc_ggd-cabinet_door_-0.22_10",
+            "SM_dc_ggd-cabinet_eyebrow_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_dlw_0",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_dlw_0",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.25,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_dial_0_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_dlw_1",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_dlw_1",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.25,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_dial_1_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_dlw_2",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_dlw_2",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.25,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_dial_2_9"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_ggdw",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_ggdw",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_ggd_w_16"
+          ]
+        },
+        {
+          "name": "MAT_dc_ggd-cabinet_red",
+          "gltfMaterialName": "MAT_dc_ggd-cabinet_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_ggd-cabinet_knife_bar_15"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "机房套件",
+        "GGD低压配电柜",
+        "ggd-cabinet"
+      ]
+    },
+    {
+      "id": "abb-vfd",
+      "name": "ABB变频柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/abb-vfd.webp",
+      "glbUrl": "glb/datacenter-kit/abb-vfd.glb",
+      "approxSizeMeters": [
+        0.96,
+        2.16,
+        0.88
+      ],
+      "description": "模型套件 · 机房套件（ABB变频柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "ABB变频柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_abb-vfd_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_estop_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_fan_hood_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_filter_lvr_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_hood_lvr_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_keypad_pod_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_red_stripe_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_abb-vfd_vfd_ui_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_abb-vfd_abb_w",
+          "gltfMaterialName": "MAT_dc_abb-vfd_abb_w",
+          "albedoColor": "#e8edf2",
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_abb-vfd_body_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_abb-vfd_red",
+          "gltfMaterialName": "MAT_dc_abb-vfd_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_abb-vfd_estop_8",
+            "SM_dc_abb-vfd_red_stripe_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_abb-vfd_steel",
+          "gltfMaterialName": "MAT_dc_abb-vfd_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_abb-vfd_fan_hood_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_abb-vfd_rack",
+          "gltfMaterialName": "MAT_dc_abb-vfd_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_abb-vfd_filter_lvr_9",
+            "SM_dc_abb-vfd_hood_lvr_4",
+            "SM_dc_abb-vfd_keypad_pod_6",
+            "SM_dc_abb-vfd_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_abb-vfd_vfdui",
+          "gltfMaterialName": "MAT_dc_abb-vfd_vfdui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_abb-vfd_vfd_ui_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "机房套件",
+        "ABB变频柜",
+        "abb-vfd"
+      ]
+    },
+    {
+      "id": "server-rack",
+      "name": "42U服务器机柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/server-rack.webp",
+      "glbUrl": "glb/datacenter-kit/server-rack.glb",
+      "approxSizeMeters": [
+        0.84,
+        2.15,
+        1.08
+      ],
+      "description": "模型套件 · 机房套件（42U服务器机柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "42U服务器机柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_server-rack_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_door_hdl_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_led_accent_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_mesh_door_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_top_plenum_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_vrail_+0.39_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_server-rack_vrail_-0.39_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_server-rack_rack",
+          "gltfMaterialName": "MAT_dc_server-rack_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_server-rack_cabinet_2",
+            "SM_dc_server-rack_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_server-rack_galv",
+          "gltfMaterialName": "MAT_dc_server-rack_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_server-rack_door_hdl_8"
+          ]
+        },
+        {
+          "name": "MAT_dc_server-rack_rack_led",
+          "gltfMaterialName": "MAT_dc_server-rack_rack_led",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_server-rack_led_accent_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_server-rack_smesh",
+          "gltfMaterialName": "MAT_dc_server-rack_smesh",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_server-rack_mesh_door_4"
+          ]
+        },
+        {
+          "name": "MAT_dc_server-rack_steel",
+          "gltfMaterialName": "MAT_dc_server-rack_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_server-rack_top_plenum_3",
+            "SM_dc_server-rack_vrail_+0.39_6",
+            "SM_dc_server-rack_vrail_-0.39_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "机房套件",
+        "42U服务器机柜",
+        "server-rack"
+      ]
+    },
+    {
+      "id": "substation-gis",
+      "name": "GIS组合电器开关站",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/substation-gis.webp",
+      "glbUrl": "glb/datacenter-kit/substation-gis.glb",
+      "approxSizeMeters": [
+        3.4,
+        2.5,
+        1.8
+      ],
+      "description": "模型套件 · 机房套件（GIS组合电器开关站，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "GIS组合电器开关站",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_substation-gis_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_bus_h_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_bush_+0.0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_bush_+1.0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_bush_-1.0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_gis_+0.0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_gis_+1.0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_substation-gis_gis_-1.0_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_substation-gis_c_sub",
+          "gltfMaterialName": "MAT_dc_substation-gis_c_sub",
+          "albedoColor": "#8c949e",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_substation-gis_base_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_substation-gis_galv",
+          "gltfMaterialName": "MAT_dc_substation-gis_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_substation-gis_bus_h_8",
+            "SM_dc_substation-gis_gis_+0.0_4",
+            "SM_dc_substation-gis_gis_+1.0_6",
+            "SM_dc_substation-gis_gis_-1.0_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_substation-gis_porc",
+          "gltfMaterialName": "MAT_dc_substation-gis_porc",
+          "albedoColor": "#78350f",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_substation-gis_bush_+0.0_5",
+            "SM_dc_substation-gis_bush_+1.0_7",
+            "SM_dc_substation-gis_bush_-1.0_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "GIS组合电器开关站",
+        "substation-gis"
+      ]
+    },
+    {
+      "id": "dc-server-rack-open",
+      "name": "42U网孔双开机柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-server-rack-open.webp",
+      "glbUrl": "glb/datacenter-kit/dc-server-rack-open.glb",
+      "approxSizeMeters": [
+        0.8,
+        2.15,
+        1.1
+      ],
+      "description": "模型套件 · 机房套件（42U网孔双开机柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "42U网孔双开机柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-server-rack-open_back_wall_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_4_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_5_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_6_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_7_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_bezel_8_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_door_l_70",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_door_r_71",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_0_+0.06_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_0_-0.08_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_0_-0.22_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_1_+0.06_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_1_-0.08_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_1_-0.22_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_2_+0.06_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_2_-0.08_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_2_-0.22_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_3_+0.06_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_3_-0.08_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_3_-0.22_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_4_+0.06_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_4_-0.08_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_4_-0.22_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_5_+0.06_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_5_-0.08_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_5_-0.22_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_6_+0.06_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_6_-0.08_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_6_-0.22_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_7_+0.06_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_7_-0.08_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_7_-0.22_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_8_+0.06_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_8_-0.08_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_drv_8_-0.22_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_hdl_r_72",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_hinge_+0.40_0.45_68",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_hinge_+0.40_1.75_69",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_hinge_-0.40_0.45_66",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_hinge_-0.40_1.75_67",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_2_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_4_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_5_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_6_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_7_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_led_8_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_patch_b_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_patch_y_65",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_pdu_+0.39_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_pdu_-0.39_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_post_+0.39_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_post_-0.39_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_side_+0.39_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_side_-0.39_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_1_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_3_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_5_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_6_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_7_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_srv_8_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-server-rack-open_top_cap_9",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-server-rack-open_rack",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_back_wall_2",
+            "SM_dc_dc-server-rack-open_bezel_0_11",
+            "SM_dc_dc-server-rack-open_bezel_1_17",
+            "SM_dc_dc-server-rack-open_bezel_2_23",
+            "SM_dc_dc-server-rack-open_bezel_3_29",
+            "SM_dc_dc-server-rack-open_bezel_4_35",
+            "SM_dc_dc-server-rack-open_bezel_5_41",
+            "SM_dc_dc-server-rack-open_bezel_6_47",
+            "SM_dc_dc-server-rack-open_bezel_7_53",
+            "SM_dc_dc-server-rack-open_bezel_8_59",
+            "SM_dc_dc-server-rack-open_plinth_1",
+            "SM_dc_dc-server-rack-open_side_+0.39_6",
+            "SM_dc_dc-server-rack-open_side_-0.39_3",
+            "SM_dc_dc-server-rack-open_srv_0_10",
+            "SM_dc_dc-server-rack-open_srv_2_22",
+            "SM_dc_dc-server-rack-open_srv_4_34",
+            "SM_dc_dc-server-rack-open_srv_6_46",
+            "SM_dc_dc-server-rack-open_srv_8_58"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_smesh",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_smesh",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_door_l_70",
+            "SM_dc_dc-server-rack-open_door_r_71"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_galv",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_drv_0_+0.06_14",
+            "SM_dc_dc-server-rack-open_drv_0_-0.08_13",
+            "SM_dc_dc-server-rack-open_drv_0_-0.22_12",
+            "SM_dc_dc-server-rack-open_drv_1_+0.06_20",
+            "SM_dc_dc-server-rack-open_drv_1_-0.08_19",
+            "SM_dc_dc-server-rack-open_drv_1_-0.22_18",
+            "SM_dc_dc-server-rack-open_drv_2_+0.06_26",
+            "SM_dc_dc-server-rack-open_drv_2_-0.08_25",
+            "SM_dc_dc-server-rack-open_drv_2_-0.22_24",
+            "SM_dc_dc-server-rack-open_drv_3_+0.06_32",
+            "SM_dc_dc-server-rack-open_drv_3_-0.08_31",
+            "SM_dc_dc-server-rack-open_drv_3_-0.22_30",
+            "SM_dc_dc-server-rack-open_drv_4_+0.06_38",
+            "SM_dc_dc-server-rack-open_drv_4_-0.08_37",
+            "SM_dc_dc-server-rack-open_drv_4_-0.22_36",
+            "SM_dc_dc-server-rack-open_drv_5_+0.06_44",
+            "SM_dc_dc-server-rack-open_drv_5_-0.08_43",
+            "SM_dc_dc-server-rack-open_drv_5_-0.22_42",
+            "SM_dc_dc-server-rack-open_drv_6_+0.06_50",
+            "SM_dc_dc-server-rack-open_drv_6_-0.08_49",
+            "SM_dc_dc-server-rack-open_drv_6_-0.22_48",
+            "SM_dc_dc-server-rack-open_drv_7_+0.06_56",
+            "SM_dc_dc-server-rack-open_drv_7_-0.08_55",
+            "SM_dc_dc-server-rack-open_drv_7_-0.22_54",
+            "SM_dc_dc-server-rack-open_drv_8_+0.06_62",
+            "SM_dc_dc-server-rack-open_drv_8_-0.08_61",
+            "SM_dc_dc-server-rack-open_drv_8_-0.22_60"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_steel",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_hdl_r_72",
+            "SM_dc_dc-server-rack-open_hinge_+0.40_0.45_68",
+            "SM_dc_dc-server-rack-open_hinge_+0.40_1.75_69",
+            "SM_dc_dc-server-rack-open_hinge_-0.40_0.45_66",
+            "SM_dc_dc-server-rack-open_hinge_-0.40_1.75_67",
+            "SM_dc_dc-server-rack-open_post_+0.39_7",
+            "SM_dc_dc-server-rack-open_post_-0.39_4",
+            "SM_dc_dc-server-rack-open_srv_1_16",
+            "SM_dc_dc-server-rack-open_srv_3_28",
+            "SM_dc_dc-server-rack-open_srv_5_40",
+            "SM_dc_dc-server-rack-open_srv_7_52",
+            "SM_dc_dc-server-rack-open_top_cap_9"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_0",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_0",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.379,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_0_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_1",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_1_21"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_2",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_2",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_2_27"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_3",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_3",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_3_33"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_4",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_4",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.379,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_4_39"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_5",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_5",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_5_45"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_6",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_6",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_6_51"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_7",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_7",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_7_57"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_oled_8",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_oled_8",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.379,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_led_8_63"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_blue",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_patch_b_64",
+            "SM_dc_dc-server-rack-open_pdu_-0.39_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_cbl_y",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_cbl_y",
+          "albedoColor": "#eab308",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_patch_y_65"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-server-rack-open_red",
+          "gltfMaterialName": "MAT_dc_dc-server-rack-open_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-server-rack-open_pdu_+0.39_8"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "42U网孔双开机柜",
+        "dc-server-rack-open"
+      ]
+    },
+    {
+      "id": "dc-blade-rack",
+      "name": "高密度刀片服务器柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-blade-rack.webp",
+      "glbUrl": "glb/datacenter-kit/dc-blade-rack.glb",
+      "approxSizeMeters": [
+        0.8,
+        2.15,
+        1.2
+      ],
+      "description": "模型套件 · 机房套件（高密度刀片服务器柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "高密度刀片服务器柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_4_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_6_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_0_7_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_0_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_2_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_4_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_5_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_6_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_1_7_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_0_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_2_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_3_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_4_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_5_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_6_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_blade_2_7_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_ebus_0_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_ebus_1_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_ebus_2_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_encl_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_encl_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_encl_2_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_5_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_6_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_0_7_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_1_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_4_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_5_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_6_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_1_7_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_0_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_1_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_2_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_3_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_4_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_5_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_6_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_latch_2_7_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_mgmt_scr_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-blade-rack_top_hood_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-blade-rack_rack",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_blade_0_0_5",
+            "SM_dc_dc-blade-rack_blade_0_2_9",
+            "SM_dc_dc-blade-rack_blade_0_4_13",
+            "SM_dc_dc-blade-rack_blade_0_6_17",
+            "SM_dc_dc-blade-rack_blade_1_0_23",
+            "SM_dc_dc-blade-rack_blade_1_2_27",
+            "SM_dc_dc-blade-rack_blade_1_4_31",
+            "SM_dc_dc-blade-rack_blade_1_6_35",
+            "SM_dc_dc-blade-rack_blade_2_0_41",
+            "SM_dc_dc-blade-rack_blade_2_2_45",
+            "SM_dc_dc-blade-rack_blade_2_4_49",
+            "SM_dc_dc-blade-rack_blade_2_6_53",
+            "SM_dc_dc-blade-rack_cabinet_2",
+            "SM_dc_dc-blade-rack_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_galv",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_blade_0_1_7",
+            "SM_dc_dc-blade-rack_blade_0_3_11",
+            "SM_dc_dc-blade-rack_blade_0_5_15",
+            "SM_dc_dc-blade-rack_blade_0_7_19",
+            "SM_dc_dc-blade-rack_blade_1_1_25",
+            "SM_dc_dc-blade-rack_blade_1_3_29",
+            "SM_dc_dc-blade-rack_blade_1_5_33",
+            "SM_dc_dc-blade-rack_blade_1_7_37",
+            "SM_dc_dc-blade-rack_blade_2_1_43",
+            "SM_dc_dc-blade-rack_blade_2_3_47",
+            "SM_dc_dc-blade-rack_blade_2_5_51",
+            "SM_dc_dc-blade-rack_blade_2_7_55"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_bl_led_0",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_bl_led_0",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.004,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_ebus_0_21"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_bl_led_1",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_bl_led_1",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.004,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_ebus_1_39"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_bl_led_2",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_bl_led_2",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.004,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_ebus_2_57"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_steel",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_encl_0_4",
+            "SM_dc_dc-blade-rack_encl_1_22",
+            "SM_dc_dc-blade-rack_encl_2_40",
+            "SM_dc_dc-blade-rack_top_hood_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_blue",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_latch_0_0_6",
+            "SM_dc_dc-blade-rack_latch_0_1_8",
+            "SM_dc_dc-blade-rack_latch_0_2_10",
+            "SM_dc_dc-blade-rack_latch_0_3_12",
+            "SM_dc_dc-blade-rack_latch_0_4_14",
+            "SM_dc_dc-blade-rack_latch_0_5_16",
+            "SM_dc_dc-blade-rack_latch_0_6_18",
+            "SM_dc_dc-blade-rack_latch_0_7_20",
+            "SM_dc_dc-blade-rack_latch_1_0_24",
+            "SM_dc_dc-blade-rack_latch_1_1_26",
+            "SM_dc_dc-blade-rack_latch_1_2_28",
+            "SM_dc_dc-blade-rack_latch_1_3_30",
+            "SM_dc_dc-blade-rack_latch_1_4_32",
+            "SM_dc_dc-blade-rack_latch_1_5_34",
+            "SM_dc_dc-blade-rack_latch_1_6_36",
+            "SM_dc_dc-blade-rack_latch_1_7_38",
+            "SM_dc_dc-blade-rack_latch_2_0_42",
+            "SM_dc_dc-blade-rack_latch_2_1_44",
+            "SM_dc_dc-blade-rack_latch_2_2_46",
+            "SM_dc_dc-blade-rack_latch_2_3_48",
+            "SM_dc_dc-blade-rack_latch_2_4_50",
+            "SM_dc_dc-blade-rack_latch_2_5_52",
+            "SM_dc_dc-blade-rack_latch_2_6_54",
+            "SM_dc_dc-blade-rack_latch_2_7_56"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-blade-rack_bl_ui",
+          "gltfMaterialName": "MAT_dc_dc-blade-rack_bl_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-blade-rack_mgmt_scr_58"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "高密度刀片服务器柜",
+        "dc-blade-rack"
+      ]
+    },
+    {
+      "id": "dc-storage-array",
+      "name": "全闪存存储阵列机柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-storage-array.webp",
+      "glbUrl": "glb/datacenter-kit/dc-storage-array.glb",
+      "approxSizeMeters": [
+        0.85,
+        2.1,
+        1.1
+      ],
+      "description": "模型套件 · 机房套件（全闪存存储阵列机柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "全闪存存储阵列机柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-storage-array_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_header_bar_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_header_glow_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_4_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_5_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_6_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_7_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_8_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_0_9_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_3_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_4_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_5_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_6_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_7_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_8_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_1_9_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_0_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_2_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_5_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_6_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_7_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_8_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_2_9_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_0_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_2_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_3_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_4_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_5_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_6_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_7_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_8_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_3_9_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_0_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_1_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_2_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_3_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_4_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_5_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_6_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_7_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_8_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_4_9_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_0_66",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_1_67",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_2_68",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_3_69",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_4_70",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_5_71",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_6_72",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_7_73",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_8_74",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_nvme_5_9_75",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_2_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_3_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_4_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_sbar_5_76",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_2_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_3_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_4_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_shelf_5_65",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_trim_+0.42_78",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-storage-array_trim_-0.42_77",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-storage-array_rack",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-storage-array_cabinet_2",
+            "SM_dc_dc-storage-array_nvme_0_0_6",
+            "SM_dc_dc-storage-array_nvme_0_1_7",
+            "SM_dc_dc-storage-array_nvme_0_2_8",
+            "SM_dc_dc-storage-array_nvme_0_3_9",
+            "SM_dc_dc-storage-array_nvme_0_4_10",
+            "SM_dc_dc-storage-array_nvme_0_5_11",
+            "SM_dc_dc-storage-array_nvme_0_6_12",
+            "SM_dc_dc-storage-array_nvme_0_7_13",
+            "SM_dc_dc-storage-array_nvme_0_8_14",
+            "SM_dc_dc-storage-array_nvme_0_9_15",
+            "SM_dc_dc-storage-array_nvme_1_0_18",
+            "SM_dc_dc-storage-array_nvme_1_1_19",
+            "SM_dc_dc-storage-array_nvme_1_2_20",
+            "SM_dc_dc-storage-array_nvme_1_3_21",
+            "SM_dc_dc-storage-array_nvme_1_4_22",
+            "SM_dc_dc-storage-array_nvme_1_5_23",
+            "SM_dc_dc-storage-array_nvme_1_6_24",
+            "SM_dc_dc-storage-array_nvme_1_7_25",
+            "SM_dc_dc-storage-array_nvme_1_8_26",
+            "SM_dc_dc-storage-array_nvme_1_9_27",
+            "SM_dc_dc-storage-array_nvme_2_0_30",
+            "SM_dc_dc-storage-array_nvme_2_1_31",
+            "SM_dc_dc-storage-array_nvme_2_2_32",
+            "SM_dc_dc-storage-array_nvme_2_3_33",
+            "SM_dc_dc-storage-array_nvme_2_4_34",
+            "SM_dc_dc-storage-array_nvme_2_5_35",
+            "SM_dc_dc-storage-array_nvme_2_6_36",
+            "SM_dc_dc-storage-array_nvme_2_7_37",
+            "SM_dc_dc-storage-array_nvme_2_8_38",
+            "SM_dc_dc-storage-array_nvme_2_9_39",
+            "SM_dc_dc-storage-array_nvme_3_0_42",
+            "SM_dc_dc-storage-array_nvme_3_1_43",
+            "SM_dc_dc-storage-array_nvme_3_2_44",
+            "SM_dc_dc-storage-array_nvme_3_3_45",
+            "SM_dc_dc-storage-array_nvme_3_4_46",
+            "SM_dc_dc-storage-array_nvme_3_5_47",
+            "SM_dc_dc-storage-array_nvme_3_6_48",
+            "SM_dc_dc-storage-array_nvme_3_7_49",
+            "SM_dc_dc-storage-array_nvme_3_8_50",
+            "SM_dc_dc-storage-array_nvme_3_9_51",
+            "SM_dc_dc-storage-array_nvme_4_0_54",
+            "SM_dc_dc-storage-array_nvme_4_1_55",
+            "SM_dc_dc-storage-array_nvme_4_2_56",
+            "SM_dc_dc-storage-array_nvme_4_3_57",
+            "SM_dc_dc-storage-array_nvme_4_4_58",
+            "SM_dc_dc-storage-array_nvme_4_5_59",
+            "SM_dc_dc-storage-array_nvme_4_6_60",
+            "SM_dc_dc-storage-array_nvme_4_7_61",
+            "SM_dc_dc-storage-array_nvme_4_8_62",
+            "SM_dc_dc-storage-array_nvme_4_9_63",
+            "SM_dc_dc-storage-array_nvme_5_0_66",
+            "SM_dc_dc-storage-array_nvme_5_1_67",
+            "SM_dc_dc-storage-array_nvme_5_2_68",
+            "SM_dc_dc-storage-array_nvme_5_3_69",
+            "SM_dc_dc-storage-array_nvme_5_4_70",
+            "SM_dc_dc-storage-array_nvme_5_5_71",
+            "SM_dc_dc-storage-array_nvme_5_6_72",
+            "SM_dc_dc-storage-array_nvme_5_7_73",
+            "SM_dc_dc-storage-array_nvme_5_8_74",
+            "SM_dc_dc-storage-array_nvme_5_9_75",
+            "SM_dc_dc-storage-array_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_blue",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-storage-array_header_bar_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_st_glow",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_st_glow",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.755,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_header_glow_4"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_0",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_0",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_0_16"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_1",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_1_28"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_2",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_2",
+          "albedoColor": "#f59e0b",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffa50c",
+          "emissiveIntensity": 2.922,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_2_40"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_3",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_3",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_3_52"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_4",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_4_64"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_nv_l_5",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_nv_l_5",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-storage-array_sbar_5_76"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_steel",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-storage-array_shelf_0_5",
+            "SM_dc_dc-storage-array_shelf_1_17",
+            "SM_dc_dc-storage-array_shelf_2_29",
+            "SM_dc_dc-storage-array_shelf_3_41",
+            "SM_dc_dc-storage-array_shelf_4_53",
+            "SM_dc_dc-storage-array_shelf_5_65"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-storage-array_galv",
+          "gltfMaterialName": "MAT_dc_dc-storage-array_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-storage-array_trim_+0.42_78",
+            "SM_dc_dc-storage-array_trim_-0.42_77"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "全闪存存储阵列机柜",
+        "dc-storage-array"
+      ]
+    },
+    {
+      "id": "dc-network-core",
+      "name": "核心交换机网络柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-network-core.webp",
+      "glbUrl": "glb/datacenter-kit/dc-network-core.glb",
+      "approxSizeMeters": [
+        0.8,
+        2.15,
+        1.0
+      ],
+      "description": "模型套件 · 机房套件（核心交换机网络柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "核心交换机网络柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-network-core_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_cmgr_+0.41_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_cmgr_-0.41_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_core_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_core_1_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_fib_0_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_fib_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_fib_2_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_fib_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_0_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_0_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_0_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_0_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_0_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_1_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_1_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_1_2_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_1_3_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_lcard_1_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_0_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_0_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_0_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_0_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_0_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_1_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_1_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_1_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_1_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_port_1_4_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-network-core_top_tray_31",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-network-core_rack",
+          "gltfMaterialName": "MAT_dc_dc-network-core_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-network-core_cabinet_2",
+            "SM_dc_dc-network-core_lcard_0_0_6",
+            "SM_dc_dc-network-core_lcard_0_1_8",
+            "SM_dc_dc-network-core_lcard_0_2_10",
+            "SM_dc_dc-network-core_lcard_0_3_12",
+            "SM_dc_dc-network-core_lcard_0_4_14",
+            "SM_dc_dc-network-core_lcard_1_0_17",
+            "SM_dc_dc-network-core_lcard_1_1_19",
+            "SM_dc_dc-network-core_lcard_1_2_21",
+            "SM_dc_dc-network-core_lcard_1_3_23",
+            "SM_dc_dc-network-core_lcard_1_4_25",
+            "SM_dc_dc-network-core_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_steel",
+          "gltfMaterialName": "MAT_dc_dc-network-core_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-network-core_cmgr_+0.41_4",
+            "SM_dc_dc-network-core_cmgr_-0.41_3",
+            "SM_dc_dc-network-core_core_0_5",
+            "SM_dc_dc-network-core_core_1_16"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_fib_c",
+          "gltfMaterialName": "MAT_dc_dc-network-core_fib_c",
+          "albedoColor": "#06b6d4",
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "meshNames": [
+            "SM_dc_dc-network-core_fib_0_27",
+            "SM_dc_dc-network-core_fib_2_29"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_fib_y",
+          "gltfMaterialName": "MAT_dc_dc-network-core_fib_y",
+          "albedoColor": "#facc15",
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "meshNames": [
+            "SM_dc_dc-network-core_fib_1_28"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_blue",
+          "gltfMaterialName": "MAT_dc_dc-network-core_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-network-core_fib_3_30"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_0_0",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_0_0",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_0_0_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_0_1",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_0_1",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 2.816,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_0_1_9"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_0_2",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_0_2",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_0_2_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_0_3",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_0_3",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 2.816,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_0_3_13"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_0_4",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_0_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_0_4_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_1_0",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_1_0",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_1_0_18"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_1_1",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_1_1",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 2.816,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_1_1_20"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_1_2",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_1_2",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_1_2_22"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_1_3",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_1_3",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 2.816,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_1_3_24"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_pt_1_4",
+          "gltfMaterialName": "MAT_dc_dc-network-core_pt_1_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.675,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-network-core_port_1_4_26"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-network-core_galv",
+          "gltfMaterialName": "MAT_dc_dc-network-core_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-network-core_top_tray_31"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "核心交换机网络柜",
+        "dc-network-core"
+      ]
+    },
+    {
+      "id": "dc-cold-aisle-pod",
+      "name": "微模块冷通道封闭舱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-cold-aisle-pod.webp",
+      "glbUrl": "glb/datacenter-kit/dc-cold-aisle-pod.glb",
+      "approxSizeMeters": [
+        3.2,
+        2.45,
+        2.8
+      ],
+      "description": "模型套件 · 机房套件（微模块冷通道封闭舱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "微模块冷通道封闭舱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_door_f_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_header_glow_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_+1.1_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_+1.1_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_+1.1_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_-1.1_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_-1.1_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_ms_-1.1_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_+1.1_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_+1.1_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_+1.1_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_-1.1_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_-1.1_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_rk_-1.1_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cold-aisle-pod_skylight_13",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-cold-aisle-pod_glass",
+          "gltfMaterialName": "MAT_dc_dc-cold-aisle-pod_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-cold-aisle-pod_door_f_14",
+            "SM_dc_dc-cold-aisle-pod_skylight_13"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cold-aisle-pod_pod_led",
+          "gltfMaterialName": "MAT_dc_dc-cold-aisle-pod_pod_led",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.285,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-cold-aisle-pod_header_glow_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cold-aisle-pod_smesh",
+          "gltfMaterialName": "MAT_dc_dc-cold-aisle-pod_smesh",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_dc-cold-aisle-pod_ms_+1.1_0_8",
+            "SM_dc_dc-cold-aisle-pod_ms_+1.1_1_10",
+            "SM_dc_dc-cold-aisle-pod_ms_+1.1_2_12",
+            "SM_dc_dc-cold-aisle-pod_ms_-1.1_0_2",
+            "SM_dc_dc-cold-aisle-pod_ms_-1.1_1_4",
+            "SM_dc_dc-cold-aisle-pod_ms_-1.1_2_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cold-aisle-pod_rack",
+          "gltfMaterialName": "MAT_dc_dc-cold-aisle-pod_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-cold-aisle-pod_rk_+1.1_0_7",
+            "SM_dc_dc-cold-aisle-pod_rk_+1.1_1_9",
+            "SM_dc_dc-cold-aisle-pod_rk_+1.1_2_11",
+            "SM_dc_dc-cold-aisle-pod_rk_-1.1_0_1",
+            "SM_dc_dc-cold-aisle-pod_rk_-1.1_1_3",
+            "SM_dc_dc-cold-aisle-pod_rk_-1.1_2_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "微模块冷通道封闭舱",
+        "dc-cold-aisle-pod"
+      ]
+    },
+    {
+      "id": "dc-crac-cooling",
+      "name": "行级精密空调机组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-crac-cooling.webp",
+      "glbUrl": "glb/datacenter-kit/dc-crac-cooling.glb",
+      "approxSizeMeters": [
+        0.65,
+        2.15,
+        1.15
+      ],
+      "description": "模型套件 · 机房套件（行级精密空调机组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "行级精密空调机组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-crac-cooling_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_cool_glow_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_irc_ui_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_5_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_6_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-cooling_vslat_7_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-crac-cooling_rack",
+          "gltfMaterialName": "MAT_dc_dc-crac-cooling_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-crac-cooling_cabinet_2",
+            "SM_dc_dc-crac-cooling_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-cooling_ic_led",
+          "gltfMaterialName": "MAT_dc_dc-crac-cooling_ic_led",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.379,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-crac-cooling_cool_glow_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-cooling_ircui",
+          "gltfMaterialName": "MAT_dc_dc-crac-cooling_ircui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-crac-cooling_irc_ui_12"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-cooling_steel",
+          "gltfMaterialName": "MAT_dc_dc-crac-cooling_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-crac-cooling_vslat_0_3",
+            "SM_dc_dc-crac-cooling_vslat_1_4",
+            "SM_dc_dc-crac-cooling_vslat_2_5",
+            "SM_dc_dc-crac-cooling_vslat_3_6",
+            "SM_dc_dc-crac-cooling_vslat_4_7",
+            "SM_dc_dc-crac-cooling_vslat_5_8",
+            "SM_dc_dc-crac-cooling_vslat_6_9",
+            "SM_dc_dc-crac-cooling_vslat_7_10"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "行级精密空调机组",
+        "dc-crac-cooling"
+      ]
+    },
+    {
+      "id": "dc-crac-room",
+      "name": "机房立式恒温恒湿空调",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-crac-room.webp",
+      "glbUrl": "glb/datacenter-kit/dc-crac-room.glb",
+      "approxSizeMeters": [
+        1.6,
+        2.15,
+        0.95
+      ],
+      "description": "模型套件 · 机房套件（机房立式恒温恒湿空调，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "机房立式恒温恒湿空调",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-crac-room_blower_+0.36_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_blower_-0.36_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_cabinet_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_crac_ui_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_plenum_hood_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_ret_g_+0.35_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-crac-room_ret_g_-0.35_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-crac-room_rack",
+          "gltfMaterialName": "MAT_dc_dc-crac-room_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-crac-room_blower_+0.36_5",
+            "SM_dc_dc-crac-room_blower_-0.36_4",
+            "SM_dc_dc-crac-room_plinth_1",
+            "SM_dc_dc-crac-room_ret_g_+0.35_7",
+            "SM_dc_dc-crac-room_ret_g_-0.35_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-room_galv",
+          "gltfMaterialName": "MAT_dc_dc-crac-room_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-crac-room_cabinet_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-room_crmui",
+          "gltfMaterialName": "MAT_dc_dc-crac-room_crmui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-crac-room_crac_ui_8"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-crac-room_steel",
+          "gltfMaterialName": "MAT_dc_dc-crac-room_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-crac-room_plenum_hood_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "机房立式恒温恒湿空调",
+        "dc-crac-room"
+      ]
+    },
+    {
+      "id": "dc-ups-cabinet",
+      "name": "模块化UPS主机柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-ups-cabinet.webp",
+      "glbUrl": "glb/datacenter-kit/dc-ups-cabinet.glb",
+      "approxSizeMeters": [
+        0.85,
+        2.05,
+        1.05
+      ],
+      "description": "模型套件 · 机房套件（模块化UPS主机柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "模块化UPS主机柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-ups-cabinet_bezel_frame_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mlvr_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mlvr_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mlvr_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mlvr_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mod_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mod_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mod_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_mod_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_online_bar_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_top_fan_cap_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-ups-cabinet_ups_hmi_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-ups-cabinet_steel",
+          "gltfMaterialName": "MAT_dc_dc-ups-cabinet_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-ups-cabinet_bezel_frame_3",
+            "SM_dc_dc-ups-cabinet_top_fan_cap_14"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-ups-cabinet_rack",
+          "gltfMaterialName": "MAT_dc_dc-ups-cabinet_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-ups-cabinet_body_2",
+            "SM_dc_dc-ups-cabinet_mlvr_0_7",
+            "SM_dc_dc-ups-cabinet_mlvr_1_9",
+            "SM_dc_dc-ups-cabinet_mlvr_2_11",
+            "SM_dc_dc-ups-cabinet_mlvr_3_13",
+            "SM_dc_dc-ups-cabinet_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-ups-cabinet_galv",
+          "gltfMaterialName": "MAT_dc_dc-ups-cabinet_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-ups-cabinet_mod_0_6",
+            "SM_dc_dc-ups-cabinet_mod_1_8",
+            "SM_dc_dc-ups-cabinet_mod_2_10",
+            "SM_dc_dc-ups-cabinet_mod_3_12"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-ups-cabinet_ups_g",
+          "gltfMaterialName": "MAT_dc_dc-ups-cabinet_ups_g",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.122,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-ups-cabinet_online_bar_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-ups-cabinet_ups_ui",
+          "gltfMaterialName": "MAT_dc_dc-ups-cabinet_ups_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-ups-cabinet_ups_hmi_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "模块化UPS主机柜",
+        "dc-ups-cabinet"
+      ]
+    },
+    {
+      "id": "dc-battery-rack",
+      "name": "磷酸铁锂电池柜组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-battery-rack.webp",
+      "glbUrl": "glb/datacenter-kit/dc-battery-rack.glb",
+      "approxSizeMeters": [
+        1.2,
+        2.05,
+        0.9
+      ],
+      "description": "模型套件 · 机房套件（磷酸铁锂电池柜组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "磷酸铁锂电池柜组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-battery-rack_base_skid_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_2_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_3_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_4_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bfrm_5_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_0_+0.38_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_0_-0.38_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_1_+0.38_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_1_-0.38_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_2_+0.38_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_2_-0.38_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_3_+0.38_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_3_-0.38_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_4_+0.38_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_4_-0.38_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_5_+0.38_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bhdl_5_-0.38_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bms_ui_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_2_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_3_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_4_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_bpack_5_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_0_+0.51_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_0_-0.51_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_1_+0.51_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_1_-0.51_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_2_+0.51_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_2_-0.51_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_3_+0.51_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_3_-0.51_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_4_+0.51_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_4_-0.51_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_5_+0.51_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_brail_5_-0.51_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_hv_neg_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_hv_pos_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_hv_warn_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_post_+0.54_+0.42_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_post_+0.54_-0.42_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_post_-0.54_+0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_post_-0.54_-0.42_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_0_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_4_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_soc_5_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-battery-rack_top_bms_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-battery-rack_rack",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_base_skid_1",
+            "SM_dc_dc-battery-rack_bfrm_0_11",
+            "SM_dc_dc-battery-rack_bfrm_1_18",
+            "SM_dc_dc-battery-rack_bfrm_2_25",
+            "SM_dc_dc-battery-rack_bfrm_3_32",
+            "SM_dc_dc-battery-rack_bfrm_4_39",
+            "SM_dc_dc-battery-rack_bfrm_5_46",
+            "SM_dc_dc-battery-rack_hv_neg_51",
+            "SM_dc_dc-battery-rack_top_bms_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_steel",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_bhdl_0_+0.38_14",
+            "SM_dc_dc-battery-rack_bhdl_0_-0.38_13",
+            "SM_dc_dc-battery-rack_bhdl_1_+0.38_21",
+            "SM_dc_dc-battery-rack_bhdl_1_-0.38_20",
+            "SM_dc_dc-battery-rack_bhdl_2_+0.38_28",
+            "SM_dc_dc-battery-rack_bhdl_2_-0.38_27",
+            "SM_dc_dc-battery-rack_bhdl_3_+0.38_35",
+            "SM_dc_dc-battery-rack_bhdl_3_-0.38_34",
+            "SM_dc_dc-battery-rack_bhdl_4_+0.38_42",
+            "SM_dc_dc-battery-rack_bhdl_4_-0.38_41",
+            "SM_dc_dc-battery-rack_bhdl_5_+0.38_49",
+            "SM_dc_dc-battery-rack_bhdl_5_-0.38_48",
+            "SM_dc_dc-battery-rack_brail_0_+0.51_9",
+            "SM_dc_dc-battery-rack_brail_0_-0.51_8",
+            "SM_dc_dc-battery-rack_brail_1_+0.51_16",
+            "SM_dc_dc-battery-rack_brail_1_-0.51_15",
+            "SM_dc_dc-battery-rack_brail_2_+0.51_23",
+            "SM_dc_dc-battery-rack_brail_2_-0.51_22",
+            "SM_dc_dc-battery-rack_brail_3_+0.51_30",
+            "SM_dc_dc-battery-rack_brail_3_-0.51_29",
+            "SM_dc_dc-battery-rack_brail_4_+0.51_37",
+            "SM_dc_dc-battery-rack_brail_4_-0.51_36",
+            "SM_dc_dc-battery-rack_brail_5_+0.51_44",
+            "SM_dc_dc-battery-rack_brail_5_-0.51_43",
+            "SM_dc_dc-battery-rack_post_+0.54_+0.42_5",
+            "SM_dc_dc-battery-rack_post_+0.54_-0.42_4",
+            "SM_dc_dc-battery-rack_post_-0.54_+0.42_3",
+            "SM_dc_dc-battery-rack_post_-0.54_-0.42_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bms_s",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bms_s",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_bms_ui_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_galv",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_bpack_0_10",
+            "SM_dc_dc-battery-rack_bpack_1_17",
+            "SM_dc_dc-battery-rack_bpack_2_24",
+            "SM_dc_dc-battery-rack_bpack_3_31",
+            "SM_dc_dc-battery-rack_bpack_4_38",
+            "SM_dc_dc-battery-rack_bpack_5_45"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_hv_org",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_hv_org",
+          "albedoColor": "#f97316",
+          "metallic": 0.0,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_hv_pos_50"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bwarn",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bwarn",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_hv_warn_52"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_0",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_0",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_0_12"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_1",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_1_19"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_2",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_2",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_2_26"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_3",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_3",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_3_33"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_4",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_4_40"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-battery-rack_bsoc_5",
+          "gltfMaterialName": "MAT_dc_dc-battery-rack_bsoc_5",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.787,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-battery-rack_soc_5_47"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "磷酸铁锂电池柜组",
+        "dc-battery-rack"
+      ]
+    },
+    {
+      "id": "dc-pdu-cabinet",
+      "name": "精密配电列头柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-pdu-cabinet.webp",
+      "glbUrl": "glb/datacenter-kit/dc-pdu-cabinet.glb",
+      "approxSizeMeters": [
+        0.8,
+        2.05,
+        0.85
+      ],
+      "description": "模型套件 · 机房套件（精密配电列头柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "精密配电列头柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-pdu-cabinet_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_copper_bus_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_door_win_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_mcb_row_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_mcb_row_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_mcb_row_2_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_mcb_row_3_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_pdu_ui_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_ph_0_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_ph_1_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_ph_2_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_4_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_0_5_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_0_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_1_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_2_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_3_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_4_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_1_5_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_0_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_2_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_3_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_4_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_2_5_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_0_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_1_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-pdu-cabinet_tog_3_5_31",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_rack",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_body_2",
+            "SM_dc_dc-pdu-cabinet_plinth_1",
+            "SM_dc_dc-pdu-cabinet_tog_1_0_12",
+            "SM_dc_dc-pdu-cabinet_tog_1_1_13",
+            "SM_dc_dc-pdu-cabinet_tog_1_2_14",
+            "SM_dc_dc-pdu-cabinet_tog_1_3_15",
+            "SM_dc_dc-pdu-cabinet_tog_1_4_16",
+            "SM_dc_dc-pdu-cabinet_tog_1_5_17",
+            "SM_dc_dc-pdu-cabinet_tog_3_0_26",
+            "SM_dc_dc-pdu-cabinet_tog_3_1_27",
+            "SM_dc_dc-pdu-cabinet_tog_3_2_28",
+            "SM_dc_dc-pdu-cabinet_tog_3_3_29",
+            "SM_dc_dc-pdu-cabinet_tog_3_4_30",
+            "SM_dc_dc-pdu-cabinet_tog_3_5_31"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_copper",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_copper",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_copper_bus_36"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_glass",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_door_win_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_galv",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_mcb_row_0_4",
+            "SM_dc_dc-pdu-cabinet_mcb_row_1_11",
+            "SM_dc_dc-pdu-cabinet_mcb_row_2_18",
+            "SM_dc_dc-pdu-cabinet_mcb_row_3_25"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_pdu_s",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_pdu_s",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_pdu_ui_32"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_phl_0",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_phl_0",
+          "albedoColor": "#eab308",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffc30a",
+          "emissiveIntensity": 3.127,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_ph_0_33"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_phl_1",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_phl_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.122,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_ph_1_34"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_phl_2",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_phl_2",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 3.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_ph_2_35"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-pdu-cabinet_blue",
+          "gltfMaterialName": "MAT_dc_dc-pdu-cabinet_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-pdu-cabinet_tog_0_0_5",
+            "SM_dc_dc-pdu-cabinet_tog_0_1_6",
+            "SM_dc_dc-pdu-cabinet_tog_0_2_7",
+            "SM_dc_dc-pdu-cabinet_tog_0_3_8",
+            "SM_dc_dc-pdu-cabinet_tog_0_4_9",
+            "SM_dc_dc-pdu-cabinet_tog_0_5_10",
+            "SM_dc_dc-pdu-cabinet_tog_2_0_19",
+            "SM_dc_dc-pdu-cabinet_tog_2_1_20",
+            "SM_dc_dc-pdu-cabinet_tog_2_2_21",
+            "SM_dc_dc-pdu-cabinet_tog_2_3_22",
+            "SM_dc_dc-pdu-cabinet_tog_2_4_23",
+            "SM_dc_dc-pdu-cabinet_tog_2_5_24"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "精密配电列头柜",
+        "dc-pdu-cabinet"
+      ]
+    },
+    {
+      "id": "dc-hv-switchgear",
+      "name": "10kV高压中置开关柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-hv-switchgear.webp",
+      "glbUrl": "glb/datacenter-kit/dc-hv-switchgear.glb",
+      "approxSizeMeters": [
+        1.0,
+        2.2,
+        1.4
+      ],
+      "description": "模型套件 · 机房套件（10kV高压中置开关柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "10kV高压中置开关柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-hv-switchgear_arc_hood_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_brk_door_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_crank_hdl_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_hazard_bar_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_hv_sign_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_lamp_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_lamp_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_lamp_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_porthole_glass_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_porthole_rim_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_relay_door_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-hv-switchgear_relay_ui_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-hv-switchgear_steel",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_arc_hood_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_galv",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_body_2",
+            "SM_dc_dc-hv-switchgear_brk_door_9",
+            "SM_dc_dc-hv-switchgear_relay_door_4"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_red",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_crank_hdl_13"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hv_haz",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hv_haz",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_hazard_bar_14"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hvw",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hvw",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_hv_sign_12"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hvl_0",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hvl_0",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 3.28,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_lamp_0_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hvl_1",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hvl_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.122,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_lamp_1_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hvl_2",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hvl_2",
+          "albedoColor": "#eab308",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffc30a",
+          "emissiveIntensity": 3.127,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_lamp_2_8"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_rack",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_plinth_1",
+            "SM_dc_dc-hv-switchgear_porthole_rim_10"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_glass",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_porthole_glass_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-hv-switchgear_hvui",
+          "gltfMaterialName": "MAT_dc_dc-hv-switchgear_hvui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.3,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-hv-switchgear_relay_ui_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "10kV高压中置开关柜",
+        "dc-hv-switchgear"
+      ]
+    },
+    {
+      "id": "dc-dry-transformer",
+      "name": "干式配电变压器柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-dry-transformer.webp",
+      "glbUrl": "glb/datacenter-kit/dc-dry-transformer.glb",
+      "approxSizeMeters": [
+        1.6,
+        2.0,
+        1.2
+      ],
+      "description": "模型套件 · 机房套件（干式配电变压器柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "干式配电变压器柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-dry-transformer_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-dry-transformer_coil_+0.00_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-dry-transformer_coil_+0.46_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-dry-transformer_coil_-0.46_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-dry-transformer_yoke_bot_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-dry-transformer_yoke_top_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-dry-transformer_rack",
+          "gltfMaterialName": "MAT_dc_dc-dry-transformer_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-dry-transformer_base_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-dry-transformer_copper",
+          "gltfMaterialName": "MAT_dc_dc-dry-transformer_copper",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_dc_dc-dry-transformer_coil_+0.00_4",
+            "SM_dc_dc-dry-transformer_coil_+0.46_5",
+            "SM_dc_dc-dry-transformer_coil_-0.46_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-dry-transformer_steel",
+          "gltfMaterialName": "MAT_dc_dc-dry-transformer_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-dry-transformer_yoke_bot_2",
+            "SM_dc_dc-dry-transformer_yoke_top_6"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "干式配电变压器柜",
+        "dc-dry-transformer"
+      ]
+    },
+    {
+      "id": "dc-diesel-generator",
+      "name": "柴发集装箱备用电源",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-diesel-generator.webp",
+      "glbUrl": "glb/datacenter-kit/dc-diesel-generator.glb",
+      "approxSizeMeters": [
+        2.4,
+        2.6,
+        5.4
+      ],
+      "description": "模型套件 · 机房套件（柴发集装箱备用电源，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "柴发集装箱备用电源",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-diesel-generator_container_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_ctrl_win_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_+1.18_+0.00_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_+1.18_+1.45_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_+1.18_-1.45_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_-1.18_+0.00_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_-1.18_+1.45_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_door_-1.18_-1.45_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_exhaust_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_louver_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_silencer_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-diesel-generator_skid_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-diesel-generator_dgen",
+          "gltfMaterialName": "MAT_dc_dc-diesel-generator_dgen",
+          "albedoColor": "#1e3a5f",
+          "metallic": 0.74,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_dc-diesel-generator_container_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-diesel-generator_glass",
+          "gltfMaterialName": "MAT_dc_dc-diesel-generator_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-diesel-generator_ctrl_win_10"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-diesel-generator_steel",
+          "gltfMaterialName": "MAT_dc_dc-diesel-generator_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-diesel-generator_door_+1.18_+0.00_7",
+            "SM_dc_dc-diesel-generator_door_+1.18_+1.45_8",
+            "SM_dc_dc-diesel-generator_door_+1.18_-1.45_6",
+            "SM_dc_dc-diesel-generator_door_-1.18_+0.00_4",
+            "SM_dc_dc-diesel-generator_door_-1.18_+1.45_5",
+            "SM_dc_dc-diesel-generator_door_-1.18_-1.45_3",
+            "SM_dc_dc-diesel-generator_exhaust_12"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-diesel-generator_rack",
+          "gltfMaterialName": "MAT_dc_dc-diesel-generator_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-diesel-generator_louver_9",
+            "SM_dc_dc-diesel-generator_skid_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-diesel-generator_galv",
+          "gltfMaterialName": "MAT_dc_dc-diesel-generator_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-diesel-generator_silencer_11"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "柴发集装箱备用电源",
+        "dc-diesel-generator"
+      ]
+    },
+    {
+      "id": "dc-chiller-water",
+      "name": "水冷离心冷水机组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-chiller-water.webp",
+      "glbUrl": "glb/datacenter-kit/dc-chiller-water.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.2,
+        3.8
+      ],
+      "description": "模型套件 · 机房套件（水冷离心冷水机组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "水冷离心冷水机组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-chiller-water_cflg_+0.00_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_cflg_+1.45_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_cflg_-1.45_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_ch_ui_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_comp_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_cond_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_ctrl_cab_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_eflg_+0.00_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_eflg_+1.45_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_eflg_-1.45_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_estop_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_evap_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_pipe_a_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_pipe_b_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_pipe_c_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_saddle_+1.15_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_saddle_-1.15_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_skid_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-chiller-water_volute_13",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-chiller-water_rack",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_cflg_+0.00_9",
+            "SM_dc_dc-chiller-water_cflg_+1.45_11",
+            "SM_dc_dc-chiller-water_cflg_-1.45_7",
+            "SM_dc_dc-chiller-water_eflg_+0.00_8",
+            "SM_dc_dc-chiller-water_eflg_+1.45_10",
+            "SM_dc_dc-chiller-water_eflg_-1.45_6",
+            "SM_dc_dc-chiller-water_saddle_+1.15_3",
+            "SM_dc_dc-chiller-water_saddle_-1.15_2",
+            "SM_dc_dc-chiller-water_skid_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_cui",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_cui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_ch_ui_18"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_blue",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_comp_12",
+            "SM_dc_dc-chiller-water_evap_4"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_steel",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_cond_5",
+            "SM_dc_dc-chiller-water_volute_13"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_galv",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_ctrl_cab_17",
+            "SM_dc_dc-chiller-water_pipe_a_14",
+            "SM_dc_dc-chiller-water_pipe_b_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_red",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_estop_19"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-chiller-water_copper",
+          "gltfMaterialName": "MAT_dc_dc-chiller-water_copper",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_dc_dc-chiller-water_pipe_c_16"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "水冷离心冷水机组",
+        "dc-chiller-water"
+      ]
+    },
+    {
+      "id": "dc-cable-tray-3tier",
+      "name": "三层强弱电桥架段",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-cable-tray-3tier.webp",
+      "glbUrl": "glb/datacenter-kit/dc-cable-tray-3tier.glb",
+      "approxSizeMeters": [
+        2.6,
+        0.85,
+        0.6
+      ],
+      "description": "模型套件 · 机房套件（三层强弱电桥架段，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "三层强弱电桥架段",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_0_+0.10_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_0_-0.10_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_1_+0.10_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_1_-0.10_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_2_+0.10_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_cbl_2_-0.10_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hbar_+0.95_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hbar_-0.95_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hrod_+0.95_+0.28_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hrod_+0.95_-0.28_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hrod_-0.95_+0.28_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_hrod_-0.95_-0.28_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_0_+0.24_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_0_-0.24_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_1_+0.24_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_1_-0.24_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_2_+0.24_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rail_2_-0.24_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_1_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_3_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_5_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_0_6_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_3_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_4_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_5_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_1_6_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_0_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_1_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_2_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_3_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_4_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_5_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_rung_2_6_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_+0.95_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_+0.95_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_+0.95_2_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_-0.95_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_-0.95_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-cable-tray-3tier_trp_-0.95_2_33",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-cable-tray-3tier_blue",
+          "gltfMaterialName": "MAT_dc_dc-cable-tray-3tier_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-cable-tray-3tier_cbl_0_+0.10_19",
+            "SM_dc_dc-cable-tray-3tier_cbl_0_-0.10_18"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cable-tray-3tier_c_yel",
+          "gltfMaterialName": "MAT_dc_dc-cable-tray-3tier_c_yel",
+          "albedoColor": "#eab308",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_dc-cable-tray-3tier_cbl_1_+0.10_32",
+            "SM_dc_dc-cable-tray-3tier_cbl_1_-0.10_31"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cable-tray-3tier_red",
+          "gltfMaterialName": "MAT_dc_dc-cable-tray-3tier_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-cable-tray-3tier_cbl_2_+0.10_45",
+            "SM_dc_dc-cable-tray-3tier_cbl_2_-0.10_44"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cable-tray-3tier_steel",
+          "gltfMaterialName": "MAT_dc_dc-cable-tray-3tier_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-cable-tray-3tier_hbar_+0.95_6",
+            "SM_dc_dc-cable-tray-3tier_hbar_-0.95_3",
+            "SM_dc_dc-cable-tray-3tier_hrod_+0.95_+0.28_5",
+            "SM_dc_dc-cable-tray-3tier_hrod_+0.95_-0.28_4",
+            "SM_dc_dc-cable-tray-3tier_hrod_-0.95_+0.28_2",
+            "SM_dc_dc-cable-tray-3tier_hrod_-0.95_-0.28_1",
+            "SM_dc_dc-cable-tray-3tier_trp_+0.95_0_8",
+            "SM_dc_dc-cable-tray-3tier_trp_+0.95_1_21",
+            "SM_dc_dc-cable-tray-3tier_trp_+0.95_2_34",
+            "SM_dc_dc-cable-tray-3tier_trp_-0.95_0_7",
+            "SM_dc_dc-cable-tray-3tier_trp_-0.95_1_20",
+            "SM_dc_dc-cable-tray-3tier_trp_-0.95_2_33"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-cable-tray-3tier_galv",
+          "gltfMaterialName": "MAT_dc_dc-cable-tray-3tier_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-cable-tray-3tier_rail_0_+0.24_10",
+            "SM_dc_dc-cable-tray-3tier_rail_0_-0.24_9",
+            "SM_dc_dc-cable-tray-3tier_rail_1_+0.24_23",
+            "SM_dc_dc-cable-tray-3tier_rail_1_-0.24_22",
+            "SM_dc_dc-cable-tray-3tier_rail_2_+0.24_36",
+            "SM_dc_dc-cable-tray-3tier_rail_2_-0.24_35",
+            "SM_dc_dc-cable-tray-3tier_rung_0_0_11",
+            "SM_dc_dc-cable-tray-3tier_rung_0_1_12",
+            "SM_dc_dc-cable-tray-3tier_rung_0_2_13",
+            "SM_dc_dc-cable-tray-3tier_rung_0_3_14",
+            "SM_dc_dc-cable-tray-3tier_rung_0_4_15",
+            "SM_dc_dc-cable-tray-3tier_rung_0_5_16",
+            "SM_dc_dc-cable-tray-3tier_rung_0_6_17",
+            "SM_dc_dc-cable-tray-3tier_rung_1_0_24",
+            "SM_dc_dc-cable-tray-3tier_rung_1_1_25",
+            "SM_dc_dc-cable-tray-3tier_rung_1_2_26",
+            "SM_dc_dc-cable-tray-3tier_rung_1_3_27",
+            "SM_dc_dc-cable-tray-3tier_rung_1_4_28",
+            "SM_dc_dc-cable-tray-3tier_rung_1_5_29",
+            "SM_dc_dc-cable-tray-3tier_rung_1_6_30",
+            "SM_dc_dc-cable-tray-3tier_rung_2_0_37",
+            "SM_dc_dc-cable-tray-3tier_rung_2_1_38",
+            "SM_dc_dc-cable-tray-3tier_rung_2_2_39",
+            "SM_dc_dc-cable-tray-3tier_rung_2_3_40",
+            "SM_dc_dc-cable-tray-3tier_rung_2_4_41",
+            "SM_dc_dc-cable-tray-3tier_rung_2_5_42",
+            "SM_dc_dc-cable-tray-3tier_rung_2_6_43"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "三层强弱电桥架段",
+        "dc-cable-tray-3tier"
+      ]
+    },
+    {
+      "id": "dc-raised-floor",
+      "name": "防静电通风架空地板",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-raised-floor.webp",
+      "glbUrl": "glb/datacenter-kit/dc-raised-floor.glb",
+      "approxSizeMeters": [
+        2.4,
+        0.4,
+        2.4
+      ],
+      "description": "模型套件 · 机房套件（防静电通风架空地板，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "防静电通风架空地板",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-raised-floor_ped_0_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_0_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_0_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_1_0_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_1_1_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_1_2_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_2_0_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_2_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_ped_2_2_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_strx_+0.0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_strx_+0.8_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_strx_-0.8_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_stry_+0.0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_stry_+0.8_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_stry_-0.8_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_0_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_0_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_0_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_1_0_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_1_1_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_1_2_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_2_0_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_2_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-raised-floor_tile_2_2_23",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-raised-floor_steel",
+          "gltfMaterialName": "MAT_dc_dc-raised-floor_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-raised-floor_ped_0_0_8",
+            "SM_dc_dc-raised-floor_ped_0_1_10",
+            "SM_dc_dc-raised-floor_ped_0_2_12",
+            "SM_dc_dc-raised-floor_ped_1_0_14",
+            "SM_dc_dc-raised-floor_ped_1_1_16",
+            "SM_dc_dc-raised-floor_ped_1_2_18",
+            "SM_dc_dc-raised-floor_ped_2_0_20",
+            "SM_dc_dc-raised-floor_ped_2_1_22",
+            "SM_dc_dc-raised-floor_ped_2_2_24",
+            "SM_dc_dc-raised-floor_strx_+0.0_3",
+            "SM_dc_dc-raised-floor_strx_+0.8_5",
+            "SM_dc_dc-raised-floor_strx_-0.8_1",
+            "SM_dc_dc-raised-floor_stry_+0.0_4",
+            "SM_dc_dc-raised-floor_stry_+0.8_6",
+            "SM_dc_dc-raised-floor_stry_-0.8_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-raised-floor_smesh",
+          "gltfMaterialName": "MAT_dc_dc-raised-floor_smesh",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_dc_dc-raised-floor_tile_0_0_7",
+            "SM_dc_dc-raised-floor_tile_0_2_11",
+            "SM_dc_dc-raised-floor_tile_1_1_15",
+            "SM_dc_dc-raised-floor_tile_2_0_19",
+            "SM_dc_dc-raised-floor_tile_2_2_23"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-raised-floor_galv",
+          "gltfMaterialName": "MAT_dc_dc-raised-floor_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-raised-floor_tile_0_1_9",
+            "SM_dc_dc-raised-floor_tile_1_0_13",
+            "SM_dc_dc-raised-floor_tile_1_2_17",
+            "SM_dc_dc-raised-floor_tile_2_1_21"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "防静电通风架空地板",
+        "dc-raised-floor"
+      ]
+    },
+    {
+      "id": "dc-kvm-console",
+      "name": "运维KVM操作控制台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-kvm-console.webp",
+      "glbUrl": "glb/datacenter-kit/dc-kvm-console.glb",
+      "approxSizeMeters": [
+        1.6,
+        1.25,
+        0.95
+      ],
+      "description": "模型套件 · 机房套件（运维KVM操作控制台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "运维KVM操作控制台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-kvm-console_desk_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_leg_+0.68_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_leg_-0.68_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mfoot_+0.36_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mfoot_-0.36_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mneck_+0.36_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mneck_-0.36_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mon_+0.36_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mon_-0.36_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mscr_+0.36_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-kvm-console_mscr_-0.36_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-kvm-console_rack",
+          "gltfMaterialName": "MAT_dc_dc-kvm-console_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-kvm-console_desk_1",
+            "SM_dc_dc-kvm-console_mon_+0.36_10",
+            "SM_dc_dc-kvm-console_mon_-0.36_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-kvm-console_steel",
+          "gltfMaterialName": "MAT_dc_dc-kvm-console_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-kvm-console_leg_+0.68_3",
+            "SM_dc_dc-kvm-console_leg_-0.68_2",
+            "SM_dc_dc-kvm-console_mfoot_+0.36_8",
+            "SM_dc_dc-kvm-console_mfoot_-0.36_4",
+            "SM_dc_dc-kvm-console_mneck_+0.36_9",
+            "SM_dc_dc-kvm-console_mneck_-0.36_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-kvm-console_kui_+0.36",
+          "gltfMaterialName": "MAT_dc_dc-kvm-console_kui_+0.36",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-kvm-console_mscr_+0.36_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-kvm-console_kui_-0.36",
+          "gltfMaterialName": "MAT_dc_dc-kvm-console_kui_-0.36",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-kvm-console_mscr_-0.36_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "运维KVM操作控制台",
+        "dc-kvm-console"
+      ]
+    },
+    {
+      "id": "dc-monitoring-wall",
+      "name": "机房动环监控大屏墙",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-monitoring-wall.webp",
+      "glbUrl": "glb/datacenter-kit/dc-monitoring-wall.glb",
+      "approxSizeMeters": [
+        3.4,
+        2.2,
+        0.4
+      ],
+      "description": "模型套件 · 机房套件（机房动环监控大屏墙，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "机房动环监控大屏墙",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-monitoring-wall_frame_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_hbez_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_stand_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_stcol_+0.00_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_stcol_+1.35_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_stcol_-1.35_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_vbez_+0.56_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_vbez_-0.56_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-monitoring-wall_wall_ui_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-monitoring-wall_rack",
+          "gltfMaterialName": "MAT_dc_dc-monitoring-wall_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-monitoring-wall_frame_5",
+            "SM_dc_dc-monitoring-wall_hbez_9",
+            "SM_dc_dc-monitoring-wall_stand_base_1",
+            "SM_dc_dc-monitoring-wall_vbez_+0.56_8",
+            "SM_dc_dc-monitoring-wall_vbez_-0.56_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-monitoring-wall_steel",
+          "gltfMaterialName": "MAT_dc_dc-monitoring-wall_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-monitoring-wall_stcol_+0.00_3",
+            "SM_dc_dc-monitoring-wall_stcol_+1.35_4",
+            "SM_dc_dc-monitoring-wall_stcol_-1.35_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-monitoring-wall_noc_w",
+          "gltfMaterialName": "MAT_dc_dc-monitoring-wall_noc_w",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.7,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-monitoring-wall_wall_ui_6"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "机房动环监控大屏墙",
+        "dc-monitoring-wall"
+      ]
+    },
+    {
+      "id": "dc-fire-fm200",
+      "name": "七氟丙烷气体灭火瓶组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-fire-fm200.webp",
+      "glbUrl": "glb/datacenter-kit/dc-fire-fm200.glb",
+      "approxSizeMeters": [
+        1.6,
+        1.85,
+        0.65
+      ],
+      "description": "模型套件 · 机房套件（七氟丙烷气体灭火瓶组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "七氟丙烷气体灭火瓶组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-fire-fm200_cstrap_0.52_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cstrap_1.12_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_4_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_cyl_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_frame_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_fskid_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_manifold_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-fire-fm200_valve_5_16",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-fire-fm200_rack",
+          "gltfMaterialName": "MAT_dc_dc-fire-fm200_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-fire-fm200_cstrap_0.52_3",
+            "SM_dc_dc-fire-fm200_cstrap_1.12_4",
+            "SM_dc_dc-fire-fm200_frame_2",
+            "SM_dc_dc-fire-fm200_fskid_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-fire-fm200_red",
+          "gltfMaterialName": "MAT_dc_dc-fire-fm200_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-fire-fm200_cyl_0_5",
+            "SM_dc_dc-fire-fm200_cyl_1_7",
+            "SM_dc_dc-fire-fm200_cyl_2_9",
+            "SM_dc_dc-fire-fm200_cyl_3_11",
+            "SM_dc_dc-fire-fm200_cyl_4_13",
+            "SM_dc_dc-fire-fm200_cyl_5_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-fire-fm200_steel",
+          "gltfMaterialName": "MAT_dc_dc-fire-fm200_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-fire-fm200_manifold_17"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-fire-fm200_copper",
+          "gltfMaterialName": "MAT_dc_dc-fire-fm200_copper",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_dc_dc-fire-fm200_valve_0_6",
+            "SM_dc_dc-fire-fm200_valve_1_8",
+            "SM_dc_dc-fire-fm200_valve_2_10",
+            "SM_dc_dc-fire-fm200_valve_3_12",
+            "SM_dc_dc-fire-fm200_valve_4_14",
+            "SM_dc_dc-fire-fm200_valve_5_16"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "七氟丙烷气体灭火瓶组",
+        "dc-fire-fm200"
+      ]
+    },
+    {
+      "id": "dc-busway-tap",
+      "name": "智能母线槽插接箱段",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-busway-tap.webp",
+      "glbUrl": "glb/datacenter-kit/dc-busway-tap.glb",
+      "approxSizeMeters": [
+        2.4,
+        0.45,
+        0.35
+      ],
+      "description": "模型套件 · 机房套件（智能母线槽插接箱段，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "智能母线槽插接箱段",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-busway-tap_breaker_hdl_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_bus_rib_+0.125_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_bus_rib_-0.125_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_duct_body_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_hgr_+0.95_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_hgr_-0.95_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-busway-tap_tap_box_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-busway-tap_red",
+          "gltfMaterialName": "MAT_dc_dc-busway-tap_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-busway-tap_breaker_hdl_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-busway-tap_copper",
+          "gltfMaterialName": "MAT_dc_dc-busway-tap_copper",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_dc_dc-busway-tap_bus_rib_+0.125_3",
+            "SM_dc_dc-busway-tap_bus_rib_-0.125_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-busway-tap_galv",
+          "gltfMaterialName": "MAT_dc_dc-busway-tap_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-busway-tap_duct_body_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-busway-tap_steel",
+          "gltfMaterialName": "MAT_dc_dc-busway-tap_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-busway-tap_hgr_+0.95_7",
+            "SM_dc_dc-busway-tap_hgr_-0.95_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-busway-tap_rack",
+          "gltfMaterialName": "MAT_dc_dc-busway-tap_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-busway-tap_tap_box_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "智能母线槽插接箱段",
+        "dc-busway-tap"
+      ]
+    },
+    {
+      "id": "dc-edge-micro-dc",
+      "name": "一体化边缘微型机房",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-edge-micro-dc.webp",
+      "glbUrl": "glb/datacenter-kit/dc-edge-micro-dc.glb",
+      "approxSizeMeters": [
+        1.2,
+        2.15,
+        1.25
+      ],
+      "description": "模型套件 · 机房套件（一体化边缘微型机房，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "一体化边缘微型机房",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-edge-micro-dc_ctrl_col_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_edg_hmi_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_eled_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_eled_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_eled_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_eled_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_eled_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_esrv_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_esrv_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_esrv_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_esrv_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_esrv_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_glass_door_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_shell_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_top_ac_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-edge-micro-dc_top_glow_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_steel",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_ctrl_col_16"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_edgui",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_edgui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_edg_hmi_17"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_el_0",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_el_0",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.898,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_eled_0_7"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_el_1",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_el_1",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.898,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_eled_1_9"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_el_2",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_el_2",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.898,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_eled_2_11"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_el_3",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_el_3",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.898,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_eled_3_13"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_el_4",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_el_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.898,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_eled_4_15"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_rack",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_esrv_0_6",
+            "SM_dc_dc-edge-micro-dc_esrv_1_8",
+            "SM_dc_dc-edge-micro-dc_esrv_2_10",
+            "SM_dc_dc-edge-micro-dc_esrv_3_12",
+            "SM_dc_dc-edge-micro-dc_esrv_4_14",
+            "SM_dc_dc-edge-micro-dc_plinth_1",
+            "SM_dc_dc-edge-micro-dc_top_ac_3"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_glass",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_glass_door_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_edg_w",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_edg_w",
+          "albedoColor": "#e6edf5",
+          "metallic": 0.0,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_shell_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-edge-micro-dc_edg_led",
+          "gltfMaterialName": "MAT_dc_dc-edge-micro-dc_edg_led",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.755,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-edge-micro-dc_top_glow_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "一体化边缘微型机房",
+        "dc-edge-micro-dc"
+      ]
+    },
+    {
+      "id": "dc-liquid-cooling-cdu",
+      "name": "液冷CDU冷量分配单元",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/datacenter-kit/dc-liquid-cooling-cdu.webp",
+      "glbUrl": "glb/datacenter-kit/dc-liquid-cooling-cdu.glb",
+      "approxSizeMeters": [
+        0.9,
+        2.05,
+        1.15
+      ],
+      "description": "模型套件 · 机房套件（液冷CDU冷量分配单元，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "液冷CDU冷量分配单元",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_cdu_ui_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pipe_in_+0.20_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pipe_in_-0.20_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pipe_top_+0.20_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pipe_top_-0.20_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pump_+0.20_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_pump_-0.20_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_dc_dc-liquid-cooling-cdu_window_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_galv",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_body_2"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_cduui",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_cduui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_cdu_ui_10"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_red",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_pipe_in_+0.20_7",
+            "SM_dc_dc-liquid-cooling-cdu_pipe_top_+0.20_8"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_blue",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_blue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_pipe_in_-0.20_4",
+            "SM_dc_dc-liquid-cooling-cdu_pipe_top_-0.20_5"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_rack",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_rack",
+          "albedoColor": "#1c222b",
+          "metallic": 0.72,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_steel",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_steel",
+          "albedoColor": "#64748b",
+          "metallic": 0.84,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_pump_+0.20_9",
+            "SM_dc_dc-liquid-cooling-cdu_pump_-0.20_6"
+          ]
+        },
+        {
+          "name": "MAT_dc_dc-liquid-cooling-cdu_glass",
+          "gltfMaterialName": "MAT_dc_dc-liquid-cooling-cdu_glass",
+          "albedoColor": "#1c4a6e",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_dc_dc-liquid-cooling-cdu_window_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "机房套件",
+        "液冷CDU冷量分配单元",
+        "dc-liquid-cooling-cdu"
+      ]
+    }
+  ]
+}

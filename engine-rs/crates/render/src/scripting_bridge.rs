@@ -137,7 +137,7 @@ pub fn extract_lua_scripts_from_state(
     };
     doc.extensions
         .iter()
-        .filter_map(LuaScriptSource::from_twin_extension)
+        .map(LuaScriptSource::from_twin_extension)
         .collect()
 }
 
@@ -413,11 +413,11 @@ mod tests {
                             code: "-- @lang: lua54\nfunction on_tick(s) end".to_owned(),
                         },
                         TwinExtensionScript {
-                            id: "js_1".to_owned(),
+                            id: "lua_2".to_owned(),
                             target_node_id: None,
-                            name: "JS脚本".to_owned(),
-                            enabled: true,
-                            code: "console.log('js')".to_owned(),
+                            name: "禁用脚本".to_owned(),
+                            enabled: false,
+                            code: "function on_init() end".to_owned(),
                         },
                     ],
                     ..TwinSceneDocument::default()
@@ -440,8 +440,11 @@ mod tests {
         assert_eq!(snapshots[0].position, [1.0, 2.0, 3.0]);
 
         let lua_scripts = extract_lua_scripts_from_state(&state, "");
-        assert_eq!(lua_scripts.len(), 1);
+        assert_eq!(lua_scripts.len(), 2);
         assert_eq!(lua_scripts[0].id, "lua_1");
+        assert!(lua_scripts[0].enabled);
+        assert_eq!(lua_scripts[1].id, "lua_2");
+        assert!(!lua_scripts[1].enabled);
 
         let rev_before = state.scene_revision;
         let outcome = apply_script_commands_to_surface(

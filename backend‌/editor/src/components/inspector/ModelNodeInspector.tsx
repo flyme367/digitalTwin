@@ -407,12 +407,14 @@ export function ModelNodeInspector({
   const instanceCount = countModelNodeInstances(node, allNodes)
   const attachedFxChildren = allNodes.filter(
     (n) =>
-      n.parentId === node.id &&
-      (n.kind === "pathAnimation" ||
-        n.kind === "layerAnimation" ||
-        n.kind === "explodeAnimation" ||
-        n.props?.kitPieceType === "physics-constraint" ||
-        n.props?.kitPieceType === "animation"),
+      (n.parentId === node.id &&
+        (n.kind === "pathAnimation" ||
+          n.kind === "layerAnimation" ||
+          n.kind === "explodeAnimation" ||
+          n.props?.kitPieceType === "physics-constraint" ||
+          n.props?.kitPieceType === "animation")) ||
+      (n.kind === "pathAnimation" &&
+        (n.props?.targetNodeId === node.id || n.props?.["target-id"] === node.id)),
   )
 
   return (

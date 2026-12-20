@@ -280,9 +280,9 @@ function InteractionBatchModalBody({
         targetStates.find((s) => s.id === first.targetStateId)?.name ??
         first.targetStateId ??
         "默认状态"
-      return `// 触发「${triggerName}」交互组示例代码\nconst widget = shanhaibi.getElementById(${JSON.stringify(targetId)});\nwidget?.setState(${JSON.stringify(stName)});`
+      return `-- 触发「${triggerName}」交互组 Lua 5.4 示例代码\nExtension.switch_state(${JSON.stringify(stName)}, ${JSON.stringify(targetId)})`
     }
-    return `// 触发「${triggerName}」交互组示例代码\nconst widget = shanhaibi.getElementById(${JSON.stringify(targetId)});\nwidget?.emit(${JSON.stringify(currentTrigger)}, { source: "dev" });`
+    return `-- 触发「${triggerName}」交互组 Lua 5.4 示例代码\nlocal widget = self.project:get_element_by_id(${JSON.stringify(targetId)})\nif widget then widget:emit(${JSON.stringify(currentTrigger)}, { source = "dev" }) end`
   }, [currentLayer, currentTrigger, groupRules, resolveStatesForTarget, triggerLabelMap])
 
   return (

@@ -115,6 +115,12 @@ impl BinaryLutRegistry {
         }
     }
 
+    /// Returns `true` if a parsed LUT handle is cached for `key`.
+    #[must_use]
+    pub fn has_key(&self, key: &str) -> bool {
+        self.entries.contains_key(key)
+    }
+
     /// Resolves the active LUT handle for `lut_url` if enabled and loaded, or falls back to `identity_lut`.
     #[must_use]
     pub fn resolve_handle(&self, enabled: bool, lut_url: Option<&str>) -> Handle<Image> {

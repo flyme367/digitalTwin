@@ -33,13 +33,13 @@ cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digital
   "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_charts.wasm"
 
 cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
-  --no-default-features --features webgpu \
+  --no-default-features --features webgpu,map2d \
   --target wasm32-unknown-unknown --profile chart-wasm --target-dir "$engine_dir/target"
 "$chart_bindgen" --target web --out-dir dist/pkg --out-name digitaltwin_web --remove-name-section \
   "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"
 
 cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
-  --no-default-features --features webgl2 \
+  --no-default-features --features webgl2,map2d \
   --target wasm32-unknown-unknown --profile chart-wasm --target-dir "$engine_dir/target"
 "$chart_bindgen" --target web --out-dir dist/pkg --out-name digitaltwin_web_webgl2 --remove-name-section \
   "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"

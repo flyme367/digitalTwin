@@ -173,11 +173,38 @@ export function BoardTabs({
   const tabsStripRef = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const renameInputRef = useRef<HTMLInputElement>(null)
+  const debugSectionRef = useRef<HTMLElement>(null)
 
   const activeIndex = boards.findIndex((board) => board.id === activeId)
   const effectivePercent = zoom === "fit" ? fitPercent : zoom
   const displayZoom = `${effectivePercent.toFixed(2)}%`
   const systemLogsCount = debugLogs.filter((entry) => entry.channel === "system").length
+  const devLogsCount = debugLogs.filter((entry) => entry.channel === "dev").length
+  const devErrorCount = debugLogs.filter(
+    (entry) => entry.channel === "dev" && entry.level === "error",
+  ).length
+
+  useEffect(() => {
+    const onOpenDebug = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ channel?: "dev" | "system" }>).detail
+      setDebugChannel(detail?.channel === "system" ? "system" : "dev")
+      setDebugOpen(true)
+    }
+    window.addEventListener("dt:open-debug-panel", onOpenDebug)
+    return () => {
+      window.removeEventListener("dt:open-debug-panel", onOpenDebug)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!debugOpen) return
+    const viewport = debugSectionRef.current?.querySelector<HTMLElement>(
+      '[data-slot="scroll-area-viewport"]',
+    )
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight
+    }
+  }, [debugChannel, debugLogs.length, debugOpen])
 
   const triggerWarningToast = useCallback(
     (msg: string) => {
@@ -418,6 +445,7 @@ export function BoardTabs({
 
       {debugOpen && (
         <section
+          ref={debugSectionRef}
           aria-label="调试面板"
           className="flex h-[230px] shrink-0 flex-col border-t border-border bg-card"
         >
@@ -443,9 +471,17 @@ export function BoardTabs({
                 <TabsList variant="line" className="h-9 gap-2 bg-transparent p-0">
                   <TabsTrigger
                     value="dev"
-                    className="h-9 rounded-none border-b-2 border-transparent px-2 text-xs text-muted-foreground after:bg-primary data-[state=active]:!border-primary data-[state=active]:bg-transparent data-[state=active]:!text-foreground"
+                    className="h-9 gap-1.5 rounded-none border-b-2 border-transparent px-2 text-xs text-muted-foreground after:bg-primary data-[state=active]:!border-primary data-[state=active]:bg-transparent data-[state=active]:!text-foreground"
                   >
-                    二次开发输出
+                    <span>二次开发输出</span>
+                    {devLogsCount > 0 ? (
+                      <Badge
+                        variant={devErrorCount > 0 ? "destructive" : "secondary"}
+                        className="h-4 px-1 text-[10px] tabular-nums"
+                      >
+                        {devLogsCount}
+                      </Badge>
+                    ) : null}
                   </TabsTrigger>
                   <TabsTrigger
                     value="system"
@@ -524,7 +560,7 @@ export function BoardTabs({
                         submitDebugCommand()
                       }
                     }}
-                    placeholder="输入命令：help / boards / layers / clear"
+                    placeholder="输入命令 (help / scripts / reload / clear) 或直接运行 Lua (如 = element.name)"
                     aria-label="调试控制台命令"
                     className="h-7 font-mono text-xs"
                   />

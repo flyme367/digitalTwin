@@ -6,20 +6,54 @@ import {
   ChevronDown,
   Database,
   Download,
-  FileSearch,
   FileText,
-  FolderPlus,
-  FolderX,
   Heading,
-  LayoutGrid,
   LogOut,
   Maximize2,
   Scan,
   Send,
   Sparkles,
 } from "lucide-react"
+import {
+  OpAlignBottomIcon,
+  OpAlignCenterHIcon,
+  OpAlignHorizontalCenterIcon,
+  OpAlignIcon,
+  OpAlignLeftIcon,
+  OpAlignMiddleVIcon,
+  OpAlignRightIcon,
+  OpAlignTopIcon,
+  OpAlignVerticalCenterIcon,
+  OpCopyIcon,
+  OpDeleteIcon,
+  OpDistributeBottomIcon,
+  OpDistributeCenterHIcon,
+  OpDistributeIcon,
+  OpDistributeLeftIcon,
+  OpDistributeMiddleVIcon,
+  OpDistributeRightIcon,
+  OpDistributeTopIcon,
+  OpGroupIcon,
+  OpHistoryIcon,
+  OpLayerBottomIcon,
+  OpLayerDownIcon,
+  OpLayerIcon,
+  OpLayerTopIcon,
+  OpLayerUpIcon,
+  OpMenuTriggerIcon,
+  OpPasteIcon,
+  OpRedoIcon,
+  OpResourceCheckIcon,
+  OpSelectAllIcon,
+  OpUndoIcon,
+  OpUngroupIcon,
+} from "@/components/OperationMenuIcons"
 import { RenameDialog } from "@/components/RenameDialog"
-import { AssetCheckModal, type AssetBoardRole } from "@/components/modals/AssetCheckModal"
+import {
+  AssetCheckModal,
+  type AssetBoardRole,
+  type AssetCheckModalProps,
+} from "@/components/modals/AssetCheckModal"
 import { HistoryModal } from "@/components/modals/HistoryModal"
 import { ProjectSettingsModal } from "@/components/modals/ProjectSettingsModal"
 import { editorUrl, projectsApi, type DataSourceDef, type ProjectSettings, type ProjectWithExtras } from "@/lib/api"
@@ -47,7 +81,6 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import {
   Menubar,
-  MenubarCheckboxItem,
   MenubarContent,
   MenubarGroup,
   MenubarItem,
@@ -91,6 +124,7 @@ export type ToolbarHistoryEntry = {
 }
 
 export type EditorToolbarProps = {
+  projectId?: string
   name: string
   board?: boolean
   boardCount?: number
@@ -109,6 +143,8 @@ export type EditorToolbarProps = {
   canRedo?: boolean
   historyEntries?: ToolbarHistoryEntry[]
   hasSelection?: boolean
+  selectedCount?: number
+  unlockedSelectedCount?: number
   canPaste?: boolean
   canGroup?: boolean
   canUngroup?: boolean
@@ -128,7 +164,10 @@ export type EditorToolbarProps = {
   onName: (name: string) => void
   onSaveProjectSettings?: (nextSettings: ProjectSettings, nextProjectName?: string) => void | Promise<void>
   onSaveAs?: (nextName: string) => Promise<ProjectWithExtras | null | undefined>
+  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string }) => Promise<void>
   onJumpToLayer?: (boardId: string, role: AssetBoardRole, layerId?: string) => void
+  onReplaceAsset?: AssetCheckModalProps["onReplaceAsset"]
+  onRestoredHistory?: (project: ProjectWithExtras) => void
   onBack: () => void
   onSave: () => void
   onAddBoard: () => void
@@ -182,7 +221,33 @@ function isValidProjectName(value: string): boolean {
   return Boolean(trimmed) && Array.from(trimmed).length <= 120 && !/\p{Cc}/u.test(trimmed)
 }
 
+function isMacPlatform(): boolean {
+  if (typeof navigator === "undefined") return true
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
+  const platform = nav.userAgentData?.platform ?? nav.platform ?? nav.userAgent ?? ""
+  return /mac|iphone|ipad|ipod/i.test(platform)
+}
+
+const ALIGN_TOOLBAR_ITEMS: Array<{ action: AlignmentAction; label: string; Icon: typeof OpAlignTopIcon }> = [
+  { action: "top", label: "顶对齐", Icon: OpAlignTopIcon },
+  { action: "middle-v", label: "垂直居中对齐", Icon: OpAlignMiddleVIcon },
+  { action: "bottom", label: "底对齐", Icon: OpAlignBottomIcon },
+  { action: "left", label: "左对齐", Icon: OpAlignLeftIcon },
+  { action: "center-x", label: "水平居中对齐", Icon: OpAlignCenterHIcon },
+  { action: "right", label: "右对齐", Icon: OpAlignRightIcon },
+]
+
+const DISTRIBUTE_TOOLBAR_ITEMS: Array<{ action: DistributeAction; label: string; Icon: typeof OpDistributeTopIcon }> = [
+  { action: "top", label: "按顶分布", Icon: OpDistributeTopIcon },
+  { action: "middle-v", label: "垂直居中分布", Icon: OpDistributeMiddleVIcon },
+  { action: "bottom", label: "按底分布", Icon: OpDistributeBottomIcon },
+  { action: "left", label: "按左分布", Icon: OpDistributeLeftIcon },
+  { action: "center-x", label: "水平居中分布", Icon: OpDistributeCenterHIcon },
+  { action: "right", label: "按右分布", Icon: OpDistributeRightIcon },
+]
+
 export function EditorToolbar({
+  projectId,
   name,
   board: _board = true,
   boardCount = 1,
@@ -201,16 +266,18 @@ export function EditorToolbar({
   canRedo = false,
   historyEntries,
   hasSelection = false,
+  selectedCount,
+  unlockedSelectedCount,
   canPaste = false,
   canGroup = false,
   canUngroup = false,
   selectedLocked = false,
   allSelectedLocked,
-  grid = true,
-  rulers = true,
-  guidesVisible = true,
-  guidesLocked = false,
-  hasCustomGuides = false,
+  grid: _grid = true,
+  rulers: _rulers = true,
+  guidesVisible: _guidesVisible = true,
+  guidesLocked: _guidesLocked = false,
+  hasCustomGuides: _hasCustomGuides = false,
   renameOpen: controlledRenameOpen,
   onRenameOpenChange,
   settingsOpen: controlledSettingsOpen,
@@ -220,7 +287,10 @@ export function EditorToolbar({
   onName,
   onSaveProjectSettings,
   onSaveAs,
+  onExportDtpj,
   onJumpToLayer,
+  onReplaceAsset,
+  onRestoredHistory,
   onBack,
   onSave,
   onAddBoard,
@@ -245,12 +315,12 @@ export function EditorToolbar({
   onLayerOrder,
   onAlign,
   onDistribute,
-  onToggleGrid,
-  onToggleRulers,
-  onToggleGuidesVisible,
-  onToggleGuidesLocked,
-  onAddCenterGuides,
-  onClearGuides,
+  onToggleGrid: _onToggleGrid,
+  onToggleRulers: _onToggleRulers,
+  onToggleGuidesVisible: _onToggleGuidesVisible,
+  onToggleGuidesLocked: _onToggleGuidesLocked,
+  onAddCenterGuides: _onAddCenterGuides,
+  onClearGuides: _onClearGuides,
   onOpenHistory,
   onAdd3D,
   onSelectCanvas,
@@ -294,6 +364,10 @@ export function EditorToolbar({
   const canSave = !busy && !invalidName
   const effectiveLocked = allSelectedLocked ?? selectedLocked
   const layerMutateDisabled = busy || !hasSelection || effectiveLocked
+  const effectiveUnlockedCount =
+    unlockedSelectedCount ?? selectedCount ?? (hasSelection && !effectiveLocked ? 1 : 0)
+  const isMac = isMacPlatform()
+  const showAlignToolbar = !isTwinEditMode && effectiveUnlockedCount >= 2
   const saveStateLabel = pending ? "保存中" : dirty ? "未保存" : "已保存"
   const avatarInitial = Array.from(name.trim())[0]?.toUpperCase() || "项"
   const visitorPasswordActive = Boolean(projectSettings.visitorConfig?.requirePassword)
@@ -423,7 +497,7 @@ export function EditorToolbar({
 
             <MenubarMenu>
               <MenubarTrigger className={menubarTriggerClass}>
-                <LayoutGrid aria-hidden="true" />
+                <OpMenuTriggerIcon />
                 <span>操作</span>
                 <ChevronDown aria-hidden="true" />
               </MenubarTrigger>
@@ -433,123 +507,168 @@ export function EditorToolbar({
                     disabled={!canUndo || busy}
                     onSelect={() => onUndo?.()}
                   >
+                    <OpUndoIcon />
                     撤销(Z)
-                    <MenubarShortcut>⌘Z</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘Z" : "Ctrl + Z"}</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem
                     disabled={!canRedo || busy}
                     onSelect={() => onRedo?.()}
                   >
+                    <OpRedoIcon />
                     恢复(Y)
-                    <MenubarShortcut>⌘Y</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘Y" : "Ctrl + Y"}</MenubarShortcut>
                   </MenubarItem>
-                </MenubarGroup>
-                <MenubarSeparator />
-                <MenubarGroup>
                   <MenubarItem
                     disabled={!hasSelection || busy}
                     onSelect={() => onCopy?.()}
                   >
+                    <OpCopyIcon />
                     复制(C)
-                    <MenubarShortcut>⌘C</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘C" : "Ctrl + C"}</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem
                     disabled={!canPaste || busy}
                     onSelect={() => onPaste?.()}
                   >
+                    <OpPasteIcon />
                     粘贴(V)
-                    <MenubarShortcut>⌘V</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘V" : "Ctrl + V"}</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem
                     disabled={layerMutateDisabled}
                     onSelect={() => onDelete?.()}
                   >
+                    <OpDeleteIcon />
                     删除
-                    <MenubarShortcut>⌘⌫</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘Backspace" : "Delete"}</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem disabled={busy} onSelect={() => onSelectAll?.()}>
+                    <OpSelectAllIcon />
                     全选(A)
-                    <MenubarShortcut>⌘A</MenubarShortcut>
+                    <MenubarShortcut>{isMac ? "⌘A" : "Ctrl + A"}</MenubarShortcut>
                   </MenubarItem>
-                </MenubarGroup>
-                <MenubarSeparator />
-                <MenubarGroup>
                   <MenubarSub>
-                    <MenubarSubTrigger disabled={layerMutateDisabled}>
+                    <MenubarSubTrigger disabled={busy || effectiveUnlockedCount < 1}>
+                      <OpLayerIcon />
                       图层
                     </MenubarSubTrigger>
                     <MenubarSubContent className="min-w-32">
                       <MenubarGroup>
                         <MenubarItem onSelect={() => onLayerOrder?.("top")}>
+                          <OpLayerTopIcon />
                           置于顶层
                         </MenubarItem>
                         <MenubarItem onSelect={() => onLayerOrder?.("bottom")}>
+                          <OpLayerBottomIcon />
                           置于底层
                         </MenubarItem>
                         <MenubarItem onSelect={() => onLayerOrder?.("up")}>
+                          <OpLayerUpIcon />
                           上移一层
                         </MenubarItem>
                         <MenubarItem onSelect={() => onLayerOrder?.("down")}>
+                          <OpLayerDownIcon />
                           下移一层
                         </MenubarItem>
                       </MenubarGroup>
                     </MenubarSubContent>
                   </MenubarSub>
                   <MenubarSub>
-                    <MenubarSubTrigger disabled={layerMutateDisabled}>
+                    <MenubarSubTrigger disabled={busy || effectiveUnlockedCount < 1}>
+                      <OpAlignIcon />
                       对齐
                     </MenubarSubTrigger>
                     <MenubarSubContent className="min-w-36">
                       <MenubarGroup>
-                        <MenubarItem onSelect={() => onAlign?.("center-h")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount !== 1}
+                          onSelect={() => onAlign?.("center-h")}
+                        >
+                          <OpAlignHorizontalCenterIcon />
                           水平居中
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("center-v")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount !== 1}
+                          onSelect={() => onAlign?.("center-v")}
+                        >
+                          <OpAlignVerticalCenterIcon />
                           垂直居中
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("top")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("top")}
+                        >
+                          <OpAlignTopIcon />
                           顶对齐(T)
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("middle-v")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("middle-v")}
+                        >
+                          <OpAlignMiddleVIcon />
                           垂直居中对齐(M)
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("bottom")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("bottom")}
+                        >
+                          <OpAlignBottomIcon />
                           底对齐(B)
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("left")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("left")}
+                        >
+                          <OpAlignLeftIcon />
                           左对齐(L)
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("center-x")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("center-x")}
+                        >
+                          <OpAlignCenterHIcon />
                           水平居中对齐(C)
                         </MenubarItem>
-                        <MenubarItem onSelect={() => onAlign?.("right")}>
+                        <MenubarItem
+                          disabled={busy || effectiveUnlockedCount < 2}
+                          onSelect={() => onAlign?.("right")}
+                        >
+                          <OpAlignRightIcon />
                           右对齐(R)
                         </MenubarItem>
                       </MenubarGroup>
                     </MenubarSubContent>
                   </MenubarSub>
                   <MenubarSub>
-                    <MenubarSubTrigger disabled={layerMutateDisabled}>
+                    <MenubarSubTrigger disabled={busy || effectiveUnlockedCount < 3}>
+                      <OpDistributeIcon />
                       排列
                     </MenubarSubTrigger>
                     <MenubarSubContent className="min-w-36">
                       <MenubarGroup>
                         <MenubarItem onSelect={() => onDistribute?.("top")}>
+                          <OpDistributeTopIcon />
                           按顶分布(T)
                         </MenubarItem>
                         <MenubarItem onSelect={() => onDistribute?.("middle-v")}>
+                          <OpDistributeMiddleVIcon />
                           垂直居中分布(M)
                         </MenubarItem>
                         <MenubarItem onSelect={() => onDistribute?.("bottom")}>
+                          <OpDistributeBottomIcon />
                           按底分布(B)
                         </MenubarItem>
                         <MenubarItem onSelect={() => onDistribute?.("left")}>
+                          <OpDistributeLeftIcon />
                           按左分布(L)
                         </MenubarItem>
                         <MenubarItem onSelect={() => onDistribute?.("center-x")}>
+                          <OpDistributeCenterHIcon />
                           水平居中分布(C)
                         </MenubarItem>
                         <MenubarItem onSelect={() => onDistribute?.("right")}>
+                          <OpDistributeRightIcon />
                           按右分布(R)
                         </MenubarItem>
                       </MenubarGroup>
@@ -559,68 +678,22 @@ export function EditorToolbar({
                     disabled={busy || !canGroup || !onGroupSelection}
                     onSelect={() => onGroupSelection?.()}
                   >
-                    <FolderPlus aria-hidden="true" />
+                    <OpGroupIcon />
                     合并到分组
-                    <MenubarShortcut>Ctrl+G</MenubarShortcut>
                   </MenubarItem>
                   <MenubarItem
                     disabled={busy || !canUngroup || !onUngroupSelection}
                     onSelect={() => onUngroupSelection?.()}
                   >
-                    <FolderX aria-hidden="true" />
+                    <OpUngroupIcon />
                     取消分组
-                    <MenubarShortcut>Ctrl+Shift+G</MenubarShortcut>
                   </MenubarItem>
-                </MenubarGroup>
-                <MenubarSeparator />
-                <MenubarGroup>
-                  <MenubarCheckboxItem
-                    checked={grid}
-                    onCheckedChange={(checked) => onToggleGrid?.(checked === true)}
-                  >
-                    显示网格
-                  </MenubarCheckboxItem>
-                  <MenubarCheckboxItem
-                    checked={rulers}
-                    onCheckedChange={(checked) => onToggleRulers?.(checked === true)}
-                  >
-                    显示标尺
-                  </MenubarCheckboxItem>
-                  <MenubarCheckboxItem
-                    checked={guidesVisible}
-                    onCheckedChange={(checked) => onToggleGuidesVisible?.(checked === true)}
-                  >
-                    显示辅助线
-                    <MenubarShortcut>Ctrl+;</MenubarShortcut>
-                  </MenubarCheckboxItem>
-                  <MenubarCheckboxItem
-                    checked={guidesLocked}
-                    onCheckedChange={(checked) => onToggleGuidesLocked?.(checked === true)}
-                  >
-                    锁定辅助线
-                    <MenubarShortcut>Ctrl+Alt+;</MenubarShortcut>
-                  </MenubarCheckboxItem>
-                  {onAddCenterGuides && (
-                    <MenubarItem
-                      disabled={busy || guidesLocked || !guidesVisible}
-                      onSelect={() => onAddCenterGuides()}
-                    >
-                      添加中心参考线
-                    </MenubarItem>
-                  )}
-                  {onClearGuides && (
-                    <MenubarItem
-                      disabled={busy || guidesLocked || !hasCustomGuides}
-                      onSelect={() => onClearGuides()}
-                    >
-                      清空辅助线
-                    </MenubarItem>
-                  )}
                   <MenubarItem disabled={busy} onSelect={() => setAssetCheckOpen(true)}>
-                    <FileSearch aria-hidden="true" />
+                    <OpResourceCheckIcon />
                     项目素材检查
                   </MenubarItem>
                   <MenubarItem disabled={busy} onSelect={openHistoryDialog}>
+                    <OpHistoryIcon />
                     历史记录
                   </MenubarItem>
                 </MenubarGroup>
@@ -756,6 +829,61 @@ export function EditorToolbar({
 
           <Separator orientation="vertical" />
         </div>
+
+        {showAlignToolbar && (
+          <div className="tools flex h-full min-w-0 flex-1 items-center justify-center overflow-x-auto px-2">
+            <div className="align-toolbar flex items-center gap-0.5" aria-label="对齐与分布工具栏">
+              <div className="align active flex items-center">
+                {ALIGN_TOOLBAR_ITEMS.map(({ action, label, Icon }) => (
+                  <Tooltip key={action}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        disabled={busy || effectiveUnlockedCount < 2}
+                        onClick={() => onAlign?.(action)}
+                        className="btn-wrapper flex h-[28px] w-[30px] items-center justify-center rounded-[2px] text-foreground transition-colors hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:text-muted-foreground/45 disabled:hover:bg-transparent"
+                      >
+                        <Icon className="size-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <span>{label}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+              <Separator orientation="vertical" className="mx-1.5 h-5" />
+              <div
+                className={cn(
+                  "distribute flex items-center",
+                  effectiveUnlockedCount >= 3 && "active",
+                )}
+              >
+                {DISTRIBUTE_TOOLBAR_ITEMS.map(({ action, label, Icon }) => (
+                  <Tooltip key={action}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        disabled={busy || effectiveUnlockedCount < 3}
+                        onClick={() => onDistribute?.(action)}
+                        className="btn-wrapper flex h-[28px] w-[30px] items-center justify-center rounded-[2px] text-foreground transition-colors hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:text-muted-foreground/45 disabled:hover:bg-transparent"
+                      >
+                        <Icon className="size-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      <span>{label}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="right-menu ml-auto flex items-center gap-2 pr-4">
           <output className="sr-only" aria-live="polite">{saveStateLabel}</output>
@@ -902,6 +1030,7 @@ export function EditorToolbar({
                 initialName={`${name || "未命名项目"} 副本`}
                 onClose={() => setSaveAsOpen(false)}
                 onSaveAs={onSaveAs}
+                onExportDtpj={onExportDtpj}
                 onFallbackExport={onExport}
               />
             )}
@@ -935,11 +1064,15 @@ export function EditorToolbar({
           onJumpToLayer={(boardId, role, layerId) => {
             onJumpToLayer?.(boardId, role, layerId)
           }}
+          onReplaceAsset={onReplaceAsset}
         />
 
         <HistoryModal
           open={historyOpen}
           onOpenChange={setHistoryOpen}
+          projectId={projectId}
+          hasPendingChanges={dirty}
+          onRestoredProject={onRestoredHistory}
           entries={historyEntries}
           canUndo={canUndo}
           canRedo={canRedo}
@@ -958,12 +1091,14 @@ function SaveAsDialogBody({
   initialName,
   onClose,
   onSaveAs,
+  onExportDtpj,
   onFallbackExport,
 }: {
   projectName: string
   initialName: string
   onClose: () => void
   onSaveAs?: (nextName: string) => Promise<ProjectWithExtras | null | undefined>
+  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string }) => Promise<void>
   onFallbackExport?: () => void
 }) {
   const saveAsInputId = useId()
@@ -998,10 +1133,18 @@ function SaveAsDialogBody({
       setSaveAsPending(true)
       setSaveAsError("")
       try {
-        await projectsApi.exportDtpj(editorId, {
-          convertDynamicToStatic,
-          filename: `${safeName}.dtpj`,
-        })
+        const finalFilename = `${safeName}.dtpj`
+        if (onExportDtpj) {
+          await onExportDtpj({
+            convertDynamicToStatic,
+            filename: finalFilename,
+          })
+        } else {
+          await projectsApi.exportDtpj(editorId, {
+            convertDynamicToStatic,
+            filename: finalFilename,
+          })
+        }
         onClose()
       } catch (cause) {
         setSaveAsError(cause instanceof Error ? cause.message : "导出 .dtpj 文件失败，请重试。")

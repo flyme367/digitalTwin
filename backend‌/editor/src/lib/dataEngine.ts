@@ -7,6 +7,7 @@ import { aggregateNumericValues, withGradientBarDefaultAggregation } from "@/ven
 import { buildSunburstTreeFromFlat, normalizeSunburstNode } from "@/vendor/data-wind/data/chartDataTransforms"
 
 import { tryParseJson } from "@/lib/data/authCrypto"
+import { evaluateUniversalLinkage } from "@/lib/linkageSelectionRuntime"
 import type { ColumnDataType } from "@/lib/data/connectors"
 import {
   buildConditionContext,
@@ -1111,68 +1112,17 @@ export function evaluateLinkage(
     ?? "name",
   )
 
-  const matchingSelections = selections.filter((sel) => {
-    if (sel.sourceLayerId === targetLayer.id) return false
-    const sourceLayer = allLayers.find((l) => l.id === sel.sourceLayerId)
-    const sourceLinkage = asRecord(asRecord(sourceLayer?.chart?.data).linkage) as LinkageConfig
-    if (sourceLinkage.broadcastEnabled === false) return false
-    if (sourceLinkage.broadcastMode === "include" && !sourceLinkage.broadcastTargetIds?.includes(targetLayer.id)) {
-      return false
-    }
-    if (sourceLinkage.broadcastMode === "exclude" && sourceLinkage.broadcastTargetIds?.includes(targetLayer.id)) {
-      return false
-    }
-    if (linkage.receiveMode === "include" && !linkage.receiveSourceIds?.includes(sel.sourceLayerId)) {
-      return false
-    }
-    if (linkage.receiveMode === "exclude" && linkage.receiveSourceIds?.includes(sel.sourceLayerId)) {
-      return false
-    }
-    return true
-  })
-
-  if (matchingSelections.length === 0) {
-    return { rows: sourceRows, linkedIndices: sourceRows.map((_, i) => i) }
-  }
-
-  const indexed = sourceRows.map((row, index) => ({ row, index }))
-  const filtered = indexed.filter(({ row }) => {
-    return matchingSelections.every((sel) => {
-      const sameSource =
-        sel.sourceMode === "public"
-        && targetSourceMode === "public"
-        && sel.publicSourceId
-        && sel.publicSourceId === targetPublicSourceId
-      const matchMode = linkage.matchMode ?? "auto"
-
-      // Explicit field binding map if configured
-      const boundTargetCol = linkage.bindingMap && sel.categoryField
-        ? linkage.bindingMap[sel.categoryField]
-        : undefined
-      if (boundTargetCol && Object.hasOwn(row, boundTargetCol)) {
-        return String(row[boundTargetCol] ?? "") === sel.categoryValue
-      }
-
-      if (sameSource && matchMode !== "crossSource") {
-        // Same-source linkage: match on source category field or direct row match
-        if (sel.categoryField && Object.hasOwn(row, sel.categoryField)) {
-          return String(row[sel.categoryField] ?? "") === sel.categoryValue
-        }
-        return String(row[targetCategoryCol] ?? row.name ?? "") === sel.categoryValue
-      }
-
-      // Cross-source linkage: match by common field name or target category column
-      if (sel.categoryField && Object.hasOwn(row, sel.categoryField)) {
-        return String(row[sel.categoryField] ?? "") === sel.categoryValue
-      }
-      return String(row[targetCategoryCol] ?? row.name ?? "") === sel.categoryValue
-    })
-  })
-
-  return {
-    rows: filtered.map((item) => item.row),
-    linkedIndices: filtered.map((item) => item.index),
-  }
+  return evaluateUniversalLinkage(
+    targetLayer,
+    sourceRows,
+    selections,
+    allLayers,
+    {
+      sourceMode: targetSourceMode,
+      publicSourceId: targetPublicSourceId,
+      targetCategoryCol,
+    },
+  )
 }
 
 type IndexedChartRow = { row: Row; sourceIndex: number }
@@ -1180,7 +1130,7 @@ type IndexedChartRow = { row: Row; sourceIndex: number }
 function applyFilterConfig(
   rows: IndexedChartRow[],
   filterCfg: DataFilterConfig,
-  context: KitConditionContext,
+  context: KitConditionContext | undefined,
   fallbackCondId?: string,
 ): IndexedChartRow[] {
   if (filterCfg.enabled === false) return rows
@@ -1197,7 +1147,7 @@ function applyFilterConfig(
     const count = Number.isFinite(parsedLimit) ? Math.max(0, Math.trunc(parsedLimit)) : rows.length
     return rows.slice(start, start + count)
   }
-  if (mode === "condition") {
+  if (mode === "condition" && context) {
     const condId = filterCfg.conditionId ?? fallbackCondId ?? ""
     const cond = context.conditions.find((c) => c.id === condId)
     if (cond) {
@@ -1217,6 +1167,21 @@ function applyFilterConfig(
     return rows.filter((_, index) => selected.has(values[index]!))
   }
   return rows
+}
+
+/**
+ * 通用数据筛选入口（Charts / Kits / Native Widgets / Map2D / Twin3D 四端共用）。
+ * 支持 none / rowIndex / condition / limit (startRow + limitCount) / direct 五种模式。
+ */
+export function applyUniversalRowFilter(
+  rows: readonly Row[],
+  filterCfg: DataFilterConfig | undefined,
+  context?: KitConditionContext,
+  fallbackCondId?: string,
+): Row[] {
+  if (!filterCfg || rows.length === 0) return [...rows]
+  const indexed = rows.map((row, sourceIndex) => ({ row, sourceIndex }))
+  return applyFilterConfig(indexed, filterCfg, context, fallbackCondId).map((item) => item.row)
 }
 
 function applyAllFilterModes(
@@ -2089,6 +2054,10 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
   const ov = overridesMap?.[stateMode]
   if (!ov) return layer
   const chartOv = ov.chart && typeof ov.chart === "object" ? (ov.chart as Record<string, unknown>) : undefined
+  const chartDataOv =
+    ov.chartData && typeof ov.chartData === "object" ? (ov.chartData as Record<string, unknown>) : undefined
+  const kitOv =
+    ov.kit && typeof ov.kit === "object" ? (ov.kit as Record<string, unknown>) : undefined
   const wcOv =
     ov.widgetConfig && typeof ov.widgetConfig === "object"
       ? (ov.widgetConfig as Record<string, unknown>)
@@ -2133,13 +2102,51 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
           } as EditableLayer["media"],
         }
       : {}),
-    ...(layer.chart && chartOv
+    ...(layer.kit && kitOv
+      ? {
+          kit: {
+            ...layer.kit,
+            ...(kitOv.publicSourceId !== undefined ? { publicSourceId: kitOv.publicSourceId } : {}),
+            ...(kitOv.options && typeof kitOv.options === "object"
+              ? {
+                  options: {
+                    ...((layer.kit as unknown as Record<string, unknown>).options as Record<string, unknown> | undefined),
+                    ...(kitOv.options as Record<string, unknown>),
+                  },
+                }
+              : {}),
+            source: {
+              ...layer.kit.source,
+              ...(kitOv.sourceData && typeof kitOv.sourceData === "object"
+                ? {
+                    data: {
+                      ...(layer.kit.source.data as Record<string, unknown> | undefined),
+                      ...(kitOv.sourceData as Record<string, unknown>),
+                    },
+                  }
+                : {}),
+              ...(kitOv.sourceOptions && typeof kitOv.sourceOptions === "object"
+                ? {
+                    options: {
+                      ...(layer.kit.source.options as Record<string, unknown> | undefined),
+                      ...(kitOv.sourceOptions as Record<string, unknown>),
+                    },
+                  }
+                : {}),
+            },
+          } as EditableLayer["kit"],
+        }
+      : {}),
+    ...(layer.chart && (chartOv || chartDataOv)
       ? {
           chart: {
             ...layer.chart,
             data: {
               ...layer.chart.data,
-              chart: { ...(layer.chart.data.chart as Record<string, unknown> | undefined), ...chartOv },
+              ...chartDataOv,
+              ...(chartOv
+                ? { chart: { ...(layer.chart.data.chart as Record<string, unknown> | undefined), ...chartOv } }
+                : {}),
             },
           },
         }
@@ -2211,9 +2218,41 @@ export function applyStateAwareLayerPatch(
         }
       }
     }
+    const nextChartDataOv: Record<string, unknown> = {
+      ...(currentOv.chartData as Record<string, unknown> | undefined),
+    }
+    const CHART_DATA_ISOLATED_KEYS = [
+      "rows",
+      "publicSourceId",
+      "publicTableId",
+      "fieldBindings",
+      "chartFields",
+      "tBarFields",
+      "dataFilter",
+      "sourceMode",
+      "dataSourceMode",
+      "chartInput",
+    ] as const
+    if (effectivePatch.chart) {
+      const nextChartDataRec = effectivePatch.chart.data as Record<string, unknown>
+      const baseDataRec = baseData as Record<string, unknown>
+      for (const dk of CHART_DATA_ISOLATED_KEYS) {
+        if (!Object.hasOwn(nextChartDataRec, dk)) continue
+        const v = nextChartDataRec[dk]
+        if (v === undefined || shallowValueEqual(baseDataRec[dk], v)) {
+          delete nextChartDataOv[dk]
+        } else {
+          nextChartDataOv[dk] = v
+        }
+      }
+    }
     const nextOv: Record<string, unknown> = {
       ...currentOv,
       chart: nextChartOv,
+      ...(Object.keys(nextChartDataOv).length > 0 ? { chartData: nextChartDataOv } : {}),
+    }
+    if (Object.keys(nextChartDataOv).length === 0) {
+      delete nextOv.chartData
     }
     for (const k of STATE_LAYER_STYLE_KEYS) {
       if (Object.hasOwn(effectivePatch, k)) {
@@ -2233,10 +2272,11 @@ export function applyStateAwareLayerPatch(
   const hasWidgetConfigPatch = effectivePatch.widgetConfig !== undefined
   const hasControlPatch = effectivePatch.control !== undefined
   const hasMediaPatch = effectivePatch.media !== undefined
+  const hasKitPatch = effectivePatch.kit !== undefined
 
   if (
     !layer.chart &&
-    (hasStateStyleProp || hasWidgetConfigPatch || hasControlPatch || hasMediaPatch || Object.keys(syncedGeomPatch).length > 0)
+    (hasStateStyleProp || hasWidgetConfigPatch || hasControlPatch || hasMediaPatch || hasKitPatch || Object.keys(syncedGeomPatch).length > 0)
   ) {
     const baseWc = (layer.widgetConfig ?? {}) as Record<string, unknown>
     const rawOverrides = baseWc.stateOverrides as Record<string, Record<string, unknown>> | undefined
@@ -2322,6 +2362,64 @@ export function applyStateAwareLayerPatch(
       }
       if (Object.keys(mediaOv).length > 0) nextOv.media = mediaOv
       else delete nextOv.media
+    }
+
+    if (hasKitPatch && effectivePatch.kit && layer.kit) {
+      const kitOv: Record<string, unknown> = {
+        ...(nextOv.kit && typeof nextOv.kit === "object" ? (nextOv.kit as Record<string, unknown>) : {}),
+      }
+      const baseKitRec = layer.kit as unknown as Record<string, unknown>
+      const incKitRec = effectivePatch.kit as unknown as Record<string, unknown>
+      if (Object.hasOwn(incKitRec, "publicSourceId")) {
+        if (shallowValueEqual(baseKitRec.publicSourceId, incKitRec.publicSourceId)) {
+          delete kitOv.publicSourceId
+        } else {
+          kitOv.publicSourceId = incKitRec.publicSourceId
+        }
+      }
+      if (incKitRec.options && typeof incKitRec.options === "object") {
+        const baseOpts = (baseKitRec.options ?? {}) as Record<string, unknown>
+        const nextOptsOv: Record<string, unknown> = {
+          ...(kitOv.options && typeof kitOv.options === "object" ? (kitOv.options as Record<string, unknown>) : {}),
+        }
+        for (const [k, v] of Object.entries(incKitRec.options as Record<string, unknown>)) {
+          if (v === undefined || shallowValueEqual(baseOpts[k], v)) delete nextOptsOv[k]
+          else nextOptsOv[k] = v
+        }
+        if (Object.keys(nextOptsOv).length > 0) kitOv.options = nextOptsOv
+        else delete kitOv.options
+      }
+      if (effectivePatch.kit.source) {
+        const baseSrcData = (layer.kit.source.data ?? {}) as Record<string, unknown>
+        const incSrcData = (effectivePatch.kit.source.data ?? {}) as Record<string, unknown>
+        const dataOv: Record<string, unknown> = {
+          ...(kitOv.sourceData && typeof kitOv.sourceData === "object"
+            ? (kitOv.sourceData as Record<string, unknown>)
+            : {}),
+        }
+        for (const [k, v] of Object.entries(incSrcData)) {
+          if (v === undefined || shallowValueEqual(baseSrcData[k], v)) delete dataOv[k]
+          else dataOv[k] = v
+        }
+        if (Object.keys(dataOv).length > 0) kitOv.sourceData = dataOv
+        else delete kitOv.sourceData
+
+        const baseSrcOpts = (layer.kit.source.options ?? {}) as Record<string, unknown>
+        const incSrcOpts = (effectivePatch.kit.source.options ?? {}) as Record<string, unknown>
+        const optsOv: Record<string, unknown> = {
+          ...(kitOv.sourceOptions && typeof kitOv.sourceOptions === "object"
+            ? (kitOv.sourceOptions as Record<string, unknown>)
+            : {}),
+        }
+        for (const [k, v] of Object.entries(incSrcOpts)) {
+          if (v === undefined || shallowValueEqual(baseSrcOpts[k], v)) delete optsOv[k]
+          else optsOv[k] = v
+        }
+        if (Object.keys(optsOv).length > 0) kitOv.sourceOptions = optsOv
+        else delete kitOv.sourceOptions
+      }
+      if (Object.keys(kitOv).length > 0) nextOv.kit = kitOv
+      else delete nextOv.kit
     }
 
     overridesMap[stateMode] = nextOv

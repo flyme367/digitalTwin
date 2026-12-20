@@ -19,6 +19,7 @@ import {
   evaluateDataCondition,
   type ExtendedDataConditionDef,
 } from "@/lib/data/operations"
+import { filterConditionRows, type KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 import { parseCsvTextLocal, parsePayloadToTables, type ResolvedTable, type Row } from "@/lib/data/tableParser"
 import type { EditableLayer } from "@/lib/editorTypes"
 import {
@@ -405,8 +406,467 @@ export function validateTwinPlottingE8(
   return diagnostics
 }
 
+type MicroToken =
+  | { kind: "num"; value: number }
+  | { kind: "str"; value: string }
+  | { kind: "ident"; value: string }
+  | { kind: "op"; value: string }
+
+function tokenizeMicroScript(src: string): MicroToken[] {
+  const tokens: MicroToken[] = []
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const ch = src[i]!
+    if (/\s/.test(ch)) {
+      i += 1
+      continue
+    }
+    if (ch === "/" && src[i + 1] === "/") {
+      while (i < n && src[i] !== "\n") i += 1
+      continue
+    }
+    if (ch === "-" && src[i + 1] === "-") {
+      while (i < n && src[i] !== "\n") i += 1
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch
+      i += 1
+      let out = ""
+      while (i < n && src[i] !== quote) {
+        if (src[i] === "\\" && i + 1 < n) {
+          const esc = src[i + 1]!
+          if (esc === "n") out += "\n"
+          else if (esc === "r") out += "\r"
+          else if (esc === "t") out += "\t"
+          else out += esc
+          i += 2
+        } else {
+          out += src[i]!
+          i += 1
+        }
+      }
+      if (src[i] !== quote) throw new Error("unterminated string")
+      i += 1
+      tokens.push({ kind: "str", value: out })
+      continue
+    }
+    if (/\d/.test(ch) || (ch === "." && i + 1 < n && /\d/.test(src[i + 1]!))) {
+      let end = i
+      while (end < n && /[\d.]/.test(src[end]!)) end += 1
+      if (end < n && (src[end] === "e" || src[end] === "E")) {
+        end += 1
+        if (src[end] === "+" || src[end] === "-") end += 1
+        while (end < n && /\d/.test(src[end]!)) end += 1
+      }
+      const num = Number(src.slice(i, end))
+      if (!Number.isFinite(num)) throw new Error("invalid number")
+      tokens.push({ kind: "num", value: num })
+      i = end
+      continue
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1
+      while (end < n && /[A-Za-z0-9_$]/.test(src[end]!)) end += 1
+      tokens.push({ kind: "ident", value: src.slice(i, end) })
+      i = end
+      continue
+    }
+    const three = src.slice(i, i + 3)
+    if (three === "===" || three === "!==") {
+      tokens.push({ kind: "op", value: three })
+      i += 3
+      continue
+    }
+    const two = src.slice(i, i + 2)
+    if (
+      two === "==" ||
+      two === "!=" ||
+      two === "~=" ||
+      two === "<=" ||
+      two === ">=" ||
+      two === "&&" ||
+      two === "||" ||
+      two === ".." ||
+      two === "//"
+    ) {
+      tokens.push({ kind: "op", value: two })
+      i += 2
+      continue
+    }
+    if ("+-*/%<>!?:.[](),;{}".includes(ch)) {
+      tokens.push({ kind: "op", value: ch })
+      i += 1
+      continue
+    }
+    throw new Error(`unexpected token: ${ch}`)
+  }
+  return tokens
+}
+
+function evalMicroTokens(
+  tokens: MicroToken[],
+  scope: Record<string, unknown>,
+): { returned: boolean; value: unknown } {
+  let idx = 0
+  const peek = () => tokens[idx]
+  const consume = () => tokens[idx++]
+  const matchOp = (op: string): boolean => {
+    const t = peek()
+    if (t?.kind === "op" && t.value === op) {
+      idx += 1
+      return true
+    }
+    return false
+  }
+  const matchIdent = (kw: string): boolean => {
+    const t = peek()
+    if (t?.kind === "ident" && t.value === kw) {
+      idx += 1
+      return true
+    }
+    return false
+  }
+
+  const SAFE_FUNCS: Record<string, (...args: unknown[]) => unknown> = {
+    Number: (v) => Number(v),
+    String: (v) => (v === undefined || v === null ? "" : String(v)),
+    Boolean: (v) => Boolean(v),
+    Math_abs: (v) => Math.abs(Number(v)),
+    Math_round: (v) => Math.round(Number(v)),
+    Math_floor: (v) => Math.floor(Number(v)),
+    Math_ceil: (v) => Math.ceil(Number(v)),
+    Math_min: (...args) => Math.min(...args.map(Number)),
+    Math_max: (...args) => Math.max(...args.map(Number)),
+  }
+
+  const parseExpr = (): unknown => parseTernary()
+
+  const parseTernary = (): unknown => {
+    const cond = parseOr()
+    if (matchOp("?")) {
+      const tVal = parseExpr()
+      if (!matchOp(":")) throw new Error("expected ':' in ternary")
+      const fVal = parseExpr()
+      return cond ? tVal : fVal
+    }
+    return cond
+  }
+
+  const parseOr = (): unknown => {
+    let left = parseAnd()
+    while (matchOp("||") || matchIdent("or")) {
+      const right = parseAnd()
+      left = left || right
+    }
+    return left
+  }
+
+  const parseAnd = (): unknown => {
+    let left = parseEquality()
+    while (matchOp("&&") || matchIdent("and")) {
+      const right = parseEquality()
+      left = left && right
+    }
+    return left
+  }
+
+  const parseEquality = (): unknown => {
+    let left = parseRelational()
+    while (true) {
+      if (matchOp("===") || matchOp("==")) {
+        const right = parseRelational()
+        left = left === right || (left == null && right == null)
+      } else if (matchOp("!==") || matchOp("!=") || matchOp("~=")) {
+        const right = parseRelational()
+        left = !(left === right || (left == null && right == null))
+      } else {
+        break
+      }
+    }
+    return left
+  }
+
+  const parseRelational = (): unknown => {
+    let left = parseConcat()
+    while (true) {
+      if (matchOp("<")) left = Number(left) < Number(parseConcat())
+      else if (matchOp("<=")) left = Number(left) <= Number(parseConcat())
+      else if (matchOp(">")) left = Number(left) > Number(parseConcat())
+      else if (matchOp(">=")) left = Number(left) >= Number(parseConcat())
+      else break
+    }
+    return left
+  }
+
+  const parseConcat = (): unknown => {
+    let left = parseAdditive()
+    while (matchOp("..")) {
+      const right = parseAdditive()
+      left = `${left ?? ""}${right ?? ""}`
+    }
+    return left
+  }
+
+  const parseAdditive = (): unknown => {
+    let left = parseMultiplicative()
+    while (true) {
+      if (matchOp("+")) {
+        const right = parseMultiplicative()
+        left =
+          typeof left === "string" || typeof right === "string"
+            ? `${left ?? ""}${right ?? ""}`
+            : Number(left) + Number(right)
+      } else if (matchOp("-")) {
+        left = Number(left) - Number(parseMultiplicative())
+      } else {
+        break
+      }
+    }
+    return left
+  }
+
+  const parseMultiplicative = (): unknown => {
+    let left = parseUnary()
+    while (true) {
+      if (matchOp("*")) left = Number(left) * Number(parseUnary())
+      else if (matchOp("/")) left = Number(left) / Number(parseUnary())
+      else if (matchOp("//")) left = Math.floor(Number(left) / Number(parseUnary()))
+      else if (matchOp("%")) left = Number(left) % Number(parseUnary())
+      else break
+    }
+    return left
+  }
+
+  const parseUnary = (): unknown => {
+    if (matchOp("!") || matchIdent("not")) return !parseUnary()
+    if (matchOp("-")) return -Number(parseUnary())
+    if (matchOp("+")) return +Number(parseUnary())
+    return parsePostfix()
+  }
+
+  const parsePostfix = (): unknown => {
+    let cur = parsePrimary()
+    let safeFnKey: string | null =
+      typeof cur === "string" && (cur === "Number" || cur === "String" || cur === "Boolean")
+        ? cur
+        : null
+    if (cur === "__MATH__") safeFnKey = "Math"
+    while (true) {
+      if (matchOp(".")) {
+        const next = consume()
+        if (next?.kind !== "ident") throw new Error("expected property name")
+        const prop = next.value
+        if (safeFnKey === "Math" && `Math_${prop}` in SAFE_FUNCS) {
+          safeFnKey = `Math_${prop}`
+          cur = SAFE_FUNCS[safeFnKey]
+          continue
+        }
+        safeFnKey = null
+        if (prop === "__proto__" || prop === "constructor" || prop === "prototype") {
+          cur = undefined
+        } else if (cur !== null && cur !== undefined && typeof cur === "object") {
+          cur = (cur as Record<string, unknown>)[prop]
+        } else {
+          cur = undefined
+        }
+      } else if (matchOp("[")) {
+        const key = parseExpr()
+        if (!matchOp("]")) throw new Error("expected ']'")
+        safeFnKey = null
+        const kStr = String(key)
+        if (kStr === "__proto__" || kStr === "constructor" || kStr === "prototype") {
+          cur = undefined
+        } else if (cur !== null && cur !== undefined && typeof cur === "object") {
+          cur = (cur as Record<string, unknown>)[kStr]
+        } else {
+          cur = undefined
+        }
+      } else if (matchOp("(")) {
+        const args: unknown[] = []
+        if (!matchOp(")")) {
+          do {
+            args.push(parseExpr())
+          } while (matchOp(","))
+          if (!matchOp(")")) throw new Error("expected ')'")
+        }
+        if (typeof cur === "function") {
+          cur = (cur as (...a: unknown[]) => unknown)(...args)
+        } else if (safeFnKey && safeFnKey in SAFE_FUNCS) {
+          cur = SAFE_FUNCS[safeFnKey]!(...args)
+        } else {
+          throw new Error("unsupported function call")
+        }
+        safeFnKey = null
+      } else {
+        break
+      }
+    }
+    return cur
+  }
+
+  const parsePrimary = (): unknown => {
+    const t = consume()
+    if (!t) throw new Error("unexpected end of expression")
+    if (t.kind === "num" || t.kind === "str") return t.value
+    if (t.kind === "ident") {
+      if (t.value === "true") return true
+      if (t.value === "false") return false
+      if (t.value === "null" || t.value === "undefined" || t.value === "nil") return undefined
+      if (t.value === "Math") return "__MATH__"
+      if (t.value in SAFE_FUNCS && peek()?.kind === "op" && peek()?.value === "(") {
+        return SAFE_FUNCS[t.value]
+      }
+      if (Object.hasOwn(scope, t.value)) return scope[t.value]
+      return undefined
+    }
+    if (t.kind === "op" && t.value === "(") {
+      const inner = parseExpr()
+      if (!matchOp(")")) throw new Error("expected ')'")
+      return inner
+    }
+    throw new Error(`unexpected token in expression: ${t.value}`)
+  }
+
+  const skipSemi = () => {
+    while (matchOp(";")) {
+      // consume optional semicolons
+    }
+  }
+
+  const evalBlock = (stopTokens: string[]): { returned: boolean; value: unknown } => {
+    let last: unknown = undefined
+    while (idx < tokens.length) {
+      skipSemi()
+      const t = peek()
+      if (!t) break
+      if (t.kind === "op" && stopTokens.includes(t.value)) break
+      if (t.kind === "ident" && stopTokens.includes(t.value)) break
+      const res = evalStmt()
+      if (res.returned) return res
+      last = res.value
+    }
+    return { returned: false, value: last }
+  }
+
+  const evalStmt = (): { returned: boolean; value: unknown } => {
+    skipSemi()
+    if (matchIdent("return")) {
+      if (idx >= tokens.length || peek()?.kind === "op" && peek()?.value === ";") {
+        return { returned: true, value: undefined }
+      }
+      const v = parseExpr()
+      skipSemi()
+      return { returned: true, value: v }
+    }
+    if (matchIdent("if")) {
+      const hasParen = matchOp("(")
+      const cond = parseExpr()
+      if (hasParen && !matchOp(")")) throw new Error("expected ')' after if condition")
+      const isLuaIf = matchIdent("then")
+      const runBranch = (): { returned: boolean; value: unknown } => {
+        if (!isLuaIf && matchOp("{")) {
+          const out = evalBlock(["}"])
+          if (!matchOp("}")) throw new Error("expected '}'")
+          return out
+        }
+        if (isLuaIf) {
+          return evalBlock(["elseif", "else", "end"])
+        }
+        return evalStmt()
+      }
+      const skipBranch = () => {
+        if (!isLuaIf && matchOp("{")) {
+          let depth = 1
+          while (idx < tokens.length && depth > 0) {
+            const tok = consume()
+            if (tok?.kind === "op" && tok.value === "{") depth += 1
+            else if (tok?.kind === "op" && tok.value === "}") depth -= 1
+          }
+          return
+        }
+        if (isLuaIf) {
+          let depth = 1
+          while (idx < tokens.length && depth > 0) {
+            const tok = peek()
+            if (!tok) break
+            if (tok.kind === "ident" && tok.value === "if") {
+              depth += 1
+            } else if (depth === 1 && tok.kind === "ident" && (tok.value === "elseif" || tok.value === "else")) {
+              break
+            } else if (tok.kind === "ident" && tok.value === "end") {
+              depth -= 1
+              if (depth === 0) break
+            }
+            idx += 1
+          }
+          return
+        }
+        // single statement skip
+        let parenDepth = 0
+        while (idx < tokens.length) {
+          const tok = consume()
+          if (tok?.kind === "op" && tok.value === "(") parenDepth += 1
+          else if (tok?.kind === "op" && tok.value === ")") parenDepth -= 1
+          else if (parenDepth <= 0 && tok?.kind === "op" && tok.value === ";") break
+        }
+      }
+
+      if (cond) {
+        const res = runBranch()
+        while (matchIdent("elseif") || (matchIdent("else") && peek()?.kind === "ident" && peek()?.value === "if")) {
+          if (peek()?.kind === "ident" && peek()?.value === "if") idx += 1
+          const hp = matchOp("(")
+          parseExpr()
+          if (hp && !matchOp(")")) throw new Error("expected ')'")
+          if (isLuaIf) matchIdent("then")
+          skipBranch()
+        }
+        if (matchIdent("else")) skipBranch()
+        if (isLuaIf) matchIdent("end")
+        return res
+      }
+      skipBranch()
+      while (matchIdent("elseif")) {
+        const c = parseExpr()
+        matchIdent("then")
+        if (c) {
+          const res = evalBlock(["elseif", "else", "end"])
+          while (matchIdent("elseif")) {
+            parseExpr()
+            matchIdent("then")
+            skipBranch()
+          }
+          if (matchIdent("else")) skipBranch()
+          matchIdent("end")
+          return res
+        }
+        skipBranch()
+      }
+      if (matchIdent("else")) {
+        if (peek()?.kind === "ident" && peek()?.value === "if") {
+          const res = evalStmt()
+          if (isLuaIf) matchIdent("end")
+          return res
+        }
+        const res = runBranch()
+        if (isLuaIf) matchIdent("end")
+        return res
+      }
+      if (isLuaIf) matchIdent("end")
+      return { returned: false, value: undefined }
+    }
+    const v = parseExpr()
+    skipSemi()
+    return { returned: false, value: v }
+  }
+
+  return evalBlock([])
+}
+
 /**
- * Evaluate a Shanhaibi data micro-processing script (`{:data}` / `{:value}`).
+ * Evaluate a Shanhaibi data micro-processing expression (`{:data}` / `{:value}`) without `new Function`.
  */
 export function evaluateMicroScript(
   script: string | undefined,
@@ -420,20 +880,19 @@ export function evaluateMicroScript(
   const rewritten = trimmed
     .replace(/\{:data\}/g, "__data")
     .replace(/\{:value\}/g, "__value")
-  const hasStatements = /\breturn\b|;|\n/.test(rewritten)
   try {
-    const body = hasStatements ? rewritten : `return (${rewritten});`
-    const fn = new Function(
-      "__data",
-      "__value",
-      "data",
-      "value",
-      "row",
-      "params",
-      body,
-    )
-    const out = fn(data, value, data, value, row ?? data, params ?? {})
-    return out === undefined ? value : out
+    const tokens = tokenizeMicroScript(rewritten)
+    if (tokens.length === 0) return value
+    const scope: Record<string, unknown> = {
+      __data: data,
+      __value: value,
+      data,
+      value,
+      row: row ?? data,
+      params: params ?? {},
+    }
+    const result = evalMicroTokens(tokens, scope)
+    return result.value === undefined ? value : result.value
   } catch {
     if (trimmed.includes("{:value}") || trimmed.includes("{:data}")) {
       try {
@@ -838,6 +1297,7 @@ export function applyTwinDataBindings(
           resolvePublicRowsForMap3d,
           worldOrigin,
           boundRowsByNode,
+          conditionContext,
         ),
         resolvePublicRowsForMap3d,
         worldOrigin,
@@ -1380,6 +1840,7 @@ export function applyTwinDataBindings(
         resolvePublicRowsForMap3d,
         worldOrigin,
         boundRowsByNode,
+        conditionContext,
       ),
       resolvePublicRowsForMap3d,
       worldOrigin,
@@ -1526,6 +1987,7 @@ function applyAllMarkerDataLayerControls(
   resolvePublicRows: (sourceId?: string) => Row[],
   worldOrigin: TwinWorldOriginSettings | undefined,
   boundRowsByNode: Map<string, Row[]>,
+  conditionContext?: KitConditionContext,
 ): TwinSceneNode[] {
   const mapRoot = nodes.find((n) => isMap3dRootNode(n))
   const mapTopY =
@@ -1572,6 +2034,23 @@ function applyAllMarkerDataLayerControls(
           Math.trunc(Number(p["filter-data-rows"] ?? p.dataFilterValue ?? 1) || 1),
         )
         rows = rows.slice(startRow - 1, startRow - 1 + rowCount)
+      } else if (p.dataFilterMode === "data-condition") {
+        const condId =
+          typeof p.dataFilterConditionId === "string" && p.dataFilterConditionId.trim()
+            ? p.dataFilterConditionId.trim()
+            : typeof p["filter-condition-select"] === "string"
+              ? p["filter-condition-select"].trim()
+              : ""
+        if (condId && conditionContext) {
+          const cond = conditionContext.conditions.find((c) => c.id === condId)
+          if (cond) {
+            rows = filterConditionRows(
+              rows.map((r) => ({ ...r })),
+              cond,
+              conditionContext,
+            )
+          }
+        }
       } else if (p.dataFilterMode === "direct-judgment") {
         const field =
           typeof p["filter-table-field"] === "string" ? p["filter-table-field"].trim() : ""

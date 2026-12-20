@@ -2,7 +2,191 @@ import type { InteractionRule, InteractionTextField, WidgetConfig } from "@/lib/
 import type { Cuboid, Scene } from "@/lib/projects"
 import type { TwinBoardInput, TwinDocumentInput } from "@/lib/twinRenderer"
 import type { TwinCameraDef, TwinInteractionRule, TwinSceneNode, TwinVector3 } from "@/lib/twinSceneTypes"
+import { applyOptionPropertyValue } from "@/lib/optionRoleRuntime"
 import { textPresetForLayer } from "@/text/catalog"
+
+export type ChartElementEventPayload = {
+  layerId: string
+  seriesIndex: number
+  dataIndex: number
+  category: string
+  numericValue?: number
+  row?: Record<string, unknown>
+  rowNumber?: number
+  rowIndex?: number
+  colIndex?: number
+  columnUID?: string
+  value?: unknown
+}
+
+/**
+ * 纯递归下降算术表达式求值器（支持 `+ - * /`、括号及正负号，零 `eval`）。
+ * 若输入并非合法纯数值算术表达式（例如普通 URL 或含未加引号字符串），返回 `null` 保留原字符串。
+ */
+export function evaluateSafeArithmeticExpression(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed || !/[+\-*/]/.test(trimmed)) return null
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) return null
+  if (!/^[\d.\s+\-*/()]+$/.test(trimmed)) return null
+
+  let pos = 0
+  const skipWs = () => {
+    while (pos < trimmed.length && /\s/.test(trimmed[pos]!)) pos += 1
+  }
+  const parseExpr = (): number | null => {
+    let left = parseTerm()
+    if (left === null) return null
+    while (true) {
+      skipWs()
+      const op = trimmed[pos]
+      if (op !== "+" && op !== "-") break
+      pos += 1
+      const right = parseTerm()
+      if (right === null) return null
+      left = op === "+" ? left + right : left - right
+    }
+    return left
+  }
+  const parseTerm = (): number | null => {
+    let left = parseFactor()
+    if (left === null) return null
+    while (true) {
+      skipWs()
+      const op = trimmed[pos]
+      if (op !== "*" && op !== "/") break
+      pos += 1
+      const right = parseFactor()
+      if (right === null) return null
+      if (op === "/") {
+        if (right === 0) return null
+        left /= right
+      } else {
+        left *= right
+      }
+    }
+    return left
+  }
+  const parseFactor = (): number | null => {
+    skipWs()
+    const sign = trimmed[pos]
+    if (sign === "+" || sign === "-") {
+      pos += 1
+      const inner = parseFactor()
+      if (inner === null) return null
+      return sign === "-" ? -inner : inner
+    }
+    if (trimmed[pos] === "(") {
+      pos += 1
+      const val = parseExpr()
+      skipWs()
+      if (val === null || trimmed[pos] !== ")") return null
+      pos += 1
+      return val
+    }
+    const start = pos
+    while (pos < trimmed.length && /[\d.]/.test(trimmed[pos]!)) pos += 1
+    if (pos === start) return null
+    const num = Number(trimmed.slice(start, pos))
+    return Number.isFinite(num) ? num : null
+  }
+
+  const result = parseExpr()
+  skipWs()
+  if (result === null || pos !== trimmed.length || !Number.isFinite(result)) return null
+  return Number.isInteger(result) ? result : Number(result.toFixed(6))
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{1,2}-\d{1,2}$/
+const MIXED_ARITHMETIC_RE = /\d+(?:\.\d+)?(?:\s*[+\-*/]\s*\d+(?:\.\d+)?)+/g
+
+export function interpolateParamTemplate(
+  template: string,
+  event: ChartElementEventPayload,
+  projectParams?: Record<string, string>,
+): string {
+  const replaced = template.replace(
+    /\{:([a-zA-Z0-9_.\u4e00-\u9fa5-]+)\}/g,
+    (_match, rawToken: string) => {
+      if (rawToken.startsWith("payload.")) {
+        const rawPath = rawToken.slice("payload.".length)
+        if (rawPath === "row") {
+          return event.row ? JSON.stringify(event.row) : ""
+        }
+        if (rawPath.startsWith("row.")) {
+          const parts = rawPath.slice(4).split(".").filter(Boolean)
+          let cur: unknown = event.row
+          for (const part of parts) {
+            if (cur === null || cur === undefined || typeof cur !== "object") {
+              cur = undefined
+              break
+            }
+            cur = Array.isArray(cur)
+              ? /^\d+$/.test(part)
+                ? cur[Number(part)]
+                : undefined
+              : (cur as Record<string, unknown>)[part]
+          }
+          return cur === undefined || cur === null ? "" : String(cur)
+        }
+        switch (rawPath) {
+          case "category":
+            return event.category ?? ""
+          case "numericValue":
+          case "value":
+            if (event.value !== undefined && event.value !== null) return String(event.value)
+            return event.numericValue !== undefined ? String(event.numericValue) : (event.category ?? "")
+          case "seriesIndex":
+            return String(event.seriesIndex)
+          case "colIndex":
+            return String(event.colIndex ?? event.seriesIndex)
+          case "dataIndex":
+          case "_index":
+            return String(event.rowIndex ?? event.dataIndex)
+          case "rowIndex":
+            return String(event.rowIndex ?? event.dataIndex)
+          case "rowNumber":
+            return String(event.rowNumber ?? (event.rowIndex ?? event.dataIndex) + 1)
+          case "columnUID":
+            return event.columnUID ?? ""
+          case "layerId":
+            return event.layerId ?? ""
+          default: {
+            if (event.row && Object.prototype.hasOwnProperty.call(event.row, rawPath)) {
+              const v = event.row[rawPath]
+              return v === undefined || v === null ? "" : String(v)
+            }
+            return ""
+          }
+        }
+      }
+      if (projectParams && Object.prototype.hasOwnProperty.call(projectParams, rawToken)) {
+        return projectParams[rawToken] ?? ""
+      }
+      return ""
+    },
+  )
+
+  if (!template.includes("{:")) return replaced
+  const fullArithmetic = evaluateSafeArithmeticExpression(replaced)
+  if (fullArithmetic !== null) {
+    return String(fullArithmetic)
+  }
+  // Safe mixed string-concat + arithmetic evaluation (protects ISO dates & URL paths)
+  if (/https?:\/\//i.test(replaced) && !/[+*]/.test(replaced)) {
+    return replaced
+  }
+  return replaced.replace(MIXED_ARITHMETIC_RE, (expr, offset: number, whole: string) => {
+    const trimmed = expr.trim()
+    if (ISO_DATE_RE.test(trimmed)) return expr
+    const prev = offset > 0 ? whole[offset - 1] ?? "" : ""
+    const next = whole[offset + expr.length] ?? ""
+    if (/[a-zA-Z0-9_./-]/.test(prev) || /[a-zA-Z0-9_./-]/.test(next)) {
+      return expr
+    }
+    const evaluated = evaluateSafeArithmeticExpression(trimmed)
+    return evaluated !== null ? String(evaluated) : expr
+  })
+}
 
 export const POINTER_INTERACTION_TRIGGERS = ["click", "dblclick", "mouseenter", "mouseleave"] as const
 
@@ -93,35 +277,38 @@ export function mediaActionCommand(action: MediaInteractionAction, payload: stri
 }
 
 /**
- * 媒体二次开发代码示例（山海鲸 `调用代码示例` 同款语义）。
- * 本项目脚本为编辑器本地示例（无运行时执行器），故只产出可复制片段。
+ * 媒体二次开发 Lua 5.4 代码示例（山海鲸 `调用代码示例` 同款语义）。
  */
 export function mediaCodeSnippets(layerId: string, kind: string): { title: string; code: string }[] {
   const id = JSON.stringify(layerId)
+  const elExpr = `local el = self.project:get_element_by_id(${id})`
   const snippets: { title: string; code: string }[] = []
   const paged = kind === "carousel" || kind === "carouselVideo" || kind === "pdf"
   const stream = kind === "video" || kind === "monitor" || kind === "carouselVideo" || kind === "audio"
   if (kind === "image") {
     snippets.push(
-      { title: "读取图片地址", code: `ctx.getProp(${id}, "media.srcs.0")` },
-      { title: "切换选中态", code: `ctx.runAction(${id}, "toggleMedia")` },
+      { title: "读取图片地址", code: `${elExpr}\nlocal src = el and el:get_prop("media.srcs.0")` },
+      { title: "切换选中态", code: `${elExpr}\nif el then el:emit("toggleMedia") end` },
     )
     return snippets
   }
   if (paged) {
     snippets.push(
-      { title: "跳转到指定项/页", code: `ctx.runAction(${id}, "gotoMedia", 0)` },
-      { title: "切换下一项/页", code: `ctx.runAction(${id}, "nextMedia")` },
-      { title: "切换上一项/页", code: `ctx.runAction(${id}, "prevMedia")` },
+      { title: "跳转到指定项/页", code: `${elExpr}\nif el then el:emit("gotoMedia", { index = 0 }) end` },
+      { title: "切换下一项/页", code: `${elExpr}\nif el then el:emit("nextMedia") end` },
+      { title: "切换上一项/页", code: `${elExpr}\nif el then el:emit("prevMedia") end` },
     )
   }
   if (stream) {
     snippets.push(
-      { title: "播放媒体", code: `ctx.runAction(${id}, "playMedia")` },
-      { title: "暂停媒体", code: `ctx.runAction(${id}, "pauseMedia")` },
-      { title: "切换播放/暂停", code: `ctx.runAction(${id}, "togglePlayMedia")` },
-      { title: "重新开始播放", code: `ctx.runAction(${id}, "restartMedia")` },
-      { title: "静音 / 取消静音", code: `ctx.runAction(${id}, "muteMedia")\nctx.runAction(${id}, "unmuteMedia")` },
+      { title: "播放媒体", code: `${elExpr}\nif el then el:emit("playMedia") end` },
+      { title: "暂停媒体", code: `${elExpr}\nif el then el:emit("pauseMedia") end` },
+      { title: "切换播放/暂停", code: `${elExpr}\nif el then el:emit("togglePlayMedia") end` },
+      { title: "重新开始播放", code: `${elExpr}\nif el then el:emit("restartMedia") end` },
+      {
+        title: "静音 / 取消静音",
+        code: `${elExpr}\nif el then el:emit("muteMedia"); el:emit("unmuteMedia") end`,
+      },
     )
   }
   return snippets
@@ -309,6 +496,13 @@ export function cloneLayerInteractions(rules: InteractionRule[] | undefined, clo
 
 type LayerPatch = {
   hidden?: boolean
+  opacity?: number
+  panelBackground?: string | null
+  fontSize?: number
+  borderColor?: string | null
+  borderWidth?: number
+  borderRadius?: number
+  rotation?: number
   widgetConfig?: WidgetConfig
   racingPlayRevision?: number
   twinNodes?: TwinSceneNode[]
@@ -337,6 +531,16 @@ export type InteractionEffect =
   | { type: "controlPopup"; targetId: string; payload?: string }
   | { type: "updateParam"; key: string; value: string }
   | { type: "twin3dFx"; action: Twin3dFxAction; slotId: string; nodeId: string; payload?: string }
+  | { type: "emitEvent"; targetId: string; eventName: string; payload?: string }
+  | { type: "refreshData"; targetId: string }
+  | { type: "fullscreen"; mode: string }
+  | { type: "controlCarousel"; payload?: string }
+  | { type: "guestLogout" }
+  | { type: "payloadWrite"; key: string; value: string }
+  | { type: "clearPayload"; key: string }
+  | { type: "runScript"; targetId: string; payload?: string }
+  | { type: "noop"; sourceId: string; event: ChartElementEventPayload }
+  | { type: "controlCustom"; targetId: string; command: string; payload?: string }
 
 export function parseMarkerActionTarget(
   rule: Pick<InteractionRule, "target" | "actionPayload">,
@@ -1339,7 +1543,16 @@ export class LayerInteractions {
     return { ...input, activeBoard, foreboard, backboard }
   }
 
-  run(input: TwinDocumentInput, sourceId: string, trigger: string, testRule?: InteractionRule) {
+  run(
+    input: TwinDocumentInput,
+    sourceId: string,
+    trigger: string,
+    testRule?: InteractionRule,
+    ctx?: {
+      event?: ChartElementEventPayload
+      projectParams?: Record<string, string>
+    },
+  ) {
     const result = { changed: false, effects: [] as InteractionEffect[] }
     if (input.mode === "editor") return result
     const board = [input.foreboard, input.activeBoard, input.backboard].find(
@@ -1356,6 +1569,18 @@ export class LayerInteractions {
         )
       : []
     if (!rules.length) return result
+
+    const eventPayload: ChartElementEventPayload = ctx?.event ?? {
+      layerId: sourceId,
+      seriesIndex: 0,
+      dataIndex: 0,
+      category: source.name ?? sourceId,
+    }
+    const resolvePayload = (raw?: string): string => {
+      if (typeof raw !== "string") return ""
+      if (!raw.includes("{:")) return raw
+      return interpolateParamTemplate(raw, eventPayload, ctx?.projectParams)
+    }
 
     for (const rule of rules) {
       if (rule.action === "navigate-board" && typeof rule.target === "string" && rule.target) {
@@ -1484,7 +1709,7 @@ export class LayerInteractions {
         continue
       }
       if (rule.action === "update-param") {
-        const raw = (rule.actionPayload ?? "").trim()
+        const raw = resolvePayload(rule.actionPayload).trim()
         const eqIdx = raw.indexOf("=")
         const trimmedTarget = (rule.target ?? "").trim()
         const hasConcreteTarget = Boolean(
@@ -1503,6 +1728,78 @@ export class LayerInteractions {
               ? raw || sourceId
               : sourceId
         if (key) result.effects.push({ type: "updateParam", key, value })
+        continue
+      }
+      if (rule.action === "noop") {
+        result.effects.push({ type: "noop", sourceId, event: eventPayload })
+        continue
+      }
+      if (rule.action === "emit-event" || rule.action === "trigger-dev-event") {
+        const targetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+        const resolved = resolvePayload(rule.actionPayload)
+        const eventName = rule.eventName?.trim() || resolved.trim() || "custom"
+        result.effects.push({ type: "emitEvent", targetId, eventName, payload: resolved })
+        continue
+      }
+      if (rule.action === "refresh-data") {
+        const targetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+        result.effects.push({ type: "refreshData", targetId })
+        continue
+      }
+      if (rule.action === "fullscreen-control") {
+        result.effects.push({ type: "fullscreen", mode: resolvePayload(rule.actionPayload) || "toggle" })
+        continue
+      }
+      if (rule.action === "control-carousel") {
+        result.effects.push({ type: "controlCarousel", payload: resolvePayload(rule.actionPayload) })
+        continue
+      }
+      if (rule.action === "guest-logout") {
+        result.effects.push({ type: "guestLogout" })
+        continue
+      }
+      if (rule.action === "payload-write") {
+        const raw = resolvePayload(rule.actionPayload)
+        const eqIdx = raw.indexOf("=")
+        const key = eqIdx > 0 ? raw.slice(0, eqIdx).trim() : (rule.target && rule.target !== "__self__" ? rule.target : sourceId)
+        const value = eqIdx > 0 ? raw.slice(eqIdx + 1).trim() : raw
+        result.effects.push({ type: "payloadWrite", key, value })
+        continue
+      }
+      if (rule.action === "clear-payload") {
+        const key = resolvePayload(rule.actionPayload).trim() || (rule.target && rule.target !== "__self__" ? rule.target : sourceId)
+        result.effects.push({ type: "clearPayload", key })
+        continue
+      }
+      if (rule.action === "run-script") {
+        const targetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+        result.effects.push({ type: "runScript", targetId, payload: resolvePayload(rule.actionPayload) })
+        continue
+      }
+      if (typeof rule.action === "string" && rule.action.startsWith("control-custom:")) {
+        const targetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+        const command = rule.action.slice("control-custom:".length)
+        const payload = resolvePayload(rule.actionPayload)
+        result.effects.push({ type: "controlCustom", targetId, command, payload })
+        if (command === "openPopup" || command === "closePopup" || command === "hide-popup" || command === "toggle-popup") {
+          const popupTarget = board.scene.cuboids?.find((l) => l.id === targetId)
+          if (popupTarget && !popupTarget.kit) {
+            const patches = this.patches.get(board.id) ?? new Map<string, LayerPatch>()
+            const previous = patches.get(targetId) ?? {}
+            const curHidden = previous.hidden ?? popupTarget.hidden ?? false
+            const nextHidden =
+              command === "openPopup"
+                ? false
+                : command === "toggle-popup"
+                  ? !curHidden
+                  : true
+            if (nextHidden !== curHidden) {
+              patches.set(targetId, { ...previous, hidden: nextHidden })
+              this.patches.set(board.id, patches)
+              result.changed = true
+            }
+          }
+        }
         continue
       }
       if (rule.action === "switch-state") {
@@ -1577,15 +1874,34 @@ export class LayerInteractions {
         if (!isRacingChart(target)) continue
         next = { ...previous, racingPlayRevision: ((previous.racingPlayRevision ?? 0) % 0xffffffff) + 1 }
       } else if (rule.action === "update-setting") {
-        const rawField = rule.settingField
-        const matchedTextOpt = rawField
-          ? interactionTextFields(target).find((option) => option.value === rawField)
-          : undefined
-        if (!matchedTextOpt) continue
-        const field = matchedTextOpt.value
-        const value = typeof rule.actionPayload === "string" ? rule.actionPayload.slice(0, 4096) : ""
-        if ((previous.widgetConfig?.[field] ?? target.widgetConfig?.[field] ?? "") === value) continue
-        next = { ...previous, widgetConfig: { ...previous.widgetConfig, [field]: value } }
+        const rawField = rule.settingField?.trim() || "text"
+        const value = resolvePayload(rule.actionPayload).slice(0, 4096)
+        const mergedTarget = {
+          ...target,
+          ...previous,
+          widgetConfig: { ...target.widgetConfig, ...previous.widgetConfig },
+        }
+        const applied = applyOptionPropertyValue(
+          mergedTarget as Parameters<typeof applyOptionPropertyValue>[0],
+          rawField,
+          value,
+        )
+        next = {
+          ...previous,
+          ...(applied.opacity !== target.opacity ? { opacity: applied.opacity } : {}),
+          ...(applied.hidden !== target.hidden ? { hidden: applied.hidden } : {}),
+          ...(applied.panelBackground !== target.panelBackground ? { panelBackground: applied.panelBackground } : {}),
+          ...(applied.fontSize !== target.fontSize ? { fontSize: applied.fontSize } : {}),
+          ...(applied.borderColor !== target.borderColor ? { borderColor: applied.borderColor } : {}),
+          ...(applied.borderWidth !== target.borderWidth ? { borderWidth: applied.borderWidth } : {}),
+          ...(applied.borderRadius !== target.borderRadius ? { borderRadius: applied.borderRadius } : {}),
+          ...(applied.rotation !== target.rotation ? { rotation: applied.rotation } : {}),
+          widgetConfig: {
+            ...previous.widgetConfig,
+            ...applied.widgetConfig,
+            ...(rawField === "dataFilterValue" || rawField === "scriptParam" ? { [rawField]: value } : {}),
+          },
+        }
       } else if (rule.action === "show-layer" || rule.action === "hide-layer" || rule.action === "toggle-layer") {
         const hidden = previous.hidden ?? target.hidden ?? false
         const nextHidden = rule.action === "toggle-layer" ? !hidden : rule.action === "hide-layer"

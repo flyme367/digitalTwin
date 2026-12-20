@@ -20,6 +20,8 @@ pub(crate) enum ApiError {
     #[error("{0}")]
     InvalidDetail(String),
     #[error("{0}")]
+    Unauthorized(&'static str),
+    #[error("{0}")]
     Forbidden(&'static str),
     #[error("{0}")]
     Conflict(&'static str),
@@ -46,6 +48,7 @@ impl IntoResponse for ApiError {
         let (status, message) = match &self {
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
             Self::InvalidDetail(message) => (StatusCode::BAD_REQUEST, message.as_str()),
+            Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, *message),
             Self::Forbidden(message) => (StatusCode::FORBIDDEN, *message),
             Self::Conflict(message) => (StatusCode::CONFLICT, *message),
             Self::NotFound => (StatusCode::NOT_FOUND, "找不到该项目或文件夹"),
@@ -146,5 +149,18 @@ mod tests {
         let env = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
             .expect("valid DTPC envelope");
         assert_eq!(env.kind(), CatalogMessageKind::Error);
+    }
+
+    #[tokio::test]
+    async fn unauthorized_encodes_401_dtpc_error() {
+        let resp = ApiError::Unauthorized("请先登录工作台账号").into_response();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+        let body = to_bytes(resp.into_body(), 1024 * 64)
+            .await
+            .expect("read body");
+        let env = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
+            .expect("valid DTPC envelope");
+        assert_eq!(env.kind(), CatalogMessageKind::Error);
+        assert_eq!(env.error_message(), Some("请先登录工作台账号"));
     }
 }

@@ -254,14 +254,12 @@ async function setConditionRuleSource(
   sourceMatcher: RegExp | string,
   ruleIndex?: number,
 ): Promise<void> {
+  if ((await container.getByLabel(/数据来源|数据表/).count()) === 0) {
+    await ensureConditionHasRule(container);
+  }
   const controls = container
-    .getByLabel(/数据来源|数据表/)
-    .or(
-      container
-        .locator("label, span, div")
-        .filter({ hasText: /数据来源|数据表/ })
-        .locator("xpath=following::*[self::select or @role='combobox'][1]"),
-    );
+    .getByRole("combobox", { name: /数据来源|数据表/ })
+    .or(container.locator('select[aria-label*="数据来源"], select[aria-label*="数据表"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
   const matcher =
@@ -280,6 +278,7 @@ async function setConditionRuleSource(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -301,14 +300,9 @@ async function setConditionRuleField(
     }
   }
 
-  const selectControls = container.locator(
-    '[aria-label="选择条件字段"], select[aria-label*="字段"], [role="combobox"][aria-label*="字段"]',
-  );
-  const fallback = container
-    .locator("label, span, div")
-    .filter({ hasText: /条件字段|字段\/参数|^字段$/ })
-    .locator("xpath=following::*[self::select or @role='combobox'][1]");
-  const controls = (await selectControls.count()) > 0 ? selectControls : fallback;
+  const controls = container
+    .getByRole("combobox", { name: /条件字段|选择条件字段/ })
+    .or(container.locator('select[aria-label*="字段"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
 
@@ -328,6 +322,7 @@ async function setConditionRuleField(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -339,11 +334,9 @@ async function setConditionRuleOperator(
   opMatcher: RegExp | string,
   ruleIndex?: number,
 ): Promise<void> {
-  const byAria = container.locator('[aria-label="比较运算符"], [aria-label*="运算符"]');
-  const fallback = container
-    .locator("select, [role='combobox']")
-    .filter({ hasText: /等于|大于|小于|包含|为空|不为空/ });
-  const controls = (await byAria.count()) > 0 ? byAria : fallback;
+  const controls = container
+    .getByRole("combobox", { name: /比较运算符|运算符/ })
+    .or(container.locator('select[aria-label*="运算符"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
 
@@ -363,6 +356,7 @@ async function setConditionRuleOperator(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -389,8 +383,27 @@ async function ensureConditionHasRule(container: Locator): Promise<void> {
 }
 
 async function setConditionFolder(container: Locator, folderName: string): Promise<void> {
+  const page = container.page();
+  const groupPlusBtn = container.getByRole("button", { name: "新建数据条件分组" }).first();
+  if ((await groupPlusBtn.count()) > 0 && (await groupPlusBtn.isVisible().catch(() => false))) {
+    const existingFolderMenu = container.getByRole("button", { name: `分组菜单 ${folderName}` }).first();
+    if ((await existingFolderMenu.count()) === 0) {
+      await groupPlusBtn.click();
+      const newMenuBtn = container.locator('button[aria-label^="分组菜单 分组"]').last();
+      await expect(newMenuBtn).toBeVisible();
+      await newMenuBtn.click();
+      await page.getByRole("button", { name: "重命名", exact: true }).first().click();
+      const renameDlg = container.locator('dialog[aria-label="重命名分组"]');
+      await expect(renameDlg).toBeVisible();
+      await renameDlg.getByLabel("分组名称").fill(folderName);
+      await renameDlg.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(renameDlg).toBeHidden();
+    }
+    return;
+  }
+
   const folderInput = container
-    .getByLabel(/文件夹|所属文件夹|条件分组/)
+    .getByLabel(/文件夹|所属文件夹/)
     .or(container.getByPlaceholder(/文件夹|分组名称/))
     .or(
       container
@@ -1202,6 +1215,11 @@ test.describe("Tier 4 — 数据连接 Real-World Multi-Feature Application Scen
       await connSecInput.press("Enter");
 
       await getTableTreeItem(dialog, "Sales").click();
+      await expect(dialog.getByLabel("数据刷新频率").first()).toBeDisabled();
+
+      // Per-table 自定义 refresh frequency on non-static API source table
+      await selectConnectionNode(dialog, /^API/i);
+      await getTableTreeItem(dialog, /默认数据表|sales|table/i).click();
       await selectControlOption(page, dialog, /数据刷新频率/, "自定义");
       const tblSecInput = await fillControl(dialog, /自定义|秒数|间隔/, "10");
       await tblSecInput.press("Enter");
@@ -1241,18 +1259,30 @@ test.describe("Tier 4 — 数据连接 Real-World Multi-Feature Application Scen
 
       // Folder-grouped & searched 数据条件
       const condDialog = await openDataConditionsDialog(page);
-      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
-      await fillControl(condDialog, /条件名称/, "核心营收规则");
       await setConditionFolder(condDialog, "财务治理");
+      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      const folderPicker1 = condDialog.locator('dialog[aria-label="添加条件分组选择"]');
+      await expect(folderPicker1).toBeVisible();
+      await folderPicker1.getByRole("combobox", { name: "选择条件所属分组" }).click();
+      await page.getByRole("option", { name: "财务治理", exact: true }).first().click();
+      await folderPicker1.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(folderPicker1).toBeHidden();
+      await fillControl(condDialog, /条件名称/, "核心营收规则");
       await ensureConditionHasRule(condDialog);
       await setConditionRuleSource(page, condDialog, /核心治理Excel/);
       await setConditionRuleField(page, condDialog, "amount");
       await setConditionRuleOperator(page, condDialog, /^大于$/);
       await setConditionRuleValue(condDialog, "100");
 
-      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
-      await fillControl(condDialog, /条件名称/, "库存预警规则");
       await setConditionFolder(condDialog, "仓储治理");
+      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      const folderPicker2 = condDialog.locator('dialog[aria-label="添加条件分组选择"]');
+      await expect(folderPicker2).toBeVisible();
+      await folderPicker2.getByRole("combobox", { name: "选择条件所属分组" }).click();
+      await page.getByRole("option", { name: "仓储治理", exact: true }).first().click();
+      await folderPicker2.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(folderPicker2).toBeHidden();
+      await fillControl(condDialog, /条件名称/, "库存预警规则");
       await ensureConditionHasRule(condDialog);
       await setConditionRuleSource(page, condDialog, /核心治理Excel/);
       await setConditionRuleField(page, condDialog, "orders");
@@ -1262,8 +1292,8 @@ test.describe("Tier 4 — 数据连接 Real-World Multi-Feature Application Scen
       const condSearch = condDialog.getByPlaceholder(/搜索/).first();
       await condSearch.fill("库存预警");
       const listPane = condDialog
-        .locator("aside, [data-testid='condition-list']")
-        .or(condDialog.locator("div").filter({ hasText: /条件列表/ }).last().locator("xpath=.."))
+        .locator('input[aria-label="搜索条件关键词"]')
+        .locator("xpath=ancestor::div[3]")
         .first();
       await expect(listPane).toContainText("库存预警规则");
       await expect(listPane.getByText("核心营收规则")).toBeHidden();

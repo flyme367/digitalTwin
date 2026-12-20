@@ -14,7 +14,7 @@ import {
   KIT_GLB_ASSETS,
   KIT_HDR_ASSETS,
   KIT_VIDEO_ASSETS,
-  VALID_JS_EXTENSION_SCRIPT,
+  VALID_LUA_EXTENSION_SCRIPT,
   VALID_MARKERS,
   createMinimalTwinSceneV2Document,
   loadKitTemplateDecodedDtkt,
@@ -1803,7 +1803,7 @@ test.describe("Tier 4 — Real-World 3D Digital Twin Application Scenarios", () 
             id: "ext-exec-cockpit",
             name: "驾驶舱二开控制",
             enabled: true,
-            code: VALID_JS_EXTENSION_SCRIPT,
+            code: VALID_LUA_EXTENSION_SCRIPT,
           },
         ],
       });

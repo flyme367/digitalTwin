@@ -5,5 +5,8 @@
 
 export enum TemplateCategoryKind {
   Visualization = 0,
-  Twin = 1
+  Twin = 1,
+  Physics = 2,
+  GisMap = 3,
+  BiReport = 4
 }

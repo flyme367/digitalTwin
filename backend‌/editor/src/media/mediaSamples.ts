@@ -402,7 +402,11 @@ export function mediaBuiltinChoices(kind: MediaKind): { label: string; value: st
         { label: "轮播示例：产线孪生", value: MEDIA_SAMPLE_PATHS.carousel[2] },
       ]
     case "video":
-      return [{ label: "数字孪生态势演示", value: MEDIA_SAMPLE_PATHS.video }]
+      return [
+        { label: "数字孪生态势演示", value: MEDIA_SAMPLE_PATHS.video },
+        { label: "深色世界地图.w.dv", value: "resources/深色世界地图.w.dv" },
+        { label: "浅色世界地图.w_1.dv", value: "resources/浅色世界地图.w_1.dv" },
+      ]
     case "monitor":
       return [{ label: "园区主干道监控 01", value: MEDIA_SAMPLE_PATHS.monitor }]
     case "pdf":

@@ -8,8 +8,9 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["webgpu", "demo"]
+default = ["webgpu", "demo", "map2d"]
 demo = []
+map2d = ["dep:digitaltwin-map2d", "digitaltwin-render/map2d", "digitaltwin-widgets/map2d"]
 webgpu = ["bevy/webgpu", "digitaltwin-render/webgpu", "digitaltwin-charts/webgpu"]
 webgl2 = ["bevy/webgl2", "digitaltwin-render/webgl2", "digitaltwin-charts/webgl2"]
 
@@ -17,12 +18,13 @@ webgl2 = ["bevy/webgl2", "digitaltwin-render/webgl2", "digitaltwin-charts/webgl2
 digitaltwin-charts.workspace = true
 digitaltwin-controls.workspace = true
 digitaltwin-kits.workspace = true
+digitaltwin-map2d = { workspace = true, optional = true }
 digitaltwin-media.workspace = true
 digitaltwin-protocol.workspace = true
-digitaltwin-render.workspace = true
+digitaltwin-render = { workspace = true, default-features = false }
 digitaltwin-scene.workspace = true
 digitaltwin-scripting.workspace = true
-digitaltwin-widgets.workspace = true
+digitaltwin-widgets = { workspace = true, default-features = false }
 bevy = { workspace = true, features = [
     "std",
     "async_executor",
@@ -55,6 +57,7 @@ bevy_egui.workspace = true
 console_error_panic_hook = "0.1"
 egui.workspace = true
 js-sys = "0.3"
+serde_json = "1"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "HtmlImageElement", "HtmlVideoElement", "ImageBitmap", "Location", "Navigator", "OffscreenCanvas", "Window", "Worker"] }

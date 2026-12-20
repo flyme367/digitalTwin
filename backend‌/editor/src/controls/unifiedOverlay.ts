@@ -1,5 +1,6 @@
 import { controlForLayer } from "./catalog"
 import { ControlRenderer } from "./renderer"
+import { EChartsOverlayRuntime } from "@/charts/echartsOverlayRuntime"
 import { encodeKitSnapshot } from "@/kits/wire"
 import { isWhaleTwinLayer, type EditableLayer } from "@/lib/editorTypes"
 import type { TwinBoardInput, TwinDocumentInput, ViewportMetrics } from "@/lib/twinRenderer"
@@ -19,7 +20,27 @@ type Bridge = {
   pointerLeave(): void
   wheel(x: number, y: number, dx: number, dy: number, ctrl: boolean, shift: boolean): void
 }
-type LayerEntry = { element: HTMLDivElement; layer: Cuboid; board: TwinBoardInput; renderer?: ControlRenderer }
+type LayerEntry = {
+  element: HTMLDivElement
+  layer: Cuboid
+  board: TwinBoardInput
+  renderer?: ControlRenderer
+  isEchartsOverlay?: boolean
+}
+
+function resolveMimeTypeForAsset(path: string): string {
+  const lower = path.toLowerCase()
+  if (lower.endsWith(".css")) return "text/css;charset=utf-8"
+  if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript;charset=utf-8"
+  if (lower.endsWith(".svg")) return "image/svg+xml;charset=utf-8"
+  if (lower.endsWith(".json")) return "application/json;charset=utf-8"
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html;charset=utf-8"
+  return "text/plain;charset=utf-8"
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
 
 function withKitRuntimeValue(
   layer: Cuboid,
@@ -71,6 +92,8 @@ function sameBoardLayers(previous: TwinBoardInput | undefined, next: TwinBoardIn
     return a.id === b.id && a.name === b.name && a.presetId === b.presetId &&
       a.control === b.control && a.kit === b.kit && Boolean(a.chart) === Boolean(b.chart) &&
       Boolean(a.hidden) === Boolean(b.hidden) && (a.opacity ?? 1) === (b.opacity ?? 1) &&
+      ((a.chart?.data as Record<string, unknown> | undefined)?.chart as Record<string, unknown> | undefined)?.__echartsOverlayActive ===
+        ((b.chart?.data as Record<string, unknown> | undefined)?.chart as Record<string, unknown> | undefined)?.__echartsOverlayActive &&
       (a.rotation ?? 0) === (b.rotation ?? 0) &&
       (a.rotateX ?? 0) === (b.rotateX ?? 0) &&
       (a.rotateY ?? 0) === (b.rotateY ?? 0) &&
@@ -91,6 +114,9 @@ export class UnifiedControlOverlay {
   private readonly boardClip: HTMLDivElement
   private entries: LayerEntry[] = []
   private kitTimers: number[] = []
+  private blobUrls: string[] = []
+  private readonly iframeElements = new Map<string, HTMLIFrameElement>()
+  private readonly echartsRuntime = new EChartsOverlayRuntime()
   private boards: TwinBoardInput[] = []
   private input?: TwinDocumentInput
   private viewport?: ViewportMetrics
@@ -138,12 +164,44 @@ export class UnifiedControlOverlay {
 
   setViewport(viewport: ViewportMetrics) { this.viewport = viewport; this.layout() }
 
+  getIframeElement(layerId: string): HTMLIFrameElement | null {
+    return this.iframeElements.get(layerId) ?? null
+  }
+
+  callLayerEcharts(layerId: string, method: string, args: unknown[]): void {
+    this.echartsRuntime.call(layerId, method, args)
+  }
+
+  disposeLayerEcharts(layerId: string): void {
+    this.echartsRuntime.resetLayer(layerId)
+  }
+
+  clearLayerEcharts(): void {
+    this.echartsRuntime.clearAll()
+  }
+
+  private clearBlobUrls() {
+    for (const url of this.blobUrls) {
+      try {
+        URL.revokeObjectURL(url)
+      } catch {
+        // ignore revoke failure
+      }
+    }
+    this.blobUrls = []
+  }
+
   private clearKitTimers() {
     for (const timer of this.kitTimers) window.clearInterval(timer)
     this.kitTimers = []
   }
 
-  private mountKitNativeTarget(element: HTMLDivElement, layer: Cuboid, layerId: string): boolean {
+  private mountKitNativeTarget(
+    element: HTMLDivElement,
+    layer: Cuboid,
+    layerId: string,
+    board: TwinBoardInput,
+  ): boolean {
     const wt = layer.kit?.widgetType
     if (!wt) return false
     const opts =
@@ -157,22 +215,107 @@ export class UnifiedControlOverlay {
     }
 
     if (wt === "widget.basic.iframe") {
-      const rawUrl = typeof opts.url === "string" && opts.url.trim()
-        ? opts.url.trim()
-        : (layer.control?.url ?? "").trim()
+      const selectMode = opts["data-select"] === "folder" ? "folder" : "iframe"
+      const frame = document.createElement("iframe")
+      frame.title = layer.name ?? "iframe"
+      if (frame.dataset) frame.dataset.iframeLayerId = layerId
+      if (opts.sandbox !== false) {
+        frame.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups")
+      }
+      const allowParts: string[] = []
+      if (opts.microphone === true) allowParts.push("microphone")
+      if (opts.camera === true) allowParts.push("camera")
+      if (allowParts.length > 0) {
+        frame.allow = allowParts.join("; ")
+      }
+      frame.referrerPolicy = "no-referrer"
+
+      const zoomNum = Number(opts.zoom)
+      const zoom = Number.isFinite(zoomNum) && zoomNum > 0 ? zoomNum : 1
+      Object.assign(frame.style, {
+        position: "absolute",
+        inset: "0",
+        border: "0",
+        background: "transparent",
+        pointerEvents:
+          this.interactive && !(layer.widgetConfig?.mouseThrough === true || opts["no-events"] === true)
+            ? "auto"
+            : "none",
+        ...(Math.abs(zoom - 1) > 0.001
+          ? {
+              width: `${100 / zoom}%`,
+              height: `${100 / zoom}%`,
+              transform: `scale(${zoom})`,
+              transformOrigin: "0 0",
+            }
+          : {
+              width: "100%",
+              height: "100%",
+            }),
+      })
+
+      if (selectMode === "folder") {
+        const folderRaw = opts["iframe-folder"]
+        const folder =
+          folderRaw && typeof folderRaw === "object" && !Array.isArray(folderRaw)
+            ? (folderRaw as Record<string, unknown>)
+            : {}
+        const filesMap =
+          folder.files && typeof folder.files === "object" && !Array.isArray(folder.files)
+            ? (folder.files as Record<string, unknown>)
+            : {}
+        const relPath = typeof folder.relativePath === "string" ? folder.relativePath : "index.html"
+        let html =
+          typeof folder.html === "string"
+            ? folder.html
+            : typeof filesMap[relPath] === "string"
+              ? (filesMap[relPath] as string)
+              : typeof filesMap["index.html"] === "string"
+                ? (filesMap["index.html"] as string)
+                : ""
+        if (!html) {
+          for (const [k, v] of Object.entries(filesMap)) {
+            if (typeof v === "string" && /\.html?$/i.test(k)) {
+              html = v
+              break
+            }
+          }
+        }
+        if (html && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          for (const [assetPath, assetContent] of Object.entries(filesMap)) {
+            if (typeof assetContent !== "string" || /\.html?$/i.test(assetPath)) continue
+            const blobUrl = URL.createObjectURL(
+              new Blob([assetContent], { type: resolveMimeTypeForAsset(assetPath) }),
+            )
+            this.blobUrls.push(blobUrl)
+            const escaped = escapeRegExp(assetPath.replace(/^\.?\//, ""))
+            const attrRe = new RegExp(`((?:src|href)\\s*=\\s*["'])(?:\\.?/)?${escaped}(["'])`, "gi")
+            html = html.replace(attrRe, `$1${blobUrl}$2`)
+          }
+        }
+        if (!html) return false
+        frame.srcdoc = html
+        element.append(frame)
+        this.iframeElements.set(layerId, frame)
+        return true
+      }
+
+      const rawLink =
+        opts["iframe-link"] !== undefined
+          ? opts["iframe-link"]
+          : (typeof opts.url === "string" && opts.url.trim() ? opts.url : undefined) ??
+            (typeof layer.control?.url === "string" && layer.control.url.trim()
+              ? layer.control.url
+              : undefined) ??
+            "https://m.baidu.com"
+      const rawUrl = typeof rawLink === "string" ? rawLink.trim() : ""
       if (!rawUrl) return false
       try {
         const parsed = new URL(rawUrl, location.href)
         if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return false
-        const frame = document.createElement("iframe")
-        frame.title = layer.name ?? "iframe"
         frame.src = parsed.href
-        frame.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups")
-        frame.referrerPolicy = "no-referrer"
-        Object.assign(frame.style, {
-          position: "absolute", inset: "0", width: "100%", height: "100%", border: "0", background: "transparent",
-        })
         element.append(frame)
+        this.iframeElements.set(layerId, frame)
         return true
       } catch {
         return false
@@ -185,10 +328,36 @@ export class UnifiedControlOverlay {
       input.autocomplete = "off"
       input.setAttribute("aria-label", layer.name ?? (wt === "widget.basic.search" ? "搜索框" : "输入框"))
       input.value = String(layer.control?.value ?? opts["current-value"] ?? "")
-      Object.assign(input.style, {
-        position: "absolute", inset: "0", width: "100%", height: "100%",
-        margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "text",
-      })
+      const layerWidthPx = Math.max(1, layer.size[0] * (dimensions(board).width / BOARD_WIDTH))
+      const showBtn = wt === "widget.basic.search" && opts["button-show"] !== false
+      const btnSize0 = Array.isArray(opts["button-size"]) ? Number(opts["button-size"][0]) : NaN
+      const rawBtnW = Number(opts["button-width"])
+      const btnWidthPx = showBtn
+        ? Math.min(
+            layerWidthPx * 0.4,
+            Math.max(
+              24,
+              Number.isFinite(rawBtnW) && rawBtnW > 0
+                ? rawBtnW
+                : Number.isFinite(btnSize0) && btnSize0 > 0
+                  ? btnSize0
+                  : 36,
+            ),
+          )
+        : 0
+      if (showBtn) {
+        Object.assign(input.style, {
+          position: "absolute", left: "0", top: "0", bottom: "0",
+          width: `${Math.max(10, 100 - (btnWidthPx / layerWidthPx) * 100)}%`,
+          height: "100%", margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "text",
+        })
+        element.style.cursor = "pointer"
+      } else {
+        Object.assign(input.style, {
+          position: "absolute", inset: "0", width: "100%", height: "100%",
+          margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "text",
+        })
+      }
       const kind = wt === "widget.basic.search" ? "search" : "input"
       let current = layer
       input.addEventListener("input", () => {
@@ -200,10 +369,35 @@ export class UnifiedControlOverlay {
         pushKit(current)
         this.bridge.controlChanged(layerId, kind, input.value)
       })
+      const canvasCoords = (event: PointerEvent) => {
+        const rect = this.canvas.getBoundingClientRect()
+        return [event.clientX - rect.left, event.clientY - rect.top] as const
+      }
+      element.addEventListener("pointermove", (event) => {
+        const [x, y] = canvasCoords(event)
+        this.bridge.pointerMove(x, y, event.shiftKey, false)
+      })
+      element.addEventListener("pointerleave", () => this.bridge.pointerLeave())
       if (wt === "widget.basic.search") {
         input.addEventListener("keydown", (event) => {
           if (event.key === "Enter") this.bridge.controlChanged(layerId, kind, input.value)
         })
+        if (showBtn) {
+          element.addEventListener("pointerdown", (event) => {
+            if (event.target !== element) return
+            const [x, y] = canvasCoords(event)
+            this.bridge.pointerDown(x, y, event.button, event.shiftKey, event.ctrlKey || event.metaKey, false)
+          })
+          element.addEventListener("pointerup", (event) => {
+            if (event.target !== element) return
+            const [x, y] = canvasCoords(event)
+            this.bridge.pointerUp(x, y, true)
+          })
+          element.addEventListener("click", (event) => {
+            if (event.target !== element) return
+            this.bridge.controlChanged(layerId, "search", input.value)
+          })
+        }
       }
       element.append(input)
       return true
@@ -292,9 +486,12 @@ export class UnifiedControlOverlay {
 
   private rebuild() {
     this.clearKitTimers()
+    this.clearBlobUrls()
+    this.iframeElements.clear()
     this.entries.forEach((entry) => entry.renderer?.dispose())
     this.entries = []
     this.boardClip.replaceChildren()
+    const activeChartIds = new Set<string>()
     for (const board of this.boards) {
       const settings = board.settings ?? board.scene.settings
       if (this.interactive && settings?.backgroundEnabled !== false &&
@@ -314,9 +511,11 @@ export class UnifiedControlOverlay {
         const coverUrl = (layer.widgetConfig?.coverDataUrl ?? layer.coverDataUrl ?? "").trim()
         if (isTwin && !shouldLoad) {
           const element = document.createElement("div")
-          element.dataset.twinMounted = "false"
-          element.dataset.twinLazyPlaceholder = "true"
-          element.dataset.layerId = layerId
+          if (element.dataset) {
+            element.dataset.twinMounted = "false"
+            element.dataset.twinLazyPlaceholder = "true"
+            element.dataset.layerId = layerId
+          }
           Object.assign(element.style, {
             position: "absolute",
             overflow: "hidden",
@@ -362,8 +561,10 @@ export class UnifiedControlOverlay {
         if (isTwin && shouldLoad) {
           if (this.interactive) {
             const marker = document.createElement("div")
-            marker.dataset.twinMounted = "true"
-            marker.dataset.layerId = layerId
+            if (marker.dataset) {
+              marker.dataset.twinMounted = "true"
+              marker.dataset.layerId = layerId
+            }
             Object.assign(marker.style, {
               position: "absolute",
               overflow: "hidden",
@@ -385,24 +586,47 @@ export class UnifiedControlOverlay {
             }, 1000)
             this.kitTimers.push(timerId)
           }
-          if (!this.interactive) return
+          if (!this.interactive && layer.kit.widgetType !== "widget.basic.iframe") return
           const element = document.createElement("div")
+          if (element.dataset) element.dataset.layerId = layerId
           Object.assign(element.style, {
             position: "absolute",
             overflow: "hidden",
-            pointerEvents: mouseThrough ? "none" : "auto",
+            pointerEvents: !this.interactive || mouseThrough ? "none" : "auto",
           })
           this.boardClip.append(element)
-          if (!mouseThrough && !this.mountKitNativeTarget(element, layer, layerId)) {
+          if ((!mouseThrough || layer.kit.widgetType === "widget.basic.iframe") &&
+              !this.mountKitNativeTarget(element, layer, layerId, board) &&
+              this.interactive && !mouseThrough) {
             this.forwardPointer(element)
           }
           this.entries.push({ element, layer: { ...layer, id: layerId }, board })
+          return
+        }
+        if (layer.chart) {
+          const element = document.createElement("div")
+          const allowPointer = this.interactive && !mouseThrough
+          if (element.dataset) {
+            element.dataset.layerId = layerId
+            element.dataset.echartsOverlay = "true"
+            element.dataset.interactive = String(allowPointer)
+          }
+          Object.assign(element.style, {
+            position: "absolute",
+            overflow: "hidden",
+            pointerEvents: allowPointer && this.echartsRuntime.hasActiveChart(layerId) ? "auto" : "none",
+          })
+          this.boardClip.append(element)
+          this.echartsRuntime.mountContainer(layerId, element)
+          activeChartIds.add(layerId)
+          this.entries.push({ element, layer: { ...layer, id: layerId }, board, isEchartsOverlay: true })
           return
         }
         const control = controlForLayer(layer)
         const clock = control && ["clock", "calendar", "timer"].includes(control.kind)
         if (!this.interactive && !clock) return
         const element = document.createElement("div")
+        if (element.dataset) element.dataset.layerId = layerId
         Object.assign(element.style, {
           position: "absolute",
           overflow: "hidden",
@@ -426,6 +650,7 @@ export class UnifiedControlOverlay {
         this.entries.push({ element, layer: { ...layer, id: layerId }, board, renderer })
       })
     }
+    this.echartsRuntime.prune(activeChartIds)
   }
 
   private layout() {
@@ -435,7 +660,7 @@ export class UnifiedControlOverlay {
     Object.assign(this.boardClip.style, { left: `${originX}px`, top: `${originY}px`,
       width: `${active.width * scaleX}px`, height: `${active.height * scaleY}px` })
     this.root.style.visibility = "visible"
-    for (const { element, layer, board } of this.entries) {
+    for (const { element, layer, board, isEchartsOverlay } of this.entries) {
       const size = dimensions(board)
       const sx = size.width / BOARD_WIDTH, sy = size.height / BOARD_HEIGHT
       const transforms: string[] = []
@@ -452,6 +677,9 @@ export class UnifiedControlOverlay {
         height: `${Math.max(1, layer.size[2] * sy) * scaleY}px`,
         transform: transforms.join(" "),
       })
+      if (isEchartsOverlay && layer.id) {
+        this.echartsRuntime.resizeLayer(layer.id)
+      }
     }
   }
 
@@ -481,6 +709,9 @@ export class UnifiedControlOverlay {
       this.bridge.pointerUp(x, y, type === "pointerup")
     })
     element.addEventListener("pointerleave", () => this.bridge.pointerLeave())
+    element.addEventListener("contextmenu", (event) => {
+      event.preventDefault()
+    })
     element.addEventListener("wheel", (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -491,6 +722,9 @@ export class UnifiedControlOverlay {
 
   dispose() {
     this.clearKitTimers()
+    this.clearBlobUrls()
+    this.iframeElements.clear()
+    this.echartsRuntime.dispose()
     this.entries.forEach((entry) => entry.renderer?.dispose())
     this.entries = []
     this.root.remove()

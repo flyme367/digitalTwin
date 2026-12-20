@@ -1886,6 +1886,26 @@ export function encodeChartSnapshot(input: ChartInput, images?: Map<string, stri
       ? bindColumnChart(node, column, input.conditionContext, input.linked)
       : bindChartInput(node, input.conditionContext, input.linked)
   const authoredOptions = record(data.chart)
+  if (authoredOptions.__echartsOverlayActive === true || record(input.chart.data).__echartsOverlayActive === true) {
+    const emptyStyle = new ChartStyleT()
+    emptyStyle.theme = (input.theme ?? (authoredOptions.theme === "light" || record(input.chart.data).theme === "light" ? "light" : "dark")) === "light"
+      ? ChartTheme.Light
+      : ChartTheme.Dark
+    emptyStyle.background = 0x00000000
+    emptyStyle.foreground = 0x00000000
+    emptyStyle.grid = 0x00000000
+    emptyStyle.showX = false
+    emptyStyle.showY = false
+    emptyStyle.gridX = false
+    emptyStyle.gridY = false
+    emptyStyle.legend = false
+    emptyStyle.labels = false
+    emptyStyle.tooltip = false
+    const emptySnapshot = new ChartSnapshotT(chartLayout(input.chart.kind, authoredOptions), [], [], [], emptyStyle, [])
+    const builder = new Builder(128)
+    ChartSnapshot.finishChartSnapshotBuffer(builder, emptySnapshot.pack(builder))
+    return builder.asUint8Array()
+  }
   const theme = input.theme ?? (authoredOptions.theme === "light" || record(input.chart.data).theme === "light" ? "light" : "dark")
   const layout = chartLayout(input.chart.kind, authoredOptions)
   const bubbleBar = layout === L.BarBubbles || layout === L.HorizontalBubbles

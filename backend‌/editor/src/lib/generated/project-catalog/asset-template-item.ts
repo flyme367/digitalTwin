@@ -102,8 +102,20 @@ updatedAtMs():bigint {
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
+deletedAtMs():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 26);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
+ownerScope():string|null
+ownerScope(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+ownerScope(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startAssetTemplateItem(builder:flatbuffers.Builder) {
-  builder.startObject(11);
+  builder.startObject(13);
 }
 
 static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
@@ -162,6 +174,14 @@ static addUpdatedAtMs(builder:flatbuffers.Builder, updatedAtMs:bigint) {
   builder.addFieldInt64(10, updatedAtMs, BigInt('0'));
 }
 
+static addDeletedAtMs(builder:flatbuffers.Builder, deletedAtMs:bigint) {
+  builder.addFieldInt64(11, deletedAtMs, BigInt('0'));
+}
+
+static addOwnerScope(builder:flatbuffers.Builder, ownerScopeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(12, ownerScopeOffset, 0);
+}
+
 static endAssetTemplateItem(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   builder.requiredField(offset, 4) // id
@@ -170,7 +190,7 @@ static endAssetTemplateItem(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createAssetTemplateItem(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, folderIdOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, categoryOffset:flatbuffers.Offset, subCategoryOffset:flatbuffers.Offset, presetIdOffset:flatbuffers.Offset, descriptionOffset:flatbuffers.Offset, thumbnailUrlOffset:flatbuffers.Offset, payloadFieldsOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint):flatbuffers.Offset {
+static createAssetTemplateItem(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, folderIdOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, categoryOffset:flatbuffers.Offset, subCategoryOffset:flatbuffers.Offset, presetIdOffset:flatbuffers.Offset, descriptionOffset:flatbuffers.Offset, thumbnailUrlOffset:flatbuffers.Offset, payloadFieldsOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, deletedAtMs:bigint, ownerScopeOffset:flatbuffers.Offset):flatbuffers.Offset {
   AssetTemplateItem.startAssetTemplateItem(builder);
   AssetTemplateItem.addId(builder, idOffset);
   AssetTemplateItem.addFolderId(builder, folderIdOffset);
@@ -183,6 +203,8 @@ static createAssetTemplateItem(builder:flatbuffers.Builder, idOffset:flatbuffers
   AssetTemplateItem.addPayloadFields(builder, payloadFieldsOffset);
   AssetTemplateItem.addCreatedAtMs(builder, createdAtMs);
   AssetTemplateItem.addUpdatedAtMs(builder, updatedAtMs);
+  AssetTemplateItem.addDeletedAtMs(builder, deletedAtMs);
+  AssetTemplateItem.addOwnerScope(builder, ownerScopeOffset);
   return AssetTemplateItem.endAssetTemplateItem(builder);
 }
 }

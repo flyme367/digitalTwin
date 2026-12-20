@@ -18,7 +18,8 @@ use digitaltwin_controls::Control;
 use digitaltwin_kits::KitVisual;
 use digitaltwin_media::{Media, MediaRuntime};
 use digitaltwin_scene::{
-    ArtboardTransform, CanvasDocument, GizmoHandle, GizmoMode, GizmoSpace, ResizeHandle, SnapGuide,
+    ArtboardTransform, CanvasDocument, GizmoHandle, GizmoMode, GizmoSpace, Rect2D, ResizeHandle,
+    SnapDistanceLine, SnapGuide,
 };
 use egui::{Pos2, Rect, TextureId};
 
@@ -77,10 +78,14 @@ pub struct EditorOverlayState {
     pub hovered_drag_bar_id: Option<String>,
     /// Active drag or resize snap alignment guides.
     pub snap_guides: Vec<SnapGuide>,
+    /// Active gray dashed distance measurement lines (at most one per axis).
+    pub snap_distance_lines: Vec<SnapDistanceLine>,
     /// Active marquee selection box in viewport coordinates.
     pub marquee_rect: Option<Rect>,
-    /// Floating HUD text shown during drag/resize (`X: ... Y: ... px`).
+    /// Floating HUD text shown during drag/resize (`X:...,Y:...` or `W:...,H:...`).
     pub hud_text: Option<String>,
+    /// Active dragged/resized widget rectangle in board design pixels for positioning `hud_text`.
+    pub hud_rect: Option<Rect2D>,
     /// Active resize handle highlight.
     pub active_handle: Option<ResizeHandle>,
 }
@@ -122,6 +127,10 @@ pub struct RenderContextData<'a> {
     pub editor_hovered_layer: Option<&'a str>,
     /// Whether a pointer click occurred this frame.
     pub clicked: bool,
+    /// Whether a pointer double-click occurred this frame (used by 2D map drill-down).
+    pub double_clicked: bool,
+    /// Optional 2D GIS map layer ID currently open in interactive 鲸地图 edit mode.
+    pub map2d_editing_layer_id: Option<&'a str>,
     /// Continuous animation clock in seconds.
     pub elapsed_sec: f64,
     /// Wall-clock unix seconds for real-time clock widgets.
@@ -134,6 +143,9 @@ pub struct RenderContextData<'a> {
     pub hud_3d: Option<Hud3DState>,
     /// Accumulated runtime widget interaction events from this frame.
     pub widget_events: &'a mut Vec<WidgetClickFeedback>,
+    /// Shared pure-Rust 2D GIS/outline map rendering & camera runtime.
+    #[cfg(feature = "map2d")]
+    pub map2d: Option<&'a mut digitaltwin_map2d::Map2dRuntime>,
 }
 
 /// Draws a complete Shanhaibi document (editor stage or finished preview/published frame).
@@ -247,12 +259,16 @@ mod tests {
             pointer: Some(egui::pos2(300.0, 200.0)),
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 1.5,
             unix_time_sec: 1_764_200_000.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
 
         let viewport = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));

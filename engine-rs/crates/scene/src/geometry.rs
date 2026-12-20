@@ -287,16 +287,107 @@ pub struct SnapGuide {
     pub axis: SnapAxis,
     /// Coordinate in board design pixels along `axis`.
     pub position_px: f32,
+    /// Start coordinate along the perpendicular axis in board design pixels.
+    pub start_px: f32,
+    /// End coordinate along the perpendicular axis in board design pixels.
+    pub end_px: f32,
 }
 
-fn collect_snap_targets(
+/// Dashed distance measurement line from a dragged edge to its nearest target alignment line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SnapDistanceLine {
+    /// Orientation of the matched alignment guide (`X` = vertical guide, horizontal measurement;
+    /// `Y` = horizontal guide, vertical measurement).
+    pub axis: SnapAxis,
+    /// Coordinate along the perpendicular axis in board design pixels.
+    pub perp_px: f32,
+    /// Start coordinate along the measured axis in board design pixels.
+    pub start_px: f32,
+    /// End coordinate along the measured axis in board design pixels.
+    pub end_px: f32,
+}
+
+/// Complete output of a 2D smart snap and alignment guide calculation in board design pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapSolveOutput {
+    /// Snapped rectangle in board design pixels.
+    pub rect: Rect2D,
+    /// Alignment guide segments to draw (nearest per axis plus exact matches).
+    pub guides: Vec<SnapGuide>,
+    /// Dashed distance measurement segments (at most one per axis).
+    pub distance_lines: Vec<SnapDistanceLine>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TargetLine {
+    pos: f32,
+    start: f32,
+    end: f32,
+}
+
+const GUIDE_MATCH_EPS_PX: f32 = 0.5;
+const DIST_MIN_VISIBLE_PX: f32 = 1.0;
+
+fn collect_snap_target_lines(
     layers: &[LayerNode],
     exclude_ids: &[String],
     board_w: f32,
     board_h: f32,
-) -> (Vec<f32>, Vec<f32>) {
-    let mut xs = vec![0.0, board_w * 0.5, board_w];
-    let mut ys = vec![0.0, board_h * 0.5, board_h];
+    custom_v: &[f32],
+    custom_h: &[f32],
+) -> (Vec<TargetLine>, Vec<TargetLine>) {
+    let mut xs = vec![
+        TargetLine {
+            pos: 0.0,
+            start: 0.0,
+            end: board_h,
+        },
+        TargetLine {
+            pos: board_w * 0.5,
+            start: 0.0,
+            end: board_h,
+        },
+        TargetLine {
+            pos: board_w,
+            start: 0.0,
+            end: board_h,
+        },
+    ];
+    let mut ys = vec![
+        TargetLine {
+            pos: 0.0,
+            start: 0.0,
+            end: board_w,
+        },
+        TargetLine {
+            pos: board_h * 0.5,
+            start: 0.0,
+            end: board_w,
+        },
+        TargetLine {
+            pos: board_h,
+            start: 0.0,
+            end: board_w,
+        },
+    ];
+    for &px in custom_v {
+        if px.is_finite() {
+            xs.push(TargetLine {
+                pos: px,
+                start: 0.0,
+                end: board_h,
+            });
+        }
+    }
+    for &px in custom_h {
+        if px.is_finite() {
+            ys.push(TargetLine {
+                pos: px,
+                start: 0.0,
+                end: board_w,
+            });
+        }
+    }
     for layer in layers {
         if crate::hit_test::is_layer_effectively_hidden(layer, layers)
             || exclude_ids.iter().any(|id| id == &layer.id)
@@ -304,23 +395,349 @@ fn collect_snap_targets(
             continue;
         }
         let r = layer_rect_on_board(layer, board_w, board_h);
-        xs.extend_from_slice(&[r.x, r.center_x(), r.right()]);
-        ys.extend_from_slice(&[r.y, r.center_y(), r.bottom()]);
+        let y0 = r.y;
+        let y1 = r.bottom();
+        let x0 = r.x;
+        let x1 = r.right();
+        xs.extend_from_slice(&[
+            TargetLine {
+                pos: r.x,
+                start: y0,
+                end: y1,
+            },
+            TargetLine {
+                pos: r.center_x(),
+                start: y0,
+                end: y1,
+            },
+            TargetLine {
+                pos: r.right(),
+                start: y0,
+                end: y1,
+            },
+        ]);
+        ys.extend_from_slice(&[
+            TargetLine {
+                pos: r.y,
+                start: x0,
+                end: x1,
+            },
+            TargetLine {
+                pos: r.center_y(),
+                start: x0,
+                end: x1,
+            },
+            TargetLine {
+                pos: r.bottom(),
+                start: x0,
+                end: x1,
+            },
+        ]);
     }
     (xs, ys)
 }
 
-fn closest_snap(anchors: &[f32], targets: &[f32], threshold: f32) -> Option<f32> {
+fn closest_snap_lines(anchors: &[f32], targets: &[TargetLine], threshold: f32) -> Option<f32> {
     let mut best: Option<f32> = None;
     for &a in anchors {
-        for &t in targets {
-            let diff = t - a;
+        for t in targets {
+            let diff = t.pos - a;
             if diff.abs() <= threshold && best.is_none_or(|b| diff.abs() < b.abs()) {
                 best = Some(diff);
             }
         }
     }
     best
+}
+
+fn equal_spacing_snap_axis(
+    raw_span: (f32, f32, f32),
+    layers: &[LayerNode],
+    exclude_ids: &[String],
+    board_size: [f32; 2],
+    threshold_px: f32,
+    horizontal: bool,
+) -> Option<f32> {
+    let (raw_start, raw_len, raw_perp_mid) = raw_span;
+    let [board_w, board_h] = board_size;
+    let mut intervals: Vec<(f32, f32, bool)> = Vec::new();
+    for layer in layers {
+        if crate::hit_test::is_layer_effectively_hidden(layer, layers)
+            || exclude_ids.iter().any(|id| id == &layer.id)
+        {
+            continue;
+        }
+        let r = layer_rect_on_board(layer, board_w, board_h);
+        if horizontal {
+            if r.y < raw_perp_mid && r.bottom() > raw_perp_mid {
+                intervals.push((r.x, r.right(), false));
+            }
+        } else if r.x < raw_perp_mid && r.right() > raw_perp_mid {
+            intervals.push((r.y, r.bottom(), false));
+        }
+    }
+    if intervals.len() < 2 {
+        return None;
+    }
+    intervals.push((raw_start, raw_start + raw_len, true));
+    intervals.sort_by(|a, b| {
+        a.0.partial_cmp(&b.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    });
+    let d_idx = intervals.iter().position(|item| item.2)?;
+
+    let mut best: Option<f32> = None;
+    let mut consider = |target_start: f32| {
+        let delta = target_start - raw_start;
+        if delta.abs() <= threshold_px && best.is_none_or(|b| delta.abs() < b.abs()) {
+            best = Some(delta);
+        }
+    };
+
+    // Match spacing to the two preceding siblings.
+    if d_idx >= 2 {
+        let prev_gap = intervals[d_idx - 1].0 - intervals[d_idx - 2].1;
+        if prev_gap > 0.0 && intervals[d_idx - 1].1 <= raw_start + threshold_px {
+            consider(intervals[d_idx - 1].1 + prev_gap);
+        }
+    }
+    // Match spacing to the two following siblings.
+    if d_idx + 2 < intervals.len() {
+        let next_gap = intervals[d_idx + 2].0 - intervals[d_idx + 1].1;
+        if next_gap > 0.0 && raw_start + raw_len <= intervals[d_idx + 1].0 + threshold_px {
+            consider(intervals[d_idx + 1].0 - next_gap - raw_len);
+        }
+    }
+    // Center evenly between the immediate preceding and following siblings.
+    if d_idx >= 1 && d_idx + 1 < intervals.len() {
+        let left_end = intervals[d_idx - 1].1;
+        let right_start = intervals[d_idx + 1].0;
+        if right_start - left_end >= raw_len {
+            consider((left_end + right_start - raw_len) * 0.5);
+        }
+    }
+    best
+}
+
+fn compute_axis_guides_and_distance(
+    axis: SnapAxis,
+    active_edges: &[TargetLine],
+    targets: &[TargetLine],
+    perp_px: f32,
+) -> (Vec<SnapGuide>, Option<SnapDistanceLine>) {
+    if active_edges.is_empty() || targets.is_empty() {
+        return (Vec::new(), None);
+    }
+
+    struct EdgeMatch {
+        diff_abs: f32,
+        edge_pos: f32,
+        edge_start: f32,
+        edge_end: f32,
+        target_pos: f32,
+        target_start: f32,
+        target_end: f32,
+    }
+
+    let mut matches: Vec<EdgeMatch> = Vec::with_capacity(active_edges.len());
+    for edge in active_edges {
+        let Some(best_target) = targets.iter().min_by(|a, b| {
+            (a.pos - edge.pos)
+                .abs()
+                .partial_cmp(&(b.pos - edge.pos).abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }) else {
+            continue;
+        };
+        let target_pos = best_target.pos;
+        let mut union_start = best_target.start;
+        let mut union_end = best_target.end;
+        for t in targets {
+            if (t.pos - target_pos).abs() < GUIDE_MATCH_EPS_PX {
+                union_start = union_start.min(t.start);
+                union_end = union_end.max(t.end);
+            }
+        }
+        matches.push(EdgeMatch {
+            diff_abs: (target_pos - edge.pos).abs(),
+            edge_pos: edge.pos,
+            edge_start: edge.start,
+            edge_end: edge.end,
+            target_pos,
+            target_start: union_start,
+            target_end: union_end,
+        });
+    }
+    if matches.is_empty() {
+        return (Vec::new(), None);
+    }
+
+    matches.sort_by(|a, b| {
+        a.diff_abs
+            .partial_cmp(&b.diff_abs)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    let distance = (matches[0].diff_abs >= DIST_MIN_VISIBLE_PX).then(|| SnapDistanceLine {
+        axis,
+        perp_px,
+        start_px: matches[0].edge_pos.min(matches[0].target_pos),
+        end_px: matches[0].edge_pos.max(matches[0].target_pos),
+    });
+
+    let mut guides: Vec<SnapGuide> = Vec::new();
+    for (idx, m) in matches.iter().enumerate() {
+        if idx > 0 && m.diff_abs >= GUIDE_MATCH_EPS_PX {
+            continue;
+        }
+        let seg_start = m.edge_start.min(m.target_start);
+        let seg_end = m.edge_end.max(m.target_end);
+        if let Some(existing) = guides
+            .iter_mut()
+            .find(|g| (g.position_px - m.target_pos).abs() < GUIDE_MATCH_EPS_PX)
+        {
+            existing.start_px = existing.start_px.min(seg_start);
+            existing.end_px = existing.end_px.max(seg_end);
+        } else {
+            guides.push(SnapGuide {
+                axis,
+                position_px: m.target_pos,
+                start_px: seg_start,
+                end_px: seg_end,
+            });
+        }
+    }
+
+    (guides, distance)
+}
+
+/// Solves ShanHaiBi-style snapping, clamped red alignment guides, and dashed distance lines when
+/// moving a rectangle in board design pixels.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn solve_snap_move_ex(
+    raw: Rect2D,
+    layers: &[LayerNode],
+    exclude_ids: &[String],
+    board_w: f32,
+    board_h: f32,
+    threshold_px: f32,
+    custom_v: &[f32],
+    custom_h: &[f32],
+) -> SnapSolveOutput {
+    let (x_targets, y_targets) =
+        collect_snap_target_lines(layers, exclude_ids, board_w, board_h, custom_v, custom_h);
+
+    // Equal-spacing snap runs first, then edge/center alignment snap refines within threshold.
+    let eq_dx = equal_spacing_snap_axis(
+        (raw.x, raw.w, raw.center_y()),
+        layers,
+        exclude_ids,
+        [board_w, board_h],
+        threshold_px,
+        true,
+    );
+    let eq_dy = equal_spacing_snap_axis(
+        (raw.y, raw.h, raw.center_x()),
+        layers,
+        exclude_ids,
+        [board_w, board_h],
+        threshold_px,
+        false,
+    );
+
+    let after_eq_x = raw.x + eq_dx.unwrap_or(0.0);
+    let after_eq_y = raw.y + eq_dy.unwrap_or(0.0);
+    let align_dx = closest_snap_lines(
+        &[after_eq_x, after_eq_x + raw.w * 0.5, after_eq_x + raw.w],
+        &x_targets,
+        threshold_px,
+    )
+    .unwrap_or(0.0);
+    let align_dy = closest_snap_lines(
+        &[after_eq_y, after_eq_y + raw.h * 0.5, after_eq_y + raw.h],
+        &y_targets,
+        threshold_px,
+    )
+    .unwrap_or(0.0);
+
+    let next_x = if raw.w < board_w {
+        (after_eq_x + align_dx)
+            .clamp(0.0, (board_w - raw.w).max(0.0))
+            .round()
+    } else {
+        (after_eq_x + align_dx).round()
+    };
+    let next_y = if raw.h < board_h {
+        (after_eq_y + align_dy)
+            .clamp(0.0, (board_h - raw.h).max(0.0))
+            .round()
+    } else {
+        (after_eq_y + align_dy).round()
+    };
+
+    let snapped = Rect2D::new(
+        next_x,
+        next_y,
+        raw.w.round().max(1.0),
+        raw.h.round().max(1.0),
+    );
+
+    let active_x = [
+        TargetLine {
+            pos: snapped.x,
+            start: snapped.y,
+            end: snapped.bottom(),
+        },
+        TargetLine {
+            pos: snapped.center_x(),
+            start: snapped.y,
+            end: snapped.bottom(),
+        },
+        TargetLine {
+            pos: snapped.right(),
+            start: snapped.y,
+            end: snapped.bottom(),
+        },
+    ];
+    let active_y = [
+        TargetLine {
+            pos: snapped.y,
+            start: snapped.x,
+            end: snapped.right(),
+        },
+        TargetLine {
+            pos: snapped.center_y(),
+            start: snapped.x,
+            end: snapped.right(),
+        },
+        TargetLine {
+            pos: snapped.bottom(),
+            start: snapped.x,
+            end: snapped.right(),
+        },
+    ];
+
+    let (mut guides, dist_x) =
+        compute_axis_guides_and_distance(SnapAxis::X, &active_x, &x_targets, snapped.center_y());
+    let (guides_y, dist_y) =
+        compute_axis_guides_and_distance(SnapAxis::Y, &active_y, &y_targets, snapped.center_x());
+    guides.extend(guides_y);
+
+    let mut distance_lines = Vec::new();
+    if let Some(d) = dist_x {
+        distance_lines.push(d);
+    }
+    if let Some(d) = dist_y {
+        distance_lines.push(d);
+    }
+
+    SnapSolveOutput {
+        rect: snapped,
+        guides,
+        distance_lines,
+    }
 }
 
 /// Solves snapping when moving a rectangle in board design pixels.
@@ -333,46 +750,17 @@ pub fn solve_snap_move(
     board_h: f32,
     threshold_px: f32,
 ) -> (Rect2D, Vec<SnapGuide>) {
-    let (x_targets, y_targets) = collect_snap_targets(layers, exclude_ids, board_w, board_h);
-    let dx = closest_snap(
-        &[raw.x, raw.center_x(), raw.right()],
-        &x_targets,
+    let out = solve_snap_move_ex(
+        raw,
+        layers,
+        exclude_ids,
+        board_w,
+        board_h,
         threshold_px,
-    )
-    .unwrap_or(0.0);
-    let dy = closest_snap(
-        &[raw.y, raw.center_y(), raw.bottom()],
-        &y_targets,
-        threshold_px,
-    )
-    .unwrap_or(0.0);
-
-    let snapped = Rect2D::new(
-        (raw.x + dx).clamp(0.0, (board_w - raw.w).max(0.0)).round(),
-        (raw.y + dy).clamp(0.0, (board_h - raw.h).max(0.0)).round(),
-        raw.w.round().max(1.0),
-        raw.h.round().max(1.0),
+        &[],
+        &[],
     );
-
-    let mut guides = Vec::new();
-    for anchor in [snapped.x, snapped.center_x(), snapped.right()] {
-        if x_targets.iter().any(|t| (t - anchor).abs() < 1.0) {
-            guides.push(SnapGuide {
-                axis: SnapAxis::X,
-                position_px: anchor,
-            });
-        }
-    }
-    for anchor in [snapped.y, snapped.center_y(), snapped.bottom()] {
-        if y_targets.iter().any(|t| (t - anchor).abs() < 1.0) {
-            guides.push(SnapGuide {
-                axis: SnapAxis::Y,
-                position_px: anchor,
-            });
-        }
-    }
-
-    (snapped, guides)
+    (out.rect, out.guides)
 }
 
 /// Handle identifier on the 8-point 2D resize box.
@@ -446,9 +834,14 @@ pub struct SnapResizeInput<'a> {
     pub threshold_px: f32,
 }
 
-/// Computes an updated rectangle during a resize handle drag with snapping and optional aspect lock.
+/// Computes an updated rectangle during a resize handle drag with snapping, optional aspect lock,
+/// custom ruler guides, clamped alignment guides, and dashed distance measurement lines.
 #[must_use]
-pub fn solve_snap_resize(input: SnapResizeInput<'_>) -> (Rect2D, Vec<SnapGuide>) {
+pub fn solve_snap_resize_ex(
+    input: SnapResizeInput<'_>,
+    custom_v: &[f32],
+    custom_h: &[f32],
+) -> SnapSolveOutput {
     const MIN_SIZE: f32 = 16.0;
     let SnapResizeInput {
         start,
@@ -461,13 +854,13 @@ pub fn solve_snap_resize(input: SnapResizeInput<'_>) -> (Rect2D, Vec<SnapGuide>)
         threshold_px,
     } = input;
     let exclude = [exclude_id.to_owned()];
-    let (x_targets, y_targets) = collect_snap_targets(layers, &exclude, board_w, board_h);
+    let (x_targets, y_targets) =
+        collect_snap_target_lines(layers, &exclude, board_w, board_h, custom_v, custom_h);
 
     let mut left = start.x;
     let mut right = start.right();
     let mut top = start.y;
     let mut bottom = start.bottom();
-    let mut guides = Vec::new();
 
     let has_w = matches!(
         handle,
@@ -488,47 +881,23 @@ pub fn solve_snap_resize(input: SnapResizeInput<'_>) -> (Rect2D, Vec<SnapGuide>)
 
     if has_w {
         let raw = (start.x + delta_board_px[0]).clamp(0.0, right - MIN_SIZE);
-        let snap = closest_snap(&[raw], &x_targets, threshold_px).unwrap_or(0.0);
+        let snap = closest_snap_lines(&[raw], &x_targets, threshold_px).unwrap_or(0.0);
         left = (raw + snap).clamp(0.0, right - MIN_SIZE).round();
-        if snap.abs() > 0.0 {
-            guides.push(SnapGuide {
-                axis: SnapAxis::X,
-                position_px: left,
-            });
-        }
     }
     if has_e {
         let raw = (start.right() + delta_board_px[0]).clamp(left + MIN_SIZE, board_w);
-        let snap = closest_snap(&[raw], &x_targets, threshold_px).unwrap_or(0.0);
+        let snap = closest_snap_lines(&[raw], &x_targets, threshold_px).unwrap_or(0.0);
         right = (raw + snap).clamp(left + MIN_SIZE, board_w).round();
-        if snap.abs() > 0.0 {
-            guides.push(SnapGuide {
-                axis: SnapAxis::X,
-                position_px: right,
-            });
-        }
     }
     if has_n {
         let raw = (start.y + delta_board_px[1]).clamp(0.0, bottom - MIN_SIZE);
-        let snap = closest_snap(&[raw], &y_targets, threshold_px).unwrap_or(0.0);
+        let snap = closest_snap_lines(&[raw], &y_targets, threshold_px).unwrap_or(0.0);
         top = (raw + snap).clamp(0.0, bottom - MIN_SIZE).round();
-        if snap.abs() > 0.0 {
-            guides.push(SnapGuide {
-                axis: SnapAxis::Y,
-                position_px: top,
-            });
-        }
     }
     if has_s {
         let raw = (start.bottom() + delta_board_px[1]).clamp(top + MIN_SIZE, board_h);
-        let snap = closest_snap(&[raw], &y_targets, threshold_px).unwrap_or(0.0);
+        let snap = closest_snap_lines(&[raw], &y_targets, threshold_px).unwrap_or(0.0);
         bottom = (raw + snap).clamp(top + MIN_SIZE, board_h).round();
-        if snap.abs() > 0.0 {
-            guides.push(SnapGuide {
-                axis: SnapAxis::Y,
-                position_px: bottom,
-            });
-        }
     }
 
     if keep_aspect && start.h > 0.0 && start.w > 0.0 {
@@ -548,15 +917,70 @@ pub fn solve_snap_resize(input: SnapResizeInput<'_>) -> (Rect2D, Vec<SnapGuide>)
         }
     }
 
-    (
-        Rect2D::new(
-            left,
-            top,
-            (right - left).max(MIN_SIZE),
-            (bottom - top).max(MIN_SIZE),
-        ),
+    let rect = Rect2D::new(
+        left,
+        top,
+        (right - left).max(MIN_SIZE),
+        (bottom - top).max(MIN_SIZE),
+    );
+
+    let mut active_x = Vec::new();
+    if has_w {
+        active_x.push(TargetLine {
+            pos: rect.x,
+            start: rect.y,
+            end: rect.bottom(),
+        });
+    }
+    if has_e {
+        active_x.push(TargetLine {
+            pos: rect.right(),
+            start: rect.y,
+            end: rect.bottom(),
+        });
+    }
+    let mut active_y = Vec::new();
+    if has_n {
+        active_y.push(TargetLine {
+            pos: rect.y,
+            start: rect.x,
+            end: rect.right(),
+        });
+    }
+    if has_s {
+        active_y.push(TargetLine {
+            pos: rect.bottom(),
+            start: rect.x,
+            end: rect.right(),
+        });
+    }
+
+    let (mut guides, dist_x) =
+        compute_axis_guides_and_distance(SnapAxis::X, &active_x, &x_targets, rect.center_y());
+    let (guides_y, dist_y) =
+        compute_axis_guides_and_distance(SnapAxis::Y, &active_y, &y_targets, rect.center_x());
+    guides.extend(guides_y);
+
+    let mut distance_lines = Vec::new();
+    if let Some(d) = dist_x {
+        distance_lines.push(d);
+    }
+    if let Some(d) = dist_y {
+        distance_lines.push(d);
+    }
+
+    SnapSolveOutput {
+        rect,
         guides,
-    )
+        distance_lines,
+    }
+}
+
+/// Computes an updated rectangle during a resize handle drag with snapping and optional aspect lock.
+#[must_use]
+pub fn solve_snap_resize(input: SnapResizeInput<'_>) -> (Rect2D, Vec<SnapGuide>) {
+    let out = solve_snap_resize_ex(input, &[], &[]);
+    (out.rect, out.guides)
 }
 
 #[cfg(test)]
@@ -721,5 +1145,123 @@ mod tests {
         assert!(vp_inf_size.scale_x.is_finite() && vp_inf_size.scale_x > 0.0);
         assert!(vp_inf_size.scale_y.is_finite() && vp_inf_size.scale_y > 0.0);
         assert!(vp_inf_size.fit_percent.is_finite());
+    }
+
+    #[test]
+    fn always_shows_nearest_guides_and_distance_lines_on_blank_board() {
+        // Widget at (200, 150, 300, 200): right=500 (460px from center 960), left=200 (200px from 0).
+        // top=150 (150px from 0), bottom=350 (190px from center 540).
+        let raw = Rect2D::new(200.0, 150.0, 300.0, 200.0);
+        let out = solve_snap_move_ex(raw, &[], &[], 1920.0, 1080.0, 6.0, &[], &[]);
+        assert_eq!(out.rect, raw);
+
+        let gx = out
+            .guides
+            .iter()
+            .find(|g| g.axis == SnapAxis::X)
+            .expect("nearest vertical guide must always appear");
+        let gy = out
+            .guides
+            .iter()
+            .find(|g| g.axis == SnapAxis::Y)
+            .expect("nearest horizontal guide must always appear");
+        assert_eq!(gx.position_px, 0.0);
+        assert_eq!((gx.start_px, gx.end_px), (0.0, 1080.0));
+        assert_eq!(gy.position_px, 0.0);
+        assert_eq!((gy.start_px, gy.end_px), (0.0, 1920.0));
+
+        let dx = out
+            .distance_lines
+            .iter()
+            .find(|d| d.axis == SnapAxis::X)
+            .expect("horizontal distance line must appear");
+        let dy = out
+            .distance_lines
+            .iter()
+            .find(|d| d.axis == SnapAxis::Y)
+            .expect("vertical distance line must appear");
+        assert_eq!((dx.start_px, dx.end_px, dx.perp_px), (0.0, 200.0, 250.0));
+        assert_eq!((dy.start_px, dy.end_px, dy.perp_px), (0.0, 150.0, 350.0));
+    }
+
+    #[test]
+    fn clamps_sibling_guide_spans_and_supports_dual_exact_alignment_and_custom_guides() {
+        // Sibling at board px: x=[100..300], y=[100..250].
+        // world center_x = (200 - 960)/120 = -760/120, center_z = (175 - 540)/120 = -365/120.
+        let sib = test_layer("sib", -760.0 / 120.0, -365.0 / 120.0, 200.0 / 120.0, 150.0 / 120.0);
+        // Dragged rect shares exact left (100) and right (300) with sib, shifted below at y=[400..500].
+        let raw = Rect2D::new(100.0, 400.0, 200.0, 100.0);
+        let out = solve_snap_move_ex(raw, &[sib], &[], 1920.0, 1080.0, 6.0, &[650.0], &[420.0]);
+        let x_guides: Vec<SnapGuide> = out
+            .guides
+            .iter()
+            .copied()
+            .filter(|g| g.axis == SnapAxis::X)
+            .collect();
+        // Left (100), center (200), right (300) all exact-aligned to sib, clamped to [100, 500].
+        assert_eq!(x_guides.len(), 3);
+        for g in &x_guides {
+            assert!((g.start_px - 100.0).abs() < 0.5);
+            assert!((g.end_px - 500.0).abs() < 0.5);
+        }
+        // Horizontal distance line vanishes because X is exact aligned (diff=0).
+        assert!(out.distance_lines.iter().all(|d| d.axis != SnapAxis::X));
+        // Nearest Y target should be custom guide at 420? Wait: raw.y=400 vs 420 is 20px > 6px,
+        // so let's verify snapping directly to custom guide within threshold.
+        let near_custom = Rect2D::new(646.0, 424.0, 120.0, 80.0);
+        let out_custom = solve_snap_move_ex(
+            near_custom,
+            &[],
+            &[],
+            1920.0,
+            1080.0,
+            6.0,
+            &[650.0],
+            &[420.0],
+        );
+        assert_eq!(out_custom.rect.x, 650.0);
+        assert_eq!(out_custom.rect.y, 420.0);
+    }
+
+    #[test]
+    fn snaps_to_equal_spacing_between_siblings() {
+        // Two siblings on the same horizontal band (y=[100..200]):
+        // sib1: x=[100..200], sib2: x=[260..360] (gap = 60px).
+        let sib1 = test_layer("s1", (150.0 - 960.0) / 120.0, (150.0 - 540.0) / 120.0, 100.0 / 120.0, 100.0 / 120.0);
+        let sib2 = test_layer("s2", (310.0 - 960.0) / 120.0, (150.0 - 540.0) / 120.0, 100.0 / 120.0, 100.0 / 120.0);
+        // Dragged rect near x=420 (424 is within 6px threshold -> should snap to 420 for 60px gap).
+        let raw = Rect2D::new(424.0, 100.0, 100.0, 100.0);
+        let out = solve_snap_move_ex(raw, &[sib1, sib2], &[], 1920.0, 1080.0, 6.0, &[], &[]);
+        assert_eq!(out.rect.x, 420.0);
+    }
+
+    #[test]
+    fn resize_emits_guides_only_for_active_edges_and_allows_full_board_move() {
+        let out_resize = solve_snap_resize_ex(
+            SnapResizeInput {
+                start: Rect2D::new(200.0, 200.0, 300.0, 150.0),
+                handle: ResizeHandle::E,
+                delta_board_px: [50.0, 0.0],
+                keep_aspect: false,
+                layers: &[],
+                exclude_id: "target",
+                board_size: [1920.0, 1080.0],
+                threshold_px: 6.0,
+            },
+            &[],
+            &[],
+        );
+        assert!(out_resize.guides.iter().any(|g| g.axis == SnapAxis::X));
+        assert!(out_resize.guides.iter().all(|g| g.axis != SnapAxis::Y));
+        assert!(out_resize.distance_lines.iter().any(|d| d.axis == SnapAxis::X));
+        assert!(out_resize.distance_lines.iter().all(|d| d.axis != SnapAxis::Y));
+
+        // Full-board layer (e.g. 3D空场景) must NOT bypass solve_snap_move_ex or get clamped to 0.
+        let full_raw = Rect2D::new(120.0, -40.0, 1920.0, 1080.0);
+        let out_full = solve_snap_move_ex(full_raw, &[], &[], 1920.0, 1080.0, 6.0, &[], &[]);
+        assert_eq!(out_full.rect.x, 120.0);
+        assert_eq!(out_full.rect.y, -40.0);
+        assert!(!out_full.guides.is_empty());
+        assert!(!out_full.distance_lines.is_empty());
     }
 }

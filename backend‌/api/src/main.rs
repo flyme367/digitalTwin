@@ -1,4 +1,6 @@
 mod assets;
+mod assets_gc;
+mod auth;
 mod boards;
 mod data_conditions;
 mod data_db;
@@ -6,6 +8,7 @@ mod data_proxy;
 mod data_sources;
 mod data_webhook;
 mod error;
+mod map2d_tiles;
 mod map3d_geo;
 mod object_store;
 #[rustfmt::skip]
@@ -61,6 +64,8 @@ struct AppState {
     mysql: MySqlPool,
     redis: ConnectionManager,
     storage: object_store::ObjectStore,
+    multipart: project_files::MultipartUploadStore,
+    auth: auth::AuthConfig,
     templates: Arc<[templates::ProjectTemplate]>,
     data_proxy: data_proxy::DataProxyConfig,
     data_db: data_db::DataDbConfig,
@@ -73,9 +78,22 @@ impl FromRef<AppState> for object_store::ObjectStore {
     }
 }
 
+impl FromRef<AppState> for project_files::MultipartUploadStore {
+    fn from_ref(state: &AppState) -> Self {
+        state.multipart.clone()
+    }
+}
+
+impl FromRef<AppState> for auth::AuthConfig {
+    fn from_ref(state: &AppState) -> Self {
+        state.auth.clone()
+    }
+}
+
 pub(crate) fn project_assets_router<S>() -> Router<S>
 where
     object_store::ObjectStore: FromRef<S>,
+    project_files::MultipartUploadStore: FromRef<S>,
     S: Clone + Send + Sync + 'static,
 {
     Router::new()
@@ -83,6 +101,25 @@ where
             "/api/project-assets",
             post(project_files::upload_asset)
                 .layer(DefaultBodyLimit::max(project_files::MAX_FILE_BYTES + 4096)),
+        )
+        .route(
+            "/api/project-assets/uploads",
+            post(project_files::init_multipart_upload).layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/api/project-assets/uploads/{upload_id}",
+            get(project_files::get_multipart_upload_status)
+                .delete(project_files::abort_multipart_upload),
+        )
+        .route(
+            "/api/project-assets/uploads/{upload_id}/parts/{part_number}",
+            axum::routing::put(project_files::upload_multipart_part).layer(DefaultBodyLimit::max(
+                project_files::MAX_MULTIPART_PART_BYTES + 4096,
+            )),
+        )
+        .route(
+            "/api/project-assets/uploads/{upload_id}/complete",
+            post(project_files::complete_multipart_upload).layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route(
             "/api/project-assets/{id}/{kind}/{subtype}",
@@ -99,6 +136,9 @@ async fn main() -> anyhow::Result<()> {
     }
     if cli_args.get(1).map(String::as_str) == Some("migrate-twin-v2") {
         return twin_scene_migration::run_cli(&cli_args[2..]).await;
+    }
+    if cli_args.get(1).map(String::as_str) == Some("gc-assets") {
+        return assets_gc::run_cli(&cli_args[2..]).await;
     }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
@@ -140,16 +180,30 @@ async fn main() -> anyhow::Result<()> {
     let kits = env::var_os("KITS_DIR").map_or_else(|| workspace.join("kits"), PathBuf::from);
     let project_data =
         env::var_os("PROJECT_DATA_DIR").map_or_else(|| workspace.join("api/data"), PathBuf::from);
+    let map2d_cfg = map2d_tiles::Map2dConfig::from_dirs(kits.clone(), &project_data);
     let storage =
         object_store::ObjectStore::from_env(project_data).context("configure S3 object store")?;
     storage
         .ensure_bucket()
         .await
         .context("ensure S3 object store bucket")?;
+    let multipart = project_files::MultipartUploadStore::new(storage.local_fallback_root());
+    let auth = auth::AuthConfig::from_env(storage.local_fallback_root())
+        .context("configure workspace auth")?;
     let editor_index = ServeFile::new(editor.join("index.html"));
 
     let app = Router::new()
         .route("/api/health", get(health))
+        .route("/api/auth/session", get(auth::get_session))
+        .route(
+            "/api/auth/register",
+            post(auth::register).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/api/auth/login",
+            post(auth::login).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route("/api/auth/logout", post(auth::logout))
         .route("/api/project-templates", get(templates::list))
         .merge(project_assets_router::<AppState>())
         .route(
@@ -165,6 +219,18 @@ async fn main() -> anyhow::Result<()> {
                 .layer(DefaultBodyLimit::max(project_files::MAX_FILE_BYTES)),
         )
         .route(
+            "/api/assets/templates/{id}/versions",
+            get(assets::list_template_versions),
+        )
+        .route(
+            "/api/assets/templates/{id}/versions/{version_id}/restore",
+            post(assets::restore_template_version),
+        )
+        .route(
+            "/api/assets/templates/{id}/references",
+            get(assets::template_references),
+        )
+        .route(
             "/api/assets/folders",
             get(assets::list_folders).post(assets::create_folder),
         )
@@ -172,6 +238,17 @@ async fn main() -> anyhow::Result<()> {
             "/api/assets/folders/{id}",
             patch(assets::update_folder).delete(assets::delete_folder),
         )
+        .route(
+            "/api/assets/folders/{id}/references",
+            get(assets::folder_references),
+        )
+        .route("/api/assets/folders/{id}/restore", post(assets::restore_folder))
+        .route("/api/assets/folders/{id}/purge", delete(assets::purge_folder))
+        .route("/api/assets/templates/{id}/restore", post(assets::restore_template))
+        .route("/api/assets/templates/{id}/purge", delete(assets::purge_template))
+        .route("/api/assets/trash", get(assets::list_trash))
+        .route("/api/assets/trash/empty", post(assets::empty_trash))
+        .route("/api/assets/gc", post(assets_gc::run_gc_http))
         .route(
             "/api/data-proxy",
             post(data_proxy::proxy).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
@@ -228,6 +305,15 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/projects/{id}/export-dtpj",
             post(projects::export_dtpj).layer(DefaultBodyLimit::max(MAX_PROJECT_BODY_BYTES)),
+        )
+        .route("/api/projects/{id}/history", get(projects::list_history))
+        .route(
+            "/api/projects/{id}/history/{version_id}",
+            get(projects::read_history_version),
+        )
+        .route(
+            "/api/projects/{id}/history/{version_id}/restore",
+            post(projects::restore_history_version),
         )
         .route("/api/projects/{id}/duplicate", post(projects::duplicate))
         .route(
@@ -321,6 +407,10 @@ async fn main() -> anyhow::Result<()> {
                 .layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
         )
         .route(
+            "/api/projects/{id}/data-sources/replace-api-domain",
+            post(data_sources::replace_api_domain).layer(DefaultBodyLimit::max(1024 * 1024)),
+        )
+        .route(
             "/api/projects/{id}/data-sources/{source_id}",
             patch(data_sources::update_data_source)
                 .delete(data_sources::delete_data_source)
@@ -342,6 +432,22 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/map3d/geo/{adcode}",
             get(map3d_geo::get_map3d_geo).layer(Extension(map3d_geo::Map3dGeoDir(kits.clone()))),
+        )
+        .route(
+            "/api/map2d/tile/{preset}/{z}/{x}/{y}",
+            get(map2d_tiles::get_preset_tile).layer(Extension(map2d_cfg.clone())),
+        )
+        .route(
+            "/api/map2d/tile-proxy",
+            get(map2d_tiles::get_tile_proxy).layer(Extension(map2d_cfg.clone())),
+        )
+        .route(
+            "/api/map2d/geo/{scope}",
+            get(map2d_tiles::get_geo_scope).layer(Extension(map2d_cfg.clone())),
+        )
+        .route(
+            "/api/map2d/geo-proxy",
+            get(map2d_tiles::get_geo_proxy).layer(Extension(map2d_cfg)),
         )
         .route("/api", get(api_not_found))
         .route("/api/{*path}", get(api_not_found))
@@ -388,6 +494,8 @@ async fn main() -> anyhow::Result<()> {
             mysql,
             redis,
             storage,
+            multipart,
+            auth,
             templates,
             data_proxy: data_proxy::DataProxyConfig::from_env(),
             data_db: data_db::DataDbConfig::from_env(),

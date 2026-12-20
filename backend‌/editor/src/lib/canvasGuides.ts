@@ -100,3 +100,330 @@ export function computeSnap(
   }
   return { guides, snappedCenter, snappedX: Boolean(snapX), snappedY: Boolean(snapY) }
 }
+
+/**
+ * 山海鲸 v4.7.14 复刻：2D 看板拖动/缩放红色智能辅助线、灰色虚线距离线、
+ * 珊瑚色距离胶囊与坐标/尺寸徽标（`#ff0000` / `#adadad` / `#fb7055`）。
+ */
+
+export type SmartGuideSegment = {
+  axis: "vertical" | "horizontal"
+  pos: number
+  start: number
+  end: number
+}
+
+export type SmartDistanceLine = {
+  /** `vertical` 表示到垂直红线的水平距离线，`horizontal` 表示到水平红线的垂直距离线 */
+  axis: "vertical" | "horizontal"
+  perp: number
+  start: number
+  end: number
+}
+
+export type SmartResizeEdge = "left" | "right" | "top" | "bottom"
+
+export type SmartGuideOptions = {
+  extraGuides?: GuideLines
+  boardSizePx?: { widthPx?: number; heightPx?: number }
+  mode?: "move" | "resize"
+  activeEdges?: readonly SmartResizeEdge[]
+}
+
+export type SmartGuideResult = {
+  guides: SmartGuideSegment[]
+  distanceLines: SmartDistanceLine[]
+  snappedCenter: Vector
+  snappedX: boolean
+  snappedY: boolean
+  label: string
+  rectPx: { x: number; y: number; w: number; h: number }
+}
+
+type TargetSegment = { pos: number; start: number; end: number }
+
+const GUIDE_MATCH_EPS_PX = 0.5
+const DIST_MIN_VISIBLE_PX = 1.0
+
+function closestTargetSnap(
+  anchors: readonly number[],
+  targets: readonly TargetSegment[],
+  threshold: number
+): number | null {
+  let best: number | null = null
+  for (const anchor of anchors) {
+    for (const target of targets) {
+      const diff = target.pos - anchor
+      if (Math.abs(diff) <= threshold && (best === null || Math.abs(diff) < Math.abs(best))) {
+        best = diff
+      }
+    }
+  }
+  return best
+}
+
+function equalSpacingSnapAxis(
+  rawStart: number,
+  rawLen: number,
+  rawPerpMid: number,
+  siblings: readonly { x: number; y: number; w: number; h: number }[],
+  thresholdPx: number,
+  horizontal: boolean
+): number | null {
+  const intervals: { start: number; end: number; dragged: boolean }[] = []
+  for (const s of siblings) {
+    if (horizontal) {
+      if (s.y < rawPerpMid && s.y + s.h > rawPerpMid) {
+        intervals.push({ start: s.x, end: s.x + s.w, dragged: false })
+      }
+    } else if (s.x < rawPerpMid && s.x + s.w > rawPerpMid) {
+      intervals.push({ start: s.y, end: s.y + s.h, dragged: false })
+    }
+  }
+  if (intervals.length < 2) return null
+  intervals.push({ start: rawStart, end: rawStart + rawLen, dragged: true })
+  intervals.sort((a, b) => a.start - b.start || a.end - b.end)
+  const dIdx = intervals.findIndex((item) => item.dragged)
+  if (dIdx < 0) return null
+
+  let best: number | null = null
+  const consider = (targetStart: number) => {
+    const delta = targetStart - rawStart
+    if (Math.abs(delta) <= thresholdPx && (best === null || Math.abs(delta) < Math.abs(best))) {
+      best = delta
+    }
+  }
+
+  if (dIdx >= 2) {
+    const prevGap = intervals[dIdx - 1]!.start - intervals[dIdx - 2]!.end
+    if (prevGap > 0 && intervals[dIdx - 1]!.end <= rawStart + thresholdPx) {
+      consider(intervals[dIdx - 1]!.end + prevGap)
+    }
+  }
+  if (dIdx + 2 < intervals.length) {
+    const nextGap = intervals[dIdx + 2]!.start - intervals[dIdx + 1]!.end
+    if (nextGap > 0 && rawStart + rawLen <= intervals[dIdx + 1]!.start + thresholdPx) {
+      consider(intervals[dIdx + 1]!.start - nextGap - rawLen)
+    }
+  }
+  if (dIdx >= 1 && dIdx + 1 < intervals.length) {
+    const leftEnd = intervals[dIdx - 1]!.end
+    const rightStart = intervals[dIdx + 1]!.start
+    if (rightStart - leftEnd >= rawLen) {
+      consider((leftEnd + rightStart - rawLen) * 0.5)
+    }
+  }
+  return best
+}
+
+function solveAxisSmartGuides(
+  axis: "vertical" | "horizontal",
+  activeEdges: readonly TargetSegment[],
+  targets: readonly TargetSegment[],
+  perp: number
+): { guides: SmartGuideSegment[]; distanceLine: SmartDistanceLine | null } {
+  if (activeEdges.length === 0 || targets.length === 0) {
+    return { guides: [], distanceLine: null }
+  }
+  const matches: {
+    diffAbs: number
+    edgePos: number
+    edgeStart: number
+    edgeEnd: number
+    targetPos: number
+    targetStart: number
+    targetEnd: number
+  }[] = []
+
+  for (const edge of activeEdges) {
+    let bestTarget = targets[0]!
+    let bestDiff = Math.abs(bestTarget.pos - edge.pos)
+    for (let i = 1; i < targets.length; i += 1) {
+      const candidate = targets[i]!
+      const diff = Math.abs(candidate.pos - edge.pos)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        bestTarget = candidate
+      }
+    }
+    let unionStart = bestTarget.start
+    let unionEnd = bestTarget.end
+    for (const t of targets) {
+      if (Math.abs(t.pos - bestTarget.pos) < GUIDE_MATCH_EPS_PX) {
+        unionStart = Math.min(unionStart, t.start)
+        unionEnd = Math.max(unionEnd, t.end)
+      }
+    }
+    matches.push({
+      diffAbs: bestDiff,
+      edgePos: edge.pos,
+      edgeStart: edge.start,
+      edgeEnd: edge.end,
+      targetPos: bestTarget.pos,
+      targetStart: unionStart,
+      targetEnd: unionEnd,
+    })
+  }
+
+  matches.sort((a, b) => a.diffAbs - b.diffAbs)
+  const primary = matches[0]!
+  const distanceLine: SmartDistanceLine | null =
+    primary.diffAbs >= DIST_MIN_VISIBLE_PX
+      ? {
+          axis,
+          perp,
+          start: Math.min(primary.edgePos, primary.targetPos),
+          end: Math.max(primary.edgePos, primary.targetPos),
+        }
+      : null
+
+  const guides: SmartGuideSegment[] = []
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i]!
+    if (i > 0 && m.diffAbs >= GUIDE_MATCH_EPS_PX) continue
+    const segStart = Math.min(m.edgeStart, m.targetStart)
+    const segEnd = Math.max(m.edgeEnd, m.targetEnd)
+    const existing = guides.find((g) => Math.abs(g.pos - m.targetPos) < GUIDE_MATCH_EPS_PX)
+    if (existing) {
+      existing.start = Math.min(existing.start, segStart)
+      existing.end = Math.max(existing.end, segEnd)
+    } else {
+      guides.push({ axis, pos: m.targetPos, start: segStart, end: segEnd })
+    }
+  }
+  return { guides, distanceLine }
+}
+
+export function computeSmartAlignmentGuides(
+  draggedCenter: Vector,
+  draggedSize: Vector,
+  others: readonly { center: Vector; size: Vector }[],
+  thresholdPx: number,
+  options: SmartGuideOptions = {}
+): SmartGuideResult {
+  const widthPx = Math.max(1, options.boardSizePx?.widthPx ?? boardWidthPx)
+  const heightPx = Math.max(1, options.boardSizePx?.heightPx ?? boardHeightPx)
+  const ppuX = widthPx / boardWidth
+  const ppuY = heightPx / boardHeight
+  const mode = options.mode ?? "move"
+
+  const rawW = Math.max(1, draggedSize[0] * ppuX)
+  const rawH = Math.max(1, draggedSize[2] * ppuY)
+  const rawX = (draggedCenter[0] + boardWidth / 2 - draggedSize[0] / 2) * ppuX
+  const rawY = (draggedCenter[2] + boardHeight / 2 - draggedSize[2] / 2) * ppuY
+
+  const siblingRects = others.map((other) => ({
+    x: (other.center[0] + boardWidth / 2 - other.size[0] / 2) * ppuX,
+    y: (other.center[2] + boardHeight / 2 - other.size[2] / 2) * ppuY,
+    w: other.size[0] * ppuX,
+    h: other.size[2] * ppuY,
+  }))
+
+  const xTargets: TargetSegment[] = [
+    { pos: 0, start: 0, end: heightPx },
+    { pos: widthPx * 0.5, start: 0, end: heightPx },
+    { pos: widthPx, start: 0, end: heightPx },
+  ]
+  const yTargets: TargetSegment[] = [
+    { pos: 0, start: 0, end: widthPx },
+    { pos: heightPx * 0.5, start: 0, end: widthPx },
+    { pos: heightPx, start: 0, end: widthPx },
+  ]
+  if (options.extraGuides) {
+    for (const px of options.extraGuides.vertical) {
+      if (Number.isFinite(px)) xTargets.push({ pos: px, start: 0, end: heightPx })
+    }
+    for (const px of options.extraGuides.horizontal) {
+      if (Number.isFinite(px)) yTargets.push({ pos: px, start: 0, end: widthPx })
+    }
+  }
+  for (const s of siblingRects) {
+    xTargets.push(
+      { pos: s.x, start: s.y, end: s.y + s.h },
+      { pos: s.x + s.w * 0.5, start: s.y, end: s.y + s.h },
+      { pos: s.x + s.w, start: s.y, end: s.y + s.h }
+    )
+    yTargets.push(
+      { pos: s.y, start: s.x, end: s.x + s.w },
+      { pos: s.y + s.h * 0.5, start: s.x, end: s.x + s.w },
+      { pos: s.y + s.h, start: s.x, end: s.x + s.w }
+    )
+  }
+
+  let nextX = rawX
+  let nextY = rawY
+  let snappedX = false
+  let snappedY = false
+  if (mode === "move") {
+    const eqDx = equalSpacingSnapAxis(rawX, rawW, rawY + rawH * 0.5, siblingRects, thresholdPx, true)
+    const eqDy = equalSpacingSnapAxis(rawY, rawH, rawX + rawW * 0.5, siblingRects, thresholdPx, false)
+    const afterEqX = rawX + (eqDx ?? 0)
+    const afterEqY = rawY + (eqDy ?? 0)
+    const alignDx = closestTargetSnap([afterEqX, afterEqX + rawW * 0.5, afterEqX + rawW], xTargets, thresholdPx)
+    const alignDy = closestTargetSnap([afterEqY, afterEqY + rawH * 0.5, afterEqY + rawH], yTargets, thresholdPx)
+    snappedX = eqDx !== null || alignDx !== null
+    snappedY = eqDy !== null || alignDy !== null
+    const candidateX = afterEqX + (alignDx ?? 0)
+    const candidateY = afterEqY + (alignDy ?? 0)
+    nextX =
+      rawW < widthPx
+        ? Math.round(Math.min(Math.max(candidateX, 0), Math.max(0, widthPx - rawW)))
+        : Math.round(candidateX)
+    nextY =
+      rawH < heightPx
+        ? Math.round(Math.min(Math.max(candidateY, 0), Math.max(0, heightPx - rawH)))
+        : Math.round(candidateY)
+  } else {
+    nextX = Math.round(rawX)
+    nextY = Math.round(rawY)
+  }
+
+  const nextW = Math.max(1, Math.round(rawW))
+  const nextH = Math.max(1, Math.round(rawH))
+  const activeEdges = options.activeEdges
+
+  const activeXEdges: TargetSegment[] =
+    mode === "resize" && activeEdges
+      ? [
+          ...(activeEdges.includes("left") ? [{ pos: nextX, start: nextY, end: nextY + nextH }] : []),
+          ...(activeEdges.includes("right") ? [{ pos: nextX + nextW, start: nextY, end: nextY + nextH }] : []),
+        ]
+      : [
+          { pos: nextX, start: nextY, end: nextY + nextH },
+          { pos: nextX + nextW * 0.5, start: nextY, end: nextY + nextH },
+          { pos: nextX + nextW, start: nextY, end: nextY + nextH },
+        ]
+  const activeYEdges: TargetSegment[] =
+    mode === "resize" && activeEdges
+      ? [
+          ...(activeEdges.includes("top") ? [{ pos: nextY, start: nextX, end: nextX + nextW }] : []),
+          ...(activeEdges.includes("bottom") ? [{ pos: nextY + nextH, start: nextX, end: nextX + nextW }] : []),
+        ]
+      : [
+          { pos: nextY, start: nextX, end: nextX + nextW },
+          { pos: nextY + nextH * 0.5, start: nextX, end: nextX + nextW },
+          { pos: nextY + nextH, start: nextX, end: nextX + nextW },
+        ]
+
+  const xSolved = solveAxisSmartGuides("vertical", activeXEdges, xTargets, nextY + nextH * 0.5)
+  const ySolved = solveAxisSmartGuides("horizontal", activeYEdges, yTargets, nextX + nextW * 0.5)
+  const distanceLines: SmartDistanceLine[] = []
+  if (xSolved.distanceLine) distanceLines.push(xSolved.distanceLine)
+  if (ySolved.distanceLine) distanceLines.push(ySolved.distanceLine)
+
+  const snappedCenter: Vector = [
+    snappedX ? (nextX + nextW * 0.5) / ppuX - boardWidth / 2 : draggedCenter[0],
+    draggedCenter[1],
+    snappedY ? (nextY + nextH * 0.5) / ppuY - boardHeight / 2 : draggedCenter[2],
+  ]
+
+  return {
+    guides: [...xSolved.guides, ...ySolved.guides],
+    distanceLines,
+    snappedCenter,
+    snappedX,
+    snappedY,
+    label: mode === "resize" ? `W:${nextW},H:${nextH}` : `X:${nextX},Y:${nextY}`,
+    rectPx: { x: nextX, y: nextY, w: nextW, h: nextH },
+  }
+}

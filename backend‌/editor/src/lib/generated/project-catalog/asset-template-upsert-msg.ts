@@ -137,8 +137,15 @@ hasPayload():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+changeNote():string|null
+changeNote(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+changeNote(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startAssetTemplateUpsertMsg(builder:flatbuffers.Builder) {
-  builder.startObject(16);
+  builder.startObject(17);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
@@ -229,12 +236,16 @@ static addHasPayload(builder:flatbuffers.Builder, hasPayload:boolean) {
   builder.addFieldInt8(15, +hasPayload, +false);
 }
 
+static addChangeNote(builder:flatbuffers.Builder, changeNoteOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(16, changeNoteOffset, 0);
+}
+
 static endAssetTemplateUpsertMsg(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createAssetTemplateUpsertMsg(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, folderIdOffset:flatbuffers.Offset, clearFolderId:boolean, categoryOffset:flatbuffers.Offset, subCategoryOffset:flatbuffers.Offset, clearSubCategory:boolean, presetIdOffset:flatbuffers.Offset, clearPresetId:boolean, descriptionOffset:flatbuffers.Offset, clearDescription:boolean, thumbnailBytesOffset:flatbuffers.Offset, thumbnailMimeOffset:flatbuffers.Offset, thumbnailUrlOffset:flatbuffers.Offset, clearThumbnailUrl:boolean, payloadFieldsOffset:flatbuffers.Offset, hasPayload:boolean):flatbuffers.Offset {
+static createAssetTemplateUpsertMsg(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, folderIdOffset:flatbuffers.Offset, clearFolderId:boolean, categoryOffset:flatbuffers.Offset, subCategoryOffset:flatbuffers.Offset, clearSubCategory:boolean, presetIdOffset:flatbuffers.Offset, clearPresetId:boolean, descriptionOffset:flatbuffers.Offset, clearDescription:boolean, thumbnailBytesOffset:flatbuffers.Offset, thumbnailMimeOffset:flatbuffers.Offset, thumbnailUrlOffset:flatbuffers.Offset, clearThumbnailUrl:boolean, payloadFieldsOffset:flatbuffers.Offset, hasPayload:boolean, changeNoteOffset:flatbuffers.Offset):flatbuffers.Offset {
   AssetTemplateUpsertMsg.startAssetTemplateUpsertMsg(builder);
   AssetTemplateUpsertMsg.addName(builder, nameOffset);
   AssetTemplateUpsertMsg.addFolderId(builder, folderIdOffset);
@@ -252,6 +263,7 @@ static createAssetTemplateUpsertMsg(builder:flatbuffers.Builder, nameOffset:flat
   AssetTemplateUpsertMsg.addClearThumbnailUrl(builder, clearThumbnailUrl);
   AssetTemplateUpsertMsg.addPayloadFields(builder, payloadFieldsOffset);
   AssetTemplateUpsertMsg.addHasPayload(builder, hasPayload);
+  AssetTemplateUpsertMsg.addChangeNote(builder, changeNoteOffset);
   return AssetTemplateUpsertMsg.endAssetTemplateUpsertMsg(builder);
 }
 }

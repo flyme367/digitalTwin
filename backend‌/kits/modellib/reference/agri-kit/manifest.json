@@ -1,0 +1,3062 @@
+{
+  "category": "农业基础",
+  "subGroup": "模型套件",
+  "slug": "agri-kit",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "greenhouse",
+      "name": "大棚",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/greenhouse.webp",
+      "glbUrl": "glb/agri-kit/greenhouse.glb",
+      "approxSizeMeters": [
+        3.4,
+        2.95,
+        4.6
+      ],
+      "description": "模型套件 · 农业基础（大棚，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大棚",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_greenhouse_rib_+0.0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_greenhouse_rib_+1.1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_greenhouse_rib_+2.2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_greenhouse_rib_-1.1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_greenhouse_rib_-2.2_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_greenhouse_shell_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_greenhouse_galv",
+          "gltfMaterialName": "MAT_agri_greenhouse_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_greenhouse_rib_+0.0_4",
+            "SM_agri_greenhouse_rib_+1.1_5",
+            "SM_agri_greenhouse_rib_+2.2_6",
+            "SM_agri_greenhouse_rib_-1.1_3",
+            "SM_agri_greenhouse_rib_-2.2_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_greenhouse_poly",
+          "gltfMaterialName": "MAT_agri_greenhouse_poly",
+          "albedoColor": "#d8ecfa",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.44,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_greenhouse_shell_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农业基础",
+        "大棚",
+        "greenhouse"
+      ]
+    },
+    {
+      "id": "sensor-pole",
+      "name": "传感器立柱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/sensor-pole.webp",
+      "glbUrl": "glb/agri-kit/sensor-pole.glb",
+      "approxSizeMeters": [
+        0.62,
+        2.5,
+        0.56
+      ],
+      "description": "模型套件 · 农业基础（传感器立柱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "传感器立柱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_sensor-pole_cam_body_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_sensor-pole_cross_arm_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_sensor-pole_env_ball_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_sensor-pole_mast_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_sensor-pole_sensor_box_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_sensor-pole_solar_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_sensor-pole_dark",
+          "gltfMaterialName": "MAT_agri_sensor-pole_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_sensor-pole_cam_body_5"
+          ]
+        },
+        {
+          "name": "MAT_agri_sensor-pole_galv",
+          "gltfMaterialName": "MAT_agri_sensor-pole_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_sensor-pole_cross_arm_4",
+            "SM_agri_sensor-pole_mast_1"
+          ]
+        },
+        {
+          "name": "MAT_agri_sensor-pole_sw",
+          "gltfMaterialName": "MAT_agri_sensor-pole_sw",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_sensor-pole_env_ball_6",
+            "SM_agri_sensor-pole_sensor_box_3"
+          ]
+        },
+        {
+          "name": "MAT_agri_sensor-pole_spv",
+          "gltfMaterialName": "MAT_agri_sensor-pole_spv",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_sensor-pole_solar_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农业基础",
+        "传感器立柱",
+        "sensor-pole"
+      ]
+    },
+    {
+      "id": "valve",
+      "name": "阀门开关",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/valve.webp",
+      "glbUrl": "glb/agri-kit/valve.glb",
+      "approxSizeMeters": [
+        1.05,
+        0.82,
+        0.58
+      ],
+      "description": "模型套件 · 农业基础（阀门开关，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "阀门开关",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_valve_blt_+0.42_0_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_2_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_3_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_4_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_5_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_6_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_+0.42_7_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_3_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_4_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_5_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_6_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_blt_-0.42_7_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_body_ctr_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_bonnet_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_bonnet_flg_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_flg_+0.42_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_flg_-0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_hub_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_pipe_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_spk_0_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_spk_1_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_spk_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_spk_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_spk_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_stem_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_valve_wheel_25",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_valve_galv",
+          "gltfMaterialName": "MAT_agri_valve_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_valve_blt_+0.42_0_13",
+            "SM_agri_valve_blt_+0.42_1_14",
+            "SM_agri_valve_blt_+0.42_2_15",
+            "SM_agri_valve_blt_+0.42_3_16",
+            "SM_agri_valve_blt_+0.42_4_17",
+            "SM_agri_valve_blt_+0.42_5_18",
+            "SM_agri_valve_blt_+0.42_6_19",
+            "SM_agri_valve_blt_+0.42_7_20",
+            "SM_agri_valve_blt_-0.42_0_4",
+            "SM_agri_valve_blt_-0.42_1_5",
+            "SM_agri_valve_blt_-0.42_2_6",
+            "SM_agri_valve_blt_-0.42_3_7",
+            "SM_agri_valve_blt_-0.42_4_8",
+            "SM_agri_valve_blt_-0.42_5_9",
+            "SM_agri_valve_blt_-0.42_6_10",
+            "SM_agri_valve_blt_-0.42_7_11"
+          ]
+        },
+        {
+          "name": "MAT_agri_valve_vb",
+          "gltfMaterialName": "MAT_agri_valve_vb",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.42,
+          "roughness": 0.36,
+          "meshNames": [
+            "SM_agri_valve_body_ctr_2",
+            "SM_agri_valve_bonnet_22",
+            "SM_agri_valve_bonnet_flg_21",
+            "SM_agri_valve_flg_+0.42_12",
+            "SM_agri_valve_flg_-0.42_3",
+            "SM_agri_valve_pipe_1"
+          ]
+        },
+        {
+          "name": "MAT_agri_valve_vr",
+          "gltfMaterialName": "MAT_agri_valve_vr",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_agri_valve_hub_24",
+            "SM_agri_valve_spk_0_26",
+            "SM_agri_valve_spk_1_27",
+            "SM_agri_valve_spk_2_28",
+            "SM_agri_valve_spk_3_29",
+            "SM_agri_valve_spk_4_30",
+            "SM_agri_valve_wheel_25"
+          ]
+        },
+        {
+          "name": "MAT_agri_valve_vbr",
+          "gltfMaterialName": "MAT_agri_valve_vbr",
+          "albedoColor": "#ca8a04",
+          "metallic": 0.88,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_agri_valve_stem_23"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农业基础",
+        "阀门开关",
+        "valve"
+      ]
+    },
+    {
+      "id": "fertilizer-tank",
+      "name": "施肥罐",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/fertilizer-tank.webp",
+      "glbUrl": "glb/agri-kit/fertilizer-tank.glb",
+      "approxSizeMeters": [
+        1.12,
+        2.0,
+        1.12
+      ],
+      "description": "模型套件 · 农业基础（施肥罐，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "施肥罐",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_fertilizer-tank_band_0.68_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_band_1.32_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_gauge_face_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_gauge_rim_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_gauge_stem_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_inlet_pipe_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lbrk_+0.14_0.58_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lbrk_+0.14_1.48_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lbrk_-0.14_0.58_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lbrk_-0.14_1.48_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_leg_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_leg_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_leg_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_leg_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrail_+0.14_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrail_-0.14_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_0_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_2_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_lrung_5_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_manway_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_sg_brk_0.56_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_sg_brk_1.48_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_sight_glass_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_skid_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_tank_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_valve_body_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_valve_stem_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_valve_wheel_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_vspk_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_vspk_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_vspk_2_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_fertilizer-tank_vspk_3_19",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_fertilizer-tank_galv",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_band_0.68_7",
+            "SM_agri_fertilizer-tank_band_1.32_8",
+            "SM_agri_fertilizer-tank_gauge_stem_21",
+            "SM_agri_fertilizer-tank_inlet_pipe_13",
+            "SM_agri_fertilizer-tank_lbrk_+0.14_0.58_28",
+            "SM_agri_fertilizer-tank_lbrk_+0.14_1.48_29",
+            "SM_agri_fertilizer-tank_lbrk_-0.14_0.58_25",
+            "SM_agri_fertilizer-tank_lbrk_-0.14_1.48_26",
+            "SM_agri_fertilizer-tank_lrail_+0.14_27",
+            "SM_agri_fertilizer-tank_lrail_-0.14_24",
+            "SM_agri_fertilizer-tank_lrung_0_30",
+            "SM_agri_fertilizer-tank_lrung_1_31",
+            "SM_agri_fertilizer-tank_lrung_2_32",
+            "SM_agri_fertilizer-tank_lrung_3_33",
+            "SM_agri_fertilizer-tank_lrung_4_34",
+            "SM_agri_fertilizer-tank_lrung_5_35",
+            "SM_agri_fertilizer-tank_manway_9",
+            "SM_agri_fertilizer-tank_sg_brk_0.56_11",
+            "SM_agri_fertilizer-tank_sg_brk_1.48_12",
+            "SM_agri_fertilizer-tank_valve_stem_15"
+          ]
+        },
+        {
+          "name": "MAT_agri_fertilizer-tank_ft_w",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_ft_w",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.25,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_gauge_face_23"
+          ]
+        },
+        {
+          "name": "MAT_agri_fertilizer-tank_dark",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_gauge_rim_22",
+            "SM_agri_fertilizer-tank_leg_0_2",
+            "SM_agri_fertilizer-tank_leg_1_3",
+            "SM_agri_fertilizer-tank_leg_2_4",
+            "SM_agri_fertilizer-tank_leg_3_5",
+            "SM_agri_fertilizer-tank_skid_base_1"
+          ]
+        },
+        {
+          "name": "MAT_agri_fertilizer-tank_glass",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_glass",
+          "albedoColor": "#1e405c",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.62,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_sight_glass_10"
+          ]
+        },
+        {
+          "name": "MAT_agri_fertilizer-tank_ft_b",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_ft_b",
+          "albedoColor": "#0284c7",
+          "metallic": 0.0,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_tank_6",
+            "SM_agri_fertilizer-tank_valve_body_14"
+          ]
+        },
+        {
+          "name": "MAT_agri_fertilizer-tank_ft_r",
+          "gltfMaterialName": "MAT_agri_fertilizer-tank_ft_r",
+          "albedoColor": "#dc2626",
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_agri_fertilizer-tank_valve_wheel_20",
+            "SM_agri_fertilizer-tank_vspk_0_16",
+            "SM_agri_fertilizer-tank_vspk_1_17",
+            "SM_agri_fertilizer-tank_vspk_2_18",
+            "SM_agri_fertilizer-tank_vspk_3_19"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农业基础",
+        "施肥罐",
+        "fertilizer-tank"
+      ]
+    },
+    {
+      "id": "agri-drip-station",
+      "name": "水肥一体化滴灌首部",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-drip-station.webp",
+      "glbUrl": "glb/agri-kit/agri-drip-station.glb",
+      "approxSizeMeters": [
+        1.6,
+        1.5,
+        1.2
+      ],
+      "description": "模型套件 · 农业基础（水肥一体化滴灌首部，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "水肥一体化滴灌首部",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-drip-station_filter_+0.30_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_filter_+0.62_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_ftank_-0.12_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_ftank_-0.52_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_header_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_plc_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_plc_post_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_plc_ui_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drip-station_skid_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-drip-station_fblue",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_fblue",
+          "albedoColor": "#0284c7",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_agri_agri-drip-station_filter_+0.30_4",
+            "SM_agri_agri-drip-station_filter_+0.62_5"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_ag_y",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_ag_y",
+          "albedoColor": "#eab308",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_agri_agri-drip-station_ftank_-0.12_3"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_ag_g",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_ag_g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-drip-station_ftank_-0.52_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_galv",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-drip-station_header_6"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_plcw",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_plcw",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-drip-station_plc_8"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_dark",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-drip-station_plc_post_7",
+            "SM_agri_agri-drip-station_skid_1"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drip-station_d_ui",
+          "gltfMaterialName": "MAT_agri_agri-drip-station_d_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.3,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drip-station_plc_ui_9"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "水肥一体化滴灌首部",
+        "agri-drip-station"
+      ]
+    },
+    {
+      "id": "agri-weather-station",
+      "name": "田间自动气象站",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-weather-station.webp",
+      "glbUrl": "glb/agri-kit/agri-weather-station.glb",
+      "approxSizeMeters": [
+        1.1,
+        3.2,
+        1.1
+      ],
+      "description": "模型套件 · 农业基础（田间自动气象站，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "田间自动气象站",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-weather-station_anem_stem_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_carm_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_carm_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_carm_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_crossarm_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_cup_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_cup_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_cup_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_mast_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_pv_arm_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_3_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_4_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_arm_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rad_rod_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_rain_gauge_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_solar_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_tleg_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_tleg_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-weather-station_tleg_2_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-weather-station_dark",
+          "gltfMaterialName": "MAT_agri_agri-weather-station_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-weather-station_anem_stem_14",
+            "SM_agri_agri-weather-station_carm_0_15",
+            "SM_agri_agri-weather-station_carm_1_17",
+            "SM_agri_agri-weather-station_carm_2_19",
+            "SM_agri_agri-weather-station_cup_0_16",
+            "SM_agri_agri-weather-station_cup_1_18",
+            "SM_agri_agri-weather-station_cup_2_20"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-weather-station_galv",
+          "gltfMaterialName": "MAT_agri_agri-weather-station_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-weather-station_crossarm_12",
+            "SM_agri_agri-weather-station_mast_4",
+            "SM_agri_agri-weather-station_pv_arm_21",
+            "SM_agri_agri-weather-station_rad_arm_5",
+            "SM_agri_agri-weather-station_rad_rod_6",
+            "SM_agri_agri-weather-station_rain_gauge_13",
+            "SM_agri_agri-weather-station_tleg_0_1",
+            "SM_agri_agri-weather-station_tleg_1_2",
+            "SM_agri_agri-weather-station_tleg_2_3"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-weather-station_rw",
+          "gltfMaterialName": "MAT_agri_agri-weather-station_rw",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-weather-station_rad_0_7",
+            "SM_agri_agri-weather-station_rad_1_8",
+            "SM_agri_agri-weather-station_rad_2_9",
+            "SM_agri_agri-weather-station_rad_3_10",
+            "SM_agri_agri-weather-station_rad_4_11"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-weather-station_spv",
+          "gltfMaterialName": "MAT_agri_agri-weather-station_spv",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-weather-station_solar_22"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "田间自动气象站",
+        "agri-weather-station"
+      ]
+    },
+    {
+      "id": "agri-insect-lamp",
+      "name": "太阳能杀虫灯柱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-insect-lamp.webp",
+      "glbUrl": "glb/agri-kit/agri-insect-lamp.glb",
+      "approxSizeMeters": [
+        0.7,
+        2.6,
+        0.7
+      ],
+      "description": "模型套件 · 农业基础（太阳能杀虫灯柱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "太阳能杀虫灯柱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-insect-lamp_mast_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-insect-lamp_rain_hat_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-insect-lamp_solar_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-insect-lamp_uv_tube_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-insect-lamp_galv",
+          "gltfMaterialName": "MAT_agri_agri-insect-lamp_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-insect-lamp_mast_1",
+            "SM_agri_agri-insect-lamp_rain_hat_4"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-insect-lamp_spv",
+          "gltfMaterialName": "MAT_agri_agri-insect-lamp_spv",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-insect-lamp_solar_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-insect-lamp_uv",
+          "gltfMaterialName": "MAT_agri_agri-insect-lamp_uv",
+          "albedoColor": "#a855f7",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ae58ff",
+          "emissiveIntensity": 4.185,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-insect-lamp_uv_tube_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "太阳能杀虫灯柱",
+        "agri-insect-lamp"
+      ]
+    },
+    {
+      "id": "agri-sprinkler-pivot",
+      "name": "指针式喷灌机臂架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-sprinkler-pivot.webp",
+      "glbUrl": "glb/agri-kit/agri-sprinkler-pivot.glb",
+      "approxSizeMeters": [
+        4.8,
+        2.2,
+        1.4
+      ],
+      "description": "模型套件 · 农业基础（指针式喷灌机臂架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "指针式喷灌机臂架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_a1_+1.8_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_a1_-1.8_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_a2_+1.8_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_a2_-1.8_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_drop_+0.0_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_drop_+0.7_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_drop_+1.4_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_drop_-0.7_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_drop_-1.4_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_main_pipe_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_rim_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_spokes_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_tire_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_rim_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_spokes_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_tire_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_rim_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_spokes_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_tire_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_rim_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_spokes_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_tire_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-sprinkler-pivot_galv",
+          "gltfMaterialName": "MAT_agri_agri-sprinkler-pivot_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-sprinkler-pivot_a1_+1.8_9",
+            "SM_agri_agri-sprinkler-pivot_a1_-1.8_1",
+            "SM_agri_agri-sprinkler-pivot_a2_+1.8_10",
+            "SM_agri_agri-sprinkler-pivot_a2_-1.8_2",
+            "SM_agri_agri-sprinkler-pivot_main_pipe_17",
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_rim_15",
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_spokes_16",
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_rim_12",
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_spokes_13",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_rim_7",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_spokes_8",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_rim_4",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_spokes_5"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-sprinkler-pivot_dark",
+          "gltfMaterialName": "MAT_agri_agri-sprinkler-pivot_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-sprinkler-pivot_drop_+0.0_20",
+            "SM_agri_agri-sprinkler-pivot_drop_+0.7_21",
+            "SM_agri_agri-sprinkler-pivot_drop_+1.4_22",
+            "SM_agri_agri-sprinkler-pivot_drop_-0.7_19",
+            "SM_agri_agri-sprinkler-pivot_drop_-1.4_18"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-sprinkler-pivot_tire",
+          "gltfMaterialName": "MAT_agri_agri-sprinkler-pivot_tire",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_+0.6_tire_14",
+            "SM_agri_agri-sprinkler-pivot_pw_+1.8_-0.6_tire_11",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_+0.6_tire_6",
+            "SM_agri_agri-sprinkler-pivot_pw_-1.8_-0.6_tire_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "指针式喷灌机臂架",
+        "agri-sprinkler-pivot"
+      ]
+    },
+    {
+      "id": "agri-grain-silo",
+      "name": "不锈钢储粮立筒仓",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-grain-silo.webp",
+      "glbUrl": "glb/agri-kit/agri-grain-silo.glb",
+      "approxSizeMeters": [
+        2.4,
+        4.6,
+        2.4
+      ],
+      "description": "模型套件 · 农业基础（不锈钢储粮立筒仓，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "不锈钢储粮立筒仓",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-grain-silo_roof_cone_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-grain-silo_silo_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-grain-silo_galv",
+          "gltfMaterialName": "MAT_agri_agri-grain-silo_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-grain-silo_roof_cone_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-grain-silo_silo_c",
+          "gltfMaterialName": "MAT_agri_agri-grain-silo_silo_c",
+          "albedoColor": "#d4dce6",
+          "metallic": 0.74,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-grain-silo_silo_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "不锈钢储粮立筒仓",
+        "agri-grain-silo"
+      ]
+    },
+    {
+      "id": "agri-tractor",
+      "name": "农用大马力拖拉机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-tractor.webp",
+      "glbUrl": "glb/agri-kit/agri-tractor.glb",
+      "approxSizeMeters": [
+        2.0,
+        2.2,
+        3.6
+      ],
+      "description": "模型套件 · 农业基础（农用大马力拖拉机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "农用大马力拖拉机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-tractor_beacon_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cab_floor_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cab_glass_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cab_roof_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_chassis_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cpil_+0.63_+0.56_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cpil_+0.63_-0.56_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cpil_-0.63_+0.56_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_cpil_-0.63_-0.56_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_dash_con_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_exh_shield_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_exhaust_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fender_+0.63_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fender_-0.63_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_front_axle_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_front_piv_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_+0.92_disc_65",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_+0.92_rim_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_+0.92_spokes_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_+0.92_tire_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_-0.92_disc_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_-0.92_rim_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_-0.92_spokes_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_fw_-0.92_tire_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_hitch_+0.34_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_hitch_-0.34_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_hl_+0.28_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_hl_-0.28_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_hood_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_mir_+0.63_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_mir_-0.63_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_mir_arm_+0.63_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_mir_arm_-0.63_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_nose_grille_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rear_axle_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rear_diff_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_+0.92_disc_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_+0.92_rim_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_+0.92_spokes_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_+0.92_tire_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_-0.92_disc_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_-0.92_rim_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_-0.92_spokes_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_rw_-0.92_tire_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_seat_back_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_seat_cushion_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_seat_ped_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_side_vent_+0.43_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_side_vent_-0.43_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_srail_+0.63_+0.12_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_srail_+0.63_-0.16_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_srail_-0.63_+0.12_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_srail_-0.63_-0.16_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_steer_col_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_steer_wheel_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_step2_+0.63_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_step2_-0.63_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_step_+0.63_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_step_-0.63_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_top_link_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_wt_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_wt_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_wt_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_wt_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-tractor_wt_4_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-tractor_tr_amb",
+          "gltfMaterialName": "MAT_agri_agri-tractor_tr_amb",
+          "albedoColor": "#f59e0b",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffa50c",
+          "emissiveIntensity": 3.835,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-tractor_beacon_40"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_dark",
+          "gltfMaterialName": "MAT_agri_agri-tractor_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-tractor_cab_floor_13",
+            "SM_agri_agri-tractor_chassis_1",
+            "SM_agri_agri-tractor_cpil_+0.63_+0.56_31",
+            "SM_agri_agri-tractor_cpil_+0.63_-0.56_30",
+            "SM_agri_agri-tractor_cpil_-0.63_+0.56_22",
+            "SM_agri_agri-tractor_cpil_-0.63_-0.56_21",
+            "SM_agri_agri-tractor_dash_con_18",
+            "SM_agri_agri-tractor_exhaust_41",
+            "SM_agri_agri-tractor_front_axle_45",
+            "SM_agri_agri-tractor_front_piv_46",
+            "SM_agri_agri-tractor_fw_+0.92_disc_65",
+            "SM_agri_agri-tractor_fw_-0.92_disc_57",
+            "SM_agri_agri-tractor_hitch_+0.34_48",
+            "SM_agri_agri-tractor_hitch_-0.34_47",
+            "SM_agri_agri-tractor_mir_+0.63_38",
+            "SM_agri_agri-tractor_mir_-0.63_29",
+            "SM_agri_agri-tractor_mir_arm_+0.63_37",
+            "SM_agri_agri-tractor_mir_arm_-0.63_28",
+            "SM_agri_agri-tractor_nose_grille_3",
+            "SM_agri_agri-tractor_rear_axle_44",
+            "SM_agri_agri-tractor_rear_diff_43",
+            "SM_agri_agri-tractor_rw_+0.92_disc_61",
+            "SM_agri_agri-tractor_rw_-0.92_disc_53",
+            "SM_agri_agri-tractor_seat_ped_15",
+            "SM_agri_agri-tractor_side_vent_+0.43_5",
+            "SM_agri_agri-tractor_side_vent_-0.43_4",
+            "SM_agri_agri-tractor_srail_+0.63_+0.12_36",
+            "SM_agri_agri-tractor_srail_+0.63_-0.16_35",
+            "SM_agri_agri-tractor_srail_-0.63_+0.12_27",
+            "SM_agri_agri-tractor_srail_-0.63_-0.16_26",
+            "SM_agri_agri-tractor_steer_col_19",
+            "SM_agri_agri-tractor_steer_wheel_20",
+            "SM_agri_agri-tractor_wt_0_6",
+            "SM_agri_agri-tractor_wt_1_7",
+            "SM_agri_agri-tractor_wt_2_8",
+            "SM_agri_agri-tractor_wt_3_9",
+            "SM_agri_agri-tractor_wt_4_10"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_glass",
+          "gltfMaterialName": "MAT_agri_agri-tractor_glass",
+          "albedoColor": "#1e405c",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.62,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-tractor_cab_glass_14"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_ag_g",
+          "gltfMaterialName": "MAT_agri_agri-tractor_ag_g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-tractor_cab_roof_39",
+            "SM_agri_agri-tractor_fender_+0.63_32",
+            "SM_agri_agri-tractor_fender_-0.63_23",
+            "SM_agri_agri-tractor_hood_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_galv",
+          "gltfMaterialName": "MAT_agri_agri-tractor_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-tractor_exh_shield_42",
+            "SM_agri_agri-tractor_step2_+0.63_34",
+            "SM_agri_agri-tractor_step2_-0.63_25",
+            "SM_agri_agri-tractor_step_+0.63_33",
+            "SM_agri_agri-tractor_step_-0.63_24",
+            "SM_agri_agri-tractor_top_link_49"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_ag_y",
+          "gltfMaterialName": "MAT_agri_agri-tractor_ag_y",
+          "albedoColor": "#eab308",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_agri_agri-tractor_fw_+0.92_rim_63",
+            "SM_agri_agri-tractor_fw_+0.92_spokes_64",
+            "SM_agri_agri-tractor_fw_-0.92_rim_55",
+            "SM_agri_agri-tractor_fw_-0.92_spokes_56",
+            "SM_agri_agri-tractor_rw_+0.92_rim_59",
+            "SM_agri_agri-tractor_rw_+0.92_spokes_60",
+            "SM_agri_agri-tractor_rw_-0.92_rim_51",
+            "SM_agri_agri-tractor_rw_-0.92_spokes_52"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_tire",
+          "gltfMaterialName": "MAT_agri_agri-tractor_tire",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_agri_agri-tractor_fw_+0.92_tire_62",
+            "SM_agri_agri-tractor_fw_-0.92_tire_54",
+            "SM_agri_agri-tractor_rw_+0.92_tire_58",
+            "SM_agri_agri-tractor_rw_-0.92_tire_50"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_tr_hl",
+          "gltfMaterialName": "MAT_agri_agri-tractor_tr_hl",
+          "albedoColor": "#fef9c3",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fffac4",
+          "emissiveIntensity": 3.964,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-tractor_hl_+0.28_12",
+            "SM_agri_agri-tractor_hl_-0.28_11"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-tractor_tr_seat",
+          "gltfMaterialName": "MAT_agri_agri-tractor_tr_seat",
+          "albedoColor": "#272c33",
+          "metallic": 0.0,
+          "roughness": 0.82,
+          "meshNames": [
+            "SM_agri_agri-tractor_seat_back_17",
+            "SM_agri_agri-tractor_seat_cushion_16"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "农用大马力拖拉机",
+        "agri-tractor"
+      ]
+    },
+    {
+      "id": "agri-harvester",
+      "name": "联合收割机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-harvester.webp",
+      "glbUrl": "glb/agri-kit/agri-harvester.glb",
+      "approxSizeMeters": [
+        2.6,
+        2.6,
+        4.4
+      ],
+      "description": "模型套件 · 农业基础（联合收割机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "联合收割机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-harvester_cab_glass_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cab_roof_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_chassis_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_chl_+0.52_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_chl_-0.52_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cpil_+0.70_+0.62_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cpil_+0.70_-0.62_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cpil_-0.70_+0.62_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cpil_-0.70_-0.62_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_cutter_floor_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_div_+1.74_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_div_-1.74_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_eng_louvers_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_feed_auger_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_feederhouse_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_+1.12_disc_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_+1.12_rim_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_+1.12_spokes_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_+1.12_tire_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_-1.12_disc_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_-1.12_rim_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_-1.12_spokes_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_fw_-1.12_tire_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_grain_hopper_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_header_back_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_hside_+1.74_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_hside_-1.74_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_ladder_l_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_ladder_r_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_main_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_reel_axle_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_0_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_2_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_4_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+0.0_5_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_0_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_1_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_2_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_3_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_4_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_+1.4_5_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_0_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rspk_-1.4_5_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_+1.12_disc_65",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_+1.12_rim_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_+1.12_spokes_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_+1.12_tire_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_-1.12_disc_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_-1.12_rim_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_-1.12_spokes_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_rw_-1.12_tire_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_stripe_red_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_0_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_1_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_2_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_3_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_4_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_tbar_5_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-harvester_unload_auger_49",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-harvester_glass",
+          "gltfMaterialName": "MAT_agri_agri-harvester_glass",
+          "albedoColor": "#1e405c",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.62,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-harvester_cab_glass_6"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_ag_y",
+          "gltfMaterialName": "MAT_agri_agri-harvester_ag_y",
+          "albedoColor": "#eab308",
+          "metallic": 0.12,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_agri_agri-harvester_cab_roof_11",
+            "SM_agri_agri-harvester_div_+1.74_48",
+            "SM_agri_agri-harvester_div_-1.74_46",
+            "SM_agri_agri-harvester_fw_+1.12_rim_59",
+            "SM_agri_agri-harvester_fw_+1.12_spokes_60",
+            "SM_agri_agri-harvester_fw_-1.12_rim_51",
+            "SM_agri_agri-harvester_fw_-1.12_spokes_52",
+            "SM_agri_agri-harvester_grain_hopper_4",
+            "SM_agri_agri-harvester_header_back_17",
+            "SM_agri_agri-harvester_main_body_2",
+            "SM_agri_agri-harvester_rw_+1.12_rim_63",
+            "SM_agri_agri-harvester_rw_+1.12_spokes_64",
+            "SM_agri_agri-harvester_rw_-1.12_rim_55",
+            "SM_agri_agri-harvester_rw_-1.12_spokes_56"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_dark",
+          "gltfMaterialName": "MAT_agri_agri-harvester_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-harvester_chassis_1",
+            "SM_agri_agri-harvester_cpil_+0.70_+0.62_10",
+            "SM_agri_agri-harvester_cpil_+0.70_-0.62_9",
+            "SM_agri_agri-harvester_cpil_-0.70_+0.62_8",
+            "SM_agri_agri-harvester_cpil_-0.70_-0.62_7",
+            "SM_agri_agri-harvester_cutter_floor_18",
+            "SM_agri_agri-harvester_eng_louvers_5",
+            "SM_agri_agri-harvester_feederhouse_16",
+            "SM_agri_agri-harvester_fw_+1.12_disc_61",
+            "SM_agri_agri-harvester_fw_-1.12_disc_53",
+            "SM_agri_agri-harvester_rw_+1.12_disc_65",
+            "SM_agri_agri-harvester_rw_-1.12_disc_57"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_hv_hl",
+          "gltfMaterialName": "MAT_agri_agri-harvester_hv_hl",
+          "albedoColor": "#fef9c3",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fffac4",
+          "emissiveIntensity": 3.766,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-harvester_chl_+0.52_13",
+            "SM_agri_agri-harvester_chl_-0.52_12"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_galv",
+          "gltfMaterialName": "MAT_agri_agri-harvester_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-harvester_feed_auger_19",
+            "SM_agri_agri-harvester_ladder_l_14",
+            "SM_agri_agri-harvester_ladder_r_15",
+            "SM_agri_agri-harvester_unload_auger_49"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_tire",
+          "gltfMaterialName": "MAT_agri_agri-harvester_tire",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_agri_agri-harvester_fw_+1.12_tire_58",
+            "SM_agri_agri-harvester_fw_-1.12_tire_50",
+            "SM_agri_agri-harvester_rw_+1.12_tire_62",
+            "SM_agri_agri-harvester_rw_-1.12_tire_54"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-harvester_hr_r",
+          "gltfMaterialName": "MAT_agri_agri-harvester_hr_r",
+          "albedoColor": "#dc2626",
+          "metallic": 0.0,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_agri_agri-harvester_hside_+1.74_47",
+            "SM_agri_agri-harvester_hside_-1.74_45",
+            "SM_agri_agri-harvester_reel_axle_20",
+            "SM_agri_agri-harvester_rspk_+0.0_0_27",
+            "SM_agri_agri-harvester_rspk_+0.0_1_28",
+            "SM_agri_agri-harvester_rspk_+0.0_2_29",
+            "SM_agri_agri-harvester_rspk_+0.0_3_30",
+            "SM_agri_agri-harvester_rspk_+0.0_4_31",
+            "SM_agri_agri-harvester_rspk_+0.0_5_32",
+            "SM_agri_agri-harvester_rspk_+1.4_0_33",
+            "SM_agri_agri-harvester_rspk_+1.4_1_34",
+            "SM_agri_agri-harvester_rspk_+1.4_2_35",
+            "SM_agri_agri-harvester_rspk_+1.4_3_36",
+            "SM_agri_agri-harvester_rspk_+1.4_4_37",
+            "SM_agri_agri-harvester_rspk_+1.4_5_38",
+            "SM_agri_agri-harvester_rspk_-1.4_0_21",
+            "SM_agri_agri-harvester_rspk_-1.4_1_22",
+            "SM_agri_agri-harvester_rspk_-1.4_2_23",
+            "SM_agri_agri-harvester_rspk_-1.4_3_24",
+            "SM_agri_agri-harvester_rspk_-1.4_4_25",
+            "SM_agri_agri-harvester_rspk_-1.4_5_26",
+            "SM_agri_agri-harvester_stripe_red_3",
+            "SM_agri_agri-harvester_tbar_0_39",
+            "SM_agri_agri-harvester_tbar_1_40",
+            "SM_agri_agri-harvester_tbar_2_41",
+            "SM_agri_agri-harvester_tbar_3_42",
+            "SM_agri_agri-harvester_tbar_4_43",
+            "SM_agri_agri-harvester_tbar_5_44"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "联合收割机",
+        "agri-harvester"
+      ]
+    },
+    {
+      "id": "agri-hydroponic-rack",
+      "name": "多层立体水培架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-hydroponic-rack.webp",
+      "glbUrl": "glb/agri-kit/agri-hydroponic-rack.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.1,
+        1.0
+      ],
+      "description": "模型套件 · 农业基础（多层立体水培架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "多层立体水培架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-hydroponic-rack_greens_0_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_greens_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_greens_2_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_greens_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbar_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbar_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbar_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbar_3_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_0_+1.05_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_0_-1.05_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_1_+1.05_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_1_-1.05_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_2_+1.05_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_2_-1.05_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_3_+1.05_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_lbrk_3_-1.05_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_led_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_led_1_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_led_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_led_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_post_+1.05_+0.42_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_post_+1.05_-0.42_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_post_-1.05_+0.42_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_post_-1.05_-0.42_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_top_x_+1.05_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_top_x_-1.05_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_tray_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_tray_1_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_tray_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-hydroponic-rack_tray_3_25",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-hydroponic-rack_hleaf",
+          "gltfMaterialName": "MAT_agri_agri-hydroponic-rack_hleaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-hydroponic-rack_greens_0_12",
+            "SM_agri_agri-hydroponic-rack_greens_1_18",
+            "SM_agri_agri-hydroponic-rack_greens_2_24",
+            "SM_agri_agri-hydroponic-rack_greens_3_30"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-hydroponic-rack_galv",
+          "gltfMaterialName": "MAT_agri_agri-hydroponic-rack_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-hydroponic-rack_lbar_0_8",
+            "SM_agri_agri-hydroponic-rack_lbar_1_14",
+            "SM_agri_agri-hydroponic-rack_lbar_2_20",
+            "SM_agri_agri-hydroponic-rack_lbar_3_26",
+            "SM_agri_agri-hydroponic-rack_lbrk_0_+1.05_10",
+            "SM_agri_agri-hydroponic-rack_lbrk_0_-1.05_9",
+            "SM_agri_agri-hydroponic-rack_lbrk_1_+1.05_16",
+            "SM_agri_agri-hydroponic-rack_lbrk_1_-1.05_15",
+            "SM_agri_agri-hydroponic-rack_lbrk_2_+1.05_22",
+            "SM_agri_agri-hydroponic-rack_lbrk_2_-1.05_21",
+            "SM_agri_agri-hydroponic-rack_lbrk_3_+1.05_28",
+            "SM_agri_agri-hydroponic-rack_lbrk_3_-1.05_27",
+            "SM_agri_agri-hydroponic-rack_post_+1.05_+0.42_5",
+            "SM_agri_agri-hydroponic-rack_post_+1.05_-0.42_4",
+            "SM_agri_agri-hydroponic-rack_post_-1.05_+0.42_2",
+            "SM_agri_agri-hydroponic-rack_post_-1.05_-0.42_1",
+            "SM_agri_agri-hydroponic-rack_top_x_+1.05_6",
+            "SM_agri_agri-hydroponic-rack_top_x_-1.05_3"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-hydroponic-rack_grow_led",
+          "gltfMaterialName": "MAT_agri_agri-hydroponic-rack_grow_led",
+          "albedoColor": "#e879f9",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ee7cff",
+          "emissiveIntensity": 3.031,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-hydroponic-rack_led_0_11",
+            "SM_agri_agri-hydroponic-rack_led_1_17",
+            "SM_agri_agri-hydroponic-rack_led_2_23",
+            "SM_agri_agri-hydroponic-rack_led_3_29"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-hydroponic-rack_trw",
+          "gltfMaterialName": "MAT_agri_agri-hydroponic-rack_trw",
+          "albedoColor": "#eef2f7",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-hydroponic-rack_tray_0_7",
+            "SM_agri_agri-hydroponic-rack_tray_1_13",
+            "SM_agri_agri-hydroponic-rack_tray_2_19",
+            "SM_agri_agri-hydroponic-rack_tray_3_25"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "多层立体水培架",
+        "agri-hydroponic-rack"
+      ]
+    },
+    {
+      "id": "agri-pump-house",
+      "name": "农田灌溉泵房柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-pump-house.webp",
+      "glbUrl": "glb/agri-kit/agri-pump-house.glb",
+      "approxSizeMeters": [
+        1.8,
+        1.6,
+        1.4
+      ],
+      "description": "模型套件 · 农业基础（农田灌溉泵房柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "农田灌溉泵房柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-pump-house_encl_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_manifold_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_pad_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_pm_ped_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_pressure_tank_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_pump_motor_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-pump-house_roof_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-pump-house_cor",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_cor",
+          "albedoColor": "#dbe4ee",
+          "metallic": 0.74,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-pump-house_encl_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-pump-house_galv",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-pump-house_manifold_7"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-pump-house_pc",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_pc",
+          "albedoColor": "#9aa3ae",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-pump-house_pad_1"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-pump-house_dark",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-pump-house_pm_ped_4"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-pump-house_pblue",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_pblue",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_agri_agri-pump-house_pressure_tank_6",
+            "SM_agri_agri-pump-house_pump_motor_5"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-pump-house_ag_g",
+          "gltfMaterialName": "MAT_agri_agri-pump-house_ag_g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-pump-house_roof_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "农田灌溉泵房柜",
+        "agri-pump-house"
+      ]
+    },
+    {
+      "id": "agri-soil-probe",
+      "name": "墒情监测物联网柱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-soil-probe.webp",
+      "glbUrl": "glb/agri-kit/agri-soil-probe.glb",
+      "approxSizeMeters": [
+        0.6,
+        1.8,
+        0.6
+      ],
+      "description": "模型套件 · 农业基础（墒情监测物联网柱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "墒情监测物联网柱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-soil-probe_lora_ant_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_mast_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_prong_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_prong_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_prong_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_rad_sh1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_rad_sh2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_rad_sh3_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_soil_base_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_soil_collar_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-soil-probe_solar_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-soil-probe_dark",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_lora_ant_11"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-soil-probe_galv",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_mast_1",
+            "SM_agri_agri-soil-probe_prong_0_4",
+            "SM_agri_agri-soil-probe_prong_1_5",
+            "SM_agri_agri-soil-probe_prong_2_6"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-soil-probe_sw",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_sw",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_rad_sh1_8",
+            "SM_agri_agri-soil-probe_rad_sh2_9",
+            "SM_agri_agri-soil-probe_rad_sh3_10"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-soil-probe_sp_soil",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_sp_soil",
+          "albedoColor": "#6e5038",
+          "metallic": 0.0,
+          "roughness": 0.92,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_soil_base_3"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-soil-probe_ag_g",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_ag_g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_soil_collar_7"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-soil-probe_spv",
+          "gltfMaterialName": "MAT_agri_agri-soil-probe_spv",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_agri_agri-soil-probe_solar_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "墒情监测物联网柱",
+        "agri-soil-probe"
+      ]
+    },
+    {
+      "id": "agri-drone-sprayer",
+      "name": "农用植保喷洒无人机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/agri-kit/agri-drone-sprayer.webp",
+      "glbUrl": "glb/agri-kit/agri-drone-sprayer.glb",
+      "approxSizeMeters": [
+        1.8,
+        0.7,
+        1.8
+      ],
+      "description": "模型套件 · 农业基础（农用植保喷洒无人机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "农用植保喷洒无人机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_0_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_2_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_arm_5_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_boom_br_l_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_boom_br_r_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_2_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_4_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_clamp_5_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_deck_core_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_gps_mast_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_gps_puck_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_liquid_tank_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_3_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_4_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_motor_5_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_1_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_4_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_nav_5_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_ncap_+0.22_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_ncap_+0.66_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_ncap_-0.22_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_ncap_-0.66_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_noz_+0.22_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_noz_+0.66_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_noz_-0.22_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_noz_-0.66_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_2_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_3_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_4_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_prop_5_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_radar_front_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_skid_+0.36_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_skid_-0.36_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_spray_boom_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_strut_+0.36_+0.24_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_strut_+0.36_-0.24_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_strut_-0.36_+0.24_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_strut_-0.36_-0.24_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_tank_cap_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_agri_agri-drone-sprayer_top_hood_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dark",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dark",
+          "albedoColor": "#1f2937",
+          "metallic": 0.65,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_arm_0_14",
+            "SM_agri_agri-drone-sprayer_arm_1_19",
+            "SM_agri_agri-drone-sprayer_arm_2_24",
+            "SM_agri_agri-drone-sprayer_arm_3_29",
+            "SM_agri_agri-drone-sprayer_arm_4_34",
+            "SM_agri_agri-drone-sprayer_arm_5_39",
+            "SM_agri_agri-drone-sprayer_deck_core_1",
+            "SM_agri_agri-drone-sprayer_gps_mast_4",
+            "SM_agri_agri-drone-sprayer_prop_0_17",
+            "SM_agri_agri-drone-sprayer_prop_1_22",
+            "SM_agri_agri-drone-sprayer_prop_2_27",
+            "SM_agri_agri-drone-sprayer_prop_3_32",
+            "SM_agri_agri-drone-sprayer_prop_4_37",
+            "SM_agri_agri-drone-sprayer_prop_5_42",
+            "SM_agri_agri-drone-sprayer_radar_front_3",
+            "SM_agri_agri-drone-sprayer_skid_+0.36_11",
+            "SM_agri_agri-drone-sprayer_skid_-0.36_8",
+            "SM_agri_agri-drone-sprayer_strut_+0.36_+0.24_13",
+            "SM_agri_agri-drone-sprayer_strut_+0.36_-0.24_12",
+            "SM_agri_agri-drone-sprayer_strut_-0.36_+0.24_10",
+            "SM_agri_agri-drone-sprayer_strut_-0.36_-0.24_9"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_galv",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_galv",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_boom_br_l_44",
+            "SM_agri_agri-drone-sprayer_boom_br_r_45",
+            "SM_agri_agri-drone-sprayer_motor_0_16",
+            "SM_agri_agri-drone-sprayer_motor_1_21",
+            "SM_agri_agri-drone-sprayer_motor_2_26",
+            "SM_agri_agri-drone-sprayer_motor_3_31",
+            "SM_agri_agri-drone-sprayer_motor_4_36",
+            "SM_agri_agri-drone-sprayer_motor_5_41",
+            "SM_agri_agri-drone-sprayer_spray_boom_46"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dr_red",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dr_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.0,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_clamp_0_15",
+            "SM_agri_agri-drone-sprayer_clamp_1_20",
+            "SM_agri_agri-drone-sprayer_clamp_2_25",
+            "SM_agri_agri-drone-sprayer_clamp_3_30",
+            "SM_agri_agri-drone-sprayer_clamp_4_35",
+            "SM_agri_agri-drone-sprayer_clamp_5_40",
+            "SM_agri_agri-drone-sprayer_ncap_+0.22_52",
+            "SM_agri_agri-drone-sprayer_ncap_+0.66_54",
+            "SM_agri_agri-drone-sprayer_ncap_-0.22_50",
+            "SM_agri_agri-drone-sprayer_ncap_-0.66_48",
+            "SM_agri_agri-drone-sprayer_tank_cap_7",
+            "SM_agri_agri-drone-sprayer_top_hood_2"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dr_tank",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dr_tank",
+          "albedoColor": "#eef4fa",
+          "metallic": 0.0,
+          "roughness": 0.26,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_gps_puck_5",
+            "SM_agri_agri-drone-sprayer_liquid_tank_6"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_0",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_0",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 3.021,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_0_18"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_1",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_1",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 3.021,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_1_23"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_2",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_2",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 3.021,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_2_28"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_3",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_3",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.954,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_3_33"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_4",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_4",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.954,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_4_38"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dnav_5",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dnav_5",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 1.954,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_nav_5_43"
+          ]
+        },
+        {
+          "name": "MAT_agri_agri-drone-sprayer_dr_brs",
+          "gltfMaterialName": "MAT_agri_agri-drone-sprayer_dr_brs",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_agri_agri-drone-sprayer_noz_+0.22_51",
+            "SM_agri_agri-drone-sprayer_noz_+0.66_53",
+            "SM_agri_agri-drone-sprayer_noz_-0.22_49",
+            "SM_agri_agri-drone-sprayer_noz_-0.66_47"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农业基础",
+        "农用植保喷洒无人机",
+        "agri-drone-sprayer"
+      ]
+    }
+  ]
+}

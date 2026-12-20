@@ -122,8 +122,20 @@ deletedAtMs():bigint {
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
+pinnedAtMs():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
+coverUrl():string|null
+coverUrl(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+coverUrl(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startProjectRecordMeta(builder:flatbuffers.Builder) {
-  builder.startObject(13);
+  builder.startObject(15);
 }
 
 static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
@@ -202,6 +214,14 @@ static addDeletedAtMs(builder:flatbuffers.Builder, deletedAtMs:bigint) {
   builder.addFieldInt64(12, deletedAtMs, BigInt('0'));
 }
 
+static addPinnedAtMs(builder:flatbuffers.Builder, pinnedAtMs:bigint) {
+  builder.addFieldInt64(13, pinnedAtMs, BigInt('0'));
+}
+
+static addCoverUrl(builder:flatbuffers.Builder, coverUrlOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(14, coverUrlOffset, 0);
+}
+
 static endProjectRecordMeta(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   builder.requiredField(offset, 4) // id
@@ -209,7 +229,7 @@ static endProjectRecordMeta(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, folderIdOffset:flatbuffers.Offset, tagsOffset:flatbuffers.Offset, templateIdOffset:flatbuffers.Offset, draftRevisionOffset:flatbuffers.Offset, publishedSlugOffset:flatbuffers.Offset, publishedHashOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, dtpjSummaryOffset:flatbuffers.Offset, deletedAtMs:bigint):flatbuffers.Offset {
+static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, folderIdOffset:flatbuffers.Offset, tagsOffset:flatbuffers.Offset, templateIdOffset:flatbuffers.Offset, draftRevisionOffset:flatbuffers.Offset, publishedSlugOffset:flatbuffers.Offset, publishedHashOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, dtpjSummaryOffset:flatbuffers.Offset, deletedAtMs:bigint, pinnedAtMs:bigint, coverUrlOffset:flatbuffers.Offset):flatbuffers.Offset {
   ProjectRecordMeta.startProjectRecordMeta(builder);
   ProjectRecordMeta.addId(builder, idOffset);
   ProjectRecordMeta.addName(builder, nameOffset);
@@ -224,6 +244,8 @@ static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers
   ProjectRecordMeta.addUpdatedAtMs(builder, updatedAtMs);
   ProjectRecordMeta.addDtpjSummary(builder, dtpjSummaryOffset);
   ProjectRecordMeta.addDeletedAtMs(builder, deletedAtMs);
+  ProjectRecordMeta.addPinnedAtMs(builder, pinnedAtMs);
+  ProjectRecordMeta.addCoverUrl(builder, coverUrlOffset);
   return ProjectRecordMeta.endProjectRecordMeta(builder);
 }
 }

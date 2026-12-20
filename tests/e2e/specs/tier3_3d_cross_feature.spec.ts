@@ -12,7 +12,7 @@ import {
   HEATMAP_POINTS_20,
   KIT_GLB_ASSETS,
   KIT_VIDEO_ASSETS,
-  VALID_JS_EXTENSION_SCRIPT,
+  VALID_LUA_EXTENSION_SCRIPT,
   VALID_MARKERS,
   createMinimalTwinSceneV2Document,
   loadKitTemplateDecodedDtkt,
@@ -987,7 +987,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise 3D Combinations", () => {
             id: "ext-click-listener",
             name: "建筑点击二开联动",
             enabled: true,
-            code: VALID_JS_EXTENSION_SCRIPT,
+            code: VALID_LUA_EXTENSION_SCRIPT,
           },
         ],
       });
@@ -1852,7 +1852,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise 3D Combinations", () => {
     }
   });
 
-  test("T3-12 @parity-m4 Cesium相机 + World Origin 原点自适应 + JS Extension getMountedInstance()", async ({
+  test("T3-12 @parity-m4 Cesium相机 + World Origin 原点自适应 + Lua 5.4 Extension getMountedInstance()", async ({
     page,
     context,
     request,
@@ -1867,17 +1867,18 @@ test.describe("Tier 3 — Cross-Feature Pairwise 3D Combinations", () => {
       });
 
       const cesiumExtScript = `
-export default {
-  onMount(ctx) {
-    const inst = typeof ctx?.getMountedInstance === "function"
-      ? ctx.getMountedInstance()
-      : this?.element?.getMountedInstance?.();
-    if (inst && typeof inst.flyTo === "function") {
-      inst.flyTo({ lon: 120.155, lat: 30.285, alt: 350, headingDeg: 35, pitchDeg: -30 });
-    }
-    return { cesiumReady: true };
-  }
-};
+-- @lang: lua54
+local CesiumExt = {}
+function CesiumExt:mounted()
+  local inst = self.element:get_mounted_instance()
+  if inst ~= nil and type(inst.fly_to) == "function" then
+    inst:fly_to({ lon = 120.155, lat = 30.285, alt = 350, headingDeg = 35, pitchDeg = -30 })
+  elseif inst ~= nil and type(inst.flyTo) == "function" then
+    inst.flyTo({ lon = 120.155, lat = 30.285, alt = 350, headingDeg = 35, pitchDeg = -30 })
+  end
+  return { cesiumReady = true }
+end
+return CesiumExt
       `.trim();
 
       const baseDoc = createMinimalTwinSceneV2Document();
@@ -2855,7 +2856,15 @@ export default {
             targetNodeId: "standalone-script-box",
             name: "mounted-move-standalone-box",
             enabled: true,
-            code: 'Element.setOption("position", [8.5, 2.0, 0]); window.__t3_18_script_moved = true;',
+            code: `
+-- @lang: lua54
+local MoveStandaloneExt = {}
+function MoveStandaloneExt:mounted()
+  self.element:set_option("position", { 8.5, 2.0, 0 })
+  Extension.emit("t3_18_script_moved", {})
+end
+return MoveStandaloneExt
+            `.trim(),
           },
         ],
       });
@@ -2901,6 +2910,14 @@ export default {
       });
 
       // 1. Direct browser preview of un-wrapped standalone 3D board (`ProjectPreview.tsx`)
+      await page.addInitScript(() => {
+        window.addEventListener("dt:dev-event", (ev) => {
+          const detail = (ev as CustomEvent<{ eventName?: string } | undefined>).detail;
+          if (detail?.eventName === "t3_18_script_moved") {
+            (window as unknown as { __t3_18_script_moved?: boolean }).__t3_18_script_moved = true;
+          }
+        });
+      });
       await page.goto(`${env.baseUrl}/editor/${project.id}?preview=standalone`);
       const previewDialog = page.getByRole("dialog").filter({ hasText: "退出预览" }).first();
       await expect(previewDialog).toBeVisible({ timeout: 15_000 });

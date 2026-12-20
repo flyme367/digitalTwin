@@ -13,6 +13,9 @@ use crate::{EditorOverlayState, Projected3DGizmo, RenderContextData};
 
 const PRIMARY_BLUE: Color32 = Color32::from_rgb(0x00, 0x89, 0xff);
 const LOCKED_AMBER: Color32 = Color32::from_rgb(0xf5, 0x9e, 0x0b);
+const SNAP_GUIDE_RED: Color32 = Color32::from_rgb(0xff, 0x00, 0x00);
+const DIST_LINE_GRAY: Color32 = Color32::from_rgb(0xad, 0xad, 0xad);
+const DIST_BADGE_CORAL: Color32 = Color32::from_rgb(0xfb, 0x70, 0x55);
 const GIZMO_BOX_AMBER: Color32 = Color32::from_rgb(0xe6, 0xb8, 0x6a);
 const GIZMO_X_RED: Color32 = Color32::from_rgb(225, 48, 42);
 const GIZMO_Y_GREEN: Color32 = Color32::from_rgb(30, 184, 64);
@@ -40,6 +43,9 @@ pub fn draw_editor_overlays(
         draw_3d_overlays(&painter, viewport_rect, overlay, data);
         return;
     }
+    if data.map2d_editing_layer_id.is_some() {
+        return;
+    }
 
     let settings = &doc.active_board.settings;
     let artboard_rect = Rect::from_min_size(
@@ -53,22 +59,7 @@ pub fn draw_editor_overlays(
         ),
     );
 
-    // 1. Snap alignment guides.
-    for guide in &overlay.snap_guides {
-        let stroke = Stroke::new(1.0, PRIMARY_BLUE);
-        match guide.axis {
-            SnapAxis::X => {
-                let x = artboard_rect.left() + guide.position_px * transform.scale_x;
-                painter.vline(x, artboard_rect.y_range(), stroke);
-            }
-            SnapAxis::Y => {
-                let y = artboard_rect.top() + guide.position_px * transform.scale_y;
-                painter.hline(artboard_rect.x_range(), y, stroke);
-            }
-        }
-    }
-
-    // 2. Hovered unlocked layer outline.
+    // 1. Hovered unlocked layer outline.
     if let Some(hovered_id) = &overlay.hovered_id
         && !doc.selected_ids.iter().any(|id| id == hovered_id)
         && let Some(layer) = doc.active_board.layers.iter().find(|l| &l.id == hovered_id)
@@ -123,7 +114,7 @@ pub fn draw_editor_overlays(
             ),
             vec2(local.w * transform.scale_x, local.h * transform.scale_y),
         );
-        hud_anchor = Some(pos2(vp_rect.left(), vp_rect.bottom()));
+        hud_anchor = Some(pos2(vp_rect.center().x, vp_rect.bottom()));
 
         let stroke_col = if layer.locked {
             LOCKED_AMBER
@@ -225,23 +216,161 @@ pub fn draw_editor_overlays(
         );
     }
 
-    // 5. Coordinate/size drag HUD.
-    if let (Some(text), Some(anchor)) = (&overlay.hud_text, hud_anchor) {
-        let galley = painter.layout_no_wrap(text.clone(), FontId::monospace(10.5), Color32::WHITE);
-        let size = galley.size() + vec2(12.0, 6.0);
-        let box_rect = Rect::from_min_size(pos2(anchor.x, anchor.y + 6.0), size);
-        painter.rect_filled(
-            box_rect,
-            2.0,
-            Color32::from_rgba_unmultiplied(30, 30, 30, 240),
+    // 5. ShanHaiBi-style smart red alignment guides on top of outlines & handles.
+    for guide in &overlay.snap_guides {
+        let stroke = Stroke::new(1.0, SNAP_GUIDE_RED);
+        match guide.axis {
+            SnapAxis::X => {
+                let x = artboard_rect.left() + guide.position_px * transform.scale_x;
+                let y0 = artboard_rect.top() + guide.start_px * transform.scale_y;
+                let y1 = artboard_rect.top() + guide.end_px * transform.scale_y;
+                painter.line_segment([pos2(x, y0), pos2(x, y1)], stroke);
+            }
+            SnapAxis::Y => {
+                let y = artboard_rect.top() + guide.position_px * transform.scale_y;
+                let x0 = artboard_rect.left() + guide.start_px * transform.scale_x;
+                let x1 = artboard_rect.left() + guide.end_px * transform.scale_x;
+                painter.line_segment([pos2(x0, y), pos2(x1, y)], stroke);
+            }
+        }
+    }
+
+    // 6. Gray dashed distance measurement lines + coral distance pill badges.
+    let mut dist_pill_rects: Vec<Rect> = Vec::new();
+    for dist in &overlay.snap_distance_lines {
+        let span_px = (dist.end_px - dist.start_px).abs();
+        if span_px < 1.0 {
+            continue;
+        }
+        let label = format!("{:.0}", span_px.round());
+        let galley = painter.layout_no_wrap(label, FontId::proportional(10.5), Color32::WHITE);
+        let pill_w = (galley.size().x + 10.0).max(18.0);
+        let pill_h = 14.0;
+        let dashed_stroke = Stroke::new(1.0, DIST_LINE_GRAY);
+
+        let pill_center = match dist.axis {
+            SnapAxis::X => {
+                let x0 = artboard_rect.left() + dist.start_px * transform.scale_x;
+                let x1 = artboard_rect.left() + dist.end_px * transform.scale_x;
+                let y = artboard_rect.top() + dist.perp_px * transform.scale_y;
+                draw_dashed_line(&painter, pos2(x0, y), pos2(x1, y), 3.0, 3.0, dashed_stroke);
+                pos2((x0 + x1) * 0.5, y - 4.0 - pill_h * 0.5)
+            }
+            SnapAxis::Y => {
+                let x = artboard_rect.left() + dist.perp_px * transform.scale_x;
+                let y0 = artboard_rect.top() + dist.start_px * transform.scale_y;
+                let y1 = artboard_rect.top() + dist.end_px * transform.scale_y;
+                draw_dashed_line(&painter, pos2(x, y0), pos2(x, y1), 3.0, 3.0, dashed_stroke);
+                pos2(x - 4.0 - pill_w * 0.5, (y0 + y1) * 0.5)
+            }
+        };
+        let min_cx = viewport_rect.left() + pill_w * 0.5 + 2.0;
+        let max_cx = (viewport_rect.right() - pill_w * 0.5 - 2.0).max(min_cx);
+        let min_cy = viewport_rect.top() + pill_h * 0.5 + 2.0;
+        let max_cy = (viewport_rect.bottom() - pill_h * 0.5 - 2.0).max(min_cy);
+        let pill_rect = Rect::from_center_size(
+            pos2(
+                pill_center.x.clamp(min_cx, max_cx),
+                pill_center.y.clamp(min_cy, max_cy),
+            ),
+            vec2(pill_w, pill_h),
         );
-        painter.rect_stroke(
-            box_rect,
-            2.0,
-            Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.7)),
-            StrokeKind::Inside,
+        painter.rect_filled(pill_rect, CornerRadius::same(7), DIST_BADGE_CORAL);
+        dist_pill_rects.push(pill_rect);
+        painter.galley(
+            pos2(
+                pill_rect.center().x - galley.size().x * 0.5,
+                pill_rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            Color32::WHITE,
         );
-        painter.galley(box_rect.min + vec2(6.0, 3.0), galley, Color32::WHITE);
+    }
+
+    // 7. Coral coordinate/size drag HUD centered below the active widget.
+    let resolved_hud_anchor = overlay
+        .hud_rect
+        .map(|r| {
+            pos2(
+                artboard_rect.left() + r.center_x() * transform.scale_x,
+                artboard_rect.top() + r.bottom() * transform.scale_y,
+            )
+        })
+        .or(hud_anchor);
+    if let (Some(text), Some(anchor)) = (&overlay.hud_text, resolved_hud_anchor) {
+        let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(12.0), Color32::WHITE);
+        let box_w = galley.size().x + 12.0;
+        let box_h = 24.0;
+        let min_x = viewport_rect.left() + 4.0;
+        let max_x = (viewport_rect.right() - box_w - 4.0).max(min_x);
+        let min_y = viewport_rect.top() + 4.0;
+        let max_y = (viewport_rect.bottom() - box_h - 4.0).max(min_y);
+        let default_x = (anchor.x - box_w * 0.5).clamp(min_x, max_x);
+        let default_y = (anchor.y + 5.0).clamp(min_y, max_y);
+        let mut box_rect = Rect::from_min_size(pos2(default_x, default_y), vec2(box_w, box_h));
+        let colliding: Vec<Rect> = dist_pill_rects
+            .iter()
+            .copied()
+            .filter(|pill| box_rect.intersects(pill.expand(2.0)))
+            .collect();
+        if !colliding.is_empty() {
+            let max_bottom = colliding
+                .iter()
+                .map(Rect::bottom)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let pushed_y = max_bottom + 4.0;
+            if pushed_y + box_h <= viewport_rect.bottom() - 4.0 {
+                box_rect = Rect::from_min_size(pos2(default_x, pushed_y), vec2(box_w, box_h));
+            } else {
+                let max_right = colliding
+                    .iter()
+                    .map(Rect::right)
+                    .fold(f32::NEG_INFINITY, f32::max);
+                let min_left = colliding
+                    .iter()
+                    .map(Rect::left)
+                    .fold(f32::INFINITY, f32::min);
+                let right_x = max_right + 6.0;
+                let alt_x = if right_x + box_w <= viewport_rect.right() - 4.0 {
+                    right_x
+                } else {
+                    (min_left - box_w - 6.0).clamp(min_x, max_x)
+                };
+                box_rect = Rect::from_min_size(pos2(alt_x, default_y), vec2(box_w, box_h));
+            }
+        }
+        painter.rect_filled(box_rect, CornerRadius::same(3), DIST_BADGE_CORAL);
+        painter.galley(
+            pos2(
+                box_rect.left() + 6.0,
+                box_rect.center().y - galley.size().y * 0.5,
+            ),
+            galley,
+            Color32::WHITE,
+        );
+    }
+}
+
+fn draw_dashed_line(
+    painter: &Painter,
+    p0: Pos2,
+    p1: Pos2,
+    dash_len: f32,
+    gap_len: f32,
+    stroke: Stroke,
+) {
+    let delta = p1 - p0;
+    let total_len = delta.length();
+    if total_len < 0.5 {
+        return;
+    }
+    let dir = delta / total_len;
+    let step = (dash_len + gap_len).max(1.0);
+    let mut dist = 0.0;
+    while dist < total_len {
+        let seg_end = (dist + dash_len).min(total_len);
+        painter.line_segment([p0 + dir * dist, p0 + dir * seg_end], stroke);
+        dist += step;
     }
 }
 
@@ -1055,12 +1184,16 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: None,
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
 
         let find_hint_y = |doc: &CanvasDocument,
@@ -1189,12 +1322,16 @@ mod tests {
             pointer: Some(pos2(650.0, 310.0)),
             editor_hovered_layer: None,
             clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
             unix_time_sec: 0.0,
             projected_3d_boxes: &[],
             projected_3d_gizmo: Some(&gizmo),
             hud_3d: None,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
         };
         let overlay = EditorOverlayState {
             hud_text: Some("Y 轴  ΔY +2.40m · (0.00, 2.40, 0.00) · 离地 2.40m [对齐]".into()),
@@ -1228,5 +1365,254 @@ mod tests {
             .collect();
         assert!(texts.contains(&"Y +2.40m"));
         assert!(texts.iter().any(|t| t.contains("ΔY +2.40m")));
+    }
+
+    #[test]
+    fn draws_shanhaibi_red_guides_distance_pills_and_coral_hud_only_in_board_view() {
+        use digitaltwin_scene::{SnapDistanceLine, SnapGuide};
+
+        let ctx = egui::Context::default();
+        let vp = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+        let mut board_doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: digitaltwin_scene::ActiveRole::Board,
+            active_board: digitaltwin_scene::BoardLayerStack {
+                id: "b1".into(),
+                name: "Board".into(),
+                view: SceneView::Board,
+                ..digitaltwin_scene::BoardLayerStack::default()
+            },
+            foreboard: None,
+            backboard: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: true,
+            zoom: digitaltwin_scene::ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+            transition: None,
+        };
+        let overlay = EditorOverlayState {
+            snap_guides: vec![
+                SnapGuide {
+                    axis: SnapAxis::X,
+                    position_px: 960.0,
+                    start_px: 0.0,
+                    end_px: 1080.0,
+                },
+                SnapGuide {
+                    axis: SnapAxis::Y,
+                    position_px: 540.0,
+                    start_px: 0.0,
+                    end_px: 1920.0,
+                },
+            ],
+            snap_distance_lines: vec![SnapDistanceLine {
+                axis: SnapAxis::X,
+                perp_px: 300.0,
+                start_px: 700.0,
+                end_px: 960.0,
+            }],
+            hud_text: Some("X:400,Y:200".into()),
+            hud_rect: Some(Rect2D::new(400.0, 200.0, 300.0, 200.0)),
+            ..EditorOverlayState::default()
+        };
+
+        let run_pass = |doc: &CanvasDocument| {
+            let charts = HashMap::new();
+            let controls = HashMap::new();
+            let media = HashMap::new();
+            let kits = HashMap::new();
+            let media_runtimes = HashMap::new();
+            let mut media_views = HashMap::new();
+            let textures = HashMap::new();
+            let mut chart_interactions = HashMap::new();
+            let mut widget_events = Vec::new();
+            let data = RenderContextData {
+                charts: &charts,
+                controls: &controls,
+                media: &media,
+                kits: &kits,
+                media_runtimes: &media_runtimes,
+                media_views: &mut media_views,
+                textures: &textures,
+                chart_interactions: &mut chart_interactions,
+                pointer_press: None,
+                pointer: None,
+                editor_hovered_layer: None,
+                clicked: false,
+                double_clicked: false,
+                map2d_editing_layer_id: None,
+                elapsed_sec: 0.0,
+                unix_time_sec: 0.0,
+                projected_3d_boxes: &[],
+                projected_3d_gizmo: None,
+                hud_3d: None,
+                widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: None,
+            };
+            let transform = compute_artboard_viewport(
+                [vp.width(), vp.height()],
+                [
+                    doc.active_board.settings.width_px,
+                    doc.active_board.settings.height_px,
+                ],
+                doc.mode,
+                doc.active_board.settings.display_mode,
+                doc.zoom,
+                doc.pan_offset,
+            );
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(vp),
+                ..Default::default()
+            });
+            draw_editor_overlays(&ctx, doc, vp, transform, &overlay, &data);
+            let mut out = ctx.end_pass();
+            out.textures_delta.clear();
+            out.shapes
+        };
+
+        let board_shapes = run_pass(&board_doc);
+        let red_lines = board_shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, Shape::LineSegment { stroke, .. } if stroke.color == SNAP_GUIDE_RED))
+            .count();
+        let gray_dashes = board_shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, Shape::LineSegment { stroke, .. } if stroke.color == DIST_LINE_GRAY))
+            .count();
+        let coral_rects = board_shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, Shape::Rect(r) if r.fill == DIST_BADGE_CORAL))
+            .count();
+        let texts: Vec<&str> = board_shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) => Some(t.galley.job.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(red_lines, 2);
+        assert!(gray_dashes > 0);
+        assert_eq!(coral_rects, 2);
+        assert!(texts.contains(&"260"));
+        assert!(texts.contains(&"X:400,Y:200"));
+
+        // 3D editing mode (`SceneView::Scene`) must never render 2D red guides or distance pills.
+        board_doc.active_board.view = SceneView::Scene;
+        let scene_shapes = run_pass(&board_doc);
+        assert!(
+            scene_shapes
+                .iter()
+                .all(|s| !matches!(&s.shape, Shape::LineSegment { stroke, .. } if stroke.color == SNAP_GUIDE_RED || stroke.color == DIST_LINE_GRAY))
+        );
+        assert!(
+            scene_shapes
+                .iter()
+                .all(|s| !matches!(&s.shape, Shape::Rect(r) if r.fill == DIST_BADGE_CORAL))
+        );
+    }
+
+    #[test]
+    fn hud_avoids_overlapping_nearby_bottom_distance_pill() {
+        use digitaltwin_scene::SnapDistanceLine;
+
+        let ctx = egui::Context::default();
+        let vp = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+        let board_doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: digitaltwin_scene::ActiveRole::Board,
+            active_board: digitaltwin_scene::BoardLayerStack {
+                id: "b-hud".into(),
+                name: "Board".into(),
+                view: SceneView::Board,
+                ..digitaltwin_scene::BoardLayerStack::default()
+            },
+            foreboard: None,
+            backboard: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: true,
+            zoom: digitaltwin_scene::ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+            transition: None,
+        };
+        let overlay = EditorOverlayState {
+            snap_distance_lines: vec![SnapDistanceLine {
+                axis: SnapAxis::Y,
+                perp_px: 550.0,
+                start_px: 400.0,
+                end_px: 413.0,
+            }],
+            hud_text: Some("X:400,Y:200".into()),
+            hud_rect: Some(Rect2D::new(400.0, 200.0, 300.0, 200.0)),
+            ..EditorOverlayState::default()
+        };
+        let charts = HashMap::new();
+        let controls = HashMap::new();
+        let media = HashMap::new();
+        let kits = HashMap::new();
+        let media_runtimes = HashMap::new();
+        let mut media_views = HashMap::new();
+        let textures = HashMap::new();
+        let mut chart_interactions = HashMap::new();
+        let mut widget_events = Vec::new();
+        let data = RenderContextData {
+            charts: &charts,
+            controls: &controls,
+            media: &media,
+            kits: &kits,
+            media_runtimes: &media_runtimes,
+            media_views: &mut media_views,
+            textures: &textures,
+            chart_interactions: &mut chart_interactions,
+            pointer_press: None,
+            pointer: None,
+            editor_hovered_layer: None,
+            clicked: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
+            elapsed_sec: 0.0,
+            unix_time_sec: 0.0,
+            projected_3d_boxes: &[],
+            projected_3d_gizmo: None,
+            hud_3d: None,
+            widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
+        };
+        let transform = compute_artboard_viewport(
+            [vp.width(), vp.height()],
+            [
+                board_doc.active_board.settings.width_px,
+                board_doc.active_board.settings.height_px,
+            ],
+            board_doc.mode,
+            board_doc.active_board.settings.display_mode,
+            board_doc.zoom,
+            board_doc.pan_offset,
+        );
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(vp),
+            ..Default::default()
+        });
+        draw_editor_overlays(&ctx, &board_doc, vp, transform, &overlay, &data);
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        let coral_rects: Vec<Rect> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Rect(r) if r.fill == DIST_BADGE_CORAL => Some(r.rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(coral_rects.len(), 2);
+        assert!(
+            !coral_rects[0].intersects(coral_rects[1]),
+            "HUD rect {:?} must not overlap distance pill {:?}",
+            coral_rects[1],
+            coral_rects[0]
+        );
     }
 }

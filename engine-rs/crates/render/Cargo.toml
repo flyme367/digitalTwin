@@ -5,7 +5,8 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = []
+default = ["map2d"]
+map2d = ["dep:digitaltwin-map2d", "digitaltwin-widgets/map2d"]
 webgpu = ["bevy/webgpu"]
 webgl2 = ["bevy/webgl2"]
 
@@ -37,11 +38,12 @@ bevy_egui.workspace = true
 digitaltwin-charts.workspace = true
 digitaltwin-controls.workspace = true
 digitaltwin-kits.workspace = true
+digitaltwin-map2d = { workspace = true, optional = true }
 digitaltwin-media.workspace = true
 digitaltwin-protocol.workspace = true
 digitaltwin-scene.workspace = true
 digitaltwin-scripting.workspace = true
-digitaltwin-widgets.workspace = true
+digitaltwin-widgets = { workspace = true, default-features = false }
 earcutr.workspace = true
 egui.workspace = true
 lyon_tessellation.workspace = true

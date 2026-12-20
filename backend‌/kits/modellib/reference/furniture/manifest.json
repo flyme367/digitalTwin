@@ -1,0 +1,898 @@
+{
+  "category": "家具装饰",
+  "subGroup": "模型库",
+  "slug": "furniture",
+  "tertiaryTags": [
+    "全部",
+    "家具",
+    "运动器材"
+  ],
+  "items": [
+    {
+      "id": "meeting-table",
+      "name": "会议桌",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/meeting-table.webp",
+      "glbUrl": "glb/furniture/meeting-table.glb",
+      "approxSizeMeters": [
+        2.4,
+        0.8,
+        1.2
+      ],
+      "description": "模型库 · 家具装饰（会议桌，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "会议桌",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_meeting-table_0",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_meeting-table_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "dining_table",
+          "gltfMaterialName": "dining_table",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_meeting-table_0",
+            "SM_int_meeting-table_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "家具装饰",
+        "家具",
+        "会议桌",
+        "meeting-table"
+      ]
+    },
+    {
+      "id": "desk-set",
+      "name": "课桌套装",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/desk-set.webp",
+      "glbUrl": "glb/furniture/desk-set.glb",
+      "approxSizeMeters": [
+        1.2,
+        0.86,
+        1.1
+      ],
+      "description": "模型库 · 家具装饰（课桌套装，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "课桌套装",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_desk-set_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_bookbox_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cbpost_+0.19_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cbpost_-0.19_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_ch_back_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_ch_seat_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cleg_+0.19_+0.18_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cleg_+0.19_-0.18_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cleg_-0.19_+0.18_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_cleg_-0.19_-0.18_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_leg_+0.59_+0.31_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_leg_+0.59_-0.31_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_leg_-0.59_+0.31_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_leg_-0.59_-0.31_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-set_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_desk-set_dark_m",
+          "gltfMaterialName": "MAT_int_desk-set_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_desk-set_apron_2",
+            "SM_int_desk-set_cbpost_+0.19_15",
+            "SM_int_desk-set_cbpost_-0.19_12",
+            "SM_int_desk-set_cleg_+0.19_+0.18_14",
+            "SM_int_desk-set_cleg_+0.19_-0.18_13",
+            "SM_int_desk-set_cleg_-0.19_+0.18_11",
+            "SM_int_desk-set_cleg_-0.19_-0.18_10",
+            "SM_int_desk-set_leg_+0.59_+0.31_6",
+            "SM_int_desk-set_leg_+0.59_-0.31_5",
+            "SM_int_desk-set_leg_-0.59_+0.31_4",
+            "SM_int_desk-set_leg_-0.59_-0.31_3"
+          ]
+        },
+        {
+          "name": "MAT_int_desk-set_oak",
+          "gltfMaterialName": "MAT_int_desk-set_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_desk-set_bookbox_7",
+            "SM_int_desk-set_ch_back_9",
+            "SM_int_desk-set_ch_seat_8",
+            "SM_int_desk-set_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "家具装饰",
+        "家具",
+        "课桌套装",
+        "desk-set"
+      ]
+    },
+    {
+      "id": "cabinet-white",
+      "name": "橱柜（白色）",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/cabinet-white.webp",
+      "glbUrl": "glb/furniture/cabinet-white.glb",
+      "approxSizeMeters": [
+        1.36,
+        1.85,
+        0.66
+      ],
+      "description": "模型库 · 家具装饰（橱柜（白色），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "橱柜（白色）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_cabinet-white_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_crown_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_door_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_door_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_hdl_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_hdl_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_panel_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_panel_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_cabinet-white_plinth_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_cabinet-white_white",
+          "gltfMaterialName": "MAT_int_cabinet-white_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_cabinet-white_body_2",
+            "SM_int_cabinet-white_crown_3",
+            "SM_int_cabinet-white_door_0_4",
+            "SM_int_cabinet-white_door_1_7"
+          ]
+        },
+        {
+          "name": "MAT_int_cabinet-white_brass",
+          "gltfMaterialName": "MAT_int_cabinet-white_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_cabinet-white_hdl_0_6",
+            "SM_int_cabinet-white_hdl_1_9"
+          ]
+        },
+        {
+          "name": "MAT_int_cabinet-white_shk_in",
+          "gltfMaterialName": "MAT_int_cabinet-white_shk_in",
+          "albedoColor": "#e2e8f0",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_int_cabinet-white_panel_0_5",
+            "SM_int_cabinet-white_panel_1_8"
+          ]
+        },
+        {
+          "name": "MAT_int_cabinet-white_dark_m",
+          "gltfMaterialName": "MAT_int_cabinet-white_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_cabinet-white_plinth_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "家具装饰",
+        "家具",
+        "橱柜（白色）",
+        "cabinet-white"
+      ]
+    },
+    {
+      "id": "pingpong",
+      "name": "乒乓球桌",
+      "tertiaryTag": "运动器材",
+      "premium": true,
+      "thumb": "thumbs/furniture/pingpong.webp",
+      "glbUrl": "glb/furniture/pingpong.glb",
+      "approxSizeMeters": [
+        2.4,
+        0.96,
+        1.48
+      ],
+      "description": "模型库 · 家具装饰（乒乓球桌，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "乒乓球桌",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_pingpong_center_line_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_leg_+0.9_+0.6_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_leg_+0.9_-0.6_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_leg_-0.9_+0.6_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_leg_-0.9_-0.6_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_net_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_pingpong_table_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_pingpong_white",
+          "gltfMaterialName": "MAT_int_pingpong_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_pingpong_center_line_2",
+            "SM_int_pingpong_net_3"
+          ]
+        },
+        {
+          "name": "MAT_int_pingpong_dark_m",
+          "gltfMaterialName": "MAT_int_pingpong_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_pingpong_leg_+0.9_+0.6_7",
+            "SM_int_pingpong_leg_+0.9_-0.6_6",
+            "SM_int_pingpong_leg_-0.9_+0.6_5",
+            "SM_int_pingpong_leg_-0.9_-0.6_4"
+          ]
+        },
+        {
+          "name": "MAT_int_pingpong_tt_b",
+          "gltfMaterialName": "MAT_int_pingpong_tt_b",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_pingpong_table_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "家具装饰",
+        "运动器材",
+        "乒乓球桌",
+        "pingpong"
+      ]
+    },
+    {
+      "id": "exec-desk-l",
+      "name": "经理L型办公桌",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/exec-desk-l.webp",
+      "glbUrl": "glb/furniture/exec-desk-l.glb",
+      "approxSizeMeters": [
+        2.2,
+        0.78,
+        1.8
+      ],
+      "description": "模型库 · 家具装饰（经理L型办公桌，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "经理L型办公桌",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_exec-desk-l_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_l_ped_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_l_return_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_leg_+0.92_+0.42_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_leg_+0.92_-0.42_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_leg_-0.92_+0.42_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_leg_-0.92_-0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_modesty_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_exec-desk-l_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_exec-desk-l_dark_m",
+          "gltfMaterialName": "MAT_int_exec-desk-l_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_exec-desk-l_apron_2",
+            "SM_int_exec-desk-l_l_ped_8",
+            "SM_int_exec-desk-l_leg_+0.92_+0.42_6",
+            "SM_int_exec-desk-l_leg_+0.92_-0.42_5",
+            "SM_int_exec-desk-l_leg_-0.92_+0.42_4",
+            "SM_int_exec-desk-l_leg_-0.92_-0.42_3"
+          ]
+        },
+        {
+          "name": "MAT_int_exec-desk-l_walnut",
+          "gltfMaterialName": "MAT_int_exec-desk-l_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_exec-desk-l_l_return_7",
+            "SM_int_exec-desk-l_modesty_9"
+          ]
+        },
+        {
+          "name": "MAT_int_exec-desk-l_oak",
+          "gltfMaterialName": "MAT_int_exec-desk-l_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_exec-desk-l_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "家具装饰",
+        "家具",
+        "经理L型办公桌",
+        "exec-desk-l"
+      ]
+    },
+    {
+      "id": "office-chair-ergo",
+      "name": "人体工学办公椅",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/office-chair-ergo.webp",
+      "glbUrl": "glb/furniture/office-chair-ergo.glb",
+      "approxSizeMeters": [
+        0.72,
+        1.18,
+        0.72
+      ],
+      "description": "模型库 · 家具装饰（人体工学办公椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "人体工学办公椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_office-chair-ergo_arm_+0.27_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_arm_-0.27_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_armpad_+0.27_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_armpad_-0.27_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_back_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_cast_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_cast_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_cast_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_cast_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_cast_4_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_headrest_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_piston_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_seat_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_spine_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_star_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_star_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_star_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_star_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_office-chair-ergo_star_4_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_office-chair-ergo_dark_m",
+          "gltfMaterialName": "MAT_int_office-chair-ergo_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_office-chair-ergo_arm_+0.27_18",
+            "SM_int_office-chair-ergo_arm_-0.27_16",
+            "SM_int_office-chair-ergo_armpad_+0.27_19",
+            "SM_int_office-chair-ergo_armpad_-0.27_17",
+            "SM_int_office-chair-ergo_cast_0_3",
+            "SM_int_office-chair-ergo_cast_1_5",
+            "SM_int_office-chair-ergo_cast_2_7",
+            "SM_int_office-chair-ergo_cast_3_9",
+            "SM_int_office-chair-ergo_cast_4_11",
+            "SM_int_office-chair-ergo_piston_1",
+            "SM_int_office-chair-ergo_spine_14",
+            "SM_int_office-chair-ergo_star_0_2",
+            "SM_int_office-chair-ergo_star_1_4",
+            "SM_int_office-chair-ergo_star_2_6",
+            "SM_int_office-chair-ergo_star_3_8",
+            "SM_int_office-chair-ergo_star_4_10"
+          ]
+        },
+        {
+          "name": "MAT_int_office-chair-ergo_efab",
+          "gltfMaterialName": "MAT_int_office-chair-ergo_efab",
+          "albedoColor": "#334155",
+          "metallic": 0.0,
+          "roughness": 0.82,
+          "meshNames": [
+            "SM_int_office-chair-ergo_back_13",
+            "SM_int_office-chair-ergo_headrest_15",
+            "SM_int_office-chair-ergo_seat_12"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "家具装饰",
+        "家具",
+        "人体工学办公椅",
+        "office-chair-ergo"
+      ]
+    },
+    {
+      "id": "reception-desk",
+      "name": "大厅弧形接待台",
+      "tertiaryTag": "家具",
+      "premium": true,
+      "thumb": "thumbs/furniture/reception-desk.webp",
+      "glbUrl": "glb/furniture/reception-desk.glb",
+      "approxSizeMeters": [
+        2.8,
+        1.1,
+        1.1
+      ],
+      "description": "模型库 · 家具装饰（大厅弧形接待台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大厅弧形接待台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_reception-desk_inner_desk_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_led_strip_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_lower_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_marble_upper_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_5_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_6_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_7_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_8_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_9_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_10_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_11_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_slat_12_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_reception-desk_toekick_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_reception-desk_oak",
+          "gltfMaterialName": "MAT_int_reception-desk_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_reception-desk_inner_desk_18"
+          ]
+        },
+        {
+          "name": "MAT_int_reception-desk_rec_g",
+          "gltfMaterialName": "MAT_int_reception-desk_rec_g",
+          "albedoColor": "#fef3c7",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fff4c8",
+          "emissiveIntensity": 2.973,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_reception-desk_led_strip_17"
+          ]
+        },
+        {
+          "name": "MAT_int_reception-desk_walnut",
+          "gltfMaterialName": "MAT_int_reception-desk_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_reception-desk_lower_body_2",
+            "SM_int_reception-desk_slat_0_3",
+            "SM_int_reception-desk_slat_1_4",
+            "SM_int_reception-desk_slat_2_5",
+            "SM_int_reception-desk_slat_3_6",
+            "SM_int_reception-desk_slat_4_7",
+            "SM_int_reception-desk_slat_5_8",
+            "SM_int_reception-desk_slat_6_9",
+            "SM_int_reception-desk_slat_7_10",
+            "SM_int_reception-desk_slat_8_11",
+            "SM_int_reception-desk_slat_9_12",
+            "SM_int_reception-desk_slat_10_13",
+            "SM_int_reception-desk_slat_11_14",
+            "SM_int_reception-desk_slat_12_15"
+          ]
+        },
+        {
+          "name": "MAT_int_reception-desk_marble",
+          "gltfMaterialName": "MAT_int_reception-desk_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_reception-desk_marble_upper_16"
+          ]
+        },
+        {
+          "name": "MAT_int_reception-desk_brass",
+          "gltfMaterialName": "MAT_int_reception-desk_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_reception-desk_toekick_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "家具装饰",
+        "家具",
+        "大厅弧形接待台",
+        "reception-desk"
+      ]
+    },
+    {
+      "id": "basketball-stand",
+      "name": "标准移动篮球架",
+      "tertiaryTag": "运动器材",
+      "premium": true,
+      "thumb": "thumbs/furniture/basketball-stand.webp",
+      "glbUrl": "glb/furniture/basketball-stand.glb",
+      "approxSizeMeters": [
+        1.8,
+        3.4,
+        2.2
+      ],
+      "description": "模型库 · 家具装饰（标准移动篮球架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "标准移动篮球架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_basketball-stand_backboard_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_basketball-stand_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_basketball-stand_post_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_basketball-stand_rim_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_basketball-stand_rim_brk_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_basketball-stand_glass",
+          "gltfMaterialName": "MAT_int_basketball-stand_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_basketball-stand_backboard_3"
+          ]
+        },
+        {
+          "name": "MAT_int_basketball-stand_dark_m",
+          "gltfMaterialName": "MAT_int_basketball-stand_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_basketball-stand_base_1",
+            "SM_int_basketball-stand_post_2"
+          ]
+        },
+        {
+          "name": "MAT_int_basketball-stand_or_r",
+          "gltfMaterialName": "MAT_int_basketball-stand_or_r",
+          "albedoColor": "#ea580c",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_int_basketball-stand_rim_5",
+            "SM_int_basketball-stand_rim_brk_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "家具装饰",
+        "运动器材",
+        "标准移动篮球架",
+        "basketball-stand"
+      ]
+    }
+  ]
+}

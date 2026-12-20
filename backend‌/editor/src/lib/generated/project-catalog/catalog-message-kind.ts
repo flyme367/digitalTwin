@@ -22,5 +22,20 @@ export enum CatalogMessageKind {
   ProjectTrashActionReq = 15,
   ProjectImportReq = 16,
   ProjectExportReq = 17,
-  ProjectExportResp = 18
+  ProjectExportResp = 18,
+  AssetTrashList = 19,
+  AssetTrashActionReq = 20,
+  MultipartUploadInitReq = 21,
+  MultipartUploadInitResp = 22,
+  MultipartUploadPartResp = 23,
+  MultipartUploadCompleteReq = 24,
+  AssetGcReq = 25,
+  AssetGcResp = 26,
+  AuthRegisterReq = 27,
+  AuthLoginReq = 28,
+  AuthSessionResp = 29,
+  AssetReferencesResp = 30,
+  MultipartUploadStatusResp = 31,
+  AssetVersionList = 32,
+  ProjectHistoryList = 33
 }

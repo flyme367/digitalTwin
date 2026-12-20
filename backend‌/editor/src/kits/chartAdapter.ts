@@ -5,6 +5,7 @@ import { resolveBarTexture } from "@/vendor/data-wind/data/bubbleBars"
 import { chartPaddingOrder } from "@/vendor/data-wind/data/chartCatalog"
 import { boxPlotRows, chartDate, ganttTicks } from "@/vendor/data-wind/data/chartDataTransforms"
 import { filterConditionRows, type KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
+import { applyUniversalRowFilter, type DataFilterConfig, type Row as EngineRow } from "@/lib/dataEngine"
 import type { WidgetKind } from "@/vendor/data-wind/data/editor"
 import { histogramBins } from "@/vendor/data-wind/data/histogram"
 import type { ReferenceKitWidget } from "./types"
@@ -973,6 +974,68 @@ export function kitChartKindSpec(
 }
 
 /**
+ * Applies kit-level `数据筛选` options (`filter`, `filter-condition`, `filter-data-row-num`,
+ * `filter-data-start-rows-num`, `filter-data-rows`, `filter-condition-select`, `direct-judge`)
+ * uniformly for ALL kit widget kinds (charts, tables, lists, text, cards, trend, wordle).
+ */
+export function filteredKitRows(
+  source: ReferenceKitWidget,
+  conditionCtx?: KitConditionContext,
+  overrideRows?: readonly Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const opts = kitRecord(source.options) ?? {}
+  let rawRows: Record<string, unknown>[] = overrideRows ? [...overrideRows] : kitRows(source)
+  if (rawRows.length === 0) return rawRows
+
+  const rawCondition = kitRecord(opts["filter-condition"])
+  if (conditionCtx && rawCondition && Array.isArray(rawCondition.groups)) {
+    return filterConditionRows(
+      rawRows,
+      rawCondition as unknown as Parameters<typeof filterConditionRows>[1],
+      conditionCtx,
+    )
+  }
+  if (!opts.filter || typeof opts["filter-condition"] !== "string") {
+    return rawRows
+  }
+  const filterMode = opts["filter-condition"]
+  let spec: DataFilterConfig | undefined
+  if (filterMode === "data-row") {
+    spec = {
+      enabled: true,
+      mode: "rowIndex",
+      rowIndex: Number(opts["filter-data-row-num"]) || 1,
+    }
+  } else if (filterMode === "data-rows") {
+    spec = {
+      enabled: true,
+      mode: "limit",
+      startRow: Number(opts["filter-data-start-rows-num"]) || 1,
+      limitCount:
+        opts["filter-data-rows"] === undefined || opts["filter-data-rows"] === null || opts["filter-data-rows"] === ""
+          ? undefined
+          : Number(opts["filter-data-rows"]),
+    }
+  } else if (filterMode === "data-condition") {
+    spec = {
+      enabled: true,
+      mode: "condition",
+      conditionId: kitString(opts["filter-condition-select"]),
+    }
+  } else if (filterMode === "direct-judge") {
+    spec = {
+      enabled: true,
+      mode: "direct",
+      directField: kitString(opts["filter-table-field"]).trim(),
+      directOperator: kitString(opts["filter-table-field-condition"], "eq"),
+      directValue: kitString(opts["filter-table-field-value"]),
+    }
+  }
+  if (!spec) return rawRows
+  return applyUniversalRowFilter(rawRows as EngineRow[], spec, conditionCtx) as Record<string, unknown>[]
+}
+
+/**
  * Convert a shanhaibi `widget.echarts.*` node into a digitalTwin `ChartState`.
  * Returns `null` for `wordle` and `map-china*`/`map-country`/`map-global` widgets.
  */
@@ -987,70 +1050,9 @@ export function kitWidgetToChartState(
   const opts = kitRecord(source.options) ?? {}
   const { categoryKeys, valueKeys, fieldMeta } = getFieldKeys(source)
 
-  let rawRows = kitRows(source)
+  let rawRows = filteredKitRows(source, conditionCtx)
   if (rawRows.length === 0) {
     rawRows = fallbackChartRows(widgetType)
-  }
-  const rawCondition = kitRecord(opts["filter-condition"])
-  if (conditionCtx && rawCondition && Array.isArray(rawCondition.groups)) {
-    rawRows = filterConditionRows(
-      rawRows,
-      rawCondition as unknown as Parameters<typeof filterConditionRows>[1],
-      conditionCtx,
-    )
-  } else if (Boolean(opts.filter) && typeof opts["filter-condition"] === "string") {
-    const filterMode = opts["filter-condition"]
-    if (filterMode === "data-row") {
-      const idx = Math.max(1, Math.trunc(Number(opts["filter-data-row-num"]) || 1)) - 1
-      rawRows = idx < rawRows.length ? [rawRows[idx]!] : []
-    } else if (filterMode === "data-rows") {
-      const start = Math.max(1, Math.trunc(Number(opts["filter-data-start-rows-num"]) || 1)) - 1
-      const count = Math.max(0, Math.trunc(Number(opts["filter-data-rows"]) || 10))
-      rawRows = rawRows.slice(start, start + count)
-    } else if (filterMode === "data-condition" && conditionCtx) {
-      const cid = kitString(opts["filter-condition-select"])
-      const found = conditionCtx.conditions.find((c) => c.id === cid)
-      if (found) {
-        rawRows = filterConditionRows(rawRows, found, conditionCtx)
-      }
-    } else if (filterMode === "direct-judge") {
-      const field = kitString(opts["filter-table-field"]).trim()
-      const op = kitString(opts["filter-table-field-condition"], "eq")
-      const expectedStr = kitString(opts["filter-table-field-value"])
-      if (field) {
-        const expectedNum = Number(expectedStr)
-        const expectedIsNum = expectedStr.trim() !== "" && Number.isFinite(expectedNum)
-        rawRows = rawRows.filter((row) => {
-          const raw = (row as Record<string, unknown>)[field]
-          const isEmpty = raw === null || raw === undefined || String(raw).trim() === ""
-          if (op === "empty") return isEmpty
-          if (op === "notEmpty") return !isEmpty
-          const actualStr = raw === null || raw === undefined ? "" : String(raw)
-          const actualNum = typeof raw === "number" ? raw : Number(actualStr)
-          const bothNumeric = expectedIsNum && actualStr.trim() !== "" && Number.isFinite(actualNum)
-          switch (op) {
-            case "eq":
-              return bothNumeric ? actualNum === expectedNum : actualStr === expectedStr
-            case "neq":
-              return bothNumeric ? actualNum !== expectedNum : actualStr !== expectedStr
-            case "gt":
-              return bothNumeric ? actualNum > expectedNum : actualStr > expectedStr
-            case "gte":
-              return bothNumeric ? actualNum >= expectedNum : actualStr >= expectedStr
-            case "lt":
-              return bothNumeric ? actualNum < expectedNum : actualStr < expectedStr
-            case "lte":
-              return bothNumeric ? actualNum <= expectedNum : actualStr <= expectedStr
-            case "contains":
-              return actualStr.includes(expectedStr)
-            case "notContains":
-              return !actualStr.includes(expectedStr)
-            default:
-              return true
-          }
-        })
-      }
-    }
   }
 
   const mapped = mapSpecialRows(widgetType, rawRows, opts, categoryKeys, valueKeys, fieldMeta)

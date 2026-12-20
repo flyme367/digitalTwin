@@ -4,11 +4,15 @@ import {
   createDefaultTwinSceneSettings,
   createDefaultTwinSkySettings,
   type DevScriptHook,
-  type DevScriptLanguage,
   type TwinMaterialDef,
   type TwinNodeKind,
   type TwinSceneNode,
 } from "@/lib/twinSceneTypes"
+import {
+  TOPOLOGY_PRESETS,
+  type TopologyPresetMeta,
+} from "@/lib/topologyCatalog"
+export { TOPOLOGY_PRESETS, type TopologyPresetMeta } from "@/lib/topologyCatalog"
 export * from "@/lib/twinSceneTypes"
 export {
   OFFICIAL_3D_SUBCOMPONENT_COUNT,
@@ -138,6 +142,8 @@ export type WidgetConfig = {
   animationDelaySec?: number
   animationDurationSec?: number
   animationLoop?: boolean
+  topologyRole?: string
+  topologyShape?: string
   optionRoleMeta?: OptionRoleMetaMap
 }
 
@@ -417,7 +423,6 @@ export type BoardDataSource = {
 export type DevScriptEntry = {
   id: string
   name: string
-  language?: DevScriptLanguage
   hook: DevScriptHook
   enabled: boolean
   code: string
@@ -441,6 +446,7 @@ export type ComponentPreset = {
   controlKind?: ControlKind
   controlTemplate?: ControlReferenceEntry
   textEntry?: TextPreset
+  topologyEntry?: TopologyPresetMeta
 }
 
 export const COMPONENT_CATEGORIES: { id: ComponentCategoryId; label: string }[] = [
@@ -787,7 +793,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     category: "map",
     subCategory: "轮廓地图",
     themes: ["dark", "asset"],
-    description: "太平洋中心投影全球航线与散点轮廓地图",
+    description: "深色地貌晕渲世界轮廓地图（支持热力/飞线/标记叠加）",
     defaultSize2D: [640, 400, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.14, 0.52, 0.76],
@@ -798,7 +804,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     category: "map",
     subCategory: "轮廓地图",
     themes: ["dark", "asset"],
-    description: "大西洋中心投影全球经贸分布轮廓地图",
+    description: "浅色地貌晕渲世界轮廓地图（支持经贸散点与区域着色）",
     defaultSize2D: [640, 400, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.18, 0.6, 0.84],
@@ -810,7 +816,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "高清卫星遥感影像瓦片地图底图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.18, 0.52, 0.42],
   },
@@ -821,7 +827,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "light", "asset"],
     description: "支持矢量瓦片与点位聚合的平面电子地图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.12, 0.42, 0.62],
   },
@@ -832,7 +838,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "黑金配色暗色大屏专属 GIS 瓦片底图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.78, 0.62, 0.24],
   },
@@ -843,7 +849,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "蓝黑配色数字孪生指挥大屏 GIS 瓦片底图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.14, 0.48, 0.85],
   },
@@ -854,7 +860,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "草绿生态主题空间可视化 GIS 瓦片底图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.24, 0.68, 0.42],
   },
@@ -865,7 +871,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "清爽浅蓝底图配合空间分布与点位叠加的 GIS 瓦片地图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.36, 0.72, 0.94],
   },
@@ -876,7 +882,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "瓦片地图",
     themes: ["dark", "asset"],
     description: "深蓝夜光路网 GIS 瓦片地图底图",
-    defaultSize2D: [640, 420, 1],
+    defaultSize2D: [1920, 1080, 1],
     defaultSize3D: [4.5, 3, 0.3],
     defaultColor: [0.1, 0.36, 0.68],
   },
@@ -1128,6 +1134,7 @@ export const COMPONENT_PRESETS: ComponentPreset[] = [
   ...CHART_PRESETS,
   ...CONTROL_PRESETS,
   ...TEXT_PRESETS,
+  ...TOPOLOGY_PRESETS,
   ...BUILTIN_PRESETS.filter(
     (preset) =>
       preset.category !== "chart" &&

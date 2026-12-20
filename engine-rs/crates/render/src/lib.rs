@@ -28,9 +28,9 @@ use bevy::{
 use digitaltwin_scene::Scene;
 
 pub use asset_hub::{
-    BinaryAssetCategory, BinaryAssetHub, MemoryAssetDir, canonical_extension_for_mime,
-    classify_binary_asset, compute_scene_image_telemetry_stats, extract_clean_extension,
-    normalize_obj3_bytes, sanitize_mem_rel_path,
+    AssetDecodeState, AssetDecodeSummary, BinaryAssetCategory, BinaryAssetHub, MemoryAssetDir,
+    canonical_extension_for_mime, classify_binary_asset, compute_scene_image_telemetry_stats,
+    extract_clean_extension, normalize_obj3_bytes, sanitize_mem_rel_path,
 };
 pub use camera3d::{
     AvatarPartRole, TwinAvatarMesh, TwinAvatarPart, TwinEditorCameraGizmo, TwinThirdPersonAvatar,

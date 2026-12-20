@@ -249,7 +249,7 @@ function buildWhaleTwinGisBaseScene(): Scene {
       scale: [12, 1, 12],
       opacity: 1,
       props: {
-        provider: "arcGis",
+        provider: "arcgis",
         projection: "webMercator",
         imageAddress: "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp",
         url: "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp",

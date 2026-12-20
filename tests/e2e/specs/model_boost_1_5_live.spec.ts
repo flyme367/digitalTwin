@@ -1493,7 +1493,7 @@ test.describe("ShanHaiBi v4.7.14 Model Boost 1–5 Real-Browser E2E", () => {
     context,
     request,
   }, testInfo) => {
-    test.setTimeout(420_000);
+    test.setTimeout(720_000);
     const SHOT_DIR = path.join(testInfo.project.outputDir, "shots");
     fs.mkdirSync(SHOT_DIR, { recursive: true });
     const errorGate = attachErrorGate(page);

@@ -163,7 +163,26 @@ export function ShanhaibiSuccessCircleIcon({ className }: IconProps) {
 // 2. Pure Testable Helpers (Sample Code Generator, Property DataSource, Tween)
 // ============================================================================
 
-export function buildSampleCodeSnippets(
+function formatLuaLiteral(value: unknown, depth = 0): string {
+  if (value === null || value === undefined) return "nil"
+  if (typeof value === "boolean") return value ? "true" : "false"
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "0"
+  if (typeof value === "string") return JSON.stringify(value)
+  if (depth >= 6) return "{}"
+  if (Array.isArray(value)) {
+    return `{ ${value.map((item) => formatLuaLiteral(item, depth + 1)).join(", ")} }`
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+    if (entries.length === 0) return "{}"
+    return `{ ${entries
+      .map(([k, v]) => `[${JSON.stringify(k)}] = ${formatLuaLiteral(v, depth + 1)}`)
+      .join(", ")} }`
+  }
+  return "nil"
+}
+
+export function buildLuaSampleCodeSnippets(
   optionPaths: readonly string[],
   optionValue: unknown,
   elementUids: readonly string[],
@@ -172,22 +191,21 @@ export function buildSampleCodeSnippets(
   setOptionCode: string
   postMessageCode: string
 } {
-  const pathsJson = JSON.stringify(optionPaths)
-  const valJson = JSON.stringify(optionValue ?? null)
-  const uidJson = JSON.stringify(elementUids.length > 0 ? elementUids : ["board"])
+  const pathsLua = formatLuaLiteral(optionPaths)
+  const valLua = formatLuaLiteral(optionValue ?? null)
+  const uidHint = elementUids.length > 0 ? elementUids.join(", ") : "board"
 
-  const getOptionCode = `this.element.getOption(\n    ${pathsJson}\n);`
-  const setOptionCode = `this.element.setOption(\n    ${pathsJson},\n    ${valJson}\n);`
+  const getOptionCode = `local value = self.element:get_option(\n    ${pathsLua}\n)`
+  const setOptionCode = `self.element:set_option(\n    ${pathsLua},\n    ${valLua}\n)`
   const postMessageCode =
-    `const data = {\n` +
-    `    action: 'setOption',\n` +
-    `    data: {\n` +
-    `        elementUID: ${uidJson},\n` +
-    `        optionPaths: ${pathsJson},\n` +
-    `        optionValue: ${valJson},\n` +
-    `    }\n` +
-    `};\n` +
-    `iframe.contentWindow.postMessage(data, '*');`
+    `-- 目标组件 UID: ${uidHint}\n` +
+    `local current = self.element:get_option(${pathsLua})\n` +
+    `self.element:add_event_listener("option-changed", function(ev)\n` +
+    `    if Paths.equals(ev.path, ${pathsLua}) then\n` +
+    `        console.log("设置项已更新", current, "->", ev.value)\n` +
+    `        current = ev.value\n` +
+    `    end\n` +
+    `end)`
 
   return { getOptionCode, setOptionCode, postMessageCode }
 }
@@ -477,16 +495,34 @@ export function OptionRoleProvider({
 
   const resetOptionWithMeta = useCallback(
     (descriptor: OptionRoleDescriptor) => {
-      if (meta.relatedFields?.[descriptor.optionKey]) {
+      const key = descriptor.optionKey
+      if (
+        meta.relatedFields?.[key]
+        || meta.conditionStyles?.[key]
+        || meta.propertyAnimations?.[key]
+        || meta.diyConnections?.[key]
+      ) {
         onUpdateMeta((prev) => {
-          const nextRelated = { ...prev.relatedFields }
-          delete nextRelated[descriptor.optionKey]
-          return { ...prev, relatedFields: nextRelated }
+          const nextRelated = prev.relatedFields ? { ...prev.relatedFields } : undefined
+          const nextCond = prev.conditionStyles ? { ...prev.conditionStyles } : undefined
+          const nextAnim = prev.propertyAnimations ? { ...prev.propertyAnimations } : undefined
+          const nextDiy = prev.diyConnections ? { ...prev.diyConnections } : undefined
+          if (nextRelated) delete nextRelated[key]
+          if (nextCond) delete nextCond[key]
+          if (nextAnim) delete nextAnim[key]
+          if (nextDiy) delete nextDiy[key]
+          return {
+            ...prev,
+            ...(nextRelated ? { relatedFields: nextRelated } : {}),
+            ...(nextCond ? { conditionStyles: nextCond } : {}),
+            ...(nextAnim ? { propertyAnimations: nextAnim } : {}),
+            ...(nextDiy ? { diyConnections: nextDiy } : {}),
+          }
         })
       }
       descriptor.onReset?.()
     },
-    [meta.relatedFields, onUpdateMeta],
+    [meta.conditionStyles, meta.diyConnections, meta.propertyAnimations, meta.relatedFields, onUpdateMeta],
   )
 
   const startAutoplayTween = useCallback((descriptor: OptionRoleDescriptor, anim: OptionAnimationItem) => {
@@ -606,11 +642,6 @@ export function OptionRoleProvider({
               }
               return { ...prev, conditionStyles: nextMap }
             })
-            if (nextEntry && nextEntry.branches.length > 0 && activePopover.descriptor.onApplyValue) {
-              activePopover.descriptor.onApplyValue(nextEntry.branches[0]!.value)
-            } else if (nextEntry && activePopover.descriptor.onApplyValue) {
-              activePopover.descriptor.onApplyValue(nextEntry.fallbackValue)
-            }
             setActivePopover(null)
             showToast("success", "保存成功")
           }}
@@ -799,7 +830,7 @@ function ConditionStylePopoverPanel({
   savedEntry,
   dataConditions,
   onOpenDataConditionsModal,
-  onWarn,
+  onWarn: _onWarn,
   onClose,
   onSave,
 }: {
@@ -828,16 +859,16 @@ function ConditionStylePopoverPanel({
       : 160
 
   function handleAddBranch() {
-    if (dataConditions.length === 0) {
-      onWarn("请先添加数据条件")
-      return
-    }
+    const defaultConditionId = dataConditions.length > 0 ? dataConditions[0]!.id : "__direct__"
     setBranches((prev) => [
       ...prev,
       {
         id: makeShortId("cond-br"),
-        conditionId: dataConditions[0]!.id,
+        conditionId: defaultConditionId,
         value: structuredClone(descriptor.currentValue ?? descriptor.defaultValue ?? ""),
+        ...(defaultConditionId === "__direct__"
+          ? { directField: "", directOperator: "eq", directValue: "" }
+          : {}),
       },
     ])
   }
@@ -1084,11 +1115,13 @@ function CodeSnippetCard({
   code,
   rows,
   onCopy,
+  onInsert,
 }: {
   title: string
   code: string
   rows: number
   onCopy: (code: string) => void
+  onInsert?: (code: string) => void
 }) {
   const [copied, setCopied] = useState(false)
   const lines = code.split("\n")
@@ -1097,23 +1130,36 @@ function CodeSnippetCard({
     <div className="group/code flex flex-col overflow-hidden rounded-[3px] border border-[#3e3f40] bg-[#1b1d21]">
       <div className="flex h-7 items-center justify-between border-b border-[#2c2d30] bg-[#1e1e1e] px-2.5 text-xs text-[#cccccc]">
         <span>{title}</span>
-        <button
-          type="button"
-          title="复制代码"
-          aria-label={`复制${title}`}
-          onClick={() => {
-            onCopy(code)
-            setCopied(true)
-            window.setTimeout(() => setCopied(false), 1200)
-          }}
-          className="flex size-5 items-center justify-center rounded-[2px] text-muted-foreground opacity-0 transition-opacity group-hover/code:opacity-100 hover:bg-secondary hover:text-foreground focus-visible:opacity-100"
-        >
-          {copied ? (
-            <Check className="size-3 text-[#67c23a]" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex items-center gap-1">
+          {onInsert ? (
+            <button
+              type="button"
+              title="一键插入到当前二开脚本"
+              aria-label={`插入${title}到脚本`}
+              onClick={() => onInsert(code)}
+              className="rounded-[2px] px-1.5 py-0.5 text-[10px] text-primary opacity-75 transition-opacity group-hover/code:opacity-100 group-focus-within/code:opacity-100 hover:bg-secondary focus-visible:opacity-100"
+            >
+              插入脚本
+            </button>
+          ) : null}
+          <button
+            type="button"
+            title="复制代码"
+            aria-label={`复制${title}`}
+            onClick={() => {
+              onCopy(code)
+              setCopied(true)
+              window.setTimeout(() => setCopied(false), 1200)
+            }}
+            className="flex size-5 items-center justify-center rounded-[2px] text-muted-foreground opacity-0 transition-opacity group-hover/code:opacity-100 group-focus-within/code:opacity-100 hover:bg-secondary hover:text-foreground focus-visible:opacity-100"
+          >
+            {copied ? (
+              <Check className="size-3 text-[#67c23a]" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
       <div className="flex font-mono text-[11px] leading-[18px]">
         <div
@@ -1152,15 +1198,12 @@ function SampleCodePopoverPanel({
   onClose: () => void
 }) {
   const optionPaths = descriptor.optionPaths ?? [descriptor.optionKey]
-  const snippets = buildSampleCodeSnippets(
-    optionPaths,
-    descriptor.currentValue ?? descriptor.defaultValue ?? null,
-    elementUids,
-  )
+  const snippetInputVal = descriptor.currentValue ?? descriptor.defaultValue ?? null
+  const snippets = buildLuaSampleCodeSnippets(optionPaths, snippetInputVal, elementUids)
 
   const clampedTop =
     typeof window !== "undefined"
-      ? Math.max(40, Math.min(window.innerHeight - 535, anchorTop - 40))
+      ? Math.max(40, Math.min(window.innerHeight - 570, anchorTop - 40))
       : 60
 
   const handleCopy = (text: string) => {
@@ -1170,26 +1213,39 @@ function SampleCodePopoverPanel({
     onCopied()
   }
 
+  const handleInsertToScript = (text: string) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("dt:lua-insert-snippet", {
+          detail: { code: text, label: descriptor.label },
+        }),
+      )
+    }
+    onClose()
+  }
+
   return (
     <dialog
       open
       aria-label="二次开发调用代码示例"
       data-slot="sample-code-popover"
       style={{ top: `${clampedTop}px`, right: `${rightOffsetPx}px`, left: "auto" }}
-      className="fixed left-auto z-[9000] m-0 flex w-[330px] flex-col rounded-[4px] border border-[#3e3f40] bg-[#1e1e1e] p-0 text-xs text-foreground shadow-2xl"
+      className="fixed left-auto z-[9000] m-0 flex max-h-[calc(100vh-48px)] w-[330px] flex-col overflow-y-auto rounded-[4px] border border-[#3e3f40] bg-[#1e1e1e] p-0 text-xs text-foreground shadow-2xl"
     >
       {/* Header */}
-      <div className="flex h-10 items-center justify-between border-b border-[#2c2d30] px-3.5">
-        <span className="text-[13px] font-normal text-foreground">二次开发调用代码示例：</span>
-        <button
-          type="button"
-          title="取消"
-          aria-label="取消"
-          onClick={onClose}
-          className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground"
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </button>
+      <div className="flex h-10 items-center justify-between gap-2 border-b border-[#2c2d30] px-3.5">
+        <span className="truncate text-[13px] font-normal text-foreground">Lua 5.4 二开代码示例：</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            title="取消"
+            aria-label="取消"
+            onClick={onClose}
+            className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* 3 CodeMirror-styled ReadOnly Blocks */}
@@ -1199,18 +1255,21 @@ function SampleCodePopoverPanel({
           code={snippets.getOptionCode}
           rows={3}
           onCopy={handleCopy}
+          onInsert={handleInsertToScript}
         />
         <CodeSnippetCard
           title="对设置项赋值："
           code={snippets.setOptionCode}
           rows={4}
           onCopy={handleCopy}
+          onInsert={handleInsertToScript}
         />
         <CodeSnippetCard
-          title="postMessage调用代码示例"
+          title="监听设置项变更："
           code={snippets.postMessageCode}
-          rows={9}
+          rows={8}
           onCopy={handleCopy}
+          onInsert={handleInsertToScript}
         />
       </div>
 
@@ -1407,7 +1466,7 @@ function PropertyAnimationPopoverPanel({
       aria-label={`属性动画 - ${descriptor.label}`}
       data-slot="property-animation-popover"
       style={{ top: `${clampedTop}px`, right: `${rightOffsetPx}px`, left: "auto" }}
-      className="fixed left-auto z-[9000] m-0 flex w-[330px] flex-col rounded-[4px] border border-[#3e3f40] bg-[#1e1e1e] p-0 text-xs text-foreground shadow-2xl"
+      className="fixed left-auto z-[9000] m-0 flex max-h-[calc(100vh-48px)] w-[330px] flex-col overflow-y-auto rounded-[4px] border border-[#3e3f40] bg-[#1e1e1e] p-0 text-xs text-foreground shadow-2xl"
     >
       {/* Header */}
       <div className="flex h-10 items-center justify-between border-b border-[#2c2d30] px-4">

@@ -1,23 +1,604 @@
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::Arc,
+};
+
 use axum::{
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use chrono::Utc;
 use flatbuffers::FlatBufferBuilder;
 use mime::Mime;
+use serde::{Deserialize, Serialize};
+use tokio::{io::AsyncWriteExt, sync::RwLock};
+use uuid::Uuid;
 
 use crate::{
     error::ApiError,
-    object_store::ObjectStore,
+    object_store::{self, ObjectStore},
     project_catalog_generated::{
-        AssetUploadMsg, AssetUploadMsgArgs, CatalogMessageKind, ProjectCatalogEnvelope,
+        AssetUploadMsg, AssetUploadMsgArgs, CatalogMessageKind, MultipartUploadInitRespMsg,
+        MultipartUploadInitRespMsgArgs, MultipartUploadPartRespMsg, MultipartUploadPartRespMsgArgs,
+        MultipartUploadStatusRespMsg, MultipartUploadStatusRespMsgArgs, ProjectCatalogEnvelope,
         ProjectCatalogEnvelopeArgs, finish_project_catalog_envelope_buffer,
+        root_as_project_catalog_envelope_with_opts,
     },
     scene,
 };
 
 pub(crate) const MAX_FILE_BYTES: usize = 30 * 1024 * 1024;
+pub(crate) const MAX_MULTIPART_FILE_BYTES: usize = 512 * 1024 * 1024;
+pub(crate) const MAX_MULTIPART_PART_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const DEFAULT_MULTIPART_CHUNK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_MULTIPART_PARTS: u32 = 256;
+const MULTIPART_SESSION_TTL_SECS: u64 = 3600;
+const MULTIPART_INIT_BODY_MAX_BYTES: usize = 64 * 1024;
+
+#[derive(Clone)]
+pub(crate) struct MultipartUploadStore {
+    sessions: Arc<RwLock<HashMap<String, MultipartSession>>>,
+    staging_root: PathBuf,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct MultipartSession {
+    filename: Option<String>,
+    declared_mime: Option<String>,
+    expected_total_bytes: u64,
+    #[serde(default)]
+    chunk_bytes: u32,
+    parts: HashMap<u32, MultipartPartMeta>,
+    created_at_ms: i64,
+    updated_at_ms: i64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct MultipartPartMeta {
+    byte_len: u64,
+    sha256: String,
+}
+
+impl MultipartUploadStore {
+    pub(crate) fn new(local_fallback_root: &std::path::Path) -> Self {
+        Self {
+            sessions: Arc::new(RwLock::new(HashMap::new())),
+            staging_root: local_fallback_root.join(".multipart_uploads"),
+        }
+    }
+
+    fn session_dir(&self, upload_id: &str) -> PathBuf {
+        self.staging_root.join(upload_id)
+    }
+
+    fn manifest_path(&self, upload_id: &str) -> PathBuf {
+        self.session_dir(upload_id).join("manifest.json")
+    }
+
+    fn part_path(&self, upload_id: &str, part_number: u32) -> PathBuf {
+        self.session_dir(upload_id)
+            .join(format!("part-{part_number:04}"))
+    }
+
+    async fn persist_manifest(
+        &self,
+        upload_id: &str,
+        session: &MultipartSession,
+    ) -> Result<(), ApiError> {
+        let dir = self.session_dir(upload_id);
+        tokio::fs::create_dir_all(&dir).await?;
+        let tmp_path = dir.join("manifest.json.tmp");
+        let final_path = self.manifest_path(upload_id);
+        let bytes = serde_json::to_vec(session)?;
+        tokio::fs::write(&tmp_path, bytes).await?;
+        tokio::fs::rename(&tmp_path, &final_path).await?;
+        Ok(())
+    }
+
+    async fn load_session(&self, upload_id: &str) -> Result<Option<MultipartSession>, ApiError> {
+        let ttl_ms = i64::try_from(MULTIPART_SESSION_TTL_SECS)
+            .unwrap_or(3600)
+            .saturating_mul(1000);
+        let now_ms = Utc::now().timestamp_millis();
+
+        if let Some(cached) = self.sessions.read().await.get(upload_id).cloned() {
+            if now_ms.saturating_sub(cached.updated_at_ms) <= ttl_ms {
+                return Ok(Some(cached));
+            }
+            self.sessions.write().await.remove(upload_id);
+            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
+            return Ok(None);
+        }
+
+        let manifest_path = self.manifest_path(upload_id);
+        let Ok(raw) = tokio::fs::read(&manifest_path).await else {
+            return Ok(None);
+        };
+        let Ok(mut session) = serde_json::from_slice::<MultipartSession>(&raw) else {
+            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
+            return Ok(None);
+        };
+        if now_ms.saturating_sub(session.updated_at_ms) > ttl_ms {
+            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
+            return Ok(None);
+        }
+        // Retain only parts whose staging file actually exists on disk.
+        let mut verified_parts = HashMap::with_capacity(session.parts.len());
+        for (part_num, meta) in session.parts {
+            if tokio::fs::try_exists(self.part_path(upload_id, part_num))
+                .await
+                .unwrap_or(false)
+            {
+                verified_parts.insert(part_num, meta);
+            }
+        }
+        session.parts = verified_parts;
+        self.sessions
+            .write()
+            .await
+            .insert(upload_id.to_owned(), session.clone());
+        Ok(Some(session))
+    }
+
+    async fn evict_expired(&self) {
+        let ttl_ms = i64::try_from(MULTIPART_SESSION_TTL_SECS)
+            .unwrap_or(3600)
+            .saturating_mul(1000);
+        let now_ms = Utc::now().timestamp_millis();
+        let expired_ids: Vec<String> = {
+            let mut guard = self.sessions.write().await;
+            let ids: Vec<String> = guard
+                .iter()
+                .filter(|(_, s)| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in &ids {
+                guard.remove(id);
+            }
+            ids
+        };
+        for id in expired_ids {
+            let _ = tokio::fs::remove_dir_all(self.session_dir(&id)).await;
+        }
+        if let Ok(mut entries) = tokio::fs::read_dir(&self.staging_root).await {
+            while let Ok(Some(entry)) = entries.next_entry().await {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let manifest = path.join("manifest.json");
+                let expired = match tokio::fs::read(&manifest).await {
+                    Ok(raw) => serde_json::from_slice::<MultipartSession>(&raw)
+                        .map_or(true, |s| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms),
+                    Err(_) => true,
+                };
+                if expired {
+                    let _ = tokio::fs::remove_dir_all(&path).await;
+                }
+            }
+        }
+    }
+}
+
+fn validate_safe_filename(name: &str) -> Result<(), ApiError> {
+    let lower = name.to_ascii_lowercase();
+    if name.chars().any(char::is_control)
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
+    {
+        return Err(ApiError::Invalid("文件名包含非法路径或控制字符"));
+    }
+    Ok(())
+}
+
+fn reject_proprietary_extension(filename: &str) -> Result<(), ApiError> {
+    let ext = filename
+        .rsplit('.')
+        .next()
+        .filter(|_| filename.contains('.'))
+        .map(str::to_ascii_lowercase);
+    if let Some(ext_str) = ext.as_deref() {
+        match ext_str {
+            "osgb" => {
+                return Err(ApiError::Invalid(
+                    "原始 .osgb 倾斜摄影格式暂不支持直接上传，请先使用 GISBox 转换为 3D Tiles (tileset.json) 后再上传",
+                ));
+            }
+            "fbx" => {
+                return Err(ApiError::Invalid(
+                    "FBX 格式暂不支持直接上传，请先使用 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传",
+                ));
+            }
+            "rvt" | "dta" => {
+                return Err(ApiError::Invalid(
+                    "Revit (.rvt) / 造形家 (.dta) 专有格式暂不支持直接上传，请先导出为 .glb 或 .gltf 后再上传",
+                ));
+            }
+            "glbx" | "gltfx" => {
+                return Err(ApiError::Invalid(
+                    "加密模型格式 (.glbx/.gltfx) 不受支持，请导出标准未加密 .glb 或 .gltf 后再上传",
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn encode_asset_upload_dtpc(url: &str, id: &str, byte_len: u64, mime_type: &str) -> Vec<u8> {
+    let mut fbb = FlatBufferBuilder::new();
+    let url_off = fbb.create_string(url);
+    let key_off = fbb.create_string(id);
+    let sha_off = fbb.create_string(id);
+    let mime_off = fbb.create_string(mime_type);
+    let msg = AssetUploadMsg::create(
+        &mut fbb,
+        &AssetUploadMsgArgs {
+            url: Some(url_off),
+            key: Some(key_off),
+            sha256: Some(sha_off),
+            byte_len,
+            mime_type: Some(mime_off),
+        },
+    );
+    let env = ProjectCatalogEnvelope::create(
+        &mut fbb,
+        &ProjectCatalogEnvelopeArgs {
+            kind: CatalogMessageKind::AssetUpload,
+            asset_upload: Some(msg),
+            ..Default::default()
+        },
+    );
+    finish_project_catalog_envelope_buffer(&mut fbb, env);
+    fbb.finished_data().to_vec()
+}
+
+pub(crate) async fn init_multipart_upload(
+    State(multipart): State<MultipartUploadStore>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    if body.len() > MULTIPART_INIT_BODY_MAX_BYTES || !scene::is_dtpc_buffer(&body) {
+        return Err(ApiError::Invalid("分片上传初始化请求不是有效的 DTPC FlatBuffers"));
+    }
+    let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+        .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
+    if env.kind() != CatalogMessageKind::MultipartUploadInitReq {
+        return Err(ApiError::Invalid("DTPC 消息类型不是 MultipartUploadInitReq"));
+    }
+    let req = env
+        .multipart_upload_init_req()
+        .ok_or(ApiError::Invalid("缺少 MultipartUploadInitReq 载荷"))?;
+    let filename = req
+        .filename()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    if let Some(ref name) = filename {
+        validate_safe_filename(name)?;
+        reject_proprietary_extension(name)?;
+    }
+    let declared_mime = req
+        .mime_type()
+        .map(|s| s.split(';').next().unwrap_or("").trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let total_bytes = req.total_bytes();
+    if total_bytes == 0 || total_bytes > u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX) {
+        return Err(ApiError::Invalid(
+            "分片上传文件大小须在 1 字节到 512 MB 之间",
+        ));
+    }
+
+    let requested_chunk = usize::try_from(req.chunk_bytes()).unwrap_or(DEFAULT_MULTIPART_CHUNK_BYTES);
+    let chunk_bytes = if requested_chunk == 0 {
+        DEFAULT_MULTIPART_CHUNK_BYTES
+    } else {
+        requested_chunk.clamp(256 * 1024, MAX_MULTIPART_PART_BYTES)
+    };
+
+    multipart.evict_expired().await;
+    let upload_id = Uuid::new_v4().to_string();
+    let dir = multipart.session_dir(&upload_id);
+    tokio::fs::create_dir_all(&dir).await?;
+    let now_ms = Utc::now().timestamp_millis();
+    let chunk_u32 = u32::try_from(chunk_bytes).unwrap_or(u32::MAX);
+    let session = MultipartSession {
+        filename,
+        declared_mime,
+        expected_total_bytes: total_bytes,
+        chunk_bytes: chunk_u32,
+        parts: HashMap::new(),
+        created_at_ms: now_ms,
+        updated_at_ms: now_ms,
+    };
+    multipart.persist_manifest(&upload_id, &session).await?;
+    multipart
+        .sessions
+        .write()
+        .await
+        .insert(upload_id.clone(), session);
+
+    let mut fbb = FlatBufferBuilder::new();
+    let id_off = fbb.create_string(&upload_id);
+    let resp = MultipartUploadInitRespMsg::create(
+        &mut fbb,
+        &MultipartUploadInitRespMsgArgs {
+            upload_id: Some(id_off),
+            chunk_bytes: chunk_u32,
+            max_file_bytes: u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX),
+        },
+    );
+    let env = ProjectCatalogEnvelope::create(
+        &mut fbb,
+        &ProjectCatalogEnvelopeArgs {
+            kind: CatalogMessageKind::MultipartUploadInitResp,
+            multipart_upload_init_resp: Some(resp),
+            ..Default::default()
+        },
+    );
+    finish_project_catalog_envelope_buffer(&mut fbb, env);
+    Ok(scene::fb_response(fbb.finished_data().to_vec()))
+}
+
+pub(crate) async fn get_multipart_upload_status(
+    State(multipart): State<MultipartUploadStore>,
+    Path(upload_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let normalized_id = Uuid::parse_str(&upload_id)
+        .map(|u| u.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+    let session = multipart
+        .load_session(&normalized_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let mut part_numbers: Vec<u32> = session.parts.keys().copied().collect();
+    part_numbers.sort_unstable();
+    let uploaded_bytes = session
+        .parts
+        .values()
+        .map(|m| m.byte_len)
+        .fold(0_u64, u64::saturating_add);
+    let expires_at_ms = u64::try_from(
+        session
+            .updated_at_ms
+            .saturating_add(i64::try_from(MULTIPART_SESSION_TTL_SECS).unwrap_or(3600) * 1000)
+            .max(0),
+    )
+    .unwrap_or(0);
+
+    let mut fbb = FlatBufferBuilder::new();
+    let id_off = fbb.create_string(&normalized_id);
+    let fname_off = session.filename.as_deref().map(|s| fbb.create_string(s));
+    let mime_off = session
+        .declared_mime
+        .as_deref()
+        .map(|s| fbb.create_string(s));
+    let parts_vec = fbb.create_vector(&part_numbers);
+    let resp = MultipartUploadStatusRespMsg::create(
+        &mut fbb,
+        &MultipartUploadStatusRespMsgArgs {
+            upload_id: Some(id_off),
+            filename: fname_off,
+            mime_type: mime_off,
+            total_bytes: session.expected_total_bytes,
+            chunk_bytes: if session.chunk_bytes > 0 {
+                session.chunk_bytes
+            } else {
+                u32::try_from(DEFAULT_MULTIPART_CHUNK_BYTES).unwrap_or(u32::MAX)
+            },
+            uploaded_part_numbers: Some(parts_vec),
+            uploaded_bytes,
+            expires_at_ms,
+        },
+    );
+    let env = ProjectCatalogEnvelope::create(
+        &mut fbb,
+        &ProjectCatalogEnvelopeArgs {
+            kind: CatalogMessageKind::MultipartUploadStatusResp,
+            multipart_upload_status_resp: Some(resp),
+            ..Default::default()
+        },
+    );
+    finish_project_catalog_envelope_buffer(&mut fbb, env);
+    Ok(scene::fb_response(fbb.finished_data().to_vec()))
+}
+
+pub(crate) async fn upload_multipart_part(
+    State(multipart): State<MultipartUploadStore>,
+    Path((upload_id, part_number)): Path<(String, u32)>,
+    bytes: Bytes,
+) -> Result<Response, ApiError> {
+    let normalized_id = Uuid::parse_str(&upload_id)
+        .map(|u| u.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+    if part_number == 0 || part_number > MAX_MULTIPART_PARTS {
+        return Err(ApiError::Invalid("分片编号须在 1 到 256 之间"));
+    }
+    if bytes.is_empty() || bytes.len() > MAX_MULTIPART_PART_BYTES {
+        return Err(ApiError::Invalid("单个分片大小须在 1 字节到 16 MB 之间"));
+    }
+    let part_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let part_sha = object_store::content_hash(&bytes);
+
+    let existing = multipart
+        .load_session(&normalized_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let other_sum: u64 = existing
+        .parts
+        .iter()
+        .filter(|(n, _)| **n != part_number)
+        .map(|(_, m)| m.byte_len)
+        .fold(0_u64, u64::saturating_add);
+    let max_total = u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX);
+    if other_sum.saturating_add(part_len) > max_total {
+        return Err(ApiError::Invalid("分片累计体积超过 512 MB 上限"));
+    }
+
+    let path = multipart.part_path(&normalized_id, part_number);
+    tokio::fs::create_dir_all(multipart.session_dir(&normalized_id)).await?;
+    let mut file = tokio::fs::File::create(&path).await?;
+    file.write_all(&bytes).await?;
+    file.flush().await?;
+
+    let updated_snapshot = {
+        let mut guard = multipart.sessions.write().await;
+        let session = guard.get_mut(&normalized_id).ok_or(ApiError::NotFound)?;
+        session.parts.insert(
+            part_number,
+            MultipartPartMeta {
+                byte_len: part_len,
+                sha256: part_sha.clone(),
+            },
+        );
+        session.updated_at_ms = Utc::now().timestamp_millis();
+        session.clone()
+    };
+    multipart
+        .persist_manifest(&normalized_id, &updated_snapshot)
+        .await?;
+
+    let mut fbb = FlatBufferBuilder::new();
+    let sha_off = fbb.create_string(&part_sha);
+    let resp = MultipartUploadPartRespMsg::create(
+        &mut fbb,
+        &MultipartUploadPartRespMsgArgs {
+            part_number,
+            byte_len: part_len,
+            sha256: Some(sha_off),
+        },
+    );
+    let env = ProjectCatalogEnvelope::create(
+        &mut fbb,
+        &ProjectCatalogEnvelopeArgs {
+            kind: CatalogMessageKind::MultipartUploadPartResp,
+            multipart_upload_part_resp: Some(resp),
+            ..Default::default()
+        },
+    );
+    finish_project_catalog_envelope_buffer(&mut fbb, env);
+    Ok(scene::fb_response(fbb.finished_data().to_vec()))
+}
+
+pub(crate) async fn complete_multipart_upload(
+    State(storage): State<ObjectStore>,
+    State(multipart): State<MultipartUploadStore>,
+    Path(upload_id): Path<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let normalized_id = Uuid::parse_str(&upload_id)
+        .map(|u| u.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+
+    let (expected_sha256, requested_part_count) = if body.is_empty() {
+        (None, None)
+    } else {
+        if body.len() > MULTIPART_INIT_BODY_MAX_BYTES || !scene::is_dtpc_buffer(&body) {
+            return Err(ApiError::Invalid("分片完成请求不是有效的 DTPC FlatBuffers"));
+        }
+        let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+            .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
+        if env.kind() != CatalogMessageKind::MultipartUploadCompleteReq {
+            return Err(ApiError::Invalid(
+                "DTPC 消息类型不是 MultipartUploadCompleteReq",
+            ));
+        }
+        let req = env
+            .multipart_upload_complete_req()
+            .ok_or(ApiError::Invalid("缺少 MultipartUploadCompleteReq 载荷"))?;
+        let sha = req
+            .expected_sha256()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_ascii_lowercase);
+        let cnt = (req.part_count() > 0).then_some(req.part_count());
+        (sha, cnt)
+    };
+
+    let session = multipart
+        .load_session(&normalized_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    let part_count = requested_part_count
+        .unwrap_or_else(|| u32::try_from(session.parts.len()).unwrap_or(0));
+    if part_count == 0 || part_count > MAX_MULTIPART_PARTS {
+        return Err(ApiError::Invalid("分片数量无效或尚未上传任何分片"));
+    }
+    let mut total_expected: usize = 0;
+    for idx in 1..=part_count {
+        let meta = session
+            .parts
+            .get(&idx)
+            .ok_or(ApiError::Invalid("分片不完整，缺少必要分片"))?;
+        total_expected = total_expected
+            .saturating_add(usize::try_from(meta.byte_len).unwrap_or(usize::MAX));
+    }
+    if total_expected == 0 || total_expected > MAX_MULTIPART_FILE_BYTES {
+        return Err(ApiError::Invalid("分片合并体积超过 512 MB 上限"));
+    }
+    let _ = session.created_at_ms;
+    let _ = session.expected_total_bytes;
+
+    let mut assembled = Vec::with_capacity(total_expected);
+    for idx in 1..=part_count {
+        let part_bytes = tokio::fs::read(multipart.part_path(&normalized_id, idx)).await?;
+        if let Some(meta) = session.parts.get(&idx)
+            && object_store::content_hash(&part_bytes) != meta.sha256
+        {
+            return Err(ApiError::Invalid("分片校验和不一致，请重新上传"));
+        }
+        assembled.extend_from_slice(&part_bytes);
+    }
+
+    let full_sha = object_store::content_hash(&assembled);
+    if let Some(ref expected) = expected_sha256
+        && full_sha != *expected
+    {
+        return Err(ApiError::Invalid("文件整体 SHA-256 校验失败"));
+    }
+
+    let content_type = validate_and_classify_asset_with_limit(
+        session.filename.as_deref(),
+        session.declared_mime.as_deref(),
+        &assembled,
+        MAX_MULTIPART_FILE_BYTES,
+    )?;
+    let byte_len = u64::try_from(assembled.len()).unwrap_or(u64::MAX);
+    let id = storage
+        .put_immutable("assets", "", Bytes::from(assembled), content_type.as_ref())
+        .await?;
+    let url = format!("/api/project-assets/{id}/{content_type}");
+
+    multipart.sessions.write().await.remove(&normalized_id);
+    let _ = tokio::fs::remove_dir_all(multipart.session_dir(&normalized_id)).await;
+
+    Ok(scene::fb_response(encode_asset_upload_dtpc(
+        &url,
+        &id,
+        byte_len,
+        content_type.as_ref(),
+    )))
+}
+
+pub(crate) async fn abort_multipart_upload(
+    State(multipart): State<MultipartUploadStore>,
+    Path(upload_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let normalized_id = Uuid::parse_str(&upload_id)
+        .map(|u| u.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+    multipart.sessions.write().await.remove(&normalized_id);
+    let _ = tokio::fs::remove_dir_all(multipart.session_dir(&normalized_id)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
 
 pub(crate) async fn upload_asset(
     State(storage): State<ObjectStore>,
@@ -44,32 +625,12 @@ pub(crate) async fn upload_asset(
         .put_immutable("assets", "", bytes, content_type.as_ref())
         .await?;
     let url = format!("/api/project-assets/{id}/{content_type}");
-
-    let mut fbb = FlatBufferBuilder::new();
-    let url_off = fbb.create_string(&url);
-    let key_off = fbb.create_string(&id);
-    let sha_off = fbb.create_string(&id);
-    let mime_off = fbb.create_string(content_type.as_ref());
-    let msg = AssetUploadMsg::create(
-        &mut fbb,
-        &AssetUploadMsgArgs {
-            url: Some(url_off),
-            key: Some(key_off),
-            sha256: Some(sha_off),
-            byte_len,
-            mime_type: Some(mime_off),
-        },
-    );
-    let env = ProjectCatalogEnvelope::create(
-        &mut fbb,
-        &ProjectCatalogEnvelopeArgs {
-            kind: CatalogMessageKind::AssetUpload,
-            asset_upload: Some(msg),
-            ..Default::default()
-        },
-    );
-    finish_project_catalog_envelope_buffer(&mut fbb, env);
-    Ok(scene::fb_response(fbb.finished_data().to_vec()))
+    Ok(scene::fb_response(encode_asset_upload_dtpc(
+        &url,
+        &id,
+        byte_len,
+        content_type.as_ref(),
+    )))
 }
 
 pub(crate) async fn read_asset(
@@ -210,26 +771,31 @@ pub(crate) fn validate_and_classify_asset(
     declared_mime: Option<&str>,
     bytes: &[u8],
 ) -> Result<Mime, ApiError> {
+    validate_and_classify_asset_with_limit(filename, declared_mime, bytes, MAX_FILE_BYTES)
+}
+
+pub(crate) fn validate_and_classify_asset_with_limit(
+    filename: Option<&str>,
+    declared_mime: Option<&str>,
+    bytes: &[u8],
+    max_bytes: usize,
+) -> Result<Mime, ApiError> {
     if bytes.is_empty() {
         return Err(ApiError::Invalid("素材文件为空"));
     }
-    if bytes.len() > MAX_FILE_BYTES {
-        return Err(ApiError::Invalid(
-            "上传文件超过 30 MB 限制；超大模型请放置于 /kits/assets/ 静态资源目录通过流式加载",
-        ));
+    if bytes.len() > max_bytes {
+        return if max_bytes <= MAX_FILE_BYTES {
+            Err(ApiError::Invalid(
+                "上传文件超过 30 MB 限制；超大模型请放置于 /kits/assets/ 静态资源目录通过流式加载",
+            ))
+        } else {
+            Err(ApiError::Invalid(
+                "上传文件超过 512 MB 分片上传上限；超大模型请放置于 /kits/assets/ 静态资源目录通过流式加载",
+            ))
+        };
     }
     if let Some(name) = filename {
-        let lower = name.to_ascii_lowercase();
-        if name.chars().any(char::is_control)
-            || name.contains('/')
-            || name.contains('\\')
-            || name.contains("..")
-            || lower.contains("%2f")
-            || lower.contains("%5c")
-            || lower.contains("%00")
-        {
-            return Err(ApiError::Invalid("文件名包含非法路径或控制字符"));
-        }
+        validate_safe_filename(name)?;
     }
 
     reject_dangerous_or_proprietary_magic(bytes)?;
@@ -842,22 +1408,54 @@ mod tests {
 
     use axum::{
         body::{Body, to_bytes},
+        extract::FromRef,
         http::{Request, StatusCode, header},
     };
+    use flatbuffers::FlatBufferBuilder;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
     use tower::ServiceExt;
 
-    use super::{MAX_FILE_BYTES, media_type, parse_single_byte_range, validate_and_classify_asset};
+    use super::{
+        MAX_FILE_BYTES, MAX_MULTIPART_FILE_BYTES, MultipartUploadStore, media_type,
+        parse_single_byte_range, validate_and_classify_asset,
+        validate_and_classify_asset_with_limit,
+    };
     use crate::{
         error::ApiError,
-        object_store::ObjectStore,
+        object_store::{self, ObjectStore},
         project_catalog_generated::{
-            CatalogMessageKind, root_as_project_catalog_envelope_with_opts,
+            CatalogMessageKind, MultipartUploadCompleteReqMsg, MultipartUploadCompleteReqMsgArgs,
+            MultipartUploadInitReqMsg, MultipartUploadInitReqMsgArgs, ProjectCatalogEnvelope,
+            ProjectCatalogEnvelopeArgs, finish_project_catalog_envelope_buffer,
+            root_as_project_catalog_envelope_with_opts,
         },
         project_files,
         scene::dtpc_verifier_options,
     };
+
+    #[derive(Clone)]
+    struct TestAssetsState {
+        storage: ObjectStore,
+        multipart: MultipartUploadStore,
+    }
+
+    impl FromRef<TestAssetsState> for ObjectStore {
+        fn from_ref(s: &TestAssetsState) -> Self {
+            s.storage.clone()
+        }
+    }
+
+    impl FromRef<TestAssetsState> for MultipartUploadStore {
+        fn from_ref(s: &TestAssetsState) -> Self {
+            s.multipart.clone()
+        }
+    }
+
+    fn test_state(storage: ObjectStore) -> TestAssetsState {
+        let multipart = MultipartUploadStore::new(storage.local_fallback_root());
+        TestAssetsState { storage, multipart }
+    }
 
     fn minimal_glb() -> Vec<u8> {
         let json_chunk = br#"{"asset":{"version":"2.0"}} "#; // 28 bytes (4-byte aligned)
@@ -1137,7 +1735,7 @@ mod tests {
     async fn upload_asset_route_returns_dtpc_kits_assets_hint_for_over_30_mib() {
         let storage =
             ObjectStore::for_test("http://127.0.0.1:9", PathBuf::from(".")).expect("test storage");
-        let app = crate::project_assets_router().with_state(storage);
+        let app = crate::project_assets_router().with_state(test_state(storage));
 
         let payload = vec![0_u8; project_files::MAX_FILE_BYTES + 1];
         let req = Request::builder()
@@ -1180,7 +1778,7 @@ mod tests {
 
         let storage = ObjectStore::for_test(&format!("http://{addr}"), PathBuf::from("."))
             .expect("test storage");
-        let app = crate::project_assets_router().with_state(storage);
+        let app = crate::project_assets_router().with_state(test_state(storage));
 
         let valid_hash = "0".repeat(64);
         let req = Request::builder()
@@ -1235,7 +1833,7 @@ mod tests {
 
         let storage = ObjectStore::for_test(&format!("http://{addr}"), PathBuf::from("."))
             .expect("test storage");
-        let app = crate::project_assets_router().with_state(storage);
+        let app = crate::project_assets_router().with_state(test_state(storage));
 
         let valid_hash = "1".repeat(64);
         let full_req = Request::builder()
@@ -1324,7 +1922,7 @@ mod tests {
 
         let storage = ObjectStore::for_test(&format!("http://{addr}"), PathBuf::from("."))
             .expect("test storage");
-        let app = crate::project_assets_router().with_state(storage);
+        let app = crate::project_assets_router().with_state(test_state(storage));
         let valid_hash = "2".repeat(64);
 
         let multipart_req = Request::builder()
@@ -1362,5 +1960,501 @@ mod tests {
                 .and_then(|v| v.to_str().ok()),
             Some("application/octet-stream")
         );
+    }
+
+    #[tokio::test]
+    async fn multipart_upload_supports_out_of_order_parts_abort_and_over_30_mib_limit() {
+        let tmp_dir = std::env::temp_dir().join(format!("dt-mp-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).expect("create tmp dir");
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock s3");
+        let addr = listener.local_addr().expect("local addr");
+        tokio::spawn(async move {
+            for _ in 0..4 {
+                if let Ok((mut stream, _)) = listener.accept().await {
+                    let mut buf = vec![0_u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req_head = String::from_utf8_lossy(&buf[..n]);
+                    let resp = if req_head.starts_with("HEAD ") {
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    } else {
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    };
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("storage");
+        let app = crate::project_assets_router().with_state(test_state(storage));
+
+        // Proprietary .fbx rejected on init
+        let mut fbb_bad = FlatBufferBuilder::new();
+        let bad_name = fbb_bad.create_string("scene.fbx");
+        let bad_req = MultipartUploadInitReqMsg::create(
+            &mut fbb_bad,
+            &MultipartUploadInitReqMsgArgs {
+                filename: Some(bad_name),
+                total_bytes: 1024,
+                ..Default::default()
+            },
+        );
+        let bad_env = ProjectCatalogEnvelope::create(
+            &mut fbb_bad,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadInitReq,
+                multipart_upload_init_req: Some(bad_req),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut fbb_bad, bad_env);
+        let resp_bad = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/project-assets/uploads")
+                    .body(Body::from(fbb_bad.finished_data().to_vec()))
+                    .expect("bad init"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(resp_bad.status(), StatusCode::BAD_REQUEST);
+
+        // Over 30 MiB allowed by multipart classifier up to 512 MiB
+        let over_30 = vec![0_u8; MAX_FILE_BYTES + 64];
+        assert!(
+            validate_and_classify_asset_with_limit(
+                Some("big.splat"),
+                None,
+                &over_30,
+                MAX_MULTIPART_FILE_BYTES,
+            )
+            .is_ok()
+        );
+
+        // Valid init -> part 2 -> part 1 -> mismatch complete -> valid complete
+        let glb = minimal_glb();
+        let mid = glb.len() / 2;
+        let part1 = glb[..mid].to_vec();
+        let part2 = glb[mid..].to_vec();
+        let full_sha = object_store::content_hash(&glb);
+
+        let mut fbb = FlatBufferBuilder::new();
+        let name = fbb.create_string("building.glb");
+        let mime = fbb.create_string("model/gltf-binary");
+        let init_req = MultipartUploadInitReqMsg::create(
+            &mut fbb,
+            &MultipartUploadInitReqMsgArgs {
+                filename: Some(name),
+                mime_type: Some(mime),
+                total_bytes: glb.len() as u64,
+                chunk_bytes: 0,
+            },
+        );
+        let init_env = ProjectCatalogEnvelope::create(
+            &mut fbb,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadInitReq,
+                multipart_upload_init_req: Some(init_req),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut fbb, init_env);
+        let init_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/project-assets/uploads")
+                    .body(Body::from(fbb.finished_data().to_vec()))
+                    .expect("init req"),
+            )
+            .await
+            .expect("init resp");
+        assert_eq!(init_resp.status(), StatusCode::OK);
+        let init_body = to_bytes(init_resp.into_body(), 1024 * 64)
+            .await
+            .expect("init body");
+        let init_parsed =
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &init_body)
+                .expect("init env");
+        let upload_id = init_parsed
+            .multipart_upload_init_resp()
+            .expect("resp")
+            .upload_id()
+            .to_owned();
+
+        // Upload part 2 first, then part 1
+        let p2_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/parts/2"))
+                    .body(Body::from(part2))
+                    .expect("p2"),
+            )
+            .await
+            .expect("p2 resp");
+        assert_eq!(p2_resp.status(), StatusCode::OK);
+        let p1_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/parts/1"))
+                    .body(Body::from(part1))
+                    .expect("p1"),
+            )
+            .await
+            .expect("p1 resp");
+        assert_eq!(p1_resp.status(), StatusCode::OK);
+
+        // SHA-256 mismatch rejected
+        let mut fbb_bad_sha = FlatBufferBuilder::new();
+        let wrong_sha = fbb_bad_sha.create_string(&"f".repeat(64));
+        let bad_c = MultipartUploadCompleteReqMsg::create(
+            &mut fbb_bad_sha,
+            &MultipartUploadCompleteReqMsgArgs {
+                expected_sha256: Some(wrong_sha),
+                part_count: 2,
+            },
+        );
+        let bad_c_env = ProjectCatalogEnvelope::create(
+            &mut fbb_bad_sha,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadCompleteReq,
+                multipart_upload_complete_req: Some(bad_c),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut fbb_bad_sha, bad_c_env);
+        let bad_c_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/complete"))
+                    .body(Body::from(fbb_bad_sha.finished_data().to_vec()))
+                    .expect("bad complete"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(bad_c_resp.status(), StatusCode::BAD_REQUEST);
+
+        // Matching complete succeeds and returns AssetUploadMsg
+        let mut fbb_ok = FlatBufferBuilder::new();
+        let ok_sha = fbb_ok.create_string(&full_sha);
+        let ok_c = MultipartUploadCompleteReqMsg::create(
+            &mut fbb_ok,
+            &MultipartUploadCompleteReqMsgArgs {
+                expected_sha256: Some(ok_sha),
+                part_count: 2,
+            },
+        );
+        let ok_c_env = ProjectCatalogEnvelope::create(
+            &mut fbb_ok,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadCompleteReq,
+                multipart_upload_complete_req: Some(ok_c),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut fbb_ok, ok_c_env);
+        let ok_c_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/complete"))
+                    .body(Body::from(fbb_ok.finished_data().to_vec()))
+                    .expect("ok complete"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(ok_c_resp.status(), StatusCode::OK);
+        let ok_body = to_bytes(ok_c_resp.into_body(), 1024 * 64)
+            .await
+            .expect("ok body");
+        let ok_parsed =
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &ok_body)
+                .expect("ok env");
+        assert_eq!(ok_parsed.kind(), CatalogMessageKind::AssetUpload);
+        assert_eq!(
+            ok_parsed.asset_upload().expect("upload").sha256(),
+            Some(full_sha.as_str())
+        );
+
+        // Abort returns 204
+        let abort_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri(format!(
+                        "/api/project-assets/uploads/{}",
+                        uuid::Uuid::new_v4()
+                    ))
+                    .body(Body::empty())
+                    .expect("abort"),
+            )
+            .await
+            .expect("abort resp");
+        assert_eq!(abort_resp.status(), StatusCode::NO_CONTENT);
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test]
+    async fn multipart_upload_resumes_across_store_restart() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock s3");
+        let addr = listener.local_addr().expect("local addr");
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut header_buf = Vec::new();
+                let mut tmp = [0_u8; 4096];
+                let mut content_length = 0_usize;
+                let mut body_start = 0_usize;
+                while let Ok(n) = stream.read(&mut tmp).await {
+                    if n == 0 {
+                        break;
+                    }
+                    header_buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = header_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        body_start = pos + 4;
+                        let head = String::from_utf8_lossy(&header_buf[..pos]);
+                        for line in head.lines() {
+                            if let Some((k, v)) = line.split_once(':')
+                                && k.trim().eq_ignore_ascii_case("content-length")
+                            {
+                                content_length = v.trim().parse::<usize>().unwrap_or(0);
+                            }
+                        }
+                        break;
+                    }
+                }
+                let mut received = header_buf.len().saturating_sub(body_start);
+                while received < content_length {
+                    let Ok(n) = stream.read(&mut tmp).await else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    received = received.saturating_add(n);
+                }
+                let _ = stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .await;
+            }
+        });
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("dt_mp_resume_{}", uuid::Uuid::new_v4()));
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("store");
+        let store_before = MultipartUploadStore::new(storage.local_fallback_root());
+
+        let total = 32 * 1024 * 1024_usize;
+        let json_payload = br#"{"asset":{"version":"2.0"}} "#;
+        let json_len = json_payload.len();
+        let bin_header_off = 12 + 8 + json_len;
+        let bin_len = total - bin_header_off - 8;
+        let mut full = vec![b'R'; total];
+        full[0..4].copy_from_slice(b"glTF");
+        full[4..8].copy_from_slice(&2_u32.to_le_bytes());
+        full[8..12].copy_from_slice(&(u32::try_from(total).expect("len")).to_le_bytes());
+        full[12..16].copy_from_slice(&(u32::try_from(json_len).expect("jlen")).to_le_bytes());
+        full[16..20].copy_from_slice(&0x4e4f_534a_u32.to_le_bytes()); // JSON
+        full[20..20 + json_len].copy_from_slice(json_payload);
+        full[bin_header_off..bin_header_off + 4]
+            .copy_from_slice(&(u32::try_from(bin_len).expect("blen")).to_le_bytes());
+        full[bin_header_off + 4..bin_header_off + 8].copy_from_slice(&0x004e_4942_u32.to_le_bytes()); // BIN
+        let expected_sha = object_store::content_hash(&full);
+        let part1 = full[..16 * 1024 * 1024].to_vec();
+        let part2 = full[16 * 1024 * 1024..].to_vec();
+
+        #[derive(Clone)]
+        struct TestMultipartState {
+            storage: ObjectStore,
+            multipart: MultipartUploadStore,
+        }
+        impl axum::extract::FromRef<TestMultipartState> for ObjectStore {
+            fn from_ref(s: &TestMultipartState) -> Self {
+                s.storage.clone()
+            }
+        }
+        impl axum::extract::FromRef<TestMultipartState> for MultipartUploadStore {
+            fn from_ref(s: &TestMultipartState) -> Self {
+                s.multipart.clone()
+            }
+        }
+
+        let app_before = crate::project_assets_router::<TestMultipartState>().with_state(
+            TestMultipartState {
+                storage: storage.clone(),
+                multipart: store_before,
+            },
+        );
+
+        let mut init_fbb = FlatBufferBuilder::new();
+        let fname = init_fbb.create_string("resume.glb");
+        let init_req = MultipartUploadInitReqMsg::create(
+            &mut init_fbb,
+            &MultipartUploadInitReqMsgArgs {
+                filename: Some(fname),
+                total_bytes: u64::try_from(total).expect("u64"),
+                chunk_bytes: 16 * 1024 * 1024,
+                ..Default::default()
+            },
+        );
+        let init_env = ProjectCatalogEnvelope::create(
+            &mut init_fbb,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadInitReq,
+                multipart_upload_init_req: Some(init_req),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut init_fbb, init_env);
+        let init_resp = app_before
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/project-assets/uploads")
+                    .body(Body::from(init_fbb.finished_data().to_vec()))
+                    .expect("init"),
+            )
+            .await
+            .expect("init resp");
+        assert_eq!(init_resp.status(), StatusCode::OK);
+        let init_body = to_bytes(init_resp.into_body(), 1024 * 64)
+            .await
+            .expect("init body");
+        let upload_id = root_as_project_catalog_envelope_with_opts(
+            &dtpc_verifier_options(),
+            &init_body,
+        )
+        .expect("init env")
+        .multipart_upload_init_resp()
+        .expect("resp")
+        .upload_id()
+        .to_owned();
+
+        // Upload part 1 before simulated restart.
+        let p1_resp = app_before
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/parts/1"))
+                    .body(Body::from(part1))
+                    .expect("p1"),
+            )
+            .await
+            .expect("p1 resp");
+        assert_eq!(p1_resp.status(), StatusCode::OK);
+
+        // Construct a brand-new MultipartUploadStore with empty in-memory sessions.
+        let store_after = MultipartUploadStore::new(storage.local_fallback_root());
+        let app_after = crate::project_assets_router::<TestMultipartState>().with_state(
+            TestMultipartState {
+                storage,
+                multipart: store_after,
+            },
+        );
+
+        let status_resp = app_after
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}"))
+                    .body(Body::empty())
+                    .expect("status"),
+            )
+            .await
+            .expect("status resp");
+        assert_eq!(status_resp.status(), StatusCode::OK);
+        let status_body = to_bytes(status_resp.into_body(), 1024 * 64)
+            .await
+            .expect("status body");
+        let status_env =
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &status_body)
+                .expect("status env");
+        assert_eq!(status_env.kind(), CatalogMessageKind::MultipartUploadStatusResp);
+        let status_msg = status_env.multipart_upload_status_resp().expect("status msg");
+        assert_eq!(
+            status_msg
+                .uploaded_part_numbers()
+                .expect("parts")
+                .iter()
+                .collect::<Vec<_>>(),
+            vec![1]
+        );
+        assert_eq!(status_msg.uploaded_bytes(), 16 * 1024 * 1024);
+
+        // Upload only part 2 and complete.
+        let p2_resp = app_after
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/parts/2"))
+                    .body(Body::from(part2))
+                    .expect("p2"),
+            )
+            .await
+            .expect("p2 resp");
+        assert_eq!(p2_resp.status(), StatusCode::OK);
+
+        let mut c_fbb = FlatBufferBuilder::new();
+        let sha_off = c_fbb.create_string(&expected_sha);
+        let c_req = MultipartUploadCompleteReqMsg::create(
+            &mut c_fbb,
+            &MultipartUploadCompleteReqMsgArgs {
+                expected_sha256: Some(sha_off),
+                part_count: 2,
+            },
+        );
+        let c_env = ProjectCatalogEnvelope::create(
+            &mut c_fbb,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadCompleteReq,
+                multipart_upload_complete_req: Some(c_req),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut c_fbb, c_env);
+        let c_resp = app_after
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/complete"))
+                    .body(Body::from(c_fbb.finished_data().to_vec()))
+                    .expect("complete"),
+            )
+            .await
+            .expect("complete resp");
+        assert_eq!(c_resp.status(), StatusCode::OK);
+        let c_body = to_bytes(c_resp.into_body(), 1024 * 64)
+            .await
+            .expect("c body");
+        let parsed = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &c_body)
+            .expect("c env");
+        assert_eq!(
+            parsed.asset_upload().expect("upload").sha256(),
+            Some(expected_sha.as_str())
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

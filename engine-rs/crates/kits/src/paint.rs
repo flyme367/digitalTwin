@@ -143,7 +143,40 @@ pub fn draw_with_time(
     match kit.kind {
         KitKind::Panel => {
             draw_fill_style(&painter, &kit.fill, rect, scale, alpha, textures);
-            draw_styled_text(&painter, &kit.text_style, rect, &kit.text, scale, alpha);
+            if !kit.subtext.is_empty() && kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
+                let dash_col = unpack_color(0x1087_e4aa, alpha);
+                let stroke = Stroke::new((1.0 * scale).max(0.75), dash_col);
+                let dash = (6.0 * scale).max(3.0);
+                let gap = (4.0 * scale).max(2.0);
+                for (a, b) in [
+                    (rect.left_top(), rect.right_top()),
+                    (rect.right_top(), rect.right_bottom()),
+                    (rect.right_bottom(), rect.left_bottom()),
+                    (rect.left_bottom(), rect.left_top()),
+                ] {
+                    let delta = b - a;
+                    let len = delta.length();
+                    if len > 1.0 {
+                        let dir = delta / len;
+                        let mut d = 0.0;
+                        while d < len {
+                            let end = (d + dash).min(len);
+                            painter.line_segment([a + dir * d, a + dir * end], stroke);
+                            d += dash + gap;
+                        }
+                    }
+                }
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    &kit.subtext,
+                    FontId::proportional((12.0 * scale).max(8.0)),
+                    unpack_color(0x94a3_b8e6, alpha),
+                );
+            }
+            if !kit.text.is_empty() {
+                draw_styled_text(&painter, &kit.text_style, rect, &kit.text, scale, alpha);
+            }
             clicked_self.then(|| "click".to_owned())
         }
         KitKind::Popup => {
@@ -152,7 +185,49 @@ pub fn draw_with_time(
                 painter.rect_filled(rect, 0.0, mask);
             }
             draw_fill_style(&painter, &kit.fill, rect, scale, alpha, textures);
-            draw_styled_text(&painter, &kit.text_style, rect, &kit.text, scale, alpha);
+            let header_h = (38.0 * scale).min(rect.height() * 0.28);
+            let header_rect = Rect::from_min_size(rect.min, vec2(rect.width(), header_h));
+            let title_text = if kit.text.is_empty() {
+                "弹窗的标题"
+            } else {
+                kit.text.as_str()
+            };
+            let title_rect = Rect::from_min_max(
+                pos2(header_rect.left() + 16.0 * scale, header_rect.top()),
+                pos2(
+                    (header_rect.right() - 40.0 * scale).max(header_rect.left() + 24.0 * scale),
+                    header_rect.bottom(),
+                ),
+            );
+            let mut title_style = kit.text_style;
+            title_style.align = KitAlign::Left;
+            if title_style.size <= 0.0 {
+                title_style.size = 15.0;
+            }
+            draw_styled_text(&painter, &title_style, title_rect, title_text, scale, alpha);
+            painter.line_segment(
+                [
+                    pos2(rect.left() + 12.0 * scale, header_rect.bottom()),
+                    pos2(rect.right() - 12.0 * scale, header_rect.bottom()),
+                ],
+                Stroke::new((1.0 * scale).max(0.75), unpack_color(0x1087_e499, alpha)),
+            );
+            if (kit.control_flags & 4) != 0 {
+                let close_sz = (kit.control_size * scale).clamp(8.0 * scale, 28.0 * scale);
+                let cx = rect.right() - kit.control_offset_x.max(8.0) * scale - close_sz * 0.5;
+                let cy = header_rect.center().y;
+                let half = close_sz * 0.38;
+                let close_col = unpack_color(0xcbd5_e1ff, alpha);
+                let close_stroke = Stroke::new((1.5 * scale).max(1.0), close_col);
+                painter.line_segment(
+                    [pos2(cx - half, cy - half), pos2(cx + half, cy + half)],
+                    close_stroke,
+                );
+                painter.line_segment(
+                    [pos2(cx + half, cy - half), pos2(cx - half, cy + half)],
+                    close_stroke,
+                );
+            }
             clicked_self.then(|| "click".to_owned())
         }
         KitKind::Card => {
@@ -689,31 +764,39 @@ fn append_nine_patch_mesh(
 ) {
     let tw = tex_size[0].max(1.0);
     let th = tex_size[1].max(1.0);
-    let mut sl = nine_patch.left.max(0.0);
-    let mut sr = nine_patch.right.max(0.0);
-    if sl + sr > tw && sl + sr > 0.0 {
-        let f = tw / (sl + sr);
-        sl *= f;
-        sr *= f;
+    // ShanhaiBi nine-patch margins are stored as percentages (0..100) of the source texture.
+    let mut lp = nine_patch.left.clamp(0.0, 100.0);
+    let mut rp = nine_patch.right.clamp(0.0, 100.0);
+    if lp + rp > 100.0 && lp + rp > 0.0 {
+        let f = 100.0 / (lp + rp);
+        lp *= f;
+        rp *= f;
     }
-    let mut st = nine_patch.top.max(0.0);
-    let mut sb = nine_patch.bottom.max(0.0);
-    if st + sb > th && st + sb > 0.0 {
-        let f = th / (st + sb);
-        st *= f;
-        sb *= f;
+    let mut tp = nine_patch.top.clamp(0.0, 100.0);
+    let mut bp = nine_patch.bottom.clamp(0.0, 100.0);
+    if tp + bp > 100.0 && tp + bp > 0.0 {
+        let f = 100.0 / (tp + bp);
+        tp *= f;
+        bp *= f;
     }
+    let sl = (lp / 100.0) * tw;
+    let sr = (rp / 100.0) * tw;
+    let st = (tp / 100.0) * th;
+    let sb = (bp / 100.0) * th;
 
     let s = scale.max(0.05);
-    let mut dl = sl * s;
-    let mut dr = sr * s;
+    let cap_scale = s
+        .min((rect.width() / tw).max(0.05))
+        .min((rect.height() / th).max(0.05));
+    let mut dl = sl * cap_scale;
+    let mut dr = sr * cap_scale;
     if dl + dr > rect.width() && dl + dr > 0.0 {
         let f = rect.width() / (dl + dr);
         dl *= f;
         dr *= f;
     }
-    let mut dt = st * s;
-    let mut db = sb * s;
+    let mut dt = st * cap_scale;
+    let mut db = sb * cap_scale;
     if dt + db > rect.height() && dt + db > 0.0 {
         let f = rect.height() / (dt + db);
         dt *= f;
@@ -1424,8 +1507,22 @@ fn draw_button_group(
     }
     let cols = kit.cols_count.max(1);
     let rows = kit.rows_count.max(kit.items.len().div_ceil(cols)).max(1);
-    let gx = (kit.item_gap_x * scale).min(rect.width() * 0.2);
-    let gy = (kit.item_gap_y * scale).min(rect.height() * 0.2);
+    let gx = ((if kit.item_gap_x > 0.0 {
+        kit.item_gap_x
+    } else if cols > 1 {
+        8.0
+    } else {
+        0.0
+    }) * scale)
+        .min(rect.width() * 0.2);
+    let gy = ((if kit.item_gap_y > 0.0 {
+        kit.item_gap_y
+    } else if rows > 1 {
+        8.0
+    } else {
+        0.0
+    }) * scale)
+        .min(rect.height() * 0.2);
     let cell_w = ((rect.width() - gx * (cols.saturating_sub(1) as f32)) / cols as f32).max(1.0);
     let cell_h = ((rect.height() - gy * (rows.saturating_sub(1) as f32)) / rows as f32).max(1.0);
 
@@ -1514,7 +1611,7 @@ fn draw_panel_tab(
 
     let bar = match kit.tab_position {
         KitTabPosition::Bottom => {
-            let h = (kit.tab_height * scale).min(rect.height());
+            let h = (kit.tab_height.min(36.0) * scale).min(rect.height());
             Rect::from_min_size(pos2(rect.left(), rect.bottom() - h), vec2(rect.width(), h))
         }
         KitTabPosition::Left => {
@@ -1526,14 +1623,14 @@ fn draw_panel_tab(
             Rect::from_min_size(pos2(rect.right() - w, rect.top()), vec2(w, rect.height()))
         }
         _ => {
-            let h = (kit.tab_height * scale).min(rect.height());
+            let h = (kit.tab_height.min(36.0) * scale).min(rect.height());
             Rect::from_min_size(rect.min, vec2(rect.width(), h))
         }
     };
 
     let mut command = None;
     for (idx, item) in kit.items.iter().enumerate() {
-        let tab_rect = if vertical {
+        let raw_tab_rect = if vertical {
             let h =
                 ((bar.height() - gy * (count.saturating_sub(1) as f32)) / count as f32).max(1.0);
             Rect::from_min_size(
@@ -1547,6 +1644,7 @@ fn draw_panel_tab(
                 vec2(w, bar.height()),
             )
         };
+        let tab_rect = raw_tab_rect.shrink2(vec2(2.0 * scale, 3.0 * scale));
         let hovered = pointer
             .and_then(|p| p.position)
             .is_some_and(|pos| tab_rect.contains(pos));
@@ -1672,11 +1770,14 @@ fn draw_weather(
     };
 
     if !draw_icon(painter, &kit.weather_icon_key, icon_rect, alpha, textures) {
-        painter.circle_filled(
-            icon_rect.center(),
-            icon_rect.width().min(icon_rect.height()) * 0.35,
-            unpack_color(kit.text_style.color, alpha * 0.75),
-        );
+        let c = icon_rect.center();
+        let sun_r = icon_rect.width().min(icon_rect.height()) * 0.28;
+        let sun_c = c - vec2(sun_r * 0.25, sun_r * 0.2);
+        painter.circle_filled(sun_c, sun_r, unpack_color(0xfbbf_24ff, alpha));
+        let cloud_col = unpack_color(0xe2e8_f0ee, alpha);
+        let cr = sun_r * 0.72;
+        painter.circle_filled(c + vec2(cr * 0.35, cr * 0.35), cr, cloud_col);
+        painter.circle_filled(c + vec2(-cr * 0.35, cr * 0.45), cr * 0.8, cloud_col);
     }
 
     let mut summary = String::new();
@@ -1813,9 +1914,23 @@ fn draw_table(
     }
 
     if pager_h > 0.0 {
-        let pager_rect = Rect::from_min_max(pos2(rect.left(), body.bottom()), rect.max);
-        if let Some(page_cmd) = draw_pager(painter, kit, pager_rect, scale, alpha, pointer) {
-            command = Some(page_cmd);
+        if kit.items.is_empty() {
+            let dot_count = kit.page_count.clamp(2, 8);
+            let dot_r = (3.0 * scale).max(2.0);
+            let dot_gap = (10.0 * scale).max(6.0);
+            let total_h = (dot_count - 1) as f32 * dot_gap;
+            let start_y = rect.center().y - total_h * 0.5;
+            let dot_x = rect.right() - 12.0 * scale;
+            for i in 0..dot_count {
+                let active = i == kit.page_index;
+                let col = unpack_color(if active { 0x1087_e4ff } else { 0xffff_ff4d }, alpha);
+                painter.circle_filled(pos2(dot_x, start_y + i as f32 * dot_gap), dot_r, col);
+            }
+        } else {
+            let pager_rect = Rect::from_min_max(pos2(rect.left(), body.bottom()), rect.max);
+            if let Some(page_cmd) = draw_pager(painter, kit, pager_rect, scale, alpha, pointer) {
+                command = Some(page_cmd);
+            }
         }
     }
     command
@@ -2070,9 +2185,23 @@ fn draw_list(
         }
     }
     if pager_h > 0.0 {
-        let pager_rect = Rect::from_min_max(pos2(rect.left(), body.bottom()), rect.max);
-        if let Some(page_cmd) = draw_pager(painter, kit, pager_rect, scale, alpha, pointer) {
-            command = Some(page_cmd);
+        if kit.items.is_empty() {
+            let dot_count = kit.page_count.clamp(2, 8);
+            let dot_r = (3.0 * scale).max(2.0);
+            let dot_gap = (10.0 * scale).max(6.0);
+            let total_h = (dot_count - 1) as f32 * dot_gap;
+            let start_y = rect.center().y - total_h * 0.5;
+            let dot_x = rect.right() - 12.0 * scale;
+            for i in 0..dot_count {
+                let active = i == kit.page_index;
+                let col = unpack_color(if active { 0x1087_e4ff } else { 0xffff_ff4d }, alpha);
+                painter.circle_filled(pos2(dot_x, start_y + i as f32 * dot_gap), dot_r, col);
+            }
+        } else {
+            let pager_rect = Rect::from_min_max(pos2(rect.left(), body.bottom()), rect.max);
+            if let Some(page_cmd) = draw_pager(painter, kit, pager_rect, scale, alpha, pointer) {
+                command = Some(page_cmd);
+            }
         }
     }
     command
@@ -3271,5 +3400,33 @@ mod tests {
             &s.shape,
             Shape::Mesh(m) if m.texture_id == cover_tex_id && !m.indices.is_empty()
         )));
+    }
+
+    #[test]
+    fn nine_patch_slices_use_percentage_margins_without_clamping_capsule_caps() {
+        let mut mesh = egui::Mesh::default();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(184.0, 36.0));
+        let nine_patch = KitNinePatch {
+            top: 20.0,
+            right: 80.0,
+            bottom: 20.0,
+            left: 16.0,
+        };
+        let mut clipper = super::RoundedClipCache::new(rect, 0.0);
+        super::append_nine_patch_mesh(
+            &mut mesh,
+            &mut clipper,
+            rect,
+            [546.0, 108.0],
+            nine_patch,
+            1.0,
+            Color32::WHITE,
+        );
+        // 3x3 grid with non-zero margins produces 9 quads (36 vertices, 54 indices)
+        assert_eq!(mesh.vertices.len(), 36);
+        assert_eq!(mesh.indices.len(), 54);
+        // Left cap width = 0.16 * 546 * (36 / 108) = 29.12px (not clamped to 184 * 87/524)
+        let left_cap_max_x = mesh.vertices[1].pos.x;
+        assert!((left_cap_max_x - 29.12).abs() < 0.05, "left_cap_max_x={left_cap_max_x}");
     }
 }

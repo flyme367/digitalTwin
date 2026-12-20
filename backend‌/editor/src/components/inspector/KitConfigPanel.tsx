@@ -5,6 +5,8 @@ import {
   ArrowRightLeft,
   ChevronDown,
   CircleX,
+  FileCode2,
+  FolderOpen,
   Link2,
   Lock,
   Unlink2,
@@ -21,6 +23,15 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +53,22 @@ import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { GroupFlowControls } from "@/components/inspector/GroupFlowControls"
+import {
+  columnTextFontFamilies,
+  columnTextFontFamilyOption,
+} from "@/vendor/data-wind/data/columnChart"
+
+const KIT_EXTRA_FONT_FAMILIES = [
+  { value: "庞门正道标题体", label: "庞门正道标题体" },
+  { value: "DIN", label: "DIN" },
+  { value: "思源黑体", label: "思源黑体" },
+  { value: "阿里妈妈刀隶体", label: "阿里妈妈刀隶体" },
+  { value: "阿里妈妈数黑体", label: "阿里妈妈数黑体" },
+  { value: "等线", label: "等线" },
+  { value: "Aa机甲黑", label: "Aa机甲黑" },
+] as const
+
+const KIT_FONT_FAMILY_OPTIONS = [...columnTextFontFamilies, ...KIT_EXTRA_FONT_FAMILIES]
 import {
   ColorPickerRow,
   InspectorSection,
@@ -354,6 +381,56 @@ const SKY_SEGMENTED_RADIO_KEYS = new Set([
   "cloud-quality",
   "cloud-control",
   "cirrus-type",
+])
+
+const CONTROL_SEGMENTED_RADIO_KEYS = new Set([
+  "animation-type",
+  "background-fill-type",
+  "bar-direction",
+  "border-click-style",
+  "border-default-style",
+  "border-hover-style",
+  "border-style",
+  "button-option-setting",
+  "button-position-vertical",
+  "carousel-loop-type",
+  "carousel-type",
+  "container-layout",
+  "data-select",
+  "data-max-type",
+  "dropdown-background-image-type",
+  "dropdown-default-type",
+  "dropdown-drop-option-background-image-type",
+  "dropdown-option-background-image-type",
+  "dropdown-option-setting",
+  "icon-position",
+  "input-mode",
+  "input-text-align",
+  "item-default-image-fill",
+  "item-selected-image-fill",
+  "layout-setting",
+  "line-border-style",
+  "list-dot-shape",
+  "list-page-direction",
+  "list-scroll-direction",
+  "options-border-style",
+  "options-drop-border-style",
+  "overflow",
+  "page-button-type",
+  "select-default-type",
+  "swatch-shape",
+  "text-Type",
+  "text-align",
+  "text-arrangement",
+  "text-overflow",
+  "text-position",
+  "text-vertical",
+  "time-begin-mode",
+  "timing-mode",
+  "tree-border-style",
+  "tree-option-setting",
+  "weather-direction",
+  "wind-type",
 ])
 
 const NUMBER_UNIT_SUFFIX: Record<string, string> = {
@@ -1265,7 +1342,7 @@ export function OptionRowShell({
       htmlFor={htmlFor}
       label={label}
       tooltip={tooltip}
-      labelTitle={optionKey}
+      labelTitle={label}
       optionKey={optionKey}
       disabled={disabled}
       switchRow={switchRow}
@@ -2479,9 +2556,12 @@ function KitOptionRowInner({
         (choice) => String(choice.value) === String(rawVal),
       )
       const activeIdx = matchedIdx >= 0 ? matchedIdx : fallbackIdx
+      const normalizedRadioKey = def.key.split(",").pop() ?? def.key
       const useSegmentedRadios =
         (isCameraSource && def.key === "camera-mode") ||
-        (sourceType === "sky" && SKY_SEGMENTED_RADIO_KEYS.has(def.key))
+        (sourceType === "sky" && SKY_SEGMENTED_RADIO_KEYS.has(def.key)) ||
+        CONTROL_SEGMENTED_RADIO_KEYS.has(def.key) ||
+        CONTROL_SEGMENTED_RADIO_KEYS.has(normalizedRadioKey)
       if (useSegmentedRadios) {
         const selectedIdx = activeIdx >= 0 ? activeIdx : 0
         const totalLabelUnits = choices.reduce((sum, choice) => {
@@ -2792,15 +2872,45 @@ function KitOptionRowInner({
           </ToggleGroup>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-1">
-          <Input
-            id={`${inputId}-family`}
-            value={font.family}
-            disabled={disabled}
-            placeholder="字体"
-            aria-label={`${def.label}字体`}
-            className="h-6 min-w-0 rounded-[2px] px-1.5 text-xs"
-            onChange={(event) => updateFont({ family: event.target.value })}
-          />
+          {(() => {
+            const cleanFamily = font.family.trim().replace(/^["']+|["']+$/g, "")
+            const normalizedFontFamily = cleanFamily
+              ? KIT_EXTRA_FONT_FAMILIES.some((opt) => opt.value === cleanFamily)
+                ? cleanFamily
+                : columnTextFontFamilyOption(cleanFamily)
+              : "sans-serif"
+            return (
+              <Select
+                value={normalizedFontFamily}
+                disabled={disabled}
+                onValueChange={(nextFamily) => updateFont({ family: nextFamily })}
+              >
+                <SelectTrigger
+                  id={`${inputId}-family`}
+                  size="sm"
+                  aria-label={`${def.label}字体`}
+                  className="h-6 w-full min-w-0 rounded-[2px] px-1.5 text-xs data-[size=sm]:h-6"
+                >
+                  <SelectValue placeholder="系统默认字体" />
+                </SelectTrigger>
+                <SelectContent position="popper" align="end" className="max-h-60">
+                  <SelectGroup>
+                    {normalizedFontFamily &&
+                      !KIT_FONT_FAMILY_OPTIONS.some((opt) => opt.value === normalizedFontFamily) && (
+                        <SelectItem value={normalizedFontFamily} className="text-xs">
+                          {normalizedFontFamily}
+                        </SelectItem>
+                      )}
+                    {KIT_FONT_FAMILY_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value} className="text-xs">
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            )
+          })()}
           <ValidatedNumberInput
             id={`${inputId}-size`}
             value={font.size}
@@ -3176,6 +3286,32 @@ function KitOptionRowInner({
     )
   }
 
+  const isFolderOption =
+    def.key === "iframe-folder" ||
+    Boolean(
+      def.defaultValue &&
+        typeof def.defaultValue === "object" &&
+        (def.defaultValue as Record<string, unknown>).__opt_type === "folder",
+    )
+  if (isFolderOption) {
+    return (
+      <OptionRowShell
+        htmlFor={inputId}
+        label={def.label}
+        tooltip={def.tooltip}
+        optionKey={def.key}
+        disabled={disabled}
+      >
+        <IframeFolderControl
+          id={inputId}
+          value={rawVal}
+          disabled={disabled}
+          onChange={(next) => onPatch(def.key, next)}
+        />
+      </OptionRowShell>
+    )
+  }
+
   const textVal =
     typeof rawVal === "string"
       ? rawVal
@@ -3201,6 +3337,264 @@ function KitOptionRowInner({
         onChange={(event) => onPatch(def.key, event.target.value)}
       />
     </OptionRowShell>
+  )
+}
+
+const DEFAULT_IFRAME_DEMO_HTML = `<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="initial-scale=1.0, user-scalable=no, width=device-width">
+    <title>iframe二开示例</title>
+    <style>
+        body { overflow: hidden; }
+        * { font-size: 20px; }
+        .container { padding: 50px; }
+        .container .box1 { display: flex; }
+        #msg-input { height: 40px; line-height: 40px; width: 100%; }
+        #send-btn { margin-left: 10px; width: 100px; }
+        .container textarea { width: 100%; height: 680px; margin-top: 50px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="box1">
+        <input id="msg-input" type="text" name="msg" value="输入消息">
+        <input id="send-btn" type="button" value="发送" onclick="sendMessage()">
+    </div>
+    <textarea id="content" readonly></textarea>
+</div>
+<script type="text/javascript">
+    window.addEventListener("message", (ev) => {
+        const msg = ev.data && ev.data.msg;
+        if (msg) {
+            const textarea = document.getElementById("content");
+            const value = textarea.value;
+            textarea.value = value ? value + "\\n" + msg : msg;
+        }
+    });
+    function sendMessage() {
+        const msg = document.getElementById("msg-input").value;
+        window.parent.postMessage({ msg: msg }, "*");
+    }
+</script>
+</body>
+</html>`
+
+const MAX_IFRAME_FOLDER_FILE_BYTES = 2 * 1024 * 1024
+const IFRAME_FOLDER_TEXT_EXT_RE = /\.(html?|css|m?js|cjs|ts|json|svg|txt|xml)$/i
+
+interface IframeFolderValue {
+  __opt_type?: string
+  relativeDir?: string
+  relativePath?: string
+  html?: string
+  files?: Record<string, string>
+}
+
+function IframeFolderControl({
+  id,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string
+  value: unknown
+  disabled?: boolean
+  onChange: (next: IframeFolderValue) => void
+}) {
+  const dirInputRef = useRef<HTMLInputElement | null>(null)
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [draftHtml, setDraftHtml] = useState("")
+
+  const folder: IframeFolderValue =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as IframeFolderValue)
+      : {}
+  const existingFiles =
+    folder.files && typeof folder.files === "object" && !Array.isArray(folder.files)
+      ? folder.files
+      : {}
+  const currentDir = typeof folder.relativeDir === "string" ? folder.relativeDir.trim() : ""
+  const currentRelPath =
+    typeof folder.relativePath === "string" ? folder.relativePath.trim() : ""
+  const currentHtml =
+    typeof folder.html === "string" && folder.html
+      ? folder.html
+      : currentRelPath && typeof existingFiles[currentRelPath] === "string"
+        ? existingFiles[currentRelPath]
+        : typeof existingFiles["index.html"] === "string"
+          ? existingFiles["index.html"]
+          : ""
+  const fileCount = Object.keys(existingFiles).length
+  const summaryText =
+    currentDir || currentRelPath
+      ? `${currentDir || currentRelPath}${fileCount > 0 ? ` (${fileCount} 个文件)` : ""}`
+      : currentHtml
+        ? "已内联 HTML 源码"
+        : "未选择文件夹"
+  const hasContent = Boolean(currentDir || currentRelPath || currentHtml || fileCount > 0)
+
+  async function handleFolderSelect(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return
+    const nextFiles: Record<string, string> = {}
+    let detectedDir = ""
+    for (const file of Array.from(fileList)) {
+      if (file.size > MAX_IFRAME_FOLDER_FILE_BYTES) continue
+      const rawRel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
+      const parts = rawRel.split("/").filter(Boolean)
+      if (!detectedDir && parts.length > 1) {
+        detectedDir = parts[0] ?? ""
+      }
+      const normalizedPath = parts.length > 1 ? parts.slice(1).join("/") : parts.join("/")
+      if (!normalizedPath || !IFRAME_FOLDER_TEXT_EXT_RE.test(normalizedPath)) continue
+      try {
+        nextFiles[normalizedPath] = await file.text()
+      } catch {
+        // skip unreadable file
+      }
+    }
+    const keys = Object.keys(nextFiles)
+    if (keys.length === 0) return
+    const entryPath =
+      (nextFiles["index.html"] !== undefined ? "index.html" : undefined) ??
+      keys.find((k) => /\.html?$/i.test(k)) ??
+      keys[0]!
+    onChange({
+      __opt_type: "folder",
+      relativeDir: detectedDir || "iframe-folder",
+      relativePath: entryPath,
+      html: nextFiles[entryPath] ?? "",
+      files: nextFiles,
+    })
+  }
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 items-center gap-1">
+        <Input
+          id={id}
+          readOnly
+          disabled={disabled}
+          value={summaryText}
+          title={summaryText}
+          aria-label="文件夹地址"
+          className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-[11px] text-muted-foreground"
+        />
+        <input
+          ref={dirInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          onChange={(event) => {
+            void handleFolderSelect(event.target.files)
+            event.target.value = ""
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={disabled}
+          aria-label="选择文件夹"
+          className="h-6 shrink-0 rounded-[2px] px-1.5 text-[11px]"
+          onClick={() => dirInputRef.current?.click()}
+        >
+          <FolderOpen className="size-3" aria-hidden="true" />
+          <span>选择文件夹</span>
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="secondary"
+          size="xs"
+          disabled={disabled}
+          aria-label="编辑网页代码"
+          className="h-6 flex-1 rounded-[2px] px-2 text-[11px]"
+          onClick={() => {
+            setDraftHtml(currentHtml || DEFAULT_IFRAME_DEMO_HTML)
+            setEditorOpen(true)
+          }}
+        >
+          <FileCode2 className="size-3" aria-hidden="true" />
+          <span>编辑网页代码</span>
+        </Button>
+        {hasContent ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={disabled}
+            aria-label="清空网页文件夹"
+            title="清空"
+            className="size-6 shrink-0 rounded-[2px]"
+            onClick={() =>
+              onChange({
+                __opt_type: "folder",
+                relativeDir: "",
+                relativePath: "",
+              })
+            }
+          >
+            <X className="size-3" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
+
+      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
+        <DialogContent className="sm:max-w-2xl gap-3">
+          <DialogHeader>
+            <DialogTitle className="text-sm">编辑 iFrame 网页代码</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              内联 HTML（默认内置官方 postMessage 双向通信示例）将在预览和运行态中注入 iframe。
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={draftHtml}
+            disabled={disabled}
+            spellCheck={false}
+            aria-label="iFrame HTML 源码"
+            className="min-h-[340px] max-h-[60vh] resize-y rounded-[2px] font-mono text-xs leading-5"
+            onChange={(event) => setDraftHtml(event.target.value)}
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditorOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={disabled}
+              onClick={() => {
+                const entryPath = currentRelPath || "index.html"
+                onChange({
+                  __opt_type: "folder",
+                  relativeDir: currentDir || "iframe-demo",
+                  relativePath: entryPath,
+                  html: draftHtml,
+                  files: {
+                    ...existingFiles,
+                    [entryPath]: draftHtml,
+                  },
+                })
+                setEditorOpen(false)
+              }}
+            >
+              保存
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
 
@@ -4236,7 +4630,7 @@ export function KitConfigPanel({
       })()}
 
       {/* 3. 组件专属中间配置段 */}
-      {middleStyleGroups.map((group, idx) => {
+      {middleStyleGroups.map((group) => {
         const groupKey = `style::${group.group}`
         const lockedNow = isSectionLocked(groupKey)
         const headerToggle = findSectionHeaderToggle(group)
@@ -4257,7 +4651,7 @@ export function KitConfigPanel({
             key={groupKey}
             title={group.group}
             tooltip={headerToggle?.tooltip}
-            open={isSectionOpen(groupKey, idx === 0 && !isBoardGroupPanel(layer))}
+            open={isSectionOpen(groupKey, group.group === "渲染设置" || group.group === "基础设置")}
             onOpenChange={(nextOpen) => setSectionOpen(groupKey, nextOpen)}
             locked={lockedNow}
             onToggleLock={() => toggleSectionLock(groupKey)}
@@ -5159,7 +5553,7 @@ export function KitConfigPanel({
       </InspectorSection>
 
       {/* 10. 3D / 二维孪生 节点树（仅当存在 pieces 时渲染） */}
-      {rootPieces.length > 0 && (
+      {rootPieces.length > 0 && sourceType !== "widget.map.gis2d" && (
         <InspectorSection
           title={
             sourceType === "widget.map.gis2d"

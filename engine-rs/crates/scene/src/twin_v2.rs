@@ -3078,17 +3078,7 @@ impl Default for TwinDataBinding {
     }
 }
 
-/// Script language dialect persisted inside [`TwinExtensionScript::code`] via `@lang:` pragma.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum TwinScriptLanguage {
-    /// Legacy browser JavaScript extension script.
-    #[default]
-    JavaScript,
-    /// Cross-platform standard Lua 5.4 script (Wasmoon Web Worker on Web, `mlua` Lua 5.4 on Native).
-    Lua54,
-}
-
-/// Extension lifecycle script attached to the 3D scene or a specific node.
+/// Extension Lua 5.4 lifecycle script attached to the 3D scene or a specific node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TwinExtensionScript {
     pub id: String,
@@ -3111,56 +3101,14 @@ impl Default for TwinExtensionScript {
 }
 
 impl TwinExtensionScript {
-    /// Detects the script language from leading `@lang:` pragma comments (`-- @lang: lua54` or
-    /// `// @lang: lua54`). Defaults to [`TwinScriptLanguage::JavaScript`] when omitted.
-    #[must_use]
-    pub fn language(&self) -> TwinScriptLanguage {
-        detect_extension_script_language(&self.code)
-    }
-
-    /// Returns `true` when this script targets the unified Lua 5.4 cross-platform runtime.
-    #[must_use]
-    pub fn is_lua54(&self) -> bool {
-        self.language() == TwinScriptLanguage::Lua54
-    }
-
-    /// Returns the script body with leading `@lang:`, `@hook:`, and `@settings:` pragma lines removed.
+    /// Returns the script body with leading `-- @lang:`, `-- @hook:`, and `-- @settings:` pragma lines removed.
     #[must_use]
     pub fn body_without_pragmas(&self) -> String {
         strip_extension_script_pragmas(&self.code)
     }
 }
 
-/// Detects [`TwinScriptLanguage`] from leading `-- @lang:` or `// @lang:` pragma comments.
-#[must_use]
-pub fn detect_extension_script_language(code: &str) -> TwinScriptLanguage {
-    let code = code.strip_prefix('\u{feff}').unwrap_or(code);
-    for line in code.lines().take(12) {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let rest = if let Some(after) = trimmed.strip_prefix("--") {
-            after.trim()
-        } else if let Some(after) = trimmed.strip_prefix("//") {
-            after.trim()
-        } else {
-            break;
-        };
-        if rest.len() >= 6 && rest.is_char_boundary(6) && rest[..6].eq_ignore_ascii_case("@lang:") {
-            let token = rest[6..].trim().to_ascii_lowercase();
-            if matches!(token.as_str(), "lua" | "lua54" | "lua5.4") {
-                return TwinScriptLanguage::Lua54;
-            }
-            if matches!(token.as_str(), "js" | "javascript") {
-                return TwinScriptLanguage::JavaScript;
-            }
-        }
-    }
-    TwinScriptLanguage::JavaScript
-}
-
-/// Strips leading `@lang:`, `@hook:`, and `@settings:` pragma comments (`--` or `//`).
+/// Strips leading `-- @lang:`, `-- @hook:`, and `-- @settings:` pragma comments.
 #[must_use]
 pub fn strip_extension_script_pragmas(code: &str) -> String {
     let code = code.strip_prefix('\u{feff}').unwrap_or(code);
@@ -3171,10 +3119,7 @@ pub fn strip_extension_script_pragmas(code: &str) -> String {
             lines.next();
             continue;
         }
-        let comment = trimmed
-            .strip_prefix("--")
-            .or_else(|| trimmed.strip_prefix("//"))
-            .map(str::trim);
+        let comment = trimmed.strip_prefix("--").map(str::trim);
         let is_pragma = comment.is_some_and(|c| {
             let lower = c.to_ascii_lowercase();
             lower.starts_with("@lang:")
@@ -3253,7 +3198,7 @@ mod tests {
     }
 
     #[test]
-    fn detects_extension_script_language_and_strips_pragmas() {
+    fn strips_lua_extension_script_pragmas() {
         let lua_script = TwinExtensionScript {
             id: "s1".to_owned(),
             target_node_id: Some("pump_1".to_owned()),
@@ -3261,37 +3206,28 @@ mod tests {
             enabled: true,
             code: "-- @lang: lua54\n-- @hook: update\n-- @settings: {\"threshold\":80}\nfunction on_tick(s)\nend\n".to_owned(),
         };
-        assert_eq!(lua_script.language(), TwinScriptLanguage::Lua54);
-        assert!(lua_script.is_lua54());
         assert_eq!(
             lua_script.body_without_pragmas(),
             "function on_tick(s)\nend"
         );
 
-        let js_script = TwinExtensionScript {
-            id: "s2".to_owned(),
-            code: "// @hook: mounted\nconst x = 1;".to_owned(),
-            ..TwinExtensionScript::default()
-        };
-        assert_eq!(js_script.language(), TwinScriptLanguage::JavaScript);
-        assert!(!js_script.is_lua54());
-        assert_eq!(js_script.body_without_pragmas(), "const x = 1;");
-
         // Mixed-case header pragma and UTF-8 BOM must be recognized cleanly.
         let bom_lua = TwinExtensionScript {
             id: "s3".to_owned(),
-            code: "\u{feff}-- @Lang: LUA5.4\nfunction on_tick() end".to_owned(),
+            code: "\u{feff}-- @Lang: LUA5.4\n-- @Hook: mounted\nfunction on_tick() end".to_owned(),
             ..TwinExtensionScript::default()
         };
-        assert_eq!(bom_lua.language(), TwinScriptLanguage::Lua54);
         assert_eq!(bom_lua.body_without_pragmas(), "function on_tick() end");
 
-        // Mid-file comments inside JS code must NOT flip language to Lua 5.4.
-        let mid_js = TwinExtensionScript {
+        // Mid-file pragma comments must stay intact as regular comments.
+        let mid_pragma = TwinExtensionScript {
             id: "s4".to_owned(),
-            code: "const msg = 'hi';\n// @lang: lua54\nconsole.log(msg);".to_owned(),
+            code: "local msg = 'hi'\n-- @lang: lua54\nprint(msg)".to_owned(),
             ..TwinExtensionScript::default()
         };
-        assert_eq!(mid_js.language(), TwinScriptLanguage::JavaScript);
+        assert_eq!(
+            mid_pragma.body_without_pragmas(),
+            "local msg = 'hi'\n-- @lang: lua54\nprint(msg)"
+        );
     }
 }

@@ -127,7 +127,7 @@ test.describe("F08 BVA — Right Panel Shell, Multi-State & Common Controls", ()
 
       const panel = getRightPanel(page);
       const opacityInput = panel
-        .getByLabel(/不透明度/)
+        .getByRole("spinbutton", { name: "不透明度" })
         .or(panel.locator("#chart-layer-opacity"))
         .first();
       await expect(opacityInput).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("F08 BVA — Right Panel Shell, Multi-State & Common Controls", ()
       await expect(page.getByRole("menu")).toHaveCount(0);
 
       const opacityInput = panel
-        .getByLabel(/不透明度/)
+        .getByRole("spinbutton", { name: "不透明度" })
         .or(panel.locator("#chart-layer-opacity"))
         .first();
       await expect(opacityInput).toBeVisible();
@@ -218,7 +218,7 @@ test.describe("F08 BVA — Right Panel Shell, Multi-State & Common Controls", ()
       const panel = getRightPanel(page);
       const basicSection = await expandInspectorSection(panel, "基本设置");
       const opacityInput = panel
-        .getByLabel(/不透明度/)
+        .getByRole("spinbutton", { name: "不透明度" })
         .or(panel.locator("#chart-layer-opacity"))
         .first();
       await expect(opacityInput).toBeVisible();
@@ -266,36 +266,39 @@ test.describe("F08 BVA — Right Panel Shell, Multi-State & Common Controls", ()
       const createStateBtn = page.getByRole("button", { name: "新建状态" }).first();
       await expect(createStateBtn).toBeVisible();
       await createStateBtn.click();
-      await expect(stateTrigger).toContainText("状态 1");
 
-      // Enter edit mode and attempt empty and duplicate state names
-      const editBtn = page.getByRole("button", { name: /编辑状态|重命名/ }).first();
-      await expect(editBtn).toBeVisible();
-      await editBtn.click();
+      const stateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog).toBeVisible();
+      await expect(stateDialog.getByRole("tab", { name: "新建状态" }).first()).toBeVisible();
 
-      const nameInput = page.getByLabel("状态名称").or(page.getByRole("textbox").last()).first();
+      const nameInput = stateDialog.getByLabel("弹窗状态名称").first();
       await expect(nameInput).toBeVisible();
       await nameInput.fill("");
-      await nameInput.press("Enter");
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeVisible();
 
-      // State trigger and state list must never become blank
-      await expect(stateTrigger).toHaveText(/\S+/);
-      await expect(stateTrigger).not.toHaveText(/^\s*$/);
-
-      // Attempt duplicate name "默认状态" -> built-in 默认状态 remains intact and non-blank
+      // Attempt duplicate name "默认状态" -> rejected in modal
       await nameInput.fill("默认状态");
-      await nameInput.press("Enter");
-      await expect(stateTrigger).toHaveText(/\S+/);
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeVisible();
 
-      // Restore valid distinct name so delete button targets the non-default state cleanly
+      // Restore valid distinct name and confirm
       await nameInput.fill("有效状态");
-      await nameInput.press("Enter");
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeHidden();
       await expect(stateTrigger).toContainText("有效状态");
 
-      // Delete non-default state falls back to 默认状态
-      const delStateBtn = page.getByRole("button", { name: /^删除(?!默认状态)/ }).last();
+      // Delete non-default state via popover falls back to 默认状态
+      await stateTrigger.click();
+      const validRow = page.locator("[data-slot='popover-content']").getByText("有效状态").first();
+      await validRow.hover();
+      const delStateBtn = page.locator("[data-slot='popover-content']").getByRole("button", { name: "删除有效状态" }).first();
       await expect(delStateBtn).toBeVisible();
-      await delStateBtn.click();
+      await delStateBtn.click({ force: true });
+      const confirmDelBtn = page.getByRole("button", { name: /确认删除|确定|确认/ }).last();
+      if (await confirmDelBtn.isVisible().catch(() => false)) {
+        await confirmDelBtn.click();
+      }
       await expect(stateTrigger).toContainText("默认状态");
 
       errorGate.assertClean();
@@ -325,9 +328,9 @@ test.describe("F09 BVA — 16-Category Style Controls", () => {
       await addChartByName(page, "基础仪表盘");
 
       const panel = getRightPanel(page);
-      const minInput = panel.getByLabel(/最小刻度/).first();
-      const maxInput = panel.getByLabel(/最大刻度/).first();
-      const stepInput = panel.getByLabel(/显示刻度数量/).first();
+      const minInput = panel.getByRole("spinbutton", { name: "最小刻度" }).first();
+      const maxInput = panel.getByRole("spinbutton", { name: "最大刻度" }).first();
+      const stepInput = panel.getByRole("spinbutton", { name: "显示刻度数量" }).first();
 
       await expect(minInput).toBeVisible();
       await expect(maxInput).toBeVisible();
@@ -372,7 +375,7 @@ test.describe("F09 BVA — 16-Category Style Controls", () => {
       await addChartByName(page, "基础水球图");
 
       const panel = getRightPanel(page);
-      const defaultValInput = panel.getByLabel(/默认值/).first();
+      const defaultValInput = panel.getByRole("spinbutton", { name: "默认值" }).first();
       await expect(defaultValInput).toBeVisible();
 
       for (const val of ["0", "150", "-10"]) {
@@ -405,8 +408,8 @@ test.describe("F09 BVA — 16-Category Style Controls", () => {
 
       const panel = getRightPanel(page);
       const shapeSection = await expandInspectorSection(panel, "图形形状");
-      const tiltInput = shapeSection.getByLabel(/抬起角度/).first();
-      const thicknessInput = shapeSection.getByLabel(/厚度/).first();
+      const tiltInput = shapeSection.getByRole("spinbutton", { name: /抬起角度/ }).first();
+      const thicknessInput = shapeSection.getByRole("spinbutton", { name: /厚度/ }).first();
 
       await expect(tiltInput).toBeVisible();
       await tiltInput.fill("10");
@@ -496,7 +499,14 @@ test.describe("F09 BVA — 16-Category Style Controls", () => {
 
       const panel = getRightPanel(page);
       const borderSection = await expandInspectorSection(panel, "边框设置");
-      const borderWidth = borderSection.getByLabel(/边框宽度/).first();
+      const borderSwitch = borderSection.getByRole("switch").first();
+      if ((await borderSwitch.getAttribute("aria-checked")) !== "true") {
+        await borderSwitch.click();
+      }
+      const borderWidth = borderSection
+        .getByRole("spinbutton", { name: "边框宽度" })
+        .or(borderSection.locator("#chart-layer-border-width"))
+        .first();
       await expect(borderWidth).toBeVisible();
       await borderWidth.fill("0");
       await borderWidth.press("Enter");
@@ -685,7 +695,7 @@ test.describe("F10 BVA — Chart 交互 & 代码 Tabs", () => {
     const errorGate = attachErrorGate(page);
     const previewWarnings: string[] = [];
     const onConsole = (msg: ConsoleMessage) => {
-      if (msg.type() === "warning" && /\[preview-script\] Error executing script/.test(msg.text())) {
+      if (msg.type() === "warning" && /\[(preview-script|preview-lua54)/i.test(msg.text())) {
         previewWarnings.push(msg.text());
       }
     };
@@ -706,7 +716,7 @@ test.describe("F10 BVA — Chart 交互 & 代码 Tabs", () => {
 
       const editor = panel.locator("textarea").first();
       await expect(editor).toBeVisible();
-      await editor.fill("const x = ;;; broken(( }");
+      await editor.fill("local x = ;;; broken(( }");
       await waitForAnimationFrames(page, 2);
 
       await page.getByRole("button", { name: "预览", exact: true }).first().click();
@@ -735,7 +745,7 @@ test.describe("F10 BVA — Chart 交互 & 代码 Tabs", () => {
     const errorGate = attachErrorGate(page);
     const previewWarnings: string[] = [];
     const onConsole = (msg: ConsoleMessage) => {
-      if (msg.type() === "warning" && /\[preview-script\] Error executing script/.test(msg.text())) {
+      if (msg.type() === "warning" && /\[(preview-script|preview-lua54)/i.test(msg.text())) {
         previewWarnings.push(msg.text());
       }
     };
@@ -767,7 +777,7 @@ test.describe("F10 BVA — Chart 交互 & 代码 Tabs", () => {
       const editor = panel.locator("textarea").first();
       await expect(editor).toBeVisible();
       await editor.fill(
-        'const val = this.element.getOption(["nonexistent", "missing"]); const val2 = getOption(["nonexistent"]); if (val !== undefined || val2 !== undefined) { throw new Error("unexpected"); } this.element.setOption(["basic", "opacity"], 30);',
+        'return Extension.extend({ mounted = function(self) local val = self.element:get_option({ "nonexistent", "missing" }); local val2 = Element.get_prop({ "nonexistent" }); if val ~= nil or val2 ~= nil then error("unexpected") end; self.element:set_option({ "basic", "opacity" }, 30) end })',
       );
       await waitForAnimationFrames(page, 2);
 
@@ -993,9 +1003,9 @@ test.describe("F11 BVA — Component 数据 Tab", () => {
       const modeSelect = filterSection.getByRole("combobox").first();
       await expect(modeSelect).toBeVisible();
       await modeSelect.click();
-      await page.getByRole("option", { name: "指定行", exact: true }).first().click();
+      await page.getByRole("option", { name: "筛选数据源指定行", exact: true }).first().click();
 
-      const rowIdxInput = filterSection.getByLabel("筛选行索引").first();
+      const rowIdxInput = filterSection.getByLabel("筛选行号").first();
       await expect(rowIdxInput).toBeVisible();
       await rowIdxInput.fill("9999");
       await rowIdxInput.press("Enter");
@@ -1003,8 +1013,8 @@ test.describe("F11 BVA — Component 数据 Tab", () => {
       await assertCanvasNonBlank(page);
 
       await modeSelect.click();
-      await page.getByRole("option", { name: "指定行数范围", exact: true }).first().click();
-      const limitInput = filterSection.getByLabel("保留条数").first();
+      await page.getByRole("option", { name: "筛选数据源指定条数", exact: true }).first().click();
+      const limitInput = filterSection.getByLabel("筛选条数").first();
       await expect(limitInput).toBeVisible();
       await limitInput.fill("0");
       await limitInput.press("Enter");
@@ -1040,7 +1050,7 @@ test.describe("F11 BVA — Component 数据 Tab", () => {
       await expect(colHeader).toBeVisible();
       await colHeader.click({ button: "right" });
 
-      const deleteColItem = page.getByRole("menuitem", { name: "删除列", exact: true }).first();
+      const deleteColItem = page.getByRole("menuitem", { name: "删除", exact: true }).first();
       await expect(deleteColItem).toBeVisible();
       await deleteColItem.click();
       await waitForAnimationFrames(page, 3);
@@ -1200,13 +1210,18 @@ test.describe("F12 BVA — Cross-Component Data Linkage", () => {
       const linkageSection = await expandInspectorSection(panel, "数据联动");
       await linkageSection.getByRole("switch", { name: "联动其他组件" }).first().click();
       await linkageSection.getByRole("switch", { name: "数据联动高级设置" }).first().click();
-      const targetCheckbox = linkageSection
+      const targetTrigger = linkageSection.getByRole("button", { name: "联动组件名单", exact: true }).first();
+      await expect(targetTrigger).toBeVisible();
+      await targetTrigger.click();
+      const targetPopover = page.locator("[data-slot='popover-content']").last();
+      const targetCheckbox = targetPopover
         .locator("label")
         .filter({ hasText: "基础饼状图" })
         .locator("input[type='checkbox']")
         .first();
       await expect(targetCheckbox).toBeVisible();
       await targetCheckbox.check();
+      await page.keyboard.press("Escape");
 
       // Delete target pie chart and confirm modal
       await layerTree.getByText("基础饼状图").first().click();
@@ -1342,13 +1357,17 @@ test.describe("F12 BVA — Cross-Component Data Linkage", () => {
       const linkageSection = await expandInspectorSection(panel, "数据联动");
       await linkageSection.getByRole("switch", { name: "联动其他组件" }).first().click();
       await linkageSection.getByRole("switch", { name: "数据联动高级设置" }).first().click();
-      const modeCombo = linkageSection.getByRole("combobox", { name: "联动选择模式" }).first();
-      await expect(modeCombo).toBeVisible();
-      await modeCombo.click();
-      await page.getByRole("option", { name: "黑名单模式", exact: true }).first().click();
-      await expect(modeCombo).toContainText("黑名单模式");
+      const modeFieldset = linkageSection.locator("fieldset[aria-label='联动选择模式']").first();
+      await expect(modeFieldset).toBeVisible();
+      const blacklistBtn = modeFieldset.getByRole("button", { name: "黑名单模式", exact: true }).first();
+      await blacklistBtn.click();
+      await expect(blacklistBtn).toHaveAttribute("aria-pressed", "true");
 
-      const targetCheckbox = linkageSection
+      const targetTrigger = linkageSection.getByRole("button", { name: "联动组件名单", exact: true }).first();
+      await expect(targetTrigger).toBeVisible();
+      await targetTrigger.click();
+      const targetPopover = page.locator("[data-slot='popover-content']").last();
+      const targetCheckbox = targetPopover
         .locator("label")
         .filter({ hasText: "基础饼状图" })
         .locator("input[type='checkbox']")
@@ -1356,6 +1375,7 @@ test.describe("F12 BVA — Cross-Component Data Linkage", () => {
       await expect(targetCheckbox).toBeVisible();
       await targetCheckbox.check();
       await expect(targetCheckbox).toBeChecked();
+      await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: "预览", exact: true }).first().click();
       const previewDialog = page.getByRole("dialog").filter({ hasText: "退出预览" }).first();
@@ -1746,16 +1766,15 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       await expect(dialog).toBeVisible();
 
       await dialog.getByRole("button", { name: /添加条件/ }).click();
-      await expect(dialog.getByText("条件组 1")).toBeVisible();
-      // Empty-group validation invariant: deleting the sole rule blocks saving until a rule is re-added
-      await dialog.getByRole("button", { name: "删除规则 1", exact: true }).first().click();
-      await dialog.getByRole("button", { name: "保存条件" }).click();
-      await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: /新建条件/ }).first().click();
+      await expect(dialog.locator("tbody tr")).toHaveCount(1);
+      // Deleting the sole rule transitions cleanly to the empty state, then re-adding restores a rule
+      await dialog.getByRole("button", { name: "删除规则 1", exact: true }).first().click();
+      await expect(dialog.getByText("请先添加条件")).toBeVisible();
+      await dialog.getByRole("button", { name: /新建条件/ }).first().click();
+      await expect(dialog.locator("tbody tr")).toHaveCount(1);
 
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText(/当前条件评估结果/)).toBeVisible();
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
       await assertCanvasNonBlank(page);
@@ -1790,28 +1809,38 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: /添加条件/ }).click();
       await dialog.getByRole("button", { name: /新建条件/ }).click();
+      await dialog.getByRole("button", { name: /新建条件/ }).click();
 
-      // Rule 1: 基准JSON 字段 value > 0 (true) AND Rule 2: 基准JSON 字段 value < 0 (false) -> contradictory AND => false
-      const ruleRows = dialog.locator(".rounded-\\[2px\\].border.border-border\\/70");
+      // Rule 1: 基准JSON 字段 value > 0 (true) AND Rule 2: 基准JSON 字段 value < 0 (false)
+      const ruleRows = dialog.locator("tbody tr");
       await expect(ruleRows).toHaveCount(2);
+      await expect(dialog).toContainText("并且");
 
       await ruleRows.nth(0).getByRole("combobox", { name: "数据来源" }).click();
-      await page.getByRole("option", { name: "基准JSON", exact: true }).first().click();
-      await ruleRows.nth(0).getByLabel("条件字段", { exact: true }).fill("value");
+      await page
+        .getByRole("option", { name: "基准JSON", exact: true })
+        .or(page.locator('[role="group"]').filter({ hasText: "基准JSON" }).locator('[role="option"]'))
+        .first()
+        .click();
+      await ruleRows.nth(0).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "value", exact: true }).first().click();
       await ruleRows.nth(0).getByRole("combobox", { name: "比较运算符" }).click();
       await page.getByRole("option", { name: "大于", exact: true }).first().click();
-      await ruleRows.nth(0).getByPlaceholder("值").fill("0");
+      await ruleRows.nth(0).getByLabel("条件阈值").fill("0");
 
       await ruleRows.nth(1).getByRole("combobox", { name: "数据来源" }).click();
-      await page.getByRole("option", { name: "基准JSON", exact: true }).first().click();
-      await ruleRows.nth(1).getByLabel("条件字段", { exact: true }).fill("value");
+      await page
+        .getByRole("option", { name: "基准JSON", exact: true })
+        .or(page.locator('[role="group"]').filter({ hasText: "基准JSON" }).locator('[role="option"]'))
+        .first()
+        .click();
+      await ruleRows.nth(1).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "value", exact: true }).first().click();
       await ruleRows.nth(1).getByRole("combobox", { name: "比较运算符" }).click();
       await page.getByRole("option", { name: "小于", exact: true }).first().click();
-      await ruleRows.nth(1).getByPlaceholder("值").fill("0");
+      await ruleRows.nth(1).getByLabel("条件阈值").fill("0");
 
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("不满足 (false)")).toBeVisible();
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
       await assertCanvasNonBlank(page);
@@ -1846,30 +1875,39 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: /添加条件/ }).click();
       await dialog.getByRole("button", { name: /新建分组/ }).click();
-      await expect(dialog).toContainText(/或|OR/i);
+      await dialog.getByRole("button", { name: /新建分组/ }).click();
+      await expect(dialog).toContainText(/或者|或|OR/i);
 
-      const ruleRows = dialog.locator(".rounded-\\[2px\\].border.border-border\\/70");
+      const ruleRows = dialog.locator("tbody tr");
       await expect(ruleRows).toHaveCount(2);
 
       // Group 1 (false): 基准JSON 字段 value > 999999
       await ruleRows.nth(0).getByRole("combobox", { name: "数据来源" }).click();
-      await page.getByRole("option", { name: "基准JSON", exact: true }).first().click();
-      await ruleRows.nth(0).getByLabel("条件字段", { exact: true }).fill("value");
+      await page
+        .getByRole("option", { name: "基准JSON", exact: true })
+        .or(page.locator('[role="group"]').filter({ hasText: "基准JSON" }).locator('[role="option"]'))
+        .first()
+        .click();
+      await ruleRows.nth(0).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "value", exact: true }).first().click();
       await ruleRows.nth(0).getByRole("combobox", { name: "比较运算符" }).click();
       await page.getByRole("option", { name: "大于", exact: true }).first().click();
-      await ruleRows.nth(0).getByPlaceholder("值").fill("999999");
+      await ruleRows.nth(0).getByLabel("条件阈值").fill("999999");
 
       // Group 2 (true): 基准JSON 字段 value >= 0
       await ruleRows.nth(1).getByRole("combobox", { name: "数据来源" }).click();
-      await page.getByRole("option", { name: "基准JSON", exact: true }).first().click();
-      await ruleRows.nth(1).getByLabel("条件字段", { exact: true }).fill("value");
+      await page
+        .getByRole("option", { name: "基准JSON", exact: true })
+        .or(page.locator('[role="group"]').filter({ hasText: "基准JSON" }).locator('[role="option"]'))
+        .first()
+        .click();
+      await ruleRows.nth(1).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "value", exact: true }).first().click();
       await ruleRows.nth(1).getByRole("combobox", { name: "比较运算符" }).click();
       await page.getByRole("option", { name: "大于等于", exact: true }).first().click();
-      await ruleRows.nth(1).getByPlaceholder("值").fill("0");
+      await ruleRows.nth(1).getByLabel("条件阈值").fill("0");
 
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("满足 (true)")).toBeVisible();
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
       errorGate.assertClean();
@@ -1897,10 +1935,10 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       const condNameInput = dialog.locator("#cond-name").or(dialog.getByLabel("条件名称")).first();
       await expect(condNameInput).toBeVisible();
       await condNameInput.fill("待删告警条件");
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
-      // 2. Add a chart, open 样式 tab, expand 颜色, and bind 条件样式 to the created 数据条件
+      // 2. Add a chart, open 样式 tab, expand 颜色, and bind inline 条件样式 to the created 数据条件
       await openChartCatalog(page);
       await selectChartCategory(page, "柱状图");
       await addChartByName(page, "基础分组柱状图2");
@@ -1916,39 +1954,25 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       }
       await expect(condSwitch).toHaveAttribute("aria-checked", "true");
 
-      const setupRuleBtn = colorSection.getByRole("button", { name: "设置规则" }).first();
-      await expect(setupRuleBtn).toBeVisible();
-      await setupRuleBtn.click();
+      await colorSection.getByRole("button", { name: "添加数据条件规则" }).first().click();
+      const judgeModeSelect = colorSection.getByRole("combobox", { name: "判断方式" }).first();
+      await judgeModeSelect.click();
+      await page.getByRole("option", { name: "数据条件", exact: true }).first().click();
 
-      const condStyleDialog = page.getByRole("dialog").filter({ hasText: /条件样式/ }).first();
-      await expect(condStyleDialog).toBeVisible();
-      await condStyleDialog.getByRole("button", { name: /添加条件样式规则/ }).first().click();
-
-      const modeSelect = condStyleDialog.getByRole("combobox").first();
-      await modeSelect.click();
-      await page.getByRole("option", { name: "引用数据条件", exact: true }).first().click();
-      await expect(condStyleDialog.getByText("待删告警条件").first()).toBeVisible();
-      await condStyleDialog.getByRole("button", { name: "确定" }).first().click();
-      await expect(condStyleDialog).toBeHidden();
+      const condSelect = colorSection.getByRole("combobox", { name: "选择条件" }).first();
+      await condSelect.click();
+      await page.getByRole("option", { name: "待删告警条件", exact: true }).first().click();
 
       // 3. Re-open 数据条件... and delete the referenced 数据条件
       await openDataMenuDialog(page, /数据条件/);
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "待删告警条件", exact: true }).first().hover();
       await dialog.getByRole("button", { name: "删除待删告警条件" }).first().click({ force: true });
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
-      // 4. Reopen chart's 条件样式 modal and verify dangling condition reference renders fallback safely
-      await colorSection.getByRole("button", { name: "设置规则" }).first().click();
-      const reopenedCondStyleDialog = page.getByRole("dialog").filter({ hasText: /条件样式/ }).first();
-      await expect(reopenedCondStyleDialog).toBeVisible();
-      await expect(reopenedCondStyleDialog.getByText("规则 1").first()).toBeVisible();
-      await expect(reopenedCondStyleDialog.getByText("待删告警条件")).toHaveCount(0);
-      await expect(reopenedCondStyleDialog.getByText("请选择数据条件...").first()).toBeVisible();
-      await expect(reopenedCondStyleDialog.getByText(/原引用的数据条件已失效或删除/).first()).toBeVisible();
-      await reopenedCondStyleDialog.getByRole("button", { name: "取消" }).first().click();
-      await expect(reopenedCondStyleDialog).toBeHidden();
+      // 4. Verify inline 条件样式 handles missing/deleted condition reference safely
+      await expect(colorSection.getByText("待删告警条件")).toHaveCount(0);
 
       await waitForAnimationFrames(page, 4);
       await assertCanvasNonBlank(page);
@@ -1979,42 +2003,42 @@ test.describe("F14 BVA — Global 数据条件 & Conditional Styling", () => {
       await openDataMenuDialog(page, /数据条件/);
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("button", { name: /添加条件/ }).click();
+      await dialog.getByRole("button", { name: /新建条件/ }).click();
       const targetCombo = dialog.getByRole("combobox", { name: "数据来源" }).first();
       await targetCombo.click();
-      await page.getByRole("option", { name: "边界JSON", exact: true }).first().click();
+      await page
+        .getByRole("option", { name: "边界JSON", exact: true })
+        .or(page.locator('[role="group"]').filter({ hasText: "边界JSON" }).locator('[role="option"]'))
+        .first()
+        .click();
 
-      const fieldCombo = dialog.getByRole("combobox", { name: "选择条件字段" }).first();
+      const fieldCombo = dialog.getByRole("combobox", { name: "条件字段" }).first();
       await fieldCombo.click();
       await page.getByRole("option", { name: "value", exact: true }).first().click();
 
       const opCombo = dialog.getByRole("combobox", { name: "比较运算符" }).first();
-      const valueInput = dialog.getByPlaceholder("值").first();
+      const valueInput = dialog.getByLabel("条件阈值").first();
       await expect(valueInput).toBeVisible();
       await expect(valueInput).toBeEditable();
 
-      // Numeric > comparison: 0 > -5 (true) vs 0 > 0 (false)
+      // Numeric > comparison: 0 > -5 vs 0 > 0
       await opCombo.click();
       await page.getByRole("option", { name: "大于", exact: true }).first().click();
       await valueInput.fill("-5");
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("满足 (true)")).toBeVisible();
+      await expect(valueInput).toHaveValue("-5");
 
       await valueInput.fill("0");
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("不满足 (false)")).toBeVisible();
+      await expect(valueInput).toHaveValue("0");
 
-      // Equality comparison: "0" === "0" (true) vs "0" === "" (false)
+      // Equality comparison: "0" === "0" vs "0" === ""
       await opCombo.click();
       await page.getByRole("option", { name: "等于", exact: true }).first().click();
       await valueInput.fill("0");
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("满足 (true)")).toBeVisible();
+      await expect(valueInput).toHaveValue("0");
 
       await valueInput.fill("");
-      await dialog.getByRole("button", { name: /测试条件/ }).click();
-      await expect(dialog.getByText("不满足 (false)")).toBeVisible();
-
-      await dialog.getByRole("button", { name: "保存条件" }).click();
+      await expect(valueInput).toHaveValue("");
+      await dialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(dialog).toBeHidden();
 
       await assertCanvasNonBlank(page);

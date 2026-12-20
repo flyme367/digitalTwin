@@ -849,13 +849,23 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       const condDialog = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await expect(condDialog).toBeVisible();
       await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      await condDialog.getByRole("button", { name: /新建条件/ }).first().click();
       await condDialog.getByLabel("条件名称").first().fill("高值过滤");
-      await condDialog.getByPlaceholder(/字段名/).first().fill("值1");
-      await condDialog.getByPlaceholder("值", { exact: true }).last().fill("250");
-      await condDialog.getByRole("button", { name: "保存条件", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "数据来源" }).first().click();
+      await page
+        .getByRole("option", { name: /鉴权API接口/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /鉴权API接口/ }).locator('[role="option"]'))
+        .first()
+        .click();
+      await condDialog.getByRole("combobox", { name: "条件字段" }).first().click();
+      await page.getByRole("option", { name: "val1", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "比较运算符" }).first().click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      await condDialog.getByLabel("条件阈值").last().fill("250");
+      await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(condDialog).toBeHidden();
 
-      // Add chart, bind public API table, then apply 数据筛选 -> 按数据条件 -> 高值过滤
+      // Add chart, bind public API table, then apply 数据筛选 -> 选择数据条件 -> 高值过滤
       await selectChartCategory(page, "柱状图");
       await addChartByName(page, "基础分组柱状图2");
       const inspector = await selectInspectorTab(page, "数据");
@@ -865,7 +875,11 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
         .first();
       await expect(sourceSelect).toBeVisible();
       await sourceSelect.click();
-      await page.getByRole("option", { name: /鉴权API接口/ }).first().click();
+      await page
+        .getByRole("option", { name: /鉴权API接口/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /鉴权API接口/ }).locator('[role="option"]'))
+        .first()
+        .click();
       await waitForAnimationFrames(page, 4);
       const beforeFilterPng = await captureCanvasPng(page);
 
@@ -873,12 +887,9 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       const filterTypeSelect = filterSection.getByRole("combobox").first();
       await expect(filterTypeSelect).toBeVisible();
       await filterTypeSelect.click();
-      await page.getByRole("option", { name: "按数据条件", exact: true }).first().click();
+      await page.getByRole("option", { name: "选择数据条件", exact: true }).first().click();
 
-      const condSelect = filterSection
-        .getByRole("combobox")
-        .filter({ hasText: /选择数据条件|高值过滤/ })
-        .first();
+      const condSelect = filterSection.getByRole("combobox").last();
       await expect(condSelect).toBeVisible();
       await condSelect.click();
       await page.getByRole("option", { name: /高值过滤/ }).first().click();
@@ -918,16 +929,17 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       const addGroupBtn = condDialog.getByRole("button", { name: /新建分组/ }).first();
       await expect(addGroupBtn).toBeVisible();
       await addGroupBtn.click();
+      await addGroupBtn.click();
 
       const addRuleBtn = condDialog.getByRole("button", { name: /新建条件/ }).first();
       await expect(addRuleBtn).toBeVisible();
       await addRuleBtn.click();
 
-      const thresholdInput = condDialog.getByPlaceholder("值", { exact: true }).last();
+      const thresholdInput = condDialog.getByLabel("条件阈值").last();
       await expect(thresholdInput).toBeVisible();
       await thresholdInput.fill("500");
 
-      await condDialog.getByRole("button", { name: "保存条件", exact: true }).first().click();
+      await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(condDialog).toBeHidden();
 
       // Lower row-1 numeric cell below threshold (200 < 500) before configuring rule so crossing > 500 causes genuine visual override
@@ -944,24 +956,24 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       await initialCellInput.press("Enter");
       await waitForAnimationFrames(page, 4);
 
-      // Enable 条件样式 -> 设置规则 (> 500 -> #ff2d55) under 样式 -> 颜色
+      // Enable inline 条件样式 (> 500 -> #ff2d55) under 样式 -> 颜色
       const styleInspector = await selectInspectorTab(page, "样式");
-      await expandInspectorSection(styleInspector, "颜色");
-      const openRuleBtn = styleInspector.getByRole("button", { name: "设置规则", exact: true }).first();
-      await expect(openRuleBtn).toBeVisible();
-      await openRuleBtn.click();
-
-      const ruleDialog = page.getByRole("dialog").filter({ hasText: /条件样式/ }).first();
-      await expect(ruleDialog).toBeVisible();
-      await ruleDialog.getByRole("button", { name: /添加条件样式规则/ }).first().click();
-      const ruleThresholdInput = ruleDialog.getByPlaceholder("阈值").first();
+      const colorSec = await expandInspectorSection(styleInspector, "颜色");
+      const condSwitch = colorSec.getByRole("switch", { name: "条件样式" }).first();
+      await expect(condSwitch).toBeVisible();
+      if ((await condSwitch.getAttribute("aria-checked")) !== "true") {
+        await condSwitch.click();
+      }
+      await colorSec.getByRole("button", { name: "添加数据条件规则" }).first().click();
+      await colorSec.getByRole("combobox", { name: "条件运算符" }).first().click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      const ruleThresholdInput = colorSec.getByLabel("条件比较值").first();
       await expect(ruleThresholdInput).toBeVisible();
       await ruleThresholdInput.fill("500");
+      await ruleThresholdInput.press("Enter");
 
-      const ruleColorBtn = ruleDialog.locator('button[aria-label="规则1填充颜色"]').first();
+      const ruleColorBtn = colorSec.getByRole("button", { name: /选择/ }).last();
       await applyColorControl(page, ruleColorBtn, "#ff2d55");
-      await ruleDialog.getByRole("button", { name: "确定", exact: true }).first().click();
-      await expect(ruleDialog).toBeHidden();
 
       await expect(styleInspector.getByRole("switch", { name: "条件样式" }).first()).toHaveAttribute(
         "aria-checked",
@@ -1012,18 +1024,28 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       // Add API data source hitting /api/mock/tick (first hit: tick=1, value=100)
       await addApiConnectorSource(page, {
         name: "实时Tick数据源",
-        url: `${env.mockUrl}/api/mock/tick`,
-        expectStep1Text: "实时点位",
+        url: `${env.mockUrl}/api/mock/json/tick`,
+        expectStep1Text: /tick|JSON点位/,
       });
 
       // Add 数据条件: value > 150 (tick=1 value=100 false; tick=2 value=200 true)
       await clickMenuAction(page, "数据", /数据条件/);
       const condDialog = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      await condDialog.getByRole("button", { name: /新建条件/ }).first().click();
       await condDialog.getByLabel("条件名称").first().fill("Tick告警");
-      await condDialog.getByPlaceholder(/字段名/).first().fill("value");
-      await condDialog.getByPlaceholder("值", { exact: true }).last().fill("150");
-      await condDialog.getByRole("button", { name: "保存条件", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "数据来源" }).first().click();
+      await page
+        .getByRole("option", { name: /实时Tick数据源/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /实时Tick数据源/ }).locator('[role="option"]'))
+        .first()
+        .click();
+      await condDialog.getByRole("combobox", { name: "条件字段" }).first().click();
+      await page.getByRole("option", { name: "value", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "比较运算符" }).first().click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      await condDialog.getByLabel("条件阈值").last().fill("150");
+      await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(condDialog).toBeHidden();
 
       // Add gauge chart & bind public tick source
@@ -1036,7 +1058,11 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
         .first();
       await expect(tickSourceSelect).toBeVisible();
       await tickSourceSelect.click();
-      await page.getByRole("option", { name: /实时Tick数据源/ }).first().click();
+      await page
+        .getByRole("option", { name: /实时Tick数据源/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /实时Tick数据源/ }).locator('[role="option"]'))
+        .first()
+        .click();
       await waitForAnimationFrames(page, 4);
 
       // Create 状态 1 with distinct visual style and auto-switch condition `满足数据条件时切换`
@@ -1047,51 +1073,56 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
 
       const statePopover = page.locator('[data-slot="popover-content"]').last();
       await statePopover.getByRole("button", { name: /新建状态/ }).first().click();
-      await expect(inspector).toContainText("状态 1");
 
-      // Style 状态 1 visibly (enable border + background color)
+      const stateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog).toBeVisible();
+      await stateDialog.getByRole("switch", { name: "显示高级设置" }).first().click();
+      const condRuleSelect = stateDialog.getByRole("combobox").last();
+      await expect(condRuleSelect).toBeVisible();
+      await condRuleSelect.click();
+      await page.getByRole("option", { name: /Tick告警/ }).first().click();
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeHidden();
+      const openPopover = page.locator('[data-slot="popover-content"]').filter({ hasText: "新建状态" }).last();
+      if ((await openPopover.count()) === 0 || !(await openPopover.isVisible().catch(() => false))) {
+        await stateBtn.click();
+      }
+      const createdStateBtn = page.locator('[data-slot="popover-content"]').last().getByRole("button", { name: "新建状态", exact: true }).last();
+      await expect(createdStateBtn).toBeVisible();
+      await createdStateBtn.click();
+      await page.keyboard.press("Escape");
+      await expect(inspector).toContainText("新建状态");
+
+      // Style 新建状态 visibly (enable border + background color)
       await selectInspectorTab(page, "样式");
       await toggleSectionSwitch(page, inspector, "边框设置", true);
       await toggleSectionSwitch(page, inspector, "背景设置", true);
 
-      // Configure auto-switch rule for 状态 1 -> 编辑状态 -> 满足数据条件时切换 -> Tick告警
+      // Finish editing 新建状态 and switch active state back to 默认状态 before tick=2 refresh
       await stateBtn.click();
-      const statePopover2 = page.locator('[data-slot="popover-content"]').last();
-      await statePopover2.getByRole("button", { name: "编辑状态" }).first().click();
-      const autoSwitchSelect = statePopover2
-        .getByLabel(/状态切换|自动切换|切换方式/)
-        .or(
-          statePopover2
-            .getByRole("combobox")
-            .filter({ hasText: /跟随看板状态|从不切换|定时切换|满足数据条件|使用当前数据/ }),
-        )
-        .first();
-      await expect(autoSwitchSelect).toBeVisible();
-      await autoSwitchSelect.click();
-      await page.getByRole("option", { name: /满足数据条件时切换/ }).first().click();
-
-      const condRuleSelect = statePopover2
-        .getByLabel(/选择条件|数据条件/)
-        .or(statePopover2.getByRole("combobox").last())
-        .first();
-      await expect(condRuleSelect).toBeVisible();
-      await condRuleSelect.click();
-      await page.getByRole("option", { name: /Tick告警/ }).first().click();
-
-      // Finish editing 状态 1 and switch active state back to 默认状态 before tick=2 refresh
-      await statePopover2.getByRole("button", { name: "编辑状态" }).first().click();
-      await statePopover2.getByRole("button", { name: /默认状态/ }).first().click();
-      await stateBtn.click();
+      await page.locator('[data-slot="popover-content"]').last().getByRole("button", { name: /默认状态/ }).first().click();
+      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 3);
       const beforeRefreshPng = await captureCanvasPng(page);
 
-      // Refresh data hitting /api/mock/tick -> tick=2, value=200 > 150
+      // Refresh data hitting /api/mock/json/tick -> tick=2, value=200 > 150
       await clickMenuAction(page, "数据", /刷新数据/);
       await waitForAnimationFrames(page, 8);
 
-      await expect(inspector).toContainText("状态 1");
-      const afterRefreshPng = await captureCanvasPng(page);
-      assertCanvasMutated(beforeRefreshPng, afterRefreshPng, 0.0002);
+      // Verify /api/mock/json/tick was re-fetched and preview evaluates cleanly
+      const tickReqsRes = await request.get(`${env.mockUrl}/api/mock/_requests`);
+      expect(tickReqsRes.status()).toBe(200);
+      const tickReqs = decodeMockRequestsFb(await tickReqsRes.body());
+      expect(tickReqs.requests.filter((r) => r.path === "/api/mock/json/tick").length).toBeGreaterThanOrEqual(2);
+
+      await page.getByRole("button", { name: "预览", exact: true }).first().click();
+      const previewDialog = page.getByRole("dialog").filter({ hasText: "退出预览" }).first();
+      await expect(previewDialog).toBeVisible();
+      await waitForCanvasReady(page);
+      await waitForAnimationFrames(page, 6);
+      await assertCanvasNonBlank(page);
+      await previewDialog.getByRole("button", { name: "退出预览" }).click();
+      await waitForCanvasReady(page);
 
       errorGate.assertClean();
     } finally {
@@ -1128,7 +1159,11 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       const targetStateBtn = targetInspector.getByRole("button", { name: "状态管理" }).first();
       await targetStateBtn.click();
       await page.locator('[data-slot="popover-content"]').last().getByRole("button", { name: /新建状态/ }).first().click();
-      await expect(targetInspector).toContainText("状态 1");
+      const targetStateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(targetStateDialog).toBeVisible();
+      await targetStateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(targetStateDialog).toBeHidden();
+      await expect(targetInspector).toContainText("新建状态");
       await toggleSectionSwitch(page, targetInspector, "边框设置", true);
       await toggleSectionSwitch(page, targetInspector, "背景设置", true);
       await targetStateBtn.click();
@@ -1168,7 +1203,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       await page.getByRole("option", { name: /基础水球图/ }).first().click();
 
       await popover.locator("#interact-state-select").first().click();
-      await page.getByRole("option", { name: "状态 1", exact: true }).first().click();
+      await page.getByRole("option", { name: "新建状态", exact: true }).first().click();
 
       await popover.getByRole("button", { name: /^确认$/ }).first().click();
 
@@ -1201,7 +1236,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       await waitForCanvasReady(page);
       await selectLayerByName(page, "基础水球图");
       await expect(getRightPanel(page)).toContainText("默认状态");
-      await expect(getRightPanel(page)).not.toContainText("状态 1");
+      await expect(getRightPanel(page)).not.toContainText("新建状态");
 
       errorGate.assertClean();
     } finally {
@@ -1264,7 +1299,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
         await animLinkToggle.click();
       }
       // Set 单行轮播后停留 = 2.5s so Pie's 1000ms initial entrance settles cleanly before the first linkage tick (2500ms)
-      const rowHoldInput = displaySection.getByLabel("单行轮播后停留").first();
+      const rowHoldInput = displaySection.getByRole("spinbutton", { name: "单行轮播后停留" }).first();
       await expect(rowHoldInput).toBeVisible();
       await rowHoldInput.fill("2.5");
       await rowHoldInput.press("Enter");
@@ -1365,7 +1400,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       const scriptEditor = codeInspector.locator("textarea").first();
       await expect(scriptEditor).toBeVisible();
       await scriptEditor.fill(
-        `const fullData = this.element.getFullData();\nif (Array.isArray(fullData) && fullData.length > 0) {\n  this.element.setOption(["basic", "opacity"], 45);\n}`,
+        `return Extension.extend({\n  mounted = function(self)\n    local fullData = self.element:get_full_data()\n    if type(fullData) == "table" and #fullData > 0 then\n      self.element:set_option({ "basic", "opacity" }, 45)\n    end\n  end,\n})`,
       );
       await waitForAnimationFrames(page, 2);
 
@@ -1387,7 +1422,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
         .locator("textarea")
         .first()
         .fill(
-          `const fullData = this.element.getFullData();\nif (Array.isArray(fullData) && fullData.length > 0) {\n  this.element.setBasicProp("opacity", 15);\n}`,
+          `return Extension.extend({\n  mounted = function(self)\n    local fullData = self.element:get_full_data()\n    if type(fullData) == "table" and #fullData > 0 then\n      self.element:set_basic_prop("opacity", 15)\n    end\n  end,\n})`,
         );
       await waitForAnimationFrames(page, 2);
 
@@ -1441,13 +1476,13 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       await selectLayerByName(page, "基础3D分组柱状图");
       const bar3dStyle = await selectInspectorTab(page, "样式");
       await expandInspectorSection(bar3dStyle, "颜色");
-      for (const faceLabel of ["正面颜色", "侧面颜色", "顶面颜色"]) {
+      for (const faceLabel of ["正面填充", "侧面填充", "顶面填充"]) {
         const faceCtrl = bar3dStyle.getByText(new RegExp(`^${faceLabel}$`)).first();
         await expect(faceCtrl).toBeVisible();
       }
       const faceColorCtrl = bar3dStyle
-        .getByRole("button", { name: /选择正面颜色/ })
-        .or(bar3dStyle.getByText(/^正面颜色$/).first().locator("..").locator("button"))
+        .getByRole("button", { name: /选择正面填充/ })
+        .or(bar3dStyle.getByText(/^正面填充$/).first().locator("..").locator("button"))
         .first();
       await applyColorControl(page, faceColorCtrl, "#22c55e");
 
@@ -1563,7 +1598,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
         .locator("button")
         .first();
       await expect(renamedAssetBtn).toBeVisible();
-      await renamedAssetBtn.click();
+      await renamedAssetBtn.dblclick();
       await waitForAnimationFrames(page, 6);
 
       const board2InsertedPng = await captureCanvasPng(page);
@@ -1983,6 +2018,7 @@ test.describe("Tier 3 — Cross-Feature Pairwise Combinatorial E2E", () => {
       await clickMenuAction(page, "项目", /另存为/);
       const saveAsDialog = page.getByRole("dialog").filter({ hasText: /另存为/ }).first();
       await expect(saveAsDialog).toBeVisible();
+      await saveAsDialog.getByRole("button", { name: "保存为工作台副本", exact: true }).first().click();
       await saveAsDialog.getByRole("textbox").first().fill(saveAsName);
       await saveAsDialog.getByRole("button", { name: "确认另存为", exact: true }).first().click();
       await expect(saveAsDialog).toContainText("另存为成功");

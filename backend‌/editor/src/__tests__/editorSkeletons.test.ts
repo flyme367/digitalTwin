@@ -42,6 +42,9 @@ describe("Editor Skeleton Components (shadcn/ui)", () => {
     assert.ok(html.includes('data-slot="viewport-ruler-x-skeleton"'))
     assert.ok(html.includes('data-slot="viewport-ruler-y-skeleton"'))
     assert.ok(html.includes('data-slot="viewport-board-skeleton"'))
+    assert.ok(html.includes("dt-skeleton-canvas-surface"))
+    assert.equal(html.includes("dt-skeleton-board-card"), false, "Canvas should not render cluttered dashboard cards")
+    assert.equal(html.includes("dt-skeleton-board-hero"), false, "Canvas should use a single rounded matte surface")
     assert.ok(html.includes('data-testid="canvas-loading-overlay"'))
     assert.equal(html.includes('data-theme="light"'), false, "EditorShellSkeleton is fixed dark")
     assert.ok(countMatches(html, 'data-slot="skeleton"') >= 40)
@@ -118,6 +121,9 @@ describe("Editor Skeleton Components (shadcn/ui)", () => {
     assert.ok(indexHtml.includes("dt-boot-ruler-x"))
     assert.ok(indexHtml.includes("dt-boot-ruler-y"))
     assert.ok(indexHtml.includes("dt-boot-board"))
+    assert.ok(indexHtml.includes("dt-sk-canvas"))
+    assert.equal(indexHtml.includes("dt-boot-board-grid"), false, "Boot HTML canvas should not render grid wireframe")
+    assert.equal(indexHtml.includes("dt-boot-kpi"), false, "Boot HTML canvas should not render KPI wireframe")
     assert.ok(indexHtml.includes("bootRoute"))
 
     const sceneEditorSrc = fs.readFileSync(

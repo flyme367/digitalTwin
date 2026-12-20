@@ -12,12 +12,14 @@ export function DynamicDataFieldsSection({
   meta,
   dataSources,
   disabled = false,
+  title = "动态数据字段",
   onUpdateMeta,
   onApplyBoundFieldValue,
 }: {
   meta?: OptionRoleMetaMap
   dataSources: readonly DataSourceDef[]
   disabled?: boolean
+  title?: string
   onUpdateMeta: (updater: (prev: OptionRoleMetaMap) => OptionRoleMetaMap) => void
   onApplyBoundFieldValue?: (optionKey: string, value: unknown) => void
 }) {
@@ -67,7 +69,7 @@ export function DynamicDataFieldsSection({
 
   return (
     <InspectorSection
-      title="动态数据字段"
+      title={title}
       open={sectionOpen}
       onOpenChange={setSectionOpen}
       locked={sectionLocked}

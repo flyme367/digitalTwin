@@ -19,6 +19,7 @@ import { deploymentApi, editorUrl, projectsApi, type DeploymentSettingsConfig, t
 import type { EditableBoard, EditableScene } from "@/lib/editorTypes"
 import { errorText, publishedUrl, type Project, type ProjectBoard, type Scene } from "@/lib/projects"
 import { cn } from "@/lib/utils"
+import { recordLocalHistorySnapshot, toDeploymentDefaultsPatch } from "@/lib/workspaceSettings"
 
 export type ProjectCommand = "rename" | "tags" | "move" | "delete" | "publish" | "export-dtpj" | "purge"
 export type ProjectAction =
@@ -31,6 +32,9 @@ export type WorkspaceAction =
   | { kind: "duplicate"; project: Project }
   | { kind: "export"; project: Project }
   | { kind: "restore"; project: Project }
+  | { kind: "pin"; project: Project }
+  | { kind: "edit-data"; project: Project }
+  | { kind: "replace-api-domain"; project: Project }
   | ProjectAction
 
 type MoveOption = { id: string; label: string }
@@ -270,6 +274,7 @@ export type ProjectDialogProps = {
   foreboard?: EditableBoard | null
   backboard?: EditableBoard | null
   hasTestImagery?: boolean
+  folderId?: string | null
 }
 
 export function ProjectDialogBody({
@@ -282,6 +287,7 @@ export function ProjectDialogBody({
   foreboard,
   backboard,
   hasTestImagery,
+  folderId,
   defaultDeploymentTab,
   renderHeader,
   onBusyChange,
@@ -296,11 +302,15 @@ export function ProjectDialogBody({
   const [value, setValue] = useState(() => initialValue(action))
   const [deployment, setDeployment] = useState<DeploymentSettingsConfig>(() => {
     const projectSettings = project?.projectSettings ?? project?.settings
+    const hasExplicitDeployment = Boolean(project?.deployment || projectSettings?.deployment)
     const mergedSettings =
       project?.deployment && !projectSettings?.deployment
         ? { ...projectSettings, deployment: project.deployment }
         : projectSettings
-    return defaultDeploymentSettings(mergedSettings)
+    const base = defaultDeploymentSettings(mergedSettings)
+    if (hasExplicitDeployment) return base
+    const workspacePatch = toDeploymentDefaultsPatch()
+    return Object.keys(workspacePatch).length > 0 ? { ...base, ...workspacePatch } : base
   })
   const [published, setPublished] = useState<Project | null>(null)
   const [busy, setBusy] = useState(false)
@@ -376,7 +386,21 @@ export function ProjectDialogBody({
     }
     try {
       const buf = await file.arrayBuffer()
-      setImportFileBytes(new Uint8Array(buf))
+      const bytes = new Uint8Array(buf)
+      if (bytes.byteLength < 8) {
+        setImportFileBytes(null)
+        setImportFileName("")
+        setError("所选文件为空或字节数过短，请先选择有效的 .dtpj 项目文件。")
+        return
+      }
+      const magic = String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0)
+      if (magic !== "DTPJ") {
+        setImportFileBytes(null)
+        setImportFileName("")
+        setError("所选文件缺少 DTPJ 文件头标识，请导入有效的 .dtpj 项目文件。")
+        return
+      }
+      setImportFileBytes(bytes)
       setImportFileName(file.name)
       if (!importProjectName.trim()) {
         setImportProjectName(file.name.replace(/\.dtpj$/i, ""))
@@ -403,6 +427,12 @@ export function ProjectDialogBody({
     try {
       if (isExportDtpj && project) {
         await projectsApi.exportDtpj(project.id, { convertDynamicToStatic })
+        recordLocalHistorySnapshot({
+          projectId: project.id,
+          label: `导出项目文件：${project.name}`,
+          boardCount: project.boards?.length ?? 1,
+          revision: project.draftRevision,
+        })
         onClose()
         return
       }
@@ -410,6 +440,7 @@ export function ProjectDialogBody({
         const imported = await projectsApi.importDtpj(importFileBytes, {
           restoreDynamicSources,
           name: importProjectName.trim() || undefined,
+          ...(folderId ? { folderId } : {}),
         })
         await onSubmit(action, imported.id)
         if (openAfterImport) {
@@ -423,6 +454,12 @@ export function ProjectDialogBody({
         const nextDeployment = isPublish ? normalizeDeploymentSettings(deployment) : undefined
         const result = await onSubmit(action, value, nextDeployment)
         if (isPublish && result) {
+          recordLocalHistorySnapshot({
+            projectId: result.id,
+            label: `发布快照：${result.name}`,
+            boardCount: result.boards?.length ?? 1,
+            revision: result.draftRevision,
+          })
           setPublished(result)
           onPublishedChange?.(true)
         } else {

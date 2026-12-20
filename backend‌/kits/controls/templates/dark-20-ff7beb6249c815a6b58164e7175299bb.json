@@ -9,8 +9,8 @@
     },
     "no-events": true,
     "size": [
-      64,
-      64
+      400,
+      600
     ]
   },
   "type": "widget.basic.ai-chat",
@@ -29,7 +29,7 @@
   "widgetType": "widget.basic.ai-chat",
   "name": "鲸AI",
   "size": [
-    64,
-    64
+    400,
+    600
   ]
 }

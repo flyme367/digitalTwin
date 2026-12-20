@@ -24,8 +24,10 @@ export type StateConfigEntry = {
   /** 满足数据条件时切换 -> 是否使用当前看板/组件/模型上设置的数据条件字段 */
   useCurrentConditionField?: boolean
   autoSwitchMode?: "follow-board" | "data-condition" | "data-field"
-  /** 使用全局数据条件时的条件 ID */
+  /** 使用全局数据条件时的条件 ID（单条件兼容） */
   conditionId?: string
+  /** 使用全局数据条件时的多条件 ID 列表（全部满足时触发自动切换） */
+  conditionIds?: string[]
   /** 使用当前数据条件字段时的字段名 */
   fieldName?: string
   /** 使用当前数据条件字段时的比较运算符（默认 eq / 等于） */
@@ -581,6 +583,18 @@ export function extractLayerRowsForStateEval(
   dataSources: readonly DataSourceDef[],
   resolvedTablesBySourceId?: ReadonlyMap<string, ResolvedTable[]>,
 ): Row[] {
+  const readSourceRows = (srcId: string | undefined, tableId?: string): Row[] => {
+    if (!srcId) return []
+    const tables = resolvedTablesBySourceId?.get(srcId)
+    const table =
+      (tableId ? tables?.find((t) => t.id === tableId) : undefined) ?? tables?.[0]
+    if (table && table.rows.length > 0) return table.rows
+    const ds = dataSources.find((d) => d.id === srcId || d.name === srcId)
+    const staticTable = (tableId ? ds?.tables?.find((t) => t.id === tableId) : undefined) ?? ds?.tables?.[0]
+    if (staticTable?.rows && staticTable.rows.length > 0) return staticTable.rows as Row[]
+    return []
+  }
+
   if (layer.chart) {
     const cd = asRecord(layer.chart.data)
     if (cd?.sourceMode === "public" || cd?.dataSourceMode === "public") {
@@ -588,16 +602,73 @@ export function extractLayerRowsForStateEval(
         typeof cd.publicSourceId === "string" && cd.publicSourceId && resolvedTablesBySourceId?.has(cd.publicSourceId)
           ? cd.publicSourceId
           : dataSources[0]?.id
-      const tables = effSrcId ? resolvedTablesBySourceId?.get(effSrcId) : undefined
-      const table =
-        (typeof cd.publicTableId === "string"
-          ? tables?.find((t) => t.id === cd.publicTableId)
-          : undefined) ?? tables?.[0]
-      if (table && table.rows.length > 0) return table.rows
+      const rows = readSourceRows(effSrcId, typeof cd.publicTableId === "string" ? cd.publicTableId : undefined)
+      if (rows.length > 0) return rows
     } else if (Array.isArray(cd?.rows) && cd.rows.length > 0) {
       const rows = cd.rows.filter(
         (r): r is Row => r !== null && typeof r === "object" && !Array.isArray(r),
       )
+      if (rows.length > 0) return rows
+    }
+  }
+
+  if (layer.kit) {
+    const kitRec = asRecord(layer.kit)
+    const kSrcOpts = asRecord(layer.kit.source?.options)
+    const kOpts = asRecord(kitRec?.options)
+    const pubId =
+      (typeof kitRec?.publicSourceId === "string" ? kitRec.publicSourceId : "")
+      || (typeof kOpts?.__dt_public_source_id === "string" ? kOpts.__dt_public_source_id : "")
+      || (typeof kSrcOpts?.__dt_public_source_id === "string" ? kSrcOpts.__dt_public_source_id : "")
+    if (pubId) {
+      const rows = readSourceRows(pubId)
+      if (rows.length > 0) return rows
+    }
+    const pd = asRecord(layer.kit.source?.privateData)
+    const pdRows = Array.isArray(pd?.rows) ? pd.rows : Array.isArray(pd?.data) ? pd.data : undefined
+    if (pdRows && pdRows.length > 0) {
+      const rows = pdRows.filter(
+        (r): r is Row => r !== null && typeof r === "object" && !Array.isArray(r),
+      )
+      if (rows.length > 0) return rows
+    }
+    const kData = asRecord(layer.kit.source?.data)
+    if (Array.isArray(kData?.rows) && kData.rows.length > 0) {
+      const rows = kData.rows.filter(
+        (r): r is Row => r !== null && typeof r === "object" && !Array.isArray(r),
+      )
+      if (rows.length > 0) return rows
+    }
+  }
+
+  // Native Text / Table / Media / Control bound table or textRows
+  if (layer.widgetConfig?.dataFilterTableId) {
+    const rows = readSourceRows(layer.widgetConfig.dataFilterTableId)
+    if (rows.length > 0) return rows
+  }
+  if (Array.isArray(layer.widgetConfig?.textRows) && Array.isArray(layer.widgetConfig?.textColumns) && layer.widgetConfig.textRows.length > 0) {
+    const cols = layer.widgetConfig.textColumns
+    return layer.widgetConfig.textRows.map((cells) => {
+      const obj: Row = {}
+      cols.forEach((col, i) => {
+        obj[col] = cells[i] ?? ""
+      })
+      return obj
+    })
+  }
+  // 2D Map / 3D Twin bindings
+  const mapBindings = asRecord(asRecord(asRecord(layer.widgetConfig)?.whaleMap2d)?.dataBindings)
+  if (mapBindings) {
+    const firstRef = Object.values(mapBindings).find((v): v is string => typeof v === "string" && v.includes("::"))
+    if (firstRef) {
+      const srcToken = firstRef.slice(0, firstRef.indexOf("::")).trim()
+      const rows = readSourceRows(srcToken)
+      if (rows.length > 0) return rows
+    }
+  }
+  if (Array.isArray(layer.twinScene?.dataBindings)) {
+    for (const b of layer.twinScene.dataBindings) {
+      const rows = readSourceRows(b.sourceId)
       if (rows.length > 0) return rows
     }
   }
@@ -611,7 +682,13 @@ export function buildAutoSwitchConfigList(
   return states.map((s) => {
     const c = stateConfigs[s.id]
     const useField = Boolean(c?.useCurrentConditionField || c?.autoSwitchMode === "data-field")
-    const hasCondition = Boolean(c?.conditionId)
+    const condIds =
+      Array.isArray(c?.conditionIds) && c.conditionIds.length > 0
+        ? c.conditionIds.filter(Boolean)
+        : c?.conditionId
+          ? [c.conditionId]
+          : []
+    const hasCondition = condIds.length > 0
     const mode: StateAutoSwitchConfig["autoSwitchMode"] = useField
       ? "dataField"
       : hasCondition || c?.autoSwitchMode === "data-condition"
@@ -622,7 +699,8 @@ export function buildAutoSwitchConfigList(
       locked: c?.locked,
       followBoardStateId: c?.followBoardStateId,
       autoSwitchMode: mode,
-      conditionId: c?.conditionId,
+      conditionId: condIds[0],
+      conditionIds: condIds,
       dataSourceId: c?.dataSourceId && c.dataSourceId !== "$current" ? c.dataSourceId : undefined,
       dataField: c?.fieldName,
       conditionOperator: c?.conditionOperator,

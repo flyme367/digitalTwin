@@ -195,8 +195,8 @@ test.describe("Adversarial Surface Live Probe", () => {
 
       // 2b. Lake re-edit offset drift test (use 泳池 to avoid empty 湖泊 left by Escape bug!)
       await insertTwin3DPreset(page, "地表", "泳池");
-      await topCityBar.getByRole("spinbutton", { name: "偏移 X" }).fill("5");
-      await topCityBar.getByRole("spinbutton", { name: "偏移 Z" }).fill("4");
+      await topCityBar.getByRole("textbox", { name: "偏移 X" }).fill("5");
+      await topCityBar.getByRole("textbox", { name: "偏移 Z" }).fill("4");
       await clickCanvasPoint(page, 0.35, 0.5);
       await clickCanvasPoint(page, 0.65, 0.5);
       await clickCanvasPoint(page, 0.5, 0.68);
@@ -227,7 +227,7 @@ test.describe("Adversarial Surface Live Probe", () => {
       await clickCanvasPoint(page, 0.7, 0.4);
       await topCityBar.locator('[data-river-mode="scaling"]').click();
       await waitForAnimationFrames(page, 2);
-      const widthInput = topCityBar.getByRole("spinbutton", { name: "点位宽度" });
+      const widthInput = topCityBar.getByRole("textbox", { name: "点位宽度" });
       const wBefore = await widthInput.inputValue();
       await page.mouse.move(cbox.x + cbox.width * 0.7, cbox.y + cbox.height * 0.4);
       await page.mouse.down();

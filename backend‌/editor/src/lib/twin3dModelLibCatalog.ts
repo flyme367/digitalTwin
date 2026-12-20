@@ -10,8 +10,25 @@ export type ModelLibSlug = "equipment" | "traffic" | "people-animals" | "environ
 /** Supplemental modellib category slugs that augment existing categories alongside hand-authored presets. */
 export type SupplementalModelLibSlug = "industrial-kit" | "vehicles"
 
-/** Union of full-replacement and supplemental modellib folder slugs. */
-export type AnyModelLibSlug = ModelLibSlug | SupplementalModelLibSlug
+/** Expanded modellib category slugs backed by Blender-generated manifests & root index. */
+export type ExpandedModelLibSlug =
+  | "ai-samples"
+  | "vegetation"
+  | "buildings"
+  | "outdoor"
+  | "furniture"
+  | "samples"
+  | "sprites"
+  | "traffic-kit"
+  | "agri-kit"
+  | "interior-kit"
+  | "datacenter-kit"
+  | "medical-kit"
+  | "military-kit"
+  | "crops-kit"
+
+/** Union of all 20 modellib folder slugs. */
+export type AnyModelLibSlug = ModelLibSlug | SupplementalModelLibSlug | ExpandedModelLibSlug
 
 /** Maps each modellib folder slug to its Chinese secondary category label in TWIN_3D_CATEGORY_TREE. */
 export const MODEL_LIB_CATEGORY_BY_SLUG: Record<ModelLibSlug, string> = {
@@ -27,13 +44,39 @@ export const SUPPLEMENTAL_MODEL_LIB_CATEGORY_BY_SLUG: Record<SupplementalModelLi
   vehicles: "交通工具",
 }
 
+const EXPANDED_MODEL_LIB_CATEGORY_BY_SLUG: Record<ExpandedModelLibSlug, string> = {
+  "ai-samples": "AI建模",
+  vegetation: "植被",
+  buildings: "建筑物",
+  outdoor: "室外装饰",
+  furniture: "家具装饰",
+  samples: "商品样品",
+  sprites: "精灵图",
+  "traffic-kit": "交通套件",
+  "agri-kit": "农业基础",
+  "interior-kit": "室内家具",
+  "datacenter-kit": "机房套件",
+  "medical-kit": "医疗设备",
+  "military-kit": "军事模型",
+  "crops-kit": "农作物",
+}
+
 const ALL_MODEL_LIB_CATEGORY_BY_SLUG: Record<AnyModelLibSlug, string> = {
   ...MODEL_LIB_CATEGORY_BY_SLUG,
   ...SUPPLEMENTAL_MODEL_LIB_CATEGORY_BY_SLUG,
+  ...EXPANDED_MODEL_LIB_CATEGORY_BY_SLUG,
 }
 
 const MODEL_LIB_SUBGROUP_BY_SLUG: Partial<Record<AnyModelLibSlug, string>> = {
+  "ai-samples": "基础模型",
+  "traffic-kit": "模型套件",
+  "agri-kit": "模型套件",
   "industrial-kit": "模型套件",
+  "interior-kit": "模型套件",
+  "datacenter-kit": "模型套件",
+  "medical-kit": "模型套件",
+  "military-kit": "模型套件",
+  "crops-kit": "模型套件",
   vehicles: "模型库",
 }
 
@@ -49,6 +92,20 @@ const ALL_MODEL_LIB_SLUG_BY_CATEGORY: Record<string, AnyModelLibSlug> = {
   ...MODEL_LIB_SLUG_BY_CATEGORY,
   工业套件: "industrial-kit",
   交通工具: "vehicles",
+  AI建模: "ai-samples",
+  植被: "vegetation",
+  建筑物: "buildings",
+  室外装饰: "outdoor",
+  家具装饰: "furniture",
+  商品样品: "samples",
+  精灵图: "sprites",
+  交通套件: "traffic-kit",
+  农业基础: "agri-kit",
+  室内家具: "interior-kit",
+  机房套件: "datacenter-kit",
+  医疗设备: "medical-kit",
+  军事模型: "military-kit",
+  农作物: "crops-kit",
 }
 
 export interface ModelLibLayerTreeNode {
@@ -694,7 +751,22 @@ export function buildModelLibPresetsForAllTargetCategories(): Twin3DPreset[] {
   return presets
 }
 
-/** Builds presets for supplemental manifest-backed categories (e.g. `工业套件`). */
+const GAP_EXPANSION_SLUGS: readonly AnyModelLibSlug[] = [
+  "buildings",
+  "vehicles",
+  "outdoor",
+  "furniture",
+  "samples",
+  "traffic-kit",
+  "agri-kit",
+  "interior-kit",
+  "datacenter-kit",
+  "medical-kit",
+  "military-kit",
+  "crops-kit",
+]
+
+/** Builds presets for supplemental manifest-backed categories (e.g. `工业套件`, `交通工具` baseline). */
 export function buildSupplementalModelLibPresets(): Twin3DPreset[] {
   const presets: Twin3DPreset[] = []
   for (const slug of Object.keys(SUPPLEMENTAL_MODEL_LIB_CATEGORY_BY_SLUG) as SupplementalModelLibSlug[]) {
@@ -702,7 +774,35 @@ export function buildSupplementalModelLibPresets(): Twin3DPreset[] {
     if (!manifest || manifest.items.length === 0) {
       continue
     }
-    presets.push(...buildModelLibPresetsFromManifest(manifest, LOADED_CONFIG_SCHEMAS))
+    const built = buildModelLibPresetsFromManifest(manifest, LOADED_CONFIG_SCHEMAS)
+    if (slug === "vehicles") {
+      // Keep baseline supplemental preset (`hatchback-white`); newly generated vehicles are appended in buildGapModelLibPresets().
+      const baseline = built.filter((p) => p.id === "3d-modellib-vehicles-hatchback-white")
+      presets.push(...baseline)
+    } else {
+      presets.push(...built)
+    }
+  }
+  return presets
+}
+
+/**
+ * Builds presets for all 523 Blender-generated gap models across the 12 expansion categories,
+ * skipping any GLB URL already registered by legacy/baseline presets so every GLB on disk is indexed once.
+ */
+export function buildGapModelLibPresets(existingAssetUrls: ReadonlySet<string>): Twin3DPreset[] {
+  const presets: Twin3DPreset[] = []
+  for (const slug of GAP_EXPANSION_SLUGS) {
+    const manifest = LOADED_MANIFESTS.get(slug)
+    if (!manifest || manifest.items.length === 0) {
+      continue
+    }
+    for (const preset of buildModelLibPresetsFromManifest(manifest, LOADED_CONFIG_SCHEMAS)) {
+      if (preset.assetUrl && existingAssetUrls.has(preset.assetUrl)) {
+        continue
+      }
+      presets.push(preset)
+    }
   }
   return presets
 }

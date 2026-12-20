@@ -1,0 +1,3440 @@
+{
+  "category": "医疗设备",
+  "subGroup": "模型套件",
+  "slug": "medical-kit",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "c-arm",
+      "name": "C型臂",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/c-arm.webp",
+      "glbUrl": "glb/medical-kit/c-arm.glb",
+      "approxSizeMeters": [
+        1.4,
+        2.0,
+        1.5
+      ],
+      "description": "模型套件 · 医疗设备（C型臂，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "C型臂",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_c-arm_c_bow_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cart_body_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cross_arm_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cw_+0.34_+0.14_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cw_+0.34_+0.98_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cw_-0.34_+0.14_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_cw_-0.34_+0.98_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_intensifier_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_kbd_top_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_lift_col_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_push_bar_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_wheel_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_c-arm_xray_tube_13",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_c-arm_steel",
+          "gltfMaterialName": "MAT_med_c-arm_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_c-arm_c_bow_11",
+            "SM_med_c-arm_lift_col_9",
+            "SM_med_c-arm_push_bar_8"
+          ]
+        },
+        {
+          "name": "MAT_med_c-arm_abs_w",
+          "gltfMaterialName": "MAT_med_c-arm_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_c-arm_cart_body_6",
+            "SM_med_c-arm_cross_arm_10",
+            "SM_med_c-arm_intensifier_12"
+          ]
+        },
+        {
+          "name": "MAT_med_c-arm_dark",
+          "gltfMaterialName": "MAT_med_c-arm_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_c-arm_cw_+0.34_+0.14_4",
+            "SM_med_c-arm_cw_+0.34_+0.98_5",
+            "SM_med_c-arm_cw_-0.34_+0.14_2",
+            "SM_med_c-arm_cw_-0.34_+0.98_3",
+            "SM_med_c-arm_wheel_base_1",
+            "SM_med_c-arm_xray_tube_13"
+          ]
+        },
+        {
+          "name": "MAT_med_c-arm_teal",
+          "gltfMaterialName": "MAT_med_c-arm_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_c-arm_kbd_top_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "医疗设备",
+        "C型臂",
+        "c-arm"
+      ]
+    },
+    {
+      "id": "mri",
+      "name": "核磁共振机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/mri.webp",
+      "glbUrl": "glb/medical-kit/mri.glb",
+      "approxSizeMeters": [
+        2.15,
+        2.05,
+        2.75
+      ],
+      "description": "模型套件 · 医疗设备（核磁共振机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "核磁共振机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_mri_bore_led_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_bore_seg_+0.00_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_bore_seg_+0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_bore_seg_-0.42_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_couch_ped_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_couch_top_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_head_coil_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_magnet_base_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_mri_pad_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_mri_track_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_quench_pipe_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_shldr_+0.98_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_mri_shldr_-0.98_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_mri_mri_halo",
+          "gltfMaterialName": "MAT_med_mri_mri_halo",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.192,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_mri_bore_led_8"
+          ]
+        },
+        {
+          "name": "MAT_med_mri_abs_w",
+          "gltfMaterialName": "MAT_med_mri_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_mri_bore_seg_+0.00_2",
+            "SM_med_mri_bore_seg_+0.42_3",
+            "SM_med_mri_bore_seg_-0.42_1",
+            "SM_med_mri_couch_ped_11",
+            "SM_med_mri_head_coil_13",
+            "SM_med_mri_magnet_base_4",
+            "SM_med_mri_shldr_+0.98_6",
+            "SM_med_mri_shldr_-0.98_5"
+          ]
+        },
+        {
+          "name": "MAT_med_mri_vinyl",
+          "gltfMaterialName": "MAT_med_mri_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_mri_couch_top_12"
+          ]
+        },
+        {
+          "name": "MAT_med_mri_ecg",
+          "gltfMaterialName": "MAT_med_mri_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_mri_mri_pad_9"
+          ]
+        },
+        {
+          "name": "MAT_med_mri_dark",
+          "gltfMaterialName": "MAT_med_mri_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_mri_mri_track_10"
+          ]
+        },
+        {
+          "name": "MAT_med_mri_steel",
+          "gltfMaterialName": "MAT_med_mri_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_mri_quench_pipe_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "医疗设备",
+        "核磁共振机",
+        "mri"
+      ]
+    },
+    {
+      "id": "hospital-bed",
+      "name": "病床",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/hospital-bed.webp",
+      "glbUrl": "glb/medical-kit/hospital-bed.glb",
+      "approxSizeMeters": [
+        1.14,
+        1.9,
+        2.16
+      ],
+      "description": "模型套件 · 医疗设备（病床，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "病床",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_hospital-bed_foot_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_frame_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_head_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_leg_+0.48_+0.85_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_leg_+0.48_-0.85_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_leg_-0.48_+0.85_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_leg_-0.48_-0.85_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_mattress_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_rail_+0.48_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_hospital-bed_rail_-0.48_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_hospital-bed_abs_w",
+          "gltfMaterialName": "MAT_med_hospital-bed_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_hospital-bed_foot_4",
+            "SM_med_hospital-bed_frame_1",
+            "SM_med_hospital-bed_head_3"
+          ]
+        },
+        {
+          "name": "MAT_med_hospital-bed_steel",
+          "gltfMaterialName": "MAT_med_hospital-bed_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_hospital-bed_leg_+0.48_+0.85_10",
+            "SM_med_hospital-bed_leg_+0.48_-0.85_9",
+            "SM_med_hospital-bed_leg_-0.48_+0.85_7",
+            "SM_med_hospital-bed_leg_-0.48_-0.85_6"
+          ]
+        },
+        {
+          "name": "MAT_med_hospital-bed_vinyl",
+          "gltfMaterialName": "MAT_med_hospital-bed_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_hospital-bed_mattress_2"
+          ]
+        },
+        {
+          "name": "MAT_med_hospital-bed_teal",
+          "gltfMaterialName": "MAT_med_hospital-bed_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_hospital-bed_rail_+0.48_8",
+            "SM_med_hospital-bed_rail_-0.48_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "医疗设备",
+        "病床",
+        "hospital-bed"
+      ]
+    },
+    {
+      "id": "ultrasound",
+      "name": "超声设备",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/ultrasound.webp",
+      "glbUrl": "glb/medical-kit/ultrasound.glb",
+      "approxSizeMeters": [
+        0.68,
+        1.76,
+        0.82
+      ],
+      "description": "模型套件 · 医疗设备（超声设备，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "超声设备",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_ultrasound_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_kbd_keys_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_keyboard_deck_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_mon_arm_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_mon_h_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_mon_s_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_probe_+0.34_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_probe_-0.34_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_ultrasound_tower_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_ultrasound_dark",
+          "gltfMaterialName": "MAT_med_ultrasound_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_ultrasound_base_1",
+            "SM_med_ultrasound_kbd_keys_4",
+            "SM_med_ultrasound_mon_h_8"
+          ]
+        },
+        {
+          "name": "MAT_med_ultrasound_abs_w",
+          "gltfMaterialName": "MAT_med_ultrasound_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_ultrasound_keyboard_deck_3",
+            "SM_med_ultrasound_tower_2"
+          ]
+        },
+        {
+          "name": "MAT_med_ultrasound_steel",
+          "gltfMaterialName": "MAT_med_ultrasound_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_ultrasound_mon_arm_7"
+          ]
+        },
+        {
+          "name": "MAT_med_ultrasound_ecg",
+          "gltfMaterialName": "MAT_med_ultrasound_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_ultrasound_mon_s_9"
+          ]
+        },
+        {
+          "name": "MAT_med_ultrasound_teal",
+          "gltfMaterialName": "MAT_med_ultrasound_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_ultrasound_probe_+0.34_6",
+            "SM_med_ultrasound_probe_-0.34_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "医疗设备",
+        "超声设备",
+        "ultrasound"
+      ]
+    },
+    {
+      "id": "med-ct-scanner",
+      "name": "螺旋CT扫描仪",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-ct-scanner.webp",
+      "glbUrl": "glb/medical-kit/med-ct-scanner.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.1,
+        2.8
+      ],
+      "description": "模型套件 · 医疗设备（螺旋CT扫描仪，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "螺旋CT扫描仪",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-ct-scanner_base_plate_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_btn_+0.72_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_btn_-0.72_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_accent_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_cradle_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_pad_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_ped_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_ring_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_ct_track_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_foot_+0.82_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ct-scanner_foot_-0.82_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-ct-scanner_dark",
+          "gltfMaterialName": "MAT_med_med-ct-scanner_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-ct-scanner_base_plate_5",
+            "SM_med_med-ct-scanner_btn_+0.72_8",
+            "SM_med_med-ct-scanner_btn_-0.72_7",
+            "SM_med_med-ct-scanner_ct_cradle_10",
+            "SM_med_med-ct-scanner_ct_track_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ct-scanner_teal",
+          "gltfMaterialName": "MAT_med_med-ct-scanner_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-ct-scanner_ct_accent_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ct-scanner_vinyl",
+          "gltfMaterialName": "MAT_med_med-ct-scanner_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_med-ct-scanner_ct_pad_11"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ct-scanner_abs_w",
+          "gltfMaterialName": "MAT_med_med-ct-scanner_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-ct-scanner_ct_ped_9",
+            "SM_med_med-ct-scanner_ct_ring_1",
+            "SM_med_med-ct-scanner_foot_+0.82_4",
+            "SM_med_med-ct-scanner_foot_-0.82_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "螺旋CT扫描仪",
+        "med-ct-scanner"
+      ]
+    },
+    {
+      "id": "med-pet-ct",
+      "name": "PET-CT融合影像仪",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-pet-ct.webp",
+      "glbUrl": "glb/medical-kit/med-pet-ct.glb",
+      "approxSizeMeters": [
+        2.3,
+        2.15,
+        3.2
+      ],
+      "description": "模型套件 · 医疗设备（PET-CT融合影像仪，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "PET-CT融合影像仪",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-pet-ct_couch_ped_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_couch_top_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_fusion_seam_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_pet_track_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_pet_ui_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_ring_+0.34_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_ring_-0.46_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pet-ct_tandem_base_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-pet-ct_abs_w",
+          "gltfMaterialName": "MAT_med_med-pet-ct_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-pet-ct_couch_ped_6",
+            "SM_med_med-pet-ct_ring_+0.34_2",
+            "SM_med_med-pet-ct_ring_-0.46_1",
+            "SM_med_med-pet-ct_tandem_base_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pet-ct_vinyl",
+          "gltfMaterialName": "MAT_med_med-pet-ct_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_med-pet-ct_couch_top_7"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pet-ct_pet_glow",
+          "gltfMaterialName": "MAT_med_med-pet-ct_pet_glow",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#10b5ff",
+          "emissiveIntensity": 2.445,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-pet-ct_fusion_seam_3"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pet-ct_dark",
+          "gltfMaterialName": "MAT_med_med-pet-ct_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-pet-ct_pet_track_5"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pet-ct_ecg",
+          "gltfMaterialName": "MAT_med_med-pet-ct_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-pet-ct_pet_ui_8"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "PET-CT融合影像仪",
+        "med-pet-ct"
+      ]
+    },
+    {
+      "id": "med-dr-xray",
+      "name": "悬吊式DR拍片机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-dr-xray.webp",
+      "glbUrl": "glb/medical-kit/med-dr-xray.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.4,
+        2.0
+      ],
+      "description": "模型套件 · 医疗设备（悬吊式DR拍片机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "悬吊式DR拍片机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-dr-xray_bucky_arm_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_bucky_col_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_bucky_det_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_collimator_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_floor_rail_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_left_col_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_rail_top_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_table_base_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_table_top_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_tele_col_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dr-xray_tube_head_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-dr-xray_dark",
+          "gltfMaterialName": "MAT_med_med-dr-xray_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-dr-xray_bucky_arm_10",
+            "SM_med_med-dr-xray_collimator_8",
+            "SM_med_med-dr-xray_floor_rail_1",
+            "SM_med_med-dr-xray_table_top_3"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dr-xray_steel",
+          "gltfMaterialName": "MAT_med_med-dr-xray_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-dr-xray_bucky_col_9",
+            "SM_med_med-dr-xray_left_col_4",
+            "SM_med_med-dr-xray_rail_top_5",
+            "SM_med_med-dr-xray_tele_col_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dr-xray_abs_w",
+          "gltfMaterialName": "MAT_med_med-dr-xray_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-dr-xray_bucky_det_11",
+            "SM_med_med-dr-xray_table_base_2",
+            "SM_med_med-dr-xray_tube_head_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "悬吊式DR拍片机",
+        "med-dr-xray"
+      ]
+    },
+    {
+      "id": "med-dsa-angio",
+      "name": "DSA血管造影机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-dsa-angio.webp",
+      "glbUrl": "glb/medical-kit/med-dsa-angio.glb",
+      "approxSizeMeters": [
+        2.0,
+        2.3,
+        2.2
+      ],
+      "description": "模型套件 · 医疗设备（DSA血管造影机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "DSA血管造影机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-dsa-angio_boom_arm_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_boom_post_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_dsa_arc_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_dsa_scr_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_flat_panel_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_floor_rail_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_fp_trim_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_l_arm_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_mon_frame_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_robot_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_robot_turret_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_tbl_pad_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_tbl_ped_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_tbl_top_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dsa-angio_tube_housing_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-dsa-angio_steel",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-dsa-angio_boom_arm_13",
+            "SM_med_med-dsa-angio_boom_post_12",
+            "SM_med_med-dsa-angio_dsa_arc_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dsa-angio_ecg",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-dsa-angio_dsa_scr_15"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dsa-angio_abs_w",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-dsa-angio_flat_panel_5",
+            "SM_med_med-dsa-angio_l_arm_3",
+            "SM_med_med-dsa-angio_robot_turret_2",
+            "SM_med_med-dsa-angio_tbl_ped_9"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dsa-angio_dark",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-dsa-angio_floor_rail_8",
+            "SM_med_med-dsa-angio_mon_frame_14",
+            "SM_med_med-dsa-angio_robot_base_1",
+            "SM_med_med-dsa-angio_tbl_top_10",
+            "SM_med_med-dsa-angio_tube_housing_7"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dsa-angio_teal",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-dsa-angio_fp_trim_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dsa-angio_vinyl",
+          "gltfMaterialName": "MAT_med_med-dsa-angio_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_med-dsa-angio_tbl_pad_11"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "DSA血管造影机",
+        "med-dsa-angio"
+      ]
+    },
+    {
+      "id": "med-operating-table",
+      "name": "电动液压手术台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-operating-table.webp",
+      "glbUrl": "glb/medical-kit/med-operating-table.glb",
+      "approxSizeMeters": [
+        0.85,
+        1.1,
+        2.1
+      ],
+      "description": "模型套件 · 医疗设备（电动液压手术台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "电动液压手术台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-operating-table_acc_rail_+0.33_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_acc_rail_-0.33_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_back_pad_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_frame_spine_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_head_pad_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_leg_pad_+0.15_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_leg_pad_-0.15_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_pedestal_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_rbrk_+0.33_+0.55_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_rbrk_+0.33_-0.55_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_rbrk_-0.33_+0.55_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_rbrk_-0.33_-0.55_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-operating-table_seat_pad_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-operating-table_steel",
+          "gltfMaterialName": "MAT_med_med-operating-table_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-operating-table_acc_rail_+0.33_12",
+            "SM_med_med-operating-table_acc_rail_-0.33_9",
+            "SM_med_med-operating-table_base_1",
+            "SM_med_med-operating-table_frame_spine_3",
+            "SM_med_med-operating-table_pedestal_2",
+            "SM_med_med-operating-table_rbrk_+0.33_+0.55_14",
+            "SM_med_med-operating-table_rbrk_+0.33_-0.55_13",
+            "SM_med_med-operating-table_rbrk_-0.33_+0.55_11",
+            "SM_med_med-operating-table_rbrk_-0.33_-0.55_10"
+          ]
+        },
+        {
+          "name": "MAT_med_med-operating-table_dark",
+          "gltfMaterialName": "MAT_med_med-operating-table_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-operating-table_back_pad_5",
+            "SM_med_med-operating-table_head_pad_4",
+            "SM_med_med-operating-table_leg_pad_+0.15_8",
+            "SM_med_med-operating-table_leg_pad_-0.15_7",
+            "SM_med_med-operating-table_seat_pad_6"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "电动液压手术台",
+        "med-operating-table"
+      ]
+    },
+    {
+      "id": "med-shadowless-lamp",
+      "name": "双头LED无影手术灯",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-shadowless-lamp.webp",
+      "glbUrl": "glb/medical-kit/med-shadowless-lamp.glb",
+      "approxSizeMeters": [
+        1.4,
+        2.2,
+        1.4
+      ],
+      "description": "模型套件 · 医疗设备（双头LED无影手术灯，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "双头LED无影手术灯",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-shadowless-lamp_arm_+0.54_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_arm_-0.52_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_dome_+0.54_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_dome_-0.52_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_lens_+0.54_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_lens_-0.52_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-shadowless-lamp_mount_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-shadowless-lamp_steel",
+          "gltfMaterialName": "MAT_med_med-shadowless-lamp_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-shadowless-lamp_arm_+0.54_5",
+            "SM_med_med-shadowless-lamp_arm_-0.52_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-shadowless-lamp_abs_w",
+          "gltfMaterialName": "MAT_med_med-shadowless-lamp_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-shadowless-lamp_dome_+0.54_6",
+            "SM_med_med-shadowless-lamp_dome_-0.52_3",
+            "SM_med_med-shadowless-lamp_mount_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-shadowless-lamp_led_s",
+          "gltfMaterialName": "MAT_med_med-shadowless-lamp_led_s",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fbfdff",
+          "emissiveIntensity": 4.088,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-shadowless-lamp_lens_+0.54_7",
+            "SM_med_med-shadowless-lamp_lens_-0.52_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "双头LED无影手术灯",
+        "med-shadowless-lamp"
+      ]
+    },
+    {
+      "id": "med-anesthesia",
+      "name": "多功能麻醉机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-anesthesia.webp",
+      "glbUrl": "glb/medical-kit/med-anesthesia.glb",
+      "approxSizeMeters": [
+        0.85,
+        1.45,
+        0.78
+      ],
+      "description": "模型套件 · 医疗设备（多功能麻醉机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "多功能麻醉机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-anesthesia_bellows_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_cart_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_cw_+0.30_+0.24_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_cw_+0.30_-0.24_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_cw_-0.30_+0.24_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_cw_-0.30_-0.24_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_drw_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_drw_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_drw_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_mon_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_mscr_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_upright_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_vap_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_vap_1_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_vap_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-anesthesia_vap_bar_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-anesthesia_bel",
+          "gltfMaterialName": "MAT_med_med-anesthesia_bel",
+          "albedoColor": "#a8d8f0",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.58,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-anesthesia_bellows_14"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_abs_w",
+          "gltfMaterialName": "MAT_med_med-anesthesia_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-anesthesia_cart_1",
+            "SM_med_med-anesthesia_drw_1_7",
+            "SM_med_med-anesthesia_drw_2_8",
+            "SM_med_med-anesthesia_upright_9"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_dark",
+          "gltfMaterialName": "MAT_med_med-anesthesia_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-anesthesia_cw_+0.30_+0.24_5",
+            "SM_med_med-anesthesia_cw_+0.30_-0.24_4",
+            "SM_med_med-anesthesia_cw_-0.30_+0.24_3",
+            "SM_med_med-anesthesia_cw_-0.30_-0.24_2",
+            "SM_med_med-anesthesia_mon_15"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_teal",
+          "gltfMaterialName": "MAT_med_med-anesthesia_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-anesthesia_drw_0_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_ecg",
+          "gltfMaterialName": "MAT_med_med-anesthesia_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-anesthesia_mscr_16"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_vp_0",
+          "gltfMaterialName": "MAT_med_med-anesthesia_vp_0",
+          "albedoColor": "#7c3aed",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-anesthesia_vap_0_11"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_vp_1",
+          "gltfMaterialName": "MAT_med_med-anesthesia_vp_1",
+          "albedoColor": "#eab308",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-anesthesia_vap_1_12"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_vp_2",
+          "gltfMaterialName": "MAT_med_med-anesthesia_vp_2",
+          "albedoColor": "#2563eb",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-anesthesia_vap_2_13"
+          ]
+        },
+        {
+          "name": "MAT_med_med-anesthesia_steel",
+          "gltfMaterialName": "MAT_med_med-anesthesia_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-anesthesia_vap_bar_10"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "多功能麻醉机",
+        "med-anesthesia"
+      ]
+    },
+    {
+      "id": "med-ventilator",
+      "name": "ICU有创呼吸机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-ventilator.webp",
+      "glbUrl": "glb/medical-kit/med-ventilator.glb",
+      "approxSizeMeters": [
+        0.65,
+        1.5,
+        0.65
+      ],
+      "description": "模型套件 · 医疗设备（ICU有创呼吸机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "ICU有创呼吸机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-ventilator_column_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_hose_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_hose_arm_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_scr_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_scr_box_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_trim_b_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-ventilator_wheel_base_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-ventilator_abs_w",
+          "gltfMaterialName": "MAT_med_med-ventilator_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-ventilator_column_2",
+            "SM_med_med-ventilator_scr_box_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ventilator_teal",
+          "gltfMaterialName": "MAT_med_med-ventilator_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-ventilator_hose_1_7",
+            "SM_med_med-ventilator_trim_b_3"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ventilator_steel",
+          "gltfMaterialName": "MAT_med_med-ventilator_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-ventilator_hose_arm_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ventilator_ecg",
+          "gltfMaterialName": "MAT_med_med-ventilator_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-ventilator_scr_5"
+          ]
+        },
+        {
+          "name": "MAT_med_med-ventilator_dark",
+          "gltfMaterialName": "MAT_med_med-ventilator_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-ventilator_wheel_base_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "ICU有创呼吸机",
+        "med-ventilator"
+      ]
+    },
+    {
+      "id": "med-icu-pendant",
+      "name": "医用电动吊塔气柱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-icu-pendant.webp",
+      "glbUrl": "glb/medical-kit/med-icu-pendant.glb",
+      "approxSizeMeters": [
+        0.95,
+        2.3,
+        0.95
+      ],
+      "description": "模型套件 · 医疗设备（医用电动吊塔气柱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "医用电动吊塔气柱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-icu-pendant_arm_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-icu-pendant_ceil_mount_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-icu-pendant_gas_strip_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-icu-pendant_service_head_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-icu-pendant_tray_0.78_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-icu-pendant_tray_1.12_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-icu-pendant_steel",
+          "gltfMaterialName": "MAT_med_med-icu-pendant_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-icu-pendant_arm_2",
+            "SM_med_med-icu-pendant_tray_0.78_5",
+            "SM_med_med-icu-pendant_tray_1.12_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-icu-pendant_abs_w",
+          "gltfMaterialName": "MAT_med_med-icu-pendant_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-icu-pendant_ceil_mount_1",
+            "SM_med_med-icu-pendant_service_head_3"
+          ]
+        },
+        {
+          "name": "MAT_med_med-icu-pendant_teal",
+          "gltfMaterialName": "MAT_med_med-icu-pendant_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-icu-pendant_gas_strip_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "医用电动吊塔气柱",
+        "med-icu-pendant"
+      ]
+    },
+    {
+      "id": "med-monitor-stand",
+      "name": "多参数生命体征监护仪",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-monitor-stand.webp",
+      "glbUrl": "glb/medical-kit/med-monitor-stand.glb",
+      "approxSizeMeters": [
+        0.55,
+        1.5,
+        0.55
+      ],
+      "description": "模型套件 · 医疗设备（多参数生命体征监护仪，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "多参数生命体征监护仪",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-monitor-stand_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-monitor-stand_mon_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-monitor-stand_mscr_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-monitor-stand_pole_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-monitor-stand_dark",
+          "gltfMaterialName": "MAT_med_med-monitor-stand_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-monitor-stand_base_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-monitor-stand_abs_w",
+          "gltfMaterialName": "MAT_med_med-monitor-stand_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-monitor-stand_mon_3"
+          ]
+        },
+        {
+          "name": "MAT_med_med-monitor-stand_ecg",
+          "gltfMaterialName": "MAT_med_med-monitor-stand_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-monitor-stand_mscr_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-monitor-stand_steel",
+          "gltfMaterialName": "MAT_med_med-monitor-stand_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-monitor-stand_pole_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "多参数生命体征监护仪",
+        "med-monitor-stand"
+      ]
+    },
+    {
+      "id": "med-infusion-tower",
+      "name": "四通道输液泵架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-infusion-tower.webp",
+      "glbUrl": "glb/medical-kit/med-infusion-tower.glb",
+      "approxSizeMeters": [
+        0.5,
+        1.75,
+        0.5
+      ],
+      "description": "模型套件 · 医疗设备（四通道输液泵架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "四通道输液泵架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-infusion-tower_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pole_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pscr_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pscr_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pscr_2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pscr_3_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pump_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pump_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pump_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-infusion-tower_pump_3_9",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-infusion-tower_dark",
+          "gltfMaterialName": "MAT_med_med-infusion-tower_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-infusion-tower_base_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-infusion-tower_steel",
+          "gltfMaterialName": "MAT_med_med-infusion-tower_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-infusion-tower_pole_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-infusion-tower_ecg",
+          "gltfMaterialName": "MAT_med_med-infusion-tower_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-infusion-tower_pscr_0_4",
+            "SM_med_med-infusion-tower_pscr_1_6",
+            "SM_med_med-infusion-tower_pscr_2_8",
+            "SM_med_med-infusion-tower_pscr_3_10"
+          ]
+        },
+        {
+          "name": "MAT_med_med-infusion-tower_abs_w",
+          "gltfMaterialName": "MAT_med_med-infusion-tower_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-infusion-tower_pump_0_3",
+            "SM_med_med-infusion-tower_pump_1_5",
+            "SM_med_med-infusion-tower_pump_2_7",
+            "SM_med_med-infusion-tower_pump_3_9"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "四通道输液泵架",
+        "med-infusion-tower"
+      ]
+    },
+    {
+      "id": "med-dialysis",
+      "name": "血液透析机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-dialysis.webp",
+      "glbUrl": "glb/medical-kit/med-dialysis.glb",
+      "approxSizeMeters": [
+        0.72,
+        1.48,
+        0.72
+      ],
+      "description": "模型套件 · 医疗设备（血液透析机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "血液透析机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-dialysis_column_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_dial_brk_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_dialyzer_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_iv_brk_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_iv_pole_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_pump_rotor_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_scr_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_scr_box_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_trim_b_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dialysis_wheel_base_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-dialysis_abs_w",
+          "gltfMaterialName": "MAT_med_med-dialysis_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-dialysis_column_2",
+            "SM_med_med-dialysis_scr_box_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dialysis_steel",
+          "gltfMaterialName": "MAT_med_med-dialysis_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-dialysis_dial_brk_7",
+            "SM_med_med-dialysis_iv_brk_9",
+            "SM_med_med-dialysis_iv_pole_10"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dialysis_dlg",
+          "gltfMaterialName": "MAT_med_med-dialysis_dlg",
+          "albedoColor": "#c8e6f8",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.62,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-dialysis_dialyzer_8"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dialysis_dark",
+          "gltfMaterialName": "MAT_med_med-dialysis_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-dialysis_pump_rotor_6",
+            "SM_med_med-dialysis_wheel_base_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dialysis_ecg",
+          "gltfMaterialName": "MAT_med_med-dialysis_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-dialysis_scr_5"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dialysis_teal",
+          "gltfMaterialName": "MAT_med_med-dialysis_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-dialysis_trim_b_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "血液透析机",
+        "med-dialysis"
+      ]
+    },
+    {
+      "id": "med-dental-chair",
+      "name": "综合口腔治疗牙椅",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-dental-chair.webp",
+      "glbUrl": "glb/medical-kit/med-dental-chair.glb",
+      "approxSizeMeters": [
+        1.35,
+        1.55,
+        1.9
+      ],
+      "description": "模型套件 · 医疗设备（综合口腔治疗牙椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "综合口腔治疗牙椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-dental-chair_back_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_cusp_arm_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_cuspidor_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_dlamp_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_lamp_arm_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_lift_col_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-dental-chair_seat_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-dental-chair_vinyl",
+          "gltfMaterialName": "MAT_med_med-dental-chair_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_med-dental-chair_back_6",
+            "SM_med_med-dental-chair_seat_5"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dental-chair_abs_w",
+          "gltfMaterialName": "MAT_med_med-dental-chair_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-dental-chair_base_1",
+            "SM_med_med-dental-chair_cusp_arm_3",
+            "SM_med_med-dental-chair_cuspidor_4",
+            "SM_med_med-dental-chair_dlamp_8",
+            "SM_med_med-dental-chair_lift_col_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-dental-chair_steel",
+          "gltfMaterialName": "MAT_med_med-dental-chair_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-dental-chair_lamp_arm_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "综合口腔治疗牙椅",
+        "med-dental-chair"
+      ]
+    },
+    {
+      "id": "med-autoclave",
+      "name": "大型脉动真空灭菌器",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-autoclave.webp",
+      "glbUrl": "glb/medical-kit/med-autoclave.glb",
+      "approxSizeMeters": [
+        1.2,
+        1.95,
+        1.4
+      ],
+      "description": "模型套件 · 医疗设备（大型脉动真空灭菌器，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大型脉动真空灭菌器",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-autoclave_auto_ui_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_beacon_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_cam_handle_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_chamber_band_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_chamber_bezel_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_chamber_door_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_chassis_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_door_rail_l_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_door_rail_r_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_estop_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_gauge_face_0.18_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_gauge_face_0.38_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_gauge_rim_0.18_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_gauge_rim_0.38_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_header_panel_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-autoclave_steam_pipe_16",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-autoclave_ecg",
+          "gltfMaterialName": "MAT_med_med-autoclave_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-autoclave_auto_ui_10"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_st_bcn",
+          "gltfMaterialName": "MAT_med_med-autoclave_st_bcn",
+          "albedoColor": "#22c55e",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#2fff7c",
+          "emissiveIntensity": 2.01,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-autoclave_beacon_17"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_dark",
+          "gltfMaterialName": "MAT_med_med-autoclave_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-autoclave_cam_handle_7",
+            "SM_med_med-autoclave_chamber_bezel_3",
+            "SM_med_med-autoclave_header_panel_9",
+            "SM_med_med-autoclave_plinth_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_teal",
+          "gltfMaterialName": "MAT_med_med-autoclave_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-autoclave_chamber_band_8"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_ss_br",
+          "gltfMaterialName": "MAT_med_med-autoclave_ss_br",
+          "albedoColor": "#d4dde6",
+          "metallic": 0.9,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-autoclave_chamber_door_4",
+            "SM_med_med-autoclave_chassis_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_steel",
+          "gltfMaterialName": "MAT_med_med-autoclave_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-autoclave_door_rail_l_5",
+            "SM_med_med-autoclave_door_rail_r_6",
+            "SM_med_med-autoclave_gauge_rim_0.18_11",
+            "SM_med_med-autoclave_gauge_rim_0.38_13",
+            "SM_med_med-autoclave_steam_pipe_16"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_red",
+          "gltfMaterialName": "MAT_med_med-autoclave_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_med_med-autoclave_estop_15"
+          ]
+        },
+        {
+          "name": "MAT_med_med-autoclave_abs_w",
+          "gltfMaterialName": "MAT_med_med-autoclave_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-autoclave_gauge_face_0.18_12",
+            "SM_med_med-autoclave_gauge_face_0.38_14"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "大型脉动真空灭菌器",
+        "med-autoclave"
+      ]
+    },
+    {
+      "id": "med-biosafety-cab",
+      "name": "二级生物安全柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-biosafety-cab.webp",
+      "glbUrl": "glb/medical-kit/med-biosafety-cab.glb",
+      "approxSizeMeters": [
+        1.5,
+        2.1,
+        0.85
+      ],
+      "description": "模型套件 · 医疗设备（二级生物安全柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "二级生物安全柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-biosafety-cab_armrest_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_back_wall_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_bsc_ui_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_crossbar_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_exhaust_collar_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_footbar_+0.68_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_footbar_-0.68_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_hepa_hood_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_inner_back_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_inner_light_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_intake_grille_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_leg_+0.68_+0.34_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_leg_+0.68_-0.34_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_leg_-0.68_+0.34_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_leg_-0.68_-0.34_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_sash_bar_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_sash_glass_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_side_+0.71_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_side_-0.71_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_ss_deck_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-biosafety-cab_work_plenum_8",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-biosafety-cab_teal",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_armrest_11",
+            "SM_med_med-biosafety-cab_hepa_hood_19"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_abs_w",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_back_wall_12",
+            "SM_med_med-biosafety-cab_side_+0.71_16",
+            "SM_med_med-biosafety-cab_side_-0.71_15",
+            "SM_med_med-biosafety-cab_work_plenum_8"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_ecg",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_bsc_ui_20"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_dark",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_crossbar_7",
+            "SM_med_med-biosafety-cab_footbar_+0.68_6",
+            "SM_med_med-biosafety-cab_footbar_-0.68_3",
+            "SM_med_med-biosafety-cab_intake_grille_10",
+            "SM_med_med-biosafety-cab_leg_+0.68_+0.34_5",
+            "SM_med_med-biosafety-cab_leg_+0.68_-0.34_4",
+            "SM_med_med-biosafety-cab_leg_-0.68_+0.34_2",
+            "SM_med_med-biosafety-cab_leg_-0.68_-0.34_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_steel",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_exhaust_collar_21",
+            "SM_med_med-biosafety-cab_sash_bar_18"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_ss_in",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_ss_in",
+          "albedoColor": "#dce4ec",
+          "metallic": 0.88,
+          "roughness": 0.2,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_inner_back_13",
+            "SM_med_med-biosafety-cab_ss_deck_9"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_bsc_led",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_bsc_led",
+          "albedoColor": "#f0f9ff",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#f0f9ff",
+          "emissiveIntensity": 3.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_inner_light_14"
+          ]
+        },
+        {
+          "name": "MAT_med_med-biosafety-cab_bsg",
+          "gltfMaterialName": "MAT_med_med-biosafety-cab_bsg",
+          "albedoColor": "#60a5fa",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.42,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-biosafety-cab_sash_glass_17"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "二级生物安全柜",
+        "med-biosafety-cab"
+      ]
+    },
+    {
+      "id": "med-pharmacy-dispenser",
+      "name": "智能自动发药机柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-pharmacy-dispenser.webp",
+      "glbUrl": "glb/medical-kit/med-pharmacy-dispenser.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.2,
+        1.1
+      ],
+      "description": "模型套件 · 医疗设备（智能自动发药机柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "智能自动发药机柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-pharmacy-dispenser_cab_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_chute_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_disp_win_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_ph_ui_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_tray_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_tray_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_tray_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-pharmacy-dispenser_tray_3_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-pharmacy-dispenser_abs_w",
+          "gltfMaterialName": "MAT_med_med-pharmacy-dispenser_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-pharmacy-dispenser_cab_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pharmacy-dispenser_dark",
+          "gltfMaterialName": "MAT_med_med-pharmacy-dispenser_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-pharmacy-dispenser_chute_8"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pharmacy-dispenser_phg",
+          "gltfMaterialName": "MAT_med_med-pharmacy-dispenser_phg",
+          "albedoColor": "#3b6e94",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-pharmacy-dispenser_disp_win_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pharmacy-dispenser_ecg",
+          "gltfMaterialName": "MAT_med_med-pharmacy-dispenser_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-pharmacy-dispenser_ph_ui_7"
+          ]
+        },
+        {
+          "name": "MAT_med_med-pharmacy-dispenser_steel",
+          "gltfMaterialName": "MAT_med_med-pharmacy-dispenser_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-pharmacy-dispenser_tray_0_3",
+            "SM_med_med-pharmacy-dispenser_tray_1_4",
+            "SM_med_med-pharmacy-dispenser_tray_2_5",
+            "SM_med_med-pharmacy-dispenser_tray_3_6"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "智能自动发药机柜",
+        "med-pharmacy-dispenser"
+      ]
+    },
+    {
+      "id": "med-nurse-station",
+      "name": "智慧病房护士站台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-nurse-station.webp",
+      "glbUrl": "glb/medical-kit/med-nurse-station.glb",
+      "approxSizeMeters": [
+        3.2,
+        1.15,
+        1.2
+      ],
+      "description": "模型套件 · 医疗设备（智慧病房护士站台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "智慧病房护士站台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-nurse-station_counter_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_m_+0.00_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_m_+0.85_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_m_-0.85_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_ms_+0.00_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_ms_+0.85_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_ms_-0.85_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_teal_band_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-nurse-station_top_lip_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-nurse-station_abs_w",
+          "gltfMaterialName": "MAT_med_med-nurse-station_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-nurse-station_counter_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-nurse-station_dark",
+          "gltfMaterialName": "MAT_med_med-nurse-station_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-nurse-station_m_+0.00_6",
+            "SM_med_med-nurse-station_m_+0.85_8",
+            "SM_med_med-nurse-station_m_-0.85_4"
+          ]
+        },
+        {
+          "name": "MAT_med_med-nurse-station_ecg",
+          "gltfMaterialName": "MAT_med_med-nurse-station_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-nurse-station_ms_+0.00_7",
+            "SM_med_med-nurse-station_ms_+0.85_9",
+            "SM_med_med-nurse-station_ms_-0.85_5"
+          ]
+        },
+        {
+          "name": "MAT_med_med-nurse-station_teal",
+          "gltfMaterialName": "MAT_med_med-nurse-station_teal",
+          "albedoColor": "#0ea5e9",
+          "metallic": 0.12,
+          "roughness": 0.32,
+          "meshNames": [
+            "SM_med_med-nurse-station_teal_band_3",
+            "SM_med_med-nurse-station_top_lip_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "智慧病房护士站台",
+        "med-nurse-station"
+      ]
+    },
+    {
+      "id": "med-stretcher-trolley",
+      "name": "急诊液压转运平车",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-stretcher-trolley.webp",
+      "glbUrl": "glb/medical-kit/med-stretcher-trolley.glb",
+      "approxSizeMeters": [
+        0.82,
+        0.98,
+        2.05
+      ],
+      "description": "模型套件 · 医疗设备（急诊液压转运平车，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "急诊液压转运平车",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-stretcher-trolley_cast_+0.32_+0.76_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_cast_+0.32_-0.76_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_cast_-0.32_+0.76_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_cast_-0.32_-0.76_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_deck_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_hyd_+0.42_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_hyd_-0.42_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_iv_pole_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_lower_frame_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_o2_bottle_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_pad_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_srail_+0.42_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-stretcher-trolley_srail_-0.42_11",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-stretcher-trolley_dark",
+          "gltfMaterialName": "MAT_med_med-stretcher-trolley_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-stretcher-trolley_cast_+0.32_+0.76_5",
+            "SM_med_med-stretcher-trolley_cast_+0.32_-0.76_4",
+            "SM_med_med-stretcher-trolley_cast_-0.32_+0.76_3",
+            "SM_med_med-stretcher-trolley_cast_-0.32_-0.76_2",
+            "SM_med_med-stretcher-trolley_deck_9"
+          ]
+        },
+        {
+          "name": "MAT_med_med-stretcher-trolley_steel",
+          "gltfMaterialName": "MAT_med_med-stretcher-trolley_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-stretcher-trolley_hyd_+0.42_8",
+            "SM_med_med-stretcher-trolley_hyd_-0.42_7",
+            "SM_med_med-stretcher-trolley_iv_pole_13",
+            "SM_med_med-stretcher-trolley_srail_+0.42_12",
+            "SM_med_med-stretcher-trolley_srail_-0.42_11"
+          ]
+        },
+        {
+          "name": "MAT_med_med-stretcher-trolley_abs_w",
+          "gltfMaterialName": "MAT_med_med-stretcher-trolley_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-stretcher-trolley_lower_frame_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-stretcher-trolley_o2g",
+          "gltfMaterialName": "MAT_med_med-stretcher-trolley_o2g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-stretcher-trolley_o2_bottle_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-stretcher-trolley_vinyl",
+          "gltfMaterialName": "MAT_med_med-stretcher-trolley_vinyl",
+          "albedoColor": "#1d6fa5",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_med_med-stretcher-trolley_pad_10"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "急诊液压转运平车",
+        "med-stretcher-trolley"
+      ]
+    },
+    {
+      "id": "med-crash-cart",
+      "name": "抢救急救车除颤仪",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-crash-cart.webp",
+      "glbUrl": "glb/medical-kit/med-crash-cart.glb",
+      "approxSizeMeters": [
+        0.8,
+        1.25,
+        0.6
+      ],
+      "description": "模型套件 · 医疗设备（抢救急救车除颤仪，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "抢救急救车除颤仪",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-crash-cart_body_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_cw_+0.32_+0.22_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_cw_+0.32_-0.22_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_cw_-0.32_+0.22_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_cw_-0.32_-0.22_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_def_scr_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_defib_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_drw_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_drw_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_drw_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_drw_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_drw_4_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_hdl_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_hdl_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_hdl_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_hdl_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_hdl_4_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-crash-cart_iv_18",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-crash-cart_red",
+          "gltfMaterialName": "MAT_med_med-crash-cart_red",
+          "albedoColor": "#dc2626",
+          "metallic": 0.12,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_med_med-crash-cart_body_1",
+            "SM_med_med-crash-cart_drw_1_4",
+            "SM_med_med-crash-cart_drw_2_6",
+            "SM_med_med-crash-cart_drw_3_8",
+            "SM_med_med-crash-cart_drw_4_10"
+          ]
+        },
+        {
+          "name": "MAT_med_med-crash-cart_dark",
+          "gltfMaterialName": "MAT_med_med-crash-cart_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-crash-cart_cw_+0.32_+0.22_15",
+            "SM_med_med-crash-cart_cw_+0.32_-0.22_14",
+            "SM_med_med-crash-cart_cw_-0.32_+0.22_13",
+            "SM_med_med-crash-cart_cw_-0.32_-0.22_12"
+          ]
+        },
+        {
+          "name": "MAT_med_med-crash-cart_ecg",
+          "gltfMaterialName": "MAT_med_med-crash-cart_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-crash-cart_def_scr_17"
+          ]
+        },
+        {
+          "name": "MAT_med_med-crash-cart_abs_w",
+          "gltfMaterialName": "MAT_med_med-crash-cart_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-crash-cart_defib_16",
+            "SM_med_med-crash-cart_drw_0_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-crash-cart_steel",
+          "gltfMaterialName": "MAT_med_med-crash-cart_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-crash-cart_hdl_0_3",
+            "SM_med_med-crash-cart_hdl_1_5",
+            "SM_med_med-crash-cart_hdl_2_7",
+            "SM_med_med-crash-cart_hdl_3_9",
+            "SM_med_med-crash-cart_hdl_4_11",
+            "SM_med_med-crash-cart_iv_18"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "抢救急救车除颤仪",
+        "med-crash-cart"
+      ]
+    },
+    {
+      "id": "med-wheelchair",
+      "name": "医用折叠轮椅",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-wheelchair.webp",
+      "glbUrl": "glb/medical-kit/med-wheelchair.glb",
+      "approxSizeMeters": [
+        0.68,
+        0.98,
+        0.95
+      ],
+      "description": "模型套件 · 医疗设备（医用折叠轮椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "医用折叠轮椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-wheelchair_back_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_frame_+0.28_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_frame_-0.28_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_+0.28_rim_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_+0.28_spokes_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_+0.28_tire_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_-0.28_rim_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_-0.28_spokes_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_fw_-0.28_tire_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_push_+0.28_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_push_-0.28_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rear_ax_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_+0.28_rim_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_+0.28_spokes_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_+0.28_tire_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_-0.28_rim_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_-0.28_spokes_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_rw_-0.28_tire_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-wheelchair_seat_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-wheelchair_dark",
+          "gltfMaterialName": "MAT_med_med-wheelchair_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-wheelchair_back_2",
+            "SM_med_med-wheelchair_seat_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-wheelchair_steel",
+          "gltfMaterialName": "MAT_med_med-wheelchair_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-wheelchair_frame_+0.28_18",
+            "SM_med_med-wheelchair_frame_-0.28_10",
+            "SM_med_med-wheelchair_fw_+0.28_rim_16",
+            "SM_med_med-wheelchair_fw_+0.28_spokes_17",
+            "SM_med_med-wheelchair_fw_-0.28_rim_8",
+            "SM_med_med-wheelchair_fw_-0.28_spokes_9",
+            "SM_med_med-wheelchair_push_+0.28_19",
+            "SM_med_med-wheelchair_push_-0.28_11",
+            "SM_med_med-wheelchair_rear_ax_3",
+            "SM_med_med-wheelchair_rw_+0.28_rim_13",
+            "SM_med_med-wheelchair_rw_+0.28_spokes_14",
+            "SM_med_med-wheelchair_rw_-0.28_rim_5",
+            "SM_med_med-wheelchair_rw_-0.28_spokes_6"
+          ]
+        },
+        {
+          "name": "MAT_med_med-wheelchair_wtire2",
+          "gltfMaterialName": "MAT_med_med-wheelchair_wtire2",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-wheelchair_fw_+0.28_tire_15",
+            "SM_med_med-wheelchair_fw_-0.28_tire_7"
+          ]
+        },
+        {
+          "name": "MAT_med_med-wheelchair_wtire",
+          "gltfMaterialName": "MAT_med_med-wheelchair_wtire",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_med_med-wheelchair_rw_+0.28_tire_12",
+            "SM_med_med-wheelchair_rw_-0.28_tire_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "医用折叠轮椅",
+        "med-wheelchair"
+      ]
+    },
+    {
+      "id": "med-oxygen-manifold",
+      "name": "医用制氧中心机组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/medical-kit/med-oxygen-manifold.webp",
+      "glbUrl": "glb/medical-kit/med-oxygen-manifold.glb",
+      "approxSizeMeters": [
+        2.0,
+        2.0,
+        1.3
+      ],
+      "description": "模型套件 · 医疗设备（医用制氧中心机组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "医用制氧中心机组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_med_med-oxygen-manifold_back_rack_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_ctrl_panel_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_header_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_4_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_neck_5_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_o2_ui_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_3_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_4_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_pig_5_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_skid_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_med_med-oxygen-manifold_tank_5_18",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_med_med-oxygen-manifold_steel",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_steel",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.92,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_back_rack_2"
+          ]
+        },
+        {
+          "name": "MAT_med_med-oxygen-manifold_abs_w",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_abs_w",
+          "albedoColor": "#f2f5f9",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_ctrl_panel_22",
+            "SM_med_med-oxygen-manifold_tank_1_6",
+            "SM_med_med-oxygen-manifold_tank_3_12",
+            "SM_med_med-oxygen-manifold_tank_5_18"
+          ]
+        },
+        {
+          "name": "MAT_med_med-oxygen-manifold_cop",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_cop",
+          "albedoColor": "#b87333",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_header_21",
+            "SM_med_med-oxygen-manifold_neck_0_4",
+            "SM_med_med-oxygen-manifold_neck_1_7",
+            "SM_med_med-oxygen-manifold_neck_2_10",
+            "SM_med_med-oxygen-manifold_neck_3_13",
+            "SM_med_med-oxygen-manifold_neck_4_16",
+            "SM_med_med-oxygen-manifold_neck_5_19",
+            "SM_med_med-oxygen-manifold_pig_0_5",
+            "SM_med_med-oxygen-manifold_pig_1_8",
+            "SM_med_med-oxygen-manifold_pig_2_11",
+            "SM_med_med-oxygen-manifold_pig_3_14",
+            "SM_med_med-oxygen-manifold_pig_4_17",
+            "SM_med_med-oxygen-manifold_pig_5_20"
+          ]
+        },
+        {
+          "name": "MAT_med_med-oxygen-manifold_ecg",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_ecg",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.5,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_o2_ui_23"
+          ]
+        },
+        {
+          "name": "MAT_med_med-oxygen-manifold_dark",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_dark",
+          "albedoColor": "#27303d",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_skid_1"
+          ]
+        },
+        {
+          "name": "MAT_med_med-oxygen-manifold_o2g",
+          "gltfMaterialName": "MAT_med_med-oxygen-manifold_o2g",
+          "albedoColor": "#16a34a",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_med_med-oxygen-manifold_tank_0_3",
+            "SM_med_med-oxygen-manifold_tank_2_9",
+            "SM_med_med-oxygen-manifold_tank_4_15"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "医疗设备",
+        "医用制氧中心机组",
+        "med-oxygen-manifold"
+      ]
+    }
+  ]
+}

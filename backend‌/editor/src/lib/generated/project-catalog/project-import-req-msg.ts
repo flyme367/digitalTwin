@@ -50,8 +50,15 @@ name(optionalEncoding?:any):string|Uint8Array|null {
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
+folderId():string|null
+folderId(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+folderId(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startProjectImportReqMsg(builder:flatbuffers.Builder) {
-  builder.startObject(3);
+  builder.startObject(4);
 }
 
 static addDtpjBytes(builder:flatbuffers.Builder, dtpjBytesOffset:flatbuffers.Offset) {
@@ -78,16 +85,21 @@ static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
   builder.addFieldOffset(2, nameOffset, 0);
 }
 
+static addFolderId(builder:flatbuffers.Builder, folderIdOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(3, folderIdOffset, 0);
+}
+
 static endProjectImportReqMsg(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createProjectImportReqMsg(builder:flatbuffers.Builder, dtpjBytesOffset:flatbuffers.Offset, restoreDynamicSources:boolean, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createProjectImportReqMsg(builder:flatbuffers.Builder, dtpjBytesOffset:flatbuffers.Offset, restoreDynamicSources:boolean, nameOffset:flatbuffers.Offset, folderIdOffset:flatbuffers.Offset):flatbuffers.Offset {
   ProjectImportReqMsg.startProjectImportReqMsg(builder);
   ProjectImportReqMsg.addDtpjBytes(builder, dtpjBytesOffset);
   ProjectImportReqMsg.addRestoreDynamicSources(builder, restoreDynamicSources);
   ProjectImportReqMsg.addName(builder, nameOffset);
+  ProjectImportReqMsg.addFolderId(builder, folderIdOffset);
   return ProjectImportReqMsg.endProjectImportReqMsg(builder);
 }
 }

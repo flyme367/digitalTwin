@@ -489,7 +489,7 @@ test("wire.ts funnelLabelUnitColor and twinRenderer.ts FlatBuffer WidgetStyle pa
   const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), "backend\u200c/editor/src/components/SceneCanvas.tsx"), "utf8")
   assert.ok(canvasSrc.includes("?wire=3"))
   const twinSrc = fs.readFileSync(path.resolve(process.cwd(), "backend\u200c/editor/src/lib/twinRenderer.ts"), "utf8")
-  assert.ok(twinSrc.includes("?twin=27"))
+  assert.ok(twinSrc.includes("?twin=29"))
 })
 
 test("M4 R2 Fix 1-3 & 9: bar3dFaceColors/Highlights, colorConditions, Echarts kitSections, and boxFills", () => {
@@ -858,14 +858,14 @@ test("M4 R2 Fix 7-8 & 10: stateOverrides border*/panelBackground + deleteChartKe
   try {
     const dbRes = await executeDataSource({
       id: "ds-db",
-      name: "MySQL",
-      type: "mysql",
-      connectorType: "mysql",
+      name: "Oracle",
+      type: "oracle",
+      connectorType: "oracle",
       endpoint: "https://db-gateway.test/query",
       refreshSec: 0,
       sampleJson: "[]",
       updatedAt: "",
-      config: { host: "127.0.0.1", port: "3306", sql: "SELECT 1" },
+      config: { host: "127.0.0.1", port: "1521", sql: "SELECT 1" },
     })
     assert.equal(capturedDbTarget, "https://db-gateway.test/query")
     assert.equal(dbRes.tables[0]?.rows[0]?.value, 99)

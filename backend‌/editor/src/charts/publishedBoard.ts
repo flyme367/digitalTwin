@@ -10,6 +10,9 @@ import {
   applyResponsiveBoardLayout,
   resolvePreviewDisplayMode,
 } from "@/lib/boardResponsiveLayout"
+import { normalizeSceneCharts } from "@/lib/chartDocuments"
+import { propagateSelectionTransfer, resolveLinkedImageLayer } from "@/lib/linkageSelectionRuntime"
+import { evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
 import type {
   DataConditionDef,
   DataSourceDef,
@@ -22,7 +25,6 @@ import {
   CloudSessionReqMsg,
   ProjectCatalogEnvelope,
 } from "@/lib/generated/project-catalog/project_catalog"
-import { normalizeSceneCharts } from "@/lib/chartDocuments"
 import {
   DataRefreshManager,
   boardHasRowCarousel,
@@ -52,35 +54,42 @@ import {
   type StateConfigEntry as UnifiedStateConfigEntry,
 } from "@/lib/componentStates"
 import {
-  buildExtensionFunctionBody,
-  CESIUM_VIEWER_ANTI_PATTERN_WARNING,
-  createDualExtensionClass,
   createMountedCesiumBridge,
   createShanhaibiBoardScriptRegistry,
-  detectCesiumViewerAntiPattern,
-  hydrateExtensionClassInstance,
-  invokeExtensionDefaultLifecycle,
-  parseTwinExtensionHook,
-  parseTwinExtensionLanguage,
-  parseTwinExtensionSettingsJson,
-  SCRIPT_DESCRIPTOR_GLOBALS,
-  stripTwinExtensionHookPragma,
-  type ExtensionExecutionEnvelope,
-  type ShanhaibiElementHandle,
 } from "@/lib/cesiumCompatBridge"
 import {
   LuaScriptWorkerHost,
   collectChangedBoundRowsLuaTelemetry,
-  collectLua54ScriptsFromScene,
+  collectLua54ExtensionScriptsFromScene,
   collectLuaNodeSnapshotsFromScene,
   extractLuaTelemetryFromRows,
+  type LuaScriptWorkerLike,
 } from "@/lib/luaScriptHost"
+import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
+import {
+  buildBasicLayerPropPatch,
+  buildClonedLayerEntry,
+  buildLayerTextPatch,
+  buildLuaSceneNodesSnapshot,
+  createLayerEchartsProxy,
+  applyChartOptionWriteWithAliases,
+  readExtendedLayerOption,
+  readExtensionFileContent,
+  resolveDataSlotRowsForLayer,
+  resolveExtensionDataForLayer,
+  resolveExtensionFieldDataForLayer,
+  writeNestedOptionPreservingArrays,
+} from "@/lib/luaExtensionAdapterHelpers"
+import { normalizeLinkageConditions } from "@/lib/shanhaibiScriptRuntime"
 import type { LuaTelemetrySample } from "@/lib/luaScriptWire"
 import {
   installShanhaibiIframeBridge,
   type InstalledShanhaibiIframeBridge,
 } from "@/lib/shanhaibiIframeBridge"
+import { isBoardGroupPanel } from "@/lib/layerHierarchy"
 import {
+  createMap2dDrillTracker,
+  hydrateWhaleMap2dLayerData,
   isSearchControlLayer,
   resolveSearchToMapLinkage,
 } from "@/lib/whaleMap2dRuntime"
@@ -98,12 +107,9 @@ import {
   DEFAULT_BOARD_SETTINGS,
   isWhaleTwinLayer,
   type BoardDisplayMode,
-  type DevScriptEntry,
-  type DevScriptHook,
   type EditableLayer,
   type EditorStateItem,
   type InteractionRule,
-  type WidgetConfig,
 } from "@/lib/editorTypes"
 import {
   MEDIA_INTERACTION_TRIGGERS,
@@ -119,6 +125,7 @@ export { twinInteractionRuleToLayerRule } from "@/lib/layerInteractions"
 import type { Cuboid, ProjectBoard, Scene } from "@/lib/projects"
 import {
   applyKitRuntimeToLayers,
+  collectPopupRevealDescendantIds,
   handleKitLayerClick,
   kitTabLabels,
   resolveKitStateLayer,
@@ -141,6 +148,7 @@ import {
   type ChartElementEventPayload,
   type ChartInteractionCallbacks,
   type EngineTelemetry,
+  type TwinAssetProgress,
   type TwinBoardInput,
   type TwinCanvasEvent,
   type TwinDocumentInput,
@@ -623,6 +631,8 @@ export type MountPublishedProjectOptions = {
   initialParams?: Record<string, string>
   onBoardChange?: (board: ProjectBoard) => void
   onStatus?: (status: TwinHostStatus) => void
+  onAssetProgress?: (progress: TwinAssetProgress) => void
+  onAllAssetsReady?: (progress: TwinAssetProgress) => void
   onCanvasReplaced?: (nextCanvas: HTMLCanvasElement, prevCanvas: HTMLCanvasElement) => void
   onTelemetry?: (telemetry: EngineTelemetry) => void
   onGuestLogout?: () => void
@@ -632,10 +642,7 @@ export type MountPublishedProjectOptions = {
   onWidgetInteraction?: (event: Extract<TwinCanvasEvent, { type: "widgetInteraction" }>) => void
   onFullscreenControl?: (mode?: string) => void
   onScriptError?: (error: unknown, info: { layerId: string; scriptName: string }) => void
-}
-
-type StoredDevScript = DevScriptEntry & {
-  settingsJson?: string
+  luaWorkerFactory?: () => LuaScriptWorkerLike
 }
 
 function stripBoardNonMediaInteractions(board: TwinBoardInput): TwinBoardInput {
@@ -667,66 +674,6 @@ function stripDocNonMediaInteractions(doc: TwinDocumentInput): TwinDocumentInput
   return { ...doc, activeBoard, foreboard, backboard }
 }
 
-function isArrayIndex(key: string): boolean {
-  return /^(0|[1-9]\d*)$/.test(key)
-}
-
-function setPathParts(target: PlainRecord, parts: readonly string[], value: unknown): PlainRecord {
-  if (parts.length === 0) return target
-  const write = (container: unknown, idx: number): unknown => {
-    const key = parts[idx]!
-    if (idx === parts.length - 1) {
-      if (Array.isArray(container) && isArrayIndex(key)) {
-        const nextArr = [...container]
-        nextArr[Number(key)] = value
-        return nextArr
-      }
-      const base = isPlainRecord(container) ? container : {}
-      return { ...base, [key]: value }
-    }
-    const nextKey = parts[idx + 1]!
-    if (Array.isArray(container) && isArrayIndex(key)) {
-      const nextArr = [...container]
-      const arrIdx = Number(key)
-      const child = nextArr[arrIdx]
-      const childContainer =
-        Array.isArray(child) || isPlainRecord(child)
-          ? child
-          : isArrayIndex(nextKey)
-            ? []
-            : {}
-      nextArr[arrIdx] = write(childContainer, idx + 1)
-      return nextArr
-    }
-    const base = isPlainRecord(container) ? container : {}
-    const child = base[key]
-    const childContainer =
-      Array.isArray(child) || isPlainRecord(child)
-        ? child
-        : isArrayIndex(nextKey)
-          ? []
-          : {}
-    return { ...base, [key]: write(childContainer, idx + 1) }
-  }
-  return write(target, 0) as PlainRecord
-}
-
-function getPathParts(target: unknown, parts: readonly string[]): unknown {
-  let cur: unknown = target
-  for (const part of parts) {
-    if (cur === null || cur === undefined || typeof cur !== "object") return undefined
-    cur = Array.isArray(cur)
-      ? (isArrayIndex(part) ? cur[Number(part)] : undefined)
-      : (cur as PlainRecord)[part]
-  }
-  return cur
-}
-
-function getDotPath(target: unknown, path: string): unknown {
-  const parts = path.split(".").map((p) => p.trim()).filter(Boolean)
-  return getPathParts(target, parts)
-}
-
 function boardHasEnabledScripts(scene?: Scene | null): boolean {
   if (!scene) return false
   if (
@@ -746,6 +693,20 @@ function boardHasEnabledScripts(scene?: Scene | null): boolean {
     }
     const twinExts = (layer as EditableLayer).twinScene?.extensions
     if (Array.isArray(twinExts) && twinExts.some((s) => isPlainRecord(s) && s.enabled !== false)) {
+      return true
+    }
+  }
+  return false
+}
+
+function boardHasRunScriptInteractions(scene?: Scene | null): boolean {
+  if (!scene) return false
+  const hasRule = (rules?: readonly InteractionRule[]) =>
+    Array.isArray(rules) && rules.some((r) => r.enabled !== false && r.action === "run-script")
+  if (hasRule(scene.interactions as readonly InteractionRule[] | undefined)) return true
+  for (const layer of scene.cuboids ?? []) {
+    if (hasRule(layer.interactions as readonly InteractionRule[] | undefined)) return true
+    if (hasRule((layer as EditableLayer).twinScene?.interactions as readonly InteractionRule[] | undefined)) {
       return true
     }
   }
@@ -784,55 +745,6 @@ function buildResolvedTablesMap(
     map.set(ds.id, parsePayloadToTables(payload ?? [], ds))
   }
   return map
-}
-
-function getScriptsForLayer(layer: EditableLayer): StoredDevScript[] {
-  const out: StoredDevScript[] = []
-  const raw = layer.chart
-    ? (layer.chart.data as PlainRecord | undefined)?.tBarScripts
-    : (layer.widgetConfig as PlainRecord | undefined)?.tBarScripts
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (isPlainRecord(item) && typeof item.code === "string") {
-        out.push(item as StoredDevScript)
-      }
-    }
-  }
-  if (Array.isArray(layer.twinScene?.extensions)) {
-    for (const ext of layer.twinScene.extensions) {
-      if (!ext || typeof ext.code !== "string") continue
-      const settingsJson = parseTwinExtensionSettingsJson(ext)
-      out.push({
-        id: ext.id,
-        name: ext.name,
-        language: parseTwinExtensionLanguage(ext),
-        hook: parseTwinExtensionHook(ext),
-        enabled: ext.enabled,
-        code: stripTwinExtensionHookPragma(ext.code),
-        ...(settingsJson ? { settingsJson } : {}),
-      })
-    }
-  }
-  return out
-}
-
-function getSceneExtensionScripts(scene?: Scene | null): StoredDevScript[] {
-  if (!scene || !Array.isArray(scene.extensions)) return []
-  const out: StoredDevScript[] = []
-  for (const ext of scene.extensions) {
-    if (!ext || typeof ext.code !== "string") continue
-    const settingsJson = parseTwinExtensionSettingsJson(ext)
-    out.push({
-      id: ext.id,
-      name: ext.name,
-      language: parseTwinExtensionLanguage(ext),
-      hook: parseTwinExtensionHook(ext),
-      enabled: ext.enabled,
-      code: stripTwinExtensionHookPragma(ext.code),
-      ...(settingsJson ? { settingsJson } : {}),
-    })
-  }
-  return out
 }
 
 function getLayerRows(
@@ -1574,13 +1486,6 @@ export function mountPublishedProject(
   const layerPatchesByBoard = new Map<string, Map<string, Partial<EditableLayer>>>()
   // Per-board kit runtime overrides (panel-tab, popup, button-v2/image selection, buttons-v2, statesOptions)
   const kitOverridesByBoard = new Map<string, KitRuntimeOverrides>()
-  // Track mounted & ready script keys per board+layer+script so each hook runs once per board visit
-  const mountedScriptsRan = new Set<string>()
-  const readyScriptsRan = new Set<string>()
-  const mountedDefaultExports = new Map<string, unknown>()
-  const mountedInstancesByTargetKey = new Map<string, unknown[]>()
-  let extensionUpdateRafId: number | null = null
-  let lastExtensionUpdateMs = 0
   let lastActive3dNodeId: string | undefined
   type Published3dPopupEntry = {
     panelUid: string
@@ -2473,7 +2378,6 @@ export function mountPublishedProject(
   let twinTweenTimer: { kind: "raf" | "timeout"; id: number | ReturnType<typeof setTimeout> } | null = null
   const emittedE8Diagnostics = new Set<string>()
   let host: TwinCanvasHost | undefined
-  let inUpdateHook = false
   // Track edge-triggered data-condition rules
   const conditionRuleStates = new Map<string, boolean>()
   // Track last clicked chart element per layer for cancelTrigger toggle
@@ -2481,12 +2385,6 @@ export function mountPublishedProject(
   // Track layers where `layer-click` just fired in the current microtask batch to prevent double `click` rules
   const clickHandledInBatch = new Set<string>()
   const kitClickDeduper = createKitClickDeduper()
-  // Registered custom event handlers from Extension.on(...)
-  const extensionEventListeners = new Map<string, Set<(payload: unknown) => void>>()
-  const extensionListenersByBoard = new Map<
-    string,
-    Array<{ eventName: string; handler: (payload: unknown) => void }>
-  >()
   // Active delay timers to clear on board switch / dispose
   const activeDelayTimers = new Set<ReturnType<typeof setTimeout>>()
   const activeCameraDelayTimers = new Set<ReturnType<typeof setTimeout>>()
@@ -2526,10 +2424,19 @@ export function mountPublishedProject(
   let iframeBridgeRef: InstalledShanhaibiIframeBridge | null = null
   let remoteChannelRef: ShanhaibiRemoteChannelHandle | null = null
   let luaWorkerHost: LuaScriptWorkerHost | null = null
+  let luaExtensionBridge: LuaExtensionBridge | null = null
+  const map2dDrillTracker = createMap2dDrillTracker()
+  let suppressWatchedOptionSync = false
+  let loadedLuaBoardId: string | null = null
   let canvasEngineReady = false
-  const projectHasLuaScripts = boards.some((b) => collectLua54ScriptsFromScene(b.scene).length > 0)
+  const projectHasLuaScripts = boards.some(
+    (b) =>
+      collectLua54ExtensionScriptsFromScene(b.scene).sources.length > 0 ||
+      boardHasRunScriptInteractions(b.scene),
+  )
   const pendingLuaTelemetry = new Map<string, LuaTelemetrySample>()
   const pushedPublishedBoundRowSigs = new Map<string, string>()
+  const prevPublishedLuaDataSigs = new Map<string, string>()
   const MAX_PENDING_LUA_TELEMETRY = 10_000
 
   function stagePublishedLuaTelemetry(samples: readonly LuaTelemetrySample[]) {
@@ -2551,28 +2458,58 @@ export function mountPublishedProject(
     }
   }
 
-  function syncPublishedLuaWorker(targetBoard: ProjectBoard) {
+  function syncPublishedLuaWorker(targetBoard: ProjectBoard, forceBoot = false) {
     pushedPublishedBoundRowSigs.clear()
-    if (!canvasEngineReady || disposed || typeof Worker === "undefined") {
+    prevPublishedLuaDataSigs.clear()
+    const canCreateWorker = typeof Worker !== "undefined" || Boolean(options?.luaWorkerFactory)
+    const switchingBoard =
+      Boolean(loadedLuaBoardId) && loadedLuaBoardId !== targetBoard.id
+    if (switchingBoard && luaExtensionBridge) {
+      host?.clearLayerEcharts()
+      luaExtensionBridge.notifyLifecyclePhase("destroy")
+    }
+    if ((!canvasEngineReady && !forceBoot) || disposed || !canCreateWorker) {
+      if (!switchingBoard) {
+        luaExtensionBridge?.notifyLifecyclePhase("destroy")
+      }
+      luaExtensionBridge?.dispose()
+      luaExtensionBridge = null
       luaWorkerHost?.dispose()
       luaWorkerHost = null
+      loadedLuaBoardId = null
       return
     }
-    const scripts = collectLua54ScriptsFromScene(targetBoard.scene)
-    if (scripts.length === 0) {
+    const { sources: scripts, scriptMeta } = collectLua54ExtensionScriptsFromScene(targetBoard.scene)
+    if (scripts.length === 0 && !forceBoot && !boardHasRunScriptInteractions(targetBoard.scene)) {
+      if (luaWorkerHost && luaExtensionBridge && (canvasEngineReady || forceBoot) && !disposed) {
+        luaExtensionBridge.syncAll({})
+        luaWorkerHost.loadScripts([])
+        loadedLuaBoardId = targetBoard.id
+        return
+      }
+      if (!switchingBoard) {
+        luaExtensionBridge?.notifyLifecyclePhase("destroy")
+      }
+      luaExtensionBridge?.dispose()
+      luaExtensionBridge = null
       luaWorkerHost?.dispose()
       luaWorkerHost = null
+      loadedLuaBoardId = null
       return
     }
     let created = false
     if (!luaWorkerHost) {
       luaWorkerHost = new LuaScriptWorkerHost({
         fixedHz: 5,
+        ...(options?.luaWorkerFactory ? { createWorker: options.luaWorkerFactory } : {}),
         getNodeSnapshots: () =>
           collectLuaNodeSnapshotsFromScene(
             currentState.doc.activeBoard.scene ?? (boards[currentIndex] ?? boards[0])?.scene,
           ),
         getCanvasHost: () => host,
+        onExtensionRpc: (rpc) => {
+          luaExtensionBridge?.handleRpc(rpc)
+        },
         onAlarm: (alarm) => {
           if (typeof window !== "undefined") {
             window.dispatchEvent(new CustomEvent("dt:lua-alarm", { detail: alarm }))
@@ -2601,7 +2538,209 @@ export function mountPublishedProject(
       })
       created = true
     }
+    if (!luaExtensionBridge) {
+      luaExtensionBridge = new LuaExtensionBridge(wrapLuaWorkerHostDispatch(luaWorkerHost), {
+        getProjectSnapshot: () => {
+          const activeB = boards[currentIndex] ?? boards[0]
+          return {
+            id: activeB?.id ?? "",
+            name: project.name || "山海鲸可视化项目",
+            title: project.name || "山海鲸可视化项目",
+            currentBoardId: activeB?.id ?? "",
+            currentBoardName: activeB?.name ?? "",
+            variables: Object.fromEntries(runtimeParams.map((p) => [p.key, p.value])),
+          }
+        },
+        getSceneNodesSnapshot: () => {
+          const activeB = boards[currentIndex] ?? boards[0]
+          const cuboids = (activeB?.scene.cuboids ?? []).map((raw) => {
+            const patched = applyPatchesToLayer(activeB.id, raw)
+            if (patched.chart) {
+              return findBoardLayerWithState(patched.id)?.layer ?? patched
+            }
+            return patched
+          })
+          return buildLuaSceneNodesSnapshot(cuboids, {
+            boundRowsByNode: latestBoundRowsByNode,
+            nodes3d: activeB?.scene.nodes,
+          })
+        },
+        readLayerOption: (targetId, path) =>
+          scriptRegistry.resolveElementByTarget(targetId).getOption(path),
+        writeLayerOption: (targetId, path, value) => {
+          const el = scriptRegistry.resolveElementByTarget(targetId)
+          const prevVal = el.getOption(path)
+          suppressWatchedOptionSync = true
+          try {
+            el.setOption(path, value)
+          } finally {
+            suppressWatchedOptionSync = false
+          }
+          luaExtensionBridge?.notifyOptionChanged(targetId, path, value, prevVal)
+        },
+        setVariable: (varName, val) => {
+          updateParamValue(varName, String(val ?? ""))
+          recomputeAndSync()
+        },
+        applyLinkage: (targetId, conditions) => {
+          scriptRegistry.adapter.onApplyLinkage?.(
+            targetId,
+            conditions,
+            targetId === "__project__" ? "__script__" : targetId,
+          )
+        },
+        withdrawLinkage: (targetId, names) => {
+          scriptRegistry.adapter.onWithdrawLinkage?.(
+            targetId,
+            targetId === "__project__" ? "__script__" : targetId,
+            names,
+          )
+        },
+        applySelection: (targetId, selection) => {
+          scriptRegistry.adapter.onApplySelection(
+            targetId,
+            selection && typeof selection === "object"
+              ? (selection as Record<string, unknown>)
+              : { value: selection },
+            targetId,
+          )
+        },
+        withdrawSelection: (targetId) => {
+          scriptRegistry.adapter.onWithdrawSelection(targetId, targetId)
+        },
+        emitElementEvent: (targetId, eventName, payload) => {
+          const resolvedLayerId = targetId || "__board__"
+          runCustomEventRules(eventName, payload, resolvedLayerId)
+          if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+            window.dispatchEvent(
+              new CustomEvent("dt:dev-event", {
+                detail: { eventName, payload, layerId: resolvedLayerId, internalDispatched: true },
+              }),
+            )
+          }
+        },
+        readData: (targetId, path, opts) => {
+          const layer = findBoardLayerWithState(targetId)?.layer
+          return resolveExtensionDataForLayer(layer, path, opts, latestBoundRowsByNode)
+        },
+        readFieldData: (targetId, fields, _propNames, opts) => {
+          const layer = findBoardLayerWithState(targetId)?.layer
+          return resolveExtensionFieldDataForLayer(
+            layer,
+            fields,
+            opts,
+            latestBoundRowsByNode,
+            currentState.defaultRows,
+          )
+        },
+        readFile: (file, filePath, format) => readExtensionFileContent(file, filePath, format),
+        map2dDrillTo: (targetId: string, adcode: string, name?: string) => {
+          const found = getUnstrippedLayer(targetId)
+          if (found?.layer.category === "map") {
+            const prevWc = (found.layer.widgetConfig ?? {}) as PlainRecord
+            let rootObj: PlainRecord = {}
+            if (typeof prevWc.content === "string" && prevWc.content.trim().startsWith("{")) {
+              try {
+                const parsed = JSON.parse(prevWc.content) as unknown
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                  rootObj = parsed as PlainRecord
+                }
+              } catch {
+                rootObj = {}
+              }
+            }
+            const prevEnv =
+              rootObj.__whaleMap2d && typeof rootObj.__whaleMap2d === "object"
+                ? (rootObj.__whaleMap2d as PlainRecord)
+                : {}
+            const env: PlainRecord = { ...prevEnv, activeAdcode: adcode }
+            if (typeof name === "string" && name.trim()) {
+              env.activeAdcodeName = name.trim()
+            } else {
+              delete env.activeAdcodeName
+            }
+            setLayerPatch(found.boardId, targetId, {
+              widgetConfig: {
+                ...prevWc,
+                content: JSON.stringify({ ...rootObj, __whaleMap2d: env }),
+              } as EditableLayer["widgetConfig"],
+            })
+            recomputeAndSync()
+          }
+          host?.map2dDrillTo(targetId, adcode, name ?? "")
+        },
+        map2dDrillUp: (targetId: string) => {
+          host?.map2dDrillBack(targetId)
+        },
+        map2dFlyTo: (
+          targetId: string,
+          lon: number,
+          lat: number,
+          zoom: number,
+          durationMs: number,
+        ) => {
+          host?.map2dFlyTo(targetId, lon, lat, zoom, durationMs)
+        },
+        callLayerEcharts: (targetId, method, args) => {
+          if (method === "setOption") {
+            const found = getUnstrippedLayer(targetId)
+            if (found?.layer.chart) {
+              const prevChart =
+                (found.layer.chart.data.chart as PlainRecord | undefined) ?? {}
+              if (prevChart.__echartsOverlayActive !== true) {
+                setChartOptionPatch(found.boardId, targetId, { __echartsOverlayActive: true })
+                recomputeAndSync()
+              }
+            }
+          }
+          host?.callLayerEcharts(targetId, method, args)
+        },
+        getIframeElement: (targetId) => host?.getIframeElement(targetId) ?? null,
+        cloneElement: (targetId, newName) => {
+          const found = getUnstrippedLayer(targetId)
+          if (!found) return null
+          const cloned = buildClonedLayerEntry(found.layer, newName)
+          const b = boards.find((item) => item.id === found.boardId)
+          if (b) {
+            b.scene = {
+              ...b.scene,
+              cuboids: [...(b.scene.cuboids ?? []), cloned],
+            }
+            recomputeAndSync()
+          }
+          return {
+            id: cloned.id,
+            key: cloned.id,
+            name: cloned.name || cloned.id,
+            type: cloned.kit?.widgetType ?? cloned.chart?.kind ?? "layer",
+            visible: !cloned.hidden,
+            options: {},
+          }
+        },
+        removeElement: (targetId) => {
+          const found = getUnstrippedLayer(targetId)
+          if (!found) return false
+          setLayerPatch(found.boardId, targetId, { hidden: true })
+          recomputeAndSync()
+          return true
+        },
+        switchBoard: (boardTarget) => selectBoard(boardTarget),
+        switchState: (stateId, targetId) =>
+          makeInteractionCallbacks(targetId || "__board__").switchState?.(
+            stateId || "default",
+            targetId,
+          ),
+      })
+    }
     luaWorkerHost.loadScripts(scripts)
+    loadedLuaBoardId = targetBoard.id
+    const extScriptIds = Object.values(scriptMeta)
+      .filter((m) => m.isExtension)
+      .map((m) => m.scriptId)
+    luaExtensionBridge.syncAll(scriptMeta)
+    if (extScriptIds.length > 0) {
+      luaExtensionBridge.startLifecycle(extScriptIds)
+    }
     if (latestBoundRowsByNode.size > 0) {
       const initialBoundSamples = collectChangedBoundRowsLuaTelemetry(
         latestBoundRowsByNode,
@@ -2619,6 +2758,40 @@ export function mountPublishedProject(
     }
     if (created) {
       luaWorkerHost.start()
+    }
+  }
+
+  function ensurePublishedLuaBridge(): LuaExtensionBridge | null {
+    if (disposed) return null
+    if (!luaExtensionBridge) {
+      const activeBoard = boards[currentIndex] ?? boards[0]
+      if (activeBoard) {
+        syncPublishedLuaWorker(activeBoard, true)
+      }
+    }
+    return luaExtensionBridge
+  }
+
+  function dispatchPublishedClickToLua(
+    triggerPayload?: unknown,
+    filterOwnerId?: string,
+    skipElementDispatch?: boolean,
+  ) {
+    const payloadNodeId =
+      isPlainRecord(triggerPayload) && typeof triggerPayload.nodeId === "string"
+        ? triggerPayload.nodeId
+        : ""
+    const targetLayerId =
+      isPlainRecord(triggerPayload) && typeof triggerPayload.layerId === "string"
+        ? triggerPayload.layerId
+        : filterOwnerId || ""
+    luaWorkerHost?.dispatchEvent({
+      ...(payloadNodeId ? { targetNodeId: payloadNodeId } : {}),
+      eventName: "click",
+      payloadJson: JSON.stringify(triggerPayload ?? {}),
+    })
+    if (!skipElementDispatch && targetLayerId) {
+      luaExtensionBridge?.dispatchElementEvent(targetLayerId, "click", triggerPayload)
     }
   }
 
@@ -2719,9 +2892,7 @@ export function mountPublishedProject(
       renderPublished3dPopups()
     },
     runClickScripts: (layerId, ev) => {
-      if (runScriptsForHook("click", layerId, ev)) {
-        recomputeAndSync()
-      }
+      dispatchPublishedClickToLua(ev, layerId)
     },
     onEventDispatched: (ev, twinScene) => {
       if (
@@ -2998,30 +3169,7 @@ export function mountPublishedProject(
     readLayerOption: (targetLayerId, path) => {
       const found = findBoardLayerWithState(targetLayerId)
       if (!found) return undefined
-      const optObj = (found.layer.chart?.data.chart as PlainRecord | undefined) ?? {}
-      if (path === undefined) return structuredClone(optObj)
-      const parts = Array.isArray(path)
-        ? path.map(String).map((p) => p.trim()).filter(Boolean)
-        : String(path).replace(/^chart\./, "").split(".").map((p) => p.trim()).filter(Boolean)
-      if (parts.length === 0) return structuredClone(optObj)
-      if (parts[0] === "basic" && parts.length >= 2) {
-        const k = parts[1]!
-        if (k === "opacity") return Math.round((found.layer.opacity ?? 1) * 100)
-        if (k === "hidden") return Boolean(found.layer.hidden)
-        if (k === "rotation") return found.layer.rotation ?? 0
-        const c = found.layer.center ?? [0, 0, 0]
-        const s = found.layer.size ?? [4, 1, 2]
-        if (k === "x") return c[0]
-        if (k === "y") return c[2]
-        if (k === "width") return s[0]
-        if (k === "height") return s[2]
-      }
-      let cur: unknown = optObj
-      for (const seg of parts) {
-        if (cur === null || cur === undefined || typeof cur !== "object") return undefined
-        cur = (cur as Record<string, unknown>)[seg]
-      }
-      return cur !== undefined ? structuredClone(cur) : undefined
+      return readExtendedLayerOption(found.layer, path)
     },
     writeLayerOption: (targetLayerId, pathOrPatch, value) => {
       const found = getUnstrippedLayer(targetLayerId)
@@ -3031,44 +3179,94 @@ export function mountPublishedProject(
         : typeof pathOrPatch === "string"
           ? pathOrPatch.replace(/^chart\./, "").split(".").filter(Boolean)
           : null
-      if (parts && parts.length >= 2 && parts[0] === "basic") {
-        const k = parts[1]!
-        if (k === "opacity" && Number.isFinite(Number(value))) {
-          setLayerPatch(found.boardId, targetLayerId, {
-            opacity: Math.max(0, Math.min(1, Number(value) / 100)),
-          })
+      if (parts && parts.length === 1 && (parts[0] === "text" || parts[0] === "content")) {
+        setLayerPatch(found.boardId, targetLayerId, buildLayerTextPatch(found.layer, String(value ?? "")))
+        recomputeAndSync()
+        return
+      }
+      if (parts && parts.length >= 2 && parts[0] === "widgetConfig") {
+        const field = parts[1]!
+        setLayerPatch(found.boardId, targetLayerId, {
+          widgetConfig: { [field]: value } as EditableLayer["widgetConfig"],
+        })
+        recomputeAndSync()
+        return
+      }
+      if (
+        parts &&
+        parts.length === 1 &&
+        (parts[0] === "opacity" || parts[0] === "hidden" || parts[0] === "rotation")
+      ) {
+        const topPatch = buildBasicLayerPropPatch(found.layer, parts[0], value)
+        if (topPatch) {
+          setLayerPatch(found.boardId, targetLayerId, topPatch)
           recomputeAndSync()
           return
         }
-        if (k === "hidden") {
-          setLayerPatch(found.boardId, targetLayerId, { hidden: Boolean(value) })
+      }
+      if (parts && parts.length >= 1 && parts[0] === "basic") {
+        const basicPatch =
+          parts.length === 1 && isPlainRecord(value)
+            ? buildBasicLayerPropPatch(found.layer, value)
+            : parts.length >= 2
+              ? buildBasicLayerPropPatch(found.layer, parts[1]!, value)
+              : null
+        if (basicPatch) {
+          setLayerPatch(found.boardId, targetLayerId, basicPatch)
           recomputeAndSync()
           return
         }
       }
       if (parts && parts.length > 0 && found.layer.chart) {
         const prevChart = ((found.layer.chart.data.chart as PlainRecord | undefined) ?? {})
-        const nextChart = structuredClone(prevChart)
-        let cur: PlainRecord = nextChart
-        for (let i = 0; i < parts.length - 1; i += 1) {
-          const seg = parts[i]!
-          if (!cur[seg] || typeof cur[seg] !== "object" || Array.isArray(cur[seg])) {
-            cur[seg] = {}
-          }
-          cur = cur[seg] as PlainRecord
-        }
-        cur[parts[parts.length - 1]!] = value
-        setChartOptionPatch(found.boardId, targetLayerId, { [parts[0]!]: nextChart[parts[0]!] })
+        const { patchDelta } = applyChartOptionWriteWithAliases(prevChart, parts, value)
+        setChartOptionPatch(found.boardId, targetLayerId, patchDelta)
         recomputeAndSync()
-      } else if (!parts && isPlainRecord(pathOrPatch) && found.layer.chart) {
-        setChartOptionPatch(found.boardId, targetLayerId, pathOrPatch)
+      } else if (parts && parts.length > 0 && found.layer.kit) {
+        const prevOpts = (found.layer.kit.source?.options as PlainRecord | undefined) ?? {}
+        const nextOpts = writeNestedOptionPreservingArrays(prevOpts, parts, value)
+        setLayerPatch(found.boardId, targetLayerId, {
+          kit: { ...found.layer.kit, source: { ...found.layer.kit.source, options: nextOpts } },
+        })
+        recomputeAndSync()
+      } else if (parts && parts.length > 0) {
+        const prevCfg = (found.layer.widgetConfig as PlainRecord | undefined) ?? {}
+        const nextCfg = writeNestedOptionPreservingArrays(prevCfg, parts, value)
+        setLayerPatch(found.boardId, targetLayerId, {
+          widgetConfig: nextCfg as EditableLayer["widgetConfig"],
+        })
+        recomputeAndSync()
+      } else if (!parts && isPlainRecord(pathOrPatch)) {
+        if (isPlainRecord(pathOrPatch.basic)) {
+          const basicPatch = buildBasicLayerPropPatch(found.layer, pathOrPatch.basic)
+          if (basicPatch) {
+            setLayerPatch(found.boardId, targetLayerId, basicPatch)
+          }
+        }
+        if (found.layer.chart) {
+          const chartEntries = Object.fromEntries(
+            Object.entries(pathOrPatch).filter(([k]) => k !== "basic"),
+          )
+          if (Object.keys(chartEntries).length > 0) {
+            setChartOptionPatch(found.boardId, targetLayerId, chartEntries)
+          }
+        }
         recomputeAndSync()
       }
     },
     readLayerRows: (targetLayerId) => {
       const found = findBoardLayerWithState(targetLayerId)
+      const bound = latestBoundRowsByNode.get(targetLayerId)
+      if (bound) return structuredClone(bound) as Record<string, unknown>[]
       const rows = (found?.layer.chart?.data as PlainRecord | undefined)?.rows
       return Array.isArray(rows) ? (structuredClone(rows) as Record<string, unknown>[]) : []
+    },
+    resolveDataSlotRows: (targetLayerId, paths) => {
+      const found = findBoardLayerWithState(targetLayerId)
+      if (!found) return null
+      return {
+        rows: resolveDataSlotRowsForLayer(found.layer, paths, latestBoundRowsByNode),
+      }
     },
     getMountedInstanceForLayer: (targetLayerId) => {
       const board = boards[currentIndex] ?? boards[0]
@@ -3087,7 +3285,22 @@ export function mountPublishedProject(
           !targetLayer.kit &&
           !targetLayer.widgetConfig)
       if (!is3dContext) {
-        return targetLayer?.chart?.data.chart ?? targetLayer?.widgetConfig ?? null
+        if (targetLayer?.chart) {
+          return createLayerEchartsProxy(
+            targetLayerId,
+            (id, method, args) => host?.callLayerEcharts(id, method, args),
+            (id) => {
+              const found = getUnstrippedLayer(id)
+              if (!found?.layer.chart) return
+              const prevChart =
+                (found.layer.chart.data.chart as PlainRecord | undefined) ?? {}
+              if (prevChart.__echartsOverlayActive === true) return
+              setChartOptionPatch(found.boardId, id, { __echartsOverlayActive: true })
+              recomputeAndSync()
+            },
+          )
+        }
+        return targetLayer?.widgetConfig ?? null
       }
       const twinScene =
         targetLayerId === "__scene__"
@@ -3125,15 +3338,45 @@ export function mountPublishedProject(
         },
       })
     },
-    getExtensionInstancesForTarget: (targetKey) => {
-      return [...(mountedInstancesByTargetKey.get(targetKey) ?? [])]
-    },
+    getExtensionInstancesForTarget: () => [],
     onApplySelection: (targetId, selectionRecord) => {
       const activeBoard = boards[currentIndex] ?? boards[0]
       if (!activeBoard || !targetId) return
       setLayerPatch(activeBoard.id, targetId, {
         widgetConfig: { activeSelectionTransfer: selectionRecord } as EditableLayer["widgetConfig"],
       })
+      const activeCuboids = (activeBoard.scene.cuboids ?? []) as EditableLayer[]
+      const srcLayer = activeCuboids.find((l) => l.id === targetId)
+      if (srcLayer) {
+        const propagated = propagateSelectionTransfer({
+          sourceLayer: srcLayer,
+          selection: selectionRecord,
+          allLayers: activeCuboids,
+          dataSources: getEffectiveSources(),
+          forceAllowOutgoing: true,
+        })
+        const overrides = getKitOverrides(activeBoard.id)
+        for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+          const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+          const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+          const keyVal = propagated.activeKeyByLayerId.get(recvId)
+          setLayerPatch(activeBoard.id, recvId, {
+            widgetConfig: {
+              activeSelectionTransfer: transfer,
+              ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+            } as EditableLayer["widgetConfig"],
+          })
+          if (tabIdx !== undefined) {
+            overrides.tabByLayerId = { ...overrides.tabByLayerId, [recvId]: tabIdx }
+          }
+          if (rowIdx !== undefined && rowIdx !== null) {
+            overrides.activeIndexByLayerId = { ...overrides.activeIndexByLayerId, [recvId]: rowIdx }
+          }
+          if (keyVal !== undefined && keyVal !== null) {
+            overrides.activeKeyByLayerId = { ...overrides.activeKeyByLayerId, [recvId]: keyVal }
+          }
+        }
+      }
       recomputeAndSync()
     },
     onWithdrawSelection: (targetId) => {
@@ -3142,20 +3385,41 @@ export function mountPublishedProject(
       setLayerPatch(activeBoard.id, targetId, {
         widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
       })
+      const activeCuboids = (activeBoard.scene.cuboids ?? []) as EditableLayer[]
+      const srcLayer = activeCuboids.find((l) => l.id === targetId)
+      if (srcLayer) {
+        const propagated = propagateSelectionTransfer({
+          sourceLayer: srcLayer,
+          selection: null,
+          allLayers: activeCuboids,
+          forceAllowOutgoing: true,
+        })
+        const overrides = getKitOverrides(activeBoard.id)
+        for (const recvId of propagated.selectionTransferByLayerId.keys()) {
+          setLayerPatch(activeBoard.id, recvId, {
+            widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
+          })
+          if (overrides.activeIndexByLayerId) delete overrides.activeIndexByLayerId[recvId]
+          if (overrides.activeKeyByLayerId) delete overrides.activeKeyByLayerId[recvId]
+        }
+      }
       recomputeAndSync()
     },
     onApplyLinkage: (targetId, filter, sourceLayerId) => {
-      const entries = Object.entries(filter)
-      if (entries.length === 0) return
-      const [col, val] = entries[0]!
+      const conditions = normalizeLinkageConditions(filter)
+      if (conditions.length === 0) return
       const effSourceId = sourceLayerId || targetId || "__script__"
       const srcLayer = getUnstrippedLayer(effSourceId)?.layer
       const srcData = (srcLayer?.chart?.data ?? {}) as PlainRecord
-      const sourceMode =
+      const sourceMode: "local" | "public" =
         srcData.sourceMode === "public" || srcData.dataSourceMode === "public" ? "public" : "local"
+      const rowObj: PlainRecord = {}
+      for (const cond of conditions) {
+        rowObj[cond.name] = cond.value
+      }
       linkageSelections = [
         ...linkageSelections.filter((s) => s.sourceLayerId !== effSourceId),
-        {
+        ...conditions.map((cond) => ({
           sourceLayerId: effSourceId,
           sourceMode,
           ...(typeof srcData.publicSourceId === "string"
@@ -3164,18 +3428,24 @@ export function mountPublishedProject(
           ...(typeof srcData.publicTableId === "string"
             ? { publicTableId: srcData.publicTableId }
             : {}),
-          categoryField: col,
-          categoryValue: String(val ?? ""),
-          row: filter,
-        },
+          categoryField: cond.name,
+          categoryValue: String(cond.value ?? ""),
+          row: rowObj,
+        })),
       ]
       runtimeDirty = true
       recomputeAndSync()
     },
-    onWithdrawLinkage: (targetId, sourceLayerId) => {
-      linkageSelections = linkageSelections.filter(
-        (s) => s.sourceLayerId !== (sourceLayerId || targetId || "__script__"),
-      )
+    onWithdrawLinkage: (targetId, sourceLayerId, names) => {
+      const effSourceId = sourceLayerId || targetId || "__script__"
+      if (names && names.length > 0) {
+        const dropSet = new Set(names)
+        linkageSelections = linkageSelections.filter(
+          (s) => !(s.sourceLayerId === effSourceId && s.categoryField && dropSet.has(s.categoryField)),
+        )
+      } else {
+        linkageSelections = linkageSelections.filter((s) => s.sourceLayerId !== effSourceId)
+      }
       runtimeDirty = true
       recomputeAndSync()
     },
@@ -3219,932 +3489,6 @@ export function mountPublishedProject(
       }
     },
   })
-
-  function ensurePublishedExtensionUpdateLoop() {
-    if (typeof requestAnimationFrame !== "function") return
-    const hasActiveUpdater = Array.from(mountedDefaultExports.values()).some(
-      (inst) =>
-        Boolean(inst) &&
-        typeof inst === "object" &&
-        typeof (inst as { update?: unknown }).update === "function",
-    )
-    if (!hasActiveUpdater || disposed) {
-      if (extensionUpdateRafId !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(extensionUpdateRafId)
-        extensionUpdateRafId = null
-      }
-      return
-    }
-    if (extensionUpdateRafId !== null) return
-    lastExtensionUpdateMs = typeof performance !== "undefined" ? performance.now() : Date.now()
-    const stepFrame = (nowMs: number) => {
-      extensionUpdateRafId = null
-      if (disposed) return
-      const dtSec = Math.min(0.1, Math.max(0.001, (nowMs - lastExtensionUpdateMs) / 1000))
-      lastExtensionUpdateMs = nowMs
-      if (runScriptsForHook("update", undefined, { dtSec })) {
-        recomputeAndSync()
-      }
-      ensurePublishedExtensionUpdateLoop()
-    }
-    extensionUpdateRafId = requestAnimationFrame(stepFrame)
-  }
-
-  function createScriptContext(
-    boardId: string,
-    layer: EditableLayer,
-    script: StoredDevScript,
-    triggerPayload?: unknown,
-    extraCtx?: {
-      callbacks?: ChartInteractionCallbacks
-      rule?: InteractionRule
-      hookName?: DevScriptHook
-      exportCacheKey?: string
-      targetNodeId?: string
-      dispatchedElementKeys?: Set<string>
-    },
-  ) {
-    const chartData = (layer.chart?.data ?? {}) as PlainRecord
-    let nextOpt = { ...(chartData.chart as PlainRecord | undefined) }
-    const initialOptJson = JSON.stringify(nextOpt)
-    let selfDelta: PlainRecord = {}
-    let sideEffectDirty = false
-    const fullData = Array.isArray(chartData.rows) ? chartData.rows : []
-
-    const BASIC_KEYS = new Set(["opacity", "hidden", "rotation", "x", "y", "width", "height"])
-
-    const normalizeParts = (path: string | readonly (string | number)[]): string[] =>
-      Array.isArray(path)
-        ? path.map(String).map((p) => p.trim()).filter(Boolean)
-        : String(path).replace(/^chart\./, "").split(".").map((p) => p.trim()).filter(Boolean)
-
-    const readBasicProp = (targetLayer: EditableLayer, key: string): unknown => {
-      if (key === "opacity") return Math.round((targetLayer.opacity ?? 1) * 100)
-      if (key === "hidden") return Boolean(targetLayer.hidden)
-      if (key === "rotation") return targetLayer.rotation ?? 0
-      const c = targetLayer.center ?? [0, 0, 0]
-      const s = targetLayer.size ?? [4, 1, 2]
-      if (key === "x") return c[0]
-      if (key === "y") return c[2]
-      if (key === "width") return s[0]
-      if (key === "height") return s[2]
-      return undefined
-    }
-
-    const writeBasicProp = (targetBoardId: string, targetLayerId: string, key: string, value: unknown) => {
-      if (key === "opacity") {
-        const num = Number(value)
-        if (Number.isFinite(num)) {
-          setLayerPatch(targetBoardId, targetLayerId, { opacity: Math.max(0, Math.min(1, num / 100)) })
-          sideEffectDirty = true
-        }
-        return
-      }
-      if (key === "hidden") {
-        setLayerPatch(targetBoardId, targetLayerId, { hidden: Boolean(value) })
-        sideEffectDirty = true
-        return
-      }
-      if (key === "rotation") {
-        const num = Number(value)
-        if (Number.isFinite(num)) {
-          setLayerPatch(targetBoardId, targetLayerId, { rotation: num })
-          sideEffectDirty = true
-        }
-        return
-      }
-      const curLayer = getUnstrippedLayer(targetLayerId)?.layer ?? layer
-      if (key === "x" || key === "y") {
-        const num = Number(value)
-        if (Number.isFinite(num)) {
-          const prevC = curLayer.center ?? [0, 0, 0]
-          const nextC: [number, number, number] = [prevC[0], prevC[1], prevC[2]]
-          if (key === "x") nextC[0] = num
-          else nextC[2] = num
-          setLayerPatch(targetBoardId, targetLayerId, { center: nextC })
-          sideEffectDirty = true
-        }
-        return
-      }
-      if (key === "width" || key === "height") {
-        const num = Number(value)
-        if (Number.isFinite(num)) {
-          const prevS = curLayer.size ?? [4, 1, 2]
-          const nextS: [number, number, number] = [prevS[0], prevS[1], prevS[2]]
-          if (key === "width") nextS[0] = num
-          else nextS[2] = num
-          setLayerPatch(targetBoardId, targetLayerId, { size: nextS })
-          sideEffectDirty = true
-        }
-      }
-    }
-
-    const syncEchartsOptionAliases = (
-      opt: PlainRecord,
-      parts: readonly string[],
-      val: unknown,
-    ): { opt: PlainRecord; extraKeys: string[] } => {
-      if (parts[0] === "color") {
-        if (parts.length === 1) {
-          const colorsVal = Array.isArray(val)
-            ? [...val]
-            : typeof val === "string" && val.trim()
-              ? [val]
-              : undefined
-          if (colorsVal !== undefined) {
-            return { opt: { ...opt, colors: colorsVal }, extraKeys: ["colors"] }
-          }
-        } else if (parts.length === 2 && isArrayIndex(parts[1]!)) {
-          const prevColors = Array.isArray(opt.colors) && opt.colors.length > 0
-            ? [...(opt.colors as unknown[])]
-            : Array.isArray(opt.color)
-              ? [...(opt.color as unknown[])]
-              : typeof opt.color === "string" && opt.color.trim()
-                ? [opt.color]
-                : []
-          prevColors[Number(parts[1])] = val
-          return { opt: { ...opt, colors: prevColors }, extraKeys: ["colors"] }
-        }
-      }
-      if (parts[0] === "series" && parts.length === 3 && isArrayIndex(parts[1]!) && parts[2] === "name") {
-        const prevLabels = Array.isArray(opt.seriesLabels) ? [...(opt.seriesLabels as unknown[])] : []
-        prevLabels[Number(parts[1])] = val
-        return { opt: { ...opt, seriesLabels: prevLabels }, extraKeys: ["seriesLabels"] }
-      }
-      return { opt, extraKeys: [] }
-    }
-
-    const syncEchartsPatchAliases = (baseOpt: PlainRecord, patch: PlainRecord): PlainRecord => {
-      const next = { ...patch }
-      if (next.color !== undefined && next.colors === undefined) {
-        if (Array.isArray(next.color)) next.colors = [...next.color]
-        else if (typeof next.color === "string" && next.color.trim()) next.colors = [next.color]
-      }
-      if (Array.isArray(next.series) && next.seriesLabels === undefined) {
-        const prevLabels = Array.isArray(baseOpt.seriesLabels) ? [...(baseOpt.seriesLabels as unknown[])] : []
-        let changed = false
-        next.series.forEach((item, idx) => {
-          if (isPlainRecord(item) && typeof item.name === "string" && item.name.trim()) {
-            prevLabels[idx] = item.name
-            changed = true
-          }
-        })
-        if (changed) next.seriesLabels = prevLabels
-      }
-      return next
-    }
-
-    const applyTargetOption = (
-      targetId: string,
-      keyOrPatch: string | readonly (string | number)[] | PlainRecord,
-      value?: unknown,
-    ) => {
-      const resolvedTarget = !targetId || targetId === "__self__" ? layer.id : targetId
-      const targetEntry = getUnstrippedLayer(resolvedTarget)
-      if (!targetEntry) return
-      if (Array.isArray(keyOrPatch) || typeof keyOrPatch === "string") {
-        const parts = normalizeParts(keyOrPatch)
-        if (parts.length === 0) return
-        if (parts[0] === "basic" && parts.length >= 2 && BASIC_KEYS.has(parts[1]!)) {
-          writeBasicProp(targetEntry.boardId, resolvedTarget, parts[1]!, value)
-          return
-        }
-        const rootKey = parts[0]
-        if (resolvedTarget === layer.id) {
-          const updated = setPathParts(nextOpt, parts, value)
-          const aliased = syncEchartsOptionAliases(updated, parts, value)
-          nextOpt = aliased.opt
-          const patchDelta: PlainRecord = {}
-          if (rootKey) patchDelta[rootKey] = nextOpt[rootKey]
-          for (const k of aliased.extraKeys) patchDelta[k] = nextOpt[k]
-          selfDelta = { ...selfDelta, ...patchDelta }
-        } else {
-          const prevTargetChart = ((targetEntry.layer.chart?.data.chart as PlainRecord | undefined) ?? {})
-          const updatedTarget = setPathParts(prevTargetChart, parts, value)
-          const aliased = syncEchartsOptionAliases(updatedTarget, parts, value)
-          const patchDelta: PlainRecord = {}
-          if (rootKey) patchDelta[rootKey] = aliased.opt[rootKey]
-          for (const k of aliased.extraKeys) patchDelta[k] = aliased.opt[k]
-          if (Object.keys(patchDelta).length > 0) {
-            setChartOptionPatch(targetEntry.boardId, resolvedTarget, patchDelta)
-            sideEffectDirty = true
-          }
-        }
-      } else if (isPlainRecord(keyOrPatch)) {
-        const rest: PlainRecord = { ...keyOrPatch }
-        if (isPlainRecord(keyOrPatch.basic)) {
-          const remainingBasic: PlainRecord = {}
-          for (const [k, v] of Object.entries(keyOrPatch.basic)) {
-            if (BASIC_KEYS.has(k)) {
-              writeBasicProp(targetEntry.boardId, resolvedTarget, k, v)
-            } else {
-              remainingBasic[k] = v
-            }
-          }
-          if (Object.keys(remainingBasic).length > 0) {
-            rest.basic = remainingBasic
-          } else {
-            delete rest.basic
-          }
-        }
-        if (Object.keys(rest).length > 0) {
-          if (resolvedTarget === layer.id) {
-            const aliasedRest = syncEchartsPatchAliases(nextOpt, rest)
-            nextOpt = { ...nextOpt, ...aliasedRest }
-            selfDelta = { ...selfDelta, ...aliasedRest }
-          } else {
-            const prevTargetChart = ((targetEntry.layer.chart?.data.chart as PlainRecord | undefined) ?? {})
-            const aliasedRest = syncEchartsPatchAliases(prevTargetChart, rest)
-            setChartOptionPatch(targetEntry.boardId, resolvedTarget, aliasedRest)
-            sideEffectDirty = true
-          }
-        }
-      }
-    }
-
-    const readTargetOption = (targetId: string, path?: string | readonly (string | number)[]): unknown => {
-      const resolvedTarget = !targetId || targetId === "__self__" ? layer.id : targetId
-      const targetEntry = resolvedTarget === layer.id
-        ? { boardId, layer: getUnstrippedLayer(layer.id)?.layer ?? layer }
-        : getUnstrippedLayer(resolvedTarget)
-      const optObj = resolvedTarget === layer.id
-        ? nextOpt
-        : ((targetEntry?.layer.chart?.data.chart as PlainRecord | undefined) ?? {})
-      if (path === undefined) return structuredClone(optObj)
-      const parts = normalizeParts(path)
-      if (parts.length === 0) return structuredClone(optObj)
-      if (parts[0] === "basic" && parts.length >= 2 && BASIC_KEYS.has(parts[1]!) && targetEntry) {
-        return readBasicProp(targetEntry.layer, parts[1]!)
-      }
-      return structuredClone(getPathParts(optObj, parts))
-    }
-
-    const getOption = (...args: unknown[]) => {
-      if (args.length === 0 || args[0] === undefined) {
-        return structuredClone(nextOpt)
-      }
-      if (args.length >= 2 && typeof args[0] === "string") {
-        return readTargetOption(args[0], args[1] as string | readonly (string | number)[])
-      }
-      const arg0 = args[0]
-      if (typeof arg0 === "string") {
-        if (arg0 === "__self__" || arg0 === layer.id) {
-          return structuredClone(nextOpt)
-        }
-        if (getUnstrippedLayer(arg0)) {
-          return readTargetOption(arg0)
-        }
-        return readTargetOption(layer.id, arg0)
-      }
-      if (Array.isArray(arg0)) {
-        return readTargetOption(layer.id, arg0 as readonly (string | number)[])
-      }
-      return structuredClone(nextOpt)
-    }
-
-    const setOption = (...args: unknown[]) => {
-      if (args.length >= 3) {
-        if (typeof args[0] === "string" && (Array.isArray(args[1]) || typeof args[1] === "string")) {
-          applyTargetOption(args[0], args[1] as string | readonly (string | number)[], args[2])
-        } else if (typeof args[0] === "string" && isPlainRecord(args[1])) {
-          applyTargetOption(args[0], args[1])
-        }
-        return
-      }
-      if (args.length === 2) {
-        if (Array.isArray(args[0])) {
-          applyTargetOption(layer.id, args[0] as readonly (string | number)[], args[1])
-        } else if (typeof args[0] === "string") {
-          if (
-            isPlainRecord(args[1]) &&
-            (args[0] === "__self__" || args[0] === layer.id || Boolean(getUnstrippedLayer(args[0])))
-          ) {
-            applyTargetOption(args[0], args[1])
-          } else {
-            applyTargetOption(layer.id, args[0], args[1])
-          }
-        }
-        return
-      }
-      if (args.length === 1 && isPlainRecord(args[0])) {
-        applyTargetOption(layer.id, args[0])
-      }
-    }
-
-    const getFullData = (targetId?: string) => {
-      const resolvedTarget = !targetId || targetId === "__self__" ? layer.id : targetId
-      const target = findBoardLayerWithState(resolvedTarget)?.layer
-      const rows = (target?.chart?.data as PlainRecord | undefined)?.rows
-      if (Array.isArray(rows)) {
-        return structuredClone(rows)
-      }
-      if (resolvedTarget === layer.id) {
-        return structuredClone(fullData)
-      }
-      return []
-    }
-
-    const Extension = {
-      layerId: layer.id,
-      boardId,
-      emit: (eventName: string, payload?: unknown) => {
-        dispatchDevEvent(eventName, payload, layer.id)
-      },
-      on: (eventName: string, handler: (payload: unknown) => void) => {
-        let set = extensionEventListeners.get(eventName)
-        if (!set) {
-          set = new Set()
-          extensionEventListeners.set(eventName, set)
-        }
-        set.add(handler)
-        let scoped = extensionListenersByBoard.get(boardId)
-        if (!scoped) {
-          scoped = []
-          extensionListenersByBoard.set(boardId, scoped)
-        }
-        const entry = { eventName, handler }
-        scoped.push(entry)
-        return () => {
-          set?.delete(handler)
-          if (set && set.size === 0) extensionEventListeners.delete(eventName)
-          const list = extensionListenersByBoard.get(boardId)
-          if (list) {
-            const idx = list.indexOf(entry)
-            if (idx >= 0) list.splice(idx, 1)
-            if (list.length === 0) extensionListenersByBoard.delete(boardId)
-          }
-        }
-      },
-      refreshData: (sourceId?: string) => {
-        if (sourceId) {
-          void dataRefreshManager.refreshSource(sourceId)
-        } else {
-          void dataRefreshManager.refreshAll()
-        }
-      },
-      getParams: () => Object.fromEntries(runtimeParams.map((p) => [p.key, p.value])),
-      setParam: (key: string, value: string) => {
-        updateParamValue(key, value)
-        sideEffectDirty = true
-        recomputeAndSync()
-      },
-      navigateBoard: (targetBoardId: string) => selectBoard(targetBoardId),
-      switchState: (stateId: string) => {
-        manualStateMode = stateId || "default"
-        runtimeDirty = true
-        sideEffectDirty = true
-        recomputeAndSync()
-      },
-    }
-
-    const setBasicProp = (keyOrTarget: string, valOrKey: unknown, maybeVal?: unknown) => {
-      if (maybeVal !== undefined) {
-        const resolved = !keyOrTarget || keyOrTarget === "__self__" ? layer.id : keyOrTarget
-        const entry = getUnstrippedLayer(resolved)
-        if (entry && BASIC_KEYS.has(String(valOrKey))) {
-          writeBasicProp(entry.boardId, resolved, String(valOrKey), maybeVal)
-        }
-        return
-      }
-      if (BASIC_KEYS.has(keyOrTarget)) {
-        writeBasicProp(boardId, layer.id, keyOrTarget, valOrKey)
-      }
-    }
-
-    const selfTargetRef = extraCtx?.targetNodeId
-      ? ({
-          kind: "node3d",
-          slotId: layer.id === "__scene__" ? "" : layer.id,
-          nodeId: extraCtx.targetNodeId,
-        } as const)
-      : layer.id === "__scene__"
-        ? ({ kind: "scene3d", slotId: "" } as const)
-        : ({ kind: "layer", layerId: layer.id } as const)
-    const selfTargetKey = scriptRegistry.keyForRef(selfTargetRef)
-    const canonicalElem: ShanhaibiElementHandle = scriptRegistry.getCanonicalElement(
-      selfTargetRef,
-      layer.id,
-    )
-    const localWatchedPaths: string[][] = []
-
-    const Element: ShanhaibiElementHandle =
-      selfTargetRef.kind === "node3d"
-        ? canonicalElem
-        : Object.assign(
-            Object.create(canonicalElem, {
-              id: { value: layer.id, enumerable: true, configurable: true },
-              name: {
-                get: () => canonicalElem.name || layer.name || "",
-                enumerable: true,
-                configurable: true,
-              },
-            }) as ShanhaibiElementHandle,
-            {
-              getOption: (path?: string | readonly (string | number)[]) => {
-              if (path !== undefined) {
-                const norm = normalizeParts(path)
-                if (norm.length > 0) {
-                  localWatchedPaths.push(norm)
-                  if (
-                    (layer.id === "__scene__" || layer.twinScene) &&
-                    (norm[0] === "worldOrigin" ||
-                      norm[0] === "origin" ||
-                      norm[0] === "daytime" ||
-                      norm[0] === "dayNight" ||
-                      norm[0] === "sceneSettings" ||
-                      norm[0] === "sky")
-                  ) {
-                    return canonicalElem.getOption(path)
-                  }
-                }
-              }
-              if (path === undefined) return readTargetOption(layer.id)
-              return readTargetOption(layer.id, path)
-            },
-            setOption: (
-              pathOrPatch: string | readonly (string | number)[] | PlainRecord,
-              value?: unknown,
-            ) => {
-              if (Array.isArray(pathOrPatch) || typeof pathOrPatch === "string") {
-                const norm = normalizeParts(pathOrPatch)
-                if (
-                  norm.length > 0 &&
-                  (layer.id === "__scene__" || layer.twinScene) &&
-                  (norm[0] === "worldOrigin" ||
-                    norm[0] === "origin" ||
-                    norm[0] === "daytime" ||
-                    norm[0] === "dayNight")
-                ) {
-                  canonicalElem.setOption(pathOrPatch, value)
-                  sideEffectDirty = true
-                  return
-                }
-                applyTargetOption(layer.id, pathOrPatch, value)
-                if (
-                  localWatchedPaths.length === 0 ||
-                  localWatchedPaths.some((w) => SCRIPT_DESCRIPTOR_GLOBALS.Paths.overlaps(w, norm))
-                ) {
-                  canonicalElem.emit("option-changed", { paths: norm, value })
-                }
-              } else if (isPlainRecord(pathOrPatch)) {
-                applyTargetOption(layer.id, pathOrPatch, value)
-                canonicalElem.emit("option-changed", {
-                  paths: Object.keys(pathOrPatch),
-                  value: pathOrPatch,
-                })
-              }
-            },
-            setBasicProp: (key: string, value: unknown) => setBasicProp(layer.id, key, value),
-            getFullData: () => getFullData(layer.id),
-            getProp: (path: string) => getDotPath(layer, path),
-            setProp: (path: string, value: unknown) => {
-              if (path.startsWith("chart.")) {
-                applyTargetOption(layer.id, path, value)
-              } else if (path.startsWith("widgetConfig.")) {
-                const field = path.slice("widgetConfig.".length)
-                setLayerPatch(boardId, layer.id, { widgetConfig: { [field]: value } as WidgetConfig })
-                sideEffectDirty = true
-              } else if (path === "hidden") {
-                setLayerPatch(boardId, layer.id, { hidden: Boolean(value) })
-                sideEffectDirty = true
-              } else if (path === "opacity" && typeof value === "number") {
-                setLayerPatch(boardId, layer.id, { opacity: value })
-                sideEffectDirty = true
-              } else if (BASIC_KEYS.has(path)) {
-                writeBasicProp(boardId, layer.id, path, value)
-              }
-            },
-            show: () => {
-              setLayerPatch(boardId, layer.id, { hidden: false })
-              sideEffectDirty = true
-            },
-            hide: () => {
-              setLayerPatch(boardId, layer.id, { hidden: true })
-              sideEffectDirty = true
-            },
-            toggle: () => {
-              const cur = getUnstrippedLayer(layer.id)?.layer
-              setLayerPatch(boardId, layer.id, { hidden: !(cur?.hidden === true) })
-              sideEffectDirty = true
-            },
-            switchState: (stateId: string) => {
-              layerStateOverrides.clear()
-              manualStateMode = stateId || "default"
-              manualBoardStateActive = manualStateMode !== "default"
-              runtimeDirty = true
-              sideEffectDirty = true
-            },
-            animate: (enabled: boolean) => {
-              setLayerPatch(boardId, layer.id, { widgetConfig: { animate: Boolean(enabled) } })
-              sideEffectDirty = true
-            },
-            empty: canonicalElem.empty,
-            addEventListener: canonicalElem.addEventListener,
-            removeEventListener: canonicalElem.removeEventListener,
-            emit: canonicalElem.emit,
-            dispatchEvent: canonicalElem.dispatchEvent,
-            readData: canonicalElem.readData,
-            readDataAsync: canonicalElem.readDataAsync,
-            isEmpty: canonicalElem.isEmpty,
-            whenMounted: canonicalElem.whenMounted,
-            getExtensionInstances: canonicalElem.getExtensionInstances,
-            getExtensionInstance: canonicalElem.getExtensionInstance,
-            getChildren: canonicalElem.getChildren,
-            getParent: canonicalElem.getParent,
-            clone: canonicalElem.clone,
-            remove: canonicalElem.remove,
-            applySelection: canonicalElem.applySelection,
-            withdrawSelection: canonicalElem.withdrawSelection,
-            applyLinkage: canonicalElem.applyLinkage,
-            withdrawLinkage: canonicalElem.withdrawLinkage,
-            getMountedInstance: () => {
-              const board = boards[currentIndex] ?? boards[0]
-              const is3dContext =
-                layer.id === "__scene__" ||
-                isWhaleTwinLayer(layer) ||
-                (board?.scene.view === "scene" &&
-                  !layer.chart &&
-                  !layer.control &&
-                  !layer.media &&
-                  !layer.kit &&
-                  !layer.widgetConfig)
-              if (!is3dContext) return null
-              const twinScene =
-                layer.id === "__scene__"
-                  ? board?.scene
-                  : (layer.twinScene ?? (board?.scene.view === "scene" ? board.scene : null))
-              const hostBridge = {
-                setActiveCamera: (cameraId: string) => host?.setActiveCamera(cameraId),
-                flyToCameraPreset: (cameraId: string, presetId: string, durationSec: number) =>
-                  host?.flyToCameraPreset(cameraId, presetId, durationSec),
-                setCesiumCameraPose: (
-                  posX: number,
-                  posY: number,
-                  posZ: number,
-                  targetX: number,
-                  targetY: number,
-                  targetZ: number,
-                ) => host?.setCesiumCameraPose(posX, posY, posZ, targetX, targetY, targetZ),
-              }
-              return createMountedCesiumBridge({
-                host: hostBridge,
-                twinScene,
-                onUpdateTwinScene: (patch) => {
-                  if (layer.id === "__scene__" && board) {
-                    board.scene = { ...board.scene, ...patch }
-                  } else if (layer.twinScene) {
-                    setLayerPatch(boardId, layer.id, {
-                      twinScene: { ...layer.twinScene, ...patch },
-                    })
-                  }
-                  sideEffectDirty = true
-                },
-              })
-            },
-          })
-
-    const ExtensionClass = createDualExtensionClass(Extension, {
-      element: Element,
-      project: scriptRegistry.project,
-    })
-
-    let parsedScriptSettings: PlainRecord = {}
-    if (typeof script.settingsJson === "string" && script.settingsJson.trim()) {
-      try {
-        const parsed = JSON.parse(script.settingsJson) as unknown
-        if (isPlainRecord(parsed)) parsedScriptSettings = parsed
-      } catch {
-        // ignore invalid script settingsJson
-      }
-    }
-
-    const dw = {
-      settings: parsedScriptSettings,
-      setOption,
-      getOption,
-      getFullData,
-      setBasicProp,
-      Extension: ExtensionClass,
-      Element,
-      project: scriptRegistry.project,
-      __scriptGlobals: {
-        ...SCRIPT_DESCRIPTOR_GLOBALS,
-        ElementArray: scriptRegistry.createElementArrayCtor(layer.id),
-        project: scriptRegistry.project,
-      },
-      __hydrateExtensionInstance: (inst: Record<string, unknown>) => {
-        hydrateExtensionClassInstance(inst, {
-          element: Element,
-          project: scriptRegistry.project,
-          settings: parsedScriptSettings,
-        })
-      },
-    }
-
-    const ctx = {
-      getOption,
-      setOption,
-      getFullData,
-      setBasicProp,
-      Extension: ExtensionClass,
-      Element,
-      element: Element,
-      project: scriptRegistry.project,
-      dw,
-      setProp: (_id: string, key: string, val: unknown) => setOption({ [key]: val }),
-      payload: triggerPayload,
-      emit: Extension.emit,
-      on: Extension.on,
-      refreshData: Extension.refreshData,
-      getParams: Extension.getParams,
-      setParam: Extension.setParam,
-      navigateBoard: Extension.navigateBoard,
-      switchState: Extension.switchState,
-      getMountedInstance: Element.getMountedInstance,
-      ...(extraCtx?.callbacks ? { callbacks: extraCtx.callbacks } : {}),
-      ...(extraCtx?.rule ? { rule: extraCtx.rule } : {}),
-    }
-
-    return {
-      run: (): boolean => {
-        try {
-          if (detectCesiumViewerAntiPattern(script.code)) {
-            console.warn(
-              `[publish-script] ${CESIUM_VIEWER_ANTI_PATTERN_WARNING} (layer: ${layer.id}, script: ${script.name})`,
-            )
-            options?.onScriptError?.(new Error(CESIUM_VIEWER_ANTI_PATTERN_WARNING), {
-              layerId: layer.id,
-              scriptName: script.name,
-            })
-          }
-          const activeHook = extraCtx?.hookName ?? script.hook ?? "mounted"
-          const dtSec =
-            isPlainRecord(triggerPayload) && typeof triggerPayload.dtSec === "number"
-              ? triggerPayload.dtSec
-              : 0.016
-          const payloadObj = isPlainRecord(triggerPayload)
-            ? { targetId: layer.id, ...triggerPayload }
-            : { targetId: layer.id, data: triggerPayload }
-          const cachedDefaultExport = extraCtx?.exportCacheKey
-            ? mountedDefaultExports.get(extraCtx.exportCacheKey)
-            : undefined
-          const isExportLifecycleForward =
-            (script.hook ?? "mounted") === "mounted" &&
-            cachedDefaultExport !== undefined &&
-            (activeHook === "ready" ||
-              activeHook === "update" ||
-              activeHook === "dataChange" ||
-              activeHook === "destroy" ||
-              activeHook === "click" ||
-              activeHook === "custom")
-          if (isExportLifecycleForward) {
-            const skipElementDispatch =
-              extraCtx?.dispatchedElementKeys?.has(selfTargetKey) === true
-            extraCtx?.dispatchedElementKeys?.add(selfTargetKey)
-            invokeExtensionDefaultLifecycle(cachedDefaultExport, activeHook, {
-              ctx,
-              payload: payloadObj,
-              event: triggerPayload ?? {},
-              dw,
-              dtSec,
-              skipElementDispatch,
-            })
-          } else {
-            const { body } = buildExtensionFunctionBody(script.code)
-            const fn = new Function(
-              "getOption",
-              "setOption",
-              "getFullData",
-              "setBasicProp",
-              "Extension",
-              "Element",
-              "element",
-              "dw",
-              "ctx",
-              "event",
-              "rule",
-              "__payload",
-              "__event",
-              "__dw",
-              "__hookName",
-              body,
-            )
-            const rawExec = fn.call(
-              {
-                element: Element,
-                project: scriptRegistry.project,
-                Element,
-                Extension: ExtensionClass,
-                dw,
-                getOption,
-                setOption,
-                getFullData,
-                setBasicProp,
-              },
-              getOption,
-              setOption,
-              getFullData,
-              setBasicProp,
-              ExtensionClass,
-              Element,
-              Element,
-              dw,
-              ctx,
-              triggerPayload ?? {},
-              extraCtx?.rule,
-              payloadObj,
-              triggerPayload ?? {},
-              dw,
-              activeHook,
-            ) as unknown
-            if (
-              extraCtx?.exportCacheKey &&
-              rawExec &&
-              typeof rawExec === "object" &&
-              (rawExec as ExtensionExecutionEnvelope).__dtExtEnv === true
-            ) {
-              const env = rawExec as ExtensionExecutionEnvelope
-              if (env.defaultExport !== undefined && env.defaultExport !== null) {
-                mountedDefaultExports.set(extraCtx.exportCacheKey, env.defaultExport)
-                const list = mountedInstancesByTargetKey.get(selfTargetKey) ?? []
-                if (!list.includes(env.defaultExport)) {
-                  list.push(env.defaultExport)
-                  mountedInstancesByTargetKey.set(selfTargetKey, list)
-                }
-                ensurePublishedExtensionUpdateLoop()
-              }
-            }
-          }
-          const selfChanged = JSON.stringify(nextOpt) !== initialOptJson
-          if (selfChanged && Object.keys(selfDelta).length > 0) {
-            setChartOptionPatch(boardId, layer.id, selfDelta)
-          }
-          return selfChanged || sideEffectDirty
-        } catch (err) {
-          console.warn(`[publish-script] Error executing script "${script.name}" on layer ${layer.id}:`, err)
-          options?.onScriptError?.(err, { layerId: layer.id, scriptName: script.name })
-          return false
-        }
-      },
-    }
-  }
-
-  function runScriptsForHook(
-    hook: DevScriptHook,
-    targetLayerId?: string,
-    triggerPayload?: unknown,
-    boardOverride?: ProjectBoard,
-  ): boolean {
-    const board = boardOverride ?? boards[currentIndex] ?? boards[0]!
-    const home = homeBoard
-    const entries: Array<{ id: string; cuboids: Cuboid[] }> = [
-      { id: board.id, cuboids: board.scene.cuboids ?? [] },
-    ]
-    const fore = board.scene.foreboard === undefined ? home.scene.foreboard : board.scene.foreboard
-    const back = board.scene.backboard === undefined ? home.scene.backboard : board.scene.backboard
-    if (fore) entries.push({ id: "foreboard", cuboids: fore.cuboids ?? [] })
-    if (back) entries.push({ id: "backboard", cuboids: back.cuboids ?? [] })
-
-    const payloadNodeId =
-      isPlainRecord(triggerPayload) && typeof triggerPayload.nodeId === "string"
-        ? triggerPayload.nodeId
-        : undefined
-
-    const shouldRunForHook = (
-      entryId: string,
-      layerId: string,
-      script: StoredDevScript,
-      targetNodeId?: string,
-    ): boolean => {
-      if (script.enabled === false) return false
-      if (parseTwinExtensionLanguage(script) === "lua54") return false
-      const effectiveHook = script.hook ?? "mounted"
-      const exportCacheKey = `${entryId}:${layerId}:${script.id}`
-      const isExportLifecycleForward =
-        effectiveHook === "mounted" &&
-        mountedDefaultExports.has(exportCacheKey) &&
-        (hook === "ready" ||
-          hook === "update" ||
-          hook === "dataChange" ||
-          hook === "destroy" ||
-          hook === "click" ||
-          hook === "custom")
-      if (effectiveHook !== hook && !isExportLifecycleForward) return false
-      if (hook === "click" && targetNodeId && payloadNodeId && targetNodeId !== payloadNodeId) {
-        return false
-      }
-      if (hook === "mounted") {
-        const runKey = `${entryId}:${layerId}:${script.id}`
-        if (mountedScriptsRan.has(runKey)) return false
-        mountedScriptsRan.add(runKey)
-      } else if (hook === "ready") {
-        const runKey = `${boardEpoch}:${entryId}:${layerId}:${script.id}`
-        if (readyScriptsRan.has(runKey)) return false
-        readyScriptsRan.add(runKey)
-      }
-      return true
-    }
-
-    let changed = false
-    const dispatchedElementKeys = new Set<string>()
-    const sceneExts = getSceneExtensionScripts(board.scene)
-    if (
-      sceneExts.length > 0 &&
-      (!targetLayerId || targetLayerId === "__scene__" || targetLayerId === board.id)
-    ) {
-      const virtualSceneLayer: EditableLayer = {
-        id: "__scene__",
-        name: board.name,
-        center: [0, 0, 0],
-        size: [1, 1, 1],
-        color: [0, 0, 0],
-        twinScene: {
-          ...board.scene,
-          cuboids: (board.scene.cuboids ?? []) as EditableLayer[],
-        },
-      }
-      const rawExts = board.scene.extensions ?? []
-      for (let i = 0; i < sceneExts.length; i += 1) {
-        const script = sceneExts[i]!
-        const targetNodeId = rawExts[i]?.targetNodeId
-        if (!shouldRunForHook(board.id, "__scene__", script, targetNodeId)) continue
-        const runner = createScriptContext(board.id, virtualSceneLayer, script, triggerPayload, {
-          hookName: hook,
-          exportCacheKey: `${board.id}:__scene__:${script.id}`,
-          dispatchedElementKeys,
-          ...(targetNodeId ? { targetNodeId } : {}),
-        })
-        if (runner.run()) changed = true
-      }
-    }
-
-    for (const entry of entries) {
-      for (const rawLayer of entry.cuboids) {
-        if (targetLayerId && rawLayer.id !== targetLayerId) continue
-        const layer = applyPatchesToLayer(entry.id, rawLayer)
-        const scripts = getScriptsForLayer(layer)
-        for (const script of scripts) {
-          const matchedExt = layer.twinScene?.extensions?.find((ex) => ex.id === script.id)
-          if (!shouldRunForHook(entry.id, layer.id, script, matchedExt?.targetNodeId)) continue
-          const latestLayer = applyPatchesToLayer(entry.id, rawLayer)
-          const runner = createScriptContext(entry.id, latestLayer, script, triggerPayload, {
-            hookName: hook,
-            exportCacheKey: `${entry.id}:${layer.id}:${script.id}`,
-            dispatchedElementKeys,
-            ...(matchedExt?.targetNodeId ? { targetNodeId: matchedExt.targetNodeId } : {}),
-          })
-          if (runner.run()) changed = true
-        }
-      }
-    }
-
-    if (hook === "custom" && targetLayerId && targetLayerId !== "__board__") {
-      const evName =
-        isPlainRecord(triggerPayload) && typeof triggerPayload.eventName === "string"
-          ? triggerPayload.eventName
-          : ""
-      if (evName) {
-        const targetKey = scriptRegistry.keyForRef(
-          targetLayerId === "__scene__"
-            ? { kind: "scene3d", slotId: "" }
-            : { kind: "layer", layerId: targetLayerId },
-        )
-        if (!dispatchedElementKeys.has(targetKey)) {
-          if (scriptRegistry.dispatchEventToTarget(targetLayerId, evName, triggerPayload) > 0) {
-            changed = true
-          }
-        }
-      }
-    } else if (hook === "dataChange") {
-      scriptRegistry.broadcastDataChanged(targetLayerId, dispatchedElementKeys)
-    } else if (hook === "click") {
-      luaWorkerHost?.dispatchEvent({
-        ...(payloadNodeId ? { targetNodeId: payloadNodeId } : {}),
-        eventName: "click",
-        payloadJson: JSON.stringify(triggerPayload ?? {}),
-      })
-      if (payloadNodeId) {
-        const clickKey = scriptRegistry.keyForRef({
-          kind: "node3d",
-          slotId: targetLayerId && targetLayerId !== "__scene__" ? targetLayerId : "",
-          nodeId: payloadNodeId,
-        })
-        if (!dispatchedElementKeys.has(clickKey)) {
-          if (scriptRegistry.dispatchEventToTarget(clickKey, "click", triggerPayload) > 0) {
-            changed = true
-          }
-        }
-      } else if (targetLayerId) {
-        const clickKey = `layer:${targetLayerId}`
-        if (!dispatchedElementKeys.has(clickKey)) {
-          if (scriptRegistry.dispatchEventToTarget(clickKey, "click", triggerPayload) > 0) {
-            changed = true
-          }
-        }
-      }
-    }
-    return changed
-  }
 
   function updateParamValue(key: string, value: string) {
     if (!key) return
@@ -4260,7 +3604,29 @@ export function mountPublishedProject(
         })
         nextResolvedLayerStateModes.set(layer.id, layerStateMode)
         if (!layer.chart) {
-          return resolveStateLayer(layer, layerStateMode)
+          const hydrated =
+            layer.category === "map"
+              ? hydrateWhaleMap2dLayerData(layer, {
+                  dataSources: effectiveSources,
+                  resolvedTablesBySourceId: tablesMap,
+                  linkageSelections,
+                  conditionContext,
+                })
+              : resolveLinkedImageLayer(
+                  layer,
+                  linkageSelections,
+                  kitResolvedLayers,
+                  effectiveSources,
+                  tablesMap,
+                )
+          const withState = resolveStateLayer(hydrated, layerStateMode)
+          return evaluateOptionRoleOverrides(withState, {
+            dataSources: effectiveSources,
+            resolvedTablesBySourceId: tablesMap,
+            dataConditions: runtimeDataConditions,
+            conditionContext,
+            layerRows,
+          })
         }
         const resolved = resolveLayerChartState(layer, {
           dataSources: effectiveSources,
@@ -4273,7 +3639,14 @@ export function mountPublishedProject(
         })
         if (resolved.missingRequiredSlots) missing.add(layer.id)
         if (resolved.linked && resolved.linked.length > 0) linkedMap.set(layer.id, resolved.linked)
-        return resolveStateLayer({ ...layer, chart: resolved.chartState }, layerStateMode)
+        const withState = resolveStateLayer({ ...layer, chart: resolved.chartState }, layerStateMode)
+        return evaluateOptionRoleOverrides(withState, {
+          dataSources: effectiveSources,
+          resolvedTablesBySourceId: tablesMap,
+          dataConditions: runtimeDataConditions,
+          conditionContext,
+          layerRows,
+        })
       })
       const baseBoardSettings = { ...DEFAULT_BOARD_SETTINGS, ...scene.settings }
       const boardView = resolveBoardStateView(
@@ -4542,6 +3915,15 @@ export function mountPublishedProject(
         stagePublishedLuaTelemetry(boundSamples)
       }
     }
+    if (luaExtensionBridge) {
+      for (const [nodeId, rows] of nextBoundRowsByNode.entries()) {
+        const sig = JSON.stringify(rows)
+        if (prevPublishedLuaDataSigs.get(nodeId) !== sig) {
+          prevPublishedLuaDataSigs.set(nodeId, sig)
+          luaExtensionBridge.notifyDataChanged(nodeId, rows, rows)
+        }
+      }
+    }
 
     return {
       doc,
@@ -4558,7 +3940,6 @@ export function mountPublishedProject(
   let hostReady = false
   let currentState = (() => {
     const board = boards[currentIndex] ?? boards[0]!
-    runScriptsForHook("mounted", undefined, undefined, board)
     const resolved = resolveDocumentForBoard(board)
     currentEffectiveStateMode = resolved.effectiveStateMode
     currentResolvedLayerStateModes = resolved.resolvedLayerStateModes
@@ -4774,7 +4155,6 @@ export function mountPublishedProject(
           updatedAt: new Date().toISOString(),
         })
         runtimeDirty = true
-        runScriptsForHook("dataChange", undefined, { sourceId: target.id, payload: parsedPayload })
         recomputeAndSync()
       },
       clearPayload: (sourceId) => {
@@ -4796,7 +4176,6 @@ export function mountPublishedProject(
           updatedAt: new Date().toISOString(),
         })
         runtimeDirty = true
-        runScriptsForHook("dataChange", undefined, { sourceId: target.id, payload: [] })
         recomputeAndSync()
       },
       controlPopup: (targetId, payload) => {
@@ -4907,9 +4286,11 @@ export function mountPublishedProject(
           })
           recomputeAndSync()
         }
-        if (runScriptsForHook("custom", resolvedId, { payload, event: ruleContext?.event })) {
-          recomputeAndSync()
-        }
+        luaExtensionBridge?.dispatchElementEvent(resolvedId, "custom", {
+          targetId: resolvedId,
+          payload,
+          event: ruleContext?.event,
+        })
         if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
           window.dispatchEvent(
             new CustomEvent("dt:widget-custom", {
@@ -4917,6 +4298,14 @@ export function mountPublishedProject(
             }),
           )
         }
+      },
+      runScript: (code, event, rule) => {
+        if (!code?.trim()) return
+        ensurePublishedLuaBridge()?.runInlineScript(code, {
+          targetId: event.layerId || sourceLayerId,
+          event,
+          rule,
+        })
       },
       fullscreenControl: (payload) => {
         if (options?.onFullscreenControl) {
@@ -5109,33 +4498,11 @@ export function mountPublishedProject(
       }
       if (rule.action === "run-script") {
         if (rule.actionPayload?.trim()) {
-          const found = getUnstrippedLayer(eventPayload.layerId)
-          const dummyScript: StoredDevScript = {
-            id: rule.id,
-            name: rule.name ?? "interaction-script",
-            hook: "custom",
-            enabled: true,
-            code: rule.actionPayload,
-          }
-          const callbacks = makeInteractionCallbacks(eventPayload.layerId, { rule, event: eventPayload })
-          if (found) {
-            const ctxRunner = createScriptContext(
-              found.boardId,
-              found.layer,
-              dummyScript,
-              eventPayload,
-              { callbacks, rule },
-            )
-            if (ctxRunner.run()) recomputeAndSync()
-            return
-          }
-          try {
-            const fn = new Function("event", "rule", "ctx", rule.actionPayload)
-            fn(eventPayload, rule, { callbacks })
-          } catch (err) {
-            console.warn("[publish-interaction-script]", err)
-            options?.onScriptError?.(err, { layerId: eventPayload.layerId, scriptName: dummyScript.name })
-          }
+          ensurePublishedLuaBridge()?.runInlineScript(rule.actionPayload, {
+            targetId: eventPayload.layerId,
+            event: eventPayload,
+            rule,
+          })
         }
         return
       }
@@ -5266,16 +4633,6 @@ export function mountPublishedProject(
         }
       }
     }
-    const listeners = extensionEventListeners.get(eventName)
-    if (listeners) {
-      for (const listener of listeners) {
-        try {
-          listener(payload)
-        } catch (err) {
-          console.warn(`[publish-script] Extension listener error for "${eventName}":`, err)
-        }
-      }
-    }
   }
 
   let dispatchingCustomEvent = false
@@ -5301,9 +4658,7 @@ export function mountPublishedProject(
     dispatchingCustomEvent = true
     try {
       runCustomEventRules(eventName, payload, layerId)
-      if (runScriptsForHook("custom", layerId === "__board__" ? undefined : layerId, { eventName, payload })) {
-        recomputeAndSync()
-      }
+      luaExtensionBridge?.dispatchElementEvent(layerId, eventName, { eventName, payload })
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(
           new CustomEvent("dt:dev-event", {
@@ -5432,6 +4787,190 @@ export function mountPublishedProject(
         })
         return
       }
+      if (event.kind === "layer-mouseenter") {
+        luaExtensionBridge?.dispatchElementEvent(event.layerId, "mouseenter", event)
+      } else if (event.kind === "layer-mouseleave") {
+        luaExtensionBridge?.dispatchElementEvent(event.layerId, "mouseleave", event)
+      }
+      const openBoundPopupLayer = (popId: string): boolean => {
+        const popFound = getUnstrippedLayer(popId)
+        if (!popFound) return false
+        const boardCuboids = (getActiveScenes().find((s) => s.id === popFound.boardId)
+          ?.cuboids ?? []) as EditableLayer[]
+        const revealIds =
+          popFound.layer.hidden && !isBoardGroupPanel(popFound.layer)
+            ? collectPopupRevealDescendantIds(boardCuboids, popId)
+            : []
+        if (popFound.layer.kit?.widgetType === "widget.group.popup") {
+          const prevOv = getKitOverrides(popFound.boardId)
+          const nextHidden: Record<string, boolean> = { [popId]: false }
+          for (const dId of revealIds) {
+            const dLayer = boardCuboids.find((l) => l.id === dId)
+            if (dLayer?.kit) {
+              nextHidden[dId] = false
+            } else if (dLayer) {
+              setLayerPatch(popFound.boardId, dId, { hidden: false })
+            }
+          }
+          setKitOverrides(popFound.boardId, {
+            ...prevOv,
+            popupOpenByLayerId: { ...prevOv.popupOpenByLayerId, [popId]: true },
+            hiddenByLayerId: { ...prevOv.hiddenByLayerId, ...nextHidden },
+          })
+        } else {
+          setLayerPatch(popFound.boardId, popId, {
+            hidden: false,
+            ...(popFound.layer.kit ? { kit: { ...popFound.layer.kit, popupOpen: true } } : {}),
+          })
+          for (const dId of revealIds) {
+            setLayerPatch(popFound.boardId, dId, { hidden: false })
+          }
+          const prevOv = getKitOverrides(popFound.boardId)
+          if (prevOv.hiddenByLayerId) {
+            const allIds = [popId, ...revealIds]
+            let changed = false
+            const nextHidden = { ...prevOv.hiddenByLayerId }
+            for (const lid of allIds) {
+              if (lid in nextHidden && nextHidden[lid] !== false) {
+                nextHidden[lid] = false
+                changed = true
+              }
+            }
+            if (changed) {
+              setKitOverrides(popFound.boardId, {
+                ...prevOv,
+                hiddenByLayerId: nextHidden,
+              })
+            }
+          }
+        }
+        return true
+      }
+      if (event.kind === "map2d") {
+        try {
+          const parsed = JSON.parse(event.value) as Record<string, unknown>
+          const isClickEvent =
+            parsed.event === "markerClicked" ||
+            parsed.event === "elementClicked" ||
+            parsed.event === "regionSelected"
+          if (isClickEvent) {
+            const popId =
+              typeof parsed.popupLayerId === "string" ? parsed.popupLayerId.trim() : ""
+            if (popId) {
+              if (openBoundPopupLayer(popId)) {
+                recomputeAndSync()
+              }
+            } else {
+              applyKitClickForBoard(null, null, { outside: true })
+            }
+          }
+          if (parsed.event === "drillChanged" && typeof parsed.adcode === "string") {
+            const found = getUnstrippedLayer(event.layerId)
+            if (found?.layer.category === "map") {
+              const prevWc = (found.layer.widgetConfig ?? {}) as PlainRecord
+              let rootObj: PlainRecord = {}
+              if (typeof prevWc.content === "string" && prevWc.content.trim().startsWith("{")) {
+                try {
+                  const obj = JSON.parse(prevWc.content) as unknown
+                  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+                    rootObj = obj as PlainRecord
+                  }
+                } catch {
+                  rootObj = {}
+                }
+              }
+              const prevEnv =
+                rootObj.__whaleMap2d && typeof rootObj.__whaleMap2d === "object"
+                  ? (rootObj.__whaleMap2d as PlainRecord)
+                  : {}
+              const nextName =
+                typeof parsed.name === "string" && parsed.name.trim()
+                  ? parsed.name.trim()
+                  : undefined
+              if (
+                prevEnv.activeAdcode !== parsed.adcode ||
+                (nextName !== undefined && prevEnv.activeAdcodeName !== nextName)
+              ) {
+                const nextEnv: PlainRecord = { ...prevEnv, activeAdcode: parsed.adcode }
+                if (nextName !== undefined) {
+                  nextEnv.activeAdcodeName = nextName
+                } else {
+                  delete nextEnv.activeAdcodeName
+                }
+                setLayerPatch(found.boardId, event.layerId, {
+                  widgetConfig: {
+                    ...prevWc,
+                    content: JSON.stringify({
+                      ...rootObj,
+                      __whaleMap2d: nextEnv,
+                    }),
+                  } as EditableLayer["widgetConfig"],
+                })
+                recomputeAndSync()
+              }
+            }
+            const evName = map2dDrillTracker.onDrillChanged(
+              event.layerId,
+              typeof parsed.depth === "number" ? parsed.depth : 0,
+            )
+            if (evName) {
+              luaExtensionBridge?.dispatchElementEvent(event.layerId, evName, parsed)
+            }
+            const drilledName = typeof parsed.name === "string" ? parsed.name.trim() : ""
+            const mapFound = getUnstrippedLayer(event.layerId)
+            if (mapFound?.layer.widgetConfig?.linkageOut && drilledName) {
+              const depth = typeof parsed.depth === "number" ? parsed.depth : 0
+              const levelField = depth === 0 ? "一级地点" : depth === 1 ? "二级地点" : "三级地点"
+              linkageSelections = [
+                ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
+                {
+                  sourceLayerId: event.layerId,
+                  sourceMode: "public",
+                  categoryField: levelField,
+                  categoryValue: drilledName,
+                },
+              ]
+              recomputeAndSync()
+            }
+          } else if (parsed.event === "backClicked") {
+            map2dDrillTracker.armBackDrillUp(event.layerId)
+          } else if (parsed.event === "regionSelected") {
+            luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-region-click", parsed)
+            const regionName = typeof parsed.name === "string" ? parsed.name.trim() : ""
+            const mapFound = getUnstrippedLayer(event.layerId)
+            if (mapFound?.layer.widgetConfig?.linkageOut && regionName) {
+              const adcode = typeof parsed.adcode === "string" ? parsed.adcode : "100000"
+              const levelField =
+                !adcode || adcode === "100000"
+                  ? "一级地点"
+                  : adcode.endsWith("0000")
+                    ? "二级地点"
+                    : "三级地点"
+              linkageSelections = [
+                ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
+                {
+                  sourceLayerId: event.layerId,
+                  sourceMode: "public",
+                  categoryField: levelField,
+                  categoryValue: regionName,
+                },
+              ]
+              recomputeAndSync()
+            }
+          } else if (parsed.event === "markerClicked") {
+            luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-marker-click", parsed)
+          } else if (parsed.event === "elementClicked") {
+            luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-element-click", parsed)
+          }
+          if (isClickEvent) {
+            dispatchPublishedClickToLua({ ...parsed, layerId: event.layerId }, event.layerId)
+          }
+        } catch {
+          // ignore malformed map2d event payload
+        }
+        options?.onWidgetInteraction?.(event)
+        return
+      }
       const found = getUnstrippedLayer(event.layerId)
       const trigger = pointerInteractionTrigger(event.kind)
       if (trigger && found) {
@@ -5447,9 +4986,7 @@ export function mountPublishedProject(
               ? kitClickDeduper.consume(event.layerId, "layer-click")
               : null
           skipRules = Boolean(dedupe?.skipRules)
-          if (!skipRules && runScriptsForHook("click", event.layerId, event)) {
-            recomputeAndSync()
-          }
+          dispatchPublishedClickToLua(event, event.layerId)
           handledByKit = dedupe?.skipKit
             ? Boolean(found.layer.kit)
             : applyKitClickForBoard(found.boardId, event.layerId, {})
@@ -5533,12 +5070,7 @@ export function mountPublishedProject(
               needsSync = true
             }
             for (const popId of searchRes.popupLayerIdsToOpen) {
-              const popLayer = boardLayers.find((l) => l.id === popId)
-              if (popLayer) {
-                setLayerPatch(found.boardId, popId, {
-                  hidden: false,
-                  ...(popLayer.kit ? { kit: { ...popLayer.kit, popupOpen: true } } : {}),
-                })
+              if (openBoundPopupLayer(popId)) {
                 needsSync = true
               }
             }
@@ -5575,6 +5107,49 @@ export function mountPublishedProject(
           : kitClickOpts !== null
             ? applyKitClickForBoard(found.boardId, event.layerId, kitClickOpts)
             : applyKitClickForBoard(null, null, { outside: true })
+        // Propagate selection transfer for Dropdown / Menu / Table / Tabs clicks
+        if (event.kind === "kit" || event.kind === "select" || event.kind === "tabs") {
+          const rawLabel =
+            event.kind === "kit" && event.value.startsWith("item:")
+              ? (found.layer.control?.items[Math.floor(Number(event.value.slice(5)))]?.label ?? event.value)
+              : event.value
+          if (rawLabel) {
+            const activeCuboids = (getActiveScenes().find((s) => s.id === found.boardId)?.cuboids ?? []) as EditableLayer[]
+            const selObj: Record<string, unknown> = { value: rawLabel, name: rawLabel }
+            const firstSelField = found.layer.widgetConfig?.selectionFields?.[0]
+            if (firstSelField) selObj[firstSelField] = rawLabel
+            const propagated = propagateSelectionTransfer({
+              sourceLayer: found.layer,
+              selection: selObj,
+              allLayers: activeCuboids,
+              dataSources: getEffectiveSources(),
+            })
+            if (propagated.selectionTransferByLayerId.size > 0) {
+              const overrides = getKitOverrides(found.boardId)
+              for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+                const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+                const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+                const keyVal = propagated.activeKeyByLayerId.get(recvId)
+                setLayerPatch(found.boardId, recvId, {
+                  widgetConfig: {
+                    activeSelectionTransfer: transfer,
+                    ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                  } as EditableLayer["widgetConfig"],
+                })
+                if (tabIdx !== undefined) {
+                  overrides.tabByLayerId = { ...overrides.tabByLayerId, [recvId]: tabIdx }
+                }
+                if (rowIdx !== undefined && rowIdx !== null) {
+                  overrides.activeIndexByLayerId = { ...overrides.activeIndexByLayerId, [recvId]: rowIdx }
+                }
+                if (keyVal !== undefined && keyVal !== null) {
+                  overrides.activeKeyByLayerId = { ...overrides.activeKeyByLayerId, [recvId]: keyVal }
+                }
+              }
+              recomputeAndSync()
+            }
+          }
+        }
         const controlRules = dedupe?.skipRules
           ? []
           : (found.layer.interactions ?? []).filter(
@@ -5595,15 +5170,31 @@ export function mountPublishedProject(
             Number.isFinite(kitItemIdx)
               ? (found.layer.control?.items[Math.floor(kitItemIdx)]?.label ?? event.value)
               : event.value
+          const rowIndex = Number.isFinite(kitItemIdx) ? Math.floor(kitItemIdx) : 0
+          const pdRec = found.layer.kit?.source?.privateData as PlainRecord | undefined
+          const pdRows = Array.isArray(pdRec?.rows) ? pdRec.rows : Array.isArray(pdRec?.data) ? pdRec.data : []
+          const rawRows = pdRows as Record<string, unknown>[]
+          const clickedRow = rawRows[rowIndex]
           runRuleList(
             controlRules,
-            { layerId: event.layerId, seriesIndex: 0, dataIndex: 0, category: resolvedCategory },
+            {
+              layerId: event.layerId,
+              seriesIndex: 0,
+              dataIndex: rowIndex,
+              rowIndex,
+              rowNumber: rowIndex + 1,
+              colIndex: 0,
+              columnUID: clickedRow ? Object.keys(clickedRow)[0] ?? "" : "",
+              value: resolvedCategory,
+              category: resolvedCategory,
+              ...(clickedRow ? { row: clickedRow } : {}),
+            },
             currentState.conditionContext,
             currentState.defaultRows,
           )
         }
-        if (!dedupe?.skipRules && runScriptsForHook("click", event.layerId, event)) {
-          recomputeAndSync()
+        if (!dedupe?.skipRules) {
+          dispatchPublishedClickToLua(event, event.layerId)
         }
       }
       options?.onWidgetInteraction?.(event)
@@ -5685,9 +5276,7 @@ export function mountPublishedProject(
 
       // 3. click hooks in tBarScripts (if not already fired by layer-click in same synchronous batch)
       if (!clickHandledInBatch.has(event.layerId)) {
-        if (runScriptsForHook("click", event.layerId, event)) {
-          needsResync = true
-        }
+        dispatchPublishedClickToLua(event, event.layerId)
       }
 
       // 4. 点击元素规则 (deduplicating `trigger: "click"` if `layer-click` already fired in this batch)
@@ -5906,6 +5495,9 @@ export function mountPublishedProject(
     host?.pointerUp(e.clientX - r.left, e.clientY - r.top, false)
   }
   const onPointerLeave = () => host?.pointerLeave()
+  const onContextMenu = (e: MouseEvent) => {
+    e.preventDefault()
+  }
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     lastMap3dUserInputAt = Date.now()
@@ -5926,6 +5518,7 @@ export function mountPublishedProject(
     target.addEventListener("pointerup", onPointerUp)
     target.addEventListener("pointercancel", onPointerCancel)
     target.addEventListener("pointerleave", onPointerLeave)
+    target.addEventListener("contextmenu", onContextMenu)
     target.addEventListener("wheel", onWheel, { passive: false })
   }
   const unbindCanvasListeners = (target: HTMLCanvasElement) => {
@@ -5934,21 +5527,31 @@ export function mountPublishedProject(
     target.removeEventListener("pointerup", onPointerUp)
     target.removeEventListener("pointercancel", onPointerCancel)
     target.removeEventListener("pointerleave", onPointerLeave)
+    target.removeEventListener("contextmenu", onContextMenu)
     target.removeEventListener("wheel", onWheel)
   }
 
+  let lastAllAssetsReady = false
   host = new TwinCanvasHost(
     activeCanvas,
     currentState.doc,
     handleCanvasEvent,
     (info) => {
       options?.onStatus?.(info)
+      if (info.assetProgress) {
+        options?.onAssetProgress?.(info.assetProgress)
+        if (info.assetProgress.allReady) {
+          if (!lastAllAssetsReady) {
+            lastAllAssetsReady = true
+            options?.onAllAssetsReady?.(info.assetProgress)
+          }
+        } else {
+          lastAllAssetsReady = false
+        }
+      }
       if (info.ready && !disposed) {
         const triggerReady = () => {
           if (disposed || !hostReady) return
-          if (runScriptsForHook("ready")) {
-            recomputeAndSync()
-          }
           if (!canvasEngineReady) {
             canvasEngineReady = true
             syncPublishedLuaWorker(currentState.board)
@@ -5992,36 +5595,13 @@ export function mountPublishedProject(
     }
     host.update(currentState.doc, currentState.wire)
     luaWorkerHost?.reapplyPatchedNodes()
+    if (!suppressWatchedOptionSync) {
+      luaExtensionBridge?.syncWatchedOptionsFromAdapter()
+    }
     if (resolved.hasActiveTweens) scheduleTwinTweenTick()
     else clearTwinTweenTimer()
     options?.onMissingSlotsChange?.(new Set(currentMissingSlotLayerIds))
     evaluateDataConditionRules(board, resolved.conditionContext, resolved.defaultRows)
-    if (!inUpdateHook) {
-      inUpdateHook = true
-      try {
-        if (runScriptsForHook("update")) {
-          const reResolved = resolveDocumentForBoard(board)
-          currentEffectiveStateMode = reResolved.effectiveStateMode
-          currentResolvedLayerStateModes = reResolved.resolvedLayerStateModes
-          syncCanvasStateDataset(currentEffectiveStateMode, currentResolvedLayerStateModes)
-          currentMissingSlotLayerIds = reResolved.missingSlotLayerIds
-          currentState = {
-            board,
-            doc: reResolved.doc,
-            settings: reResolved.doc.activeBoard.settings ?? DEFAULT_BOARD_SETTINGS,
-            wire: reResolved.usePrecompiledWire ? project.wires?.get(board.id) : undefined,
-            conditionContext: reResolved.conditionContext,
-            defaultRows: reResolved.defaultRows,
-          }
-          host.update(currentState.doc, currentState.wire)
-          luaWorkerHost?.reapplyPatchedNodes()
-          if (reResolved.hasActiveTweens) scheduleTwinTweenTick()
-          else clearTwinTweenTimer()
-        }
-      } finally {
-        inUpdateHook = false
-      }
-    }
   }
 
   const dataRefreshManager = new DataRefreshManager((result) => {
@@ -6034,10 +5614,6 @@ export function mountPublishedProject(
       }
     }
     runtimeDirty = true
-    runScriptsForHook("dataChange", undefined, {
-      sourceId: result.sourceId,
-      tables: result.tables,
-    })
     recomputeAndSync()
   })
 
@@ -6118,9 +5694,17 @@ export function mountPublishedProject(
     } | undefined>).detail
     if (!detail || detail.internalDispatched) return
     if (detail.eventName) {
-      runCustomEventRules(detail.eventName, detail.payload, detail.layerId ?? "__board__")
-      if (runScriptsForHook("custom", detail.layerId, detail)) {
-        recomputeAndSync()
+      const targetLayerId = detail.layerId ?? "__board__"
+      runCustomEventRules(detail.eventName, detail.payload, targetLayerId)
+      luaExtensionBridge?.dispatchElementEvent(targetLayerId, detail.eventName, {
+        eventName: detail.eventName,
+        payload: detail.payload,
+      })
+      if (targetLayerId !== "__board__") {
+        luaExtensionBridge?.dispatchElementEvent("__board__", detail.eventName, {
+          eventName: detail.eventName,
+          payload: detail.payload,
+        })
       }
     }
   }
@@ -6391,6 +5975,13 @@ export function mountPublishedProject(
     if (e.code === "Space" && has3dActive) {
       e.preventDefault()
     }
+    if (e.key === "Backspace") {
+      for (const l of (activeScene.cuboids ?? []) as EditableLayer[]) {
+        if (l.category === "map") {
+          host?.map2dDrillBack?.(l.id)
+        }
+      }
+    }
     host?.keyDown(e.code, e.ctrlKey || e.metaKey, e.shiftKey, e.altKey)
     if (e.code === "Escape" && typeof document !== "undefined" && document.pointerLockElement === activeCanvas) {
       document.exitPointerLock?.()
@@ -6588,33 +6179,10 @@ export function mountPublishedProject(
     options?.onCarouselChange?.(carouselPlaying)
   }
 
-  function clearBoardScriptLifecycle(boardId: string) {
-    const prefix = `${boardId}:`
-    for (const key of Array.from(mountedScriptsRan)) {
-      if (key.startsWith(prefix)) mountedScriptsRan.delete(key)
-    }
-    for (const key of Array.from(mountedDefaultExports.keys())) {
-      if (key.startsWith(prefix)) mountedDefaultExports.delete(key)
-    }
-    const scoped = extensionListenersByBoard.get(boardId)
-    if (scoped) {
-      for (const { eventName, handler } of scoped) {
-        const set = extensionEventListeners.get(eventName)
-        if (set) {
-          set.delete(handler)
-          if (set.size === 0) extensionEventListeners.delete(eventName)
-        }
-      }
-      extensionListenersByBoard.delete(boardId)
-    }
-  }
-
   function selectBoardByIndex(idx: number) {
     const normalized = ((idx % boards.length) + boards.length) % boards.length
     if (normalized === currentIndex) return
     const previous = currentState
-    runScriptsForHook("destroy", undefined, undefined, previous.board)
-    clearBoardScriptLifecycle(previous.board.id)
     clearPublished3dPopups()
     lastActive3dNodeId = undefined
     clearTwinTweenTimer()
@@ -6627,7 +6195,6 @@ export function mountPublishedProject(
     const prevSettings = previous.settings
     currentIndex = normalized
     const nextBoard = boards[currentIndex] ?? boards[0]!
-    runScriptsForHook("mounted", undefined, undefined, nextBoard)
     const resolved = resolveDocumentForBoard(nextBoard)
     currentEffectiveStateMode = resolved.effectiveStateMode
     currentResolvedLayerStateModes = resolved.resolvedLayerStateModes
@@ -6664,9 +6231,6 @@ export function mountPublishedProject(
       resolved.conditionContext,
       resolved.defaultRows,
     )
-    if (hostReady) {
-      runScriptsForHook("ready", undefined, undefined, nextBoard)
-    }
     scheduleCarousel()
     scheduleDynamicChartTimers()
     renderPublishedMap3dBreadcrumbs()
@@ -6751,9 +6315,6 @@ export function mountPublishedProject(
       return currentEffectiveStateMode
     },
     dispose() {
-      if (!disposed) {
-        runScriptsForHook("destroy", undefined, undefined, currentState.board)
-      }
       disposed = true
       boardEpoch += 1
       clearTwinTweenTimer()
@@ -6769,12 +6330,6 @@ export function mountPublishedProject(
       activeDelayTimers.clear()
       activeCameraDelayTimers.clear()
       kitClickDeduper.clear()
-      extensionEventListeners.clear()
-      extensionListenersByBoard.clear()
-      mountedScriptsRan.clear()
-      readyScriptsRan.clear()
-      mountedDefaultExports.clear()
-      mountedInstancesByTargetKey.clear()
       scriptRegistry.clear()
       iframeBridgeRef?.dispose()
       iframeBridgeRef = null
@@ -6782,12 +6337,13 @@ export function mountPublishedProject(
       remoteChannelRef = null
       canvasEngineReady = false
       pendingLuaTelemetry.clear()
+      prevPublishedLuaDataSigs.clear()
+      luaExtensionBridge?.notifyLifecyclePhase("destroy")
+      luaExtensionBridge?.dispose()
+      luaExtensionBridge = null
       luaWorkerHost?.dispose()
       luaWorkerHost = null
-      if (extensionUpdateRafId !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(extensionUpdateRafId)
-        extensionUpdateRafId = null
-      }
+      loadedLuaBoardId = null
       dataRefreshManager.dispose()
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("dt:refresh-data", onRefreshDataEvent)

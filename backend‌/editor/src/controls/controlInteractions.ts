@@ -696,6 +696,14 @@ export const CONTROL_INTERACTION_SPECS: Record<string, ControlInteractionSpec> =
         "label": "离场"
       },
       {
+        "value": "optionSelectChangedMapping",
+        "label": "选中变化时"
+      },
+      {
+        "value": "optionSelectMapping",
+        "label": "选中"
+      },
+      {
         "value": "tabClick",
         "label": "选项卡被选中时"
       }

@@ -150,38 +150,31 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       const newStateBtn = page.getByRole("button", { name: /新建状态/ }).first();
       await expect(newStateBtn).toBeVisible();
       await newStateBtn.click();
-      await expect(panel.getByText(/状态/).first()).toBeVisible();
 
-      const editModeBtn = page.getByRole("button", { name: /编辑状态/ }).first();
-      const copyStateBtn = page.getByRole("button", { name: /复制/ }).first();
-      if (!(await copyStateBtn.isVisible()) && (await editModeBtn.isVisible())) {
-        await editModeBtn.click();
-      }
+      const stateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog).toBeVisible();
+      await expect(stateDialog.getByText("新建状态").first()).toBeVisible();
+
+      const stateTabRow = stateDialog.getByRole("tab", { name: "新建状态" }).first();
+      await stateTabRow.hover();
+      const copyStateBtn = stateDialog.getByRole("button", { name: /弹窗复制新建状态/ }).first();
       await expect(copyStateBtn).toBeVisible();
-      await copyStateBtn.click();
+      await copyStateBtn.click({ force: true });
+      await expect(stateDialog.getByRole("tab", { name: /新建状态副本|新建状态\(副本\)/ }).first()).toBeVisible();
 
-      const renameStateBtn = page.getByRole("button", { name: /重命名/ }).first();
-      const stateNameInput = page
-        .locator(".states input, [role='dialog'] input, [data-slot='popover-content'] input")
-        .or(page.getByLabel("状态名称"))
-        .first();
-      if (!(await stateNameInput.isVisible()) && (await renameStateBtn.isVisible())) {
-        await renameStateBtn.click();
-      }
+      const stateNameInput = stateDialog.getByLabel("弹窗状态名称").first();
       await expect(stateNameInput).toBeVisible();
       await stateNameInput.fill("告警状态");
-      await stateNameInput.press("Enter");
 
-      const lockStateBtn = page.getByRole("button", { name: /锁定/ }).first();
-      await expect(lockStateBtn).toBeVisible();
-      await lockStateBtn.click();
+      const advSwitch = stateDialog.getByRole("switch", { name: "显示高级设置" }).first();
+      await expect(advSwitch).toBeVisible();
+      await advSwitch.click();
+      await expect(
+        stateDialog.getByText(/跟随看板状态|满足数据条件时切换|使用当前数据字段/).first(),
+      ).toBeAttached();
 
-      if (
-        (await editModeBtn.isVisible()) &&
-        !(await panel.getByText("告警状态").first().isVisible().catch(() => false))
-      ) {
-        await editModeBtn.click();
-      }
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeHidden();
 
       await expect(
         panel
@@ -189,10 +182,6 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
           .or(page.locator(".states, [data-slot='popover-content']").getByText("告警状态"))
           .first(),
       ).toBeVisible();
-
-      await expect(
-        page.getByText(/跟随看板状态|满足数据条件时切换|使用当前数据字段/).first(),
-      ).toBeAttached();
 
       errorGate.assertClean();
     } finally {
@@ -272,7 +261,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       }
 
       await page.getByRole("menuitem", { name: "调用代码示例", exact: true }).first().click();
-      await expect(panel.locator("textarea").first()).toHaveValue(/getOption|setOption/);
+      await expect(panel.locator("textarea").first()).toHaveValue(/getOption|setOption|get_option|set_option/);
 
       errorGate.assertClean();
     } finally {
@@ -316,8 +305,13 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       const beforePng = await captureCanvasPng(page);
 
       const borderGroup = await expandSection(panel, "边框设置");
+      const borderSwitch = borderGroup.getByRole("switch").first();
+      if ((await borderSwitch.getAttribute("aria-checked")) !== "true") {
+        await borderSwitch.click();
+      }
       const borderWidthInput = borderGroup.locator("#chart-layer-border-width").first();
       await expect(borderWidthInput).toBeVisible();
+      await expect(borderWidthInput).toBeEnabled();
       await borderWidthInput.fill("4");
       await borderWidthInput.press("Enter");
       const borderColorBtn = borderGroup.getByRole("button", { name: /选择边框颜色/ }).first();
@@ -391,7 +385,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await selectChartCategory(page, "双轴图");
       await addChartByName(page, "基础堆叠双轴图");
       const axesSec = await expandSection(panel, "轴");
-      await expect(axesSec.getByText("右轴").first()).toBeVisible();
+      await expect(axesSec.getByText("右侧Y轴").first()).toBeVisible();
 
       errorGate.assertClean();
     } finally {
@@ -415,7 +409,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
 
       const panel = getRightPanel(page);
       const axesSec = await expandSection(panel, "轴");
-      await expect(axesSec.getByText("右轴").first()).toBeVisible();
+      await expect(axesSec.getByText("右侧Y轴").first()).toBeVisible();
       const shapeSec = await expandSection(panel, "图形形状");
       await expect(shapeSec.getByText(/流光|flow-light/i).first()).toBeVisible();
       const tooltipSec = await expandSection(panel, "提示信息");
@@ -520,9 +514,9 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await selectChartCategory(page, "3D图表");
       await addChartByName(page, "基础3D分组柱状图");
       const bar3dColors = await expandSection(panel, "颜色");
-      await expect(bar3dColors.getByText("正面颜色").first()).toBeVisible();
-      await expect(bar3dColors.getByText("侧面颜色").first()).toBeVisible();
-      await expect(bar3dColors.getByText("顶面颜色").first()).toBeVisible();
+      await expect(bar3dColors.getByText("正面填充").first()).toBeVisible();
+      await expect(bar3dColors.getByText("侧面填充").first()).toBeVisible();
+      await expect(bar3dColors.getByText("顶面填充").first()).toBeVisible();
 
       const tutorialLink = panel.getByRole("link", { name: /查看教程/ });
       await expect(tutorialLink).toHaveCount(0);
@@ -578,7 +572,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
 
       const triggerSelect = popover.locator("[role='combobox'], select").first();
       await triggerSelect.click();
-      for (const trig of ["点击组件时", "鼠标移入时", "鼠标移出时", "入场", "离场", "点击元素"]) {
+      for (const trig of ["点击", "鼠标移入时", "鼠标移出时", "入场", "离场", "点击元素"]) {
         await expect(page.getByRole("option", { name: trig, exact: true }).first()).toBeAttached();
       }
       await page.getByRole("option", { name: "点击元素", exact: true }).first().click();
@@ -619,7 +613,6 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       for (const actionType of [
         "切换状态",
         "修改设置",
-        "显示组件",
         "控制弹窗",
         "刷新数据",
         "子看板跳转",
@@ -714,7 +707,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       const editorInput = panel.locator("textarea, [contenteditable='true']").first();
       await expect(editorInput).toBeVisible();
       await editorInput.fill(
-        "const data = this.element.getFullData(); const op = this.element.getOption(['basic', 'opacity']); if (Array.isArray(data) && data.length > 0 && op === 100) { this.element.setOption(['basic', 'opacity'], 25); }",
+        'return Extension.extend({ mounted = function(self) local data = self.element:get_full_data(); local op = self.element:get_option({ "basic", "opacity" }); if type(data) == "table" and #data > 0 and op == 100 then self.element:set_option({ "basic", "opacity" }, 25) end end })',
       );
       await waitForAnimationFrames(page, 2);
 
@@ -897,11 +890,11 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await expect(panel.getByText("开启数据逐条轮播").first()).toBeAttached();
 
       await expandSection(panel, "数据筛选");
-      const filterSelect = panel.getByRole("combobox").filter({ hasText: /不筛选|指定行|按数据条件|指定行数范围/ }).first();
+      const filterSelect = panel.getByRole("combobox").filter({ hasText: /不筛选|筛选数据源指定行|筛选数据源指定条数|选择数据条件|直接判断/ }).first();
       await filterSelect.scrollIntoViewIfNeeded();
       await expect(filterSelect).toBeVisible();
       await filterSelect.click();
-      for (const opt of ["不筛选", "指定行", "按数据条件", "指定行数范围"]) {
+      for (const opt of ["不筛选", "筛选数据源指定行", "筛选数据源指定条数", "选择数据条件", "直接判断"]) {
         await expect(page.getByRole("option", { name: opt, exact: true }).first()).toBeAttached();
       }
       await page.keyboard.press("Escape");
@@ -1175,13 +1168,17 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
         .click();
       await panel.getByRole("switch", { name: "数据联动高级设置" }).first().click();
 
-      const modeCombo = panel.getByRole("combobox", { name: "联动选择模式" }).first();
-      await expect(modeCombo).toBeVisible();
-      await modeCombo.click();
-      await page.getByRole("option", { name: "白名单模式", exact: true }).first().click();
-      await expect(modeCombo).toContainText("白名单模式");
+      const modeFieldset = panel.locator("fieldset[aria-label='联动选择模式']").first();
+      await expect(modeFieldset).toBeVisible();
+      const whitelistBtn = modeFieldset.getByRole("button", { name: "白名单模式", exact: true }).first();
+      await whitelistBtn.click();
+      await expect(whitelistBtn).toHaveAttribute("aria-pressed", "true");
 
-      const targetCheckbox = panel
+      const targetTrigger = panel.getByRole("button", { name: "联动组件名单", exact: true }).first();
+      await expect(targetTrigger).toBeVisible();
+      await targetTrigger.click();
+      const targetPopover = page.locator("[data-slot='popover-content']").last();
+      const targetCheckbox = targetPopover
         .locator("label")
         .filter({ hasText: "基础分组柱状图2" })
         .locator("input[type='checkbox']")
@@ -1189,10 +1186,11 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await expect(targetCheckbox).toBeVisible();
       await targetCheckbox.check();
       await expect(targetCheckbox).toBeChecked();
+      await page.keyboard.press("Escape");
 
-      await modeCombo.click();
-      await page.getByRole("option", { name: "黑名单模式", exact: true }).first().click();
-      await expect(modeCombo).toContainText("黑名单模式");
+      const blacklistBtn = modeFieldset.getByRole("button", { name: "黑名单模式", exact: true }).first();
+      await blacklistBtn.click();
+      await expect(blacklistBtn).toHaveAttribute("aria-pressed", "true");
 
       // Verify 选中传递 on selection-capable widget (基础下拉菜单 -> KitDataEditor)
       const catalog = await openChartCatalog(page);
@@ -1206,7 +1204,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await expect(dropdownCard).toBeAttached();
       await dropdownCard.scrollIntoViewIfNeeded();
       await expect(dropdownCard).toBeVisible();
-      await dropdownCard.click();
+      await dropdownCard.dblclick();
       await waitForAnimationFrames(page, 3);
 
       await selectRightPanelTab(page, "数据");
@@ -1315,11 +1313,11 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
 
       await addApiConnectorSource(page, {
         method: "POST",
-        url: `${env.mockUrl}/api/mock/query`,
+        url: `${env.mockUrl}/api/mock/json/protected`,
         headers: [{ key: "Authorization", value: "Bearer {{token}}" }],
-        preScript: `const r = await pm.sendRequest({ url: "${env.mockUrl}/api/mock/auth-token", method: "POST" }); pm.variables.set("token", r.data.token);`,
-        expectStep1Text: "一线城市",
-        expectStep3Text: "一线城市",
+        preScript: `const r = await pm.sendRequest({ url: "${env.mockUrl}/api/mock/json/auth-token", method: "POST" }); pm.variables.set("token", r.data.token);`,
+        expectStep1Text: "受保护指标A",
+        expectStep3Text: "受保护指标A",
       });
 
       errorGate.assertClean();
@@ -1344,7 +1342,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await selectCatalogConnector(mainDialog, "API");
       const apiDialog = getConnectorSubDialog(page, /连接API/);
       await expect(apiDialog).toBeVisible();
-      await apiDialog.locator("#api-url-input").first().fill(`${env.mockUrl}/api/mock/sales`);
+      await apiDialog.locator("#api-url-input").first().fill(`${env.mockUrl}/api/mock/json/sales`);
       await apiDialog.getByRole("button", { name: "发送", exact: true }).first().click();
       await expect(apiDialog.getByText(/华东|records/).first()).toBeVisible({ timeout: 15_000 });
       await apiDialog.getByRole("button", { name: "下一步", exact: true }).first().click();
@@ -1377,7 +1375,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
     const errorGate = attachErrorGate(page);
     try {
       const env = getRuntimeEnv();
-      await request.post(`${env.mockUrl}/api/mock/tick/reset`);
+      await request.post(`${env.mockUrl}/api/mock/json/tick/reset`);
       await request.post(`${env.mockUrl}/api/mock/_requests/reset`);
 
       await createAndOpenProject(page, request, "f13-stream-tick", {
@@ -1402,7 +1400,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await expect(whMainDialog).toBeHidden();
 
       await addApiConnectorSource(page, {
-        url: `${env.mockUrl}/api/mock/tick`,
+        url: `${env.mockUrl}/api/mock/json/tick`,
         expectStep1Text: /tick/,
       });
 
@@ -1412,7 +1410,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
           const reqRes = await request.get(`${env.mockUrl}/api/mock/_requests`);
           expect(reqRes.status()).toBe(200);
           const reqs = decodeMockRequestsFb(await reqRes.body());
-          return reqs.requests.filter((r) => r.path === "/api/mock/tick").length;
+          return reqs.requests.filter((r) => r.path === "/api/mock/json/tick").length;
         })
         .toBeGreaterThanOrEqual(2);
 
@@ -1450,9 +1448,9 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await modal.getByRole("button", { name: "复制高营收告警" }).first().click({ force: true });
       await expect(modal.getByText(/高营收告警/).nth(1)).toBeVisible();
 
-      await modal.getByRole("button", { name: /高营收告警\s*副本/ }).first().hover();
+      await modal.getByRole("button", { name: /高营收告警\(副本\)/ }).first().hover();
       await modal.locator("button[aria-label^='删除高营收告警']").last().click({ force: true });
-      await modal.getByRole("button", { name: /保存|确定/ }).first().click();
+      await modal.getByRole("button", { name: /确认|保存|确定/ }).first().click();
 
       errorGate.assertClean();
     } finally {
@@ -1477,12 +1475,13 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await modal.getByRole("button", { name: /添加条件/ }).first().click();
 
       await modal.getByRole("button", { name: /新建条件/ }).first().click();
-      await expect(modal.getByText(/且|AND/i).first()).toBeVisible();
+      await modal.getByRole("button", { name: /新建条件/ }).first().click();
+      await expect(modal.getByText(/并且|且|AND/i).first()).toBeVisible();
 
       await modal.getByRole("button", { name: /新建分组/ }).first().click();
-      await expect(modal.getByText(/或|OR/i).first()).toBeVisible();
+      await expect(modal.getByText(/或者|或|OR/i).first()).toBeVisible();
 
-      await modal.getByRole("button", { name: /保存|确定/ }).first().click();
+      await modal.getByRole("button", { name: /确认|保存|确定/ }).first().click();
 
       errorGate.assertClean();
     } finally {
@@ -1505,10 +1504,16 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await clickMenuAction(page, /数据条件/);
       const modal = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await modal.getByRole("button", { name: /添加条件/ }).first().click();
+      await modal.getByRole("button", { name: /新建条件/ }).first().click();
 
-      const targetSelect = modal.locator("select, [role='combobox']").first();
-      await targetSelect.click();
-      for (const metaField of ["行号", "数据条数", "项目参数"]) {
+      const sourceSelect = modal.getByRole("combobox", { name: "数据来源" }).first();
+      await sourceSelect.click();
+      await expect(page.getByText("项目参数", { exact: false }).first()).toBeAttached();
+      await page.keyboard.press("Escape");
+
+      const fieldSelect = modal.getByRole("combobox", { name: "条件字段" }).first();
+      await fieldSelect.click();
+      for (const metaField of ["行号", "数据条数"]) {
         await expect(page.getByText(metaField, { exact: false }).first()).toBeAttached();
       }
 
@@ -1533,26 +1538,28 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await clickMenuAction(page, /数据条件/);
       const modal = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await modal.getByRole("button", { name: /添加条件/ }).first().click();
-      await modal.getByRole("button", { name: /保存|确定/ }).first().click();
+      await modal.getByRole("button", { name: /新建条件/ }).first().click();
+      await modal.getByRole("button", { name: /确认|保存|确定/ }).first().click();
 
       await selectChartCategory(page, "柱状图");
       await addChartByName(page, "基础分组柱状图2");
 
       const panel = getRightPanel(page);
       const beforePng = await captureCanvasPng(page);
-      await expandSection(panel, "颜色");
-      const setupRuleBtn = panel.getByRole("button", { name: /设置规则/ }).first();
-      await expect(setupRuleBtn).toBeVisible();
-      await setupRuleBtn.click();
+      const colorSection = await expandSection(panel, "颜色");
+      const condStyleSwitch = colorSection.getByRole("switch", { name: "条件样式" }).first();
+      await expect(condStyleSwitch).toBeVisible();
+      await condStyleSwitch.click();
 
-      const styleModal = page.getByRole("dialog").filter({ hasText: /条件样式/ }).first();
-      await expect(styleModal).toBeVisible();
-      await styleModal.getByRole("button", { name: /添加条件样式规则/ }).first().click();
-      const thresholdInput = styleModal.locator("input[type='number'], input[role='spinbutton']").first();
-      if ((await thresholdInput.count()) > 0 && (await thresholdInput.isVisible())) {
-        await thresholdInput.fill("0");
-      }
-      const colorBtn = styleModal.locator("button[aria-label='规则1填充颜色']").first();
+      await colorSection.getByRole("button", { name: "添加数据条件规则" }).first().click();
+      const opCombo = colorSection.getByRole("combobox", { name: "条件运算符" }).first();
+      await opCombo.click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      const valInput = colorSection.getByLabel("条件比较值").first();
+      await valInput.fill("0");
+      await valInput.press("Enter");
+
+      const colorBtn = colorSection.getByRole("button", { name: /选择/ }).last();
       await expect(colorBtn).toBeVisible();
       await colorBtn.click();
       const hexInput = page.getByRole("textbox", { name: "HEXA" }).first();
@@ -1560,7 +1567,6 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await hexInput.fill("#ff0044");
       await hexInput.press("Enter");
       await page.keyboard.press("Escape");
-      await styleModal.getByRole("button", { name: /确定|保存/ }).first().click();
       await waitForAnimationFrames(page, 3);
       const afterPng = await captureCanvasPng(page);
       assertCanvasMutated(beforePng, afterPng, 0.0002);
@@ -1586,17 +1592,18 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await clickMenuAction(page, /数据条件/);
       const modal = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await modal.getByRole("button", { name: /添加条件/ }).first().click();
-      await modal.getByRole("button", { name: /保存|确定/ }).first().click();
+      await modal.getByRole("button", { name: /新建条件/ }).first().click();
+      await modal.getByRole("button", { name: /确认|保存|确定/ }).first().click();
 
       await selectChartCategory(page, "柱状图");
       await addChartByName(page, "基础分组柱状图2");
 
       const panel = await selectRightPanelTab(page, "数据");
       await expandSection(panel, "数据筛选");
-      const filterSelect = panel.getByRole("combobox").filter({ hasText: /不筛选|指定行|按数据条件|指定行数范围/ }).first();
+      const filterSelect = panel.getByRole("combobox").filter({ hasText: /不筛选|筛选数据源指定行|筛选数据源指定条数|选择数据条件|直接判断/ }).first();
       await filterSelect.scrollIntoViewIfNeeded();
       await filterSelect.click();
-      await page.getByRole("option", { name: "按数据条件", exact: true }).first().click();
+      await page.getByRole("option", { name: "选择数据条件", exact: true }).first().click();
 
       await selectRightPanelTab(page, "样式");
       await panel
@@ -1604,9 +1611,10 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
         .first()
         .click();
       await page.getByRole("button", { name: /新建状态/ }).first().click();
-      const statePopover = page.locator("[data-slot='popover-content']").first();
-      await statePopover.getByRole("combobox").filter({ hasText: /跟随看板状态/ }).first().click();
-      await expect(page.getByRole("option", { name: "满足数据条件时切换", exact: true }).first()).toBeAttached();
+      const stateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog).toBeVisible();
+      await stateDialog.getByRole("switch", { name: "显示高级设置" }).first().click();
+      await expect(stateDialog.getByText("满足数据条件时切换", { exact: false }).first()).toBeAttached();
 
       errorGate.assertClean();
     } finally {
@@ -1865,7 +1873,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
     const errorGate = attachErrorGate(page);
     try {
       const env = getRuntimeEnv();
-      await request.post(`${env.mockUrl}/api/mock/tick/reset`);
+      await request.post(`${env.mockUrl}/api/mock/json/tick/reset`);
       await request.post(`${env.mockUrl}/api/mock/_requests/reset`);
 
       await createAndOpenProject(page, request, "f16-autorefresh", {
@@ -1902,7 +1910,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
             const reqRes = await request.get(`${env.mockUrl}/api/mock/_requests`);
             expect(reqRes.status()).toBe(200);
             const reqs = decodeMockRequestsFb(await reqRes.body());
-            return reqs.requests.filter((r) => r.path === "/api/mock/tick").length;
+            return reqs.requests.filter((r) => r.path === "/api/mock/json/tick").length;
           },
           { timeout: 10_000 },
         )
@@ -1941,6 +1949,10 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
         .first();
       await stateBtn.click();
       await page.getByRole("button", { name: /新建状态/ }).first().click();
+      const stateDialog = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog).toBeVisible();
+      await stateDialog.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog).toBeHidden();
       const opacityInput = panel
         .locator("#chart-layer-opacity")
         .or(
@@ -1969,7 +1981,7 @@ test.describe("Tier 1: Right Panel, Data Engine & Publish Full-Chain (F08–F16)
       await popover.locator("#interact-action-select").first().click();
       await page.getByRole("option", { name: "切换状态", exact: true }).first().click();
       await popover.locator("#interact-state-select").first().click();
-      await page.getByRole("option", { name: /状态\s*1/ }).first().click();
+      await page.getByRole("option", { name: /状态\s*1|新建状态/ }).first().click();
       await popover.getByRole("button", { name: /确认|确定/ }).first().click();
       await expect(popover).toBeHidden();
 

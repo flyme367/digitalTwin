@@ -251,10 +251,17 @@ test.describe("Tier 5 White-Box Adversarial Coverage (Pure FlatBuffers)", () => 
                   id: "ext-1",
                   name: "Counter",
                   enabled: true,
-                  code: `export default {
-                    onMount() { window.__t5MountCount = (window.__t5MountCount || 0) + 1; },
-                    onDestroy() { window.__t5DestroyCount = (window.__t5DestroyCount || 0) + 1; }
-                  }`,
+                  code: `
+-- @lang: lua54
+local Counter = {}
+function Counter:mounted()
+  Extension.emit("t5-mount", {})
+end
+function Counter:destroy()
+  Extension.emit("t5-destroy", {})
+end
+return Counter
+                  `.trim(),
                 },
               ],
             },
@@ -294,6 +301,20 @@ test.describe("Tier 5 White-Box Adversarial Coverage (Pure FlatBuffers)", () => 
       expect(pubRes.status()).toBe(200);
       const slug = decodeProjectEnvelopeFb(await pubRes.body()).projectDetail?.meta.publishedSlug;
       expect(slug).toBeTruthy();
+
+      await context.addInitScript(() => {
+        const w = window as unknown as { __t5MountCount?: number; __t5DestroyCount?: number };
+        w.__t5MountCount = 0;
+        w.__t5DestroyCount = 0;
+        window.addEventListener("dt:dev-event", (ev) => {
+          const name = (ev as CustomEvent<{ eventName?: string } | undefined>).detail?.eventName;
+          if (name === "t5-mount") {
+            w.__t5MountCount = (w.__t5MountCount ?? 0) + 1;
+          } else if (name === "t5-destroy") {
+            w.__t5DestroyCount = (w.__t5DestroyCount ?? 0) + 1;
+          }
+        });
+      });
 
       const opened = await openPublishedAndWaitReady(
         context,

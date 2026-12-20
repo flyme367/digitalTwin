@@ -1,4 +1,11 @@
-use std::{env, fmt::Write as _, io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    env,
+    fmt::Write as _,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::{Context, bail};
 use axum::body::Bytes;
@@ -9,6 +16,7 @@ use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::{TokioExecutor, TokioIo},
 };
+use quick_xml::{Reader as XmlReader, events::Event as XmlEvent};
 use ring::hmac;
 use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use sha2::{Digest, Sha256};
@@ -188,10 +196,23 @@ impl S3Config {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StoredObjectEntry {
+    pub(crate) key: String,
+    pub(crate) hash: String,
+    pub(crate) byte_len: u64,
+    pub(crate) last_modified: Option<DateTime<Utc>>,
+    pub(crate) from_local_fallback: bool,
+}
+
 impl ObjectStore {
     pub(crate) fn from_env(local_fallback_root: PathBuf) -> anyhow::Result<Self> {
         let config = S3Config::from_env()?;
         Self::from_config(config, local_fallback_root)
+    }
+
+    pub(crate) fn local_fallback_root(&self) -> &Path {
+        &self.inner.local_fallback_root
     }
 
     #[cfg(test)]
@@ -240,7 +261,7 @@ impl ObjectStore {
 
     pub(crate) async fn ensure_bucket(&self) -> anyhow::Result<()> {
         let (status, _) = self
-            .send_s3(Method::HEAD, None, None, Bytes::new(), REQUEST_TIMEOUT)
+            .send_s3(Method::HEAD, None, "", None, Bytes::new(), REQUEST_TIMEOUT)
             .await
             .context("HEAD S3 bucket")?;
         if status.is_success() {
@@ -248,7 +269,7 @@ impl ObjectStore {
         }
         if status == StatusCode::NOT_FOUND && self.inner.config.auto_create_bucket {
             let (create_status, body) = self
-                .send_s3(Method::PUT, None, None, Bytes::new(), REQUEST_TIMEOUT)
+                .send_s3(Method::PUT, None, "", None, Bytes::new(), REQUEST_TIMEOUT)
                 .await
                 .context("PUT S3 bucket")?;
             if create_status.is_success() || create_status == StatusCode::CONFLICT {
@@ -274,7 +295,7 @@ impl ObjectStore {
     }
 
     pub(crate) async fn health_check(&self) -> bool {
-        self.send_s3(Method::HEAD, None, None, Bytes::new(), HEALTH_TIMEOUT)
+        self.send_s3(Method::HEAD, None, "", None, Bytes::new(), HEALTH_TIMEOUT)
             .await
             .is_ok_and(|(status, _)| {
                 status.is_success()
@@ -296,6 +317,7 @@ impl ObjectStore {
             .send_s3(
                 Method::HEAD,
                 Some(&key),
+                "",
                 None,
                 Bytes::new(),
                 REQUEST_TIMEOUT,
@@ -310,6 +332,7 @@ impl ObjectStore {
             .send_s3(
                 Method::PUT,
                 Some(&key),
+                "",
                 Some(content_type),
                 bytes,
                 REQUEST_TIMEOUT,
@@ -340,7 +363,14 @@ impl ObjectStore {
         }
         let key = self.inner.config.object_key(namespace, hash, ext);
         let (status, body) = self
-            .send_s3(Method::GET, Some(&key), None, Bytes::new(), REQUEST_TIMEOUT)
+            .send_s3(
+                Method::GET,
+                Some(&key),
+                "",
+                None,
+                Bytes::new(),
+                REQUEST_TIMEOUT,
+            )
             .await
             .map_err(|err| {
                 tracing::error!(error = %err, key = %key, "fetch object from S3 failed");
@@ -363,10 +393,152 @@ impl ObjectStore {
         Err(io::Error::other(format!("S3 GET {key} failed with {status}")).into())
     }
 
+    pub(crate) async fn delete_immutable(
+        &self,
+        namespace: &str,
+        ext: &str,
+        hash: &str,
+    ) -> Result<bool, ApiError> {
+        if !is_valid_hash(hash) {
+            return Ok(false);
+        }
+        let key = self.inner.config.object_key(namespace, hash, ext);
+        let (status, body) = self
+            .send_s3(
+                Method::DELETE,
+                Some(&key),
+                "",
+                None,
+                Bytes::new(),
+                REQUEST_TIMEOUT,
+            )
+            .await
+            .map_err(|err| {
+                tracing::error!(error = %err, key = %key, "delete object from S3 failed");
+                io::Error::other(err)
+            })?;
+        let deleted_s3 = if status == StatusCode::NO_CONTENT || status.is_success() {
+            true
+        } else if status == StatusCode::NOT_FOUND {
+            false
+        } else {
+            let detail = String::from_utf8_lossy(&body);
+            tracing::error!(%status, key = %key, detail = %detail, "S3 DELETE returned error status");
+            return Err(io::Error::other(format!("S3 DELETE {key} failed with {status}")).into());
+        };
+
+        let fallback_path = self.inner.local_fallback_root.join(namespace).join(hash);
+        let deleted_local = match tokio::fs::remove_file(&fallback_path).await {
+            Ok(()) => true,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+            Err(err) => return Err(err.into()),
+        };
+        Ok(deleted_s3 || deleted_local)
+    }
+
+    pub(crate) async fn list_namespace_objects(
+        &self,
+        namespace: &str,
+    ) -> Result<Vec<StoredObjectEntry>, ApiError> {
+        let trimmed_ns = namespace.trim_matches('/');
+        let prefix = format!("{}{trimmed_ns}/", self.inner.config.key_prefix);
+        let mut out = Vec::new();
+        let mut seen_hashes = std::collections::HashSet::new();
+        let mut continuation_token: Option<String> = None;
+
+        loop {
+            let mut params = Vec::with_capacity(3);
+            if let Some(ref token) = continuation_token {
+                params.push(("continuation-token", token.as_str()));
+            }
+            params.push(("list-type", "2"));
+            params.push(("prefix", prefix.as_str()));
+            params.sort_by_key(|(k, _)| *k);
+            let canonical_query = params
+                .iter()
+                .map(|(k, v)| format!("{}={}", s3_uri_encode(k, false), s3_uri_encode(v, false)))
+                .collect::<Vec<_>>()
+                .join("&");
+
+            let (status, body) = self
+                .send_s3(
+                    Method::GET,
+                    None,
+                    &canonical_query,
+                    None,
+                    Bytes::new(),
+                    REQUEST_TIMEOUT,
+                )
+                .await
+                .map_err(|err| {
+                    tracing::error!(error = %err, namespace = %trimmed_ns, "list S3 objects failed");
+                    io::Error::other(err)
+                })?;
+            if !status.is_success() {
+                let detail = String::from_utf8_lossy(&body);
+                tracing::error!(%status, namespace = %trimmed_ns, detail = %detail, "S3 ListObjectsV2 returned error status");
+                return Err(io::Error::other(format!(
+                    "S3 ListObjectsV2 {trimmed_ns} failed with {status}"
+                ))
+                .into());
+            }
+
+            let page = parse_list_objects_v2_xml(&body)
+                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+            for item in page.entries {
+                seen_hashes.insert(item.hash.clone());
+                out.push(item);
+            }
+            if page.is_truncated
+                && let Some(next) = page.next_continuation_token.filter(|s| !s.is_empty())
+            {
+                continuation_token = Some(next);
+            } else {
+                break;
+            }
+        }
+
+        let fallback_dir = self.inner.local_fallback_root.join(trimmed_ns);
+        if let Ok(mut rd) = tokio::fs::read_dir(&fallback_dir).await {
+            while let Ok(Some(entry)) = rd.next_entry().await {
+                let file_name = entry.file_name();
+                let Some(name) = file_name.to_str() else {
+                    continue;
+                };
+                if !is_valid_hash(name) {
+                    continue;
+                }
+                let lower = name.to_ascii_lowercase();
+                if seen_hashes.contains(&lower) {
+                    continue;
+                }
+                let Ok(meta) = entry.metadata().await else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let last_modified = meta.modified().ok().map(DateTime::<Utc>::from);
+                seen_hashes.insert(lower.clone());
+                out.push(StoredObjectEntry {
+                    key: format!("{prefix}{lower}"),
+                    hash: lower,
+                    byte_len: meta.len(),
+                    last_modified,
+                    from_local_fallback: true,
+                });
+            }
+        }
+
+        Ok(out)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn send_s3(
         &self,
         method: Method,
         object_key: Option<&str>,
+        canonical_query: &str,
         content_type: Option<&str>,
         body: Bytes,
         timeout: Duration,
@@ -378,16 +550,25 @@ impl ObjectStore {
             &self.inner.config,
             &method,
             &target,
+            canonical_query,
             content_type,
             &payload_hash,
             now,
         );
+        let query_suffix = if canonical_query.is_empty() {
+            String::new()
+        } else {
+            format!("?{canonical_query}")
+        };
 
         tokio::time::timeout(timeout, async {
             if target.scheme == "http" {
-                let uri: Uri = format!("http://{}{}", target.host_header, target.canonical_uri)
-                    .parse()
-                    .context("build HTTP S3 URI")?;
+                let uri: Uri = format!(
+                    "http://{}{}{}",
+                    target.host_header, target.canonical_uri, query_suffix
+                )
+                .parse()
+                .context("build HTTP S3 URI")?;
                 let req = build_http_request(
                     &method,
                     uri,
@@ -428,8 +609,7 @@ impl ObjectStore {
                 tokio::spawn(async move {
                     let _ = conn.await;
                 });
-                let uri: Uri = target
-                    .canonical_uri
+                let uri: Uri = format!("{}{}", target.canonical_uri, query_suffix)
                     .parse()
                     .context("build HTTPS request target URI")?;
                 let req = build_http_request(
@@ -495,10 +675,112 @@ fn build_http_request(
         .context("construct HTTP S3 request")
 }
 
+struct ListObjectsV2Page {
+    entries: Vec<StoredObjectEntry>,
+    is_truncated: bool,
+    next_continuation_token: Option<String>,
+}
+
+fn extract_hash_from_key(key: &str) -> Option<String> {
+    let tail = key.rsplit('/').next()?;
+    let stem = tail.split('.').next()?;
+    if is_valid_hash(stem) {
+        Some(stem.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn parse_list_objects_v2_xml(xml: &[u8]) -> anyhow::Result<ListObjectsV2Page> {
+    let mut reader = XmlReader::from_reader(xml);
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut entries = Vec::new();
+    let mut is_truncated = false;
+    let mut next_continuation_token = None;
+
+    let mut in_contents = false;
+    let mut current_tag = String::new();
+    let mut cur_key = String::new();
+    let mut cur_size: u64 = 0;
+    let mut cur_modified: Option<DateTime<Utc>> = None;
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(ev)) => {
+                let local = ev.local_name();
+                let name = String::from_utf8_lossy(local.as_ref()).into_owned();
+                if name == "Contents" {
+                    in_contents = true;
+                    cur_key.clear();
+                    cur_size = 0;
+                    cur_modified = None;
+                } else {
+                    current_tag = name;
+                }
+            }
+            Ok(XmlEvent::Text(ev)) => {
+                let text = ev.decode().map(|c| c.into_owned()).unwrap_or_default();
+                if in_contents {
+                    match current_tag.as_str() {
+                        "Key" => cur_key.push_str(&text),
+                        "Size" => cur_size = text.trim().parse::<u64>().unwrap_or(0),
+                        "LastModified" => {
+                            if let Ok(dt) = DateTime::parse_from_rfc3339(text.trim()) {
+                                cur_modified = Some(dt.with_timezone(&Utc));
+                            }
+                        }
+                        _ => {}
+                    }
+                } else {
+                    match current_tag.as_str() {
+                        "IsTruncated" => is_truncated = text.trim().eq_ignore_ascii_case("true"),
+                        "NextContinuationToken" => {
+                            let trimmed = text.trim();
+                            if !trimmed.is_empty() {
+                                next_continuation_token = Some(trimmed.to_owned());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Ok(XmlEvent::End(ev)) => {
+                let local = ev.local_name();
+                let name = String::from_utf8_lossy(local.as_ref());
+                if name == "Contents" {
+                    in_contents = false;
+                    if let Some(hash) = extract_hash_from_key(&cur_key) {
+                        entries.push(StoredObjectEntry {
+                            key: std::mem::take(&mut cur_key),
+                            hash,
+                            byte_len: cur_size,
+                            last_modified: cur_modified,
+                            from_local_fallback: false,
+                        });
+                    }
+                }
+                current_tag.clear();
+            }
+            Ok(XmlEvent::Eof) => break,
+            Err(err) => bail!("parse S3 ListObjectsV2 XML failed: {err}"),
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    Ok(ListObjectsV2Page {
+        entries,
+        is_truncated,
+        next_continuation_token,
+    })
+}
+
 fn build_sigv4_headers(
     config: &S3Config,
     method: &Method,
     target: &TargetEndpoint,
+    canonical_query: &str,
     content_type: Option<&str>,
     payload_hash: &str,
     now: DateTime<Utc>,
@@ -526,9 +808,10 @@ fn build_sigv4_headers(
     }
 
     let canonical_request = format!(
-        "{}\n{}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
+        "{}\n{}\n{}\n{canonical_headers}\n{signed_headers}\n{payload_hash}",
         method.as_str(),
         target.canonical_uri,
+        canonical_query,
     );
     let canonical_request_hash = content_hash(canonical_request.as_bytes());
     let credential_scope = format!("{date_stamp}/{}/s3/aws4_request", config.region);
@@ -665,7 +948,15 @@ mod tests {
 
         let now = Utc.with_ymd_and_hms(2013, 5, 24, 0, 0, 0).unwrap();
         let empty_hash = content_hash(b"");
-        let signed = build_sigv4_headers(&config, &Method::GET, &target, None, &empty_hash, now);
+        let signed = build_sigv4_headers(
+            &config,
+            &Method::GET,
+            &target,
+            "",
+            None,
+            &empty_hash,
+            now,
+        );
         assert_eq!(signed.amz_date, "20130524T000000Z");
         assert!(signed.authorization.contains(
             "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"
@@ -675,5 +966,56 @@ mod tests {
                 .authorization
                 .contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date")
         );
+
+        let bucket_target = config.resolve_target(None);
+        let q_signed = build_sigv4_headers(
+            &config,
+            &Method::GET,
+            &bucket_target,
+            "list-type=2&prefix=assets%2F",
+            None,
+            &empty_hash,
+            now,
+        );
+        assert_ne!(
+            q_signed.authorization, signed.authorization,
+            "canonical query must affect SigV4 signature"
+        );
+    }
+
+    #[test]
+    fn parses_list_objects_v2_xml_and_extracts_valid_hashes() {
+        let valid_hash = "a".repeat(64);
+        let valid_hash_2 = "b".repeat(64);
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<ListBucketResult>
+  <IsTruncated>true</IsTruncated>
+  <NextContinuationToken>tok-123</NextContinuationToken>
+  <Contents>
+    <Key>assets/{valid_hash}</Key>
+    <LastModified>2026-12-01T00:00:00.000Z</LastModified>
+    <Size>4096</Size>
+  </Contents>
+  <Contents>
+    <Key>env/assets/{valid_hash_2}.glb</Key>
+    <LastModified>2026-12-02T01:02:03.000Z</LastModified>
+    <Size>8192</Size>
+  </Contents>
+  <Contents>
+    <Key>assets/not-a-hash</Key>
+    <Size>12</Size>
+  </Contents>
+</ListBucketResult>"#
+        );
+        let page = parse_list_objects_v2_xml(xml.as_bytes()).expect("parse xml");
+        assert!(page.is_truncated);
+        assert_eq!(page.next_continuation_token.as_deref(), Some("tok-123"));
+        assert_eq!(page.entries.len(), 2);
+        assert_eq!(page.entries[0].hash, valid_hash);
+        assert_eq!(page.entries[0].byte_len, 4096);
+        assert!(page.entries[0].last_modified.is_some());
+        assert_eq!(page.entries[1].hash, valid_hash_2);
+        assert_eq!(page.entries[1].byte_len, 8192);
     }
 }

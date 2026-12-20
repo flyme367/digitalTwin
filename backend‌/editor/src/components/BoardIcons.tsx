@@ -259,3 +259,56 @@ export function ShanhaibiBoardHeaderIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** 山海鲸右键菜单「移动组件」四向箭头图标 (`ven-icon-widget-move`, `viewBox="0 0 512 512"`) */
+export function ShanhaibiMoveWidgetIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 512 512" className={cn("size-3 shrink-0", className)} aria-hidden="true">
+      <path
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="32"
+        d="m176 112l80-80l80 80m-80.02-80l.02 448m-80-80l80 80l80-80m64-224l80 80l-80 80M112 176l-80 80l80 80m-80-80h448"
+      />
+    </svg>
+  )
+}
+
+/** 山海鲸右键菜单「复制样式」文档图标 (`ep-copy-document`, `viewBox="0 0 1024 1024"`) */
+export function ShanhaibiCopyDocumentIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 1024 1024" className={cn("size-3 shrink-0", className)} aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M768 832a128 128 0 0 1-128 128H192A128 128 0 0 1 64 832V384a128 128 0 0 1 128-128v64a64 64 0 0 0-64 64v448a64 64 0 0 0 64 64h448a64 64 0 0 0 64-64h64z"
+      />
+      <path
+        fill="currentColor"
+        d="M384 128a64 64 0 0 0-64 64v448a64 64 0 0 0 64 64h448a64 64 0 0 0 64-64V192a64 64 0 0 0-64-64H384zm0-64h448a128 128 0 0 1 128 128v448a128 128 0 0 1-128 128H384a128 128 0 0 1-128-128V192A128 128 0 0 1 384 64z"
+      />
+    </svg>
+  )
+}
+
+/** 山海鲸右键菜单「选择图层」实心右三角图标 (`material-symbols-play-arrow`, `viewBox="0 0 24 24"`) */
+export function ShanhaibiPlayArrowIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-3 shrink-0", className)} aria-hidden="true">
+      <path fill="currentColor" d="M8 19V5l11 7l-11 7Z" />
+    </svg>
+  )
+}
+
+/** 山海鲸右键菜单「选择图层」当前选中勾选图标 (`ep-select`, `viewBox="0 0 1024 1024"`) */
+export function ShanhaibiSelectCheckIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 1024 1024" className={cn("size-3 shrink-0", className)} aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M77.248 415.04a64 64 0 0 1 90.496 0l226.304 226.304L846.528 188.8a64 64 0 1 1 90.56 90.496l-543.04 543.04l-316.8-316.8a64 64 0 0 1 0-90.496z"
+      />
+    </svg>
+  )
+}

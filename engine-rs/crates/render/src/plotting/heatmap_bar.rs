@@ -642,20 +642,34 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                     AlphaMode::Opaque => AlphaMode::Blend,
                     other => other,
                 };
-                let mat = ctx.materials.add(StandardMaterial {
-                    base_color: Color::srgba(
-                        1.0,
-                        1.0,
-                        1.0,
-                        finite_clamp(ctx.node.opacity, 1.0, 0.15, 1.0),
-                    ),
-                    unlit: true,
-                    double_sided: true,
-                    cull_mode: None,
-                    alpha_mode: resolved_alpha,
-                    depth_bias: 2.0,
-                    ..default()
-                });
+                let mat = if is_wireframe {
+                    ctx.materials.add(StandardMaterial {
+                        base_color: Color::srgba(
+                            1.0,
+                            1.0,
+                            1.0,
+                            finite_clamp(ctx.node.opacity, 1.0, 0.15, 1.0),
+                        ),
+                        unlit: true,
+                        alpha_mode: resolved_alpha,
+                        ..default()
+                    })
+                } else {
+                    ctx.materials.add(StandardMaterial {
+                        base_color: Color::srgba(
+                            1.0,
+                            1.0,
+                            1.0,
+                            finite_clamp(ctx.node.opacity, 1.0, 0.15, 1.0),
+                        ),
+                        unlit: true,
+                        double_sided: true,
+                        cull_mode: None,
+                        alpha_mode: resolved_alpha,
+                        depth_bias: 2.0,
+                        ..default()
+                    })
+                };
                 let mut ecmd = ctx.commands.spawn((
                     Mesh3d(ctx.meshes.add(mesh)),
                     MeshMaterial3d(mat.clone()),

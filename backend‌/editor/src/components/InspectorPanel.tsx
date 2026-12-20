@@ -1,9 +1,11 @@
 import { ChartDataEditor } from "@/components/ChartDataEditor"
 import { ChartScriptFilePicker } from "@/components/inspector/ChartScriptFilePicker"
+import { ExtensionDataFieldsSection } from "@/components/inspector/ExtensionDataFieldsSection"
 import { ShanhaibiBoardHeaderIcon } from "@/components/BoardIcons"
 import { KitDataEditor } from "@/components/KitDataEditor"
 import { ControlConfigPanel } from "@/components/inspector/ControlConfigPanel"
 import { KitConfigPanel } from "@/components/inspector/KitConfigPanel"
+import { applyKitOptionPatch } from "@/kits/runtime"
 import { MediaConfigPanel } from "@/components/inspector/MediaConfigPanel"
 import { StateMenuPopover } from "@/components/inspector/StateMenuPopover"
 import { TextConfigPanel } from "@/components/inspector/TextConfigPanel"
@@ -38,7 +40,7 @@ import { resolveKitStateLayer } from "@/kits/runtime"
 import { collectLayerAncestors, isBoardGroupPanel } from "@/lib/layerHierarchy"
 import { WHALETWIN_OFFICIAL_TUTORIAL_URL } from "@/lib/whaleTwinPresets"
 import { textPresetForLayer } from "@/text/catalog"
-import { useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import {
   AlertTriangle,
   ArrowDown,
@@ -46,6 +48,7 @@ import {
   Box,
   Check,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   Copy,
   Crosshair,
@@ -56,13 +59,18 @@ import {
   LayoutGrid,
   Link2,
   List,
+  Maximize2,
+  Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   SquarePen,
   Star,
+  Terminal,
   Trash2,
   Unlink2,
+  Upload,
   X,
   LogIn,
   LogOut,
@@ -112,6 +120,106 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+
+const MAX_EXTENSION_FILE_PROP_BYTES = 2 * 1024 * 1024
+
+function dispatchLuaExtensionEvent(name: string, detail: Record<string, unknown>) {
+  if (typeof window === "undefined") return
+  window.dispatchEvent(new CustomEvent(name, { detail }))
+}
+
+function ExtensionFilePropInput({
+  value,
+  accept,
+  placeholder,
+  disabled,
+  ariaLabel,
+  onChange,
+}: {
+  value: string
+  accept?: string
+  placeholder: string
+  disabled: boolean
+  ariaLabel: string
+  onChange: (nextValue: string) => void
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const [sizeError, setSizeError] = useState("")
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 items-center gap-1">
+        <Input
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
+          onChange={(e) => {
+            if (sizeError) setSizeError("")
+            onChange(e.target.value)
+          }}
+        />
+        <input
+          ref={inputRef}
+          type="file"
+          accept={accept}
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ""
+            if (!file) return
+            if (file.size > MAX_EXTENSION_FILE_PROP_BYTES) {
+              setSizeError("文件超过 2MB 上限")
+              return
+            }
+            setSizeError("")
+            const reader = new FileReader()
+            reader.onload = () => {
+              if (typeof reader.result === "string") {
+                onChange(reader.result)
+              }
+            }
+            reader.readAsDataURL(file)
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-xs"
+          disabled={disabled}
+          title="选择本地文件"
+          aria-label={`选择文件 ${ariaLabel}`}
+          className="size-6 shrink-0 rounded-[2px]"
+          onClick={() => inputRef.current?.click()}
+        >
+          <Upload className="size-3" aria-hidden="true" />
+        </Button>
+        {value ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={disabled}
+            title="清除文件"
+            aria-label={`清除文件 ${ariaLabel}`}
+            className="size-6 shrink-0 rounded-[2px]"
+            onClick={() => {
+              if (sizeError) setSizeError("")
+              onChange("")
+            }}
+          >
+            <X className="size-3" aria-hidden="true" />
+          </Button>
+        ) : null}
+      </div>
+      {sizeError ? (
+        <span role="alert" className="text-[10px] text-destructive">
+          {sizeError}
+        </span>
+      ) : null}
+    </div>
+  )
+}
 
 function resolveInspectorDraftNumber(
   raw: string,
@@ -274,7 +382,6 @@ import {
 import {
   createDefaultTwinSceneSettings,
   type DevScriptHook,
-  type DevScriptLanguage,
   type TwinCameraDef,
   type TwinDataBinding,
   type TwinDataBindingMode,
@@ -285,24 +392,44 @@ import {
 } from "@/lib/twinSceneTypes"
 import {
   CESIUM_CAMERA_MAIN_GUARD_WARNING,
-  CESIUM_VIEWER_ANTI_PATTERN_WARNING,
-  DEFAULT_LUA54_SCRIPT_TEMPLATE,
-  OFFICIAL_DEV_SCRIPT_TEMPLATES,
+  DEFAULT_LUA54_EXTENSION_TEMPLATE,
   OFFICIAL_LUA54_SCRIPT_TEMPLATES,
   applyTwinExtensionHook,
   detectCesiumCameraApiCall,
-  detectCesiumViewerAntiPattern,
   extractExtensionCustomPropertyDefs,
   extractScriptOriginSuggestion,
+  insertLuaSnippetSmart,
   isSceneMainCameraCesium,
+  normalizeBoundFieldList,
   parseTwinExtensionHook,
-  parseTwinExtensionLanguage,
   parseTwinExtensionSettingsJson,
   stripTwinExtensionHookPragma,
   validateExtensionScriptSyntax,
 } from "@/lib/cesiumCompatBridge"
+import type { BoundFieldRef } from "@/lib/shanhaibiScriptRuntime"
+import { applyOptionPropertyValue } from "@/lib/optionRoleRuntime"
 import { validateLua54SyntaxAsync } from "@/lib/luaScriptHost"
-import { LuaCodeMirrorEditor } from "@/components/inspector/LuaCodeMirrorEditor"
+
+const LuaCodeMirrorEditor = lazy(() =>
+  import("@/components/inspector/LuaCodeMirrorEditor").then((m) => ({
+    default: m.LuaCodeMirrorEditor,
+  })),
+)
+const ScriptCodeEditorModal = lazy(() =>
+  import("@/components/modals/ScriptCodeEditorModal").then((m) => ({
+    default: m.ScriptCodeEditorModal,
+  })),
+)
+const WhaleMap2dInspectorSection = lazy(() =>
+  import("@/components/inspector/WhaleMap2dInspectorSection").then((m) => ({
+    default: m.WhaleMap2dInspectorSection,
+  })),
+)
+const Map2dDataTab = lazy(() =>
+  import("@/components/inspector/whaleMap2d/Map2dDataTab").then((m) => ({
+    default: m.Map2dDataTab,
+  })),
+)
 import {
   normalizeChineseCommaString,
   validateTwinPlottingE8,
@@ -362,16 +489,28 @@ import {
   ChartConfigPanel,
   SubGroup,
 } from "@/components/inspector/ChartConfigPanel"
-import { WhaleMap2dInspectorSection } from "@/components/inspector/WhaleMap2dInspectorSection"
+import { OutlineMapInspector } from "@/components/inspector/whaleMap2d/OutlineMapInspector"
+import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
+import {
+  CHINA_ADMIN_TOTAL_NODE_COUNT,
+  computeLayerTreeChildCount,
+  isOutlineMapPreset,
+  isWhaleMap2dTilePreset,
+  readWhaleMap2dConfig,
+  resolveWhaleMap2dTargetMeta,
+  writeWhaleMap2dConfigPatch,
+  type Map2dSelectedTarget,
+} from "@/lib/whaleMap2dRuntime"
 import { getChartKitInfo } from "@/components/inspector/chartKitMeta"
-import type {
-  DataColumnSchema,
-  DataColumnType,
-  DataConditionDef,
-  DataConnectorType,
-  DataSourceDef,
-  ProjectParamItem,
-  ProjectSettings,
+import {
+  behaviorFilesApi,
+  type DataColumnSchema,
+  type DataColumnType,
+  type DataConditionDef,
+  type DataConnectorType,
+  type DataSourceDef,
+  type ProjectParamItem,
+  type ProjectSettings,
 } from "@/lib/api"
 import { CONNECTOR_CATALOG, getConnectorMeta } from "@/lib/dataEngine"
 import {
@@ -642,6 +781,7 @@ export const MAP_2D_LAYER_TRIGGER_OPTIONS = [
   { value: "mapRegionSelect", label: "选中区域" },
   { value: "mapRegionUnselect", label: "取消选中区域" },
   { value: "mapMarkerClick", label: "点击标记" },
+  { value: "mapFlylineClick", label: "点击飞线" },
   { value: "mapAreaClick", label: "点击地图区域时" },
   { value: "mapDrillDown", label: "地图下钻" },
   { value: "mapDrillUp", label: "返回上一级" },
@@ -1051,6 +1191,7 @@ export const TRIGGER_LABEL_MAP: Record<string, string> = {
   mapRegionSelect: "选中区域",
   mapRegionUnselect: "取消选中区域",
   mapMarkerClick: "点击标记",
+  mapFlylineClick: "点击飞线",
   mapAreaClick: "点击地图区域时",
   mapDrillDown: "地图下钻",
   mapDrillUp: "返回上一级",
@@ -1257,6 +1398,15 @@ export type InspectorPanelProps = {
   }) => void
   isTwinEditMode?: boolean
   plottingDiagnostics?: readonly { layerId: string; nodeId: string; code: number; message: string }[]
+  editingMap2dId?: string | null
+  selectedMap2dTarget?: Map2dSelectedTarget
+  liveMap2dCamera?: { center: [number, number]; zoom: number } | null
+  onSelectMap2dTarget?: (target: Map2dSelectedTarget) => void
+  onCaptureMap2dCamera?: (layerId: string) => { center: [number, number]; zoom: number } | null
+  onJumpToMap2dPreset?: (layerId: string, center: [number, number], zoom: number) => void
+  onDrillToMap2dRegion?: (layerId: string, adcode: string, name: string) => void
+  onOpenMap2dImageryImport?: (layerId: string) => void
+  onSelectMap2dTool?: (tool: WhaleMap2dPlotTool) => void
 }
 
 function makeLocalId(prefix: string): string {
@@ -2729,6 +2879,14 @@ function LayerStyleTab({
   onConnectPipe,
   onUpdateLayer,
   onCaptureWidgetCover,
+  editingMap2dId,
+  selectedMap2dTarget,
+  liveMap2dCamera,
+  onCaptureMap2dCamera,
+  onJumpToMap2dPreset,
+  onDrillToMap2dRegion,
+  onOpenMap2dImageryImport,
+  onSelectMap2dTool,
 }: {
   layer: EditableLayer
   isBoard: boolean
@@ -2744,8 +2902,17 @@ function LayerStyleTab({
   ) => void
   onUpdateLayer: (id: string, patch: Partial<Omit<EditableLayer, "id">>) => void
   onCaptureWidgetCover?: (layerId: string) => Promise<string | undefined>
+  editingMap2dId?: string | null
+  selectedMap2dTarget?: Map2dSelectedTarget
+  liveMap2dCamera?: { center: [number, number]; zoom: number } | null
+  onCaptureMap2dCamera?: (layerId: string) => { center: [number, number]; zoom: number } | null
+  onJumpToMap2dPreset?: (layerId: string, center: [number, number], zoom: number) => void
+  onDrillToMap2dRegion?: (layerId: string, adcode: string, name: string) => void
+  onOpenMap2dImageryImport?: (layerId: string) => void
+  onSelectMap2dTool?: (tool: WhaleMap2dPlotTool) => void
 }) {
   const isInsideFluid = useIsInsideFluidContainer()
+  const isMap2dOuter = isBoard && layer.category === "map" && editingMap2dId !== layer.id
   const isWhaleTwinMapWidget = Boolean(
     isBoard &&
       isWhaleTwinLayer(layer) &&
@@ -2754,13 +2921,15 @@ function LayerStyleTab({
         layer.twinScene?.nodes?.some((n) => isMap3dRootNode(n))),
   )
   const [basicOpen, setBasicOpen] = useState(true)
-  const [transformOpen, setTransformOpen] = useState(true)
-  const [responsiveOpen, setResponsiveOpen] = useState(!isWhaleTwinMapWidget)
-  const [borderOpen, setBorderOpen] = useState(!isWhaleTwinMapWidget)
-  const [bgOpen, setBgOpen] = useState(!isWhaleTwinMapWidget)
-  const [coverOpen, setCoverOpen] = useState(!isWhaleTwinMapWidget)
+  const [map2dRenderOpen, setMap2dRenderOpen] = useState(true)
+  const [transformOpen, setTransformOpen] = useState(!isMap2dOuter)
+  const [responsiveOpen, setResponsiveOpen] = useState(!isWhaleTwinMapWidget && !isMap2dOuter)
+  const [borderOpen, setBorderOpen] = useState(!isWhaleTwinMapWidget && !isMap2dOuter)
+  const [bgOpen, setBgOpen] = useState(!isWhaleTwinMapWidget && !isMap2dOuter)
+  const [coverOpen, setCoverOpen] = useState(!isWhaleTwinMapWidget && !isMap2dOuter)
   const [appearanceOpen, setAppearanceOpen] = useState(true)
   const [widgetConfigOpen, setWidgetConfigOpen] = useState(true)
+  const [topoSectionOpen, setTopoSectionOpen] = useState(true)
   const [lockedSections, setLockedSections] = useState<Record<string, boolean>>({})
   const [whaleBgUrlMode, setWhaleBgUrlMode] = useState(false)
   const [whaleBgUrlDraft, setWhaleBgUrlDraft] = useState("")
@@ -2791,6 +2960,14 @@ function LayerStyleTab({
       ? liveTransform.rotation
       : (layer.rotation ?? 0)
   const widgetConfig: WidgetConfig = layer.widgetConfig ?? {}
+  const latestWidgetConfigRef = useRef<WidgetConfig | undefined>(layer.widgetConfig)
+  const latestMap2dCfgRef = useRef<ReturnType<typeof readWhaleMap2dConfig> | null>(
+    layer.category === "map" ? readWhaleMap2dConfig(layer) : null,
+  )
+  useEffect(() => {
+    latestWidgetConfigRef.current = layer.widgetConfig
+    latestMap2dCfgRef.current = layer.category === "map" ? readWhaleMap2dConfig(layer) : null
+  }, [layer])
   const opacityPercent = Math.round((layer.opacity ?? 1) * 100)
 
   const invalidCoordinates =
@@ -2820,8 +2997,10 @@ function LayerStyleTab({
   }
 
   function updateWidgetConfig(patch: Partial<WidgetConfig>) {
+    const next = { ...latestWidgetConfigRef.current, ...patch }
+    latestWidgetConfigRef.current = next
     onUpdateLayer(layer.id, {
-      widgetConfig: { ...widgetConfig, ...patch },
+      widgetConfig: next,
     })
   }
 
@@ -2830,19 +3009,149 @@ function LayerStyleTab({
   }
 
   if (layer.kit) {
+    const isTopologyLayer =
+      layer.category === "topology" ||
+      Boolean(layer.presetId?.startsWith("topo-")) ||
+      layer.kit.familyId === "topology" ||
+      Boolean(widgetConfig.topologyRole)
+    const kitOpts = (layer.kit.source?.options ?? {}) as Record<string, unknown>
+    const isGraphicalTopology = layer.kit.widgetType === "widget.basic.graphical"
+    const topoFillHex =
+      (typeof kitOpts.graphicalColor === "string" && kitOpts.graphicalColor) ||
+      (typeof kitOpts["background-color"] === "string" && kitOpts["background-color"]) ||
+      layer.panelBackground ||
+      "#0e2948"
+    const topoStrokeHex =
+      (typeof kitOpts.strokeColor === "string" && kitOpts.strokeColor) ||
+      (typeof kitOpts["border-color"] === "string" && kitOpts["border-color"]) ||
+      layer.borderColor ||
+      "#2e8fff"
+    const topoTextValue =
+      widgetConfig.content ??
+      (typeof kitOpts.text === "string" ? kitOpts.text : undefined) ??
+      layer.name ??
+      ""
+
+    const applyTopologyPatch = (
+      optPatch: Record<string, unknown>,
+      extra?: Partial<Omit<EditableLayer, "id">>,
+    ) => {
+      const derived = applyKitOptionPatch(layer, optPatch)
+      onUpdateLayer(layer.id, {
+        kit: derived.kit,
+        color: extra?.color ?? derived.color,
+        opacity: derived.opacity,
+        rotation: derived.rotation,
+        borderRadius: derived.borderRadius,
+        borderWidth: extra?.borderWidth ?? derived.borderWidth,
+        borderColor:
+          extra && "borderColor" in extra
+            ? (extra.borderColor ?? null)
+            : (derived.borderColor ?? null),
+        panelBackground:
+          extra && "panelBackground" in extra
+            ? (extra.panelBackground ?? null)
+            : (derived.panelBackground ?? null),
+        fontSize: derived.fontSize,
+        category: "topology",
+        presetId: layer.presetId,
+        widgetConfig: {
+          ...derived.widgetConfig,
+          topologyRole: widgetConfig.topologyRole,
+          topologyShape: widgetConfig.topologyShape,
+          ...extra?.widgetConfig,
+        },
+        ...(extra?.name !== undefined ? { name: extra.name } : {}),
+      })
+    }
+
     return (
-      <KitConfigPanel
-        key={layer.id}
-        layer={layer}
-        boardLayers={boardLayers}
-        boardPixelSize={boardPixelSize}
-        disabled={kitConfigDisabled}
-        liveTransform={liveTransform}
-        onUpdateLayer={onUpdateLayer}
-        onSelectLayer={onSelectLayer}
-        onConnectPipe={onConnectPipe}
-        onCaptureCover={onCaptureWidgetCover}
-      />
+      <>
+        {isTopologyLayer && (
+          <InspectorSection
+            title="拓扑节点"
+            open={topoSectionOpen}
+            onOpenChange={setTopoSectionOpen}
+          >
+            <div className="panel-body">
+              <PropertyRow
+                label="节点文本"
+                htmlFor={`topo-text-${layer.id}`}
+                disabled={kitConfigDisabled}
+              >
+                <Input
+                  id={`topo-text-${layer.id}`}
+                  value={topoTextValue}
+                  disabled={kitConfigDisabled}
+                  className="h-6 rounded-[2px] px-1.5 text-xs"
+                  onChange={(e) => {
+                    const nextText = e.target.value
+                    applyTopologyPatch(
+                      layer.kit?.widgetType === "widget.basic.text" ? { text: nextText } : {},
+                      {
+                        ...(nextText.trim() ? { name: nextText } : {}),
+                        widgetConfig: { content: nextText, title: nextText },
+                      },
+                    )
+                  }}
+                />
+              </PropertyRow>
+              <ColorPickerRow
+                id={`topo-fill-${layer.id}`}
+                label="填充颜色"
+                value={topoFillHex}
+                fallbackHex="#0e2948"
+                disabled={kitConfigDisabled}
+                onChange={(hex) =>
+                  applyTopologyPatch(
+                    isGraphicalTopology
+                      ? { graphicalColor: hex, graphicalBackground: hex, showBackground: true }
+                      : { background: true, "background-color": hex },
+                    { panelBackground: hex },
+                  )
+                }
+              />
+              <ColorPickerRow
+                id={`topo-stroke-${layer.id}`}
+                label="描边颜色"
+                value={topoStrokeHex}
+                fallbackHex="#2e8fff"
+                disabled={kitConfigDisabled}
+                onChange={(hex) => {
+                  const width = Math.max(1, layer.borderWidth ?? 2)
+                  applyTopologyPatch(
+                    isGraphicalTopology
+                      ? { strokeColor: hex, strokeWidth: width }
+                      : { border: true, "border-style": "solid", "border-color": hex, "border-width": width },
+                    { borderColor: hex, borderWidth: width },
+                  )
+                }}
+              />
+            </div>
+          </InspectorSection>
+        )}
+        <KitConfigPanel
+          key={layer.id}
+          layer={layer}
+          boardLayers={boardLayers}
+          boardPixelSize={boardPixelSize}
+          disabled={kitConfigDisabled}
+          liveTransform={liveTransform}
+          onUpdateLayer={
+            isTopologyLayer
+              ? (id, patch) =>
+                  onUpdateLayer(id, {
+                    ...patch,
+                    category: "topology",
+                    ...(layer.presetId ? { presetId: layer.presetId } : {}),
+                  })
+              : onUpdateLayer
+          }
+          onSelectLayer={onSelectLayer}
+          onConnectPipe={onConnectPipe}
+          onCaptureCover={onCaptureWidgetCover}
+        />
+      </>
     )
   }
 
@@ -2880,7 +3189,7 @@ function LayerStyleTab({
     )
   }
 
-  if (isBoard && isWhaleTwinLayer(layer)) {
+  const renderWhaleTailSections = () => {
     const aspectRatioLocked = Boolean(widgetConfig.lockAspectRatio)
     const whaleBorderEnabled =
       widgetConfig.showBorder !== undefined
@@ -2930,117 +3239,7 @@ function LayerStyleTab({
     }
 
     return (
-      <div className="flex w-full min-w-0 flex-col gap-px bg-background">
-        {/* 0. 山海鲸鲸孪生组件身份头 */}
-        <div className="element-info flex flex-col gap-0.5 border-b border-border bg-background px-3 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground"
-              title={layer.name || "3D空场景"}
-            >
-              {layer.name || "3D空场景"}
-            </span>
-            <a
-              href={WHALETWIN_OFFICIAL_TUTORIAL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-6 shrink-0 items-center rounded-[2px] bg-primary px-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              查看教程
-            </a>
-          </div>
-
-          <span className="truncate text-[11px] leading-4 text-muted-foreground">
-            鲸孪生 | v4.7.14
-          </span>
-        </div>
-
-        {/* 1. 基本设置 */}
-        <InspectorSection
-          title="基本设置"
-          open={basicOpen}
-          onOpenChange={setBasicOpen}
-          locked={Boolean(lockedSections.basic)}
-          onToggleLock={() => toggleSectionLock("basic")}
-          onReset={() => {
-            if (!basicDisabled) {
-              const defaultName = defaultLayerPresetName(layer)
-              onUpdateLayer(layer.id, {
-                ...(defaultName ? { name: defaultName } : {}),
-                opacity: 1,
-                hidden: false,
-                locked: false,
-                widgetConfig: {
-                  ...widgetConfig,
-                  mouseThrough: false,
-                  shouldLoad: true,
-                },
-              })
-            }
-          }}
-        >
-          <FieldGroup className="gap-1.5 px-2.5 py-1.5">
-            <PropertyRow label="不透明度" htmlFor="layer-opacity" disabled={basicDisabled}>
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <Slider
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={[opacityPercent]}
-                  disabled={basicDisabled}
-                  onValueChange={([pct]) =>
-                    onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
-                  }
-                  className="min-w-0 flex-1"
-                />
-                <div className="w-16 shrink-0">
-                  <ValidatedNumberInput
-                    id="layer-opacity"
-                    value={opacityPercent}
-                    min={0}
-                    max={100}
-                    step={1}
-                    integer
-                    suffix="%"
-                    disabled={basicDisabled}
-                    ariaLabel="不透明度"
-                    onCommit={(pct) =>
-                      onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
-                    }
-                  />
-                </div>
-              </div>
-            </PropertyRow>
-
-            <PropertyRow
-              label="鼠标穿透"
-              tooltip={SHANHAIBI_TOOLTIPS.widgetNoEvents}
-              htmlFor="layer-mouse-through"
-              disabled={basicDisabled}
-            >
-              <Switch
-                id="layer-mouse-through"
-                size="sm"
-                checked={Boolean(widgetConfig.mouseThrough)}
-                disabled={basicDisabled}
-                aria-label="鼠标穿透"
-                onCheckedChange={(mouseThrough) => updateWidgetConfig({ mouseThrough })}
-              />
-            </PropertyRow>
-
-            <PropertyRow label="是否加载" htmlFor="layer-should-load" disabled={basicDisabled}>
-              <Switch
-                id="layer-should-load"
-                size="sm"
-                checked={widgetConfig.shouldLoad !== false}
-                disabled={basicDisabled}
-                aria-label="是否加载"
-                onCheckedChange={(shouldLoad) => updateWidgetConfig({ shouldLoad })}
-              />
-            </PropertyRow>
-          </FieldGroup>
-        </InspectorSection>
-
+      <>
         {/* 2. 大小&位置（流式布局容器下隐藏） */}
         {!isInsideFluid && (
         <InspectorSection
@@ -3647,6 +3846,382 @@ function LayerStyleTab({
             </div>
           </div>
         </InspectorSection>
+      </>
+    )
+  }
+
+  if (isBoard && isWhaleTwinLayer(layer)) {
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-px bg-background">
+        {/* 0. 山海鲸鲸孪生组件身份头 */}
+        <div className="element-info flex flex-col gap-0.5 border-b border-border bg-background px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground"
+              title={layer.name || "3D空场景"}
+            >
+              {layer.name || "3D空场景"}
+            </span>
+            <a
+              href={WHALETWIN_OFFICIAL_TUTORIAL_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-6 shrink-0 items-center rounded-[2px] bg-primary px-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              查看教程
+            </a>
+          </div>
+
+          <span className="truncate text-[11px] leading-4 text-muted-foreground">
+            鲸孪生 | v4.7.14
+          </span>
+        </div>
+
+        {/* 1. 基本设置 */}
+        <InspectorSection
+          title="基本设置"
+          open={basicOpen}
+          onOpenChange={setBasicOpen}
+          locked={Boolean(lockedSections.basic)}
+          onToggleLock={() => toggleSectionLock("basic")}
+          onReset={() => {
+            if (!basicDisabled) {
+              const defaultName = defaultLayerPresetName(layer)
+              onUpdateLayer(layer.id, {
+                ...(defaultName ? { name: defaultName } : {}),
+                opacity: 1,
+                hidden: false,
+                locked: false,
+                widgetConfig: {
+                  ...widgetConfig,
+                  mouseThrough: false,
+                  shouldLoad: true,
+                },
+              })
+            }
+          }}
+        >
+          <FieldGroup className="gap-1.5 px-2.5 py-1.5">
+            <PropertyRow label="不透明度" htmlFor="layer-opacity" disabled={basicDisabled}>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <Slider
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={[opacityPercent]}
+                  disabled={basicDisabled}
+                  onValueChange={([pct]) =>
+                    onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
+                  }
+                  className="min-w-0 flex-1"
+                />
+                <div className="w-16 shrink-0">
+                  <ValidatedNumberInput
+                    id="layer-opacity"
+                    value={opacityPercent}
+                    min={0}
+                    max={100}
+                    step={1}
+                    integer
+                    suffix="%"
+                    disabled={basicDisabled}
+                    ariaLabel="不透明度"
+                    onCommit={(pct) =>
+                      onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
+                    }
+                  />
+                </div>
+              </div>
+            </PropertyRow>
+
+            <PropertyRow
+              label="鼠标穿透"
+              tooltip={SHANHAIBI_TOOLTIPS.widgetNoEvents}
+              htmlFor="layer-mouse-through"
+              disabled={basicDisabled}
+            >
+              <Switch
+                id="layer-mouse-through"
+                size="sm"
+                checked={Boolean(widgetConfig.mouseThrough)}
+                disabled={basicDisabled}
+                aria-label="鼠标穿透"
+                onCheckedChange={(mouseThrough) => updateWidgetConfig({ mouseThrough })}
+              />
+            </PropertyRow>
+
+            <PropertyRow label="是否加载" htmlFor="layer-should-load" disabled={basicDisabled}>
+              <Switch
+                id="layer-should-load"
+                size="sm"
+                checked={widgetConfig.shouldLoad !== false}
+                disabled={basicDisabled}
+                aria-label="是否加载"
+                onCheckedChange={(shouldLoad) => updateWidgetConfig({ shouldLoad })}
+              />
+            </PropertyRow>
+          </FieldGroup>
+        </InspectorSection>
+
+        {renderWhaleTailSections()}
+      </div>
+    )
+  }
+
+  if (isMap2dOuter) {
+    const isOutline = isOutlineMapPreset(layer.presetId)
+    const mapCfg = readWhaleMap2dConfig(layer)
+    const renderPct = Math.round(Math.max(10, Math.min(100, (mapCfg.renderResolution ?? 1) * 100)))
+    const mapTutorialUrl = "https://www.shanhaibi.com/docs/v1/vnhlhkfz4sy9/"
+    const mapSubtitle = (() => {
+      switch (layer.presetId) {
+        case "map-china":
+          return "中国地图V3 | v0.1.0"
+        case "map-world":
+          return "世界地图V3 | v0.1.0"
+        case "map-usa":
+          return "美国地图V3 | v0.1.0"
+        case "map-custom":
+          return "自定义地图V3 | v0.1.0"
+        case "map-world-1":
+          return "世界地图一 | v0.1.0"
+        case "map-world-2":
+          return "世界地图二 | v0.1.0"
+        default:
+          return "二维孪生 | v4.7.14"
+      }
+    })()
+
+    const commitMap2dCfg = (
+      updater: (prev: ReturnType<typeof readWhaleMap2dConfig>) => ReturnType<typeof readWhaleMap2dConfig>,
+    ) => {
+      const base = latestMap2dCfgRef.current ?? mapCfg
+      const next = updater(base)
+      latestMap2dCfgRef.current = next
+      updateWidgetConfig(writeWhaleMap2dConfigPatch(latestWidgetConfigRef.current, next))
+    }
+
+    return (
+      <div
+        data-testid={isOutline ? "map2d-outline-outer-inspector" : "map2d-gis-outer-inspector"}
+        className="flex w-full min-w-0 flex-col gap-px bg-background"
+      >
+        {/* 0. 山海鲸 2D 地图组件身份头 */}
+        <div className="element-info flex flex-col gap-0.5 border-b border-border bg-background px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground"
+              title={layer.name || "电子地图"}
+            >
+              {layer.name || "电子地图"}
+            </span>
+            <a
+              href={mapTutorialUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-6 shrink-0 items-center rounded-[2px] bg-primary px-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              查看教程
+            </a>
+          </div>
+          <span className="truncate text-[11px] leading-4 text-muted-foreground">
+            {mapSubtitle}
+          </span>
+        </div>
+
+        {isOutline ? (
+          <OutlineMapInspector
+            presetId={layer.presetId}
+            cfg={mapCfg}
+            disabled={widgetConfigDisabled}
+            outerMode={true}
+            layerOpacity={layer.opacity ?? 1}
+            mouseThrough={Boolean(widgetConfig.mouseThrough)}
+            popupCandidates={(boardLayers ?? []).filter(
+              (item) =>
+                item.id !== layer.id &&
+                (item.presetId === "kit-popup" ||
+                  item.kit?.widgetType === "widget.group.popup" ||
+                  item.name?.includes("弹窗")),
+            )}
+            onUpdateOpacity={(opacity) =>
+              onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, opacity)) })
+            }
+            onUpdateMouseThrough={(mouseThrough) => updateWidgetConfig({ mouseThrough })}
+            onDrillToRegion={
+              onDrillToMap2dRegion
+                ? (adcode, name) => onDrillToMap2dRegion(layer.id, adcode, name)
+                : undefined
+            }
+            onCommit={commitMap2dCfg}
+          />
+        ) : (
+          <>
+            {/* 1. 基本设置 */}
+            <InspectorSection
+              title="基本设置"
+              open={basicOpen}
+              onOpenChange={setBasicOpen}
+              locked={Boolean(lockedSections.basic)}
+              onToggleLock={() => toggleSectionLock("basic")}
+              onReset={() => {
+                if (!basicDisabled) {
+                  onUpdateLayer(layer.id, {
+                    opacity: 1,
+                    widgetConfig: { ...widgetConfig, mouseThrough: false },
+                  })
+                }
+              }}
+            >
+              <FieldGroup className="gap-1.5 px-2.5 py-1.5">
+                <PropertyRow label="不透明度" htmlFor="map2d-opacity" disabled={basicDisabled}>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Slider
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={[opacityPercent]}
+                      disabled={basicDisabled}
+                      onValueChange={([pct]) =>
+                        onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
+                      }
+                      className="min-w-0 flex-1"
+                    />
+                    <div className="w-16 shrink-0">
+                      <ValidatedNumberInput
+                        id="map2d-opacity"
+                        value={opacityPercent}
+                        min={0}
+                        max={100}
+                        step={1}
+                        integer
+                        suffix="%"
+                        disabled={basicDisabled}
+                        ariaLabel="不透明度"
+                        onCommit={(pct) =>
+                          onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, pct / 100)) })
+                        }
+                      />
+                    </div>
+                  </div>
+                </PropertyRow>
+                <PropertyRow
+                  label="鼠标穿透"
+                  tooltip={SHANHAIBI_TOOLTIPS.widgetNoEvents}
+                  htmlFor="map2d-mouse-through"
+                  disabled={basicDisabled}
+                >
+                  <Switch
+                    id="map2d-mouse-through"
+                    size="sm"
+                    checked={Boolean(widgetConfig.mouseThrough)}
+                    disabled={basicDisabled}
+                    aria-label="鼠标穿透"
+                    onCheckedChange={(mouseThrough) => updateWidgetConfig({ mouseThrough })}
+                  />
+                </PropertyRow>
+              </FieldGroup>
+            </InspectorSection>
+
+            {/* 2. 渲染设置 */}
+            <InspectorSection
+              title="渲染设置"
+              open={map2dRenderOpen}
+              onOpenChange={setMap2dRenderOpen}
+              onReset={() => {
+                if (!widgetConfigDisabled) {
+                  commitMap2dCfg((prev) => ({ ...prev, renderResolution: 1 }))
+                }
+              }}
+            >
+              <FieldGroup className="gap-1.5 px-2.5 py-1.5">
+                <PropertyRow
+                  label="地图渲染比例"
+                  tooltip="调节电子地图画布渲染清晰度比例（10%–100%），降低比例可提升高分辨率大屏流畅度。"
+                  htmlFor="map2d-render-scale"
+                  disabled={widgetConfigDisabled}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Slider
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={[renderPct]}
+                      disabled={widgetConfigDisabled}
+                      onValueChange={([pct]) =>
+                        commitMap2dCfg((prev) => ({
+                          ...prev,
+                          renderResolution: Math.max(0.1, Math.min(1, (pct ?? 100) / 100)),
+                        }))
+                      }
+                      className="min-w-0 flex-1"
+                    />
+                    <div className="w-16 shrink-0">
+                      <ValidatedNumberInput
+                        id="map2d-render-scale"
+                        value={renderPct}
+                        min={10}
+                        max={100}
+                        step={5}
+                        integer
+                        suffix="%"
+                        disabled={widgetConfigDisabled}
+                        ariaLabel="地图渲染比例"
+                        onCommit={(pct) =>
+                          commitMap2dCfg((prev) => ({
+                            ...prev,
+                            renderResolution: Math.max(0.1, Math.min(1, pct / 100)),
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </PropertyRow>
+              </FieldGroup>
+            </InspectorSection>
+          </>
+        )}
+
+        {renderWhaleTailSections()}
+      </div>
+    )
+  }
+
+  if (layer.category === "map" && editingMap2dId === layer.id) {
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-px bg-background">
+        <Suspense fallback={<div className="p-3 text-xs text-muted-foreground">正在加载地图属性面板…</div>}>
+          <WhaleMap2dInspectorSection
+            key={layer.id}
+            layer={layer}
+            boardLayers={boardLayers ?? []}
+            disabled={widgetConfigDisabled}
+            isEditing={true}
+            selectedTarget={selectedMap2dTarget}
+            liveCamera={liveMap2dCamera}
+            hideInternalBreadcrumb={true}
+            onUpdateWidgetConfig={updateWidgetConfig}
+            onCaptureCamera={
+              onCaptureMap2dCamera ? () => onCaptureMap2dCamera(layer.id) : undefined
+            }
+            onJumpToPreset={
+              onJumpToMap2dPreset
+                ? (center, zoom) => onJumpToMap2dPreset(layer.id, center, zoom)
+                : undefined
+            }
+            onDrillToRegion={
+              onDrillToMap2dRegion
+                ? (adcode, name) => onDrillToMap2dRegion(layer.id, adcode, name)
+                : undefined
+            }
+            onOpenImageryImport={
+              onOpenMap2dImageryImport
+                ? () => onOpenMap2dImageryImport(layer.id)
+                : undefined
+            }
+            onSelectTool={onSelectMap2dTool}
+          />
+        </Suspense>
       </div>
     )
   }
@@ -4138,13 +4713,35 @@ function LayerStyleTab({
                 )}
 
                 {layer.category === "map" && (
-                  <WhaleMap2dInspectorSection
-                    key={layer.id}
-                    layer={layer}
-                    boardLayers={boardLayers ?? []}
-                    disabled={widgetConfigDisabled}
-                    onUpdateWidgetConfig={updateWidgetConfig}
-                  />
+                  <Suspense fallback={<div className="p-2 text-xs text-muted-foreground">正在加载地图配置…</div>}>
+                    <WhaleMap2dInspectorSection
+                      key={layer.id}
+                      layer={layer}
+                      boardLayers={boardLayers ?? []}
+                      disabled={widgetConfigDisabled}
+                      isEditing={editingMap2dId === layer.id}
+                      selectedTarget={editingMap2dId === layer.id ? selectedMap2dTarget : null}
+                      onUpdateWidgetConfig={updateWidgetConfig}
+                      onCaptureCamera={
+                        onCaptureMap2dCamera ? () => onCaptureMap2dCamera(layer.id) : undefined
+                      }
+                      onJumpToPreset={
+                        onJumpToMap2dPreset
+                          ? (center, zoom) => onJumpToMap2dPreset(layer.id, center, zoom)
+                          : undefined
+                      }
+                      onDrillToRegion={
+                        onDrillToMap2dRegion
+                          ? (adcode, name) => onDrillToMap2dRegion(layer.id, adcode, name)
+                          : undefined
+                      }
+                      onOpenImageryImport={
+                        onOpenMap2dImageryImport
+                          ? () => onOpenMap2dImageryImport(layer.id)
+                          : undefined
+                      }
+                    />
+                  </Suspense>
                 )}
 
                 {layer.presetId === "text-title" && (
@@ -4416,7 +5013,7 @@ function InteractionTabSection({
     useState<InteractionDataCondition["operator"]>("gt")
   const [condValue, setCondValue] = useState("0")
 
-  const playable = isBoard && selectedLayer?.category === "text" && !selectedLayer?.kit
+  const playable = false // Unlocked: single-line text can author all actions & target any layer property per hv3ktg
   // 山海鲸媒体图层：专属触发事件（播放态/翻页/选中）+ 媒体自定义动作
   const mediaLayer = isBoard && selectedLayer?.category === "media" && Boolean(selectedLayer.media)
   const mediaKind = mediaLayer ? selectedLayer?.media?.kind : undefined
@@ -4428,7 +5025,7 @@ function InteractionTabSection({
     isBoard &&
     Boolean(
       selectedLayer?.category === "map" ||
-        (controlWidgetType && controlWidgetType.includes("map")) ||
+        (controlWidgetType && controlWidgetType.includes("map") && controlWidgetType !== "widget.map.gis2d") ||
         (selectedLayer?.chart?.kind && selectedLayer.chart.kind.toLowerCase().includes("map")),
     )
   const isChartLayer = isBoard && Boolean(selectedLayer?.chart) && !isMap2dLayer
@@ -4436,15 +5033,27 @@ function InteractionTabSection({
   const controlCustomActions = controlActionsForWidgetType(controlWidgetType)
   const controlTriggerOptions = (() => {
     if (controlCustomTriggers.length === 0) return LAYER_TRIGGER_OPTIONS
+    const isButtonsMenu = controlWidgetType === "widget.group.buttons-v2"
     const seen = new Set<string>()
     const merged: { value: string; label: string }[] = []
+    if (!isButtonsMenu) {
+      seen.add("click")
+      merged.push({ value: "click", label: "点击" })
+    }
     for (const item of controlCustomTriggers) {
       if (item.value === "appear" || item.value === "disappear") continue
       if (seen.has(item.value)) continue
       seen.add(item.value)
       merged.push(item)
     }
-    for (const item of LAYER_TRIGGER_OPTIONS) {
+    const commonControlTail: { value: string; label: string }[] = [
+      { value: "mouseenter", label: "鼠标移入时" },
+      { value: "mouseleave", label: "鼠标移出时" },
+      { value: "componentEnter", label: "入场" },
+      { value: "componentLeave", label: "离场" },
+      { value: "custom-event", label: "接收到二次开发中的事件" },
+    ]
+    for (const item of commonControlTail) {
       if (seen.has(item.value)) continue
       seen.add(item.value)
       merged.push(item)
@@ -4486,9 +5095,34 @@ function InteractionTabSection({
       : baseTriggerOptions
   const showTwinActionGroup =
     isTwin3dMode || scene.cuboids.some((layer) => isWhaleTwinLayer(layer))
-  const filteredBaseActionGroups = INTERACTION_ACTION_GROUPS.filter(
-    (group) => showTwinActionGroup || group.groupLabel !== "三维控制",
-  )
+  const isControlLayer = isBoard && Boolean(controlWidgetType)
+  const CONTROL_ACTION_VALUES = new Set([
+    "switch-state",
+    "update-setting",
+    "control-popup",
+    "widget-custom",
+    "refresh-data",
+    "fullscreen-control",
+    "update-param",
+    "guest-logout",
+    "payload-write",
+    "navigate-board",
+    "open-url",
+    "emit-event",
+    "trigger-dev-event",
+    "run-script",
+    "noop",
+  ])
+  const filteredBaseActionGroups = isControlLayer
+    ? INTERACTION_ACTION_GROUPS.filter((group) => group.groupLabel !== "三维控制")
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => CONTROL_ACTION_VALUES.has(item.value)),
+        }))
+        .filter((group) => group.items.length > 0)
+    : INTERACTION_ACTION_GROUPS.filter(
+        (group) => showTwinActionGroup || group.groupLabel !== "三维控制",
+      )
   const actionGroups = mediaActionOptions.length > 0
     ? [{
         groupLabel: "媒体",
@@ -5969,7 +6603,7 @@ function InteractionTabSection({
                           ...(previous.action === "switch-state"
                             ? { targetStateId: nextTargetStateId }
                             : {}),
-                          ...(playable && { settingField: fields[0]?.value }),
+                          ...(playable ? { settingField: fields[0]?.value } : {}),
                         }
                       })}
                     >
@@ -7187,7 +7821,7 @@ function InteractionTabSection({
                     <Textarea
                       id="interact-script-textarea"
                       rows={3}
-                      placeholder="// 在此编写动作脚本"
+                      placeholder="-- 在此编写 Lua 5.4 动作脚本"
                       value={draft.actionPayload}
                       spellCheck={false}
                       className="min-h-20 min-w-0 flex-1 rounded-[2px] font-mono text-xs"
@@ -7330,19 +7964,73 @@ function InteractionTabSection({
                       />
                     </Field>
                     {(draft.action === "update-param" || draft.action === "update-setting") && (
-                      <div className="ml-[72px] flex flex-col gap-1 rounded-[2px] border border-border/60 bg-card/40 p-1.5 text-[10px]">
-                        <div className="flex items-center justify-between text-muted-foreground">
-                          <span>动态值传递（静态值 / 当前组件值 / 自定义公式）:</span>
+                      <div className="ml-[72px] flex flex-col gap-1.5 rounded-[2px] border border-border/60 bg-card/40 p-1.5 text-[10px]">
+                        <div className="flex items-center justify-between gap-1 text-muted-foreground">
+                          <span>动态值模式</span>
+                          <div className="inline-flex overflow-hidden rounded-[2px] border border-border bg-background">
+                            {[
+                              { id: "keep", label: "保持不变" },
+                              { id: "current", label: "当前组件值" },
+                              { id: "formula", label: "自定义公式" },
+                            ].map((modeOpt) => {
+                              const val = draft.actionPayload
+                              const isCurrent =
+                                modeOpt.id === "keep"
+                                  ? !val.trim()
+                                  : modeOpt.id === "current"
+                                    ? /^\{:payload\.[a-zA-Z0-9_]+\}$/.test(val.trim())
+                                    : val.includes("{:") && !/^\{:payload\.[a-zA-Z0-9_]+\}$/.test(val.trim())
+                              return (
+                                <button
+                                  key={modeOpt.id}
+                                  type="button"
+                                  aria-pressed={isCurrent}
+                                  className={cn(
+                                    "px-1.5 py-0.5 text-[10px] transition-colors",
+                                    isCurrent
+                                      ? "bg-primary text-primary-foreground"
+                                      : "text-muted-foreground hover:text-foreground",
+                                  )}
+                                  onClick={() =>
+                                    onDraftChange((d) => ({
+                                      ...d,
+                                      actionPayload:
+                                        modeOpt.id === "keep"
+                                          ? ""
+                                          : modeOpt.id === "current"
+                                            ? d.action === "update-param"
+                                              ? "selected={:payload.value}"
+                                              : "{:payload.value}"
+                                            : d.action === "update-param"
+                                              ? "result={:payload.rowNumber}+{:payload.colIndex}"
+                                              : "第{:payload.rowNumber}行：{:payload.value}",
+                                    }))
+                                  }
+                                >
+                                  {modeOpt.label}
+                                </button>
+                              )
+                            })}
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
-                          {[
-                            { label: "行号", tpl: "{:payload.rowIndex}" },
-                            { label: "列号", tpl: "{:payload.colIndex}" },
-                            { label: "类目", tpl: "{:payload.category}" },
-                            { label: "当前值", tpl: "{:payload.value}" },
-                            { label: "字段name", tpl: "{:payload.row.name}" },
-                            { label: "参数自增", tpl: "{:count} + 1" },
-                          ].map((item) => (
+                          {(selectedLayer?.kit?.widgetType?.includes("table") || selectedLayer?.presetId === "text-table"
+                            ? [
+                                { label: "行号", tpl: "{:payload.rowNumber}" },
+                                { label: "行索引", tpl: "{:payload._index}" },
+                                { label: "列号", tpl: "{:payload.colIndex}" },
+                                { label: "当前值", tpl: "{:payload.value}" },
+                                { label: "整行JSON", tpl: "{:payload.row}" },
+                              ]
+                            : [
+                                { label: "行号", tpl: "{:payload.rowIndex}" },
+                                { label: "列号", tpl: "{:payload.colIndex}" },
+                                { label: "类目", tpl: "{:payload.category}" },
+                                { label: "当前值", tpl: "{:payload.value}" },
+                                { label: "字段name", tpl: "{:payload.row.name}" },
+                                { label: "参数自增", tpl: "{:count} + 1" },
+                              ]
+                          ).map((item) => (
                             <button
                               key={item.tpl}
                               type="button"
@@ -7943,11 +8631,9 @@ export function scopeTwinExtensionsForTarget(
     })
     .map((ext) => {
       const settingsJson = parseTwinExtensionSettingsJson(ext)
-      const language = parseTwinExtensionLanguage(ext)
       return {
         id: ext.id,
         name: ext.name,
-        ...(language === "lua54" ? { language } : {}),
         hook: parseTwinExtensionHook(ext),
         enabled: ext.enabled,
         code: stripTwinExtensionHookPragma(ext.code),
@@ -7974,7 +8660,6 @@ export function mergeScopedTwinExtensions(
         id: s.id,
         ...(activeTwinNodeId ? { targetNodeId: activeTwinNodeId } : {}),
         name: s.name,
-        ...(s.language ? { language: s.language } : {}),
         hook: s.hook,
         enabled: s.enabled,
         code: s.code,
@@ -12099,7 +12784,7 @@ export function InspectorPanel({
   onSyncPublicTableSchema,
   projectDataConditions = [],
   onProjectDataConditionsChange: _onProjectDataConditionsChange,
-  projectParams: _projectParams = [],
+  projectParams = [],
   boardInteractions,
   onBoardInteractionsChange,
   onSyncInteractionsToServer,
@@ -12131,6 +12816,15 @@ export function InspectorPanel({
   onInject2dElevatorCompanion,
   isTwinEditMode,
   plottingDiagnostics = [],
+  editingMap2dId = null,
+  selectedMap2dTarget = null,
+  liveMap2dCamera = null,
+  onSelectMap2dTarget,
+  onCaptureMap2dCamera,
+  onJumpToMap2dPreset,
+  onDrillToMap2dRegion,
+  onOpenMap2dImageryImport,
+  onSelectMap2dTool,
 }: InspectorPanelProps) {
   const isBoard = scene.view === "board"
   const isTwin3dMode = Boolean(isTwinEditMode) || !isBoard
@@ -12192,6 +12886,47 @@ export function InspectorPanel({
   >({})
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [luaSyntaxErrors, setLuaSyntaxErrors] = useState<Record<string, string | null>>({})
+  const [editingScriptId, setEditingScriptId] = useState<string | null>(null)
+  const [collapsedCustomPropsByScriptId, setCollapsedCustomPropsByScriptId] = useState<
+    Record<string, boolean>
+  >({})
+  const [reloadFeedback, setReloadFeedback] = useState<{
+    scriptId: string
+    tone: "success" | "warn"
+    text: string
+  } | null>(null)
+  const reloadFeedbackTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (reloadFeedbackTimerRef.current !== null) {
+        window.clearTimeout(reloadFeedbackTimerRef.current)
+        reloadFeedbackTimerRef.current = null
+      }
+    }
+  }, [])
+  const triggerScriptReload = (script: DevScriptEntry) => {
+    dispatchLuaExtensionEvent("dt:lua-ext-reload", {
+      announce: true,
+      scriptName: script.name,
+      scriptEnabled: script.enabled,
+    })
+    setReloadFeedback(
+      script.enabled
+        ? { scriptId: script.id, tone: "success", text: "已重载并运行" }
+        : {
+            scriptId: script.id,
+            tone: "warn",
+            text: "当前脚本已禁用，未执行；开启「是否启用」后运行",
+          },
+    )
+    if (reloadFeedbackTimerRef.current !== null) {
+      window.clearTimeout(reloadFeedbackTimerRef.current)
+    }
+    reloadFeedbackTimerRef.current = window.setTimeout(() => {
+      setReloadFeedback((prev) => (prev?.scriptId === script.id ? null : prev))
+      reloadFeedbackTimerRef.current = null
+    }, 3200)
+  }
 
   const effectiveDataSources: DataSourceDef[] = controlledDataSources ?? (internalDataSources as DataSourceDef[])
   const updateEffectiveDataSources = (next: DataSourceDef[]) => {
@@ -12321,9 +13056,7 @@ export function InspectorPanel({
         : (scriptsByKey[targetId] ?? [])
 
   const luaScriptsSerialized = JSON.stringify(
-    scripts
-      .filter((s) => parseTwinExtensionLanguage(s) === "lua54")
-      .map((s) => ({ id: s.id, code: s.code })),
+    scripts.map((s) => ({ id: s.id, code: s.code })),
   )
 
   useEffect(() => {
@@ -12398,6 +13131,99 @@ export function InspectorPanel({
     }
   }
 
+  const resetScriptCustomProps = (scriptId: string) => {
+    persistScripts((prev) =>
+      prev.map((s) => (s.id === scriptId ? { ...s, settingsJson: "{}" } : s)),
+    )
+    dispatchLuaExtensionEvent("dt:lua-ext-reload", { announce: false })
+  }
+
+  // 监听 OptionRoleMenu「调用代码示例 -> 插入脚本」事件，将代码一键插入到当前二开脚本中
+  const persistScriptsRef = useRef(persistScripts)
+  const scriptsRef = useRef(scripts)
+  const activeScriptIdxRef = useRef(activeScriptIdx)
+  const onTabChangeRef = useRef(onTabChange)
+  const isChartCodeRef = useRef(isChartCode)
+  useEffect(() => {
+    persistScriptsRef.current = persistScripts
+    scriptsRef.current = scripts
+    activeScriptIdxRef.current = activeScriptIdx
+    onTabChangeRef.current = onTabChange
+    isChartCodeRef.current = isChartCode
+  })
+
+  useEffect(() => {
+    const onInsertSnippet = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ code?: string; label?: string }>).detail
+      const snippetCode = detail?.code?.trim()
+      if (!snippetCode) return
+      const curList = scriptsRef.current
+      if (curList.length === 0) {
+        const newId = makeLocalId("script")
+        const generatedCode = insertLuaSnippetSmart("", snippetCode, "statement", detail?.label)
+        persistScriptsRef.current((prev) => [
+          ...prev,
+          {
+            id: newId,
+            name: isChartCodeRef.current ? "配置1" : "脚本 1",
+            enabled: true,
+            hook: "mounted",
+            code: generatedCode,
+          },
+        ])
+        setActiveScriptIdx(0)
+        onTabChangeRef.current("code")
+        setEditingScriptId(newId)
+        return
+      }
+      const idx = Math.max(0, Math.min(activeScriptIdxRef.current, curList.length - 1))
+      const target = curList[idx]!
+      const nextCode = insertLuaSnippetSmart(
+        target.code,
+        snippetCode,
+        "statement",
+        detail?.label,
+      )
+      persistScriptsRef.current((prev) =>
+        prev.map((s) => (s.id === target.id ? { ...s, code: nextCode } : s)),
+      )
+      onTabChangeRef.current("code")
+      setEditingScriptId(target.id)
+    }
+    window.addEventListener("dt:lua-insert-snippet", onInsertSnippet)
+    return () => {
+      window.removeEventListener("dt:lua-insert-snippet", onInsertSnippet)
+    }
+  }, [])
+
+  const updateScriptCustomProp = (scriptId: string, propName: string, nextVal: unknown) => {
+    persistScripts((prev) =>
+      prev.map((s) => {
+        if (s.id !== scriptId) return s
+        let parsed: Record<string, unknown> = {}
+        if (s.settingsJson) {
+          try {
+            const raw = JSON.parse(s.settingsJson) as unknown
+            if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+              parsed = raw as Record<string, unknown>
+            }
+          } catch {
+            // ignore invalid settingsJson
+          }
+        }
+        return {
+          ...s,
+          settingsJson: JSON.stringify({ ...parsed, [propName]: nextVal }),
+        }
+      }),
+    )
+    dispatchLuaExtensionEvent("dt:lua-ext-prop-changed", {
+      scriptId,
+      name: propName,
+      value: nextVal,
+    })
+  }
+
   const handleStateAwareUpdateLayer = (id: string, patch: Partial<Omit<EditableLayer, "id">>) => {
     const activeTargetState = isComponentStateScope
       ? (activeComponentStateId !== "default" ? activeComponentStateId : stateMode)
@@ -12405,8 +13231,7 @@ export function InspectorPanel({
     if (
       activeTargetState === "default" ||
       !selectedLayer ||
-      selectedLayer.id !== id ||
-      patch.kit !== undefined
+      selectedLayer.id !== id
     ) {
       onUpdateLayer(id, patch)
       return
@@ -12414,21 +13239,6 @@ export function InspectorPanel({
     const applied = applyStateAwareLayerPatch(selectedLayer, activeTargetState, patch, {
       syncGeometryAcrossStates: isLayerGeometryStateSynced(selectedLayer),
     })
-    if (selectedLayer.chart && patch.chart && applied.chart) {
-      const baseData = selectedLayer.chart.data
-      onUpdateLayer(id, {
-        ...applied,
-        chart: {
-          ...applied.chart,
-          data: {
-            ...patch.chart.data,
-            chart: baseData.chart,
-            stateOverrides: (applied.chart.data as Record<string, unknown>).stateOverrides,
-          },
-        },
-      })
-      return
-    }
     onUpdateLayer(id, applied)
   }
 
@@ -13281,21 +14091,53 @@ export function InspectorPanel({
     return created
   }
 
-  function handleAddScript(initialCode?: string, initialName?: string) {
+  function handleAddScript(
+    initialCode?: string,
+    initialName?: string,
+  ) {
     let chartIndex = scripts.length + 1
     while (scripts.some((script) => script.name === `配置${chartIndex}`)) chartIndex += 1
+    const defaultCode = isChartCode ? "" : DEFAULT_LUA54_EXTENSION_TEMPLATE
     const nextScript: DevScriptEntry = {
       id: makeLocalId("script"),
       name: initialName ?? (isChartCode ? `配置${chartIndex}` : `脚本 ${scripts.length + 1}`),
       hook: "mounted",
       enabled: true,
-      code:
-        initialCode ??
-        (isChartCode ? "" : `// 二开 API: getOption(), setOption(patch), getFullData(), Extension\nconst opt = getOption();\n// setOption({ title: "自定义标题" });\nreturn opt;`),
+      code: initialCode ?? defaultCode,
     }
     persistScripts((prev) => [...prev, nextScript])
     setActiveScriptIdx(scripts.length)
     setCodeOpen(true)
+  }
+
+  function handleCreateScriptFile(script: DevScriptEntry) {
+    const existingPaths = new Set(
+      scripts.map((s) => s.fileName?.trim()).filter((p): p is string => Boolean(p)),
+    )
+    let fileIndex = scripts.length + 1
+    while (existingPaths.has(`code/script_${fileIndex}.lua`)) {
+      fileIndex += 1
+    }
+    const relativePath = `code/script_${fileIndex}.lua`
+    const content = script.code.trim() ? script.code : DEFAULT_LUA54_EXTENSION_TEMPLATE
+    persistScripts((prev) =>
+      prev.map((s) => {
+        if (s.id !== script.id) return s
+        return {
+          ...s,
+          fileName: relativePath,
+          code: content,
+        }
+      }),
+    )
+    if (projectId) {
+      if (onSeedBehaviorFile) {
+        onSeedBehaviorFile(relativePath, content)
+      } else {
+        void behaviorFilesApi.upsert(projectId, relativePath, { content }).catch(() => {})
+      }
+    }
+    setEditingScriptId(script.id)
   }
 
   function handleCopyChartScript() {
@@ -13347,21 +14189,22 @@ export function InspectorPanel({
       if (selectedLayer?.media) {
         const [first] = mediaCodeSnippets(selectedLayer.id, selectedLayer.media.kind)
         handleAddScript(
-          `// ${first.title}\n${first.code}`,
+          `-- ${first.title}\n${first.code}`,
           `${first.title} 示例`
         )
         return
       }
+      const rootField = field.split(".")[0]
       handleAddScript(
-        `// 修改属性: ${field}\nconst opt = getOption();\nsetOption({ ${field.split(".")[0]}: opt?.${field.split(".")[0]} });`,
+        `-- 修改属性: ${field}\nlocal opt = self.element:get_option()\nself.element:set_option({ ${rootField} = opt and opt.${rootField} or nil })`,
         `${field} 示例`
       )
       return
     }
     onTabChange("code")
     handleAddScript(
-      `// 属性动画: ${field}\nctx.animate("${targetId}", { field: "${field}", durationMs: 300 })`,
-      `${field} 动画`
+      `-- 属性更新: ${field}\nself.element:set_option(${JSON.stringify(field)}, nil)`,
+      `${field} 示例`
     )
   }
 
@@ -13599,22 +14442,45 @@ export function InspectorPanel({
       }
     }
     if (selectedLayer) {
-      if (optionKey === "opacity" && Number.isFinite(Number(value))) {
-        const num = Number(value)
-        const normalized = num > 1 ? num / 100 : num
-        onUpdateLayer(selectedLayer.id, { opacity: Math.max(0, Math.min(1, normalized)) })
+      const nextLayer = applyOptionPropertyValue(selectedLayer, optionKey, value)
+      if (nextLayer !== selectedLayer) {
+        const patch: Partial<EditableLayer> = {}
+        if (nextLayer.opacity !== selectedLayer.opacity) patch.opacity = nextLayer.opacity
+        if (nextLayer.hidden !== selectedLayer.hidden) patch.hidden = nextLayer.hidden
+        if (nextLayer.panelBackground !== selectedLayer.panelBackground) {
+          patch.panelBackground = nextLayer.panelBackground
+        }
+        if (nextLayer.widgetConfig !== selectedLayer.widgetConfig) {
+          patch.widgetConfig = nextLayer.widgetConfig
+        }
+        if (nextLayer.chart !== selectedLayer.chart) patch.chart = nextLayer.chart
+        if (nextLayer.kit !== selectedLayer.kit) patch.kit = nextLayer.kit
+        if (Object.keys(patch).length > 0) {
+          onUpdateLayer(selectedLayer.id, patch)
+        }
       }
     }
   }
 
   const dynamicFieldsNode = (
-    <DynamicDataFieldsSection
-      meta={activeOptionRoleMeta}
-      dataSources={effectiveDataSources}
-      disabled={disabled || dataLocked}
-      onUpdateMeta={handleUpdateOptionRoleMeta}
-      onApplyBoundFieldValue={applyBoundOptionRoleValue}
-    />
+    <>
+      <DynamicDataFieldsSection
+        meta={activeOptionRoleMeta}
+        dataSources={effectiveDataSources}
+        disabled={disabled || dataLocked}
+        title={selectedLayer?.kit ? "属性动态数据字段" : "动态数据字段"}
+        onUpdateMeta={handleUpdateOptionRoleMeta}
+        onApplyBoundFieldValue={applyBoundOptionRoleValue}
+      />
+      <ExtensionDataFieldsSection
+        scripts={scripts}
+        dataSources={effectiveDataSources}
+        disabled={disabled || dataLocked}
+        onUpdateFieldBinding={(scriptId, propName, nextFields) =>
+          updateScriptCustomProp(scriptId, propName, nextFields as BoundFieldRef[])
+        }
+      />
+    </>
   )
 
   return (
@@ -13762,6 +14628,43 @@ export function InspectorPanel({
                 </span>
               </>
             )
+          ) : isBoard && editingMap2dId && selectedLayer && selectedLayer.id === editingMap2dId ? (
+            (() => {
+              const mapCfg = readWhaleMap2dConfig(selectedLayer)
+              const targetMeta = resolveWhaleMap2dTargetMeta(selectedMap2dTarget, mapCfg.markers, {
+                theme: mapCfg.theme,
+                imageryProtocol: mapCfg.imageryProtocol,
+                elements: mapCfg.elements,
+              })
+              return (
+                <div
+                  data-testid="whalemap-2d-inspector-breadcrumb"
+                  className="flex min-w-0 flex-1 items-center gap-1"
+                >
+                  <Box
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    className="min-w-0 truncate text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    title={selectedLayerName}
+                    onClick={() => onSelectMap2dTarget?.({ kind: "scene" })}
+                  >
+                    {selectedLayerName}
+                  </button>
+                  <span className="shrink-0 text-muted-foreground" aria-hidden="true">
+                    &gt;
+                  </span>
+                  <span
+                    className="min-w-0 truncate font-medium text-sky-400"
+                    title={targetMeta.label}
+                  >
+                    {targetMeta.label}
+                  </span>
+                </div>
+              )
+            })()
           ) : (
             <>
               {isBoard ? (
@@ -14047,6 +14950,14 @@ export function InspectorPanel({
                   onConnectPipe={onConnectPipe}
                   onUpdateLayer={handleStateAwareUpdateLayer}
                   onCaptureWidgetCover={onCaptureWidgetCover}
+                  editingMap2dId={editingMap2dId}
+                  selectedMap2dTarget={selectedMap2dTarget}
+                  liveMap2dCamera={liveMap2dCamera}
+                  onCaptureMap2dCamera={onCaptureMap2dCamera}
+                  onJumpToMap2dPreset={onJumpToMap2dPreset}
+                  onDrillToMap2dRegion={onDrillToMap2dRegion}
+                  onOpenMap2dImageryImport={onOpenMap2dImageryImport}
+                  onSelectMap2dTool={onSelectMap2dTool}
                 />
               )}
               </BoardLayoutModeProvider>
@@ -14441,7 +15352,26 @@ export function InspectorPanel({
                   </div>
                 </InspectorSection>
                 </>
-              ) : selectedLayer.chart || selectedLayer.kit ? null : isOuterWhaleTwin ? (
+              ) : selectedLayer.chart || selectedLayer.kit ? null : selectedLayer.category === "map" ? (
+                <Suspense
+                  fallback={
+                    <div className="p-3 text-xs text-muted-foreground">正在加载地图数据配置…</div>
+                  }
+                >
+                  <Map2dDataTab
+                    layer={selectedLayer}
+                    isEditing={editingMap2dId === selectedLayer.id}
+                    selectedTarget={editingMap2dId === selectedLayer.id ? selectedMap2dTarget : null}
+                    dataSources={effectiveDataSources}
+                    projectDataConditions={projectDataConditions}
+                    disabled={disabled || dataLocked}
+                    onUpdateLayer={onUpdateLayer}
+                    onOpenDataSourceModal={onOpenDataSourceModal}
+                    onOpenDataConditionsModal={onOpenDataConditionsModal}
+                    onRefreshData={onRefreshData}
+                  />
+                </Suspense>
+              ) : isOuterWhaleTwin ? (
                 <div className="flex w-full min-w-0 flex-col gap-px bg-background">
                   <InspectorSection
                     title="数据联动"
@@ -14652,23 +15582,123 @@ export function InspectorPanel({
                           </SelectContent>
                         </Select>
                       )}
-                      {(selectedLayer.widgetConfig?.dataFilterMode === "data-row" ||
-                        selectedLayer.widgetConfig?.dataFilterMode === "data-rows") && (
+                      {selectedLayer.widgetConfig?.dataFilterMode === "data-row" && (
                         <Input
-                          value={selectedLayer.widgetConfig?.dataFilterValue ?? "1"}
+                          value={selectedLayer.widgetConfig?.dataFilterValue ?? String(selectedLayer.widgetConfig?.dataFilterRowNum ?? 1)}
                           disabled={disabled || dataLocked}
-                          aria-label="筛选参数"
-                          placeholder="行号或条数"
+                          aria-label="筛选行号"
+                          placeholder="起始行号（从 1 开始）"
                           className="h-6 rounded-[2px] px-1.5 text-xs"
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const num = Math.max(1, Math.round(Number(e.target.value) || 1))
                             onUpdateLayer(selectedLayer.id, {
                               widgetConfig: {
                                 ...selectedLayer.widgetConfig,
                                 dataFilterValue: e.target.value,
+                                dataFilterRowNum: num,
                               },
                             })
-                          }
+                          }}
                         />
+                      )}
+                      {selectedLayer.widgetConfig?.dataFilterMode === "data-rows" && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Input
+                            type="number"
+                            min={1}
+                            value={selectedLayer.widgetConfig?.dataFilterStartRowNum ?? 1}
+                            disabled={disabled || dataLocked}
+                            aria-label="筛选起始行"
+                            placeholder="起始行"
+                            className="h-6 rounded-[2px] px-1.5 text-xs"
+                            onChange={(e) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: {
+                                  ...selectedLayer.widgetConfig,
+                                  dataFilterStartRowNum: Math.max(1, Math.round(Number(e.target.value) || 1)),
+                                },
+                              })
+                            }
+                          />
+                          <Input
+                            type="number"
+                            min={0}
+                            value={selectedLayer.widgetConfig?.dataFilterRowsCount ?? (Number(selectedLayer.widgetConfig?.dataFilterValue) || 10)}
+                            disabled={disabled || dataLocked}
+                            aria-label="筛选读取条数"
+                            placeholder="条数"
+                            className="h-6 rounded-[2px] px-1.5 text-xs"
+                            onChange={(e) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: {
+                                  ...selectedLayer.widgetConfig,
+                                  dataFilterRowsCount: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                  dataFilterValue: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      )}
+                      {selectedLayer.widgetConfig?.dataFilterMode === "direct-judge" && (
+                        <div className="grid grid-cols-[minmax(0,1fr)_68px_minmax(0,1fr)] gap-1">
+                          <Input
+                            value={selectedLayer.widgetConfig?.dataFilterField ?? ""}
+                            disabled={disabled || dataLocked}
+                            aria-label="直接判断字段"
+                            placeholder="字段名"
+                            className="h-6 rounded-[2px] px-1.5 text-xs"
+                            onChange={(e) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: {
+                                  ...selectedLayer.widgetConfig,
+                                  dataFilterField: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                          <Select
+                            value={selectedLayer.widgetConfig?.dataFilterOperator ?? "eq"}
+                            disabled={disabled || dataLocked}
+                            onValueChange={(val) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: {
+                                  ...selectedLayer.widgetConfig,
+                                  dataFilterOperator: val,
+                                },
+                              })
+                            }
+                          >
+                            <SelectTrigger aria-label="直接判断运算符" className="h-6 rounded-[2px] px-1 text-xs data-[size=sm]:h-6">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="eq" className="text-xs">=</SelectItem>
+                              <SelectItem value="neq" className="text-xs">!=</SelectItem>
+                              <SelectItem value="gt" className="text-xs">&gt;</SelectItem>
+                              <SelectItem value="gte" className="text-xs">&gt;=</SelectItem>
+                              <SelectItem value="lt" className="text-xs">&lt;</SelectItem>
+                              <SelectItem value="lte" className="text-xs">&lt;=</SelectItem>
+                              <SelectItem value="contains" className="text-xs">包含</SelectItem>
+                              <SelectItem value="notContains" className="text-xs">不含</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Input
+                            value={selectedLayer.widgetConfig?.dataFilterValue ?? ""}
+                            disabled={disabled || dataLocked}
+                            aria-label="直接判断值"
+                            placeholder="值"
+                            className="h-6 rounded-[2px] px-1.5 text-xs"
+                            onChange={(e) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: {
+                                  ...selectedLayer.widgetConfig,
+                                  dataFilterValue: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </div>
                       )}
                     </FieldGroup>
                   </InspectorSection>
@@ -15233,29 +16263,22 @@ export function InspectorPanel({
                 }
               >
                 <div className="flex flex-col gap-2 px-2.5 py-2">
-                  {!isChartCode ? <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5">
                     <span className="shrink-0 text-[11px] text-muted-foreground">官方模板</span>
                     <Select
                       value="__pick__"
                       disabled={disabled || codeLocked}
                       onValueChange={(tplId) => {
                         if (!tplId || tplId === "__pick__") return
-                        const tpl = [
-                          ...OFFICIAL_LUA54_SCRIPT_TEMPLATES,
-                          ...OFFICIAL_DEV_SCRIPT_TEMPLATES,
-                        ].find((t) => t.id === tplId)
+                        const tpl = OFFICIAL_LUA54_SCRIPT_TEMPLATES.find((t) => t.id === tplId)
                         if (!tpl) return
-                        const newEntry = applyTwinExtensionHook(
-                          {
-                            id: makeLocalId("script"),
-                            name: tpl.name,
-                            ...(tpl.language ? { language: tpl.language } : {}),
-                            enabled: true,
-                            hook: tpl.hook,
-                            code: tpl.code,
-                          },
-                          tpl.hook,
-                        )
+                        const newEntry: DevScriptEntry = {
+                          id: makeLocalId("script"),
+                          name: tpl.name.replace(/^\[Lua 5\.4\]\s*/, ""),
+                          enabled: true,
+                          hook: tpl.hook,
+                          code: tpl.code,
+                        }
                         persistScripts((prev) => {
                           const next = [...prev, newEntry]
                           setActiveScriptIdx(next.length - 1)
@@ -15275,24 +16298,110 @@ export function InspectorPanel({
                           <SelectItem value="__pick__" className="text-xs">
                             一键添加官方二开示例脚本...
                           </SelectItem>
-                          {OFFICIAL_LUA54_SCRIPT_TEMPLATES.map((tpl) => (
-                            <SelectItem key={tpl.id} value={tpl.id} className="text-xs">
-                              {tpl.name}
-                            </SelectItem>
-                          ))}
-                          {OFFICIAL_DEV_SCRIPT_TEMPLATES.map((tpl) => (
-                            <SelectItem key={tpl.id} value={tpl.id} className="text-xs">
-                              {tpl.name}
-                            </SelectItem>
-                          ))}
                         </SelectGroup>
+                        {(["入门基础", "图表与数据", "交互与网络", "3D 孪生"] as const).map(
+                          (cat) => {
+                            const items = OFFICIAL_LUA54_SCRIPT_TEMPLATES.filter(
+                              (t) => (t.category ?? "入门基础") === cat,
+                            )
+                            if (items.length === 0) return null
+                            return (
+                              <SelectGroup key={cat}>
+                                <SelectLabel className="px-2 py-1 text-[10px] text-muted-foreground">
+                                  {cat}
+                                </SelectLabel>
+                                {items.map((tpl) => (
+                                  <SelectItem key={tpl.id} value={tpl.id} className="text-xs">
+                                    {tpl.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectGroup>
+                            )
+                          },
+                        )}
                       </SelectContent>
                     </Select>
-                  </div> : null}
+                  </div>
 
                   {scripts.length === 0 ? (
-                    <div className="rounded-[2px] border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
-                      未设置，请点击右上角加号添加
+                    <div className="flex flex-col items-center gap-2 rounded-[2px] border border-dashed border-border px-2 py-3.5 text-center text-xs text-muted-foreground">
+                      <span>未设置，请点击右上角加号添加</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={disabled || codeLocked}
+                        aria-label="新建 Lua 5.4 脚本"
+                        className="h-6 rounded-[2px] px-2 text-[11px] text-foreground"
+                        onClick={() =>
+                          handleAddScript(DEFAULT_LUA54_EXTENSION_TEMPLATE)
+                        }
+                      >
+                        <Plus aria-hidden="true" />
+                        新建 Lua 5.4 脚本
+                      </Button>
+                      <div className="flex w-full flex-col gap-1 pt-1">
+                        <span className="text-[10px] text-muted-foreground">或一键载入常用场景模板：</span>
+                        <div className="grid grid-cols-2 gap-1">
+                          {(isTwin3dMode
+                            ? [
+                                { id: "lua54-ext-lifecycle", label: "生命周期" },
+                                { id: "lua54-ext-custom-props", label: "自定义面板" },
+                                { id: "lua54-iot-alarm-linkage", label: "IoT 告警" },
+                                { id: "lua54-ext-advanced", label: "3D 克隆通信" },
+                              ]
+                            : isChartCode
+                              ? [
+                                  { id: "lua54-ext-echarts", label: "ECharts 二开" },
+                                  { id: "lua54-ext-data-linkage", label: "数据与联动" },
+                                  { id: "lua54-ext-custom-props", label: "自定义面板" },
+                                  { id: "lua54-ext-events", label: "鼠标事件" },
+                                ]
+                              : selectedLayer?.kit?.widgetType === "widget.basic.iframe"
+                                ? [
+                                    { id: "lua54-ext-iframe-bridge", label: "iFrame 通信" },
+                                    { id: "lua54-ext-custom-props", label: "自定义面板" },
+                                    { id: "lua54-ext-events", label: "鼠标事件" },
+                                    { id: "lua54-ext-fetch-url", label: "请求 URL" },
+                                  ]
+                                : [
+                                    { id: "lua54-ext-lifecycle", label: "生命周期" },
+                                    { id: "lua54-ext-custom-props", label: "自定义面板" },
+                                    { id: "lua54-ext-events", label: "鼠标事件" },
+                                    { id: "lua54-ext-fetch-url", label: "请求 URL" },
+                                  ]
+                          ).map((starter) => (
+                            <Button
+                              key={starter.id}
+                              type="button"
+                              variant="secondary"
+                              size="xs"
+                              disabled={disabled || codeLocked}
+                              className="h-6 rounded-[2px] px-1.5 text-[10px]"
+                              onClick={() => {
+                                const tpl = OFFICIAL_LUA54_SCRIPT_TEMPLATES.find(
+                                  (t) => t.id === starter.id,
+                                )
+                                if (!tpl) return
+                                const entry: DevScriptEntry = {
+                                  id: makeLocalId("script"),
+                                  name: starter.label,
+                                  enabled: true,
+                                  hook: tpl.hook,
+                                  code: tpl.code,
+                                }
+                                persistScripts((prev) => {
+                                  const next = [...prev, entry]
+                                  setActiveScriptIdx(next.length - 1)
+                                  return next
+                                })
+                              }}
+                            >
+                              {starter.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -15319,13 +16428,10 @@ export function InspectorPanel({
                         ? [scripts[Math.min(activeScriptIdx, scripts.length - 1)]!]
                         : scripts
                       ).map((script) => {
-                        const scriptLang: DevScriptLanguage = parseTwinExtensionLanguage(script)
-                        const isLua54 = scriptLang === "lua54"
-                        const syntaxError = isLua54
-                          ? (validateExtensionScriptSyntax(script.code, "lua54") ??
-                            luaSyntaxErrors[script.id] ??
-                            null)
-                          : validateExtensionScriptSyntax(script.code, "js")
+                        const syntaxError =
+                          validateExtensionScriptSyntax(script.code) ??
+                          luaSyntaxErrors[script.id] ??
+                          null
                         const isCesiumMainCamera = isTwin3dMode
                           ? isSceneMainCameraCesium(scene.sceneSettings, scene.cameras)
                           : isSceneMainCameraCesium(
@@ -15333,7 +16439,6 @@ export function InspectorPanel({
                               selectedLayer?.twinScene?.cameras ?? scene.cameras,
                             )
                         const showCesiumCameraGuard =
-                          !isLua54 &&
                           !isCesiumMainCamera &&
                           detectCesiumCameraApiCall(script.code)
                         return (
@@ -15354,90 +16459,43 @@ export function InspectorPanel({
                                 )
                               }}
                             />
-                            <Switch
-                              size="sm"
-                              checked={script.enabled}
-                              disabled={disabled || codeLocked}
-                              aria-label={`启用${script.name}`}
-                              onCheckedChange={(enabled) =>
-                                persistScripts((prev) =>
-                                  prev.map((s) => (s.id === script.id ? { ...s, enabled } : s))
-                                )
-                              }
-                            />
+                            <div className="flex shrink-0 items-center gap-1">
+                              <span className="text-[11px] text-muted-foreground">是否启用</span>
+                              <Switch
+                                size="sm"
+                                checked={script.enabled}
+                                disabled={disabled || codeLocked}
+                                aria-label={`启用${script.name}`}
+                                onCheckedChange={(enabled) => {
+                                  persistScripts((prev) =>
+                                    prev.map((s) => (s.id === script.id ? { ...s, enabled } : s)),
+                                  )
+                                  dispatchLuaExtensionEvent("dt:lua-ext-enabled", {
+                                    scriptId: script.id,
+                                    enabled,
+                                  })
+                                }}
+                              />
+                            </div>
                           </div>
 
-                          {isChartCode && selectedLayer ? (
-                            <ChartScriptFilePicker
-                              key={`${selectedLayer.id}:${script.id}`}
-                              projectId={projectId}
-                              script={script}
-                              disabled={disabled || codeLocked}
-                              onSeedFile={onSeedBehaviorFile}
-                              onChange={(next) => persistScripts((prev) => prev.map((item) => item.id === next.id ? next : item))}
-                            />
-                          ) : null}
+                          <ChartScriptFilePicker
+                            key={`${targetId}:${script.id}`}
+                            projectId={projectId}
+                            script={script}
+                            disabled={disabled || codeLocked}
+                            onSeedFile={onSeedBehaviorFile}
+                            onCreateFile={() => handleCreateScriptFile(script)}
+                            onEditCode={() => setEditingScriptId(script.id)}
+                            onReloadScript={() => triggerScriptReload(script)}
+                            onChange={(next) =>
+                              persistScripts((prev) =>
+                                prev.map((item) => (item.id === next.id ? next : item)),
+                              )
+                            }
+                          />
 
                           {!isChartCode ? (
-                            <div className="flex flex-col gap-1.5">
-                              <div className="flex items-center gap-1.5">
-                                <span className="shrink-0 text-[11px] text-muted-foreground">
-                                  语言
-                                </span>
-                                <Select
-                                  value={scriptLang}
-                                  disabled={disabled || codeLocked}
-                                  onValueChange={(nextLang) => {
-                                    const lang = nextLang as DevScriptLanguage
-                                    persistScripts((prev) =>
-                                      prev.map((s) => {
-                                        if (s.id !== script.id) return s
-                                        const trimmed = s.code.trim()
-                                        const isDefaultJsStub =
-                                          !trimmed ||
-                                          trimmed.startsWith("// 二开 API: getOption()")
-                                        const isDefaultLuaStub =
-                                          !trimmed ||
-                                          trimmed.startsWith("-- 标准 Lua 5.4 跨端沙箱脚本")
-                                        const nextCode =
-                                          lang === "lua54" && isDefaultJsStub
-                                            ? DEFAULT_LUA54_SCRIPT_TEMPLATE
-                                            : lang === "js" && isDefaultLuaStub
-                                              ? `// 二开 API: getOption(), setOption(patch), getFullData(), Extension\nconst opt = getOption();\n// setOption({ title: "自定义标题" });\nreturn opt;`
-                                              : s.code
-                                        return {
-                                          ...s,
-                                          language: lang,
-                                          code: nextCode,
-                                        }
-                                      }),
-                                    )
-                                  }}
-                                >
-                                  <SelectTrigger
-                                    size="sm"
-                                    aria-label="脚本语言"
-                                    className="h-6 min-w-0 flex-1 rounded-[2px] text-[11px] data-[size=sm]:h-6"
-                                  >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent position="popper" align="end">
-                                    <SelectGroup>
-                                      <SelectItem value="lua54" className="text-xs">
-                                        Lua 5.4（跨端沙箱 · Wasmoon / mlua）
-                                      </SelectItem>
-                                      <SelectItem value="js" className="text-xs">
-                                        JavaScript（浏览器二开）
-                                      </SelectItem>
-                                    </SelectGroup>
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                              {isLua54 ? (
-                                <div className="rounded-[2px] border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300">
-                                  Lua 5.4 沙箱：Web 端运行于 Wasmoon Web Worker，桌面端运行于 mlua 后台线程，通过 twin.* Command Pattern 异步回写 Bevy。
-                                </div>
-                              ) : null}
                             <div className="flex items-center gap-1.5">
                               <span className="shrink-0 text-[11px] text-muted-foreground">
                                 时机
@@ -15473,11 +16531,137 @@ export function InspectorPanel({
                                 </SelectContent>
                               </Select>
                             </div>
-                            </div>
                           ) : null}
 
+                          <div
+                            data-testid="lua-code-quick-bar"
+                            className="flex items-center justify-between gap-1 pt-0.5"
+                          >
+                            <div className="flex min-w-0 items-center gap-1">
+                              <span className="text-[10px] text-muted-foreground">
+                                Lua 5.4 代码
+                              </span>
+                              {!script.enabled ? (
+                                <span className="rounded-[2px] border border-amber-500/40 bg-amber-500/15 px-1 text-[9px] text-amber-300">
+                                  已禁用
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={disabled || codeLocked}
+                                title={
+                                  script.enabled
+                                    ? "立即重载并运行当前脚本"
+                                    : "脚本当前已禁用，开启「是否启用」后可运行"
+                                }
+                                aria-label="重载并运行脚本"
+                                className={cn(
+                                  "h-5 gap-1 rounded-[2px] px-1.5 text-[10px]",
+                                  script.enabled
+                                    ? "text-emerald-400 hover:text-emerald-300"
+                                    : "text-amber-400/90 hover:text-amber-300",
+                                )}
+                                onClick={() => triggerScriptReload(script)}
+                              >
+                                <Play className="size-2.5" aria-hidden="true" />
+                                重载
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                title="打开调试窗查看二次开发输出"
+                                aria-label="查看调试输出"
+                                className="h-5 gap-1 rounded-[2px] px-1.5 text-[10px]"
+                                onClick={() =>
+                                  dispatchLuaExtensionEvent("dt:open-debug-panel", {
+                                    channel: "dev",
+                                  })
+                                }
+                              >
+                                <Terminal className="size-2.5" aria-hidden="true" />
+                                输出
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={disabled || codeLocked}
+                                title="在弹窗大编辑器中编辑（含模板、代码片段与 API 速查）"
+                                aria-label="大屏编辑代码"
+                                className="h-5 gap-1 rounded-[2px] px-1.5 text-[10px]"
+                                onClick={() => setEditingScriptId(script.id)}
+                              >
+                                <Maximize2 className="size-2.5" aria-hidden="true" />
+                                放大
+                              </Button>
+                            </div>
+                          </div>
+
+                          {reloadFeedback?.scriptId === script.id ? (
+                            <output
+                              data-testid="lua-reload-feedback"
+                              className={cn(
+                                "flex items-center justify-between gap-1.5 rounded-[2px] border px-1.5 py-1 text-[10px]",
+                                reloadFeedback.tone === "warn"
+                                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+                              )}
+                            >
+                              <span className="min-w-0 truncate">{reloadFeedback.text}</span>
+                              {reloadFeedback.tone === "warn" && !script.enabled ? (
+                                <button
+                                  type="button"
+                                  disabled={disabled || codeLocked}
+                                  className="shrink-0 rounded-[2px] border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
+                                  onClick={() => {
+                                    persistScripts((prev) =>
+                                      prev.map((s) =>
+                                        s.id === script.id ? { ...s, enabled: true } : s,
+                                      ),
+                                    )
+                                    dispatchLuaExtensionEvent("dt:lua-ext-enabled", {
+                                      scriptId: script.id,
+                                      enabled: true,
+                                    })
+                                    dispatchLuaExtensionEvent("dt:lua-ext-reload", {
+                                      announce: true,
+                                      scriptName: script.name,
+                                      scriptEnabled: true,
+                                    })
+                                    setReloadFeedback({
+                                      scriptId: script.id,
+                                      tone: "success",
+                                      text: "已启用并重新运行",
+                                    })
+                                  }}
+                                >
+                                  启用并运行
+                                </button>
+                              ) : null}
+                            </output>
+                          ) : null}
+
+                          {syntaxError && (
+                            <Alert variant="destructive" className="py-1.5">
+                              <CircleAlert aria-hidden="true" />
+                              <AlertTitle className="text-[11px]">
+                                脚本语法错误 (SyntaxError)
+                              </AlertTitle>
+                              <AlertDescription className="text-[11px]">
+                                {`语法解析失败: ${syntaxError}`}
+                              </AlertDescription>
+                            </Alert>
+                          )}
+
                           {(() => {
-                            const customPropDefs = extractExtensionCustomPropertyDefs(script.code)
+                            const customPropDefs = extractExtensionCustomPropertyDefs(
+                              script.code,
+                            )
                             if (customPropDefs.length === 0) {
                               if (isChartCode && script.fileName?.trim()) {
                                 return (
@@ -15488,6 +16672,8 @@ export function InspectorPanel({
                               }
                               return null
                             }
+                            const customPropsExpanded =
+                              collapsedCustomPropsByScriptId[script.id] !== true
                             let parsedSettings: Record<string, unknown> = {}
                             if (script.settingsJson) {
                               try {
@@ -15500,17 +16686,7 @@ export function InspectorPanel({
                               }
                             }
                             const updateCustomPropValue = (propName: string, nextVal: unknown) => {
-                              const nextSettings = {
-                                ...parsedSettings,
-                                [propName]: nextVal,
-                              }
-                              persistScripts((prev) =>
-                                prev.map((s) =>
-                                  s.id === script.id
-                                    ? { ...s, settingsJson: JSON.stringify(nextSettings) }
-                                    : s,
-                                ),
-                              )
+                              updateScriptCustomProp(script.id, propName, nextVal)
                             }
                             const elementTargetOptions: Array<{ value: string; label: string }> = []
                             for (const c of scene.cuboids ?? []) {
@@ -15558,27 +16734,79 @@ export function InspectorPanel({
                                 data-testid="extension-custom-props-panel"
                                 className="flex flex-col gap-1.5 rounded-[2px] border border-border/80 bg-background/60 p-2"
                               >
-                                <span className="text-[11px] font-medium text-foreground">
-                                  {isChartCode
-                                    ? `自定义设置项(${script.fileName?.trim() || script.name})`
-                                    : "自定义属性面板"}
-                                </span>
-                                {customPropDefs.map((def) => {
+                                <div className="flex items-center justify-between gap-1">
+                                  <button
+                                    type="button"
+                                    aria-expanded={customPropsExpanded}
+                                    aria-label="展开或折叠自定义设置项"
+                                    onClick={() =>
+                                      setCollapsedCustomPropsByScriptId((prev) => ({
+                                        ...prev,
+                                        [script.id]: customPropsExpanded,
+                                      }))
+                                    }
+                                    className="flex min-w-0 flex-1 items-center gap-1 rounded-[2px] py-0.5 text-left text-[11px] font-medium text-foreground hover:text-primary"
+                                  >
+                                    {customPropsExpanded ? (
+                                      <ChevronDown
+                                        className="size-3 shrink-0 text-muted-foreground"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <ChevronRight
+                                        className="size-3 shrink-0 text-muted-foreground"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span className="truncate">
+                                      {script.fileName?.trim()
+                                        ? `自定义设置项(${script.fileName.trim()})`
+                                        : "自定义设置项"}
+                                    </span>
+                                    <span className="shrink-0 rounded-[2px] bg-secondary/70 px-1 text-[9px] font-normal text-muted-foreground">
+                                      {`${customPropDefs.length} 项`}
+                                    </span>
+                                  </button>
+                                  {Object.keys(parsedSettings).length > 0 ? (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      disabled={disabled || codeLocked}
+                                      title="重置自定义属性为脚本默认值"
+                                      aria-label="重置自定义属性"
+                                      className="size-5 shrink-0"
+                                      onClick={() => resetScriptCustomProps(script.id)}
+                                    >
+                                      <RotateCcw className="size-3" aria-hidden="true" />
+                                    </Button>
+                                  ) : null}
+                                </div>
+                                {customPropsExpanded && customPropDefs.map((def) => {
                                   const rawVal = parsedSettings[def.name]
                                   const displayLabel = def.label || def.name
+                                  const propDisabled = disabled || codeLocked || Boolean(def.readonly)
+                                  const labelNode = (
+                                    <span
+                                      className="flex w-24 shrink-0 items-center gap-1 truncate text-[11px] text-muted-foreground"
+                                      title={`${displayLabel} (${def.name})`}
+                                    >
+                                      <span className="truncate">{displayLabel}</span>
+                                      {def.readonly ? (
+                                        <span className="shrink-0 rounded-[2px] border border-border px-1 text-[9px]">
+                                          只读
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  )
                                   if (def.kind === "element") {
                                     const boundId = typeof rawVal === "string" ? rawVal : ""
                                     return (
                                       <div key={def.name} className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <Select
                                           value={boundId || "__none__"}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           onValueChange={(val) =>
                                             updateCustomPropValue(
                                               def.name,
@@ -15625,15 +16853,10 @@ export function InspectorPanel({
                                     return (
                                       <div key={def.name} className="flex flex-col gap-1">
                                         <div className="flex items-center gap-1.5">
-                                          <span
-                                            className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                            title={`${displayLabel} (${def.name})`}
-                                          >
-                                            {displayLabel}
-                                          </span>
+                                          {labelNode}
                                           <Select
                                             value="__add__"
-                                            disabled={disabled || codeLocked}
+                                            disabled={propDisabled}
                                             onValueChange={(val) => {
                                               if (!val || val === "__add__") return
                                               if (!boundList.includes(val)) {
@@ -15681,7 +16904,7 @@ export function InspectorPanel({
                                                   <span className="max-w-28 truncate">{labelText}</span>
                                                   <button
                                                     type="button"
-                                                    disabled={disabled || codeLocked}
+                                                    disabled={propDisabled}
                                                     aria-label={`移除 ${id}`}
                                                     onClick={() =>
                                                       updateCustomPropValue(
@@ -15708,25 +16931,65 @@ export function InspectorPanel({
                                             Number.isFinite(def.defaultValue)
                                           ? def.defaultValue
                                           : 0
+                                    const isInt = def.valueType === "int"
+                                    const effStep = def.step ?? (isInt ? 1 : 0.1)
+                                    const hasSliderRange =
+                                      def.min !== undefined &&
+                                      def.max !== undefined &&
+                                      def.max > def.min
+                                    const showInput = def.showInput !== false
                                     return (
                                       <div key={def.name} className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
-                                        <div className="min-w-0 flex-1">
-                                          <ValidatedNumberInput
-                                            id={`ext-prop-${script.id}-${def.name}`}
-                                            value={numVal}
-                                            min={def.min ?? -1_000_000}
-                                            max={def.max ?? 1_000_000}
-                                            step={def.step ?? 0.1}
-                                            disabled={disabled || codeLocked}
-                                            ariaLabel={`数值属性 ${def.name}`}
-                                            onCommit={(v) => updateCustomPropValue(def.name, v)}
-                                          />
+                                        {labelNode}
+                                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                          {hasSliderRange ? (
+                                            <Slider
+                                              min={def.min!}
+                                              max={def.max!}
+                                              step={effStep}
+                                              disabled={propDisabled}
+                                              aria-label={`滑块属性 ${def.name}`}
+                                              value={[
+                                                Math.max(def.min!, Math.min(def.max!, numVal)),
+                                              ]}
+                                              onValueChange={([v]) => {
+                                                if (v !== undefined) {
+                                                  updateCustomPropValue(def.name, v)
+                                                }
+                                              }}
+                                              className="min-w-0 flex-1"
+                                            />
+                                          ) : null}
+                                          {showInput ? (
+                                            <div
+                                              className={hasSliderRange ? "shrink-0" : "min-w-0 flex-1"}
+                                              style={
+                                                def.inputWidth
+                                                  ? { width: `${def.inputWidth}px` }
+                                                  : hasSliderRange
+                                                    ? { width: "68px" }
+                                                    : undefined
+                                              }
+                                            >
+                                              <ValidatedNumberInput
+                                                id={`ext-prop-${script.id}-${def.name}`}
+                                                value={numVal}
+                                                min={def.min ?? -1_000_000}
+                                                max={def.max ?? 1_000_000}
+                                                step={effStep}
+                                                integer={isInt}
+                                                suffix={def.unit}
+                                                disabled={propDisabled}
+                                                ariaLabel={`数值属性 ${def.name}`}
+                                                onCommit={(v) => updateCustomPropValue(def.name, v)}
+                                              />
+                                            </div>
+                                          ) : null}
+                                          {!showInput && def.unit ? (
+                                            <span className="shrink-0 text-[10px] text-muted-foreground">
+                                              {def.unit}
+                                            </span>
+                                          ) : null}
                                         </div>
                                       </div>
                                     )
@@ -15750,50 +17013,146 @@ export function InspectorPanel({
                                           : "grid-cols-3"
                                     return (
                                       <div key={def.name} className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <div className={cn("grid min-w-0 flex-1 gap-1", gridCols)}>
-                                          {curVec.map((cell, idx) => (
-                                            <ValidatedNumberInput
-                                              id={`ext-prop-${script.id}-${def.name}-${idx}`}
-                                              key={`${def.name}-${idx}`}
-                                              value={cell}
-                                              min={def.min ?? -1_000_000}
-                                              max={def.max ?? 1_000_000}
-                                              step={def.step ?? 0.1}
-                                              disabled={disabled || codeLocked}
-                                              ariaLabel={`向量属性 ${def.name}[${idx}]`}
-                                              onCommit={(v) => {
-                                                const nextVec = [...curVec]
-                                                nextVec[idx] = v
-                                                updateCustomPropValue(def.name, nextVec)
-                                              }}
-                                            />
-                                          ))}
+                                          {curVec.map((cell, idx) => {
+                                            const genLabel =
+                                              !def.hideGeneric && def.generics?.[idx]
+                                                ? (def.generics[idx]!.label || def.generics[idx]!.key)
+                                                : undefined
+                                            return (
+                                              <ValidatedNumberInput
+                                                id={`ext-prop-${script.id}-${def.name}-${idx}`}
+                                                key={`${def.name}-${idx}`}
+                                                value={cell}
+                                                min={def.min ?? -1_000_000}
+                                                max={def.max ?? 1_000_000}
+                                                step={def.step ?? 0.1}
+                                                prefix={genLabel}
+                                                suffix={def.unit}
+                                                disabled={propDisabled}
+                                                ariaLabel={`向量属性 ${def.name}[${idx}]`}
+                                                onCommit={(v) => {
+                                                  const nextVec = [...curVec]
+                                                  nextVec[idx] = v
+                                                  updateCustomPropValue(def.name, nextVec)
+                                                }}
+                                              />
+                                            )
+                                          })}
                                         </div>
                                       </div>
                                     )
                                   }
                                   if (def.kind === "select" && def.options && def.options.length > 0) {
+                                    if (def.isMultiple) {
+                                      const selectedVals = Array.isArray(rawVal)
+                                        ? rawVal.map(String)
+                                        : typeof rawVal === "string" && rawVal
+                                          ? rawVal.split(",").map((x) => x.trim()).filter(Boolean)
+                                          : Array.isArray(def.defaultValue)
+                                            ? def.defaultValue.map(String)
+                                            : []
+                                      return (
+                                        <div key={def.name} className="flex flex-col gap-1">
+                                          <div className="flex items-center gap-1.5">
+                                            {labelNode}
+                                            <Select
+                                              value="__add__"
+                                              disabled={propDisabled}
+                                              onValueChange={(val) => {
+                                                if (!val || val === "__add__") return
+                                                if (!selectedVals.includes(val)) {
+                                                  const matched = def.options?.find(
+                                                    (o) => String(o.value) === val,
+                                                  )
+                                                  const prevRaw = Array.isArray(rawVal)
+                                                    ? rawVal
+                                                    : Array.isArray(def.defaultValue)
+                                                      ? def.defaultValue
+                                                      : []
+                                                  updateCustomPropValue(def.name, [
+                                                    ...prevRaw,
+                                                    matched ? matched.value : val,
+                                                  ])
+                                                }
+                                              }}
+                                            >
+                                              <SelectTrigger
+                                                size="sm"
+                                                aria-label={`多选属性 ${def.name}`}
+                                                className="h-6 min-w-0 flex-1 rounded-[2px] text-[11px] data-[size=sm]:h-6"
+                                              >
+                                                <SelectValue placeholder="添加选项..." />
+                                              </SelectTrigger>
+                                              <SelectContent position="popper" align="end">
+                                                <SelectGroup>
+                                                  <SelectItem value="__add__" className="text-xs">
+                                                    添加选项...
+                                                  </SelectItem>
+                                                  {def.options.map((opt) => (
+                                                    <SelectItem
+                                                      key={String(opt.value)}
+                                                      value={String(opt.value)}
+                                                      className="text-xs"
+                                                    >
+                                                      {opt.label}
+                                                    </SelectItem>
+                                                  ))}
+                                                </SelectGroup>
+                                              </SelectContent>
+                                            </Select>
+                                          </div>
+                                          {selectedVals.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1 pl-24">
+                                              {selectedVals.map((valStr) => {
+                                                const optLabel =
+                                                  def.options?.find(
+                                                    (o) => String(o.value) === valStr,
+                                                  )?.label ?? valStr
+                                                return (
+                                                  <Badge
+                                                    key={valStr}
+                                                    variant="secondary"
+                                                    className="gap-1 rounded-[2px] px-1.5 py-0 text-[10px]"
+                                                  >
+                                                    <span className="max-w-28 truncate">{optLabel}</span>
+                                                    <button
+                                                      type="button"
+                                                      disabled={propDisabled}
+                                                      aria-label={`移除选项 ${valStr}`}
+                                                      onClick={() => {
+                                                        const prevRaw = Array.isArray(rawVal)
+                                                          ? rawVal
+                                                          : Array.isArray(def.defaultValue)
+                                                            ? def.defaultValue
+                                                            : selectedVals
+                                                        updateCustomPropValue(
+                                                          def.name,
+                                                          prevRaw.filter((x) => String(x) !== valStr),
+                                                        )
+                                                      }}
+                                                    >
+                                                      <X className="size-2.5" aria-hidden="true" />
+                                                    </button>
+                                                  </Badge>
+                                                )
+                                              })}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      )
+                                    }
                                     const curStr =
                                       rawVal !== undefined && rawVal !== null
                                         ? String(rawVal)
                                         : String(def.defaultValue ?? def.options[0]!.value)
                                     return (
                                       <div key={def.name} className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <Select
                                           value={curStr}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           onValueChange={(val) => {
                                             const matched = def.options?.find(
                                               (o) => String(o.value) === val,
@@ -15840,16 +17199,11 @@ export function InspectorPanel({
                                       : "#38bdf8"
                                     return (
                                       <div key={def.name} className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <input
                                           type="color"
                                           value={hexPickerValue}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           aria-label={`颜色选择器 ${def.name}`}
                                           className="h-6 w-7 shrink-0 cursor-pointer rounded-[2px] border border-border bg-transparent p-0.5"
                                           onChange={(e) =>
@@ -15858,7 +17212,7 @@ export function InspectorPanel({
                                         />
                                         <Input
                                           value={curColor}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           aria-label={`颜色属性 ${def.name}`}
                                           className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
                                           onChange={(e) =>
@@ -15878,16 +17232,11 @@ export function InspectorPanel({
                                         key={def.name}
                                         className="flex items-center justify-between gap-1.5"
                                       >
-                                        <span
-                                          className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <Switch
                                           size="sm"
                                           checked={curBool}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           aria-label={`布尔属性 ${def.name}`}
                                           onCheckedChange={(v) =>
                                             updateCustomPropValue(def.name, v)
@@ -15903,16 +17252,11 @@ export function InspectorPanel({
                                         : String(def.defaultValue ?? "")
                                     return (
                                       <div key={def.name} className="flex flex-col gap-1">
-                                        <span
-                                          className="truncate text-[11px] text-muted-foreground"
-                                          title={`${displayLabel} (${def.name})`}
-                                        >
-                                          {displayLabel}
-                                        </span>
+                                        {labelNode}
                                         <Textarea
-                                          rows={2}
+                                          rows={def.rows ?? 3}
                                           value={curPara}
-                                          disabled={disabled || codeLocked}
+                                          disabled={propDisabled}
                                           aria-label={`多行文本属性 ${def.name}`}
                                           className="min-h-12 rounded-[2px] px-1.5 py-1 text-xs"
                                           onChange={(e) =>
@@ -15922,32 +17266,226 @@ export function InspectorPanel({
                                       </div>
                                     )
                                   }
+                                  if (def.kind === "field") {
+                                    const boundFields = normalizeBoundFieldList(
+                                      rawVal !== undefined ? rawVal : def.defaultValue,
+                                    )
+                                    const boundCount = boundFields.length
+                                    const countRange =
+                                      def.minFields !== undefined && def.maxFields !== undefined
+                                        ? ` (${def.minFields}~${def.maxFields})`
+                                        : def.minFields !== undefined
+                                          ? ` (至少${def.minFields})`
+                                          : def.maxFields !== undefined
+                                            ? ` (最多${def.maxFields})`
+                                            : ""
+                                    return (
+                                      <div key={def.name} className="flex flex-col gap-1">
+                                        <div className="flex items-center gap-1.5">
+                                          {labelNode}
+                                          <div className="flex min-w-0 flex-1 items-center justify-between gap-1">
+                                            <span className="truncate text-[11px] text-muted-foreground">
+                                              {`已绑 ${boundCount} 个${countRange}`}
+                                            </span>
+                                            <Button
+                                              type="button"
+                                              variant="outline"
+                                              size="xs"
+                                              disabled={disabled}
+                                              className="h-6 shrink-0 rounded-[2px] px-1.5 text-[11px]"
+                                              onClick={() => onTabChange("data")}
+                                            >
+                                              前往配置字段
+                                            </Button>
+                                          </div>
+                                        </div>
+                                        {boundFields.length > 0 ? (
+                                          <div className="flex flex-wrap gap-1 pl-24">
+                                            {boundFields.map((bf, idx) => (
+                                              <Badge
+                                                key={`${bf.field}:${idx}`}
+                                                variant="secondary"
+                                                className="max-w-32 truncate rounded-[2px] px-1.5 py-0 text-[10px]"
+                                                title={bf.field}
+                                              >
+                                                {bf.field}
+                                              </Badge>
+                                            ))}
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    )
+                                  }
+                                  if (def.kind === "file") {
+                                    const curFile =
+                                      typeof rawVal === "string"
+                                        ? rawVal
+                                        : rawVal &&
+                                            typeof rawVal === "object" &&
+                                            typeof (rawVal as { url?: unknown }).url === "string"
+                                          ? String((rawVal as { url: string }).url)
+                                          : typeof def.defaultValue === "string"
+                                            ? def.defaultValue
+                                            : ""
+                                    const filePlaceholder = def.accept
+                                      ? `资源 URL (${def.accept})`
+                                      : "资源 URL 或 data:..."
+                                    return (
+                                      <div key={def.name} className="flex items-center gap-1.5">
+                                        {labelNode}
+                                        <ExtensionFilePropInput
+                                          value={curFile}
+                                          accept={def.accept}
+                                          placeholder={filePlaceholder}
+                                          disabled={propDisabled}
+                                          ariaLabel={`文件属性 ${def.name}`}
+                                          onChange={(nextUrl) =>
+                                            updateCustomPropValue(def.name, nextUrl)
+                                          }
+                                        />
+                                      </div>
+                                    )
+                                  }
+                                  if (def.kind === "font") {
+                                    const activeFontObj =
+                                      rawVal && typeof rawVal === "object" && !Array.isArray(rawVal)
+                                        ? (rawVal as Record<string, unknown>)
+                                        : def.defaultValue &&
+                                            typeof def.defaultValue === "object" &&
+                                            !Array.isArray(def.defaultValue)
+                                          ? (def.defaultValue as Record<string, unknown>)
+                                          : null
+                                    if (activeFontObj) {
+                                      const useLegacyKeys =
+                                        !("family" in activeFontObj) && "fontFamily" in activeFontObj
+                                      const useLegacySize =
+                                        !("size" in activeFontObj) && "fontSize" in activeFontObj
+                                      const useLegacyWeight =
+                                        !("bold" in activeFontObj) && "fontWeight" in activeFontObj
+                                      const family = String(
+                                        activeFontObj.family ??
+                                          activeFontObj.fontFamily ??
+                                          "sans-serif",
+                                      )
+                                      const fontSize =
+                                        Number(activeFontObj.size ?? activeFontObj.fontSize ?? 14) ||
+                                        14
+                                      const fontWeight =
+                                        activeFontObj.bold === true ||
+                                        activeFontObj.fontWeight === "bold"
+                                          ? "bold"
+                                          : "normal"
+                                      const fontColor = String(activeFontObj.color ?? "#ffffff")
+                                      const patchFont = (patch: Record<string, unknown>) =>
+                                        updateCustomPropValue(def.name, {
+                                          ...activeFontObj,
+                                          ...patch,
+                                        })
+                                      return (
+                                        <div key={def.name} className="flex flex-col gap-1">
+                                          <div className="flex items-center gap-1.5">
+                                            {labelNode}
+                                            <Input
+                                              value={family}
+                                              disabled={propDisabled}
+                                              aria-label={`字体族 ${def.name}`}
+                                              className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
+                                              onChange={(e) =>
+                                                patchFont(
+                                                  useLegacyKeys
+                                                    ? { fontFamily: e.target.value }
+                                                    : { family: e.target.value },
+                                                )
+                                              }
+                                            />
+                                          </div>
+                                          <div className="grid grid-cols-3 gap-1 pl-24">
+                                            <ValidatedNumberInput
+                                              id={`ext-prop-${script.id}-${def.name}-size`}
+                                              value={fontSize}
+                                              min={8}
+                                              max={200}
+                                              step={1}
+                                              integer
+                                              suffix="px"
+                                              disabled={propDisabled}
+                                              ariaLabel={`字号 ${def.name}`}
+                                              onCommit={(v) =>
+                                                patchFont(useLegacySize ? { fontSize: v } : { size: v })
+                                              }
+                                            />
+                                            <Select
+                                              value={fontWeight}
+                                              disabled={propDisabled}
+                                              onValueChange={(w) =>
+                                                patchFont(
+                                                  useLegacyWeight
+                                                    ? { fontWeight: w }
+                                                    : { bold: w === "bold" },
+                                                )
+                                              }
+                                            >
+                                              <SelectTrigger
+                                                size="sm"
+                                                aria-label={`字重 ${def.name}`}
+                                                className="h-6 rounded-[2px] text-[11px] data-[size=sm]:h-6"
+                                              >
+                                                <SelectValue />
+                                              </SelectTrigger>
+                                              <SelectContent position="popper" align="end">
+                                                <SelectGroup>
+                                                  <SelectItem value="normal" className="text-xs">
+                                                    常规
+                                                  </SelectItem>
+                                                  <SelectItem value="bold" className="text-xs">
+                                                    粗体
+                                                  </SelectItem>
+                                                </SelectGroup>
+                                              </SelectContent>
+                                            </Select>
+                                            <div className="flex items-center gap-1">
+                                              <input
+                                                type="color"
+                                                value={
+                                                  /^#[0-9a-fA-F]{6}$/.test(fontColor)
+                                                    ? fontColor
+                                                    : "#ffffff"
+                                                }
+                                                disabled={propDisabled}
+                                                aria-label={`字体取色器 ${def.name}`}
+                                                className="h-6 w-6 shrink-0 cursor-pointer rounded-[2px] border border-border bg-transparent p-0.5"
+                                                onChange={(e) =>
+                                                  patchFont({ color: e.target.value })
+                                                }
+                                              />
+                                              <Input
+                                                value={fontColor}
+                                                disabled={propDisabled}
+                                                aria-label={`字体颜色 ${def.name}`}
+                                                className="h-6 min-w-0 flex-1 rounded-[2px] px-1 text-xs"
+                                                onChange={(e) =>
+                                                  patchFont({ color: e.target.value })
+                                                }
+                                              />
+                                            </div>
+                                          </div>
+                                        </div>
+                                      )
+                                    }
+                                  }
                                   const curStr =
                                     typeof rawVal === "string"
                                       ? rawVal
                                       : String(def.defaultValue ?? "")
                                   const placeholder =
-                                    def.kind === "file"
-                                      ? def.accept
-                                        ? `资源 URL (${def.accept})`
-                                        : "资源 URL 或 data:..."
-                                      : def.kind === "field"
-                                        ? "数据字段名 (如 value)"
-                                        : def.kind === "font"
-                                          ? "14px sans-serif"
-                                          : ""
+                                    def.kind === "font" ? "14px sans-serif" : ""
                                   return (
                                     <div key={def.name} className="flex items-center gap-1.5">
-                                      <span
-                                        className="w-24 shrink-0 truncate text-[11px] text-muted-foreground"
-                                        title={`${displayLabel} (${def.name})`}
-                                      >
-                                        {displayLabel}
-                                      </span>
+                                      {labelNode}
                                       <Input
                                         value={curStr}
                                         placeholder={placeholder}
-                                        disabled={disabled || codeLocked}
+                                        disabled={propDisabled}
                                         aria-label={`文本属性 ${def.name}`}
                                         className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
                                         onChange={(e) =>
@@ -15960,43 +17498,6 @@ export function InspectorPanel({
                               </div>
                             )
                           })()}
-
-                          {!isLua54 && detectCesiumViewerAntiPattern(script.code) && (
-                            <Alert className="border-amber-500/40 bg-amber-500/10 py-1.5 text-amber-200">
-                              <AlertTriangle className="text-amber-400" aria-hidden="true" />
-                              <AlertTitle className="text-[11px] text-amber-300">
-                                E4 Cesium 兼容警告
-                              </AlertTitle>
-                              <AlertDescription className="flex flex-col gap-1.5 text-[11px] text-amber-200/90">
-                                <span>{CESIUM_VIEWER_ANTI_PATTERN_WARNING}</span>
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  disabled={disabled || codeLocked}
-                                  className="h-6 w-fit rounded-[2px] border-amber-400/40 text-[11px] text-amber-200 hover:bg-amber-500/20"
-                                  onClick={() => {
-                                    const snippet =
-                                      "const { Cesium, viewer } = this.element.getMountedInstance();\n"
-                                    persistScripts((prev) =>
-                                      prev.map((s) =>
-                                        s.id === script.id
-                                          ? {
-                                              ...s,
-                                              code: s.code.includes("getMountedInstance")
-                                                ? s.code
-                                                : `${snippet}${s.code}`,
-                                            }
-                                          : s,
-                                      ),
-                                    )
-                                  }}
-                                >
-                                  插入 getMountedInstance() 桥接
-                                </Button>
-                              </AlertDescription>
-                            </Alert>
-                          )}
 
                           {showCesiumCameraGuard && (
                             <Alert className="border-amber-500/40 bg-amber-500/10 py-1.5 text-amber-200">
@@ -16011,7 +17512,6 @@ export function InspectorPanel({
                           )}
 
                           {(() => {
-                            if (isLua54) return null
                             const suggested = extractScriptOriginSuggestion(script.code)
                             if (!suggested) return null
                             const curSettings = isTwin3dMode
@@ -16086,19 +17586,7 @@ export function InspectorPanel({
                             )
                           })()}
 
-                          {syntaxError && (
-                            <Alert variant="destructive" className="py-1.5">
-                              <CircleAlert aria-hidden="true" />
-                              <AlertTitle className="text-[11px]">
-                                脚本语法错误 (SyntaxError)
-                              </AlertTitle>
-                              <AlertDescription className="text-[11px]">
-                                {`语法解析失败: ${syntaxError}`}
-                              </AlertDescription>
-                            </Alert>
-                          )}
-
-                          {isLua54 ? (
+                          <Suspense fallback={<div className="h-32 rounded border border-border bg-muted/20 p-2 text-xs text-muted-foreground">正在加载代码编辑器…</div>}>
                             <LuaCodeMirrorEditor
                               key={script.id}
                               value={script.code}
@@ -16130,28 +17618,7 @@ export function InspectorPanel({
                                 }
                               }}
                             />
-                          ) : (
-                            <Textarea
-                              value={script.code}
-                              disabled={disabled || codeLocked}
-                              spellCheck={false}
-                              className="min-h-24 rounded-[2px] px-1.5 py-1 font-mono text-[11px]"
-                              onChange={(event) => {
-                                const code = event.target.value
-                                persistScripts((prev) =>
-                                  prev.map((s) => (s.id === script.id ? { ...s, code } : s)),
-                                )
-                              }}
-                              onBlur={(event) => {
-                                const code = event.target.value
-                                if (code !== script.code) {
-                                  persistScripts((prev) =>
-                                    prev.map((s) => (s.id === script.id ? { ...s, code } : s)),
-                                  )
-                                }
-                              }}
-                            />
-                          )}
+                          </Suspense>
 
                           <div className="flex items-center justify-end gap-1">
                             <Button
@@ -16181,6 +17648,22 @@ export function InspectorPanel({
                         </div>
                         )
                       })}
+                      <div className="flex items-center justify-end pt-0.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={disabled || codeLocked}
+                          aria-label="新建 Lua 5.4 脚本"
+                          className="h-6 rounded-[2px] px-2 text-[11px]"
+                          onClick={() =>
+                            handleAddScript(DEFAULT_LUA54_EXTENSION_TEMPLATE)
+                          }
+                        >
+                          <Plus aria-hidden="true" />
+                          新建 Lua 5.4 脚本
+                        </Button>
+                      </div>
                     </>
                   )}
                 </div>
@@ -16484,7 +17967,15 @@ export function InspectorPanel({
           visibleCount={visibleCount}
           totalCount={totalCount}
           engineTelemetry={engineTelemetry}
-          isTwin3dContext={!isBoard || Boolean(selectedLayer && isWhaleTwinLayer(selectedLayer))}
+          isTwin3dContext={
+            !isBoard ||
+            Boolean(selectedLayer && isWhaleTwinLayer(selectedLayer)) ||
+            Boolean(
+              selectedLayer &&
+                selectedLayer.category === "map" &&
+                isWhaleMap2dTilePreset(selectedLayer.presetId),
+            )
+          }
           subcomponentCount={
             !isBoard
               ? (scene.nodes ?? []).filter(
@@ -16493,16 +17984,24 @@ export function InspectorPanel({
                     n.id !== "__scene_meta__" &&
                     n.id !== "__sky_meta__",
                 ).length + scene.cuboids.length || OFFICIAL_3D_SUBCOMPONENT_COUNT
-              : selectedLayer?.twinScene
-                ? (selectedLayer.twinScene.nodes ?? []).filter(
-                    (n) =>
-                      !n.id.startsWith("__cam_meta_") &&
-                      n.id !== "__scene_meta__" &&
-                      n.id !== "__sky_meta__",
-                  ).length +
-                    (selectedLayer.twinScene.cuboids?.length ?? 0) ||
-                  OFFICIAL_3D_SUBCOMPONENT_COUNT
-                : OFFICIAL_3D_SUBCOMPONENT_COUNT
+              : selectedLayer &&
+                  selectedLayer.category === "map" &&
+                  isWhaleMap2dTilePreset(selectedLayer.presetId)
+                ? computeLayerTreeChildCount({
+                    cfg: readWhaleMap2dConfig(selectedLayer),
+                    adminTotal: CHINA_ADMIN_TOTAL_NODE_COUNT,
+                    loadedDistrictsByCity: {},
+                  })
+                : selectedLayer?.twinScene
+                  ? (selectedLayer.twinScene.nodes ?? []).filter(
+                      (n) =>
+                        !n.id.startsWith("__cam_meta_") &&
+                        n.id !== "__scene_meta__" &&
+                        n.id !== "__sky_meta__",
+                    ).length +
+                      (selectedLayer.twinScene.cuboids?.length ?? 0) ||
+                    OFFICIAL_3D_SUBCOMPONENT_COUNT
+                  : OFFICIAL_3D_SUBCOMPONENT_COUNT
           }
         />
         </OptionRoleProvider>
@@ -16526,6 +18025,119 @@ export function InspectorPanel({
           onOpenDataConditionsModal={onOpenDataConditionsModal}
           onCommit={handleCommitStatesModal}
         />
+
+        {(() => {
+          const editingScript = editingScriptId
+            ? scripts.find((s) => s.id === editingScriptId) ?? null
+            : null
+          const modalSceneNodeIds =
+            (isTwin3dMode ? scene.nodes : (selectedLayer?.twinScene?.nodes ?? scene.nodes))
+              ?.map((n) => n.id)
+              .filter(
+                (id) =>
+                  Boolean(id) &&
+                  id !== "__scene_meta__" &&
+                  id !== "__sky_meta__" &&
+                  !id.startsWith("__cam_meta_"),
+              ) ?? []
+          const modalBoardElements = (scene.cuboids ?? []).map((layer) => ({
+            id: layer.id,
+            name: layer.name || layer.id,
+            kindLabel: layer.chart?.kind ?? layer.kit?.widgetType ?? layer.category,
+          }))
+          const modalDataFields: Array<{
+            token: string
+            fieldName: string
+            sourceName: string
+          }> = []
+          for (const ds of effectiveDataSources) {
+            const firstTable = ds.tables?.[0]
+            const firstRow = firstTable?.rows?.[0]
+            const cols =
+              firstTable?.columns && firstTable.columns.length > 0
+                ? firstTable.columns
+                : firstRow && typeof firstRow === "object"
+                  ? Object.keys(firstRow)
+                  : (() => {
+                      if (!ds.sampleJson) return []
+                      try {
+                        const parsed: unknown = JSON.parse(ds.sampleJson)
+                        return Array.isArray(parsed) && parsed[0] && typeof parsed[0] === "object"
+                          ? Object.keys(parsed[0] as Record<string, unknown>)
+                          : []
+                      } catch {
+                        return []
+                      }
+                    })()
+            for (const col of cols) {
+              modalDataFields.push({
+                token: `${ds.name}.${col}`,
+                fieldName: col,
+                sourceName: ds.name,
+              })
+            }
+          }
+          return editingScript ? (
+            <Suspense fallback={null}>
+              <ScriptCodeEditorModal
+                open
+                scriptKey={editingScript.id}
+                onOpenChange={(open) => {
+                  if (!open) setEditingScriptId(null)
+                }}
+              title={editingScript.name || "编辑二开脚本"}
+              fileName={editingScript.fileName}
+              initialCode={editingScript.code}
+              scriptEnabled={editingScript.enabled}
+              disabled={disabled || codeLocked}
+              sceneNodeIds={modalSceneNodeIds}
+              boardElements={modalBoardElements}
+              dataSourceFields={modalDataFields}
+              projectParams={projectParams.map((p) => ({ key: p.key, value: p.value }))}
+              onRename={(nextName) => {
+                persistScripts((prev) =>
+                  prev.map((s) => (s.id === editingScript.id ? { ...s, name: nextName } : s)),
+                )
+              }}
+              onToggleEnabled={(enabled) => {
+                persistScripts((prev) =>
+                  prev.map((s) => (s.id === editingScript.id ? { ...s, enabled } : s)),
+                )
+                dispatchLuaExtensionEvent("dt:lua-ext-enabled", {
+                  scriptId: editingScript.id,
+                  enabled,
+                })
+              }}
+              onSave={async (nextCode, opts) => {
+                const relPath = editingScript.fileName?.trim()
+                if (projectId && relPath) {
+                  await behaviorFilesApi.upsert(projectId, relPath, { content: nextCode })
+                }
+                const nextName = opts?.name?.trim() || editingScript.name
+                const effectiveEnabled = opts?.enabled ?? editingScript.enabled
+                persistScripts((prev) =>
+                  prev.map((s) =>
+                    s.id === editingScript.id
+                      ? { ...s, name: nextName, code: nextCode, enabled: effectiveEnabled }
+                      : s,
+                  ),
+                )
+                if (opts?.enabled !== undefined && opts.enabled !== editingScript.enabled) {
+                  dispatchLuaExtensionEvent("dt:lua-ext-enabled", {
+                    scriptId: editingScript.id,
+                    enabled: effectiveEnabled,
+                  })
+                }
+                dispatchLuaExtensionEvent("dt:lua-ext-reload", {
+                  announce: true,
+                  scriptName: nextName,
+                  scriptEnabled: effectiveEnabled,
+                })
+              }}
+              />
+            </Suspense>
+          ) : null
+        })()}
       </aside>
     </TooltipProvider>
   )

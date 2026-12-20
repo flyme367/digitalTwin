@@ -468,7 +468,7 @@ export function normalizeConditionToBoard(cond: ExtendedDataConditionDef): Board
       : []
 
   const groups: KitConditionRule[][] = rawGroups.map((group) =>
-    (group.rules ?? []).map((rule) => {
+    (Array.isArray(group) ? group : (group.rules ?? [])).map((rule) => {
       const selector = mapConditionSelector(rule.selector)
       const rawIdx =
         rule.index === undefined || rule.index === null ? 1 : Number(rule.index)
@@ -637,6 +637,7 @@ export type StateAutoSwitchConfig = {
   followBoardStateId?: string
   autoSwitchMode?: "board" | "condition" | "dataField"
   conditionId?: string
+  conditionIds?: string[]
   dataSourceId?: string
   dataField?: string
   conditionOperator?: string
@@ -650,9 +651,18 @@ export function evaluateStateConditions(
 ): string | null {
   for (const cfg of stateConfigs) {
     if (cfg.stateId === "default") continue
-    if (cfg.autoSwitchMode === "condition" && cfg.conditionId) {
-      const cond = context.conditions.find((c) => c.id === cfg.conditionId)
-      if (cond && hasMatchingCondition(rows, sanitizeOutOfBoundsIndexForVendor(cond), context)) {
+    const condIds =
+      Array.isArray(cfg.conditionIds) && cfg.conditionIds.length > 0
+        ? cfg.conditionIds.filter(Boolean)
+        : cfg.conditionId
+          ? [cfg.conditionId]
+          : []
+    if (cfg.autoSwitchMode === "condition" && condIds.length > 0) {
+      const allMatched = condIds.every((cid) => {
+        const cond = context.conditions.find((c) => c.id === cid)
+        return Boolean(cond && hasMatchingCondition(rows, sanitizeOutOfBoundsIndexForVendor(cond), context))
+      })
+      if (allMatched) {
         return cfg.stateId
       }
     } else if (cfg.autoSwitchMode === "dataField" && cfg.dataField) {

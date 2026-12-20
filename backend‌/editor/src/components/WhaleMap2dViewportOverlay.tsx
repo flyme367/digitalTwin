@@ -1,15 +1,20 @@
 import type { EditableLayer, WidgetConfig } from "@/lib/editorTypes"
+import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
 import {
-  computeWhaleMapGeoArea,
-  computeWhaleMapGeoDistance,
-  formatWhaleMapDistanceText,
-  formatWhaleMapLonLat,
-  projectWhaleMapLonLatToUv,
+  defaultWhaleMapMarkerColor,
   readWhaleMap2dConfig,
+  unprojectWhaleMapCameraToLonLat,
   unprojectWhaleMapUvToLonLat,
   writeWhaleMap2dConfigPatch,
 } from "@/lib/whaleMap2dRuntime"
 import { cn } from "@/lib/utils"
+
+export type WhaleMap2dDraftPoint = {
+  lon: number
+  lat: number
+  localX: number
+  localY: number
+}
 
 export type WhaleMap2dLayerRect = {
   layer: EditableLayer
@@ -21,11 +26,99 @@ export type WhaleMap2dLayerRect = {
 
 export type WhaleMap2dViewportOverlayProps = {
   mapLayerRects: readonly WhaleMap2dLayerRect[]
+  editingMap2dId?: string | null
+  activePlotTool?: WhaleMap2dPlotTool
+  draftPoints?: readonly WhaleMap2dDraftPoint[]
+  onAddDraftPoint?: (pt: WhaleMap2dDraftPoint) => void
+  onCommitMultiVertex?: (layerId: string, tool: WhaleMap2dPlotTool, points: Array<[number, number]>) => void
+  unprojectScreen?: (
+    layerId: string,
+    localX: number,
+    localY: number,
+    width: number,
+    height: number,
+  ) => [number, number] | null
+  getCameraJson?: (layerId: string) => string | undefined
   onPatchMapWidgetConfig?: (layerId: string, widgetConfig: WidgetConfig) => void
 }
 
+export function isMultiVertexPlotTool(tool: WhaleMap2dPlotTool): boolean {
+  return (
+    tool === "flyline" ||
+    tool === "polyline" ||
+    tool === "polygon" ||
+    tool === "military" ||
+    tool === "path-anim"
+  )
+}
+
+function resolvePointerLonLat(params: {
+  layerId: string
+  localX: number
+  localY: number
+  width: number
+  height: number
+  regionScope: ReturnType<typeof readWhaleMap2dConfig>["regionScope"]
+  projection: ReturnType<typeof readWhaleMap2dConfig>["projection"]
+  unprojectScreen?: WhaleMap2dViewportOverlayProps["unprojectScreen"]
+  getCameraJson?: WhaleMap2dViewportOverlayProps["getCameraJson"]
+}): [number, number] {
+  const fromWasm = params.unprojectScreen?.(
+    params.layerId,
+    params.localX,
+    params.localY,
+    params.width,
+    params.height,
+  )
+  if (fromWasm) return fromWasm
+
+  const rawCam = params.getCameraJson?.(params.layerId)
+  if (rawCam && rawCam !== "{}") {
+    try {
+      const cam = JSON.parse(rawCam) as { lon?: unknown; lat?: unknown; zoom?: unknown }
+      if (
+        typeof cam.lon === "number" &&
+        typeof cam.lat === "number" &&
+        typeof cam.zoom === "number" &&
+        Number.isFinite(cam.lon) &&
+        Number.isFinite(cam.lat) &&
+        Number.isFinite(cam.zoom)
+      ) {
+        return unprojectWhaleMapCameraToLonLat(
+          params.localX,
+          params.localY,
+          params.width,
+          params.height,
+          { lon: cam.lon, lat: cam.lat, zoom: cam.zoom },
+          params.projection ?? "web-mercator",
+        )
+      }
+    } catch {
+      // fall through to bounds fallback
+    }
+  }
+
+  return unprojectWhaleMapUvToLonLat(
+    params.localX / params.width,
+    params.localY / params.height,
+    params.regionScope,
+  )
+}
+
+/**
+ * Pure input-capture overlay active only when a spatial measurement or edit-mode placement tool is armed.
+ * Supports single-click placement (`marker`, `heatmap`, `circle`, measure) AND multi-vertex drafting
+ * (`flyline`, `polyline`, `polygon`, `military`, `path-anim`) with live SVG vertex preview.
+ */
 export function WhaleMap2dViewportOverlay({
   mapLayerRects,
+  editingMap2dId,
+  activePlotTool = "select",
+  draftPoints = [],
+  onAddDraftPoint,
+  onCommitMultiVertex,
+  unprojectScreen,
+  getCameraJson,
   onPatchMapWidgetConfig,
 }: WhaleMap2dViewportOverlayProps) {
   if (mapLayerRects.length === 0) return null
@@ -35,14 +128,20 @@ export function WhaleMap2dViewportOverlay({
       {mapLayerRects.map(({ layer, vpX, vpY, vpW, vpH }) => {
         if (layer.hidden || vpW < 24 || vpH < 24) return null
         const cfg = readWhaleMap2dConfig(layer)
-        const measureActive = cfg.measure.mode !== "none"
-        const showMeasure = cfg.measure.visible && cfg.measure.points.length > 0
-        const distStats = computeWhaleMapGeoDistance(cfg.measure.points)
-        const areaStats = computeWhaleMapGeoArea(cfg.measure.points)
-        const measureScreenPts = cfg.measure.points.map(([lon, lat]) => {
-          const [u, v] = projectWhaleMapLonLatToUv(lon, lat, cfg.regionScope)
-          return { x: u * vpW, y: v * vpH, lon, lat }
-        })
+        const isEditingThis = editingMap2dId === layer.id
+        const plotTool = isEditingThis ? activePlotTool : "select"
+        const multiTool = isMultiVertexPlotTool(plotTool)
+        const toolCaptures =
+          multiTool ||
+          plotTool === "marker" ||
+          plotTool === "heatmap" ||
+          plotTool === "circle" ||
+          plotTool === "measure-distance" ||
+          plotTool === "measure-area" ||
+          plotTool === "measure-coordinate"
+        // Capture pointer clicks ONLY while actively editing this map with an armed plot/measure tool.
+        // Never block outer-mode board selection/double-click even when persisted measurements remain visible.
+        if (!isEditingThis || !toolCaptures) return null
 
         return (
           <div
@@ -54,26 +153,114 @@ export function WhaleMap2dViewportOverlay({
               width: `${vpW}px`,
               height: `${vpH}px`,
             }}
-            className={cn(
-              "absolute z-15 overflow-hidden",
-              measureActive ? "pointer-events-auto cursor-crosshair" : "pointer-events-none",
-            )}
+            className={cn("absolute z-15 overflow-hidden pointer-events-auto cursor-crosshair")}
             onPointerDown={(e) => {
-              if (!measureActive || !onPatchMapWidgetConfig) return
+              if (!onPatchMapWidgetConfig || e.button !== 0) return
               e.stopPropagation()
               const rect = e.currentTarget.getBoundingClientRect()
               if (rect.width <= 1 || rect.height <= 1) return
-              const u = (e.clientX - rect.left) / rect.width
-              const v = (e.clientY - rect.top) / rect.height
-              const [lon, lat] = unprojectWhaleMapUvToLonLat(u, v, cfg.regionScope)
+              const localX = e.clientX - rect.left
+              const localY = e.clientY - rect.top
+              const [lon, lat] = resolvePointerLonLat({
+                layerId: layer.id,
+                localX,
+                localY,
+                width: rect.width,
+                height: rect.height,
+                regionScope: cfg.regionScope,
+                projection: cfg.projection,
+                unprojectScreen,
+                getCameraJson,
+              })
+
+              if (multiTool) {
+                const nextPt: WhaleMap2dDraftPoint = { lon, lat, localX, localY }
+                const nextList = [...draftPoints, nextPt]
+                if (plotTool === "flyline" && nextList.length >= 2 && onCommitMultiVertex) {
+                  onCommitMultiVertex(
+                    layer.id,
+                    plotTool,
+                    nextList.slice(0, 2).map((p) => [p.lon, p.lat]),
+                  )
+                  return
+                }
+                if (onAddDraftPoint) {
+                  onAddDraftPoint(nextPt)
+                } else if (onCommitMultiVertex && nextList.length >= 2) {
+                  onCommitMultiVertex(
+                    layer.id,
+                    plotTool,
+                    nextList.map((p) => [p.lon, p.lat]),
+                  )
+                }
+                return
+              }
+
+              if (plotTool === "marker") {
+                const nextCfg = {
+                  ...cfg,
+                  markers: [
+                    ...cfg.markers,
+                    {
+                      id: `mk-${Date.now()}`,
+                      name: `标记 ${cfg.markers.length + 1}`,
+                      lon,
+                      lat,
+                      color: defaultWhaleMapMarkerColor(cfg.theme),
+                      shape: "pin" as const,
+                      iconUrl: "/kits/map2d/icons/marker-default.webp",
+                    },
+                  ],
+                }
+                onPatchMapWidgetConfig(layer.id, writeWhaleMap2dConfigPatch(layer.widgetConfig, nextCfg))
+                return
+              }
+              if (plotTool === "heatmap") {
+                const nextCfg = {
+                  ...cfg,
+                  heatPoints: [...(cfg.heatPoints ?? []), { lon, lat, value: 85 }],
+                }
+                onPatchMapWidgetConfig(layer.id, writeWhaleMap2dConfigPatch(layer.widgetConfig, nextCfg))
+                return
+              }
+              if (plotTool === "circle") {
+                const nextCfg = {
+                  ...cfg,
+                  shapes: [
+                    ...(cfg.shapes ?? []),
+                    {
+                      id: `sh-${Date.now()}`,
+                      name: `区域 ${(cfg.shapes?.length ?? 0) + 1}`,
+                      kind: "circle" as const,
+                      center: [lon, lat] as [number, number],
+                      radiusKm: 120,
+                      fillColor: "#38bdf833",
+                      strokeColor: "#38bdf8",
+                      strokeWidth: 1.8,
+                    },
+                  ],
+                }
+                onPatchMapWidgetConfig(layer.id, writeWhaleMap2dConfigPatch(layer.widgetConfig, nextCfg))
+                return
+              }
+
+              const activeMeasureMode =
+                plotTool === "measure-distance"
+                  ? "distance"
+                  : plotTool === "measure-area"
+                    ? "area"
+                    : plotTool === "measure-coordinate"
+                      ? "coordinate"
+                      : cfg.measure.mode
               const nextPts: Array<[number, number]> =
-                cfg.measure.mode === "coordinate"
+                activeMeasureMode === "coordinate" || activeMeasureMode !== cfg.measure.mode
                   ? [[lon, lat]]
                   : [...cfg.measure.points, [lon, lat]]
               const nextCfg = {
                 ...cfg,
                 measure: {
                   ...cfg.measure,
+                  mode: activeMeasureMode,
                   points: nextPts,
                 },
               }
@@ -83,143 +270,30 @@ export function WhaleMap2dViewportOverlay({
               )
             }}
           >
-            <svg className="h-full w-full" aria-hidden="true">
-              {cfg.windFieldEnabled && (
-                <g stroke={cfg.windFieldColor} strokeOpacity="0.45" strokeWidth="1.2" fill="none">
-                  {[0.24, 0.42, 0.6, 0.78].map((rowFrac, idx) => (
-                    <path
-                      key={idx}
-                      d={`M ${vpW * 0.1} ${vpH * rowFrac} Q ${vpW * 0.42} ${vpH * (rowFrac - 0.08)}, ${vpW * 0.88} ${vpH * (rowFrac + 0.03)}`}
-                      strokeDasharray="8 6"
-                    />
-                  ))}
-                </g>
-              )}
-
-              {showMeasure && cfg.measure.mode === "area" && measureScreenPts.length >= 3 && (
-                <polygon
-                  points={measureScreenPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
-                  fill={cfg.measure.areaFillColor}
-                  stroke={cfg.measure.lineColor}
-                  strokeWidth={cfg.measure.lineWidth}
-                />
-              )}
-
-              {showMeasure &&
-                (cfg.measure.mode === "distance" ||
-                  (cfg.measure.mode === "area" && measureScreenPts.length === 2)) &&
-                measureScreenPts.length >= 2 && (
+            {multiTool && draftPoints.length > 0 && (
+              <svg className="pointer-events-none size-full" aria-hidden="true">
+                {draftPoints.length >= 2 && (
                   <polyline
-                    points={measureScreenPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
-                    fill="none"
-                    stroke={cfg.measure.lineColor}
-                    strokeWidth={cfg.measure.lineWidth}
+                    points={draftPoints.map((p) => `${p.localX},${p.localY}`).join(" ")}
+                    fill={plotTool === "polygon" ? "rgba(56, 189, 248, 0.22)" : "none"}
+                    stroke="#38bdf8"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
                   />
                 )}
-
-              {showMeasure &&
-                cfg.measure.showPoints &&
-                measureScreenPts.map((pt, idx) => (
+                {draftPoints.map((p, idx) => (
                   <circle
                     key={idx}
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={cfg.measure.pointSize}
-                    fill={cfg.measure.pointColor}
+                    cx={p.localX}
+                    cy={p.localY}
+                    r={4.5}
+                    fill="#facc15"
                     stroke="#0f172a"
-                    strokeWidth="1.2"
+                    strokeWidth={1.2}
                   />
                 ))}
-            </svg>
-
-            {cfg.markers.map((mk) => {
-              const [u, v] = projectWhaleMapLonLatToUv(mk.lon, mk.lat, cfg.regionScope)
-              const isFocused = cfg.focusedMarkerId === mk.id
-              return (
-                <div
-                  key={mk.id}
-                  style={{
-                    left: `${(u * 100).toFixed(2)}%`,
-                    top: `${(v * 100).toFixed(2)}%`,
-                  }}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
-                >
-                  {isFocused && (
-                    <span className="absolute -inset-2.5 animate-ping rounded-full bg-sky-400/50" />
-                  )}
-                  <span
-                    style={{ backgroundColor: mk.color || "#38bdf8" }}
-                    className={cn(
-                      "block rounded-full border border-white/80 shadow",
-                      isFocused ? "size-3 ring-2 ring-sky-300" : "size-2",
-                    )}
-                  />
-                  {isFocused && (
-                    <span className="absolute left-1/2 bottom-full mb-1 -translate-x-1/2 whitespace-nowrap rounded-[2px] border border-sky-400/60 bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 shadow">
-                      {mk.name}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
-
-            {showMeasure &&
-              cfg.measure.mode === "distance" &&
-              measureScreenPts.map((pt, idx) => {
-                if (idx === 0) return null
-                const fromOriginText = formatWhaleMapDistanceText(distStats.fromOriginMeters[idx] ?? 0)
-                return (
-                  <div
-                    key={`dist-lbl-${idx}`}
-                    style={{
-                      left: `${pt.x + cfg.measure.offset[0]}px`,
-                      top: `${pt.y + cfg.measure.offset[1]}px`,
-                      backgroundColor: cfg.measure.bgColor,
-                      color: cfg.measure.textColor,
-                    }}
-                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-[2px] border border-sky-400/40 px-1.5 py-0.5 font-mono text-[10px] shadow"
-                  >
-                    {idx === measureScreenPts.length - 1
-                      ? `总长 ${distStats.formattedTotal} (距起点 ${fromOriginText})`
-                      : `距起点 ${fromOriginText}`}
-                  </div>
-                )
-              })}
-
-            {showMeasure && cfg.measure.mode === "area" && measureScreenPts.length >= 3 && (() => {
-              const cx = measureScreenPts.reduce((acc, p) => acc + p.x, 0) / measureScreenPts.length
-              const cy = measureScreenPts.reduce((acc, p) => acc + p.y, 0) / measureScreenPts.length
-              return (
-                <div
-                  style={{
-                    left: `${cx}px`,
-                    top: `${cy}px`,
-                    backgroundColor: cfg.measure.bgColor,
-                    color: cfg.measure.textColor,
-                  }}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[2px] border border-sky-400/50 px-1.5 py-0.5 font-mono text-[10px] shadow"
-                >
-                  {areaStats.formattedArea}
-                </div>
-              )
-            })()}
-
-            {showMeasure && cfg.measure.mode === "coordinate" && measureScreenPts.length > 0 && (() => {
-              const last = measureScreenPts[measureScreenPts.length - 1]!
-              return (
-                <div
-                  style={{
-                    left: `${last.x + cfg.measure.offset[0]}px`,
-                    top: `${last.y + cfg.measure.offset[1]}px`,
-                    backgroundColor: cfg.measure.bgColor,
-                    color: cfg.measure.textColor,
-                  }}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-[2px] border border-amber-400/50 px-1.5 py-0.5 font-mono text-[10px] shadow"
-                >
-                  {formatWhaleMapLonLat(last.lon, last.lat)}
-                </div>
-              )
-            })()}
+              </svg>
+            )}
           </div>
         )
       })}

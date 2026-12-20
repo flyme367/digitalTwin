@@ -723,7 +723,23 @@ export function MediaConfigPanel({ layer, disabled, onUpdateLayer, onCaptureCove
         }}
       >
         <div className="panel-body px-2.5 py-1.5">
-        <Row label="不透明度" disabled={disabled}>
+        <Row
+          label="不透明度"
+          disabled={disabled}
+          roleDescriptor={{
+            optionPaths: ["opacity"],
+            valueKind: "number",
+            currentValue: Math.round((layer.opacity ?? 1) * 100),
+            defaultValue: 100,
+            unitSuffix: "%",
+            onApplyValue: (val) => {
+              const n = Number(val)
+              if (Number.isFinite(n)) {
+                onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, n / 100)) })
+              }
+            },
+          }}
+        >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Slider
               min={0}

@@ -13,12 +13,13 @@ import {
   resolveControl3dPopupTransition,
 } from "@/components/ProjectPreview"
 import { kitPieceOptionDefinitionsFor, resolve3dNodeSchemaType } from "@/kits/optionSchema"
+import { LUA_INTERNAL_RPC_EVENT } from "@/lib/luaScriptHost"
+import type { LuaScriptCommand } from "@/lib/luaScriptWire"
 import {
-  buildExtensionFunctionBody,
-  invokeExtensionDefaultLifecycle,
-  transformExtensionScriptCode,
-  type ExtensionExecutionEnvelope,
-} from "@/lib/cesiumCompatBridge"
+  LuaExtensionBridge,
+  wrapLuaWorkerHostDispatch,
+} from "@/lib/luaExtensionBridge"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
 import { CanvasDocumentSnapshot } from "@/lib/generated/canvas-document/canvas_document"
 import {
   hasUrlTemplatePlaceholders,
@@ -50,61 +51,106 @@ function makeTwinDoc(overrides?: Partial<TwinSceneDocument>): TwinSceneDocument 
 }
 
 describe("M6 Round 4 editor/preview/publish fixes", () => {
-  it("T1-12-04: transforms and executes ES module export default lifecycle scripts without SyntaxError", () => {
-    const scriptCode = `
-// comment mentioning export default should stay untouched
-const label = "export default inside string";
-export default {
-  onMount(ctx) {
-    const inst = typeof ctx?.getMountedInstance === "function" ? ctx.getMountedInstance() : null;
-    ctx.emit("e2eReadyEvent", { ready: true, hasInstance: Boolean(inst), label });
-    return { mounted: true };
-  },
-  onReady(ctx) {
-    ctx.emit("onReadyEvent", { ok: true });
-  },
-  onUpdate(ctx, data) {
-    ctx.emit("onUpdateEvent", { count: Array.isArray(data) ? data.length : 0 });
-  },
-  onDestroy(ctx) {
-    ctx.emit("onDestroyEvent", { closed: true });
-  }
-};
+  it("T1-12-04: executes Lua 5.4 Extension lifecycle scripts in Preview/Publish without new Function", async () => {
+    const engine = await LuaScriptSandboxEngine.create()
+    try {
+      const emitted: Array<{ name: string; payload: unknown }> = []
+      const pendingEvents: Array<{ targetNodeId?: string; eventName: string; payloadJson: string }> = []
+      let draining = false
+      let tickSeq = 0
+      let bridge: LuaExtensionBridge
+      const drainCmds = (cmds: LuaScriptCommand[]) => {
+        for (const cmd of cmds) {
+          if (cmd.kind === "emitEvent") {
+            if (cmd.eventName === LUA_INTERNAL_RPC_EVENT) {
+              bridge.handleRpc({
+                scriptId: cmd.scriptId,
+                targetNodeId: cmd.targetNodeId ?? "",
+                payloadJson: cmd.payloadJson,
+              })
+            }
+          }
+        }
+      }
+      bridge = new LuaExtensionBridge(
+        wrapLuaWorkerHostDispatch({
+          dispatchEvent(ev) {
+            pendingEvents.push({
+              ...(ev.targetNodeId !== undefined ? { targetNodeId: ev.targetNodeId } : {}),
+              eventName: ev.eventName,
+              payloadJson: ev.payloadJson ?? "{}",
+            })
+            if (draining) return
+            draining = true
+            try {
+              while (pendingEvents.length > 0) {
+                const nextEv = pendingEvents.shift()!
+                drainCmds(engine.handleInput({ kind: "dispatchEvent", event: nextEv }))
+              }
+            } finally {
+              draining = false
+            }
+          },
+        }),
+        {
+          getProjectSnapshot: () => ({ id: "b1", name: "Proj", title: "Proj", currentBoardId: "b1", variables: {} }),
+          getSceneNodesSnapshot: () => ({
+            "layer-1": { id: "layer-1", key: "layer-1", name: "L1", type: "chart", visible: true, childIds: [], options: {} },
+          }),
+          readLayerOption: () => undefined,
+          writeLayerOption: () => {},
+          applyLinkage: () => {},
+          withdrawLinkage: () => {},
+          readData: () => [],
+          emitElementEvent: (_targetId, eventName, payload) => {
+            emitted.push({ name: eventName, payload })
+          },
+        },
+      )
+
+      const luaScript = `
+local Ext = {}
+function Ext:mounted()
+  self.element:emit("e2eReadyEvent", { ready = true, label = "lua54" })
+end
+function Ext:ready()
+  self.element:emit("onReadyEvent", { ok = true })
+end
+function Ext:update(dt)
+  self._dt = dt
+  if not self._updatedOnce then
+    self._updatedOnce = true
+    self.element:emit("onUpdateEvent", { count = 3 })
+  end
+end
+function Ext:destroy()
+  self.element:emit("onDestroyEvent", { closed = true })
+end
+return Ext
 `.trim()
 
-    const transformed = transformExtensionScriptCode(scriptCode)
-    assert.equal(transformed.hasDefaultExport, true)
-    assert.ok(transformed.code.includes('const label = "export default inside string"'))
-    assert.ok(transformed.code.includes("// comment mentioning export default should stay untouched"))
-
-    const { body } = buildExtensionFunctionBody(scriptCode)
-    const emitted: Array<{ name: string; payload: unknown }> = []
-    const ctx = {
-      emit: (name: string, payload: unknown) => emitted.push({ name, payload }),
-      getMountedInstance: () => ({ Cesium: {}, viewer: {} }),
+      engine.handleInput({
+        kind: "loadScripts",
+        scripts: [{ id: "ext-1", name: "ext-1", targetNodeId: "layer-1", enabled: true, code: luaScript }],
+      })
+      bridge.syncAll({
+        "ext-1": { scriptId: "ext-1", name: "ext-1", isExtension: true, enabled: true, elementId: "layer-1", layerId: "layer-1" },
+      })
+      bridge.startLifecycle(["ext-1"])
+      tickSeq += 1
+      drainCmds(engine.handleInput({
+        kind: "tickBatch",
+        batch: { tickSeq, dtSec: 0.016, elapsedSec: 0.016, nodes: [], telemetry: [], events: [] },
+      }))
+      bridge.notifyLifecyclePhase("destroy", "ext-1")
+      assert.deepEqual(
+        emitted.map((e) => e.name),
+        ["e2eReadyEvent", "onReadyEvent", "onUpdateEvent", "onDestroyEvent"],
+      )
+      assert.deepEqual(emitted[0]?.payload, { ready: true, label: "lua54" })
+    } finally {
+      engine.close()
     }
-
-    const fn = new Function("ctx", "__payload", "__event", "__dw", "__hookName", body)
-    const envelope = fn(ctx, {}, {}, {}, "mounted") as ExtensionExecutionEnvelope
-    assert.equal(envelope.__dtExtEnv, true)
-    assert.equal((envelope.result as { mounted?: boolean }).mounted, true)
-    assert.deepEqual(emitted, [
-      {
-        name: "e2eReadyEvent",
-        payload: { ready: true, hasInstance: true, label: "export default inside string" },
-      },
-    ])
-
-    invokeExtensionDefaultLifecycle(envelope.defaultExport, "ready", { ctx })
-    invokeExtensionDefaultLifecycle(envelope.defaultExport, "update", {
-      ctx,
-      payload: [1, 2, 3],
-    })
-    invokeExtensionDefaultLifecycle(envelope.defaultExport, "destroy", { ctx })
-    assert.deepEqual(
-      emitted.map((e) => e.name),
-      ["e2eReadyEvent", "onReadyEvent", "onUpdateEvent", "onDestroyEvent"],
-    )
 
     const previewSrc = fs.readFileSync(
       path.resolve(import.meta.dirname, "..", "components/ProjectPreview.tsx"),
@@ -114,10 +160,12 @@ export default {
       path.resolve(import.meta.dirname, "..", "charts/publishedBoard.ts"),
       "utf8",
     )
-    assert.ok(previewSrc.includes("buildExtensionFunctionBody"))
-    assert.ok(publishSrc.includes("buildExtensionFunctionBody"))
-    assert.ok(previewSrc.includes("emit: Extension.emit"))
-    assert.ok(publishSrc.includes("emit: Extension.emit"))
+    assert.ok(previewSrc.includes("LuaExtensionBridge"))
+    assert.ok(publishSrc.includes("LuaExtensionBridge"))
+    assert.ok(previewSrc.includes("runInlineScript"))
+    assert.ok(publishSrc.includes("runInlineScript"))
+    assert.equal(previewSrc.includes("new Function("), false)
+    assert.equal(publishSrc.includes("new Function("), false)
   })
 
   it("T1-12-01: falls back controlPopup when targetId is empty and renders dialog/twin-popup attributes", () => {

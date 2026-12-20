@@ -680,9 +680,20 @@ function StateManagerModalBody({
                         disabled={disabled}
                         onValueChange={(val) => {
                           const cid = val === "__none__" ? "" : val
+                          const prevIds = Array.isArray(activeCfg.conditionIds)
+                            ? activeCfg.conditionIds
+                            : activeCfg.conditionId
+                              ? [activeCfg.conditionId]
+                              : []
+                          const nextIds = cid
+                            ? prevIds.includes(cid)
+                              ? prevIds
+                              : [cid, ...prevIds]
+                            : prevIds.slice(1)
                           updateDraftConfig(activeDraftState.id, {
-                            conditionId: cid,
-                            autoSwitchMode: cid ? "data-condition" : "follow-board",
+                            conditionId: nextIds[0] ?? "",
+                            conditionIds: nextIds,
+                            autoSwitchMode: nextIds.length > 0 ? "data-condition" : "follow-board",
                           })
                         }}
                       >
@@ -721,6 +732,7 @@ function StateManagerModalBody({
                             e.stopPropagation()
                             updateDraftConfig(activeDraftState.id, {
                               conditionId: "",
+                              conditionIds: [],
                               autoSwitchMode: activeCfg.followBoardStateId ? "follow-board" : undefined,
                             })
                           }}
@@ -743,6 +755,51 @@ function StateManagerModalBody({
                     </button>
                   </div>
                 )}
+                {!activeCfg.useCurrentConditionField && (() => {
+                  const selectedIds =
+                    Array.isArray(activeCfg.conditionIds) && activeCfg.conditionIds.length > 0
+                      ? activeCfg.conditionIds
+                      : activeCfg.conditionId
+                        ? [activeCfg.conditionId]
+                        : []
+                  if (selectedIds.length === 0) return null
+                  return (
+                    <div className="flex flex-wrap gap-1 pt-1" aria-label="已选数据条件列表">
+                      {selectedIds.map((cid) => {
+                        const condName = projectDataConditions.find((c) => c.id === cid)?.name ?? cid
+                        return (
+                          <span
+                            key={cid}
+                            className="inline-flex items-center gap-1 rounded-[2px] border border-border bg-secondary px-1.5 py-0.5 text-[11px] text-foreground"
+                          >
+                            <span className="max-w-[140px] truncate">{condName}</span>
+                            {!disabled ? (
+                              <button
+                                type="button"
+                                aria-label={`移除数据条件 ${condName}`}
+                                onClick={() => {
+                                  const nextIds = selectedIds.filter((id) => id !== cid)
+                                  updateDraftConfig(activeDraftState.id, {
+                                    conditionId: nextIds[0] ?? "",
+                                    conditionIds: nextIds,
+                                    autoSwitchMode: nextIds.length > 0
+                                      ? "data-condition"
+                                      : activeCfg.followBoardStateId
+                                        ? "follow-board"
+                                        : undefined,
+                                  })
+                                }}
+                                className="inline-flex size-3.5 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                              >
+                                <X className="size-2.5" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
               </div>
             </div>
           ) : null}

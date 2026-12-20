@@ -10,6 +10,7 @@ use digitaltwin_scene::{
     TwinGisTerrainProvider, TwinNodePayload, TwinPropValue, TwinSceneNode, TwinTerrainFlattenZone,
 };
 
+use super::GisLayerConfig;
 use crate::{
     asset_hub::BinaryAssetHub,
     materials::{
@@ -22,6 +23,7 @@ use crate::{
             resolve_live_world_affine,
         },
     },
+    node_props::prop_bool,
     postfx::quality::{enu_offset_vec3, resolve_world_origin_llh},
     registry::{NodeVisualRegistry, TerrainHeightfieldCollider},
     scene3d::{
@@ -63,6 +65,10 @@ pub struct PendingGisTerrain {
     pub current_subdivisions: u32,
     /// Elevation amplitude in meters (including vertical exaggeration).
     pub height_scale: f32,
+    /// Whether `请求光照信息` (`requestVertexNormals`) is enabled on this terrain node.
+    pub request_vertex_normals: bool,
+    /// Whether `显示水面` (`requestWaterMask`) is enabled on this terrain node.
+    pub request_water_mask: bool,
     /// Flatten zones already converted into local XZ coordinates.
     pub local_flatten_zones: Vec<TwinTerrainFlattenZone>,
     /// Target mesh handle.
@@ -258,16 +264,29 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
         ),
     };
 
+    let gis_cfg = GisLayerConfig::from_twin_doc(ctx.twin_doc);
+    ctx.visual_registry.set_gis_layer_config(ctx.slot, gis_cfg);
+
     let width = if ctx.node.scale[0].abs() > 1.5 {
         ctx.node.scale[0].abs()
     } else {
-        200.0
+        read_f32_prop(ctx.node, &["width", "terrainWidth", "sizeX"], 200.0).clamp(2.0, 20_000.0)
     };
     let depth = if ctx.node.scale[2].abs() > 1.5 {
         ctx.node.scale[2].abs()
     } else {
-        200.0
+        read_f32_prop(ctx.node, &["depth", "terrainDepth", "sizeZ"], 200.0).clamp(2.0, 20_000.0)
     };
+    let request_vertex_normals = prop_bool(
+        ctx.node,
+        &["requestVertexNormals", "request-vertex-normals"],
+        true,
+    );
+    let request_water_mask = prop_bool(
+        ctx.node,
+        &["requestWaterMask", "request-water-mask"],
+        false,
+    );
     let subdivisions = read_u32_prop(ctx.node, &["subdivisions", "segments"], 64)
         .clamp(4, MAX_GIS_TERRAIN_SUBDIVISIONS);
     let base_height_scale = read_f32_prop(
@@ -342,10 +361,17 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             ctx.materials,
         )
     } else {
+        let (perceptual_roughness, reflectance) = if gis_cfg.enable_lighting {
+            (0.52, 0.68)
+        } else {
+            (0.90, 0.35)
+        };
         let mut mat = StandardMaterial {
-            base_color: Color::srgb(0.28, 0.36, 0.28),
-            perceptual_roughness: 0.90,
+            base_color: gis_cfg.effective_globe_color(),
+            perceptual_roughness,
+            reflectance,
             metallic: 0.0,
+            unlit: !request_vertex_normals,
             ..default()
         };
         if ctx.selected {
@@ -405,6 +431,8 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             subdivisions,
             current_subdivisions: preview_subdivisions,
             height_scale,
+            request_vertex_normals,
+            request_water_mask,
             local_flatten_zones: local_zones,
             mesh_handle,
             mesh_revision: 1,
@@ -415,7 +443,7 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
     if let Some(parent) = ctx.parent_entity {
         ecmd.insert(ChildOf(parent));
     }
-    if should_suppress_shadow_casting(ctx.node) {
+    if !gis_cfg.shadows && should_suppress_shadow_casting(ctx.node) {
         ecmd.insert(NotShadowCaster);
     }
 

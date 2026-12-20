@@ -694,25 +694,26 @@ export function encodeTwinNodePayload(
           : provRaw === "preset"
             ? TwinGisTerrainProvider.Preset
             : TwinGisTerrainProvider.CesiumTerrain
-      const explicitZones = Array.isArray(p.flattenZones)
-        ? p.flattenZones
-        : Array.isArray(p.flattenPolygons)
-          ? p.flattenPolygons
-          : p.flattenPolygons === true
-            ? [
-                {
-                  id: "auto-flatten-pad",
-                  name: "默认压平区",
-                  heightOffset: num(p.flattenHeight, 0),
-                  polygon: [
-                    [-60, 0, -60],
-                    [60, 0, -60],
-                    [60, 0, 60],
-                    [-60, 0, 60],
-                  ],
-                },
-              ]
-            : []
+      const explicitZones =
+        Array.isArray(p.flattenZones) && p.flattenZones.length > 0
+          ? p.flattenZones
+          : Array.isArray(p.flattenPolygons) && p.flattenPolygons.length > 0
+            ? p.flattenPolygons
+            : p.flattenPolygons === true
+              ? [
+                  {
+                    id: "auto-flatten-pad",
+                    name: "默认压平区",
+                    heightOffset: num(p.flattenHeight, 0),
+                    polygon: [
+                      [-60, 0, -60],
+                      [60, 0, -60],
+                      [60, 0, 60],
+                      [-60, 0, 60],
+                    ],
+                  },
+                ]
+              : []
       return [
         TwinNodePayload.NodeGisTerrainPayload,
         new NodeGisTerrainPayloadT(
@@ -1323,18 +1324,20 @@ export function encodeTwinNodePayload(
       return [
         TwinNodePayload.NodePathAnimationPayload,
         new NodePathAnimationPayloadT(
-          safeStr(p.targetNodeId ?? p.targetId),
+          safeStr(p.targetNodeId ?? p["target-id"] ?? p.targetId),
           vec3List(p.waypoints),
-          (p.trailKind ?? p.trail) === "plane" ? TwinPathTrailKind.Plane : TwinPathTrailKind.Pipe,
-          num(p.trailSize, 1),
-          optSafeWireUrl(p.passedTextureUrl),
-          optSafeWireUrl(p.unpassedTextureUrl),
-          bool(p.playing, true),
-          bool(p.loopAnim ?? p.loop, true),
-          num(p.speed, 1),
-          num(p.startFrame, 0),
-          num(p.endFrame, 5305),
-          bool(p.showTrail ?? p.travel, false),
+          (p.trailKind ?? p["trail-kind"] ?? p.trail) === "plane"
+            ? TwinPathTrailKind.Plane
+            : TwinPathTrailKind.Pipe,
+          num(p.trailSize ?? p["trail-size"], 1),
+          optSafeWireUrl(p.passedTextureUrl ?? p["passed-texture"]),
+          optSafeWireUrl(p.unpassedTextureUrl ?? p["unpassed-texture"]),
+          bool(p.playing ?? p.playAnimation ?? p["play-animation"], true),
+          bool(p.loopAnim ?? p.animationLoop ?? p["animation-loop"] ?? p.loop, true),
+          num(p.speed ?? p.animationSpeed ?? p["animation-speed"], 1),
+          num(p.startFrame ?? p["start-frame"], 0),
+          num(p.endFrame ?? p["end-frame"], 5305),
+          bool(p.showTrail ?? p["show-trail"] ?? p.travel, false),
           bool(p.hidePassed ?? p["hide-passed"], false),
           bool(p.hideUnpassed ?? p["hide-unpassed"], false),
           uvScalar(p.passedUvScale ?? p["passed-uv-scale"]),

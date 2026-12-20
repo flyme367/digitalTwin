@@ -2,6 +2,7 @@ import type { Twin3DCategoryId, Twin3DPreset } from "@/lib/editorTypes"
 import { buildSyncedMap3DPresets } from "@/lib/twin3dMapCatalogData"
 import { buildSyncedMaterialPresets } from "@/lib/twin3dMaterialCatalogData"
 import {
+  buildGapModelLibPresets,
   buildModelLibPresetsForAllTargetCategories,
   buildSupplementalModelLibPresets,
   getModelLibTertiaryTags,
@@ -309,6 +310,7 @@ type ModelSeed = {
   subCategory: string
   tertiaryTag?: string
   file: string
+  modellibSlug?: string
   thumbnailUrl?: string
   vipBadge?: boolean
   nodeKind?: Twin3DPreset["nodeKind"]
@@ -326,6 +328,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "商业建筑",
     file: "01c07ddcb323aa95b8cd0dd3eeecec87b6fbcf017cd80653b4521c485147398b.glb",
+    modellibSlug: "future-city",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/future-city.webp",
     vipBadge: true,
     description: "本地 GLB 城市建筑群模型（未来科技城，离线可用）",
@@ -339,6 +342,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "公共建筑",
     file: "206e487837681c0ea9a96adf6b452d58a3bdb381bd857ccbee1ef2ca71ba92aa.glb",
+    modellibSlug: "party-building",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/party-building.webp",
     vipBadge: true,
     description: "本地 GLB 智慧党建主题场景建筑模型",
@@ -352,6 +356,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "商业建筑",
     file: "302ff9754a80db89048b615f0ec6fd5e39420a4680d297404c913b53ca229469.glb",
+    modellibSlug: "glow-city-red",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/glow-city-red.webp",
     vipBadge: true,
     description: "科技红色流光低模城市建筑集群 GLB",
@@ -366,6 +371,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "商业建筑",
     file: "e8f3a78cbf0116562a37c845e4bb01f6f4de5722bd378b28468cc4e335bd8216.glb",
+    modellibSlug: "glow-city-blue",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/glow-city-blue.webp",
     vipBadge: true,
     description: "科技蓝色流光低模城市建筑集群 GLB",
@@ -379,6 +385,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "商业建筑",
     file: "bfba3ead5e684a7fac1b4f86f2d2ef02d7db4bf3e45273167fb8ae8db4689dbe.glb",
+    modellibSlug: "tech-building-11",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/tech-building-11.webp",
     vipBadge: true,
     description: "现代科技风高层写字楼 GLB 模型",
@@ -392,6 +399,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "其他建筑",
     file: "e88efa3e9e30363a153a79254a64aeab068cbfc64ac74893f499fd368802fd70.glb",
+    modellibSlug: "ancient-town",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/ancient-town.webp",
     vipBadge: true,
     description: "传统古镇街区与水乡建筑群 GLB 模型",
@@ -405,6 +413,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "住宅建筑",
     file: "277dd34bce2c40674078fc44a734aeeb1c585a69904d3a1fff9b5b6913bf9e93.glb",
+    modellibSlug: "residential-19f",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/residential-19f.webp",
     vipBadge: true,
     description: "19层高层住宅标准建筑单体 GLB",
@@ -418,6 +427,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "公共建筑",
     file: "2aa8951170e975bde444fb87b0f7268f0ccbf2316b7f60a550ced907d9978607.glb",
+    modellibSlug: "guiyang-ref",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/guiyang-ref.webp",
     vipBadge: true,
     description: "贵阳市区划与园区参考 GLB 模型",
@@ -431,6 +441,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "构筑物",
     file: "39d3bf7cf42d120774fd81e47099e8accebfe0df1e87cf52dbbf18f24220b221.glb",
+    modellibSlug: "ground-base",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/ground-base.webp",
     vipBadge: true,
     description: "三维地图场景配套基准地面 GLB",
@@ -444,6 +455,7 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
     subCategory: "建筑物",
     tertiaryTag: "其他建筑",
     file: "tiles/oblique_sample.glb",
+    modellibSlug: "oblique-sample",
     thumbnailUrl: "/kits/modellib/thumbs/buildings/oblique-sample.webp",
     vipBadge: true,
     description: "倾斜摄影实景切片示例 GLB 模型",
@@ -453,7 +465,10 @@ const MODEL_ASSET_SEEDS: ModelSeed[] = [
 ]
 
 const MODEL_ASSET_PRESETS: Twin3DPreset[] = MODEL_ASSET_SEEDS.map((seed) => {
-  const assetUrl = `/kits/assets/${seed.file}`
+  const legacyUrl = `/kits/assets/${seed.file}`
+  const assetUrl = seed.modellibSlug
+    ? `/kits/modellib/glb/buildings/${seed.modellibSlug}.glb`
+    : legacyUrl
   return {
     id: seed.id,
     name: seed.name,
@@ -476,6 +491,10 @@ const MODEL_ASSET_PRESETS: Twin3DPreset[] = MODEL_ASSET_SEEDS.map((seed) => {
       gltfUrl: assetUrl,
       modelUrl: assetUrl,
       isLibraryModel: true,
+      originAtBase: true,
+      modellibSlug: "buildings",
+      ...(seed.modellibSlug ? { modellibItemId: seed.modellibSlug } : {}),
+      referenceGlbUrl: legacyUrl,
       ...(seed.vipBadge ? { vipBadge: true } : {}),
     },
     tags: seed.tags ?? [seed.subCategory, "glb", "本地资源"],
@@ -740,6 +759,7 @@ type LibraryModelSpec = {
   size?: [number, number, number]
   shape?: "box" | "cylinder" | "cone" | "sphere"
   assetUrl?: string
+  referenceGlbUrl?: string
   thumbnailUrl?: string
   vipBadge?: boolean
   nodeKind?: Twin3DPreset["nodeKind"]
@@ -885,7 +905,8 @@ const SYNCED_MODEL_SPECS: LibraryModelSpec[] = [
     tertiaryTag: "乔木",
     color: [0.24, 0.74, 0.46],
     size: [1.6, 2.8, 1.6],
-    assetUrl: "/kits/assets/69a5aa807b9073d8448e73cbd6983f2abc3e5d9f6dc493a7b41d2437b09de907.glb",
+    assetUrl: "/kits/modellib/glb/vegetation/willow.glb",
+    referenceGlbUrl: "/kits/assets/69a5aa807b9073d8448e73cbd6983f2abc3e5d9f6dc493a7b41d2437b09de907.glb",
     thumbnailUrl: "/kits/modellib/thumbs/vegetation/willow.webp",
     vipBadge: true,
     nodeKind: "vegetationBrush",
@@ -898,7 +919,8 @@ const SYNCED_MODEL_SPECS: LibraryModelSpec[] = [
     tertiaryTag: "推荐",
     color: [0.22, 0.72, 0.48],
     size: [1.8, 3.0, 1.8],
-    assetUrl: "/kits/assets/bc93294e652a9e5655c96ab0c32d888fd1984cb109c9836f40286d33c4660d08.glb",
+    assetUrl: "/kits/modellib/glb/vegetation/weeping-willow.glb",
+    referenceGlbUrl: "/kits/assets/bc93294e652a9e5655c96ab0c32d888fd1984cb109c9836f40286d33c4660d08.glb",
     thumbnailUrl: "/kits/modellib/thumbs/vegetation/weeping-willow.webp",
     vipBadge: true,
     nodeKind: "vegetationBrush",
@@ -911,7 +933,8 @@ const SYNCED_MODEL_SPECS: LibraryModelSpec[] = [
     tertiaryTag: "灌木",
     color: [0.3, 0.72, 0.48],
     size: [1.8, 0.7, 1.2],
-    assetUrl: "/kits/assets/394830665445a1c78629980ff4f333754d23d09deb0259cdc6682115a6679203.glb",
+    assetUrl: "/kits/modellib/glb/vegetation/flowerbed.glb",
+    referenceGlbUrl: "/kits/assets/394830665445a1c78629980ff4f333754d23d09deb0259cdc6682115a6679203.glb",
     thumbnailUrl: "/kits/modellib/thumbs/vegetation/flowerbed.webp",
     vipBadge: true,
     nodeKind: "vegetationBrush",
@@ -1154,6 +1177,7 @@ const SYNCED_LIBRARY_MODEL_PRESETS: Twin3DPreset[] = SYNCED_MODEL_SPECS.map((spe
   nodeProps: {
     ...(spec.assetUrl ? { gltfUrl: spec.assetUrl, modelUrl: spec.assetUrl } : { shape: spec.shape ?? "box" }),
     ...(spec.assetUrl?.startsWith("/kits/modellib/glb/") ? { originAtBase: true } : {}),
+    ...(spec.referenceGlbUrl ? { referenceGlbUrl: spec.referenceGlbUrl } : {}),
     ...(spec.vipBadge ? { vipBadge: true } : {}),
     catalogSubCategory: spec.subCategory,
     ...(spec.tertiaryTag ? { catalogTag: spec.tertiaryTag } : {}),
@@ -4647,6 +4671,18 @@ const PANORAMA_SKY_PRESETS: Twin3DPreset[] = TWIN_PANORAMA_PRESETS.map((preset) 
 const SYNCED_MAP3D_PRESETS: Twin3DPreset[] = buildSyncedMap3DPresets()
 const MODEL_LIB_TARGET_PRESETS: Twin3DPreset[] = buildModelLibPresetsForAllTargetCategories()
 const SUPPLEMENTAL_MODEL_LIB_PRESETS: Twin3DPreset[] = buildSupplementalModelLibPresets()
+const EXISTING_MODEL_ASSET_URLS = new Set<string>(
+  [
+    ...MODEL_ASSET_PRESETS,
+    ...PRIMITIVE_AND_LINE_PRESETS,
+    ...SUPPLEMENTAL_MODEL_LIB_PRESETS,
+    ...SYNCED_LIBRARY_MODEL_PRESETS,
+    ...MODEL_LIB_TARGET_PRESETS,
+  ]
+    .map((p) => p.assetUrl)
+    .filter((u): u is string => typeof u === "string" && u.length > 0),
+)
+const GAP_MODEL_LIB_PRESETS: Twin3DPreset[] = buildGapModelLibPresets(EXISTING_MODEL_ASSET_URLS)
 
 export const TWIN_3D_PRESETS: Twin3DPreset[] = [
   ...CORE_BLOCK_PRESETS,
@@ -4655,6 +4691,7 @@ export const TWIN_3D_PRESETS: Twin3DPreset[] = [
   ...SUPPLEMENTAL_MODEL_LIB_PRESETS,
   ...SYNCED_LIBRARY_MODEL_PRESETS,
   ...MODEL_LIB_TARGET_PRESETS,
+  ...GAP_MODEL_LIB_PRESETS,
   ...SYNCED_MAP3D_PRESETS,
   ...PANORAMA_SKY_PRESETS,
   ...GIS_PRESETS,

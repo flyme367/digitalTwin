@@ -297,9 +297,13 @@ def generate_factory_ground_textures():
     # Winding river mask (sweeps cleanly across back horizon and fades softly near outer skirt edge)
     ry = river_center_y(xx)
     r_half_w = 4.4 + 1.0 * np.sin(xx * 0.07 + 1.2)
-    d_river = np.abs(yy - ry)
-    river_edge_fade = np.clip((half - np.abs(xx)) / 18.0, 0.0, 1.0)
-    river_edge_fade *= np.clip((110.0 - xx) / 12.0, 0, 1) * np.clip((xx - 18.0) / 10, 0, 1)
+    # Bend the headwater north through the valley rather than clipping
+    # a straight, diagonal strip against the foot of the western ridge.
+    bend = np.clip((yy - 47.0) / 20.0, 0, 1)
+    bend = bend * bend * (3.0 - 2.0 * bend)
+    rx = 66 + 10 * np.clip((yy - 70) / 76, 0, 1) + 1.85 * np.sin(yy * 0.16) + 0.5 * np.cos(yy * 0.31)
+    d_river = np.abs((yy - ry) * (1 - bend) + (xx - rx) * 1.72 * bend)
+    river_edge_fade = np.clip((half - np.abs(yy)) / 20.0, 0, 1) * np.clip((110.0 - xx) / 12.0, 0, 1)
     river_core = np.clip(1.0 - (d_river - r_half_w) / 0.9, 0.0, 1.0) * river_edge_fade
     river_glow = (np.clip(1.0 - d_river / (r_half_w + 4.2), 0.0, 1.0) ** 2.0) * river_edge_fade
 
@@ -375,7 +379,7 @@ def generate_factory_ground_textures():
 
 def generate_tower_grid_texture(filename, bottom_rgb, mid_rgb, top_rgb, line_rgb, nu=34, nv=18, lw=0.065, alpha_fill=0.88):
     """Crisp cylindrical holographic/architectural grid texture for hyperbolic cooling towers."""
-    w, h = 1024, 512
+    w, h = (128, 64) if filename.startswith("vessel_") else (1024, 512)
     u = np.linspace(0.0, 1.0, w, endpoint=False, dtype=np.float32)[None, :]
     v = np.linspace(1.0, 0.0, h, dtype=np.float32)[:, None]  # row 0 = top (v=1)
     b = np.array(bottom_rgb, dtype=np.float32)
@@ -403,6 +407,12 @@ def generate_tower_grid_texture(filename, bottom_rgb, mid_rgb, top_rgb, line_rgb
     rgb = base * (1.0 + foot[..., None]) + lc * (grid * 0.72 + rim)[..., None]
     if not filename.endswith("_day.png"):
         rgb = rgb * (1.0 - grid[..., None] * 0.83) + lc * grid[..., None] * 0.88
+    if filename.startswith("vessel_"):
+        # Smaller vessels occupy only 30–60 pixels in the overview. Their
+        # grid needs fewer cells and a smoother edge than the tower wires.
+        wire = np.maximum(np.exp(-np.square(du / 0.115)), np.exp(-np.square(dv / 0.101)))
+        body = base * (1.0 + foot[..., None]) + lc * rim[..., None]
+        rgb = body + (lc - body) * (0.48 * wire[..., None])
     alpha = np.clip(alpha_fill + grid * 0.35 + foot * 0.25 + rim * 0.30, 0.0, 1.0)
     rgba = np.dstack([np.clip(rgb * 255, 0, 255), np.clip(alpha * 255, 0, 255)]).astype(np.uint8)
     return save_rgba_png(filename, rgba, os.path.join(TEX_DIR, filename))
@@ -465,10 +475,15 @@ def generate_gallery_texture(filename, bottom_rgb, mid_rgb, top_rgb, line_rgb):
     edge_u = np.exp(-np.minimum(u, 1.0 - u) * 14.0)
     edge_v = np.exp(-np.minimum(v, 1.0 - v) * 10.0)
     conduit = np.exp(-((v - 0.36) / 0.07) ** 2) * 0.45 + np.exp(-((v - 0.64) / 0.06) ** 2) * 0.35
-    core = np.exp(-((v - 0.52) / 0.37) ** 2) * np.exp(-((u - 0.52) / 0.38) ** 2)
-    rgb = base * 1.05 + lc * (grid * 0.064 + edge_u * 0.06 + edge_v * 0.19 + conduit * 0.22)[..., None]
-    rgb += core[..., None] * [0.53, 0.42, 0.245]
-    alpha = np.clip(0.56 + grid * 0.22 + edge_u * 0.22 + edge_v * 0.28 + conduit * 0.24, 0.0, 0.96)
+    core = np.exp(-((v - 0.50) / 0.30) ** 2) * np.exp(-((u - 0.51) / 0.25) ** 4)
+    rgb = base + lc * (grid * 0.052 + edge_u * 0.045 + edge_v * 0.13 + conduit * 0.28)[..., None]
+    if "blue" in filename:
+        # Keep the warm tube distinct from the cyan glazing on either side.
+        rgb[..., 2] *= 1.0 - 0.74 * core
+        rgb += core[..., None] * [0.95, 0.64, 0.0]
+    else:
+        rgb += core[..., None] * [0.24, 0.67, 0.024]
+    alpha = np.clip(0.77 + grid * 0.14 + edge_u * 0.18 + edge_v * 0.14 + conduit * 0.18, 0.0, 0.98)
     rgba = np.dstack([np.clip(rgb * 255, 0, 255), np.clip(alpha * 255, 0, 255)]).astype(np.uint8)
     return save_rgba_png(filename, rgba, os.path.join(TEX_DIR, filename))
 
@@ -491,11 +506,15 @@ def generate_truck_glow_texture(filename, rgb):
 
 
 def generate_ridge_fade(is_dark):
-    """Height ramp for the low mist at the feet of the distant mountains."""
+    """Match the ground at the foot of each ridge, fading up to basalt."""
     t = np.clip(np.linspace(1.1, -0.1, 128, dtype=np.float32), 0, 1)
-    fill = [26, 35, 50, 255] if is_dark else [190, 199, 209, 255]
-    rgba = np.full((128, 16, 4), fill, dtype=np.uint8)
-    rgba[..., 3] = (t * t * (3 - 2 * t) * 255)[:, None]
+    ramp = (t * t * (3 - 2 * t))[:, None, None]
+    rgba = np.full((128, 16, 4), [190, 199, 209, 255], dtype=np.uint8)
+    if is_dark:
+        # The night terrain writes depth. Match the apron without an alpha seam.
+        rgba[..., :3] = (1.0 - ramp) * [53, 60, 73] + ramp * [16, 23, 34]
+    else:
+        rgba[..., 3] = (ramp[..., 0] * 255)
     name = "ridge_fade" if is_dark else "ridge_fade_day"
     return save_rgba_png(name, rgba, os.path.join(TEX_DIR, name + ".png"))
 
@@ -514,13 +533,13 @@ def horizon_material(name, colour, metallic, roughness, inner):
 
 def generate_cap_texture(cool):
     """Segmented steel roof with a radial wire grid and a polished rim."""
-    axes = np.linspace(-1, 1, 256, dtype=np.float32)
+    axes = np.linspace(-1, 1, 128, dtype=np.float32)
     x, y = np.meshgrid(axes, axes)
     r = np.hypot(x, y)
     t = np.arctan2(y, x)
-    ring = np.minimum(1, np.abs(np.sin(5 * np.pi * r)) / 0.18)
-    sector = np.minimum(1, np.abs(np.sin(12 * t)) * r / 0.09)
-    wire = np.maximum(1 - np.minimum(ring, sector), np.clip((r - 0.9) / 0.06, 0, 1))
+    ring = np.minimum(1, np.abs(np.sin(3 * np.pi * r)) / 0.37)
+    sector = np.minimum(1, np.abs(np.sin(8 * t)) * r / 0.15)
+    wire = np.maximum(0.45 * (1 - np.minimum(ring, sector)), np.clip((r - 0.88) / 0.075, 0, 1))
     colour = np.array([0.08, 0.30, 0.83] if cool else [0.95, 0.22, 0.12])
     edge = np.array([0.52, 0.91, 1.0] if cool else [1.0, 0.72, 0.54])
     shade = 0.76 + 0.22 * np.exp(-np.square((x + y * 0.4 - 0.16) * 2.75))
@@ -772,6 +791,19 @@ def assign_strip_uv(obj, repeat_len=8.0, z0=0.0, height=2.3, axis="x"):
             uv_layer[li].uv = (u, v)
 
 
+def assign_gallery_uv(obj):
+    """Map one bank of lights across eight panes, including the glass roof."""
+    mesh = obj.data
+    uv = mesh.uv_layers["UVMap"].data
+    length, depth, height = obj.dimensions
+    for face in mesh.polygons:
+        for li in face.loop_indices:
+            p = mesh.vertices[mesh.loops[li].vertex_index].co
+            u = p.y / depth if abs(face.normal.x) > 0.5 else p.x / length
+            v = 0.5 + p.y / depth if abs(face.normal.z) > 0.5 else p.z / height
+            uv[li].uv = (0.5 + u, v)
+
+
 def set_smooth(obj, smooth=True):
     mesh = obj.data
     mesh.polygons.foreach_set("use_smooth", [smooth] * len(mesh.polygons))
@@ -834,6 +866,14 @@ def cap_material(tex_paths, cool):
     texture = load_image(tex_paths[key], "sRGB")
     return make_mat(key, base_tex=texture, em_tex=texture, metallic=0.25,
                     roughness=0.32, emissive_strength=1.32)
+
+
+def vessel_material(tex_paths, cool):
+    key = "vessel_blue" if cool else "vessel_orange"
+    texture = load_image(tex_paths[key])
+    return make_mat("HoloVessel_Blue" if cool else "HoloVessel_Orange",
+                    base_tex=texture, em_tex=texture, roughness=0.23,
+                    emissive_strength=1.35 if cool else 1.40)
 
 
 def add_plane(name, w, h, loc, mat=None, col=None, flip_v=False):
@@ -1007,7 +1047,7 @@ def add_tube_polyline(name, pts, radius, mat, col, segs=16):
 def add_road_markings(col):
     for batch, name, colour, strength in zip(
             markings.road_paint(), ("road_paint", "road_kerbs", "survey_points"),
-            ("#b6c9f6", "#3c4964", "#477ed2"), (0.95, 0.21, 0.90)):
+            ("#acbfe8", "#3c4964", "#477ed2"), (0.90, 0.21, 0.90)):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(batch.vertices, [], batch.faces)
         obj = bpy.data.objects.new(name, mesh)
@@ -1106,11 +1146,16 @@ def add_vessel_lining(vessel, label, material, collection):
     mesh = vessel.data.copy()
     mesh.name = f"lining_{label}_mesh"
     centre = sum((Vector(point) for point in vessel.bound_box), Vector()) / 8
-    mesh.transform(Matrix.Translation(centre) @ Matrix.Scale(0.997, 4) @ Matrix.Translation(-centre))
+    # The cylinder's foot narrows by 14 cm over a 10 cm bevel. A uniform
+    # shrink pushes its inner bevel through the shell near the bottom.
+    scale = ((0.997,) * 3 if label == "sphere" else (0.992, 0.992, 0.998))
+    mesh.transform(Matrix.Translation(centre) @ Matrix.Diagonal((*scale, 1.0)) @ Matrix.Translation(-centre))
     lining = bpy.data.objects.new(f"lining_{label}", mesh)
-    lining.parent = vessel
+    # In the viewer, named material overrides cascade to child meshes. Export
+    # the lining as a sibling so it cannot inherit the translucent liquid.
+    lining.matrix_world = vessel.matrix_world.copy()
     set_mat(lining, material)
-    link_obj(lining, collection)
+    return link_obj(lining, collection)
 
 
 def add_area_light(name, loc, rot_deg, energy, color, size=4.0, size_y=None, col=None):
@@ -1627,8 +1672,7 @@ def export_standalone_trucks(tex_paths):
         clear_scene()
         col = get_or_create_collection("AccentTank")
         if mode == "dark":
-            img_to = load_image(tex_paths["tower_orange_dark"], "sRGB")
-            mat_ves = make_mat("HoloVessel_Orange", base_tex=img_to, em_tex=img_to, emissive_strength=1.40, roughness=0.18)
+            mat_ves = vessel_material(tex_paths, False)
             mat_trim = cap_material(tex_paths, False)
         else:
             mat_ves = make_mat("HoloVessel_Orange", color="#eb2c1a", roughness=0.38)
@@ -1699,7 +1743,9 @@ def build_factory_scene(mode, tex_paths):
         mat_wall = make_mat("wall_dark", "#242231", metallic=0.30, roughness=0.43)
         mat_wall_mid = make_mat("wall_mid", "#313449", metallic=0.28, roughness=0.36)
         mat_deck = make_mat("deck_dark", "#1a1e2b", metallic=0.42, roughness=0.58)
-        # roughness=0.0 gives deterministic mirror SSR via `ssr_override.wesl` without GGX speckle
+        # Zero roughness selects the stable, non-stochastic reflection path in
+        # ssr_override.wesl. Restrict it to the polished pads and roof panels.
+        mat_pad = make_mat("pad_steel", "#2c333f", metallic=0.5, roughness=0.0)
         mat_roof_mirror = make_mat("roof_mirror", "#687590", metallic=0.82, roughness=0.0,
                                    emissive="#4f6078", emissive_strength=0.83)
         mat_roof_wh = make_mat("roof_wh_dark", "#333040", metallic=0.48, roughness=0.46)
@@ -1714,8 +1760,10 @@ def build_factory_scene(mode, tex_paths):
         mat_sphere = studio_metal("sphere_dark", "sphere", "#363343", 0.96)
         mat_stack = studio_metal("stack_dark", "pipe", "#211e2d", 0.74)
         mat_tank_dark = studio_metal("tank_dark", "pipe", "#23202a", 0.64)
+        # The baked foothill gradient handles the join. Opaque slopes ensure
+        # distance fog sees the mountain instead of the horizon behind it.
         mat_mtn = make_mat("mountain_dark", base_tex=load_image(generate_ridge_fade(True)),
-                           metallic=0.05, roughness=0.70, blend=True)
+                           metallic=0.16, roughness=0.72)
         mat_fence = make_mat("fence_gold", base_tex=img_fence, em_tex=img_fence, emissive_strength=1.25)
         mat_fence_cap = make_mat("fence_cap", "#e8aa3a", emissive="#d88e1c", emissive_strength=1.65)
         mat_tb = make_mat("CoolingTower_Blue", base_tex=img_tower_blue, em_tex=img_tower_blue,
@@ -1725,19 +1773,17 @@ def build_factory_scene(mode, tex_paths):
         mat_trim_b = make_mat("trim_blue", "#48b8ff", emissive="#8adfff", emissive_strength=2.15)
         mat_trim_o = make_mat("trim_orange", "#ffaa48", emissive="#ffc2ab", emissive_strength=2.15)
         mat_gal_b = make_mat("gallery_blue", base_tex=img_gal_b, em_tex=img_gal_b,
-                             emissive_strength=1.62, roughness=0.14, blend=True, alpha=0.88, double_sided=True)
+                             emissive_strength=1.94, roughness=0.18, blend=True, alpha=0.95, double_sided=True)
         mat_gal_o = make_mat("gallery_orange", base_tex=img_gal_o, em_tex=img_gal_o,
-                             emissive_strength=1.67, roughness=0.14, blend=True, alpha=0.88, double_sided=True)
+                             emissive_strength=2.14, roughness=0.18, blend=True, alpha=0.95, double_sided=True)
         mat_pipe_b = make_mat("pipe_blue", "#2098ff", emissive="#0c78f0", emissive_strength=1.65)
         mat_pipe_o = make_mat("pipe_orange", "#ff4e14", emissive="#f03006", emissive_strength=1.65)
         mat_elbow_b = make_mat("elbow_blue", base_tex=img_tower_blue, em_tex=img_tower_blue,
                                emissive_strength=1.35, roughness=0.18)
         mat_elbow_o = make_mat("elbow_orange", base_tex=img_tower_orange, em_tex=img_tower_orange,
                                emissive_strength=1.35, roughness=0.18)
-        mat_ves_b = make_mat("HoloVessel_Blue", base_tex=img_tower_blue, em_tex=img_tower_blue,
-                             emissive_strength=1.35, roughness=0.18)
-        mat_ves_o = make_mat("HoloVessel_Orange", base_tex=img_tower_orange, em_tex=img_tower_orange,
-                             emissive_strength=1.40, roughness=0.18)
+        mat_ves_b = vessel_material(tex_paths, True)
+        mat_ves_o = vessel_material(tex_paths, False)
         mat_turb = make_mat("turbine_dark", "#303a48", metallic=0.35, roughness=0.36,
                             emissive="#101824", emissive_strength=0.22)
         mat_lamp_p = make_mat("lamp_pole", "#7281a6", metallic=0.45, roughness=0.35,
@@ -1762,6 +1808,7 @@ def build_factory_scene(mode, tex_paths):
         mat_wall = make_mat("wall_day", "#f4f6f9", metallic=0.0, roughness=0.72)
         mat_wall_mid = make_mat("wall_mid_day", "#eef1f5", metallic=0.0, roughness=0.72)
         mat_deck = make_mat("deck_day", "#f1f3f6", metallic=0.0, roughness=0.80)
+        mat_pad = mat_deck
         mat_roof_mirror = make_mat("roof_blue_day", "#2558eb", metallic=0.08, roughness=0.42)
         mat_roof_wh = make_mat("roof_wh_day", "#1e4de0", metallic=0.08, roughness=0.40)
         mat_win_yel = make_mat("win_day", "#434f62", metallic=0.2, roughness=0.35)
@@ -1997,18 +2044,18 @@ def build_factory_scene(mode, tex_paths):
     BLUE_TOWER_POS = (5.3, 9.8, DECK_Z)
     ORANGE_TOWER_POS = (17.5, 9.8, DECK_Z)
     spawn_mesh_copy("CoolingTower_Blue", sc_cooling["cooling_shell"], loc=BLUE_TOWER_POS,
-                    scale=(0.92, 0.92, 0.90), mat=mat_tb, col=col_glow, cyl_uv=True)
+                    scale=(1.02, 1.02, 0.90), mat=mat_tb, col=col_glow, cyl_uv=True)
     spawn_mesh_copy("CoolingTower_Blue_Rim", sc_cooling["cooling_top_rim"], loc=BLUE_TOWER_POS,
-                    scale=(0.92, 0.92, 0.90), mat=mat_trim_b, col=col_glow)
+                    scale=(1.02, 1.02, 0.90), mat=mat_trim_b, col=col_glow)
     spawn_mesh_copy("CoolingTower_Blue_Base", sc_cooling["cooling_base_ring"], loc=BLUE_TOWER_POS,
-                    scale=(0.92, 0.92, 0.90), mat=mat_steel, col=col_detail)
+                    scale=(1.02, 1.02, 0.90), mat=mat_steel, col=col_detail)
 
     spawn_mesh_copy("CoolingTower_Orange", sc_cooling["cooling_shell"], loc=ORANGE_TOWER_POS,
-                    scale=(0.96, 0.96, 0.95), mat=mat_to, col=col_glow, cyl_uv=True)
+                    scale=(1.06, 1.06, 0.95), mat=mat_to, col=col_glow, cyl_uv=True)
     spawn_mesh_copy("CoolingTower_Orange_Rim", sc_cooling["cooling_top_rim"], loc=ORANGE_TOWER_POS,
-                    scale=(0.96, 0.96, 0.95), mat=mat_trim_o, col=col_glow)
+                    scale=(1.06, 1.06, 0.95), mat=mat_trim_o, col=col_glow)
     spawn_mesh_copy("CoolingTower_Orange_Base", sc_cooling["cooling_base_ring"], loc=ORANGE_TOWER_POS,
-                    scale=(0.96, 0.96, 0.95), mat=mat_steel, col=col_detail)
+                    scale=(1.06, 1.06, 0.95), mat=mat_steel, col=col_detail)
 
     # 12. Tall slender tapered smokestack (Sculta, between & slightly in front of cooling towers)
     STACK_POS = (-0.6, -2.0, DECK_Z)
@@ -2028,7 +2075,7 @@ def build_factory_scene(mode, tex_paths):
                        mat=mat_glow, col=col_glow if is_dark else col_static)
         n_bays = 8
         if is_dark:
-            assign_strip_uv(core, repeat_len=length / n_bays, z0=0.0, height=gh - 0.22, axis="x")
+            assign_gallery_uv(core)
             core.visible_shadow = False
             inner_pipe_mat = mat_pipe_b if tag == "gal_left" else mat_pipe_o
             add_tube_polyline(f"{tag}_inner_p0", [
@@ -2103,7 +2150,7 @@ def build_factory_scene(mode, tex_paths):
     ], 0.085, mat_pipe_o, col_glow)
 
     # 15. Back-left external tank farm (4 Hortonspheres in 2x2 on raised pad, Sculta!)
-    add_box("ext_tank_pad", (23.0, 17.5, 0.30), (17.5, 48.0, 0.0), mat=mat_deck, col=col_detail)
+    add_box("ext_tank_pad", (23.0, 17.5, 0.30), (17.5, 48.0, 0.0), mat=mat_pad, col=col_detail)
     exterior = [(12.3, 43.8), (22.3, 43.8), (12.3, 52.2), (22.3, 52.2)]
     for idx, (sx, sy) in enumerate(exterior):
         spawn_mesh_copy(f"ext_sphere_{idx}", sc_sphere["sphere_vessel"], loc=(sx, sy, 0.30),
@@ -2130,7 +2177,7 @@ def build_factory_scene(mode, tex_paths):
                          col_static, col_static, col_glow if is_dark else col_static)
 
     # 17. Transformer yard, behind the northern loop on the left.
-    add_box("left_yard_pad", (19.0, 21.0, 0.25), (-13.0, 50.5, 0.0), mat=mat_deck, col=col_detail)
+    add_box("left_yard_pad", (19.0, 21.0, 0.25), (-13.0, 50.5, 0.0), mat=mat_pad, col=col_detail)
     for y in (40, 61):
         add_box(f"yard_wall_{y}", (19, 0.3, 1.4), (-13, y, 0), mat=mat_wall, col=col_static)
     add_box("yard_wall_w", (0.3, 21, 1.4), (-22.5, 50.5, 0), mat=mat_wall, col=col_static)
@@ -2150,9 +2197,9 @@ def build_factory_scene(mode, tex_paths):
     terrain = []
     if is_dark:
         for index, (x, y, rx, ry, height, seed) in enumerate([
-            (-46, 112, 23, 18, 8.4, 11), (-8, 95, 26, 19, 9.6, 23),
-            (25, 111, 32, 20, 9.4, 37), (91, 92, 34, 23, 11.8, 53),
-            (119, 71, 47, 26, 11.8, 71), (141, 37, 29, 24, 12.0, 73),
+            (-46, 112, 23, 18, 8.4, 11), (-12, 99, 23, 17, 9.6, 23),
+            (32, 106, 23, 16, 8.25, 37), (99, 77, 27, 16, 8.9, 53),
+            (127, 71, 36, 20, 11.8, 71), (141, 37, 29, 24, 12.0, 73),
         ]):
             add_mountain_ridge(f"ridge_{index}", x, y, rx, ry, height, seed, mat_mtn, col_mtn, nx=108, ny=62, atlas=terrain)
     else:
@@ -2247,7 +2294,7 @@ def build_factory_scene(mode, tex_paths):
 
     # --- Render Cycles beauty reference BEFORE hiding render-only trucks ---
     cameras, camera_manifest = camera_rig([
-        ("hero", "Cam_Hero", (-89, -135, 72.5), (0, 0, 6.5), 19.5),
+        ("hero", "Cam_Hero", (-105, -146, 79.5), (0, 0, 8.0), 16.05),
         ("tour_low", "Cam_TourLow", (-52, -60, 17.8), (0, 0, 7.4), 32.0),
         ("closeup_gallery", "Cam_Gallery", (-30, -35, 20.8), (1, 0, 6.6), 36.0),
         ("closeup_roofs", "Cam_Roofs", (-30, -34, 11.5), (-1.5, 2, 4.8), 35.0),
@@ -2306,8 +2353,11 @@ def build_factory_scene(mode, tex_paths):
     bpy.data.images.remove(g_lm_img)
 
     # The compound surface has a separate atlas from all other raised platforms.
-    mat_deck_top = mat_deck.copy()
-    mat_deck_top.name = f"deck_top_{mode}"
+    if is_dark:
+        mat_deck_top = make_mat("deck_top_dark", "#353d4d", metallic=0.64, roughness=0.0)
+    else:
+        mat_deck_top = mat_deck.copy()
+        mat_deck_top.name = "deck_top_day"
     set_mat(compound_deck_top, mat_deck_top)
 
     if static_joined is not None:
@@ -2342,7 +2392,7 @@ def build_factory_scene(mode, tex_paths):
             del raw, floor
         attach_baked_gi_emissive(mtn_joined, m_gi_img, uv_name="UVMap_Bake",
                                  base_scale=0.42 if is_dark else 0.45,
-                                 emissive_strength=0.99 if is_dark else 0.78)
+                                 emissive_strength=0.95 if is_dark else 0.78)
 
     # Dedicated 1024x1024 GI bake for the central compound deck so colored puddles are razor sharp
     d_gi_path = os.path.join(LM_DIR, f"factory_{mode}_deck_gi.png")
@@ -2354,7 +2404,7 @@ def build_factory_scene(mode, tex_paths):
     finish_lightmap(d_gi_img, d_gi_path, lambda pixels: lighting.deck(pixels, daylight=not is_dark))
     attach_baked_gi_emissive(
         compound_deck_top, d_gi_img, uv_name="UVMap_Bake",
-        base_scale=0.40 if is_dark else 0.48,
+        base_scale=1.0 if is_dark else 0.48,
         emissive_strength=0.82 if is_dark else 0.78,
     )
 
@@ -2697,9 +2747,15 @@ def build_tank_farm_scene(tex_paths):
     # The three named outer surfaces retain their individual liquid bindings.
     # Interior walls do not contribute to floor lighting, so add them after baking.
     lining = make_mat("tf_pressure_wall", "#30293b", metallic=0.18, roughness=0.55)
+    walls = []
     for shell, label in [("mid_sphere_2", "sphere"), ("front_cyl_1", "blue"), ("front_cyl_3", "amber")]:
-        add_vessel_lining(scene.objects[shell], label, lining, col_detail)
+        vessel = scene.objects[shell]
+        walls.append((vessel, add_vessel_lining(vessel, label, lining, col_detail)))
     authoring.export_meshes(os.path.join(OUT_DIR, "tank_farm.glb"), (col_detail,))
+    # The artist should be able to move the vessel and lining together.
+    for vessel, wall in walls:
+        wall.parent = vessel
+        wall.matrix_basis = Matrix.Identity(4)
     authoring.place_asset(os.path.join(OUT_DIR, "warning_pin.glb"), (5.8, -16.8, 8.3))
     for variant, x, y in [("blue", -16.0, 5.3), ("amber", -19.0, -3.35), ("blue", -6.0, -22.4)]:
         authoring.place_asset(os.path.join(OUT_DIR, f"truck_{variant}.glb"),
@@ -2718,12 +2774,12 @@ def main():
     clear_scene()
     tex_paths = generate_factory_ground_textures()
     tex_paths["tower_blue_dark"] = generate_tower_grid_texture(
-        "tower_blue_dark.png", (0.025, 0.63, 1.0), (0.073, 0.27, 0.72), (0.14, 0.36, 0.83),
-        (0.72, 0.94, 1.0), nu=32, nv=18, lw=0.036, alpha_fill=0.86,
+        "tower_blue_dark.png", (0.0, 0.72, 1.0), (0.018, 0.30, 0.98), (0.05, 0.39, 0.96),
+        (0.63, 0.91, 1.0), nu=32, nv=18, lw=0.039, alpha_fill=0.86,
     )
     tex_paths["tower_orange_dark"] = generate_tower_grid_texture(
-        "tower_orange_dark.png", (1.0, 0.85, 0.19), (0.99, 0.435, 0.175), (0.94, 0.30, 0.255),
-        (1.0, 0.92, 0.85), nu=32, nv=18, lw=0.036, alpha_fill=0.86,
+        "tower_orange_dark.png", (1.0, 0.74, 0.025), (1.0, 0.38, 0.07), (0.99, 0.20, 0.235),
+        (1.0, 0.865, 0.83), nu=32, nv=18, lw=0.039, alpha_fill=0.86,
     )
     tex_paths["tower_blue_day"] = generate_tower_grid_texture(
         "tower_blue_day.png", (0.10, 0.28, 0.92), (0.12, 0.34, 0.96), (0.18, 0.42, 0.98),
@@ -2735,12 +2791,20 @@ def main():
     )
     tex_paths["cap_blue"] = generate_cap_texture(True)
     tex_paths["cap_amber"] = generate_cap_texture(False)
+    tex_paths["vessel_blue"] = generate_tower_grid_texture(
+        "vessel_blue.png", (0.0, 0.67, 1.0), (0.0, 0.23, 0.9), (0.04, 0.20, 0.76),
+        (0.47, 0.84, 1.0), nu=18, nv=7, alpha_fill=1.0,
+    )
+    tex_paths["vessel_orange"] = generate_tower_grid_texture(
+        "vessel_orange.png", (1.0, 0.57, 0.01), (0.99, 0.11, 0.024), (0.80, 0.06, 0.15),
+        (1.0, 0.64, 0.55), nu=18, nv=7, alpha_fill=1.0,
+    )
     tex_paths["fence_gold"], tex_paths["fence_day"] = generate_fence_slat_texture()
     tex_paths["gallery_blue_dark"] = generate_gallery_texture(
-        "gallery_blue_dark.png", (0.04, 0.34, 0.88), (0.02, 0.32, 0.79), (0.10, 0.50, 0.96), (0.58, 0.90, 1.0),
+        "gallery_blue_dark.png", (0.0, 0.58, 0.99), (0.0, 0.27, 0.91), (0.0, 0.61, 0.99), (0.25, 0.91, 1.0),
     )
     tex_paths["gallery_orange_dark"] = generate_gallery_texture(
-        "gallery_orange_dark.png", (0.94, 0.36, 0.04), (0.82, 0.23, 0.02), (0.96, 0.46, 0.08), (1.0, 0.84, 0.48),
+        "gallery_orange_dark.png", (0.99, 0.15, 0.02), (0.96, 0.25, 0.0), (1.0, 0.21, 0.03), (1.0, 0.59, 0.2),
     )
     tex_paths["truck_glow_amber"] = generate_truck_glow_texture("truck_glow_amber.png", (1.0, 0.44, 0.04))
     tex_paths["truck_glow_blue"] = generate_truck_glow_texture("truck_glow_blue.png", (0.08, 0.34, 1.0))

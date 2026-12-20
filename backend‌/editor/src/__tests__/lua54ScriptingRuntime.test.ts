@@ -22,7 +22,6 @@ import {
   OFFICIAL_LUA54_SCRIPT_TEMPLATES,
   applyTwinExtensionHook,
   parseTwinExtensionHook,
-  parseTwinExtensionLanguage,
   parseTwinExtensionSettingsJson,
   stripTwinExtensionHookPragma,
   validateExtensionScriptSyntax,
@@ -665,7 +664,6 @@ describe("Unified Lua 5.4 Cross-Platform Scripting Runtime (Wasmoon + DTLB Wire)
       {
         id: "ext-lua-1",
         name: "巡检脚本",
-        language: "lua54" as const,
         hook: "update" as const,
         enabled: true,
         settingsJson: '{"threshold":85}',
@@ -674,7 +672,6 @@ describe("Unified Lua 5.4 Cross-Platform Scripting Runtime (Wasmoon + DTLB Wire)
       "update",
     )
     assert.ok(applied.code.startsWith("-- @lang: lua54\n-- @hook: update\n"))
-    assert.equal(parseTwinExtensionLanguage({ code: applied.code }), "lua54")
     assert.equal(parseTwinExtensionHook({ code: applied.code }), "update")
     assert.equal(parseTwinExtensionSettingsJson({ code: applied.code }), '{"threshold":85}')
     assert.equal(stripTwinExtensionHookPragma(applied.code), "function on_tick(s) end")
@@ -683,7 +680,7 @@ describe("Unified Lua 5.4 Cross-Platform Scripting Runtime (Wasmoon + DTLB Wire)
     const luaScripts = collectLua54ScriptsFromScene({
       extensions: [
         { id: "l1", name: "lua", enabled: true, code: applied.code, targetNodeId: "pump_1" },
-        { id: "j1", name: "js", enabled: true, code: "// @hook: mounted\nconst x = 1;" },
+        { id: "l-disabled", name: "disabled", enabled: false, code: "-- @hook: mounted\nfunction on_init() end" },
       ],
     })
     assert.equal(luaScripts.length, 1)
@@ -1364,51 +1361,38 @@ describe("Unified Lua 5.4 Cross-Platform Scripting Runtime (Wasmoon + DTLB Wire)
     }
   })
 
-  it("infers lua54 for .lua behavior files, aligns header pragma parsing with Rust, and tolerates cold worker boot", async () => {
-    // 1) Header pragma parity with Rust `detect_extension_script_language`.
-    assert.equal(
-      parseTwinExtensionLanguage({ code: "\uFEFF-- @Lang: LUA5.4\nfunction on_tick() end" }),
-      "lua54",
-    )
+  it("parses Lua header pragmas cleanly and attaches .lua behavior files", async () => {
     assert.equal(
       stripTwinExtensionHookPragma("\uFEFF-- @lang: lua54\nfunction on_tick() end"),
       "function on_tick() end",
     )
     assert.equal(
-      parseTwinExtensionLanguage({
-        code: "const msg = 'hi';\n// @lang: lua54\nconsole.log(msg);",
-      }),
-      "js",
-    )
-    assert.equal(
-      parseTwinExtensionLanguage({ fileName: "code/pump.lua", code: "function on_tick() end" }),
-      "lua54",
+      parseTwinExtensionHook({ code: "\uFEFF-- @Lang: LUA5.4\n-- @hook: update\nfunction on_tick() end" }),
+      "update",
     )
 
-    // 2) ChartScriptFilePicker.attachChartScriptFile switches cleanly between .lua and .js files.
-    const jsEntry = {
+    // ChartScriptFilePicker.attachChartScriptFile binds .lua files directly.
+    const baseEntry = {
       id: "s1",
       name: "脚本1",
-      language: "js" as const,
       enabled: true,
       hook: "mounted" as const,
       code: "",
     }
-    const attachedLua = attachChartScriptFile(jsEntry, {
+    const attachedLua = attachChartScriptFile(baseEntry, {
       relativePath: "code/pump.lua",
       content: "function on_tick() end",
       updatedAtMs: 1,
     })
-    assert.equal(attachedLua.language, "lua54")
     assert.equal(attachedLua.fileName, "code/pump.lua")
+    assert.equal(attachedLua.code, "function on_tick() end")
 
-    const switchedJs = attachChartScriptFile(attachedLua, {
-      relativePath: "code/chart.js",
-      content: "setOption({ title: 'ok' })",
+    const switchedLua = attachChartScriptFile(attachedLua, {
+      relativePath: "code/chart.lua",
+      content: "self.element:set_option({ title = 'ok' })",
       updatedAtMs: 2,
     })
-    assert.equal(switchedJs.language, undefined)
-    assert.equal(parseTwinExtensionLanguage(switchedJs), "js")
+    assert.equal(switchedLua.fileName, "code/chart.lua")
 
     const collectedFromFileName = collectLua54ScriptsFromScene({
       cuboids: [
@@ -2354,9 +2338,10 @@ end`,
       const replayIdx = tail.indexOf("patch:tower_a:false", updIdx + 1)
       assert.ok(updIdx >= 0 && replayIdx > updIdx, `expected replay patch after update_document, got ${JSON.stringify(tail)}`)
 
-      // Switch to board-plain (no Lua) -> terminates worker; switch back -> respawns and re-runs on_init.
+      // Switch to board-plain (no Lua) -> unloads scripts cleanly while keeping the warm worker alive
+      // so in-flight Extension destroy RPCs complete; switch back -> re-runs on_init without respawning.
       player.selectBoard("board-plain")
-      assert.equal(workerTerminates, 1)
+      assert.equal(workerTerminates, 0)
       const prevInitCount = dispatchedEvents.filter((e) => e.eventName === "pub_lua_init").length
       player.selectBoard("board-lua")
       await waitForCondition(
@@ -2364,7 +2349,7 @@ end`,
         8_000,
         "pub_lua_init after switching back to Lua board",
       )
-      assert.equal(workerSpawns, 2)
+      assert.equal(workerSpawns, 1)
     } finally {
       player?.dispose()
       hostProto.init = origInit
@@ -2379,7 +2364,7 @@ end`,
       await new Promise((r) => setTimeout(r, 10))
       for (const e of prebuiltEngines) e.close()
     }
-    assert.equal(workerTerminates, 2, "dispose must terminate active Lua worker")
+    assert.equal(workerTerminates, 1, "dispose must terminate active Lua worker")
     assert.equal(listeners.get("dt:lua-telemetry")?.size ?? 0, 0, "dispose must remove dt:lua-telemetry listener")
   })
 

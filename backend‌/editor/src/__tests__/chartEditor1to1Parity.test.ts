@@ -462,7 +462,7 @@ describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity", () => {
               name: "配置1",
               hook: "mounted",
               enabled: true,
-              fileName: "code/sample_1.js",
+              fileName: "code/sample_1.lua",
               code: "",
             },
           ],
@@ -489,7 +489,7 @@ describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity", () => {
         prevIdx = idx
       }
       assert.equal(chartHtml.includes('aria-label="脚本生命周期时机"'), false, "Chart code scripts must not show 时机 selector")
-      assert.ok(chartHtml.includes("自定义设置项(code/sample_1.js)"))
+      assert.ok(chartHtml.includes("自定义设置项(code/sample_1.lua)"))
 
       // Non-chart text layer keeps 时机 selector
       const textLayer: EditableLayer = {
@@ -2220,12 +2220,12 @@ describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity", () => {
       assert.equal(colorBlocks.style?.labelUnitColor, 0xff88_00ff)
     })
 
-    it("associates Echarts二开基础示例 with code/EchartsDemo1.js by default", () => {
+    it("associates Echarts二开基础示例 with code/EchartsDemo1.lua by default", () => {
       const entry = chartCatalog.find((item) => item.label === "Echarts二开基础示例")
       assert.ok(entry, "expected Echarts二开基础示例 in chartCatalog")
       const node = chartPaletteNode(entry, "dark")
       const scripts = (node.data as { tBarScripts?: Array<{ fileName?: string }> })?.tBarScripts
-      assert.equal(scripts?.[0]?.fileName, "code/EchartsDemo1.js")
+      assert.equal(scripts?.[0]?.fileName, "code/EchartsDemo1.lua")
     })
 
     it("guards LayerList board move and multi-select merge actions against empty targets, locked groups & same-parent selections", () => {

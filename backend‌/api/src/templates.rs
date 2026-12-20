@@ -8,14 +8,14 @@ use axum::{extract::State, response::Response};
 use digitaltwin_scene::{
     ActiveRole, BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument,
     DisplayMode, LayerNode, Rect2D, RenderMode, SceneView, TextAlign, TwinAutoRotateSettings,
-    TwinCameraDef, TwinCameraKind, TwinCameraLimits, TwinCloudQuality, TwinFaceCameraMode,
-    TwinGisImageryProvider, TwinGisProjection, TwinGisTerrainProvider, TwinMaterialDef,
-    TwinMaterialKind, TwinNodeExt, TwinNodeKind, TwinNodePayload, TwinNodePopup,
-    TwinPathAnimationExt, TwinPathTrailKind, TwinPbrMaterialConfig, TwinPopupMode,
-    TwinPopupShowMode, TwinPrimitiveShape, TwinPropValue, TwinSceneDocument, TwinSceneNode,
-    TwinSceneSettings, TwinSkySettings, TwinToneMappingKind, TwinTransparencyMode, TwinWaterKind,
-    TwinWaterWaveKind, TwinWorldOriginPreset, WidgetCategory, WidgetConfig, WidgetStyle, ZoomMode,
-    board_rect_to_world,
+    TwinCameraDef, TwinCameraKind, TwinCameraLimits, TwinCloudQuality, TwinEasingKind,
+    TwinFaceCameraMode, TwinGisImageryProvider, TwinGisProjection, TwinGisTerrainProvider,
+    TwinLayerAnimationExt, TwinLayerSelectAnimMode, TwinMaterialDef, TwinMaterialKind, TwinNodeExt,
+    TwinNodeKind, TwinNodePayload, TwinNodePopup, TwinPathAnimationExt, TwinPathTrailKind,
+    TwinPbrMaterialConfig, TwinPopupMode, TwinPopupShowMode, TwinPrimitiveShape, TwinPropValue,
+    TwinSceneDocument, TwinSceneNode, TwinSceneSettings, TwinSkySettings, TwinToneMappingKind,
+    TwinTransparencyMode, TwinWaterKind, TwinWaterWaveKind, TwinWorldOriginPreset, WidgetCategory,
+    WidgetConfig, WidgetStyle, ZoomMode, board_rect_to_world,
 };
 use flatbuffers::FlatBufferBuilder;
 
@@ -3151,6 +3151,1202 @@ fn template_bi_report_overview() -> ProjectTemplate {
     }
 }
 
+fn make_gltf_node(
+    id: &str,
+    name: &str,
+    model_url: &str,
+    position: [f32; 3],
+    rotation_deg: [f32; 3],
+    scale: [f32; 3],
+) -> TwinSceneNode {
+    let mut extra_props = std::collections::BTreeMap::new();
+    extra_props.insert("originAtBase".to_owned(), TwinPropValue::Bool(true));
+    extra_props.insert("isLibraryModel".to_owned(), TwinPropValue::Bool(true));
+    extra_props.insert("gltfUrl".to_owned(), TwinPropValue::Str(model_url.to_owned()));
+    extra_props.insert("modelUrl".to_owned(), TwinPropValue::Str(model_url.to_owned()));
+    TwinSceneNode {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        parent_id: Some("group-models".to_owned()),
+        kind: TwinNodeKind::GltfModel,
+        visible: true,
+        selectable: true,
+        position,
+        rotation_deg,
+        scale,
+        cast_shadows: true,
+        receive_shadows: true,
+        payload: Some(TwinNodePayload::GltfModel {
+            model_url: model_url.to_owned(),
+            show_sub_elements: true,
+            clipping_enabled: false,
+            clipping_normal: [0.0, 1.0, 0.0],
+            clipping_distance: 0.0,
+            animation_clips: Vec::new(),
+            active_clip: None,
+        }),
+        extra_props,
+        ..TwinSceneNode::default()
+    }
+}
+
+fn attach_gltf_models(v2: &mut TwinSceneDocument, models: Vec<TwinSceneNode>) {
+    let ids: Vec<String> = models.iter().map(|m| m.id.clone()).collect();
+    if let Some(group) = v2.nodes.iter_mut().find(|n| n.id == "group-models") {
+        group.children.extend(ids);
+    }
+    v2.nodes.extend(models);
+}
+
+fn make_2d_board_template(
+    id: &str,
+    category: TemplateCategoryKind,
+    name: &str,
+    description: &str,
+    suggested_name: &str,
+    board_id: &str,
+    layers: Vec<LayerNode>,
+) -> ProjectTemplate {
+    let doc = wrap_board_doc(board_id, name, layers);
+    let dtpj = scene::build_dtpj_from_board_docs(name, &[(board_id, name, &doc)], None, None);
+    ProjectTemplate {
+        id: id.to_owned(),
+        category,
+        name: name.to_owned(),
+        description: description.to_owned(),
+        suggested_name: suggested_name.to_owned(),
+        dtpj_snapshot: dtpj,
+    }
+}
+
+fn make_expanded_twin_template(
+    id: &str,
+    category: TemplateCategoryKind,
+    preset_id: &str,
+    name: &str,
+    description: &str,
+    camera: CameraPose,
+    layers: Vec<LayerNode>,
+    extra_2d: Vec<LayerNode>,
+    customize_v2: fn(&mut TwinSceneDocument),
+) -> ProjectTemplate {
+    let mut doc = wrap_whaletwin_viewport(preset_id, name, camera, layers, extra_2d);
+    if let Some(twin_layer) = doc
+        .active_board
+        .layers
+        .iter_mut()
+        .find(|l| l.category == WidgetCategory::ThreeD)
+        && let Some(board) = twin_layer.twin_scene.as_deref_mut()
+        && let Some(v2) = board.twin_scene_doc.as_mut()
+    {
+        customize_v2(v2);
+        let mut gis_children = Vec::new();
+        let mut extra_shapes = Vec::new();
+        let mut extra_plotting = Vec::new();
+        for node in &mut v2.nodes {
+            if node.kind == TwinNodeKind::TransformGroup || node.parent_id.is_some() {
+                continue;
+            }
+            let target_group = match node.kind {
+                TwinNodeKind::GisImagery
+                | TwinNodeKind::GisTerrain
+                | TwinNodeKind::GisVector
+                | TwinNodeKind::Tiles3d => {
+                    gis_children.push(node.id.clone());
+                    "group-gis"
+                }
+                TwinNodeKind::Water | TwinNodeKind::Terrain | TwinNodeKind::Primitive => {
+                    extra_shapes.push(node.id.clone());
+                    "group-shapes"
+                }
+                _ => {
+                    extra_plotting.push(node.id.clone());
+                    "group-plotting"
+                }
+            };
+            node.parent_id = Some(target_group.to_owned());
+        }
+        if !gis_children.is_empty() {
+            v2.nodes.insert(
+                1,
+                TwinSceneNode {
+                    id: "group-gis".to_owned(),
+                    name: "GIS层".to_owned(),
+                    kind: TwinNodeKind::TransformGroup,
+                    children: gis_children,
+                    extra_props: make_builtin_group_props("gis"),
+                    ..TwinSceneNode::default()
+                },
+            );
+        }
+        if !extra_shapes.is_empty()
+            && let Some(g) = v2.nodes.iter_mut().find(|n| n.id == "group-shapes")
+        {
+            g.children.extend(extra_shapes);
+        }
+        if !extra_plotting.is_empty()
+            && let Some(g) = v2.nodes.iter_mut().find(|n| n.id == "group-plotting")
+        {
+            g.children.extend(extra_plotting);
+        }
+    }
+    let dtpj = scene::build_dtpj_from_board_docs(name, &[("board-main", "主看板", &doc)], None, None);
+    ProjectTemplate {
+        id: id.to_owned(),
+        category,
+        name: name.to_owned(),
+        description: description.to_owned(),
+        suggested_name: name.to_owned(),
+        dtpj_snapshot: dtpj,
+    }
+}
+
+fn make_hud_title(id: &str, title: &str, subtitle: &str) -> LayerNode {
+    make_2d_layer(
+        id,
+        title,
+        WidgetCategory::Text,
+        "text-title",
+        [480.0, 24.0, 960.0, 64.0],
+        [0.22, 0.74, 0.97],
+        WidgetConfig {
+            title: Some(title.to_owned()),
+            subtitle: Some(subtitle.to_owned()),
+            ..WidgetConfig::default()
+        },
+    )
+}
+
+fn make_hud_kpi(id: &str, title: &str, value: &str, unit: &str, trend: &str, rect: [f32; 4]) -> LayerNode {
+    make_2d_layer(
+        id,
+        title,
+        WidgetCategory::Text,
+        "text-kpi",
+        rect,
+        [0.22, 0.74, 0.97],
+        WidgetConfig {
+            title: Some(title.to_owned()),
+            value: Some(value.to_owned()),
+            unit: Some(unit.to_owned()),
+            trend: Some(trend.to_owned()),
+            ..WidgetConfig::default()
+        },
+    )
+}
+
+fn expanded_templates() -> Vec<ProjectTemplate> {
+    vec![
+        // 1. Visualization (+2)
+        make_2d_board_template(
+            "starter-onboarding-tutorial",
+            TemplateCategoryKind::Visualization,
+            "新手入门示例（含视频教程）",
+            "官方 7 步新手入门教学大屏示例：预置可视化图表、指标卡、教学指引清单与绑定数据演示。",
+            "新手入门示例",
+            "board-starter-onboarding",
+            vec![
+                make_2d_layer(
+                    "starter-frame",
+                    "教学大屏边框",
+                    WidgetCategory::Media,
+                    "media-border",
+                    [16.0, 16.0, 1888.0, 1048.0],
+                    [0.09, 0.16, 0.28],
+                    WidgetConfig::default(),
+                ),
+                make_hud_title(
+                    "starter-title",
+                    "山海鲸可视化 · 新手入门示例大屏",
+                    "QUICK START ONBOARDING DASHBOARD",
+                ),
+                make_hud_kpi("starter-kpi-1", "本周访问量", "46,820", "次", "+12.8%", [48.0, 120.0, 420.0, 140.0]),
+                make_hud_kpi("starter-kpi-2", "转化完成率", "84.6", "%", "+3.4%", [48.0, 280.0, 420.0, 140.0]),
+                make_2d_layer(
+                    "starter-chart-bar",
+                    "课程学习趋势柱状图",
+                    WidgetCategory::Chart,
+                    "chart-bar",
+                    [48.0, 444.0, 620.0, 560.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("7步新手任务完成趋势".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "starter-chart-line",
+                    "实时活跃折线图",
+                    WidgetCategory::Chart,
+                    "chart-line-smooth",
+                    [696.0, 120.0, 720.0, 420.0],
+                    [0.34, 0.82, 0.96],
+                    WidgetConfig {
+                        title: Some("实时接入数据流监控".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "starter-chart-pie",
+                    "组件使用分布饼图",
+                    WidgetCategory::Chart,
+                    "chart-pie",
+                    [696.0, 564.0, 720.0, 440.0],
+                    [0.28, 0.78, 0.68],
+                    WidgetConfig {
+                        title: Some("常用可视化组件占比".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "starter-guide-table",
+                    "视频教程学习清单",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [1444.0, 120.0, 428.0, 884.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("新手入门 7 步学习清单".to_owned()),
+                        text_columns: vec!["步骤".to_owned(), "课程主题".to_owned(), "时长".to_owned()],
+                        text_rows: vec![
+                            vec!["01".to_owned(), "新建项目与尺寸".to_owned(), "03:20".to_owned()],
+                            vec!["02".to_owned(), "套用素材广场模板".to_owned(), "04:10".to_owned()],
+                            vec!["03".to_owned(), "连接本地与接口数据".to_owned(), "06:45".to_owned()],
+                            vec!["04".to_owned(), "绑定字段至图表".to_owned(), "05:15".to_owned()],
+                            vec!["05".to_owned(), "样式与条件联动".to_owned(), "04:50".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        make_2d_board_template(
+            "twin-2d-demo",
+            TemplateCategoryKind::Visualization,
+            "二维孪生示例",
+            "基于二维组态拓扑、设备状态监控与实时数据流构建的纯 2D 数字孪生看板示例。",
+            "二维孪生示例",
+            "board-twin-2d",
+            vec![
+                make_2d_layer(
+                    "twin2d-frame",
+                    "二维孪生边框",
+                    WidgetCategory::Media,
+                    "media-border",
+                    [16.0, 16.0, 1888.0, 1048.0],
+                    [0.08, 0.15, 0.26],
+                    WidgetConfig::default(),
+                ),
+                make_hud_title("twin2d-title", "产线二维数字孪生监控大屏", "2D DIGITAL TWIN TELEMETRY"),
+                make_hud_kpi("twin2d-kpi-1", "产线综合效率 OEE", "92.8", "%", "+1.6%", [48.0, 120.0, 420.0, 140.0]),
+                make_hud_kpi("twin2d-kpi-2", "今日良品产出", "18,940", "件", "+5.2%", [48.0, 280.0, 420.0, 140.0]),
+                make_2d_layer(
+                    "twin2d-chart-bar",
+                    "工段产能柱状图",
+                    WidgetCategory::Chart,
+                    "chart-bar",
+                    [48.0, 444.0, 420.0, 560.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("各工段实时产能统计".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "twin2d-topology-map",
+                    "产线二维组态视图",
+                    WidgetCategory::Map,
+                    "map-flyline",
+                    [496.0, 120.0, 920.0, 560.0],
+                    [0.16, 0.68, 0.92],
+                    WidgetConfig {
+                        title: Some("产线工位物流流转拓扑".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "twin2d-trend",
+                    "设备功耗趋势",
+                    WidgetCategory::Chart,
+                    "chart-line-smooth",
+                    [496.0, 704.0, 920.0, 300.0],
+                    [0.34, 0.82, 0.96],
+                    WidgetConfig {
+                        title: Some("实时功耗与温度波形".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "twin2d-status-table",
+                    "工位状态列表",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [1444.0, 120.0, 428.0, 884.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("二维孪生节点状态".to_owned()),
+                        text_columns: vec!["工位".to_owned(), "节拍(s)".to_owned(), "状态".to_owned()],
+                        text_rows: vec![
+                            vec!["上料工位".to_owned(), "12.4".to_owned(), "运行".to_owned()],
+                            vec!["焊接单元".to_owned(), "18.1".to_owned(), "运行".to_owned()],
+                            vec!["质检分拣".to_owned(), "9.6".to_owned(), "待机".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        // 2. Twin (+11)
+        make_expanded_twin_template(
+            "floor-explode-demo",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-floor-explode",
+            "楼层分层动画示例",
+            "预置多楼层建筑 GLB 模型与 LayerAnimation 楼层抽拉/升起动画控制，适用于智慧楼宇分层浏览。",
+            CameraPose {
+                position: [13.5, 11.5, 15.0],
+                target: [0.0, 5.2, 0.0],
+            },
+            vec![make_3d_layer("楼宇地坪", "3d-ground", [0.0, -0.1, 0.0], [28.0, 0.2, 28.0], [0.18, 0.22, 0.28])],
+            vec![make_hud_title("floor-title", "智慧楼宇 · 楼层分层交互展示", "FLOOR EXPLODE ANIMATION")],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![make_gltf_node(
+                        "node-layered-building",
+                        "分层办公楼",
+                        "/kits/modellib/glb/buildings/layered-office-building.glb",
+                        [0.0, 0.0, 0.0],
+                        [0.0, 0.0, 0.0],
+                        [1.0, 1.0, 1.0],
+                    )],
+                );
+                v2.nodes.push(TwinSceneNode {
+                    id: "anim-floor-explode".to_owned(),
+                    name: "楼层分层动画".to_owned(),
+                    kind: TwinNodeKind::LayerAnimation,
+                    payload: Some(TwinNodePayload::LayerAnimation {
+                        target_building_id: "node-layered-building".to_owned(),
+                        expand_speed: 1.5,
+                        collapse_speed: 1.5,
+                        expand_distance: 2.8,
+                        select_mode: TwinLayerSelectAnimMode::DrawerPull,
+                        select_speed: 1.8,
+                        reset_speed: 1.8,
+                        easing: TwinEasingKind::ExpOut,
+                        select_distance: 3.5,
+                        ext: Box::new(TwinLayerAnimationExt::default()),
+                    }),
+                    ..TwinSceneNode::default()
+                });
+            },
+        ),
+        make_expanded_twin_template(
+            "factory-base-scene",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-factory-base",
+            "工厂底座场景",
+            "独立使用 industrial-kit 工业套件模型（六轴机械臂、皮带输送机、AGV小车）搭建的通用工厂底座场景。",
+            CameraPose {
+                position: [12.0, 8.2, 13.0],
+                target: [0.0, 0.8, 0.0],
+            },
+            vec![make_3d_layer("厂房地坪", "3d-ground", [0.0, -0.1, 0.0], [32.0, 0.2, 24.0], [0.22, 0.25, 0.30])],
+            vec![make_hud_title("factory-base-title", "工业产线底座数字孪生", "INDUSTRIAL FACTORY BASE")],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node(
+                            "node-base-robot-1",
+                            "六轴机械臂A",
+                            "/kits/modellib/glb/industrial-kit/six-axis-robot-arm.glb",
+                            [-3.2, 0.0, -1.6],
+                            [0.0, 22.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-base-conveyor",
+                            "自动皮带输送线",
+                            "/kits/modellib/glb/industrial-kit/belt-conveyor.glb",
+                            [0.0, 0.0, -1.6],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-base-agv",
+                            "AGV搬运小车",
+                            "/kits/modellib/glb/industrial-kit/agv-standard.glb",
+                            [2.6, 0.0, 2.2],
+                            [0.0, -35.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "product-showcase-demo",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-product-demo",
+            "产品展示示例",
+            "工业设备产品 360° 展台自动旋转展示模板，搭载高精度风机 GLB 模型与聚光灯照明。",
+            CameraPose {
+                position: [8.5, 5.2, 9.5],
+                target: [0.0, 2.4, 0.0],
+            },
+            vec![make_3d_layer("展示展台", "3d-ground", [0.0, -0.1, 0.0], [16.0, 0.2, 16.0], [0.14, 0.17, 0.22])],
+            vec![make_hud_title("prod-demo-title", "高精度工业装备 360° 展厅", "PRODUCT 360 SHOWCASE")],
+            |v2| {
+                if let Some(cam) = v2.cameras.first_mut() {
+                    cam.auto_rotate = TwinAutoRotateSettings {
+                        enabled: true,
+                        speed: 0.45,
+                    };
+                }
+                attach_gltf_models(
+                    v2,
+                    vec![make_gltf_node(
+                        "node-showcase-turbine",
+                        "展示主机 · 风力发电机",
+                        "/kits/modellib/glb/equipment/wind-turbine.glb",
+                        [0.0, 0.0, 0.0],
+                        [0.0, 0.0, 0.0],
+                        [1.0, 1.0, 1.0],
+                    )],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "smart-park-solution",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-smart-park",
+            "智慧园区解决方案",
+            "集成高层办公楼群、公用设施亭、道路路灯、植被绿化与园区指标浮层的智慧园区数字孪生方案。",
+            CameraPose {
+                position: [22.0, 16.0, 24.0],
+                target: [0.0, 2.0, 0.0],
+            },
+            vec![make_3d_layer("园区地面", "3d-ground", [0.0, -0.1, 0.0], [60.0, 0.2, 60.0], [0.20, 0.28, 0.24])],
+            vec![
+                make_hud_title("park-sol-title", "智慧园区综合运营管理平台", "SMART CAMPUS DIGITAL TWIN"),
+                make_hud_kpi("park-sol-kpi", "园区在线能耗", "1,284", "kW", "-4.2%", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-park-bld-a", "研发办公主楼", "/kits/modellib/glb/buildings/highrise-a.glb", [-6.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-park-bld-b", "商务中心副楼", "/kits/modellib/glb/buildings/highrise-b.glb", [6.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-park-pav", "访客服务中心", "/kits/modellib/glb/buildings/public-pavilion.glb", [0.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-park-tree", "景观柳树", "/kits/modellib/glb/vegetation/willow.glb", [-3.5, 0.0, 4.5], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
+                        make_gltf_node("node-park-lamp", "园区路灯", "/kits/modellib/glb/traffic/streetlight-standard.glb", [3.5, 0.0, 4.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "smart-water-four-preview",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-smart-water",
+            "智慧水利四预可视化",
+            "面向预报、预警、预演、预案四预业务的水利大坝、沉淀池与库区动态水体数字孪生场景。",
+            CameraPose {
+                position: [15.0, 10.5, 16.5],
+                target: [0.0, 1.0, 0.0],
+            },
+            vec![make_3d_layer("流域地形底板", "3d-ground", [0.0, -0.1, 0.0], [48.0, 0.2, 48.0], [0.16, 0.25, 0.22])],
+            vec![
+                make_hud_title("water-4p-title", "智慧水利“四预”流域数字孪生平台", "SMART WATER CONSERVANCY"),
+                make_hud_kpi("water-4p-kpi", "当前库容水位", "148.6", "m", "+0.3m", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-water-dam", "枢纽水闸大坝", "/kits/modellib/glb/buildings/sluice-dam.glb", [0.0, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-water-tank", "净水沉淀池", "/kits/modellib/glb/equipment/sedimentation-tank.glb", [8.0, 0.0, 3.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+                v2.nodes.push(TwinSceneNode {
+                    id: "water-reservoir-surface".to_owned(),
+                    name: "上游库区水体".to_owned(),
+                    kind: TwinNodeKind::Water,
+                    position: [0.0, 0.6, -10.0],
+                    payload: Some(TwinNodePayload::Water {
+                        water_kind: TwinWaterKind::Lake,
+                        wave_kind: TwinWaterWaveKind::Gerstner,
+                        size_x: 36.0,
+                        size_z: 16.0,
+                        subdivisions: 32,
+                        use_curve: false,
+                        points: Vec::new(),
+                        width_ratio: 1.0,
+                        smoothness: 0.8,
+                        closed: true,
+                        ssr_thickness: 0.45,
+                    }),
+                    ..TwinSceneNode::default()
+                });
+            },
+        ),
+        make_expanded_twin_template(
+            "smart-city-ioc",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-city-ioc",
+            "智慧城市IOC解决方案",
+            "城市级 IOC 运营中心：未来科技城建筑集群、发光城市天际线、科技风高层与 2D 态势大屏融合。",
+            CameraPose {
+                position: [20.0, 14.0, 22.0],
+                target: [0.0, 2.5, 0.0],
+            },
+            vec![make_3d_layer("城市底座", "3d-ground", [0.0, -0.1, 0.0], [64.0, 0.2, 64.0], [0.08, 0.12, 0.20])],
+            vec![
+                make_hud_title("ioc-title", "智慧城市 IOC 联合指挥运营中心", "SMART CITY IOC"),
+                make_hud_kpi("ioc-kpi", "城市运行健康指数", "96.4", "分", "+1.2", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                v2.scene_settings.post_process.bloom.enabled = true;
+                v2.scene_settings.post_process.glow.enabled = true;
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-ioc-future", "未来科技城核心区", "/kits/modellib/glb/buildings/future-city.glb", [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.4, 1.4, 1.4]),
+                        make_gltf_node("node-ioc-tower", "城市地标写字楼", "/kits/modellib/glb/buildings/tech-building-11.glb", [-8.0, 0.0, -3.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
+                        make_gltf_node("node-ioc-glow", "流光建筑群", "/kits/modellib/glb/buildings/glow-city-blue.glb", [8.0, 0.0, 2.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "highway-integrated-platform",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-highway",
+            "高速综合管理平台",
+            "高速公路路段数字孪生：包含 ETC 门架、高速指路牌、双向运行车辆模型及路段车流态势浮层。",
+            CameraPose {
+                position: [12.0, 7.5, 16.0],
+                target: [0.0, 0.8, 0.0],
+            },
+            vec![make_3d_layer("高速路基路面", "3d-ground", [0.0, -0.05, 0.0], [16.0, 0.1, 48.0], [0.16, 0.18, 0.22])],
+            vec![
+                make_hud_title("hwy-title", "高速公路智慧综合管理平台", "HIGHWAY INTEGRATED MANAGEMENT"),
+                make_hud_kpi("hwy-kpi", "断面实时车流量", "3,420", "辆/h", "+8.4%", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-hwy-etc", "ETC智能门架", "/kits/modellib/glb/traffic-kit/tk-etc-gantry.glb", [0.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-hwy-sign", "高速指路标牌", "/kits/modellib/glb/traffic/highway-sign.glb", [4.8, 0.0, 4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-hwy-car", "通行轿车", "/kits/modellib/glb/vehicles/sedan-silver.glb", [-2.0, 0.0, 3.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-hwy-truck", "干线物流货车", "/kits/modellib/glb/vehicles/truck-box-logistics.glb", [2.2, 0.0, -9.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "smart-utility-tunnel",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-tunnel",
+            "智慧管廊可视化平台",
+            "地下综合管廊数字孪生：电力/给排水管线流动动画、低压配电柜、环控箱与半球安防监控。",
+            CameraPose {
+                position: [11.0, 6.8, 13.0],
+                target: [0.0, 1.0, 0.0],
+            },
+            vec![make_3d_layer("管廊底板", "3d-ground", [0.0, -0.1, 0.0], [12.0, 0.2, 32.0], [0.18, 0.21, 0.26])],
+            vec![
+                make_hud_title("tunnel-title", "城市地下综合管廊可视化平台", "SMART UTILITY TUNNEL"),
+                make_hud_kpi("tunnel-kpi", "管廊氧气浓度", "20.9", "%VOL", "正常", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-tunnel-ggd", "GGD配电控制柜", "/kits/modellib/glb/datacenter-kit/ggd-cabinet.glb", [-3.2, 0.0, -4.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-tunnel-cab", "环控监测终端箱", "/kits/modellib/glb/equipment/cabinet-low.glb", [-3.2, 0.0, 3.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-tunnel-cam", "廊内球型摄像头", "/kits/modellib/glb/outdoor/dome-camera.glb", [3.0, 2.8, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+                v2.nodes.push(TwinSceneNode {
+                    id: "tunnel-pipe-main".to_owned(),
+                    name: "高压给水主管线".to_owned(),
+                    kind: TwinNodeKind::Pipeline,
+                    payload: Some(TwinNodePayload::Pipeline {
+                        points: vec![[1.8, 0.8, -12.0], [1.8, 0.8, 0.0], [1.8, 0.8, 12.0]],
+                        radius: 0.35,
+                        offset: [0.0, 0.0, 0.0],
+                        lod_distance: 250.0,
+                        connect_segments: true,
+                        base_texture_url: None,
+                        alpha_texture_url: None,
+                        emissive_texture_url: None,
+                        rough_metal_texture_url: None,
+                        uv_speed: 2.0,
+                        disable_lighting: false,
+                        unlit: false,
+                        emissive_intensity: 1.0,
+                        emissive_at_night: false,
+                        metallic: 0.4,
+                        albedo_color: Some("#0284c7".to_owned()),
+                        emissive_color: None,
+                    }),
+                    ..TwinSceneNode::default()
+                });
+            },
+        ),
+        make_expanded_twin_template(
+            "wind-turbine-twin",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-wind-turbine",
+            "风力发电机数字孪生",
+            "陆上风电场数字孪生模板：多台风力发电机组、箱式升压变电站与实时发电功率看板。",
+            CameraPose {
+                position: [18.0, 12.0, 22.0],
+                target: [0.0, 4.0, 0.0],
+            },
+            vec![make_3d_layer("风场山地台地", "3d-ground", [0.0, -0.1, 0.0], [64.0, 0.2, 64.0], [0.22, 0.30, 0.24])],
+            vec![
+                make_hud_title("wind-title", "清洁能源 · 风力发电机组数字孪生", "WIND TURBINE DIGITAL TWIN"),
+                make_hud_kpi("wind-kpi", "当前实时风速", "8.6", "m/s", "满发运行", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-wind-1", "1# 风力发电机", "/kits/modellib/glb/equipment/wind-turbine.glb", [-5.0, 0.0, -4.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-wind-2", "2# 风力发电机", "/kits/modellib/glb/equipment/wind-turbine.glb", [6.0, 0.0, -7.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-wind-sub", "风场升压配电室", "/kits/modellib/glb/datacenter-kit/outdoor-substation.glb", [0.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-wind-rock", "山体岩块", "/kits/modellib/glb/environment/rock-1.glb", [-10.0, 0.0, 4.0], [0.0, 28.0, 0.0], [1.4, 1.4, 1.4]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "substation-twin",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-substation",
+            "变电站数字孪生",
+            "220kV 智能变电站数字孪生：主变压器、GIS 组合电器开关站、箱式变电站与输电铁塔全套装备。",
+            CameraPose {
+                position: [16.0, 11.0, 18.0],
+                target: [0.0, 1.8, 0.0],
+            },
+            vec![make_3d_layer("站区碎石地坪", "3d-ground", [0.0, -0.1, 0.0], [42.0, 0.2, 42.0], [0.24, 0.26, 0.29])],
+            vec![
+                make_hud_title("sub-title", "220kV 智能变电站设备数字孪生", "SMART SUBSTATION TWIN"),
+                make_hud_kpi("sub-kpi", "主变有功负荷", "142.8", "MW", "负载率 68%", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-sub-tx", "220kV主变压器", "/kits/modellib/glb/industrial-kit/transformer-220kv.glb", [-4.0, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-sub-gis", "GIS组合电器开关站", "/kits/modellib/glb/datacenter-kit/substation-gis.glb", [4.5, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-sub-box", "箱式配电站", "/kits/modellib/glb/industrial-kit/box-substation.glb", [-4.0, 0.0, 5.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-sub-tower", "出线输电铁塔", "/kits/modellib/glb/equipment/power-tower-1.glb", [6.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "smart-mining-visualization",
+            TemplateCategoryKind::Twin,
+            "3d-whaletwin-mining",
+            "智慧矿区可视化",
+            "集露天采掘与井下掘进于一体的智慧矿区数字孪生：盾构机、矿用自卸车、轨道矿车与矿井皮带输送机。",
+            CameraPose {
+                position: [18.0, 12.0, 20.0],
+                target: [0.0, 1.5, 0.0],
+            },
+            vec![make_3d_layer("矿区岩层地面", "3d-ground", [0.0, -0.1, 0.0], [56.0, 0.2, 56.0], [0.24, 0.22, 0.19])],
+            vec![
+                make_hud_title("mine-title", "智慧矿区安全生产数字孪生平台", "SMART MINING VISUALIZATION"),
+                make_hud_kpi("mine-kpi", "井下安全在岗", "186", "人", "零告警", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-mine-tbm", "全断面掘进盾构机", "/kits/modellib/glb/outdoor/tbm-shield-machine.glb", [-5.0, 0.0, -3.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-mine-conv", "主井皮带输送机", "/kits/modellib/glb/outdoor/mining-conveyor.glb", [4.5, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-mine-dump", "矿用大型自卸车", "/kits/modellib/glb/vehicles/mining-dump-truck.glb", [-2.5, 0.0, 6.0], [0.0, 45.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-mine-cart", "轨道矿车", "/kits/modellib/glb/vehicles/mine-cart.glb", [4.5, 0.0, 5.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+            },
+        ),
+        // 3. Physics (+4)
+        make_expanded_twin_template(
+            "calculator-simulation",
+            TemplateCategoryKind::Physics,
+            "3d-whaletwin-calculator",
+            "计算器模拟",
+            "三维物理按键矩阵与数字显示面板仿真场景，支持点击按键交互触发物理回弹反馈。",
+            CameraPose {
+                position: [0.0, 9.0, 8.5],
+                target: [0.0, 0.5, 0.0],
+            },
+            vec![
+                make_3d_layer("计算器底壳", "3d-ground", [0.0, 0.15, 0.0], [6.4, 0.3, 9.2], [0.16, 0.20, 0.26]),
+                make_3d_layer("液晶显示屏", "3d-building", [0.0, 0.42, -2.8], [5.2, 0.24, 1.8], [0.14, 0.52, 0.48]),
+                make_3d_layer("按键7", "3d-equipment", [-1.6, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
+                make_3d_layer("按键8", "3d-equipment", [0.0, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
+                make_3d_layer("按键9", "3d-equipment", [1.6, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
+                make_3d_layer("等号键", "3d-equipment", [1.6, 0.45, 2.6], [1.1, 0.3, 2.4], [0.92, 0.48, 0.18]),
+            ],
+            vec![make_hud_title("calc-title", "三维物理计算器交互仿真", "PHYSICS CALCULATOR SIM")],
+            |_v2| {},
+        ),
+        make_expanded_twin_template(
+            "coal-mine-line-sim",
+            TemplateCategoryKind::Physics,
+            "3d-whaletwin-coal-sim",
+            "煤矿产线模拟",
+            "煤矿皮带输送线与轨道矿车路径动画物理仿真场景，演示连续输煤节拍与矿车调度。",
+            CameraPose {
+                position: [13.0, 8.5, 15.0],
+                target: [0.0, 0.8, 0.0],
+            },
+            vec![make_3d_layer("矿井巷道地面", "3d-ground", [0.0, -0.1, 0.0], [32.0, 0.2, 24.0], [0.15, 0.17, 0.20])],
+            vec![make_hud_title("coal-sim-title", "煤矿井下运输产线物理仿真", "COAL MINE LINE SIMULATION")],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-coal-conv-1", "主运煤皮带机", "/kits/modellib/glb/outdoor/mining-conveyor.glb", [-2.0, 0.0, 0.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-coal-conv-2", "转载皮带机", "/kits/modellib/glb/industrial-kit/belt-conveyor.glb", [4.5, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-coal-cart", "调度矿车", "/kits/modellib/glb/vehicles/mine-cart.glb", [-4.0, 0.0, 4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+                v2.nodes.push(TwinSceneNode {
+                    id: "coal-cart-path".to_owned(),
+                    name: "矿车循环轨道路径".to_owned(),
+                    kind: TwinNodeKind::PathAnimation,
+                    payload: Some(TwinNodePayload::PathAnimation {
+                        target_node_id: "node-coal-cart".to_owned(),
+                        waypoints: vec![[-6.0, 0.0, 4.0], [6.0, 0.0, 4.0], [6.0, 0.0, 7.0], [-6.0, 0.0, 7.0]],
+                        trail_kind: TwinPathTrailKind::Pipe,
+                        trail_size: 0.25,
+                        passed_texture_url: None,
+                        unpassed_texture_url: None,
+                        speed: 3.0,
+                        playing: true,
+                        loop_anim: true,
+                        start_frame: 0.0,
+                        end_frame: 100.0,
+                        ext: Box::new(TwinPathAnimationExt {
+                            show_trail: true,
+                            closed: true,
+                            ..TwinPathAnimationExt::default()
+                        }),
+                    }),
+                    ..TwinSceneNode::default()
+                });
+            },
+        ),
+        make_expanded_twin_template(
+            "third-person-collision",
+            TemplateCategoryKind::Physics,
+            "3d-whaletwin-third-person",
+            "第三人称碰撞",
+            "预置第三人称角色重力碰撞相机与园区障碍物场景，支持 WASD 行走与刚体碰撞检测。",
+            CameraPose {
+                position: [0.0, 4.0, 10.0],
+                target: [0.0, 1.2, 0.0],
+            },
+            vec![make_3d_layer("碰撞测试场地", "3d-ground", [0.0, -0.1, 0.0], [40.0, 0.2, 40.0], [0.22, 0.26, 0.30])],
+            vec![make_hud_title("tp-col-title", "第三人称角色漫游与物理碰撞", "THIRD PERSON COLLISION")],
+            |v2| {
+                if let Some(cam) = v2.cameras.first_mut() {
+                    cam.kind = TwinCameraKind::ThirdPerson;
+                    cam.preset_avatar = Some("robot".to_owned());
+                    cam.collision = Some(digitaltwin_scene::TwinCameraCollision {
+                        enabled: true,
+                        ..Default::default()
+                    });
+                }
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-tp-pavilion", "测试展亭建筑", "/kits/modellib/glb/buildings/public-pavilion.glb", [0.0, 0.0, -6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-tp-barrier", "交通路障", "/kits/modellib/glb/traffic-kit/barrier.glb", [-3.0, 0.0, 2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node("node-tp-bench", "休闲长椅", "/kits/modellib/glb/outdoor/city-bench.glb", [3.5, 0.0, 2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                    ],
+                );
+            },
+        ),
+        make_expanded_twin_template(
+            "finger-motion-simulation",
+            TemplateCategoryKind::Physics,
+            "3d-whaletwin-finger-sim",
+            "手指模拟仿真",
+            "五指多关节机械灵巧手运动学层次结构仿真场景，支持逐指节旋转控制与抓取姿态演练。",
+            CameraPose {
+                position: [5.5, 6.0, 7.5],
+                target: [0.0, 1.8, 0.0],
+            },
+            vec![
+                make_3d_layer("仿真实验台", "3d-ground", [0.0, -0.1, 0.0], [12.0, 0.2, 12.0], [0.14, 0.17, 0.22]),
+                make_3d_layer("机械手掌基座", "3d-equipment", [0.0, 0.9, 0.0], [2.4, 1.8, 0.7], [0.76, 0.80, 0.86]),
+                make_3d_layer("拇指关节", "3d-equipment", [-1.5, 1.4, 0.2], [0.5, 1.2, 0.5], [0.32, 0.72, 0.96]),
+                make_3d_layer("食指关节", "3d-equipment", [-0.8, 2.5, 0.0], [0.42, 1.6, 0.42], [0.32, 0.72, 0.96]),
+                make_3d_layer("中指关节", "3d-equipment", [-0.1, 2.7, 0.0], [0.44, 1.9, 0.44], [0.32, 0.72, 0.96]),
+                make_3d_layer("无名指关节", "3d-equipment", [0.6, 2.5, 0.0], [0.42, 1.65, 0.42], [0.32, 0.72, 0.96]),
+                make_3d_layer("小指关节", "3d-equipment", [1.2, 2.2, 0.0], [0.38, 1.3, 0.38], [0.32, 0.72, 0.96]),
+            ],
+            vec![make_hud_title("finger-title", "灵巧手多关节运动学仿真", "ARTICULATED HAND SIMULATION")],
+            |_v2| {},
+        ),
+        // 4. GisMap (+3)
+        make_expanded_twin_template(
+            "gis-swipe-comparison",
+            TemplateCategoryKind::GisMap,
+            "3d-whaletwin-gis-swipe",
+            "卷帘示例项目",
+            "双时相卫星影像与矢量路网 GIS 卷帘对比示例，支持左右分屏对比区域变化。",
+            CameraPose {
+                position: [0.0, 95.0, 260.0],
+                target: [0.0, 0.0, -180.0],
+            },
+            vec![],
+            vec![
+                make_hud_title("swipe-title", "遥感影像时空卷帘对比分析", "GIS IMAGERY SWIPE COMPARISON"),
+                make_hud_kpi("swipe-kpi", "监测变化斑块", "128", "处", "2024 vs 2026", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                v2.nodes.push(TwinSceneNode {
+                    id: "gis-swipe-left".to_owned(),
+                    name: "左卷帘 · 卫星影像".to_owned(),
+                    kind: TwinNodeKind::GisImagery,
+                    scale: [12.0, 1.0, 12.0],
+                    payload: Some(TwinNodePayload::GisImagery {
+                        provider: TwinGisImageryProvider::ArcGis,
+                        preset_id: None,
+                        url_template: Some("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned()),
+                        wmts_layer: None,
+                        wmts_style: None,
+                        wmts_tile_matrix_set: None,
+                        asset_id: None,
+                        projection: TwinGisProjection::WebMercator,
+                        max_lod: 18,
+                        level0_tiles_x: 1,
+                        level0_tiles_y: 1,
+                        west_deg: -180.0,
+                        south_deg: -85.0,
+                        east_deg: 0.0,
+                        north_deg: 85.0,
+                        opacity: 1.0,
+                        brightness: 1.0,
+                        contrast: 1.0,
+                        hue: 0.0,
+                        saturation: 1.0,
+                        is_test_imagery: false,
+                    }),
+                    ..TwinSceneNode::default()
+                });
+                v2.nodes.push(TwinSceneNode {
+                    id: "gis-swipe-right".to_owned(),
+                    name: "右卷帘 · 规划底图".to_owned(),
+                    kind: TwinNodeKind::GisImagery,
+                    scale: [12.0, 1.0, 12.0],
+                    payload: Some(TwinNodePayload::GisImagery {
+                        provider: TwinGisImageryProvider::UrlTemplate,
+                        preset_id: None,
+                        url_template: Some("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned()),
+                        wmts_layer: None,
+                        wmts_style: None,
+                        wmts_tile_matrix_set: None,
+                        asset_id: None,
+                        projection: TwinGisProjection::WebMercator,
+                        max_lod: 18,
+                        level0_tiles_x: 1,
+                        level0_tiles_y: 1,
+                        west_deg: 0.0,
+                        south_deg: -85.0,
+                        east_deg: 180.0,
+                        north_deg: 85.0,
+                        opacity: 0.9,
+                        brightness: 0.9,
+                        contrast: 1.15,
+                        hue: 0.1,
+                        saturation: 0.7,
+                        is_test_imagery: false,
+                    }),
+                    ..TwinSceneNode::default()
+                });
+            },
+        ),
+        make_2d_board_template(
+            "tech-2d-map-demo",
+            TemplateCategoryKind::GisMap,
+            "科技风2D地图可视化示例",
+            "暗夜科技蓝风格二维飞线地图与省域数据联动可视化看板模板。",
+            "科技风2D地图示例",
+            "board-tech-2d-map",
+            vec![
+                make_2d_layer(
+                    "t2dmap-frame",
+                    "科技风边框",
+                    WidgetCategory::Media,
+                    "media-border",
+                    [16.0, 16.0, 1888.0, 1048.0],
+                    [0.06, 0.13, 0.24],
+                    WidgetConfig::default(),
+                ),
+                make_hud_title("t2dmap-title", "全国业务节点科技风 2D 态势图", "TECH 2D GEO DASHBOARD"),
+                make_hud_kpi("t2dmap-kpi-1", "覆盖省级节点", "34", "个", "100% 连通", [48.0, 120.0, 420.0, 140.0]),
+                make_2d_layer(
+                    "t2dmap-bar",
+                    "大区指标排行",
+                    WidgetCategory::Chart,
+                    "chart-bar",
+                    [48.0, 284.0, 420.0, 720.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("各大区实时调度量".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "t2dmap-main",
+                    "科技风飞线地图",
+                    WidgetCategory::Map,
+                    "map-flyline",
+                    [496.0, 120.0, 940.0, 884.0],
+                    [0.14, 0.62, 0.96],
+                    WidgetConfig {
+                        title: Some("全国核心节点飞线航路".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "t2dmap-line",
+                    "流量波峰趋势",
+                    WidgetCategory::Chart,
+                    "chart-line-smooth",
+                    [1464.0, 120.0, 408.0, 884.0],
+                    [0.34, 0.82, 0.96],
+                    WidgetConfig {
+                        title: Some("跨区链路吞吐趋势".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        make_expanded_twin_template(
+            "realistic-3d-map-demo",
+            TemplateCategoryKind::GisMap,
+            "3d-whaletwin-realistic-3d-map",
+            "写实风3D地图可视化示例",
+            "融合高程 DEM 山体、写实卫星底图与省市标绘浮层的写实风 3D 地图可视化示例。",
+            CameraPose {
+                position: [12.0, 14.0, 18.0],
+                target: [0.0, 1.0, 0.0],
+            },
+            vec![make_3d_layer("写实卫星底图", "3d-ground", [0.0, -0.1, 0.0], [48.0, 0.2, 48.0], [0.18, 0.28, 0.22])],
+            vec![
+                make_hud_title("real3d-title", "写实风省域 3D 地理信息可视化", "REALISTIC 3D MAP DEMO"),
+                make_hud_kpi("real3d-kpi", "生态森林覆盖率", "61.4", "%", "+1.9%", [40.0, 120.0, 320.0, 130.0]),
+            ],
+            |v2| {
+                attach_gltf_models(
+                    v2,
+                    vec![
+                        make_gltf_node("node-real3d-mtn", "区域山体地形", "/kits/modellib/glb/environment/mountain-a.glb", [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
+                    ],
+                );
+            },
+        ),
+        // 5. BiReport (+4)
+        make_2d_board_template(
+            "bi-crosstab-demo",
+            TemplateCategoryKind::BiReport,
+            "交叉表格示例",
+            "支持行列交叉汇总、区域与季度多维钻取对比的 BI 交叉分析报表模板。",
+            "交叉表格示例",
+            "board-bi-crosstab",
+            vec![
+                make_hud_title("bi-ct-title", "多维区域×季度交叉汇总报表", "BI CROSSTAB PIVOT REPORT"),
+                make_hud_kpi("bi-ct-kpi1", "全国总销售额", "24,680", "万元", "+16.4%", [40.0, 112.0, 440.0, 140.0]),
+                make_hud_kpi("bi-ct-kpi2", "目标达成率", "108.5", "%", "+4.1%", [504.0, 112.0, 440.0, 140.0]),
+                make_2d_layer(
+                    "bi-ct-table",
+                    "区域季度交叉表",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [40.0, 276.0, 1160.0, 760.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("华东/华南/华北 × Q1-Q4 销售交叉矩阵".to_owned()),
+                        text_columns: vec!["大区".to_owned(), "Q1".to_owned(), "Q2".to_owned(), "Q3".to_owned(), "Q4".to_owned(), "合计".to_owned()],
+                        text_rows: vec![
+                            vec!["华东区".to_owned(), "2,140".to_owned(), "2,480".to_owned(), "2,690".to_owned(), "3,120".to_owned(), "10,430".to_owned()],
+                            vec!["华南区".to_owned(), "1,620".to_owned(), "1,850".to_owned(), "2,010".to_owned(), "2,340".to_owned(), "7,820".to_owned()],
+                            vec!["华北区".to_owned(), "1,310".to_owned(), "1,490".to_owned(), "1,680".to_owned(), "1,950".to_owned(), "6,430".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "bi-ct-bar",
+                    "大区汇总对比图",
+                    WidgetCategory::Chart,
+                    "chart-bar",
+                    [1224.0, 112.0, 656.0, 924.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("各大区年度汇总对比".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        make_2d_board_template(
+            "bi-inventory-ledger",
+            TemplateCategoryKind::BiReport,
+            "出入库登记记录表",
+            "仓储物流入库、出库、盘点结存台账登记报表，含每日吞吐趋势与库位明细。",
+            "出入库登记记录表",
+            "board-bi-inventory",
+            vec![
+                make_hud_title("bi-inv-title", "智能仓储出入库登记台账", "WAREHOUSE INVENTORY LEDGER"),
+                make_hud_kpi("bi-inv-in", "今日累计入库", "4,820", "件", "+9.2%", [40.0, 112.0, 440.0, 140.0]),
+                make_hud_kpi("bi-inv-out", "今日累计出库", "4,395", "件", "+6.8%", [504.0, 112.0, 440.0, 140.0]),
+                make_2d_layer(
+                    "bi-inv-table",
+                    "出入库登记流水表",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [40.0, 276.0, 1180.0, 760.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("最新出入库单据明细".to_owned()),
+                        text_columns: vec!["单号".to_owned(), "物料名称".to_owned(), "类型".to_owned(), "数量".to_owned(), "库位".to_owned()],
+                        text_rows: vec![
+                            vec!["RK-20261218-01".to_owned(), "伺服电机模组".to_owned(), "入库".to_owned(), "+240".to_owned(), "A03-02".to_owned()],
+                            vec!["CK-20261218-09".to_owned(), "PLC控制器".to_owned(), "出库".to_owned(), "-120".to_owned(), "B01-05".to_owned()],
+                            vec!["RK-20261218-14".to_owned(), "工业传感器".to_owned(), "入库".to_owned(), "+560".to_owned(), "C02-01".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "bi-inv-chart",
+                    "周出入库趋势",
+                    WidgetCategory::Chart,
+                    "chart-line-smooth",
+                    [1244.0, 112.0, 636.0, 924.0],
+                    [0.16, 0.85, 0.62],
+                    WidgetConfig {
+                        title: Some("近7日出入库吞吐对比".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        make_2d_board_template(
+            "bi-university-analytics",
+            TemplateCategoryKind::BiReport,
+            "大学师生分析看板",
+            "高校教务与科研 BI 分析看板：在校师生规模、院系学科分布、科研经费及就业率统计。",
+            "大学师生分析看板",
+            "board-bi-university",
+            vec![
+                make_hud_title("bi-uni-title", "智慧高校 · 师生结构与学科分析看板", "UNIVERSITY ANALYTICS BI"),
+                make_hud_kpi("bi-uni-stu", "在校学生总数", "32,480", "人", "+3.1%", [40.0, 112.0, 440.0, 140.0]),
+                make_hud_kpi("bi-uni-fac", "专任教师人数", "2,160", "人", "生师比 15:1", [504.0, 112.0, 440.0, 140.0]),
+                make_2d_layer(
+                    "bi-uni-pie",
+                    "学科门类占比",
+                    WidgetCategory::Chart,
+                    "chart-pie",
+                    [40.0, 276.0, 600.0, 760.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("各院系学生人数分布".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "bi-uni-bar",
+                    "科研成果趋势",
+                    WidgetCategory::Chart,
+                    "chart-bar",
+                    [664.0, 276.0, 600.0, 760.0],
+                    [0.34, 0.82, 0.96],
+                    WidgetConfig {
+                        title: Some("近五年高水平论文发表量".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "bi-uni-table",
+                    "重点学院指标表",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [1288.0, 112.0, 592.0, 924.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("重点学院教学科研考核表".to_owned()),
+                        text_columns: vec!["学院".to_owned(), "学生数".to_owned(), "就业率".to_owned()],
+                        text_rows: vec![
+                            vec!["计算机学院".to_owned(), "4,820".to_owned(), "97.4%".to_owned()],
+                            vec!["智能制造学院".to_owned(), "3,960".to_owned(), "96.8%".to_owned()],
+                            vec!["经济管理学院".to_owned(), "4,150".to_owned(), "95.2%".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+        make_2d_board_template(
+            "bi-talent-archive-report",
+            TemplateCategoryKind::BiReport,
+            "人才档案中国式报表",
+            "符合国内人事/组织档案规范的中国式复杂网格报表，含人员履历、职称评审与绩效考核明细。",
+            "人才档案中国式报表",
+            "board-bi-talent",
+            vec![
+                make_hud_title("bi-tal-title", "高层次人才档案信息综合登记表", "CHINESE STYLE TALENT ARCHIVE"),
+                make_hud_kpi("bi-tal-total", "在库高层次人才", "1,426", "人", "+11.2%", [40.0, 112.0, 440.0, 140.0]),
+                make_hud_kpi("bi-tal-phd", "博士及正高占比", "64.8", "%", "+2.5%", [504.0, 112.0, 440.0, 140.0]),
+                make_2d_layer(
+                    "bi-tal-table",
+                    "人才档案明细网格表",
+                    WidgetCategory::Suite,
+                    "suite-alarm-list",
+                    [40.0, 276.0, 1220.0, 760.0],
+                    [0.22, 0.74, 0.97],
+                    WidgetConfig {
+                        title: Some("人才档案核心履历与评定登记表".to_owned()),
+                        text_columns: vec!["编号".to_owned(), "姓名".to_owned(), "学历/职称".to_owned(), "研究方向".to_owned(), "考核等级".to_owned()],
+                        text_rows: vec![
+                            vec!["RC-001".to_owned(), "张明远".to_owned(), "博士 / 正高级".to_owned(), "数字孪生引擎".to_owned(), "优秀".to_owned()],
+                            vec!["RC-002".to_owned(), "林思琪".to_owned(), "博士 / 副研究员".to_owned(), "工业大数据".to_owned(), "优秀".to_owned()],
+                            vec!["RC-003".to_owned(), "陈志强".to_owned(), "硕士 / 高级工程师".to_owned(), "三维图形渲染".to_owned(), "称职".to_owned()],
+                        ],
+                        ..WidgetConfig::default()
+                    },
+                ),
+                make_2d_layer(
+                    "bi-tal-pie",
+                    "人才梯队结构",
+                    WidgetCategory::Chart,
+                    "chart-pie",
+                    [1284.0, 112.0, 596.0, 924.0],
+                    [0.28, 0.78, 0.68],
+                    WidgetConfig {
+                        title: Some("人才年龄与职称结构分布".to_owned()),
+                        ..WidgetConfig::default()
+                    },
+                ),
+            ],
+        ),
+    ]
+}
+
 pub(crate) fn load() -> anyhow::Result<Arc<[ProjectTemplate]>> {
     let mut templates = vec![
         template_blank(),
@@ -3164,6 +4360,7 @@ pub(crate) fn load() -> anyhow::Result<Arc<[ProjectTemplate]>> {
         template_warehouse(),
     ];
     templates.extend(official_3d_templates());
+    templates.extend(expanded_templates());
     for template in &templates {
         let _ = scene::validate_dtpj(&template.dtpj_snapshot)
             .map_err(|err| anyhow::anyhow!("validate bundled template {}: {err}", template.id))
@@ -3230,7 +4427,11 @@ mod tests {
     #[test]
     fn bundled_templates_build_valid_dtpj_and_dtpc_without_json() {
         let templates = load().expect("bundled templates must validate cleanly");
-        assert!(templates.len() >= 18);
+        assert_eq!(templates.len(), 47);
+        assert!(
+            templates.iter().any(|t| t.id == "starter-onboarding-tutorial"),
+            "starter-onboarding-tutorial template must exist"
+        );
 
         let dtpc = encode_catalog(&templates);
         assert!(project_catalog_envelope_buffer_has_identifier(&dtpc));

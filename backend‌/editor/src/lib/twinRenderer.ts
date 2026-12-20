@@ -1,12 +1,13 @@
 import { Builder, ByteBuffer } from "flatbuffers"
-import fontUrl from "@/vendor/data-wind/fonts/NotoSansSC-Regular.otf?url"
+import fontUrl from "@/vendor/data-wind/fonts/NotoSansSC-Subset.otf?url"
 import { encodeChartSnapshot } from "@/charts/wire"
 import { encodeControlSnapshot } from "@/controls/wire"
 import { controlForLayer } from "@/controls/catalog"
 import { UnifiedControlOverlay } from "@/controls/unifiedOverlay"
 import { isMediaKind } from "@/media/catalog"
 import { encodeMediaSnapshot } from "@/media/wire"
-import { MediaRuntimeManager } from "@/media/mediaRuntime"
+import { MediaRuntimeManager, type MediaRuntimeHost } from "@/media/mediaRuntime"
+import { Map2dAssetPump, type Map2dWasmBridge } from "@/lib/map2dAssetPump"
 import { boardHeight, boardWidth } from "@/lib/boardGeometry"
 import { isBoardGroupPanel, resolveLayerEffectiveStates } from "@/lib/layerHierarchy"
 import {
@@ -25,14 +26,23 @@ import {
 } from "@/lib/canvasImages"
 import {
   LayerInteractions,
+  evaluateSafeArithmeticExpression,
+  interpolateParamTemplate,
   parseCameraActionTarget,
   parseFlyToActionTarget,
   parseFocusObjectActionTarget,
   parseMarkerActionTarget,
   parseTwin3dFxActionTarget,
   pointerInteractionTrigger,
+  type ChartElementEventPayload,
   type Twin3dFxAction,
 } from "@/lib/layerInteractions"
+import { applyOptionPropertyValue } from "@/lib/optionRoleRuntime"
+export {
+  evaluateSafeArithmeticExpression,
+  interpolateParamTemplate,
+  type ChartElementEventPayload,
+}
 import {
   evaluateLight3dPolicy,
   probeRuntimeCapabilities,
@@ -477,6 +487,7 @@ export type TwinCanvasEvent =
     }
   | { type: "cameraFocusNearVertical"; cameraId: string; distanceM: number; prevDistanceM?: number }
   | { type: "cameraFocusFarVertical"; cameraId: string; distanceM: number; prevDistanceM?: number }
+  | { type: "assetLoadProgress"; loading: number; loaded: number; failed: number; revision: number }
 
 export type TwinBoardInput = {
   id: string
@@ -510,6 +521,113 @@ export type CanvasWire = {
 /** Real boot milestones reported while the canvas engine is starting. */
 export type TwinLoadStage = "checking" | "downloading" | "building"
 
+export type TwinAssetFetchState = "fetching" | "registered" | "fetch_failed"
+
+export type TwinAssetFetchEntry = {
+  state: TwinAssetFetchState
+  bytesLoaded?: number
+  bytesTotal?: number
+}
+
+export type TwinAssetProgress = {
+  total: number
+  fetched: number
+  decoded: number
+  failed: number
+  loading: number
+  settled: number
+  percent: number
+  allReady: boolean
+  bytesLoaded: number
+  bytesTotal: number
+}
+
+/**
+ * Computes combined fetch + engine-decode progress for the active binary asset batch.
+ * Prevents fake 100% completion while Rust reports decode state `0` (queued) or `1` (decoding),
+ * and treats both `fetch_failed` and Rust state `3` (failed) as settled so completion never stalls.
+ */
+export function computeBatchAssetProgress(
+  batchKeys: readonly string[],
+  fetchStates: ReadonlyMap<string, TwinAssetFetchEntry>,
+  resolveRustDecodeState?: (key: string) => number,
+  prevPercent = 0,
+): TwinAssetProgress {
+  const total = batchKeys.length
+  if (total === 0) {
+    return {
+      total: 0,
+      fetched: 0,
+      decoded: 0,
+      failed: 0,
+      loading: 0,
+      settled: 0,
+      percent: 100,
+      allReady: true,
+      bytesLoaded: 0,
+      bytesTotal: 0,
+    }
+  }
+  let fetched = 0
+  let decoded = 0
+  let failed = 0
+  let bytesLoaded = 0
+  let bytesTotal = 0
+  let weightedUnits = 0
+  for (const key of batchKeys) {
+    const info = fetchStates.get(key)
+    const state = info?.state ?? "fetching"
+    const bLoaded = Math.max(0, info?.bytesLoaded ?? 0)
+    const bTotal = Math.max(0, info?.bytesTotal ?? 0)
+    bytesLoaded += bLoaded
+    bytesTotal += bTotal > 0 ? bTotal : bLoaded
+
+    if (state === "fetch_failed") {
+      failed += 1
+      weightedUnits += 1
+      continue
+    }
+    if (state === "registered") {
+      fetched += 1
+      const rustState = resolveRustDecodeState ? resolveRustDecodeState(key) : 0
+      if (rustState === 2) {
+        decoded += 1
+        weightedUnits += 1
+      } else if (rustState === 3) {
+        failed += 1
+        weightedUnits += 1
+      } else if (rustState === 1) {
+        weightedUnits += 0.72
+      } else {
+        weightedUnits += 0.55
+      }
+    } else if (bTotal > 0) {
+      weightedUnits += Math.min(0.49, (bLoaded / bTotal) * 0.49)
+    } else if (bLoaded > 0) {
+      weightedUnits += 0.15
+    }
+  }
+  const settled = decoded + failed
+  const loading = Math.max(0, total - settled)
+  const allReady = settled >= total
+  const rawPercent = allReady
+    ? 100
+    : Math.min(99, Math.max(0, Math.round((weightedUnits / total) * 100)))
+  const percent = allReady ? 100 : Math.max(Math.min(99, Math.round(prevPercent)), rawPercent)
+  return {
+    total,
+    fetched,
+    decoded,
+    failed,
+    loading,
+    settled,
+    percent,
+    allReady,
+    bytesLoaded,
+    bytesTotal,
+  }
+}
+
 export type TwinHostStatus = {
   ready: boolean
   /** Current boot milestone; only present while `ready` is false and there is no error. */
@@ -518,6 +636,8 @@ export type TwinHostStatus = {
   canvas?: HTMLCanvasElement
   error?: string
   assetWarning?: string
+  assetProgress?: TwinAssetProgress
+  allAssetsReady?: boolean
   capabilities?: RuntimeCapabilityReport
   light3dActive?: boolean
   light3dPromptRequired?: boolean
@@ -556,6 +676,7 @@ type RawTwinCanvas = {
   set_gizmo_mode?(mode: number): void
   set_gizmo_space?(local: boolean): void
   set_gizmo_snap?(enabled: boolean): void
+  set_2d_guides?(visible: boolean, vertical: Float32Array, horizontal: Float32Array): void
   frame_selected?(): void
   set_camera_view?(preset: number): void
   trigger_board_transition(prevSnapshot: Uint8Array, animation: number, durationSec: number): void
@@ -567,6 +688,8 @@ type RawTwinCanvas = {
   append_binary_asset_chunk?(uploadId: number, chunk: Uint8Array): void
   commit_binary_asset_upload?(uploadId: number, mimeOverride?: string): void
   abort_binary_asset_upload?(uploadId: number): void
+  binary_asset_decode_state?(key: string): number
+  asset_decode_stats?(): Uint32Array | number[]
   set_active_camera?(cameraId: string): void
   fly_to_camera_preset?(cameraId: string, presetId: string, durationSec: number): void
   fly_to_camera_preset_eased?(
@@ -625,7 +748,7 @@ type RawTwinCanvas = {
     elapsedSec: number,
   ): number
   free(): void
-}
+} & Map2dWasmBridge
 
 type TwinWebModule = {
   default(input: { module_or_path: URL }): Promise<unknown>
@@ -716,8 +839,8 @@ async function loadBackendModule(backend: TwinGraphicsBackend): Promise<TwinWebM
       ? new URLSearchParams(window.location.search).get("cb")
       : null
   const cbSuffix = cbParam ? `&cb=${encodeURIComponent(cbParam)}` : ""
-  const entry = new URL(`/publish/pkg/${baseName}.js?twin=27${cbSuffix}`, window.location.origin).href
-  const binary = new URL(`/publish/pkg/${baseName}_bg.wasm?twin=27${cbSuffix}`, window.location.origin)
+  const entry = new URL(`/publish/pkg/${baseName}.js?twin=29${cbSuffix}`, window.location.origin).href
+  const binary = new URL(`/publish/pkg/${baseName}_bg.wasm?twin=29${cbSuffix}`, window.location.origin)
 
   const pending = Promise.all([
     import(/* @vite-ignore */ entry) as Promise<TwinWebModule>,
@@ -1626,17 +1749,69 @@ const CPU_INTENT_SRGB = 1 << 0
 const CPU_INTENT_LINEAR = 1 << 1
 const CPU_INTENT_READBACK = 1 << 2
 
-function isNonIdentityGisColorAdjust(props: Record<string, unknown>): boolean {
+function isNonIdentityGisLayerFilter(props: Record<string, unknown> | null | undefined): boolean {
+  if (!props || typeof props !== "object") return false
+  const enabled = Boolean(props.useFilter ?? props["use-filter"] ?? props.filterEnabled)
+  if (!enabled) return false
   const readClamped = (raw: unknown, lo: number, hi: number, fallback: number): number => {
     const n = typeof raw === "number" ? raw : Number(raw)
     if (!Number.isFinite(n)) return fallback
     return Math.min(hi, Math.max(lo, n))
   }
+  const gs = readClamped(props.filterGrayscale ?? props.grayscale, 0, 100, 0)
+  const inv = readClamped(props.filterInvert ?? props.invert, 0, 100, 0)
+  const sep = readClamped(props.filterSepia ?? props.sepia, 0, 100, 0)
+  const rawHue = Number(props.filterHueRotate ?? props.hueRotate ?? props["hue-rotate"] ?? 0)
+  const hue = Number.isFinite(rawHue) ? (((rawHue % 360) + 360) % 360) : 0
+  const hueDist = Math.min(hue, 360 - hue)
+  const sat = readClamped(props.filterSaturate ?? props.saturate, 0, 300, 100)
+  const bri = readClamped(props.filterBrightness ?? props.brightness, 0, 300, 100)
+  const con = readClamped(props.filterContrast ?? props.contrast, 0, 300, 100)
+  return (
+    gs >= 1e-2 ||
+    inv >= 1e-2 ||
+    sep >= 1e-2 ||
+    hueDist >= 1e-2 ||
+    Math.abs(sat - 100) >= 1e-2 ||
+    Math.abs(bri - 100) >= 1e-2 ||
+    Math.abs(con - 100) >= 1e-2
+  )
+}
+
+function sceneHasActiveGisLayerFilter(
+  nodes: ReadonlyArray<{ id?: string; kind?: string; props?: Record<string, unknown> }> | undefined,
+): boolean {
+  if (!nodes || nodes.length === 0) return false
+  for (const node of nodes) {
+    if (
+      node.kind === "transformGroup" &&
+      (node.id === "group-gis" ||
+        node.props?.folderRole === "gis" ||
+        node.props?.kitPieceType === "gis-layer")
+    ) {
+      if (isNonIdentityGisLayerFilter(node.props)) return true
+    }
+  }
+  return false
+}
+
+function isNonIdentityGisColorAdjust(
+  props: Record<string, unknown>,
+  gisLayerHasFilter = false,
+): boolean {
+  if (gisLayerHasFilter || Boolean(props.isTestImagery)) return true
+  const readClamped = (raw: unknown, lo: number, hi: number, fallback: number): number => {
+    const n = typeof raw === "number" ? raw : Number(raw)
+    if (!Number.isFinite(n)) return fallback
+    return Math.min(hi, Math.max(lo, n))
+  }
+  const op = readClamped(props.opacity, 0, 1, 1)
   const b = readClamped(props.brightness, 0, 4, 1)
   const c = readClamped(props.contrast, 0, 4, 1)
   const h = readClamped(props.hue, -360, 360, 0)
   const s = readClamped(props.saturation, 0, 4, 1)
   return (
+    op < 0.99 ||
     Math.abs(b - 1) >= 1e-3 ||
     Math.abs(c - 1) >= 1e-3 ||
     Math.abs(h) >= 1e-2 ||
@@ -1671,6 +1846,7 @@ export function collectDynamicGisCameraTilesWithCpuHints(
     if (!board || depth > 4) return
     const worldOrigin = board.scene.sceneSettings?.worldOrigin
     const [focusLon, focusLat] = enuToLonLat(tx, tz, worldOrigin)
+    const gisLayerHasFilter = sceneHasActiveGisLayerFilter(board.scene.nodes)
     const collectForImageryProps = (props: Record<string, unknown>) => {
       const maxLodRaw = Number(props.maxLod ?? props.maxZoom ?? 18)
       const maxLod = Number.isFinite(maxLodRaw) ? Math.max(2, Math.min(18, Math.trunc(maxLodRaw))) : 16
@@ -1681,7 +1857,7 @@ export function collectDynamicGisCameraTilesWithCpuHints(
         lat: focusLat,
         zoom,
       })
-      const needsCpu = isNonIdentityGisColorAdjust(props)
+      const needsCpu = isNonIdentityGisColorAdjust(props, gisLayerHasFilter)
       for (const [k, v] of layerTiles) {
         out.set(k, v)
         if (needsCpu) {
@@ -1892,6 +2068,7 @@ export function collectDocumentImageUploadHints(
         ? W
         : undefined
       : undefined,
+    gisLayerHasFilter = false,
   ) => {
     if (!props || typeof props !== "object") return
     for (const [propKey, propVal] of Object.entries(props)) {
@@ -1917,10 +2094,22 @@ export function collectDocumentImageUploadHints(
     }
     if (!kind) return
     if (kind === "gisImagery") {
-      if (isNonIdentityGisColorAdjust(props)) {
+      const concreteStaticUrls: unknown[] = [
+        props.urlTemplate,
+        props.url,
+        props.imageAddress,
+        props["image-address"],
+        props.baseMapUrl,
+      ].filter(
+        (u) => typeof u === "string" && u.trim().length > 0 && !hasUrlTemplatePlaceholders(u),
+      )
+      if (isNonIdentityGisColorAdjust(props, gisLayerHasFilter)) {
         const gradedTiles = new Map<string, string>()
         const gradedAliases = new Map<string, string>()
         collectGisImageryTileUrls(props, gradedTiles, gradedAliases, worldOrigin)
+        for (const u of concreteStaticUrls) {
+          registerImageUrlIfValid(u, gradedTiles)
+        }
         addMapToMap(gradedTiles, cpuUrls)
         addMapToMap(gradedAliases, cpuAliases)
         addMapToMap(gradedTiles, srgbUrls)
@@ -1929,6 +2118,9 @@ export function collectDocumentImageUploadHints(
         addMapToMap(gradedAliases, readbackUrls)
       } else {
         collectGisImageryTileUrls(props, straight3dUrls, straight3dAliases, worldOrigin)
+        for (const u of concreteStaticUrls) {
+          registerImageUrlIfValid(u, straight3dUrls)
+        }
       }
       return
     }
@@ -2009,8 +2201,9 @@ export function collectDocumentImageUploadHints(
           }
         }
       }
+      const gisLayerHasFilter = sceneHasActiveGisLayerFilter(scene.nodes)
       for (const node of scene.nodes ?? []) {
-        collectNodeImageHints(node.kind, node.props, worldOrigin)
+        collectNodeImageHints(node.kind, node.props, worldOrigin, gisLayerHasFilter)
       }
     }
     for (const layer of board.scene.cuboids ?? []) {
@@ -3882,7 +4075,47 @@ function packBoard(
     camOff = FbsCameraPose.endCameraPose(builder)
   }
 
-  const layers = (board.scene.cuboids ?? []).slice(0, 512)
+  const rawLayers = (board.scene.cuboids ?? []).slice(0, 512)
+  const tabParents = new Map<string, { labels: string[]; activeIndex: number }>()
+  for (const l of rawLayers as EditableLayer[]) {
+    const wt = l.kit?.widgetType
+    if ((wt === "widget.group.panel-tab" || wt === "widget.group.tab") && l.kit?.sourceUid) {
+      const labels = Array.isArray(l.widgetConfig?.options)
+        ? l.widgetConfig.options
+        : Array.isArray(l.kit.source?.widgets)
+          ? l.kit.source.widgets.map((w, i) => (typeof w?.name === "string" && w.name ? w.name : `标签${i + 1}`))
+          : []
+      tabParents.set(`${l.groupId ?? ""}::${l.kit.sourceUid}`, {
+        labels,
+        activeIndex: l.kit.activeTabIndex ?? l.widgetConfig?.activeOption ?? 0,
+      })
+    }
+  }
+  const hiddenTabChildUids = new Set<string>()
+  const layers = (rawLayers as EditableLayer[]).map((l) => {
+    if (!l.kit?.parentUid) return l
+    const parent = tabParents.get(`${l.groupId ?? ""}::${l.kit.parentUid}`)
+    if (!parent || parent.labels.length === 0) return l
+    const siblings = (rawLayers as EditableLayer[]).filter(
+      (s) => (s.groupId ?? "") === (l.groupId ?? "") && s.kit?.parentUid === l.kit?.parentUid,
+    )
+    const tabCount = Math.max(1, parent.labels.length)
+    if (siblings.length !== tabCount) return l
+    const activeIdx = parent.activeIndex % tabCount
+    const myPos = siblings.findIndex((s) => s.id === l.id)
+    const expectedVisible = myPos === activeIdx
+    if (!expectedVisible) {
+      if (l.kit.sourceUid) hiddenTabChildUids.add(`${l.groupId ?? ""}::${l.kit.sourceUid}`)
+      return { ...l, hidden: true }
+    }
+    return l
+  }).map((l) => {
+    if (l.hidden || !l.kit?.parentUid) return l
+    if (hiddenTabChildUids.has(`${l.groupId ?? ""}::${l.kit.parentUid}`)) {
+      return { ...l, hidden: true }
+    }
+    return l
+  })
   const effectiveStates = resolveLayerEffectiveStates(layers as EditableLayer[])
   const effectiveLockedIds = new Set(
     [...effectiveStates].filter(([, state]) => state.locked).map(([id]) => id),
@@ -4376,18 +4609,18 @@ export function decodeCanvasEvent(bytes: Uint8Array): TwinCanvasEvent | null {
         ...(snap.hasPrevDistance() ? { prevDistanceM: snap.prevDistanceM() } : {}),
       }
     }
+    case EventKind.AssetLoadProgress: {
+      return {
+        type: "assetLoadProgress",
+        loading: snap.assetsLoading(),
+        loaded: snap.assetsLoaded(),
+        failed: snap.assetsFailed(),
+        revision: Number(snap.assetsRevision()),
+      }
+    }
     default:
       return null
   }
-}
-
-export type ChartElementEventPayload = {
-  layerId: string
-  seriesIndex: number
-  dataIndex: number
-  category: string
-  numericValue?: number
-  row?: Record<string, unknown>
 }
 
 export type ChartInteractionCallbacks = {
@@ -4407,6 +4640,7 @@ export type ChartInteractionCallbacks = {
   guestLogout?: () => void
   emitEvent?: (eventName: string, payload: unknown) => void
   triggerDevEvent?: (eventName: string, payload: unknown, layerId: string) => void
+  runScript?: (code: string, event: ChartElementEventPayload, rule: InteractionRule) => void
   selectMarker?: (slotId: string, markerId: string) => void
   deselectMarker?: (slotId: string, markerId: string) => void
   switchMarkerView?: (slotId: string, markerId: string, durationSec?: number) => void
@@ -4423,151 +4657,6 @@ export type ChartInteractionCallbacks = {
   ) => void
   getProjectParams?: () => Record<string, string>
   logNoopPayload?: (event: ChartElementEventPayload) => void
-}
-
-/**
- * 纯递归下降算术表达式求值器（支持 `+ - * /`、括号及正负号，零 `eval`）。
- * 若输入并非合法纯数值算术表达式（例如普通 URL 或含未加引号字符串），返回 `null` 保留原字符串。
- */
-export function evaluateSafeArithmeticExpression(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed || !/[+\-*/]/.test(trimmed)) return null
-  // 单独一个纯数字不需算术求值
-  if (/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) return null
-  // 必须仅包含数字、小数点、空格、四则运算符与括号
-  if (!/^[\d.\s+\-*/()]+$/.test(trimmed)) return null
-
-  let pos = 0
-  const skipWs = () => {
-    while (pos < trimmed.length && /\s/.test(trimmed[pos]!)) pos += 1
-  }
-  const parseExpr = (): number | null => {
-    let left = parseTerm()
-    if (left === null) return null
-    while (true) {
-      skipWs()
-      const op = trimmed[pos]
-      if (op !== "+" && op !== "-") break
-      pos += 1
-      const right = parseTerm()
-      if (right === null) return null
-      left = op === "+" ? left + right : left - right
-    }
-    return left
-  }
-  const parseTerm = (): number | null => {
-    let left = parseFactor()
-    if (left === null) return null
-    while (true) {
-      skipWs()
-      const op = trimmed[pos]
-      if (op !== "*" && op !== "/") break
-      pos += 1
-      const right = parseFactor()
-      if (right === null) return null
-      if (op === "/") {
-        if (right === 0) return null
-        left /= right
-      } else {
-        left *= right
-      }
-    }
-    return left
-  }
-  const parseFactor = (): number | null => {
-    skipWs()
-    const sign = trimmed[pos]
-    if (sign === "+" || sign === "-") {
-      pos += 1
-      const inner = parseFactor()
-      if (inner === null) return null
-      return sign === "-" ? -inner : inner
-    }
-    if (trimmed[pos] === "(") {
-      pos += 1
-      const val = parseExpr()
-      skipWs()
-      if (val === null || trimmed[pos] !== ")") return null
-      pos += 1
-      return val
-    }
-    const start = pos
-    while (pos < trimmed.length && /[\d.]/.test(trimmed[pos]!)) pos += 1
-    if (pos === start) return null
-    const num = Number(trimmed.slice(start, pos))
-    return Number.isFinite(num) ? num : null
-  }
-
-  const result = parseExpr()
-  skipWs()
-  if (result === null || pos !== trimmed.length || !Number.isFinite(result)) return null
-  return Number.isInteger(result) ? result : Number(result.toFixed(6))
-}
-
-export function interpolateParamTemplate(
-  template: string,
-  event: ChartElementEventPayload,
-  projectParams?: Record<string, string>,
-): string {
-  const replaced = template.replace(
-    /\{:([a-zA-Z0-9_.\u4e00-\u9fa5-]+)\}/g,
-    (_match, rawToken: string) => {
-      if (rawToken.startsWith("payload.")) {
-        const rawPath = rawToken.slice("payload.".length)
-        if (rawPath.startsWith("row.")) {
-          const parts = rawPath.slice(4).split(".").filter(Boolean)
-          let cur: unknown = event.row
-          for (const part of parts) {
-            if (cur === null || cur === undefined || typeof cur !== "object") {
-              cur = undefined
-              break
-            }
-            cur = Array.isArray(cur)
-              ? /^\d+$/.test(part)
-                ? cur[Number(part)]
-                : undefined
-              : (cur as Record<string, unknown>)[part]
-          }
-          return cur === undefined || cur === null ? "" : String(cur)
-        }
-        switch (rawPath) {
-          case "category":
-            return event.category ?? ""
-          case "numericValue":
-          case "value":
-            return event.numericValue !== undefined ? String(event.numericValue) : (event.category ?? "")
-          case "seriesIndex":
-          case "colIndex":
-            return String(event.seriesIndex)
-          case "dataIndex":
-          case "rowIndex":
-            return String(event.dataIndex)
-          case "layerId":
-            return event.layerId ?? ""
-          default: {
-            if (event.row && Object.prototype.hasOwnProperty.call(event.row, rawPath)) {
-              const v = event.row[rawPath]
-              return v === undefined || v === null ? "" : String(v)
-            }
-            return ""
-          }
-        }
-      }
-      if (projectParams && Object.prototype.hasOwnProperty.call(projectParams, rawToken)) {
-        return projectParams[rawToken] ?? ""
-      }
-      return ""
-    },
-  )
-
-  // 若原始模板含有动态变量 `{:...}` 且替换后构成四则运算表达式（如 `{:count} + 1`），自动计算数值结果
-  if (template.includes("{:")) {
-    const arithmetic = evaluateSafeArithmeticExpression(replaced)
-    if (arithmetic !== null) {
-      return String(arithmetic)
-    }
-  }
-  return replaced
 }
 
 export function matchChartElementRules(
@@ -4660,22 +4749,34 @@ export function executeChartInteractionAction(
         : undefined
       if (targetLayer && callbacks.updateLayer) {
         if (rule.settingField) {
-          if (rule.settingField === "hidden") {
-            callbacks.updateLayer(targetId, {
-              hidden: resolvedPayload === "true" || resolvedPayload === "1",
-            })
-          } else if (rule.settingField === "opacity") {
-            const num = Number(resolvedPayload)
-            if (Number.isFinite(num)) {
-              callbacks.updateLayer(targetId, { opacity: Math.max(0, Math.min(1, num > 1 ? num / 100 : num)) })
+          const applied = applyOptionPropertyValue(
+            targetLayer,
+            rule.settingField,
+            resolvedPayload ?? event.category,
+          )
+          const patch: Partial<EditableLayer> = {}
+          if (applied.hidden !== targetLayer.hidden) patch.hidden = applied.hidden
+          if (applied.opacity !== targetLayer.opacity) patch.opacity = applied.opacity
+          if (applied.panelBackground !== targetLayer.panelBackground) {
+            patch.panelBackground = applied.panelBackground
+          }
+          if (applied.fontSize !== targetLayer.fontSize) patch.fontSize = applied.fontSize
+          if (applied.borderColor !== targetLayer.borderColor) patch.borderColor = applied.borderColor
+          if (applied.borderWidth !== targetLayer.borderWidth) patch.borderWidth = applied.borderWidth
+          if (applied.borderRadius !== targetLayer.borderRadius) patch.borderRadius = applied.borderRadius
+          if (applied.rotation !== targetLayer.rotation) patch.rotation = applied.rotation
+          if (applied.widgetConfig !== targetLayer.widgetConfig) {
+            patch.widgetConfig = {
+              ...applied.widgetConfig,
+              ...(rule.settingField === "dataFilterValue" || rule.settingField === "scriptParam"
+                ? { [rule.settingField]: resolvedPayload ?? event.category }
+                : {}),
             }
-          } else {
-            callbacks.updateLayer(targetId, {
-              widgetConfig: {
-                ...targetLayer.widgetConfig,
-                [rule.settingField]: resolvedPayload ?? event.category,
-              },
-            })
+          }
+          if (applied.kit !== targetLayer.kit) patch.kit = applied.kit
+          if (applied.chart !== targetLayer.chart) patch.chart = applied.chart
+          if (Object.keys(patch).length > 0) {
+            callbacks.updateLayer(targetId, patch)
           }
         } else if (resolvedPayload && targetLayer.chart) {
           try {
@@ -5077,12 +5178,7 @@ export function executeChartInteractionAction(
     }
     case "run-script": {
       if (rule.actionPayload?.trim()) {
-        try {
-          const fn = new Function("event", "rule", "ctx", rule.actionPayload)
-          fn(event, rule, { callbacks, dispatchCustom })
-        } catch {
-          // ignore user script runtime error
-        }
+        callbacks.runScript?.(rule.actionPayload, event, rule)
       }
       return { handled: true, action: rule.action }
     }
@@ -5319,12 +5415,20 @@ function isBinaryTextureImageUrl(key: string, url: string): boolean {
 const STREAM_BINARY_CHUNK_MAX_BYTES = 512 * 1024
 const MAX_STREAM_BINARY_ASSET_BYTES = 128 * 1024 * 1024
 
+type BinaryAssetProgressHooks = {
+  onFetchStart?: (key: string) => void
+  onFetchBytes?: (key: string, loaded: number, total: number) => void
+  onRegistered?: (key: string) => void
+  onFetchFailed?: (key: string) => void
+}
+
 function syncBinaryAssets(
   binaryAssetUrls: ReadonlyMap<string, string> | undefined,
   uploaded: Set<string>,
   current: () => RawTwinCanvas | undefined,
   onError?: (url: string, message: string) => void,
   onSuccess?: () => void,
+  progressHooks?: BinaryAssetProgressHooks,
 ) {
   if (!binaryAssetUrls || binaryAssetUrls.size === 0) return
   const surface = current()
@@ -5367,10 +5471,9 @@ function syncBinaryAssets(
       const contentLengthHeader = resp.headers.get("content-length")
       const parsedLength =
         contentLengthHeader !== null ? Number.parseInt(contentLengthHeader, 10) : 0
+      const byteTotal = Number.isFinite(parsedLength) && parsedLength > 0 ? parsedLength : 0
       const expectedBytes =
-        Number.isFinite(parsedLength) && parsedLength > 0
-          ? Math.min(parsedLength, MAX_STREAM_BINARY_ASSET_BYTES + 1)
-          : 0
+        byteTotal > 0 ? Math.min(byteTotal, MAX_STREAM_BINARY_ASSET_BYTES + 1) : 0
       if (current() !== surface) {
         uploaded.delete(key)
         await resp.body.cancel().catch(() => undefined)
@@ -5384,6 +5487,7 @@ function syncBinaryAssets(
         throw err
       }
       const reader = resp.body.getReader()
+      let loadedBytes = 0
       try {
         while (true) {
           const { done, value } = await reader.read()
@@ -5396,6 +5500,7 @@ function syncBinaryAssets(
             await reader.cancel().catch(() => undefined)
             return
           }
+          loadedBytes += value.byteLength
           if (value.byteLength <= STREAM_BINARY_CHUNK_MAX_BYTES) {
             surface.append_binary_asset_chunk!(uploadId, value)
           } else {
@@ -5408,12 +5513,18 @@ function syncBinaryAssets(
               surface.append_binary_asset_chunk!(uploadId, value.subarray(offset, end))
             }
           }
+          if (depth === 0) {
+            progressHooks?.onFetchBytes?.(key, loadedBytes, byteTotal)
+          }
         }
         if (current() !== surface) {
           uploaded.delete(key)
           return
         }
         surface.commit_binary_asset_upload!(uploadId, initialMime)
+        if (depth === 0) {
+          progressHooks?.onRegistered?.(key)
+        }
         onSuccess?.()
         return
       } catch (err) {
@@ -5442,7 +5553,13 @@ function syncBinaryAssets(
       uploaded.delete(key)
       return
     }
+    if (depth === 0) {
+      progressHooks?.onFetchBytes?.(key, bytes.byteLength, bytes.byteLength)
+    }
     surface.register_binary_asset?.(key, mime, bytes)
+    if (depth === 0) {
+      progressHooks?.onRegistered?.(key)
+    }
     onSuccess?.()
 
     if (
@@ -5480,8 +5597,10 @@ function syncBinaryAssets(
   for (const [key, url] of binaryAssetUrls) {
     if (!key || !url || uploaded.has(key)) continue
     uploaded.add(key)
+    progressHooks?.onFetchStart?.(key)
     void fetchAndRegister(key, url, 0).catch((err: unknown) => {
       uploaded.delete(key)
+      progressHooks?.onFetchFailed?.(key)
       const msg = err instanceof Error ? err.message : "资源加载失败"
       onError?.(url, `资源加载失败（已回退默认渲染）：${url} (${msg})`)
     })
@@ -5927,13 +6046,25 @@ export class TwinCanvasHost {
   private gizmoMode: GizmoMode = "translate"
   private gizmoSpace: GizmoSpace = "global"
   private gizmoSnap = false
+  private guides2dState: { visible: boolean; vertical: number[]; horizontal: number[] } = {
+    visible: true,
+    vertical: [],
+    horizontal: [],
+  }
   private readonly controlSnapshots = new Map<string, Uint8Array>()
   private readonly controlOverlay: UnifiedControlOverlay
+  private mediaRuntimeHostCache?: { instance: RawTwinCanvas; host: MediaRuntimeHost }
   private readonly mediaRuntime = new MediaRuntimeManager(
     () => {
       const instance = this.instance
-      if (!instance) return undefined
-      return {
+      if (!instance) {
+        this.mediaRuntimeHostCache = undefined
+        return undefined
+      }
+      if (this.mediaRuntimeHostCache?.instance === instance) {
+        return this.mediaRuntimeHostCache.host
+      }
+      const host: MediaRuntimeHost = {
         registerImage: (key, rgba, width, height) => instance.register_image(key, rgba, width, height),
         registerExternalVideo: instance.register_external_video
           ? (key, video, premultipliedAlpha) =>
@@ -5950,9 +6081,12 @@ export class TwinCanvasHost {
         updateMediaRuntime: (id, snapshot) => instance.update_media_runtime?.(id, snapshot),
         onNaturalSize: (id, size) => this.onMediaAutoSize?.(id, size),
       }
+      this.mediaRuntimeHostCache = { instance, host }
+      return host
     },
     (layerId, trigger) => this.onMediaEvent(layerId, trigger),
   )
+  private readonly map2dPump = new Map2dAssetPump(() => this.instance)
 
   /** 监控 autoSize：自然尺寸回调（由 EditorViewport 转接到图层尺寸调整）。 */
   onMediaAutoSize?: (id: string, size: [number, number]) => void
@@ -5960,6 +6094,128 @@ export class TwinCanvasHost {
   /** 运行时控件交互观察者（预览弹层展示交互提示用）。 */
   private widgetNotice?: (kind: string, value: string) => void
   private readonly eventListeners = new Set<(event: TwinCanvasEvent) => void>()
+  private activeAssetBatchKeys: string[] = []
+  private readonly assetFetchStates = new Map<string, TwinAssetFetchEntry>()
+  private assetBatchEpoch = 0
+  private assetBatchReadyEmittedEpoch = -1
+  private latestAssetProgress?: TwinAssetProgress
+  private suppressInitialAssetStatus = false
+  private readonly assetReadyWaiters = new Set<{
+    resolve: (ready: boolean) => void
+    timer: ReturnType<typeof setTimeout>
+  }>()
+
+  /** Waits until the active binary asset batch finishes fetching and decoding, or times out. */
+  waitForAssetsReady(timeoutMs = 15_000): Promise<boolean> {
+    if (this.disposed) return Promise.resolve(false)
+    if (!this.latestAssetProgress || this.latestAssetProgress.allReady) {
+      return Promise.resolve(true)
+    }
+    return new Promise<boolean>((resolve) => {
+      const entry = {
+        resolve: (ready: boolean) => {
+          clearTimeout(entry.timer)
+          this.assetReadyWaiters.delete(entry)
+          resolve(ready)
+        },
+        timer: setTimeout(() => {
+          this.assetReadyWaiters.delete(entry)
+          resolve(false)
+        }, Math.max(0, timeoutMs)),
+      }
+      this.assetReadyWaiters.add(entry)
+    })
+  }
+
+  private resolveAllAssetReadyWaiters(ready: boolean) {
+    if (this.assetReadyWaiters.size === 0) return
+    const waiters = [...this.assetReadyWaiters]
+    this.assetReadyWaiters.clear()
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer)
+      waiter.resolve(ready)
+    }
+  }
+
+  private buildAssetProgressStatusFields() {
+    return this.latestAssetProgress
+      ? {
+          assetProgress: this.latestAssetProgress,
+          allAssetsReady: this.latestAssetProgress.allReady,
+        }
+      : {}
+  }
+
+  private syncAssetBatchKeys(binaryAssetUrls: ReadonlyMap<string, string> | undefined) {
+    const nextKeys: string[] = []
+    if (binaryAssetUrls) {
+      for (const [key, url] of binaryAssetUrls) {
+        if (key && url) nextKeys.push(key)
+      }
+    }
+    const prevSet = new Set(this.activeAssetBatchKeys)
+    const changed =
+      nextKeys.length !== this.activeAssetBatchKeys.length ||
+      nextKeys.some((k) => !prevSet.has(k))
+    if (changed) {
+      this.activeAssetBatchKeys = nextKeys
+      this.assetBatchEpoch += 1
+      this.latestAssetProgress = undefined
+    }
+    this.recomputeAssetProgress(changed)
+  }
+
+  private recomputeAssetProgress(forceEmit = false) {
+    if (this.disposed) return
+    const surface = this.instance
+    const resolveRustDecodeState =
+      surface && typeof surface.binary_asset_decode_state === "function"
+        ? (key: string) => surface.binary_asset_decode_state!(key)
+        : () => 2
+    const prev = this.latestAssetProgress
+    const next = computeBatchAssetProgress(
+      this.activeAssetBatchKeys,
+      this.assetFetchStates,
+      resolveRustDecodeState,
+      prev?.percent ?? 0,
+    )
+    const changed =
+      !prev ||
+      prev.total !== next.total ||
+      prev.settled !== next.settled ||
+      prev.failed !== next.failed ||
+      prev.percent !== next.percent ||
+      prev.allReady !== next.allReady
+    this.latestAssetProgress = next
+    if (next.allReady) {
+      this.resolveAllAssetReadyWaiters(true)
+      if (
+        next.total > 0 &&
+        this.assetBatchReadyEmittedEpoch !== this.assetBatchEpoch &&
+        typeof window !== "undefined" &&
+        typeof window.dispatchEvent === "function"
+      ) {
+        this.assetBatchReadyEmittedEpoch = this.assetBatchEpoch
+        window.dispatchEvent(
+          new CustomEvent("dt:all-assets-ready", {
+            detail: { epoch: this.assetBatchEpoch, progress: next },
+          }),
+        )
+      }
+    }
+    if ((changed || forceEmit) && this.instance && !this.suppressInitialAssetStatus) {
+      const assetWarning = this.binaryAssetWarning ?? this.videoAssetWarning
+      this.onStatus?.({
+        ready: Boolean(this.instance),
+        backend: this.backend,
+        canvas: this.canvas,
+        capabilities: this.capabilities,
+        ...(assetWarning ? { assetWarning } : {}),
+        assetProgress: next,
+        allAssetsReady: next.allReady,
+      })
+    }
+  }
 
   /** 注册运行时控件交互观察者（传 undefined 注销）。 */
   setWidgetNotice(notice: ((kind: string, value: string) => void) | undefined) {
@@ -6145,6 +6401,7 @@ export class TwinCanvasHost {
         backend: this.backend,
         capabilities: this.capabilities,
         assetWarning: this.binaryAssetWarning ?? this.videoAssetWarning,
+        ...this.buildAssetProgressStatusFields(),
         plottingDiagnostic: {
           layerId: event.layerId,
           nodeId: event.nodeId,
@@ -6162,6 +6419,7 @@ export class TwinCanvasHost {
         backend: this.backend,
         capabilities: this.capabilities,
         assetWarning: this.binaryAssetWarning ?? this.videoAssetWarning,
+        ...this.buildAssetProgressStatusFields(),
         fxDiagnostic: {
           ...(event.layerId ? { layerId: event.layerId } : {}),
           ...(event.nodeId ? { nodeId: event.nodeId } : {}),
@@ -6169,6 +6427,9 @@ export class TwinCanvasHost {
           ...(event.message ? { message: event.message } : {}),
         },
       })
+    }
+    if (event.type === "assetLoadProgress") {
+      this.recomputeAssetProgress()
     }
     if (event.type === "cameraChanged") {
       this.scheduleDynamicGisCameraTileStream(event.position, event.target, event.commit)
@@ -6187,7 +6448,15 @@ export class TwinCanvasHost {
     }
     if (event.type === "widgetInteraction") {
       if (event.kind !== "shallowWaterUpdate") {
-        if (event.kind !== "layer-mouseenter" && event.kind !== "layer-mouseleave") {
+        const isPassiveMap2d =
+          event.kind === "map2d" &&
+          (event.value.includes('"event":"cameraChanged"') ||
+            event.value.includes('"event":"drillChanged"'))
+        if (
+          event.kind !== "layer-mouseenter" &&
+          event.kind !== "layer-mouseleave" &&
+          !isPassiveMap2d
+        ) {
           this.pendingOutsideClickSeq += 1
         }
         if (event.kind === "media") this.mediaRuntime.command(event.layerId, event.value)
@@ -6542,12 +6811,19 @@ export class TwinCanvasHost {
         this.canvas.setAttribute?.("data-engine", chosen)
       }
       this.syncGizmoSettings()
+      this.sync2dGuides()
 
-      if (this.pendingInput) {
-        this.redraw(this.pendingInput)
-      } else {
-        this.lastAppliedInput = normalizedInput
+      this.suppressInitialAssetStatus = true
+      try {
+        if (this.pendingInput) {
+          this.redraw(this.pendingInput)
+        } else {
+          this.lastAppliedInput = normalizedInput
+        }
+      } finally {
+        this.suppressInitialAssetStatus = false
       }
+      this.map2dPump.start()
       this.onStatus?.({
         ready: true,
         backend: chosen,
@@ -6555,6 +6831,7 @@ export class TwinCanvasHost {
         capabilities,
         light3dActive: light3dPolicy.active,
         light3dPromptRequired: light3dPolicy.promptRequired,
+        ...this.buildAssetProgressStatusFields(),
       })
     } catch (error) {
       if (!this.disposed) {
@@ -6660,6 +6937,7 @@ export class TwinCanvasHost {
       if ((prevBits & neededBits) !== neededBits) {
         this.uploadedBinaryAssets.delete(key)
         this.uploadedBinaryAssetIntents.delete(key)
+        this.assetFetchStates.delete(key)
       }
     }
   }
@@ -6751,6 +7029,7 @@ export class TwinCanvasHost {
       ready: Boolean(this.instance),
       backend: this.backend,
       ...(assetWarning ? { assetWarning } : {}),
+      ...this.buildAssetProgressStatusFields(),
       capabilities: this.capabilities,
     })
   }
@@ -6784,6 +7063,7 @@ export class TwinCanvasHost {
       },
       cpuReadbackKeys,
     )
+    this.syncAssetBatchKeys(binaryAssetUrls)
     syncBinaryAssets(
       binaryAssetUrls,
       this.uploadedBinaryAssets,
@@ -6798,6 +7078,40 @@ export class TwinCanvasHost {
         if (this.disposed) return
         this.binaryAssetWarning = undefined
         this.emitAssetWarningStatus()
+      },
+      {
+        onFetchStart: (key) => {
+          this.assetFetchStates.set(key, { state: "fetching", bytesLoaded: 0, bytesTotal: 0 })
+          this.recomputeAssetProgress()
+        },
+        onFetchBytes: (key, loaded, total) => {
+          const prev = this.assetFetchStates.get(key)
+          if (prev?.state === "registered") return
+          this.assetFetchStates.set(key, {
+            state: "fetching",
+            bytesLoaded: loaded,
+            bytesTotal: total,
+          })
+          this.recomputeAssetProgress()
+        },
+        onRegistered: (key) => {
+          const prev = this.assetFetchStates.get(key)
+          this.assetFetchStates.set(key, {
+            state: "registered",
+            bytesLoaded: prev?.bytesLoaded ?? 0,
+            bytesTotal: prev?.bytesTotal ?? prev?.bytesLoaded ?? 0,
+          })
+          this.recomputeAssetProgress()
+        },
+        onFetchFailed: (key) => {
+          const prev = this.assetFetchStates.get(key)
+          this.assetFetchStates.set(key, {
+            state: "fetch_failed",
+            bytesLoaded: prev?.bytesLoaded ?? 0,
+            bytesTotal: prev?.bytesTotal ?? 0,
+          })
+          this.recomputeAssetProgress()
+        },
       },
     )
   }
@@ -6908,6 +7222,49 @@ export class TwinCanvasHost {
           nodeId: effect.nodeId,
           payload: effect.payload,
         })
+      } else if (effect.type === "noop") {
+        dispatchWin("dt:noop-payload", {
+          payloadJson: JSON.stringify(effect.event),
+          event: effect.event,
+          sourceId: effect.sourceId,
+        })
+      } else if (effect.type === "emitEvent") {
+        dispatchWin("dt:dev-event", {
+          eventName: effect.eventName,
+          payload: effect.payload,
+          layerId: effect.targetId,
+        })
+      } else if (effect.type === "refreshData") {
+        dispatchWin("dt:refresh-data", { targetId: effect.targetId })
+      } else if (effect.type === "fullscreen") {
+        if (typeof document !== "undefined") {
+          const mode = effect.mode.trim().toLowerCase()
+          if (mode === "exit" && document.fullscreenElement) {
+            void document.exitFullscreen?.()
+          } else if (mode === "enter" && !document.fullscreenElement) {
+            void document.documentElement.requestFullscreen?.()
+          } else if (document.fullscreenElement) {
+            void document.exitFullscreen?.()
+          } else {
+            void document.documentElement.requestFullscreen?.()
+          }
+        }
+      } else if (effect.type === "controlCarousel") {
+        dispatchWin("dt:control-carousel", { payload: effect.payload })
+      } else if (effect.type === "guestLogout") {
+        dispatchWin("dt:guest-logout", {})
+      } else if (effect.type === "payloadWrite") {
+        dispatchWin("dt:payload-write", { sourceId: effect.key, payload: effect.value })
+      } else if (effect.type === "clearPayload") {
+        dispatchWin("dt:clear-payload", { sourceId: effect.key })
+      } else if (effect.type === "runScript") {
+        dispatchWin("dt:run-script", { targetId: effect.targetId, payload: effect.payload })
+      } else if (effect.type === "controlCustom") {
+        dispatchWin("dt:control-custom", {
+          targetId: effect.targetId,
+          command: effect.command,
+          payload: effect.payload,
+        })
       }
     }
   }
@@ -6919,20 +7276,28 @@ export class TwinCanvasHost {
       rule.action === "camera-preset-flyto" ||
       rule.action === "switch-camera" ||
       rule.action === "fly-to"
+    const board = [input.foreboard, input.activeBoard, input.backboard].find((item) =>
+      item?.scene.cuboids?.some((layer) => layer.id === layerId),
+    )
+    const source = board?.scene.cuboids?.find((layer) => layer.id === layerId)
+    const ctx = {
+      event: {
+        layerId,
+        seriesIndex: 0,
+        dataIndex: 0,
+        category: source?.name ?? layerId,
+      },
+    }
     if (testRule) {
       if (isCameraRule(testRule) && (testRule.delayMs ?? 0) <= 0) {
         this.clearPendingCameraDelayTimers()
       }
       this.applyLayerInteractionResult(
         input,
-        this.layerInteractions.run(input, layerId, trigger, testRule),
+        this.layerInteractions.run(input, layerId, trigger, testRule, ctx),
       )
       return
     }
-    const board = [input.foreboard, input.activeBoard, input.backboard].find((item) =>
-      item?.scene.cuboids?.some((layer) => layer.id === layerId),
-    )
-    const source = board?.scene.cuboids?.find((layer) => layer.id === layerId)
     const matched = Array.isArray(source?.interactions)
       ? source.interactions.filter(
           (rule) =>
@@ -6949,7 +7314,7 @@ export class TwinCanvasHost {
       if (matched.some((rule) => isCameraRule(rule))) {
         this.clearPendingCameraDelayTimers()
       }
-      this.applyLayerInteractionResult(input, this.layerInteractions.run(input, layerId, trigger))
+      this.applyLayerInteractionResult(input, this.layerInteractions.run(input, layerId, trigger, undefined, ctx))
       return
     }
     const capturedEpoch = this.interactionEpoch
@@ -6966,7 +7331,7 @@ export class TwinCanvasHost {
         if (capturedEpoch !== this.interactionEpoch) return
         this.applyLayerInteractionResult(
           currentInput,
-          this.layerInteractions.run(currentInput, layerId, trigger, rule),
+          this.layerInteractions.run(currentInput, layerId, trigger, rule, ctx),
         )
       }
       if (delayMs > 0) {
@@ -7388,6 +7753,22 @@ export class TwinCanvasHost {
     }
   }
 
+  getIframeElement(layerId: string): HTMLIFrameElement | null {
+    return this.controlOverlay.getIframeElement(layerId)
+  }
+
+  callLayerEcharts(layerId: string, method: string, args: unknown[]): void {
+    this.controlOverlay.callLayerEcharts(layerId, method, args)
+  }
+
+  disposeLayerEcharts(layerId: string): void {
+    this.controlOverlay.disposeLayerEcharts(layerId)
+  }
+
+  clearLayerEcharts(): void {
+    this.controlOverlay.clearLayerEcharts()
+  }
+
   /** Forwards a raw `DTLB` v1 `ScriptInput` binary frame to the Worker attached via `attachLuaWorker`. */
   sendLuaInputBatch(bytes: Uint8Array): boolean {
     if (!this.instance?.send_lua_input_batch || this.disposed || bytes.byteLength === 0) {
@@ -7615,6 +7996,28 @@ export class TwinCanvasHost {
     this.syncGizmoSettings()
   }
 
+  private sync2dGuides() {
+    if (!this.instance) return
+    this.instance.set_2d_guides?.(
+      this.guides2dState.visible,
+      new Float32Array(this.guides2dState.vertical),
+      new Float32Array(this.guides2dState.horizontal),
+    )
+  }
+
+  set2dGuides(visible: boolean, vertical: number[], horizontal: number[]) {
+    this.guides2dState = {
+      visible,
+      vertical: vertical.slice(),
+      horizontal: horizontal.slice(),
+    }
+    this.sync2dGuides()
+  }
+
+  supportsNative2dGuides(): boolean {
+    return typeof this.instance?.set_2d_guides === "function"
+  }
+
   frameSelected() {
     this.instance?.frame_selected?.()
   }
@@ -7810,6 +8213,61 @@ export class TwinCanvasHost {
     }
   }
 
+  map2dFlyTo(layerId: string, lon: number, lat: number, zoom: number, durationMs = 500) {
+    this.instance?.map2d_fly_to?.(layerId, lon, lat, zoom, durationMs)
+  }
+
+  map2dDrillTo(layerId: string, adcode: string, name: string) {
+    this.instance?.map2d_drill_to?.(layerId, adcode, name)
+  }
+
+  map2dDrillBack(layerId: string): boolean {
+    return this.instance?.map2d_drill_back?.(layerId) ?? false
+  }
+
+  map2dGetCameraJson(layerId: string): string {
+    return this.instance?.map2d_get_camera_json?.(layerId) ?? "{}"
+  }
+
+  map2dPan(layerId: string, dx: number, dy: number) {
+    this.instance?.map2d_pan?.(layerId, dx, dy)
+  }
+
+  map2dZoom(layerId: string, zoomDelta: number) {
+    this.instance?.map2d_zoom?.(layerId, zoomDelta)
+  }
+
+  map2dSetEditingLayer(layerId: string) {
+    this.instance?.map2d_set_editing_layer?.(layerId)
+  }
+
+  map2dUnproject(
+    layerId: string,
+    localX: number,
+    localY: number,
+    width: number,
+    height: number,
+  ): [number, number] | null {
+    const raw = this.instance?.map2d_unproject?.(layerId, localX, localY, width, height)
+    if (!raw) return null
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (
+        Array.isArray(parsed) &&
+        parsed.length >= 2 &&
+        typeof parsed[0] === "number" &&
+        typeof parsed[1] === "number" &&
+        Number.isFinite(parsed[0]) &&
+        Number.isFinite(parsed[1])
+      ) {
+        return [parsed[0], parsed[1]]
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+
   dispose() {
     this.disposed = true
     this.clearPendingInteractionDelayTimers()
@@ -7824,11 +8282,16 @@ export class TwinCanvasHost {
     this.eventListeners.clear()
     this.controlOverlay.dispose()
     this.mediaRuntime.dispose()
+    this.map2dPump.dispose()
     this.videoTextures.dispose()
     this.controlSnapshots.clear()
     this.uploadedCpuIntents.clear()
     this.uploadedBinaryAssetIntents.clear()
     this.uploadedBinaryAssets.clear()
+    this.assetFetchStates.clear()
+    this.activeAssetBatchKeys = []
+    this.latestAssetProgress = undefined
+    this.resolveAllAssetReadyWaiters(false)
     this.lastDocumentHints = undefined
     this.pendingInput = undefined
     this.pendingWire = undefined

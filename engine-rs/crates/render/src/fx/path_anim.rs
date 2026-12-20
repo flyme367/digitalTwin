@@ -1,13 +1,16 @@
 //! Waypoint / spline path animation & passed/unpassed trail mesh (`F14.2`).
 
+use std::collections::HashMap;
+
 use bevy::{
+    animation::AnimationPlayer,
     asset::RenderAssetUsages,
     light::{NotShadowCaster, NotShadowReceiver},
     math::Affine2,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
-use digitaltwin_scene::{TwinNodePayload, TwinPathTrailKind, TwinPropValue};
+use digitaltwin_scene::{TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument, TwinSceneNode};
 
 use crate::{
     registry::{NodeVisualRegistry, NodeWorldBounds},
@@ -15,7 +18,9 @@ use crate::{
 };
 
 use super::{
-    FxDiagnosticCode, FxDiagnostics, gltf_anim::GltfAnimConfig, prop_bool, prop_f32, prop_str,
+    FxDiagnosticCode, FxDiagnostics,
+    gltf_anim::{GltfAnimConfig, build_gltf_anim_config},
+    prop_bool, prop_f32, prop_str,
 };
 
 /// Active path animation component mutating a target node along waypoints and updating passed/unpassed trails.
@@ -110,6 +115,13 @@ pub struct PathAnimationRunner {
     /// Cached unrotated target local AABB size (meters) captured once so rotated picking AABB
     /// stays accurate without growing frame-over-frame.
     pub target_local_size: Option<[f32; 3]>,
+    /// Local forward-axis alignment rotation applied after `looking_at(tangent, up) * pitch`.
+    /// Remastered `+Z`-forward vehicles & characters use `Quat::from_rotation_y(PI)` so they
+    /// drive/walk forward instead of backwards; `-Z`-forward assets (`hatchback-white`, primitives)
+    /// use `Quat::IDENTITY`.
+    pub model_forward_rot: Quat,
+    /// Previous world position used to derive instantaneous speed for realtime paths.
+    pub last_world_pos: Option<Vec3>,
 }
 
 impl Default for PathAnimationRunner {
@@ -153,14 +165,122 @@ impl Default for PathAnimationRunner {
             enable_animation_blending: false,
             idle_animation: String::new(),
             walk_animation: String::new(),
-            walk_speed_threshold: 2.0,
+            walk_speed_threshold: 1.0,
             run_animation: String::new(),
-            run_speed_threshold: 5.0,
+            run_speed_threshold: 3.0,
             is_camera_path: false,
             is_realtime: false,
             target_local_size: None,
+            model_forward_rot: Quat::IDENTITY,
+            last_world_pos: None,
         }
     }
+}
+
+/// Resolves the local forward-axis alignment rotation for a path-animated target node.
+///
+/// Bevy's `Transform::looking_at(tangent, up)` aligns local `-Z` with `tangent`.
+/// Legacy Sculta `hatchback-white.glb` and standard primitives face `-Z` (`Quat::IDENTITY`),
+/// whereas all 51 remastered HD `vehicles/*.glb`, all 15 `people-animals/*.glb`, `ai-samples/bus`,
+/// `ai-samples/cat`, and `military-kit/*.glb` follow the glTF 2.0 `+Z` forward convention and
+/// require `Quat::from_rotation_y(PI)` so they drive/walk nose-first along the path.
+#[must_use]
+pub fn resolve_target_forward_rotation(target_node: Option<&TwinSceneNode>) -> Quat {
+    let Some(node) = target_node else {
+        return Quat::IDENTITY;
+    };
+    if let Some(axis) = prop_str(node, &["forwardAxis", "modelForwardAxis", "forward-axis"]) {
+        match axis.trim().to_ascii_lowercase().as_str() {
+            "+z" | "posz" => return Quat::from_rotation_y(std::f32::consts::PI),
+            "-z" | "negz" => return Quat::IDENTITY,
+            "+x" | "posx" => return Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            "-x" | "negx" => return Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+            _ => {}
+        }
+    }
+    let url = match &node.payload {
+        Some(TwinNodePayload::GltfModel { model_url, .. }) if !model_url.trim().is_empty() => {
+            model_url.trim()
+        }
+        _ => prop_str(node, &["modelUrl", "gltfUrl"]).unwrap_or(""),
+    };
+    let url_lower = url.to_ascii_lowercase();
+    if url_lower.contains("hatchback-white") {
+        return Quat::IDENTITY;
+    }
+    let slug_lower = prop_str(node, &["modellibSlug", "configSchema"])
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let is_plus_z_asset = url_lower.contains("/kits/modellib/glb/vehicles/")
+        || url_lower.contains("/kits/modellib/glb/people-animals/")
+        || url_lower.contains("/kits/modellib/glb/military-kit/")
+        || url_lower.contains("/kits/modellib/glb/ai-samples/bus.glb")
+        || url_lower.contains("/kits/modellib/glb/ai-samples/cat.glb")
+        || matches!(
+            slug_lower.as_str(),
+            "vehicles" | "people-animals" | "people-animals-animated" | "people-animals-static" | "military-kit"
+        );
+    if is_plus_z_asset {
+        Quat::from_rotation_y(std::f32::consts::PI)
+    } else {
+        Quat::IDENTITY
+    }
+}
+
+/// Resolves a walk-animation clip reference (which may be a child `animation` node ID like
+/// `"node-xxx-2"`, explicit `"none"` to disable this phase, or a clip name like `"walk"`) into a
+/// normalized clip name.
+#[must_use]
+fn resolve_walk_clip_name(
+    raw: &str,
+    fallback_token: &str,
+    target_node_id: &str,
+    twin_doc: &TwinSceneDocument,
+    auto_discover: bool,
+) -> String {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("none") {
+        // Explicit "无" ("none") disables this blending phase without auto-discovering it back.
+        return String::new();
+    }
+    if !trimmed.is_empty() {
+        if let Some(child) = twin_doc.nodes.iter().find(|n| n.id == trimmed) {
+            let resolved = prop_str(child, &["animation-name", "activeClip", "clipName"])
+                .unwrap_or(child.name.as_str())
+                .trim();
+            if !resolved.is_empty() {
+                return resolved.to_owned();
+            }
+        }
+        return trimmed.to_owned();
+    }
+    if auto_discover && !target_node_id.is_empty() {
+        let mut fallback_match: Option<String> = None;
+        for child in &twin_doc.nodes {
+            if child.parent_id.as_deref() != Some(target_node_id) {
+                continue;
+            }
+            let is_anim = prop_str(child, &["kitPieceType", "pieceType"])
+                .is_some_and(|k| k.eq_ignore_ascii_case("animation"));
+            if !is_anim {
+                continue;
+            }
+            let label = prop_str(child, &["animation-name", "activeClip", "clipName"])
+                .unwrap_or(child.name.as_str())
+                .trim();
+            let norm = label.to_ascii_lowercase();
+            if norm == fallback_token {
+                return label.to_owned();
+            }
+            if fallback_match.is_none() && norm.contains(fallback_token) {
+                fallback_match = Some(label.to_owned());
+            }
+        }
+        if let Some(found) = fallback_match {
+            return found;
+        }
+    }
+    String::new()
 }
 
 fn catmull_rom_point(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
@@ -491,8 +611,16 @@ fn build_trail_mesh(
     mesh
 }
 
-/// Spawns a `PathAnimation` runner entity and its passed/unpassed trail child meshes (`F14.2`).
-pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpawnOutcome {
+struct ParsedPathSpec {
+    runner: PathAnimationRunner,
+    passed_mat: StandardMaterial,
+    unpassed_mat: StandardMaterial,
+    passed_pts: Vec<Vec3>,
+    unpassed_pts: Vec<Vec3>,
+    has_explicit_progress: bool,
+}
+
+fn parse_path_animation_spec(ctx: &NodeSpawnContext<'_, '_, '_>) -> Option<ParsedPathSpec> {
     let Some(TwinNodePayload::PathAnimation {
         target_node_id,
         waypoints,
@@ -508,7 +636,7 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         ext,
     }) = &ctx.node.payload
     else {
-        return NodeSpawnOutcome::FallbackProxy;
+        return None;
     };
 
     let raw_pts: Vec<Vec3> = waypoints
@@ -539,6 +667,9 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
     let (cum_lengths, total_length) = compute_arc_lengths(&pts);
 
     let enable = prop_bool(ctx.node, &["enable", "enabled"], true);
+    let target_node = (!target_node_id.is_empty())
+        .then(|| ctx.twin_doc.nodes.iter().find(|n| n.id == *target_node_id))
+        .flatten();
     let follow_rot_keys = [
         "sync-rotation",
         "syncRotation",
@@ -550,21 +681,16 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         .any(|k| ctx.node.extra_props.contains_key(*k))
     {
         prop_bool(ctx.node, &follow_rot_keys, true)
-    } else if let Some(target_node) = ctx
-        .twin_doc
-        .nodes
-        .iter()
-        .find(|n| !target_node_id.is_empty() && n.id == *target_node_id)
-    {
+    } else if let Some(tn) = target_node {
         if follow_rot_keys
             .iter()
-            .any(|k| target_node.extra_props.contains_key(*k))
+            .any(|k| tn.extra_props.contains_key(*k))
         {
-            prop_bool(target_node, &follow_rot_keys, true)
+            prop_bool(tn, &follow_rot_keys, true)
         } else if let Some(TwinNodePayload::Primitive {
             follow_path_rotation,
             ..
-        }) = &target_node.payload
+        }) = &tn.payload
         {
             *follow_path_rotation
         } else {
@@ -573,6 +699,7 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
     } else {
         true
     };
+    let model_forward_rot = resolve_target_forward_rotation(target_node);
     let use_node_rotation = resolve_ext_bool(
         &["useNodeRotation", "use-node-rotation"],
         ext.use_node_rotation,
@@ -700,6 +827,10 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         });
     let (min_frac, max_frac) =
         frame_window_with_total(subframes, safe_start, safe_end, total_frames);
+    let has_explicit_progress = ctx.node.extra_props.contains_key("previewProgress")
+        || ctx.node.extra_props.contains_key("animation-go-frame")
+        || ctx.node.extra_props.contains_key("animationGoFrame")
+        || ctx.node.extra_props.contains_key("goFrame");
     let initial_progress = if ctx.node.extra_props.contains_key("previewProgress") {
         let p = prop_f32(ctx.node, &["previewProgress"], 0.0).clamp(0.0, 1.0);
         (min_frac + (max_frac - min_frac) * p).clamp(min_frac, max_frac)
@@ -731,20 +862,6 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
     };
     let (passed_pts, unpassed_pts) =
         split_polyline_at(&pts, &cum_lengths, total_length, initial_progress);
-    let passed_mesh = ctx.meshes.add(build_trail_mesh(
-        &passed_pts,
-        *trail_kind,
-        safe_trail_size,
-        passed_uv_scale,
-        passed_uv_scale_v,
-    ));
-    let unpassed_mesh = ctx.meshes.add(build_trail_mesh(
-        &unpassed_pts,
-        *trail_kind,
-        safe_trail_size,
-        unpassed_uv_scale,
-        unpassed_uv_scale_v,
-    ));
 
     let resolve_tex = |url: &Option<String>| {
         url.as_deref()
@@ -758,7 +875,7 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         resolve_trail_alpha_mode(ext.transparency_mode, &ext.alpha_mode_name, trail_alpha);
     let passed_has_tex = passed_tex.is_some();
     let unpassed_has_tex = unpassed_tex.is_some();
-    let passed_mat = ctx.materials.add(StandardMaterial {
+    let passed_mat = StandardMaterial {
         base_color: if passed_has_tex {
             Color::srgba(1.0, 1.0, 1.0, trail_alpha)
         } else {
@@ -771,8 +888,8 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         alpha_mode: trail_alpha_mode,
         uv_transform: Affine2::IDENTITY,
         ..default()
-    });
-    let unpassed_mat = ctx.materials.add(StandardMaterial {
+    };
+    let unpassed_mat = StandardMaterial {
         base_color: if unpassed_has_tex {
             Color::srgba(1.0, 1.0, 1.0, trail_alpha)
         } else {
@@ -789,7 +906,7 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         },
         uv_transform: Affine2::IDENTITY,
         ..default()
-    });
+    };
 
     let raw_offset = Vec3::from_array(ext.offset);
     let offset = if raw_offset.is_finite() {
@@ -803,10 +920,134 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         0.0
     };
 
+    let is_walk_animation = ext.is_walk_animation
+        || prop_str(ctx.node, &["kitPieceType", "pieceType"])
+            .is_some_and(|k| k.eq_ignore_ascii_case("walk-animation"));
+    let enable_animation_blending = resolve_ext_bool(
+        &["enableAnimationBlending", "enable-animation-blending"],
+        ext.enable_animation_blending,
+    );
+    let idle_animation = resolve_walk_clip_name(
+        &ext.idle_animation,
+        "idle",
+        target_node_id,
+        ctx.twin_doc,
+        is_walk_animation,
+    );
+    let walk_animation = resolve_walk_clip_name(
+        &ext.walk_animation,
+        "walk",
+        target_node_id,
+        ctx.twin_doc,
+        is_walk_animation,
+    );
+    let run_animation = resolve_walk_clip_name(
+        &ext.run_animation,
+        "run",
+        target_node_id,
+        ctx.twin_doc,
+        is_walk_animation,
+    );
+
+    let runner = PathAnimationRunner {
+        slot: ctx.slot,
+        node_id: ctx.node.id.clone(),
+        target_node_id: target_node_id.clone(),
+        waypoints: pts,
+        cum_lengths,
+        total_length,
+        trail_kind: *trail_kind,
+        trail_size: safe_trail_size,
+        uv_scale,
+        passed_uv_scale,
+        passed_uv_scale_v,
+        unpassed_uv_scale,
+        unpassed_uv_scale_v,
+        trail_alpha,
+        show_trail,
+        hide_passed,
+        hide_unpassed,
+        enable,
+        playing: prop_bool(
+            ctx.node,
+            &["play-animation", "playAnimation", "playing"],
+            *playing,
+        ),
+        loop_anim: *loop_anim,
+        speed: safe_speed,
+        subframes,
+        total_frames,
+        start_frame: safe_start,
+        end_frame: safe_end,
+        follow_rotation,
+        offset,
+        up_down_angle_deg,
+        use_node_rotation,
+        base_rotation: None,
+        progress: initial_progress,
+        passed_entity: None,
+        unpassed_entity: None,
+        last_baked_progress: initial_progress,
+        is_walk_animation,
+        enable_animation_blending,
+        idle_animation,
+        walk_animation,
+        walk_speed_threshold: if ext.walk_speed_threshold.is_finite() {
+            ext.walk_speed_threshold.max(0.0)
+        } else {
+            1.0
+        },
+        run_animation,
+        run_speed_threshold: if ext.run_speed_threshold.is_finite() {
+            ext.run_speed_threshold.max(0.0)
+        } else {
+            3.0
+        },
+        is_camera_path: prop_str(ctx.node, &["kitPieceType", "pieceType"])
+            .is_some_and(|k| k.eq_ignore_ascii_case("camera-path")),
+        is_realtime,
+        target_local_size: None,
+        model_forward_rot,
+        last_world_pos: None,
+    };
+
+    Some(ParsedPathSpec {
+        runner,
+        passed_mat,
+        unpassed_mat,
+        passed_pts,
+        unpassed_pts,
+        has_explicit_progress,
+    })
+}
+
+/// Spawns a `PathAnimation` runner entity and its passed/unpassed trail child meshes (`F14.2`).
+pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpawnOutcome {
+    let Some(mut spec) = parse_path_animation_spec(ctx) else {
+        return NodeSpawnOutcome::FallbackProxy;
+    };
+
+    let passed_mesh = ctx.meshes.add(build_trail_mesh(
+        &spec.passed_pts,
+        spec.runner.trail_kind,
+        spec.runner.trail_size,
+        spec.runner.passed_uv_scale,
+        spec.runner.passed_uv_scale_v,
+    ));
+    let unpassed_mesh = ctx.meshes.add(build_trail_mesh(
+        &spec.unpassed_pts,
+        spec.runner.trail_kind,
+        spec.runner.trail_size,
+        spec.runner.unpassed_uv_scale,
+        spec.runner.unpassed_uv_scale_v,
+    ));
+    let passed_mat = ctx.materials.add(spec.passed_mat);
+    let unpassed_mat = ctx.materials.add(spec.unpassed_mat);
+
     let runner_entity = ctx
         .commands
         .spawn((
-            Transform::from_translation(offset),
+            Transform::from_translation(spec.runner.offset),
             Visibility::Inherited,
             ctx.render_layer.clone(),
             TwinSceneEntity {
@@ -820,17 +1061,18 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
     // animated target in the Layer Tree (e.g. `俩厢车白1 -> 路径动画1`), do NOT parent the
     // trail runner under the moving target entity, or the trail meshes would move/rotate
     // with the vehicle instead of staying anchored to the ground.
-    let parented_under_target = !target_node_id.is_empty()
-        && ctx.node.parent_id.as_deref() == Some(target_node_id.as_str());
+    let parented_under_target = !spec.runner.target_node_id.is_empty()
+        && ctx.node.parent_id.as_deref() == Some(spec.runner.target_node_id.as_str());
     if !parented_under_target && let Some(parent) = ctx.parent_entity {
         ctx.commands.entity(runner_entity).insert(ChildOf(parent));
     }
 
-    let passed_vis = if show_trail && !hide_passed && passed_pts.len() >= 2 {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let passed_vis =
+        if spec.runner.show_trail && !spec.runner.hide_passed && spec.passed_pts.len() >= 2 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     let passed_entity = ctx
         .commands
         .spawn((
@@ -849,11 +1091,12 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
             ChildOf(runner_entity),
         ))
         .id();
-    let unpassed_vis = if show_trail && !hide_unpassed && unpassed_pts.len() >= 2 {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    };
+    let unpassed_vis =
+        if spec.runner.show_trail && !spec.runner.hide_unpassed && spec.unpassed_pts.len() >= 2 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
     let unpassed_entity = ctx
         .commands
         .spawn((
@@ -873,59 +1116,9 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         ))
         .id();
 
-    ctx.commands
-        .entity(runner_entity)
-        .insert(PathAnimationRunner {
-            slot: ctx.slot,
-            node_id: ctx.node.id.clone(),
-            target_node_id: target_node_id.clone(),
-            waypoints: pts,
-            cum_lengths,
-            total_length,
-            trail_kind: *trail_kind,
-            trail_size: safe_trail_size,
-            uv_scale,
-            passed_uv_scale,
-            passed_uv_scale_v,
-            unpassed_uv_scale,
-            unpassed_uv_scale_v,
-            trail_alpha,
-            show_trail,
-            hide_passed,
-            hide_unpassed,
-            enable,
-            playing: prop_bool(
-                ctx.node,
-                &["play-animation", "playAnimation", "playing"],
-                *playing,
-            ),
-            loop_anim: *loop_anim,
-            speed: safe_speed,
-            subframes,
-            total_frames,
-            start_frame: safe_start,
-            end_frame: safe_end,
-            follow_rotation,
-            offset,
-            up_down_angle_deg,
-            use_node_rotation,
-            base_rotation: None,
-            progress: initial_progress,
-            passed_entity: Some(passed_entity),
-            unpassed_entity: Some(unpassed_entity),
-            last_baked_progress: initial_progress,
-            is_walk_animation: ext.is_walk_animation,
-            enable_animation_blending: ext.enable_animation_blending,
-            idle_animation: ext.idle_animation.clone(),
-            walk_animation: ext.walk_animation.clone(),
-            walk_speed_threshold: ext.walk_speed_threshold,
-            run_animation: ext.run_animation.clone(),
-            run_speed_threshold: ext.run_speed_threshold,
-            is_camera_path: prop_str(ctx.node, &["kitPieceType", "pieceType"])
-                .is_some_and(|k| k.eq_ignore_ascii_case("camera-path")),
-            is_realtime,
-            target_local_size: None,
-        });
+    spec.runner.passed_entity = Some(passed_entity);
+    spec.runner.unpassed_entity = Some(unpassed_entity);
+    ctx.commands.entity(runner_entity).insert(spec.runner);
 
     ctx.visual_registry
         .register_root(ctx.slot, &ctx.node.id, runner_entity);
@@ -935,6 +1128,314 @@ pub fn spawn_path_animation_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> Node
         .register_child(ctx.slot, &ctx.node.id, unpassed_entity);
 
     NodeSpawnOutcome::Handled
+}
+
+#[derive(Debug, Clone)]
+struct TargetRestState {
+    local_transform: Option<Transform>,
+    default_playing: bool,
+    default_active_clip: Option<String>,
+    default_speed: f32,
+}
+
+fn collect_target_rest_states(
+    slot: usize,
+    twin_doc: &TwinSceneDocument,
+    authored_tfs: Option<&HashMap<String, (Transform, Transform)>>,
+) -> HashMap<String, TargetRestState> {
+    let mut map = HashMap::with_capacity(twin_doc.nodes.len());
+    for node in &twin_doc.nodes {
+        if node.id.is_empty() {
+            continue;
+        }
+        let local_transform = authored_tfs
+            .and_then(|tfs| tfs.get(node.id.as_str()).map(|(local, _)| *local))
+            .or_else(|| {
+                let pos = Vec3::from_array(node.position);
+                let scale = Vec3::from_array(node.scale);
+                let rot_deg = node.rotation_deg;
+                if pos.is_finite() && scale.is_finite() && rot_deg.iter().all(|v| v.is_finite()) {
+                    let rot = Quat::from_euler(
+                        EulerRot::YXZ,
+                        rot_deg[1].to_radians(),
+                        rot_deg[0].to_radians(),
+                        rot_deg[2].to_radians(),
+                    );
+                    Some(Transform {
+                        translation: pos,
+                        rotation: rot,
+                        scale,
+                    })
+                } else {
+                    None
+                }
+            });
+        let anim = build_gltf_anim_config(slot, node, twin_doc);
+        let (default_playing, default_active_clip, default_speed) = match anim {
+            Some(cfg) => (cfg.playing, cfg.active_clip, cfg.speed),
+            None => (false, None, 1.0),
+        };
+        map.insert(
+            node.id.clone(),
+            TargetRestState {
+                local_transform,
+                default_playing,
+                default_active_clip,
+                default_speed,
+            },
+        );
+    }
+    map
+}
+
+fn pause_descendant_animation_players(world: &mut World, root: Entity) {
+    let mut stack = vec![root];
+    let mut visited = Vec::new();
+    while let Some(ent) = stack.pop() {
+        visited.push(ent);
+        if let Some(children) = world.get::<Children>(ent) {
+            for child in children.iter() {
+                stack.push(child);
+            }
+        }
+    }
+    for ent in visited {
+        if let Some(mut player) = world.get_mut::<AnimationPlayer>(ent) {
+            for (_, active) in player.playing_animations_mut() {
+                active.pause();
+            }
+        }
+    }
+}
+
+/// Zero-flicker in-place updater for an existing [`PathAnimationRunner`] entity and its trail
+/// child meshes/materials. Preserves live animation `progress` across speed/trail/offset/blending
+/// edits without despawning the target vehicle/character GLB, and cleanly resets any previously
+/// bound target when `target_node_id` or `enable_animation_blending` changes.
+pub fn queue_path_animation_in_place_update(
+    runner_entity: Entity,
+    ctx: &mut NodeSpawnContext<'_, '_, '_>,
+    authored_tfs: Option<&HashMap<String, (Transform, Transform)>>,
+) -> bool {
+    let Some(spec) = parse_path_animation_spec(ctx) else {
+        return false;
+    };
+    let node_visible = ctx.node.visible;
+    let rest_states = collect_target_rest_states(ctx.slot, ctx.twin_doc, authored_tfs);
+    ctx.commands.queue(move |world: &mut World| {
+        let Some(existing) = world.get::<PathAnimationRunner>(runner_entity).cloned() else {
+            return;
+        };
+        let slot = existing.slot;
+        let old_target_id = existing.target_node_id.clone();
+        let mut next = spec.runner;
+        next.passed_entity = existing.passed_entity;
+        next.unpassed_entity = existing.unpassed_entity;
+        let target_changed = next.target_node_id != old_target_id;
+        next.base_rotation = if target_changed {
+            None
+        } else {
+            existing.base_rotation
+        };
+        next.target_local_size = if target_changed {
+            None
+        } else {
+            existing.target_local_size
+        };
+        next.last_world_pos = if target_changed {
+            None
+        } else {
+            existing.last_world_pos
+        };
+
+        // If `target_node_id` switched away from a previously driven vehicle/person, restore its
+        // authored Transform, live pose, and idle/stationary `GltfAnimConfig` so it never stays
+        // stuck running or spinning wheels in place.
+        if target_changed && !old_target_id.is_empty() {
+            let old_ent = world
+                .get_resource::<NodeVisualRegistry>()
+                .and_then(|reg| reg.get(slot, &old_target_id))
+                .and_then(|rec| rec.root_entity);
+            if let Some(old_ent) = old_ent {
+                let rest = rest_states.get(&old_target_id);
+                if let Some(authored_tf) = rest.and_then(|r| r.local_transform) {
+                    if let Some(mut tf) = world.get_mut::<Transform>(old_ent) {
+                        *tf = authored_tf;
+                    }
+                    let yaw = authored_tf.rotation.to_euler(EulerRot::YXZ).0;
+                    if let Some(mut reg) = world.get_resource_mut::<NodeVisualRegistry>() {
+                        reg.set_live_node_pose(
+                            slot,
+                            &old_target_id,
+                            authored_tf.translation.into(),
+                            yaw,
+                        );
+                    }
+                }
+                let rest_playing = rest.is_some_and(|r| r.default_playing);
+                if let Some(mut anim_cfg) = world.get_mut::<GltfAnimConfig>(old_ent) {
+                    anim_cfg.path_driven = false;
+                    anim_cfg.path_locomotion_speed = Some(0.0);
+                    anim_cfg.path_walk_blending = false;
+                    if let Some(r) = rest {
+                        anim_cfg.playing = r.default_playing;
+                        anim_cfg.active_clip = r.default_active_clip.clone();
+                        anim_cfg.speed = r.default_speed;
+                    } else {
+                        anim_cfg.playing = false;
+                    }
+                }
+                if !rest_playing {
+                    pause_descendant_animation_players(world, old_ent);
+                }
+            }
+        }
+
+        // If animation blending was disabled in-place on the same target, clear walk-blending
+        // immediately and restore the target's authored default clip/playing state.
+        let was_blending = existing.is_walk_animation && existing.enable_animation_blending;
+        let will_blend = next.is_walk_animation && next.enable_animation_blending;
+        if !target_changed && was_blending && !will_blend && !next.target_node_id.is_empty() {
+            let cur_ent = world
+                .get_resource::<NodeVisualRegistry>()
+                .and_then(|reg| reg.get(slot, &next.target_node_id))
+                .and_then(|rec| rec.root_entity);
+            if let Some(cur_ent) = cur_ent {
+                let rest = rest_states.get(&next.target_node_id);
+                if let Some(mut anim_cfg) = world.get_mut::<GltfAnimConfig>(cur_ent) {
+                    anim_cfg.path_walk_blending = false;
+                    if let Some(r) = rest {
+                        anim_cfg.playing = r.default_playing;
+                        anim_cfg.active_clip = r.default_active_clip.clone();
+                        anim_cfg.speed = r.default_speed;
+                    } else {
+                        anim_cfg.playing = false;
+                        anim_cfg.active_clip = None;
+                    }
+                }
+            }
+        }
+
+        // Guard: if runner was previously parented under its now-targeted entity, detach to world
+        // space so trail meshes stay anchored to the ground rather than moving with the target.
+        if !next.target_node_id.is_empty() {
+            let new_target_ent = world
+                .get_resource::<NodeVisualRegistry>()
+                .and_then(|reg| reg.get(slot, &next.target_node_id))
+                .and_then(|rec| rec.root_entity);
+            if let Some(target_ent) = new_target_ent
+                && world
+                    .get::<ChildOf>(runner_entity)
+                    .is_some_and(|p| p.parent() == target_ent)
+            {
+                world.entity_mut(runner_entity).remove::<ChildOf>();
+            }
+        }
+
+        let (min_frac, max_frac) = frame_window_with_total(
+            next.subframes,
+            next.start_frame,
+            next.end_frame,
+            next.total_frames,
+        );
+        if !spec.has_explicit_progress && !next.is_realtime && existing.progress.is_finite() {
+            next.progress = existing.progress.clamp(min_frac, max_frac);
+        }
+
+        let (passed_pts, unpassed_pts) = split_polyline_at(
+            &next.waypoints,
+            &next.cum_lengths,
+            next.total_length,
+            next.progress,
+        );
+        next.last_baked_progress = next.progress;
+
+        let passed_ent = next.passed_entity;
+        let unpassed_ent = next.unpassed_entity;
+        let trail_kind = next.trail_kind;
+        let trail_size = next.trail_size;
+        let passed_uv_u = next.passed_uv_scale;
+        let passed_uv_v = next.passed_uv_scale_v;
+        let unpassed_uv_u = next.unpassed_uv_scale;
+        let unpassed_uv_v = next.unpassed_uv_scale_v;
+        let show_trail = next.show_trail && node_visible;
+        let hide_passed = next.hide_passed;
+        let hide_unpassed = next.hide_unpassed;
+        let offset = next.offset;
+
+        if let Some(mut tf) = world.get_mut::<Transform>(runner_entity) {
+            tf.translation = offset;
+        }
+        if let Some(mut vis) = world.get_mut::<Visibility>(runner_entity) {
+            *vis = if node_visible {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+        if let Some(mut runner_comp) = world.get_mut::<PathAnimationRunner>(runner_entity) {
+            *runner_comp = next;
+        }
+
+        if let Some(pe) = passed_ent {
+            let mesh_h = world.get::<Mesh3d>(pe).map(|m| m.0.clone());
+            let mat_h = world
+                .get::<MeshMaterial3d<StandardMaterial>>(pe)
+                .map(|m| m.0.clone());
+            if let Some(mh) = mesh_h
+                && let Some(mut meshes) = world.get_resource_mut::<Assets<Mesh>>()
+                && let Some(mut m) = meshes.get_mut(&mh)
+            {
+                *m = build_trail_mesh(&passed_pts, trail_kind, trail_size, passed_uv_u, passed_uv_v);
+            }
+            if let Some(mh) = mat_h
+                && let Some(mut mats) = world.get_resource_mut::<Assets<StandardMaterial>>()
+                && let Some(mut mat) = mats.get_mut(&mh)
+            {
+                *mat = spec.passed_mat;
+            }
+            if let Some(mut vis) = world.get_mut::<Visibility>(pe) {
+                *vis = if show_trail && !hide_passed && passed_pts.len() >= 2 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
+
+        if let Some(ue) = unpassed_ent {
+            let mesh_h = world.get::<Mesh3d>(ue).map(|m| m.0.clone());
+            let mat_h = world
+                .get::<MeshMaterial3d<StandardMaterial>>(ue)
+                .map(|m| m.0.clone());
+            if let Some(mh) = mesh_h
+                && let Some(mut meshes) = world.get_resource_mut::<Assets<Mesh>>()
+                && let Some(mut m) = meshes.get_mut(&mh)
+            {
+                *m = build_trail_mesh(
+                    &unpassed_pts,
+                    trail_kind,
+                    trail_size,
+                    unpassed_uv_u,
+                    unpassed_uv_v,
+                );
+            }
+            if let Some(mh) = mat_h
+                && let Some(mut mats) = world.get_resource_mut::<Assets<StandardMaterial>>()
+                && let Some(mut mat) = mats.get_mut(&mh)
+            {
+                *mat = spec.unpassed_mat;
+            }
+            if let Some(mut vis) = world.get_mut::<Visibility>(ue) {
+                *vis = if show_trail && !hide_unpassed && unpassed_pts.len() >= 2 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+            }
+        }
+    });
+    true
 }
 
 fn frame_window_with_total(
@@ -1020,6 +1521,21 @@ pub fn step_path_animations(
     let dt = time.delta_secs().min(0.1);
     for mut runner in &mut runners_q {
         if !runner.enable {
+            if let Some(target_entity) = registry
+                .get(runner.slot, &runner.target_node_id)
+                .and_then(|rec| rec.root_entity)
+                && let Ok(mut anim_cfg) = gltf_anims_q.get_mut(target_entity)
+            {
+                anim_cfg.path_locomotion_speed = Some(0.0);
+                if runner.is_walk_animation && runner.enable_animation_blending {
+                    let idle = runner.idle_animation.trim();
+                    if !idle.is_empty() {
+                        anim_cfg.active_clip = Some(idle.to_owned());
+                    }
+                } else if anim_cfg.path_driven {
+                    anim_cfg.playing = false;
+                }
+            }
             continue;
         }
         if runner.waypoints.len() < 2 || runner.total_length <= 1e-6 {
@@ -1053,6 +1569,19 @@ pub fn step_path_animations(
                     }
                 }
                 continue;
+            }
+            if let Some(target_entity) = registry
+                .get(runner.slot, &runner.target_node_id)
+                .and_then(|rec| rec.root_entity)
+                && let Ok(mut anim_cfg) = gltf_anims_q.get_mut(target_entity)
+            {
+                anim_cfg.path_locomotion_speed = Some(0.0);
+                if runner.is_walk_animation && runner.enable_animation_blending {
+                    let idle = runner.idle_animation.trim();
+                    anim_cfg.active_clip = (!idle.is_empty()).then(|| idle.to_owned());
+                } else if anim_cfg.path_driven {
+                    anim_cfg.playing = false;
+                }
             }
             if let Some(diag) = diagnostics.as_deref_mut()
                 && !diag.entries.iter().any(|d| {
@@ -1196,7 +1725,8 @@ pub fn step_path_animations(
                         let path_rot = Transform::from_translation(Vec3::ZERO)
                             .looking_at(tangent, up)
                             .rotation
-                            * pitch;
+                            * pitch
+                            * runner.model_forward_rot;
                         if runner.use_node_rotation {
                             let base_rot = *runner.base_rotation.get_or_insert(tf.rotation);
                             tf.rotation = path_rot * base_rot;
@@ -1207,25 +1737,67 @@ pub fn step_path_animations(
                     update_target_world_bounds(&mut runner, &mut registry, safe_pos, tf.rotation);
                 }
 
-                if runner.is_walk_animation
-                    && runner.enable_animation_blending
-                    && let Ok(mut anim_cfg) = gltf_anims_q.get_mut(target_entity)
-                {
-                    let loco_spd = if runner.playing { speed } else { 0.0 };
-                    let desired = if loco_spd <= 1e-4 {
-                        runner.idle_animation.trim()
-                    } else if runner.run_speed_threshold > 0.0
-                        && loco_spd >= runner.run_speed_threshold
-                        && !runner.run_animation.trim().is_empty()
+                let loco_spd = if runner.is_realtime {
+                    if let Some(prev) = runner.last_world_pos
+                        && dt > 1e-4
                     {
-                        runner.run_animation.trim()
-                    } else if !runner.walk_animation.trim().is_empty() {
-                        runner.walk_animation.trim()
+                        (safe_pos - prev).length() / dt
                     } else {
-                        runner.idle_animation.trim()
-                    };
-                    if !desired.is_empty() && anim_cfg.active_clip.as_deref() != Some(desired) {
-                        anim_cfg.active_clip = Some(desired.to_owned());
+                        0.0
+                    }
+                } else if runner.playing {
+                    speed
+                } else {
+                    0.0
+                };
+                runner.last_world_pos = Some(safe_pos);
+
+                if let Ok(mut anim_cfg) = gltf_anims_q.get_mut(target_entity) {
+                    anim_cfg.path_driven = true;
+                    anim_cfg.path_locomotion_speed = Some(loco_spd);
+                    if runner.is_walk_animation && runner.enable_animation_blending {
+                        anim_cfg.path_walk_blending = true;
+                        let idle = runner.idle_animation.trim();
+                        let walk = runner.walk_animation.trim();
+                        let run = runner.run_animation.trim();
+                        let desired = if loco_spd <= 1e-4 {
+                            idle
+                        } else if runner.run_speed_threshold > 0.0
+                            && loco_spd >= runner.run_speed_threshold
+                            && !run.is_empty()
+                        {
+                            run
+                        } else if loco_spd >= runner.walk_speed_threshold.max(0.0)
+                            && !walk.is_empty()
+                        {
+                            walk
+                        } else if !idle.is_empty() {
+                            idle
+                        } else {
+                            ""
+                        };
+                        if desired.is_empty() {
+                            anim_cfg.active_clip = None;
+                        } else if anim_cfg.active_clip.as_deref() != Some(desired) {
+                            anim_cfg.active_clip = Some(desired.to_owned());
+                        }
+                        anim_cfg.playing = !desired.is_empty();
+                    } else {
+                        anim_cfg.path_walk_blending = false;
+                        if !anim_cfg.loaded_clip_names.is_empty()
+                            && anim_cfg.loaded_clip_names.iter().any(|name| {
+                                let lower = name.to_ascii_lowercase();
+                                lower.contains("wheel")
+                                    || name.contains("前轮")
+                                    || name.contains("后轮")
+                                    || name.contains("车轮")
+                            })
+                        {
+                            anim_cfg.playing = loco_spd > 1e-4;
+                            if loco_spd > 1e-4 {
+                                anim_cfg.speed = (loco_spd / 4.0).clamp(0.25, 8.0);
+                            }
+                        }
                     }
                 }
             }
@@ -1675,6 +2247,9 @@ mod tests {
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(200),
+        ));
         app.init_resource::<Assets<Mesh>>();
         app.init_resource::<Assets<StandardMaterial>>();
         app.init_resource::<NodeVisualRegistry>();
@@ -2393,5 +2968,756 @@ mod tests {
             tf.rotation.angle_between(initial_rot) < 1e-4,
             "closed loop with follow_rotation=false must preserve initial rotation"
         );
+    }
+
+    #[test]
+    fn remastered_vehicle_and_person_face_forward_while_hatchback_keeps_neg_z() {
+        use crate::fx::gltf_anim::GltfAnimConfig;
+        use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
+        use bevy::camera::visibility::RenderLayers;
+        use digitaltwin_scene::{
+            TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
+        };
+        use std::collections::HashMap;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(200),
+        ));
+        app.init_resource::<Assets<Mesh>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<FxDiagnostics>();
+        app.add_systems(Update, step_path_animations);
+
+        let mk_gltf = |id: &str, url: &str| TwinSceneNode {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: url.to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        let mk_path = |id: &str, target: &str| TwinSceneNode {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            parent_id: Some(target.to_owned()),
+            kind: TwinNodeKind::PathAnimation,
+            visible: true,
+            payload: Some(TwinNodePayload::PathAnimation {
+                target_node_id: target.to_owned(),
+                waypoints: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+                trail_kind: TwinPathTrailKind::Pipe,
+                trail_size: 0.5,
+                passed_texture_url: None,
+                unpassed_texture_url: None,
+                playing: true,
+                loop_anim: true,
+                speed: 2.0,
+                start_frame: 0.0,
+                end_frame: 300.0,
+                ext: Box::new(TwinPathAnimationExt {
+                    up_down_angle: 15.0,
+                    ..TwinPathAnimationExt::default()
+                }),
+            }),
+            ..TwinSceneNode::default()
+        };
+
+        let sedan = mk_gltf("sedan-1", "/kits/modellib/glb/vehicles/sedan-black.glb");
+        let operator = mk_gltf("op-1", "/kits/modellib/glb/people-animals/operator.glb");
+        let hatchback = mk_gltf("hb-1", "/kits/modellib/glb/vehicles/hatchback-white.glb");
+        let p_sedan = mk_path("p-sedan", "sedan-1");
+        let p_op = mk_path("p-op", "op-1");
+        let p_hb = mk_path("p-hb", "hb-1");
+
+        let doc = TwinSceneDocument {
+            nodes: vec![
+                sedan,
+                operator,
+                hatchback,
+                p_sedan.clone(),
+                p_op.clone(),
+                p_hb.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+
+        let e_sedan = app
+            .world_mut()
+            .spawn((Transform::IDENTITY, GltfAnimConfig::default()))
+            .id();
+        let e_op = app
+            .world_mut()
+            .spawn((Transform::IDENTITY, GltfAnimConfig::default()))
+            .id();
+        let e_hb = app
+            .world_mut()
+            .spawn((Transform::IDENTITY, GltfAnimConfig::default()))
+            .id();
+        {
+            let mut reg = app.world_mut().resource_mut::<NodeVisualRegistry>();
+            reg.register_root(0, "sedan-1", e_sedan);
+            reg.register_root(0, "op-1", e_op);
+            reg.register_root(0, "hb-1", e_hb);
+        }
+
+        let mat_map = HashMap::new();
+        for pnode in [&p_sedan, &p_op, &p_hb] {
+            app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut queue = bevy::ecs::world::CommandQueue::default();
+                        {
+                            let mut cmds = Commands::new(&mut queue, world);
+                            let mut ctx = NodeSpawnContext {
+                                slot: 0,
+                                render_layer: RenderLayers::layer(0),
+                                twin_doc: &doc,
+                                material_map: &mat_map,
+                                node: pnode,
+                                local_transform: Transform::IDENTITY,
+                                world_transform: Transform::IDENTITY,
+                                parent_entity: None,
+                                is_night: false,
+                                plot_scale: 1.0,
+                                weather_mods: Default::default(),
+                                selected: false,
+                                hovered: false,
+                                commands: &mut cmds,
+                                meshes: &mut meshes,
+                                materials: &mut materials,
+                                binary_hub: None,
+                                visual_registry: &mut reg,
+                                fx_diagnostics: None,
+                            };
+                            assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
+                        }
+                        queue.apply(world);
+                    });
+                });
+            });
+        }
+
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(200));
+        app.update();
+
+        // Moving along +X with +15° pitch:
+        // - Remastered sedan-black (+Z forward): local +Z must point along +X with y > 0!
+        let sedan_fwd = app.world().entity(e_sedan).get::<Transform>().unwrap().rotation * Vec3::Z;
+        assert!(
+            sedan_fwd.x > 0.9 && sedan_fwd.y > 0.2,
+            "remastered sedan-black (+Z nose) must face forward along +X pitched up, got {sedan_fwd:?}"
+        );
+        // - Remastered operator (+Z forward): local +Z must point along +X with y > 0!
+        let op_fwd = app.world().entity(e_op).get::<Transform>().unwrap().rotation * Vec3::Z;
+        assert!(
+            op_fwd.x > 0.9 && op_fwd.y > 0.2,
+            "remastered operator (+Z face) must face forward along +X pitched up, got {op_fwd:?}"
+        );
+        // - Legacy Sculta hatchback-white (-Z forward): local -Z must point along +X with y > 0!
+        let hb_fwd = app.world().entity(e_hb).get::<Transform>().unwrap().rotation * Vec3::NEG_Z;
+        assert!(
+            hb_fwd.x > 0.9 && hb_fwd.y > 0.2,
+            "legacy Sculta hatchback-white (-Z nose) must keep facing forward along +X pitched up, got {hb_fwd:?}"
+        );
+    }
+
+    #[test]
+    fn walk_animation_resolves_child_node_ids_and_honors_walk_run_thresholds() {
+        use crate::fx::gltf_anim::GltfAnimConfig;
+        use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
+        use bevy::camera::visibility::RenderLayers;
+        use digitaltwin_scene::{
+            TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
+            TwinSceneNode,
+        };
+        use std::collections::HashMap;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(200),
+        ));
+        app.init_resource::<Assets<Mesh>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<FxDiagnostics>();
+        app.add_systems(Update, step_path_animations);
+
+        let mk_anim = |id: &str, name: &str| {
+            let mut n = TwinSceneNode {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                parent_id: Some("op-1".to_owned()),
+                kind: TwinNodeKind::TransformGroup,
+                visible: true,
+                ..TwinSceneNode::default()
+            };
+            n.extra_props
+                .insert("kitPieceType".to_owned(), TwinPropValue::Str("animation".to_owned()));
+            n
+        };
+        let op = TwinSceneNode {
+            id: "op-1".to_owned(),
+            name: "操作员1".to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: "/kits/modellib/glb/people-animals/operator.glb".to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        let path_node = TwinSceneNode {
+            id: "path-op-1".to_owned(),
+            name: "路径动画1".to_owned(),
+            parent_id: Some("op-1".to_owned()),
+            kind: TwinNodeKind::PathAnimation,
+            visible: true,
+            payload: Some(TwinNodePayload::PathAnimation {
+                target_node_id: "op-1".to_owned(),
+                waypoints: vec![[0.0, 0.0, 0.0], [0.0, 0.0, 20.0]],
+                trail_kind: TwinPathTrailKind::Pipe,
+                trail_size: 0.5,
+                passed_texture_url: None,
+                unpassed_texture_url: None,
+                playing: true,
+                loop_anim: true,
+                speed: 0.5,
+                start_frame: 0.0,
+                end_frame: 600.0,
+                ext: Box::new(TwinPathAnimationExt {
+                    is_walk_animation: true,
+                    enable_animation_blending: true,
+                    idle_animation: "anim-idle-id".to_owned(),
+                    walk_animation: "anim-walk-id".to_owned(),
+                    walk_speed_threshold: 1.0,
+                    run_animation: "anim-run-id".to_owned(),
+                    run_speed_threshold: 3.0,
+                    ..TwinPathAnimationExt::default()
+                }),
+            }),
+            ..TwinSceneNode::default()
+        };
+        let doc = TwinSceneDocument {
+            nodes: vec![
+                op,
+                mk_anim("anim-idle-id", "idle"),
+                mk_anim("anim-walk-id", "walk"),
+                mk_anim("anim-run-id", "run"),
+                path_node.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+
+        let target_e = app
+            .world_mut()
+            .spawn((
+                Transform::IDENTITY,
+                GltfAnimConfig {
+                    playing: false,
+                    ..GltfAnimConfig::default()
+                },
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<NodeVisualRegistry>()
+            .register_root(0, "op-1", target_e);
+
+        let mat_map = HashMap::new();
+        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                    let mut queue = bevy::ecs::world::CommandQueue::default();
+                    {
+                        let mut cmds = Commands::new(&mut queue, world);
+                        let mut ctx = NodeSpawnContext {
+                            slot: 0,
+                            render_layer: RenderLayers::layer(0),
+                            twin_doc: &doc,
+                            material_map: &mat_map,
+                            node: &path_node,
+                            local_transform: Transform::IDENTITY,
+                            world_transform: Transform::IDENTITY,
+                            parent_entity: None,
+                            is_night: false,
+                            plot_scale: 1.0,
+                            weather_mods: Default::default(),
+                            selected: false,
+                            hovered: false,
+                            commands: &mut cmds,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            binary_hub: None,
+                            visual_registry: &mut reg,
+                            fx_diagnostics: None,
+                        };
+                        assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
+                    }
+                    queue.apply(world);
+                });
+            });
+        });
+
+        let runner_e = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "path-op-1")
+            .and_then(|r| r.root_entity)
+            .expect("runner");
+        let r_init = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
+        assert_eq!(r_init.idle_animation, "idle");
+        assert_eq!(r_init.walk_animation, "walk");
+        assert_eq!(r_init.run_animation, "run");
+
+        // 1. speed = 0.5 < walk_speed_threshold (1.0) -> idle
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.update();
+        assert_eq!(
+            app.world().entity(target_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            Some("idle")
+        );
+
+        // 2. speed = 1.5 in [1.0, 3.0) -> walk
+        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().speed = 1.5;
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.update();
+        {
+            let cfg = app.world().entity(target_e).get::<GltfAnimConfig>().unwrap();
+            assert_eq!(cfg.active_clip.as_deref(), Some("walk"));
+            assert_eq!(cfg.path_locomotion_speed, Some(1.5));
+            assert!(cfg.playing);
+        }
+
+        // 3. speed = 4.0 >= run_speed_threshold (3.0) -> run
+        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().speed = 4.0;
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.update();
+        assert_eq!(
+            app.world().entity(target_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            Some("run")
+        );
+
+        // 4. disable path -> idle + zero locomotion speed
+        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().enable = false;
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.update();
+        {
+            let cfg = app.world().entity(target_e).get::<GltfAnimConfig>().unwrap();
+            assert_eq!(cfg.active_clip.as_deref(), Some("idle"));
+            assert_eq!(cfg.path_locomotion_speed, Some(0.0));
+        }
+
+        // 5. In-place update preserves runner/trail entities AND live progress
+        let before_runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap().clone();
+        let mut updated_path = path_node.clone();
+        if let Some(TwinNodePayload::PathAnimation { speed, ext, .. }) = &mut updated_path.payload {
+            *speed = 2.5;
+            ext.show_trail = true;
+            ext.offset = [1.0, 0.0, 2.0];
+        }
+        let updated_doc = TwinSceneDocument {
+            nodes: vec![
+                doc.nodes[0].clone(),
+                doc.nodes[1].clone(),
+                doc.nodes[2].clone(),
+                doc.nodes[3].clone(),
+                updated_path.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                    let mut queue = bevy::ecs::world::CommandQueue::default();
+                    {
+                        let mut cmds = Commands::new(&mut queue, world);
+                        let mut ctx = NodeSpawnContext {
+                            slot: 0,
+                            render_layer: RenderLayers::layer(0),
+                            twin_doc: &updated_doc,
+                            material_map: &mat_map,
+                            node: &updated_path,
+                            local_transform: Transform::IDENTITY,
+                            world_transform: Transform::IDENTITY,
+                            parent_entity: None,
+                            is_night: false,
+                            plot_scale: 1.0,
+                            weather_mods: Default::default(),
+                            selected: false,
+                            hovered: false,
+                            commands: &mut cmds,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            binary_hub: None,
+                            visual_registry: &mut reg,
+                            fx_diagnostics: None,
+                        };
+                        assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
+                    }
+                    queue.apply(world);
+                });
+            });
+        });
+        let after_runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
+        assert_eq!(after_runner.passed_entity, before_runner.passed_entity);
+        assert_eq!(after_runner.unpassed_entity, before_runner.unpassed_entity);
+        assert!(
+            (after_runner.progress - before_runner.progress).abs() < 1e-4,
+            "in-place update must preserve live progress (before={}, after={})",
+            before_runner.progress,
+            after_runner.progress
+        );
+        assert_eq!(after_runner.speed, 2.5);
+        assert!(after_runner.show_trail);
+        assert_eq!(after_runner.offset, Vec3::new(1.0, 0.0, 2.0));
+    }
+
+    #[test]
+    fn explicit_none_disables_blend_clip_and_in_place_target_switch_resets_previous_target() {
+        use crate::fx::gltf_anim::GltfAnimConfig;
+        use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
+        use bevy::camera::visibility::RenderLayers;
+        use digitaltwin_scene::{
+            TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
+            TwinSceneNode,
+        };
+        use std::collections::HashMap;
+
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            Duration::from_millis(200),
+        ));
+        app.init_resource::<Assets<Mesh>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<FxDiagnostics>();
+        app.add_systems(Update, step_path_animations);
+
+        let mk_anim = |id: &str, name: &str| {
+            let mut n = TwinSceneNode {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                parent_id: Some("op-1".to_owned()),
+                kind: TwinNodeKind::TransformGroup,
+                visible: true,
+                ..TwinSceneNode::default()
+            };
+            n.extra_props
+                .insert("kitPieceType".to_owned(), TwinPropValue::Str("animation".to_owned()));
+            n.extra_props
+                .insert("play-animation".to_owned(), TwinPropValue::Bool(name == "idle"));
+            n
+        };
+        let op = TwinSceneNode {
+            id: "op-1".to_owned(),
+            name: "操作员1".to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            position: [-5.0, 0.0, 3.0],
+            scale: [1.0, 1.0, 1.0],
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: "/kits/modellib/glb/people-animals/operator.glb".to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        let car = TwinSceneNode {
+            id: "car-1".to_owned(),
+            name: "黑色轿车1".to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            position: [6.0, 0.0, -2.0],
+            scale: [1.0, 1.0, 1.0],
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: "/kits/modellib/glb/vehicles/sedan-black.glb".to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        // Explicit `run_animation = "none"` must disable run phase without auto-discovering `run`!
+        let path_op = TwinSceneNode {
+            id: "path-1".to_owned(),
+            name: "路径动画1".to_owned(),
+            parent_id: Some("op-1".to_owned()),
+            kind: TwinNodeKind::PathAnimation,
+            visible: true,
+            payload: Some(TwinNodePayload::PathAnimation {
+                target_node_id: "op-1".to_owned(),
+                waypoints: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+                trail_kind: TwinPathTrailKind::Pipe,
+                trail_size: 0.5,
+                passed_texture_url: None,
+                unpassed_texture_url: None,
+                playing: true,
+                loop_anim: true,
+                speed: 4.5,
+                start_frame: 0.0,
+                end_frame: 600.0,
+                ext: Box::new(TwinPathAnimationExt {
+                    is_walk_animation: true,
+                    enable_animation_blending: true,
+                    idle_animation: "anim-idle".to_owned(),
+                    walk_animation: "anim-walk".to_owned(),
+                    walk_speed_threshold: 1.0,
+                    run_animation: "none".to_owned(),
+                    run_speed_threshold: 3.0,
+                    ..TwinPathAnimationExt::default()
+                }),
+            }),
+            ..TwinSceneNode::default()
+        };
+        let doc1 = TwinSceneDocument {
+            nodes: vec![
+                op.clone(),
+                mk_anim("anim-idle", "idle"),
+                mk_anim("anim-walk", "walk"),
+                mk_anim("anim-run", "run"),
+                car.clone(),
+                path_op.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+
+        let op_e = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(-5.0, 0.0, 3.0),
+                GltfAnimConfig {
+                    active_clip: Some("idle".to_owned()),
+                    playing: true,
+                    ..GltfAnimConfig::default()
+                },
+            ))
+            .id();
+        let car_e = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(6.0, 0.0, -2.0),
+                GltfAnimConfig {
+                    playing: false,
+                    ..GltfAnimConfig::default()
+                },
+            ))
+            .id();
+        {
+            let mut reg = app.world_mut().resource_mut::<NodeVisualRegistry>();
+            reg.register_root(0, "op-1", op_e);
+            reg.register_root(0, "car-1", car_e);
+        }
+
+        let mat_map = HashMap::new();
+        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                    let mut queue = bevy::ecs::world::CommandQueue::default();
+                    {
+                        let mut cmds = Commands::new(&mut queue, world);
+                        let mut ctx = NodeSpawnContext {
+                            slot: 0,
+                            render_layer: RenderLayers::layer(0),
+                            twin_doc: &doc1,
+                            material_map: &mat_map,
+                            node: &path_op,
+                            local_transform: Transform::IDENTITY,
+                            world_transform: Transform::IDENTITY,
+                            parent_entity: None,
+                            is_night: false,
+                            plot_scale: 1.0,
+                            weather_mods: Default::default(),
+                            selected: false,
+                            hovered: false,
+                            commands: &mut cmds,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            binary_hub: None,
+                            visual_registry: &mut reg,
+                            fx_diagnostics: None,
+                        };
+                        assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
+                    }
+                    queue.apply(world);
+                });
+            });
+        });
+
+        let runner_e = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "path-1")
+            .and_then(|r| r.root_entity)
+            .expect("runner");
+        assert_eq!(
+            app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap().run_animation,
+            "",
+            "explicit \"none\" must disable run_animation without auto-discovering `run`"
+        );
+
+        app.update();
+        app.update();
+        assert_eq!(
+            app.world().entity(op_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            Some("walk"),
+            "with run disabled via \"none\", speed 4.5 must stay on walk instead of auto-switching to run"
+        );
+        assert!(
+            app.world().entity(op_e).get::<Transform>().unwrap().translation.x > 0.1,
+            "op-1 should have moved onto path"
+        );
+
+        // Now disable `enable_animation_blending` in-place -> op-1 must exit walk-blending cleanly
+        let mut path_no_blend = path_op.clone();
+        if let Some(TwinNodePayload::PathAnimation { ext, .. }) = &mut path_no_blend.payload {
+            ext.enable_animation_blending = false;
+        }
+        let doc_no_blend = TwinSceneDocument {
+            nodes: vec![
+                op.clone(),
+                mk_anim("anim-idle", "idle"),
+                mk_anim("anim-walk", "walk"),
+                mk_anim("anim-run", "run"),
+                car.clone(),
+                path_no_blend.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+        let mut queue_no_blend = bevy::ecs::world::CommandQueue::default();
+        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                    let mut cmds = Commands::new(&mut queue_no_blend, world);
+                    let mut ctx = NodeSpawnContext {
+                        slot: 0,
+                        render_layer: RenderLayers::layer(0),
+                        twin_doc: &doc_no_blend,
+                        material_map: &mat_map,
+                        node: &path_no_blend,
+                        local_transform: Transform::IDENTITY,
+                        world_transform: Transform::IDENTITY,
+                        parent_entity: None,
+                        is_night: false,
+                        plot_scale: 1.0,
+                        weather_mods: Default::default(),
+                        selected: false,
+                        hovered: false,
+                        commands: &mut cmds,
+                        meshes: &mut meshes,
+                        materials: &mut materials,
+                        binary_hub: None,
+                        visual_registry: &mut reg,
+                        fx_diagnostics: None,
+                    };
+                    assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
+                });
+            });
+        });
+        queue_no_blend.apply(app.world_mut());
+        {
+            let op_cfg = app.world().entity(op_e).get::<GltfAnimConfig>().unwrap();
+            assert!(!op_cfg.path_walk_blending, "disabling blending must clear path_walk_blending");
+            assert_eq!(op_cfg.active_clip.as_deref(), Some("idle"));
+        }
+
+        // Now switch `target_node_id` in-place from `op-1` to `car-1` -> op-1 must reset to authored pose & stop!
+        let mut path_car = path_op.clone();
+        if let Some(TwinNodePayload::PathAnimation { target_node_id, ext, .. }) = &mut path_car.payload {
+            *target_node_id = "car-1".to_owned();
+            ext.is_walk_animation = false;
+            ext.enable_animation_blending = false;
+        }
+        let doc2 = TwinSceneDocument {
+            nodes: vec![
+                op,
+                mk_anim("anim-idle", "idle"),
+                mk_anim("anim-walk", "walk"),
+                mk_anim("anim-run", "run"),
+                car,
+                path_car.clone(),
+            ],
+            ..TwinSceneDocument::default()
+        };
+        let mut queue_switch = bevy::ecs::world::CommandQueue::default();
+        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                    let mut cmds = Commands::new(&mut queue_switch, world);
+                    let mut ctx = NodeSpawnContext {
+                        slot: 0,
+                        render_layer: RenderLayers::layer(0),
+                        twin_doc: &doc2,
+                        material_map: &mat_map,
+                        node: &path_car,
+                        local_transform: Transform::IDENTITY,
+                        world_transform: Transform::IDENTITY,
+                        parent_entity: None,
+                        is_night: false,
+                        plot_scale: 1.0,
+                        weather_mods: Default::default(),
+                        selected: false,
+                        hovered: false,
+                        commands: &mut cmds,
+                        meshes: &mut meshes,
+                        materials: &mut materials,
+                        binary_hub: None,
+                        visual_registry: &mut reg,
+                        fx_diagnostics: None,
+                    };
+                    assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
+                });
+            });
+        });
+        queue_switch.apply(app.world_mut());
+
+        app.update();
+        app.update();
+
+        let op_tf = app.world().entity(op_e).get::<Transform>().unwrap();
+        assert!(
+            op_tf.translation.distance(Vec3::new(-5.0, 0.0, 3.0)) < 1e-4,
+            "previous target op-1 must return to authored position (-5,0,3), got {:?}",
+            op_tf.translation
+        );
+        let op_cfg = app.world().entity(op_e).get::<GltfAnimConfig>().unwrap();
+        assert!(!op_cfg.path_driven, "previous target must clear path_driven");
+        assert_eq!(op_cfg.path_locomotion_speed, Some(0.0));
+        assert!(!op_cfg.path_walk_blending);
+
+        let car_tf = app.world().entity(car_e).get::<Transform>().unwrap();
+        assert!(
+            car_tf.translation.z.abs() < 1e-3 && car_tf.translation.x > 0.1,
+            "new target car-1 must now move along the path, got {:?}",
+            car_tf.translation
+        );
+        let car_cfg = app.world().entity(car_e).get::<GltfAnimConfig>().unwrap();
+        assert!(car_cfg.path_driven);
+        assert_eq!(car_cfg.path_locomotion_speed, Some(4.5));
     }
 }

@@ -157,8 +157,8 @@ describe("M6 Round 5 editor fixes", () => {
     const devListenerIdx = previewSrc.indexOf('window.addEventListener("dt:dev-event"')
     const hostUpdateIdx = previewSrc.indexOf("host.update(documentInput")
     const syncAssignIdx = previewSrc.indexOf("syncedHostBoardRef.current = { host, boardId: board.id }")
-    const mountedIdx = previewSrc.indexOf('runPreviewLifecycleHookRef.current("mounted"')
-    const readyIdx = previewSrc.indexOf('runPreviewLifecycleHookRef.current("ready"')
+    const mountedIdx = previewSrc.indexOf("!isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id)")
+    const readyIdx = previewSrc.indexOf("extensionBridge.startLifecycle(extScriptIds)")
 
     assert.ok(devListenerIdx > 0)
     assert.ok(hostUpdateIdx > devListenerIdx)

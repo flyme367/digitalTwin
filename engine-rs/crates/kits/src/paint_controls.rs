@@ -34,7 +34,7 @@ pub(crate) fn draw_control_kit(
         }
         KitKind::Search => {
             draw_fill_style(painter, &kit.fill, rect, scale, alpha, textures);
-            draw_search(painter, kit, rect, scale, alpha, textures);
+            draw_search(painter, kit, rect, scale, alpha, textures, pointer);
             clicked_self.then(|| "click".to_owned())
         }
         KitKind::ProgressBar => {
@@ -181,12 +181,14 @@ fn draw_dropdown(
 ) -> Option<String> {
     let box_h = (kit.tab_height * scale).clamp(16.0 * scale, rect.height());
     let box_rect = Rect::from_min_size(rect.min, vec2(rect.width(), box_h));
-    let box_fill = fill_or_default(kit.item_default_fill.as_ref(), 0x141c_28e6, 4.0);
+    let mut box_fill = fill_or_default(kit.item_default_fill.as_ref(), 0x141c_28e6, 4.0);
+    box_fill.border_radius = box_fill.border_radius.min(box_h * 0.5 / scale.max(0.01));
     draw_fill_style(painter, &box_fill, box_rect, scale, alpha, textures);
 
-    let pad_l = (12.0 + kit.control_pad_left) * scale;
+    let has_nine_patch = box_fill.nine_patch.left > 0.0 || box_fill.nine_patch.right > 0.0;
+    let pad_l = ((14.0 + kit.control_pad_left).max(if has_nine_patch { 20.0 } else { 14.0 })) * scale;
     let icon_size = (box_h * 0.36).clamp(8.0 * scale, 18.0 * scale);
-    let icon_margin = kit.control_offset_x.max(10.0) * scale;
+    let icon_margin = kit.control_offset_x.max(16.0) * scale;
     let icon_center = pos2(
         (box_rect.right() - icon_margin).max(box_rect.left() + icon_size),
         box_rect.center().y,
@@ -318,6 +320,7 @@ fn draw_search(
     scale: f32,
     alpha: f32,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
+    pointer: Option<KitPointer>,
 ) {
     let show_btn = (kit.control_flags & 32) != 0;
     let btn_w = if show_btn {
@@ -325,10 +328,11 @@ fn draw_search(
     } else {
         0.0
     };
-    let box_fill = fill_or_default(kit.item_default_fill.as_ref(), 0x161b_26cc, 4.0);
+    let mut box_fill = fill_or_default(kit.item_default_fill.as_ref(), 0x161b_26cc, 4.0);
+    box_fill.border_radius = box_fill.border_radius.min(rect.height() * 0.5 / scale.max(0.01));
     draw_fill_style(painter, &box_fill, rect, scale, alpha, textures);
 
-    let pad_l = kit.control_pad_left.max(10.0) * scale;
+    let pad_l = kit.control_pad_left.max(16.0) * scale;
     let text_rect = Rect::from_min_max(
         pos2(rect.left() + pad_l, rect.top()),
         pos2(
@@ -361,19 +365,28 @@ fn draw_search(
 
     if show_btn && btn_w > 1.0 {
         let btn_rect = Rect::from_min_max(pos2(rect.right() - btn_w, rect.top()), rect.max);
-        if let Some(bf) = kit.hover_style.as_ref().and_then(|s| s.fill.as_ref()) {
+        let btn_active = pointer
+            .and_then(|p| p.position)
+            .is_some_and(|pos| btn_rect.contains(pos));
+        let btn_style = if btn_active {
+            kit.active_style.as_ref().or(kit.hover_style.as_ref())
+        } else {
+            kit.hover_style.as_ref()
+        };
+        let has_btn_bg_img = btn_style
+            .and_then(|s| s.fill.as_ref())
+            .is_some_and(|f| !f.bg_image_key.is_empty());
+        if let Some(bf) = btn_style.and_then(|s| s.fill.as_ref()) {
             draw_fill_style(painter, bf, btn_rect, scale, alpha, textures);
         }
         let icon_dim = (btn_rect.height() * 0.48).clamp(10.0 * scale, 22.0 * scale);
         let icon_rect = Rect::from_center_size(btn_rect.center(), vec2(icon_dim, icon_dim));
         if !kit.value.is_empty() {
-            let b_font = kit
-                .hover_style
-                .as_ref()
+            let b_font = btn_style
                 .and_then(|s| s.text)
                 .unwrap_or(kit.text_style);
             draw_styled_text_ex(painter, &b_font, btn_rect, &kit.value, scale, alpha, true);
-        } else if !draw_icon(painter, &kit.menu_icon_key, icon_rect, alpha, textures) {
+        } else if !draw_icon(painter, &kit.menu_icon_key, icon_rect, alpha, textures) && !has_btn_bg_img {
             let fg = unpack_color(kit.text_style.color, alpha);
             let r = (icon_dim * 0.34).max(3.0 * scale);
             let c = btn_rect.center() - vec2(r * 0.35, r * 0.35);
@@ -479,7 +492,7 @@ fn draw_progress_bar(
             );
             if !item.label.is_empty() {
                 let lbl_rect = Rect::from_center_size(
-                    pos2(nx, cy - node_r - 12.0 * scale),
+                    pos2(nx, cy + node_r + 14.0 * scale),
                     vec2(80.0 * scale, 18.0 * scale),
                 );
                 draw_styled_text_ex(
@@ -715,6 +728,9 @@ fn draw_timing(
     let s = secs % 60;
     let mut formatted = String::new();
     match kit.unit.as_str() {
+        "seconds" | "秒" => {
+            let _ = write!(&mut formatted, "{secs}");
+        }
         "minutes" => {
             let _ = write!(&mut formatted, "{m:02}:{s:02}");
         }
@@ -786,6 +802,22 @@ fn draw_time_scale(painter: &Painter, kit: &KitVisual, rect: Rect, scale: f32, a
         alpha,
     );
 
+    let band_rect = Rect::from_min_max(pos2(left, base_y - tick_h), pos2(right, base_y));
+    painter.rect_filled(band_rect, 0.0, unpack_color(0x0b12_1ea8, alpha));
+    let hatch_step = (8.0 * scale).max(4.0);
+    let hatch_stroke = Stroke::new((1.0 * scale).max(0.75), unpack_color(0xffff_ff22, alpha));
+    let mut hx = left;
+    while hx < right + tick_h {
+        let x0 = hx.clamp(left, right);
+        let y0 = base_y - (hx - x0).min(tick_h);
+        let x1 = (hx - tick_h).clamp(left, right);
+        let y1 = base_y - (hx - x1).min(tick_h);
+        if (x0 - x1).abs() > 0.5 || (y0 - y1).abs() > 0.5 {
+            painter.line_segment([pos2(x0, y0), pos2(x1, y1)], hatch_stroke);
+        }
+        hx += hatch_step;
+    }
+
     painter.line_segment(
         [pos2(left, base_y), pos2(right, base_y)],
         Stroke::new(line_w, line_color),
@@ -815,19 +847,29 @@ fn draw_time_scale(painter: &Painter, kit: &KitVisual, rect: Rect, scale: f32, a
         }
     }
 
-    // Downward triangle cursor
+    // T-shaped cyan playhead needle
     let cur_x = left + span * kit.control_ratio.clamp(0.0, 1.0);
-    let cur_size = (kit.control_size * scale).clamp(8.0 * scale, 32.0 * scale);
-    let cur_y = base_y - tick_h * 0.35 + kit.control_offset_y * scale;
+    let cur_size = (kit.control_size * scale).clamp(16.0 * scale, 48.0 * scale);
+    let cur_top = base_y - tick_h - 4.0 * scale + kit.control_offset_y * scale;
     let cur_color = unpack_color(
         if kit.table_even_bg != 0 {
             kit.table_even_bg
         } else {
-            0x1087_e4ff
+            0x40df_ffff
         },
         alpha,
     );
-    draw_down_triangle(painter, pos2(cur_x, cur_y), cur_size, cur_color);
+    let cap_w = (12.0 * scale).max(6.0);
+    let cap_h = (4.0 * scale).max(2.0);
+    painter.rect_filled(
+        Rect::from_center_size(pos2(cur_x, cur_top), vec2(cap_w, cap_h)),
+        1.0 * scale,
+        cur_color,
+    );
+    painter.line_segment(
+        [pos2(cur_x, cur_top), pos2(cur_x, (cur_top + cur_size).min(rect.bottom()))],
+        Stroke::new((2.0 * scale).max(1.2), cur_color),
+    );
 }
 
 fn draw_time_select(
@@ -838,6 +880,15 @@ fn draw_time_select(
     alpha: f32,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
 ) {
+    if kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
+        painter.rect_filled(rect, 4.0 * scale, unpack_color(0x141c_28cc, alpha));
+        painter.rect_stroke(
+            rect,
+            4.0 * scale,
+            Stroke::new((1.0 * scale).max(0.75), unpack_color(0x3b82_f644, alpha)),
+            StrokeKind::Inside,
+        );
+    }
     let icon_dim = (rect.height() * 0.45).clamp(10.0 * scale, 20.0 * scale);
     let icon_rect = Rect::from_center_size(
         pos2(rect.right() - icon_dim - 6.0 * scale, rect.center().y),
@@ -876,6 +927,15 @@ fn draw_time_range(
     alpha: f32,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
 ) {
+    if kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
+        painter.rect_filled(rect, 4.0 * scale, unpack_color(0x141c_28cc, alpha));
+        painter.rect_stroke(
+            rect,
+            4.0 * scale,
+            Stroke::new((1.0 * scale).max(0.75), unpack_color(0x3b82_f644, alpha)),
+            StrokeKind::Inside,
+        );
+    }
     let icon_dim = (rect.height() * 0.42).clamp(10.0 * scale, 18.0 * scale);
     let icon_rect = Rect::from_center_size(
         pos2(rect.right() - icon_dim - 6.0 * scale, rect.center().y),
@@ -953,17 +1013,26 @@ fn draw_ai_chat(
     textures: &HashMap<String, (TextureId, [f32; 2])>,
 ) {
     if !kit.checked {
-        // Floating AI whale orb icon (default Shanhaibi state)
-        if !draw_icon(painter, &kit.main_element_image_key, rect, alpha, textures) {
-            let r = rect.width().min(rect.height()) * 0.44;
-            painter.circle_filled(rect.center(), r, unpack_color(0x1e6b_f2ff, alpha));
+        // Floating AI whale orb icon anchored at bottom-right inside full 400x600 frame
+        let orb_dim = (kit.control_size.max(48.0) * scale)
+            .min(rect.width())
+            .min(rect.height());
+        let orb_r = orb_dim * 0.5;
+        let orb_center = pos2(
+            (rect.right() - orb_r - 12.0 * scale).max(rect.left() + orb_r),
+            (rect.bottom() - orb_r - 12.0 * scale).max(rect.top() + orb_r),
+        );
+        let orb_rect = Rect::from_center_size(orb_center, vec2(orb_dim, orb_dim));
+        if !draw_icon(painter, &kit.main_element_image_key, orb_rect, alpha, textures) {
+            let r = orb_r * 0.88;
+            painter.circle_filled(orb_center, r, unpack_color(0x1e6b_f2ff, alpha));
             painter.circle_stroke(
-                rect.center(),
+                orb_center,
                 r,
                 Stroke::new((2.0 * scale).max(1.0), unpack_color(0x7cc4_ffff, alpha)),
             );
             painter.text(
-                rect.center(),
+                orb_center,
                 Align2::CENTER_CENTER,
                 "AI",
                 FontId::proportional((r * 0.85).max(10.0)),
@@ -1962,7 +2031,12 @@ fn draw_tree(
             if let Some(af) = kit.active_style.as_ref().and_then(|s| s.fill.as_ref()) {
                 draw_fill_style(painter, af, row_rect, scale, alpha, textures);
             } else {
-                painter.rect_filled(row_rect, 2.0 * scale, unpack_color(0x1e7e_fcff, alpha));
+                painter.rect_filled(row_rect, 2.0 * scale, unpack_color(0x1e7e_fc38, alpha));
+                painter.rect_filled(
+                    Rect::from_min_size(row_rect.min, vec2(2.5 * scale, row_rect.height())),
+                    0.0,
+                    unpack_color(0x389d_f8ff, alpha),
+                );
             }
         } else if row_hovered {
             if let Some(hf) = kit.hover_style.as_ref().and_then(|s| s.fill.as_ref()) {
@@ -2234,5 +2308,100 @@ mod tests {
             0.0,
         );
         assert_eq!(tree_cmd.as_deref(), Some("item:1"));
+    }
+
+    #[test]
+    fn search_button_hover_uses_active_style_with_nine_patch() {
+        use bevy_egui::egui::{Shape, TextureId};
+        use crate::model::{KitButtonStateStyle, KitFillStyle, KitImageFit, KitNinePatch};
+
+        let tex_default = TextureId::Managed(1);
+        let tex_active = TextureId::Managed(2);
+        let mut textures = HashMap::new();
+        textures.insert("btn-default".to_owned(), (tex_default, [64.0, 64.0]));
+        textures.insert("btn-active".to_owned(), (tex_active, [64.0, 64.0]));
+
+        let kit = KitVisual {
+            kind: KitKind::Search,
+            design_width: 300.0,
+            design_height: 56.0,
+            tab_width: 56.0,
+            control_flags: 32 | 8,
+            hover_style: Some(KitButtonStateStyle {
+                fill: Some(KitFillStyle {
+                    bg_color: 0x2233_44ff,
+                    bg_image_key: "btn-default".to_owned(),
+                    bg_fit: KitImageFit::NinePatch,
+                    nine_patch: KitNinePatch {
+                        top: 10.0,
+                        right: 10.0,
+                        bottom: 10.0,
+                        left: 10.0,
+                    },
+                    ..KitFillStyle::default()
+                }),
+                text: None,
+            }),
+            active_style: Some(KitButtonStateStyle {
+                fill: Some(KitFillStyle {
+                    bg_color: 0xff55_00ff,
+                    bg_image_key: "btn-active".to_owned(),
+                    bg_fit: KitImageFit::NinePatch,
+                    nine_patch: KitNinePatch {
+                        top: 10.0,
+                        right: 20.0,
+                        bottom: 10.0,
+                        left: 20.0,
+                    },
+                    ..KitFillStyle::default()
+                }),
+                text: None,
+            }),
+            ..KitVisual::default()
+        };
+
+        let paint_textures = |pointer: Option<KitPointer>| -> (Vec<TextureId>, Vec<u32>) {
+            let ctx = Context::default();
+            let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 56.0));
+            ctx.begin_pass(RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            });
+            let painter = ctx.layer_painter(LayerId::background());
+            let _ = draw_with_time(&painter, &kit, rect, 1.0, 1.0, &textures, pointer, 0.0);
+            let mut frame = ctx.end_pass();
+            let mut tex_ids = Vec::new();
+            let mut fill_colors = Vec::new();
+            for clipped in &frame.shapes {
+                match &clipped.shape {
+                    Shape::Mesh(m) => tex_ids.push(m.texture_id),
+                    Shape::Rect(r) => {
+                        let [red, g, b, a] = r.fill.to_srgba_unmultiplied();
+                        fill_colors.push(u32::from_be_bytes([red, g, b, a]));
+                    }
+                    _ => {}
+                }
+            }
+            frame.textures_delta.clear();
+            (tex_ids, fill_colors)
+        };
+
+        // Outside btn_rect (244..300): uses hover_style (default button style).
+        let (idle_tex, idle_colors) = paint_textures(Some(KitPointer {
+            position: Some(pos2(40.0, 28.0)),
+            clicked: false,
+        }));
+        assert!(idle_tex.contains(&tex_default), "idle search button should draw default nine-patch texture");
+        assert!(!idle_tex.contains(&tex_active), "idle search button must not draw active texture");
+        assert!(idle_colors.contains(&0x2233_44ff));
+
+        // Inside btn_rect (244..300): swaps to active_style (hover/click nine-patch style).
+        let (hover_tex, hover_colors) = paint_textures(Some(KitPointer {
+            position: Some(pos2(272.0, 28.0)),
+            clicked: false,
+        }));
+        assert!(hover_tex.contains(&tex_active), "hovered search button should draw active nine-patch texture");
+        assert!(!hover_tex.contains(&tex_default), "hovered search button must not draw default texture");
+        assert!(hover_colors.contains(&0xff55_00ff));
     }
 }

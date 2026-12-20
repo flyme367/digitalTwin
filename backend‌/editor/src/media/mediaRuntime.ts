@@ -31,6 +31,35 @@ const FRAME_UPLOAD_INTERVAL_MS = 32
 const RUNTIME_PUSH_INTERVAL_MS = 200
 const MAX_IMAGE_UPLOAD_EDGE = 4096
 const MAX_VIDEO_UPLOAD_EDGE = 1280
+const WORLD_RELIEF_CYCLE_SEC = 10
+
+const BUILTIN_WORLD_RELIEF_BASES: Record<string, string> = {
+  "resources/深色世界地图.w.dv": "/kits/map2d/relief/world-relief-dark.webp",
+  "resources/浅色世界地图.w_1.dv": "/kits/map2d/relief/world-relief-light.webp",
+  "resources/浅色世界地图.w.dv": "/kits/map2d/relief/world-relief-light.webp",
+  "/kits/map2d/relief/world-relief-dark.webp": "/kits/map2d/relief/world-relief-dark.webp",
+  "/kits/map2d/relief/world-relief-light.webp": "/kits/map2d/relief/world-relief-light.webp",
+}
+
+export function resolveBuiltinWorldReliefBase(src?: string): string | null {
+  const trimmed = typeof src === "string" ? src.trim() : ""
+  if (!trimmed) return null
+  if (Object.hasOwn(BUILTIN_WORLD_RELIEF_BASES, trimmed)) {
+    return BUILTIN_WORLD_RELIEF_BASES[trimmed]!
+  }
+  const lower = trimmed.toLowerCase()
+  if (trimmed.includes("深色世界地图.w.dv") || lower.includes("world-relief-dark.webp")) {
+    return "/kits/map2d/relief/world-relief-dark.webp"
+  }
+  if (
+    trimmed.includes("浅色世界地图.w_1.dv") ||
+    trimmed.includes("浅色世界地图.w.dv") ||
+    lower.includes("world-relief-light.webp")
+  ) {
+    return "/kits/map2d/relief/world-relief-light.webp"
+  }
+  return null
+}
 
 interface ResolvedSource {
   url: string
@@ -322,13 +351,19 @@ class MediaDecoder {
         ) {
           void createImageBitmap(source, { premultiplyAlpha: "premultiply" })
             .then((bmp) => {
-              if (this.disposed || this.host() !== instance) {
+              const currentHost = this.host()
+              if (this.disposed || !currentHost) {
                 bmp.close()
                 return
               }
               try {
-                instance.registerExternalBitmap!(key, bmp, true)
-                this.lastFrameUpload = performance.now()
+                if (currentHost.registerExternalBitmap) {
+                  currentHost.registerExternalBitmap(key, bmp, true)
+                  this.lastFrameUpload = performance.now()
+                } else {
+                  bmp.close()
+                  if (!this.disposed) this.uploadFrameCpuFallback(key, source, w, h, now, filter)
+                }
               } catch {
                 bmp.close()
                 if (!this.disposed) this.uploadFrameCpuFallback(key, source, w, h, now, filter)
@@ -340,7 +375,9 @@ class MediaDecoder {
           return
         }
       } else if (instance.registerExternalCanvas) {
-        const { width, height } = this.computeUploadSize(w, h)
+        const isImageSource =
+          typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement
+        const { width, height } = this.computeUploadSize(w, h, isImageSource)
         const target = this.ensureUploadCanvas(width, height, false)
         if (target) {
           try {
@@ -363,11 +400,12 @@ class MediaDecoder {
     this.uploadFrameCpuFallback(key, source, w, h, now, filter)
   }
 
-  private computeUploadSize(w: number, h: number): { width: number; height: number } {
+  private computeUploadSize(w: number, h: number, forceImageCap = false): { width: number; height: number } {
     const maxEdge =
-      this.media.kind === "video" ||
-      this.media.kind === "carouselVideo" ||
-      this.media.kind === "monitor"
+      !forceImageCap &&
+      (this.media.kind === "video" ||
+        this.media.kind === "carouselVideo" ||
+        this.media.kind === "monitor")
         ? MAX_VIDEO_UPLOAD_EDGE
         : MAX_IMAGE_UPLOAD_EDGE
     const scale = Math.min(1, maxEdge / Math.max(w, h))
@@ -387,7 +425,9 @@ class MediaDecoder {
   ) {
     const instance = this.host()
     if (!instance || this.disposed || w <= 0 || h <= 0) return
-    const { width, height } = this.computeUploadSize(w, h)
+    const isImageSource =
+      typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement
+    const { width, height } = this.computeUploadSize(w, h, isImageSource)
     const target = this.ensureUploadCanvas(width, height, true)
     if (!target) return
     const { ctx } = target
@@ -415,12 +455,20 @@ class MediaDecoder {
   }
 
   protected requestLoop(tick: (now: number) => void) {
+    this.stopLoop()
     const step = (now: number) => {
-      if (this.disposed) return
+      if (this.disposed || this.raf === 0) return
       tick(now)
-      this.raf = requestAnimationFrame(step)
+      if (!this.disposed && this.raf !== 0) {
+        this.raf = requestAnimationFrame(step)
+      }
     }
     this.raf = requestAnimationFrame(step)
+  }
+
+  protected stopLoop() {
+    if (this.raf) cancelAnimationFrame(this.raf)
+    this.raf = 0
   }
 
   // ---- 程序化示例播放（内置视频/监控帧流，Video/Monitor 共享）----
@@ -583,14 +631,126 @@ class ImageDecoder extends MediaDecoder {
 class VideoDecoder extends MediaDecoder {
   private sources: string[] = []
   private elements: HTMLVideoElement[] = []
+  private worldReliefBaseUrl = ""
+  private worldReliefImage: HTMLImageElement | null = null
+  private worldReliefPlaying = false
+  private worldReliefEnded = false
+  private worldReliefTimeSec = 0
+  private worldReliefLastTickMs = 0
+  private worldReliefUploadSig = ""
 
   protected override async start() {
     this.sources = this.media.srcs ?? []
+    const worldReliefBase = resolveBuiltinWorldReliefBase(this.sources[0])
+    if (worldReliefBase) {
+      await this.startWorldRelief(worldReliefBase)
+      return
+    }
     if (this.sources[0] && isProceduralMediaSample(this.sources[0])) {
       this.startProcedural()
       return
     }
     await this.startElements()
+  }
+
+  private worldReliefAppearanceSig(media: MediaState): string {
+    return `${canvasFilter(media.postProcess)}|${media.transparentBlack === true ? "1" : "0"}`
+  }
+
+  private clampWorldReliefLoopStart(media: MediaState): number {
+    const raw = Number(media.loopStart ?? 0)
+    if (!Number.isFinite(raw) || raw <= 0) return 0
+    return Math.min(WORLD_RELIEF_CYCLE_SEC, raw)
+  }
+
+  private pushWorldReliefRuntime() {
+    this.pushRuntime({
+      playing: this.worldReliefPlaying,
+      currentSec: this.worldReliefTimeSec,
+      durationSec: WORLD_RELIEF_CYCLE_SEC,
+      muted: this.media.muted !== false,
+      volume: normalizeVolume(this.media.volume),
+      index: this.index,
+      fromIndex: this.fromIndex,
+    })
+  }
+
+  private uploadWorldReliefBase(now: number) {
+    const img = this.worldReliefImage
+    if (!img || !img.naturalWidth || this.isDisposed()) return
+    this.worldReliefUploadSig = this.worldReliefAppearanceSig(this.media)
+    this.uploadFrame(this.id, img, img.naturalWidth, img.naturalHeight, now)
+  }
+
+  private async startWorldRelief(baseUrl: string) {
+    this.worldReliefBaseUrl = baseUrl
+    this.worldReliefTimeSec = this.clampWorldReliefLoopStart(this.media)
+    // 山海鲸 1:1：世界地图动态云影背景在编辑态、预览态、发布态均按「自动播放」实时生效
+    this.worldReliefPlaying = this.media.autoplay !== false
+    this.worldReliefEnded = false
+    this.worldReliefLastTickMs = performance.now()
+    this.worldReliefUploadSig = this.worldReliefAppearanceSig(this.media)
+    this.pushWorldReliefRuntime()
+
+    if (this.worldReliefPlaying) {
+      this.requestLoop((now) => this.tickWorldRelief(now))
+    }
+
+    if (typeof Image === "undefined") return
+    let failed = false
+    const image = new Image()
+    image.crossOrigin = "anonymous"
+    await new Promise<void>((resolve) => {
+      image.onload = () => resolve()
+      image.onerror = () => {
+        failed = true
+        resolve()
+      }
+      image.src = baseUrl
+    })
+    if (this.isDisposed()) return
+    if (failed || !image.naturalWidth) {
+      this.host()?.registerImage(this.id, new Uint8Array([0, 0, 0, 0]), 1, 1)
+      return
+    }
+    this.worldReliefImage = image
+    this.emitNaturalSize(image.naturalWidth, image.naturalHeight)
+    this.uploadWorldReliefBase(performance.now())
+  }
+
+  private tickWorldRelief(now: number) {
+    const dtSec = Math.max(0, Math.min(0.25, (now - this.worldReliefLastTickMs) / 1000))
+    this.worldReliefLastTickMs = now
+    if (!this.worldReliefPlaying) return
+
+    const rate = Math.max(0.25, Math.min(4, this.media.playbackRate ?? 1))
+    const loopStart = this.clampWorldReliefLoopStart(this.media)
+    let next = this.worldReliefTimeSec + dtSec * rate
+    let endedNow = false
+    if (next >= WORLD_RELIEF_CYCLE_SEC) {
+      if (this.media.loop !== false) {
+        const span = Math.max(0.25, WORLD_RELIEF_CYCLE_SEC - loopStart)
+        next = loopStart + ((next - loopStart) % span)
+      } else {
+        next = WORLD_RELIEF_CYCLE_SEC
+        this.worldReliefPlaying = false
+        this.worldReliefEnded = true
+        endedNow = true
+      }
+    }
+    this.worldReliefTimeSec = next
+
+    if (endedNow) {
+      this.stopLoop()
+      this.markRuntimePush(now)
+      this.pushWorldReliefRuntime()
+      this.emitEvent("mediaEnded")
+      return
+    }
+    if (this.shouldPushRuntime(now)) {
+      this.markRuntimePush(now)
+      this.pushWorldReliefRuntime()
+    }
   }
 
   private async startElements() {
@@ -674,6 +834,7 @@ class VideoDecoder extends MediaDecoder {
   }
 
   private get effectivePlaying(): boolean {
+    if (this.worldReliefBaseUrl) return this.worldReliefPlaying
     const video = this.active
     if (!video) return this.proceduralPlaying
     return !video.paused && !video.ended
@@ -729,8 +890,39 @@ class VideoDecoder extends MediaDecoder {
   }
 
   override applyConfig(media: MediaState, preview: boolean) {
+    const prevAutoplay = this.media.autoplay !== false
+    const prevLoopStart = this.media.loopStart ?? 0
     this.media = media
     this.preview = preview
+    if (this.worldReliefBaseUrl) {
+      const nextAutoplay = media.autoplay !== false
+      const nextLoopStart = media.loopStart ?? 0
+      if (nextAutoplay !== prevAutoplay) {
+        if (nextAutoplay) {
+          if (this.worldReliefEnded) {
+            this.worldReliefTimeSec = this.clampWorldReliefLoopStart(media)
+            this.worldReliefEnded = false
+          }
+          this.worldReliefPlaying = true
+          this.worldReliefLastTickMs = performance.now()
+          this.requestLoop((now) => this.tickWorldRelief(now))
+          this.emitEvent("mediaPlay")
+        } else {
+          this.worldReliefPlaying = false
+          this.stopLoop()
+          this.emitEvent("mediaPause")
+        }
+      }
+      if (nextLoopStart !== prevLoopStart && !this.worldReliefPlaying) {
+        this.worldReliefTimeSec = this.clampWorldReliefLoopStart(media)
+      }
+      const nextUploadSig = this.worldReliefAppearanceSig(media)
+      if (nextUploadSig !== this.worldReliefUploadSig && this.worldReliefImage) {
+        this.uploadWorldReliefBase(performance.now())
+      }
+      this.pushWorldReliefRuntime()
+      return
+    }
     for (const video of this.elements) {
       video.muted = media.muted !== false
       video.volume = normalizeVolume(media.volume) / 100
@@ -749,6 +941,82 @@ class VideoDecoder extends MediaDecoder {
     if (!parsed) return
     const { cmd, value } = parsed
     const media = this.media
+
+    if (this.worldReliefBaseUrl) {
+      switch (cmd) {
+        case "toggle":
+          if (this.worldReliefPlaying) {
+            this.worldReliefPlaying = false
+            this.stopLoop()
+            this.emitEvent("mediaPause")
+          } else {
+            if (this.worldReliefEnded) {
+              this.worldReliefTimeSec = this.clampWorldReliefLoopStart(media)
+              this.worldReliefEnded = false
+            }
+            this.worldReliefPlaying = true
+            this.worldReliefLastTickMs = performance.now()
+            this.requestLoop((now) => this.tickWorldRelief(now))
+            this.emitEvent("mediaPlay")
+          }
+          break
+        case "play":
+          if (!this.worldReliefPlaying) {
+            if (this.worldReliefEnded) {
+              this.worldReliefTimeSec = this.clampWorldReliefLoopStart(media)
+              this.worldReliefEnded = false
+            }
+            this.worldReliefPlaying = true
+            this.worldReliefLastTickMs = performance.now()
+            this.requestLoop((now) => this.tickWorldRelief(now))
+            this.emitEvent("mediaPlay")
+          }
+          break
+        case "pause":
+          if (this.worldReliefPlaying) {
+            this.worldReliefPlaying = false
+            this.stopLoop()
+            this.emitEvent("mediaPause")
+          }
+          break
+        case "restart":
+          this.worldReliefTimeSec = media.playMode === "restart" ? 0 : this.clampWorldReliefLoopStart(media)
+          this.worldReliefEnded = false
+          this.worldReliefPlaying = true
+          this.worldReliefLastTickMs = performance.now()
+          this.requestLoop((now) => this.tickWorldRelief(now))
+          this.emitEvent("mediaPlay")
+          break
+        case "seek": {
+          const ratio = Math.min(1, Math.max(0, Number(value) || 0))
+          this.worldReliefTimeSec = ratio * WORLD_RELIEF_CYCLE_SEC
+          this.worldReliefEnded = false
+          this.worldReliefLastTickMs = performance.now()
+          break
+        }
+        case "mute":
+        case "unmute":
+        case "toggleMute": {
+          const target = cmd === "mute" ? true : cmd === "unmute" ? false : !(media.muted !== false)
+          this.media = { ...this.media, muted: target }
+          break
+        }
+        case "volume": {
+          const vol = normalizeVolume(value)
+          this.media = {
+            ...this.media,
+            volume: vol,
+            ...(vol > 0 && media.muted ? { muted: false } : {}),
+          }
+          break
+        }
+        default:
+          break
+      }
+      this.pushWorldReliefRuntime()
+      return
+    }
+
     const procedural = Boolean(this.proceduralUrl)
     const video = this.active as HTMLVideoElement | null
     const duration = procedural
@@ -830,6 +1098,9 @@ class VideoDecoder extends MediaDecoder {
   }
 
   public override dispose() {
+    this.worldReliefBaseUrl = ""
+    this.worldReliefImage = null
+    this.worldReliefPlaying = false
     for (const video of this.elements) {
       video.pause()
       video.removeAttribute("src")

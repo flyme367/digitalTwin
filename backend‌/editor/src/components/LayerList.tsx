@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -35,43 +35,60 @@ import {
   Link2,
   Lock,
   LockOpen,
-  LogIn,
   MapPin,
   Mountain,
-  Move,
   Network,
   Paintbrush,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   Plus,
-  PlusCircle,
   RectangleHorizontal,
   Repeat,
   RotateCw,
   Scan,
   Sliders,
   Sparkles,
+  SquarePen,
   Trash2,
   Type,
+  Ungroup,
   Waves,
   X,
   type LucideIcon,
 } from "lucide-react"
-import { ShanhaibiSubBoardIcon } from "@/components/BoardIcons"
+import {
+  ShanhaibiCirclePlusIcon,
+  ShanhaibiCopyDocumentIcon,
+  ShanhaibiMoveWidgetIcon,
+  ShanhaibiSubBoardIcon,
+} from "@/components/BoardIcons"
+import {
+  WidgetActionDialogs,
+  type BoardTransferDialogState,
+  type GroupMergeDialogState,
+} from "@/components/contextMenu/WidgetActionDialogs"
+import {
+  canCollapseOrExpandSelection,
+  defaultCopyWidgetName,
+  expandBoardContextToggleIds,
+  formatWidgetBatchLabel,
+  isToggleBlockedByExternalAncestor,
+  resolveBoardContextMenuTargets,
+  resolveBoardLayerGroupMenuState,
+  type BoardLayerGroupMenuState,
+} from "@/lib/canvasContextMenu"
 import { listBoardLayerGroups } from "@/lib/layerGroups"
 import { isBoardGroupPanel, resolveLayerEffectiveStates, resolveLayerParents } from "@/lib/layerHierarchy"
 import { RenameDialog } from "@/components/RenameDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuPortal,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
@@ -175,7 +192,15 @@ import {
   type TwinSceneDocument,
   type TwinSceneNode,
 } from "@/lib/twinSceneTypes"
+import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
+import { isWhaleMap2dTilePreset, type Map2dSelectedTarget } from "@/lib/whaleMap2dRuntime"
 import { cn } from "@/lib/utils"
+
+const WhaleMap2dLayerTree = lazy(() =>
+  import("@/components/map2d/WhaleMap2dLayerTree").then((m) => ({
+    default: m.WhaleMap2dLayerTree,
+  })),
+)
 
 export type { EditableLayer } from "@/lib/editorTypes"
 
@@ -215,6 +240,8 @@ export type LayerListProps = {
   selectedIds?: string[]
   board: boolean
   boardName?: string
+  projectName?: string
+  currentBoardId?: string
   isTwinEditMode?: boolean
   twinName?: string
   twinScene?: TwinSceneDocument | null
@@ -228,6 +255,7 @@ export type LayerListProps = {
   canPasteBoardInteraction?: boolean
   canPasteTwinData?: boolean
   moveTargetBoards?: Array<{ id: string; name: string }>
+  copyTargetBoards?: Array<{ id: string; name: string }>
   collapsed?: boolean
   onToggleCollapse?: () => void
   onSelect: (id: string | undefined) => void
@@ -243,11 +271,13 @@ export type LayerListProps = {
   pathAuthoring?: PathAuthoringState | null
   surfaceAuthoring?: SurfaceAuthoringState | null
   onUpdate: (id: string, patch: LayerMetadata) => void
+  onReloadLayer?: (id: string) => void
   onReloadChart?: (id: string) => void
   onBatchUpdate?: (updates: { id: string; patch: LayerMetadata }[], label?: string) => void
   onDuplicate: (id: string) => void
   onPasteLayer?: () => void
   onRemove: (id: string) => void
+  onRemoveMany?: (ids: string[]) => void
   onMove: (id: string, target: number) => void
   onEnterTwin3D?: (id: string) => void
   onExitTwin3D?: () => void
@@ -256,6 +286,7 @@ export type LayerListProps = {
   onMoveToGroup?: (ids: string[], groupId: string, groupName: string) => void
   onRenameGroup?: (groupId: string, nextName: string) => void
   onMoveLayersToBoard?: (ids: string[], targetBoardId: string, name?: string) => void
+  onCopyLayersToBoard?: (ids: string[], targetBoardId: string, name?: string) => void
   onUngroupSelection?: (ids?: string[]) => void
   onCopyBoardStyle?: () => void
   onPasteBoardStyle?: () => void
@@ -277,6 +308,14 @@ export type LayerListProps = {
   onCreateModelPath?: (parentId: string) => void
   onSyncModelPath?: (pathNodeId: string) => void
   onSprayVegetationCluster?: (brushNodeId: string) => void
+  editingMap2dLayer?: EditableLayer | null
+  selectedMap2dTarget?: Map2dSelectedTarget
+  onSelectMap2dTarget?: (target: Map2dSelectedTarget) => void
+  onSelectMap2dTool?: (tool: WhaleMap2dPlotTool) => void
+  onSelectMap2dRegion?: (adcode: string, name: string, pos?: readonly [number, number]) => void
+  onUpdateMap2dLayerConfig?: (layerId: string, nextWidgetConfig: EditableLayer["widgetConfig"]) => void
+  onEnterMap2dEdit?: (id: string) => void
+  onExitMap2dEdit?: () => void
 }
 
 const CATEGORY_ICONS: Record<Exclude<ComponentCategoryId, "all">, LucideIcon> = {
@@ -354,62 +393,7 @@ function formatTwinFxTargetBadge(
   return null
 }
 
-export interface BoardLayerGroupMenuState {
-  targetIds: string[]
-  candidateGroups: Array<{ id: string; name: string }>
-  canMoveToBoard: boolean
-  canMoveToGroup: boolean
-  canMergeToGroup: boolean
-}
-
-/** Resolve enabled state and valid target groups for LayerList board move/merge actions. */
-export function resolveBoardLayerGroupMenuState(opts: {
-  layer: EditableLayer
-  selectedSet: ReadonlySet<string>
-  existingBoardGroups: ReadonlyArray<{ id: string; name: string }>
-  nodeById: ReadonlyMap<string, { layer: EditableLayer; descendants: EditableLayer[] }>
-  effectiveStates: ReadonlyMap<string, { hidden: boolean; locked: boolean }>
-  board: boolean
-  moveTargetBoards: ReadonlyArray<{ id: string; name: string }>
-  canGroup: boolean
-  hasGroupSelection: boolean
-  hasMoveToGroup: boolean
-  hasMoveLayersToBoard: boolean
-}): BoardLayerGroupMenuState {
-  const {
-    layer,
-    selectedSet,
-    existingBoardGroups,
-    nodeById,
-    effectiveStates,
-    board,
-    moveTargetBoards,
-    canGroup,
-    hasGroupSelection,
-    hasMoveToGroup,
-    hasMoveLayersToBoard,
-  } = opts
-  const targetIds = selectedSet.has(layer.id) ? [...selectedSet] : [layer.id]
-  const forbidden = new Set(targetIds)
-  for (const id of targetIds) {
-    for (const descendant of nodeById.get(id)?.descendants ?? []) forbidden.add(descendant.id)
-  }
-  const candidateGroups = existingBoardGroups.filter((group) => {
-    if (forbidden.has(group.id) || effectiveStates.get(group.id)?.locked) return false
-    return !targetIds.every((id) => {
-      const item = nodeById.get(id)?.layer
-      return item?.parentId === group.id || item?.groupId === group.id
-    })
-  })
-  const allTargetsLocked = targetIds.every((id) => Boolean(nodeById.get(id)?.layer.locked))
-  const canMoveToBoard = hasMoveLayersToBoard && moveTargetBoards.length > 0 && !layer.locked
-  const canMoveToGroup =
-    !layer.locked && hasMoveToGroup && candidateGroups.length > 0 && !allTargetsLocked
-  const canMergeToGroup = board
-    ? (hasMoveToGroup && candidateGroups.length > 0 && !allTargetsLocked)
-    : (canGroup && hasGroupSelection)
-  return { targetIds, candidateGroups, canMoveToBoard, canMoveToGroup, canMergeToGroup }
-}
+export { resolveBoardLayerGroupMenuState, type BoardLayerGroupMenuState }
 
 export function LayerList({
   layers,
@@ -417,6 +401,8 @@ export function LayerList({
   selectedIds,
   board,
   boardName = "子看板1",
+  projectName,
+  currentBoardId,
   isTwinEditMode = false,
   twinName,
   twinScene = null,
@@ -430,6 +416,7 @@ export function LayerList({
   canPasteBoardInteraction = false,
   canPasteTwinData = false,
   moveTargetBoards = [],
+  copyTargetBoards = [],
   collapsed = false,
   onToggleCollapse,
   onSelect,
@@ -445,11 +432,13 @@ export function LayerList({
   pathAuthoring = null,
   surfaceAuthoring = null,
   onUpdate,
+  onReloadLayer,
   onReloadChart,
   onBatchUpdate,
   onDuplicate,
   onPasteLayer,
   onRemove,
+  onRemoveMany,
   onMove,
   onEnterTwin3D,
   onExitTwin3D,
@@ -458,6 +447,7 @@ export function LayerList({
   onMoveToGroup,
   onRenameGroup,
   onMoveLayersToBoard,
+  onCopyLayersToBoard,
   onUngroupSelection,
   onCopyBoardStyle,
   onPasteBoardStyle,
@@ -479,7 +469,16 @@ export function LayerList({
   onCreateModelPath,
   onSyncModelPath,
   onSprayVegetationCluster,
+  editingMap2dLayer = null,
+  selectedMap2dTarget = null,
+  onSelectMap2dTarget,
+  onSelectMap2dTool,
+  onSelectMap2dRegion,
+  onUpdateMap2dLayerConfig,
+  onEnterMap2dEdit,
+  onExitMap2dEdit,
 }: LayerListProps) {
+  const isMap2dEditMode = Boolean(editingMap2dLayer)
   const [filterOpen, setFilterOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [internalTwinSubTab, setInternalTwinSubTab] = useState<"scene" | "material" | "helper">("scene")
@@ -524,19 +523,8 @@ export function LayerList({
     pairedLayerId?: string
   } | null>(null)
   const existingBoardGroups = useMemo(() => listBoardLayerGroups(layers), [layers])
-  const [moveGroupDialog, setMoveGroupDialog] = useState<{
-    action: "move" | "merge"
-    ids: string[]
-    sourceName: string
-    groups: Array<{ id: string; name: string }>
-    targetId: string
-  } | null>(null)
-  const [moveBoardDialog, setMoveBoardDialog] = useState<{
-    ids: string[]
-    sourceName: string
-    name: string
-    targetId: string
-  } | null>(null)
+  const [moveGroupDialog, setMoveGroupDialog] = useState<GroupMergeDialogState | null>(null)
+  const [transferBoardDialog, setTransferBoardDialog] = useState<BoardTransferDialogState | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const dragId = useRef<string | null>(null)
   const [twinDropTarget, setTwinDropTarget] = useState<string | null>(null)
@@ -758,6 +746,7 @@ export function LayerList({
 
   const {
     nodeById,
+    parentIdById,
     rootNodes,
     groupMembersMap,
     kitTreeGroupIds,
@@ -840,6 +829,7 @@ export function LayerList({
 
     return {
       nodeById: mapById,
+      parentIdById,
       rootNodes: roots,
       groupMembersMap: membersByGroup,
       kitTreeGroupIds: kitGroups,
@@ -1143,6 +1133,65 @@ export function LayerList({
     setCollapsedGroups(nextGroups)
   }
 
+  function handleCollapseAllContainers() {
+    setExpanded(true)
+    setExpandedNodes(new Set())
+    const nextGroups: Record<string, boolean> = {}
+    for (const gid of manualGroupIds) {
+      nextGroups[gid] = true
+    }
+    setCollapsedGroups(nextGroups)
+  }
+
+  function toggleMenuVisibility(targetIds: string[], node: LayerTreeNode, name: string) {
+    if (targetIds.length <= 1) {
+      toggleVisibility(node, name)
+      return
+    }
+    const nextHidden = !effectiveStates.get(node.layer.id)?.hidden
+    const updates = expandBoardContextToggleIds(targetIds, nodeById, board).map((id) => ({
+      id,
+      patch: { hidden: nextHidden },
+    }))
+    if (onBatchUpdate) {
+      onBatchUpdate(updates, `${nextHidden ? "隐藏" : "显示"}所选组件`)
+      return
+    }
+    for (const update of updates) {
+      onUpdate(update.id, update.patch)
+    }
+  }
+
+  function toggleMenuLock(targetIds: string[], node: LayerTreeNode, name: string) {
+    if (targetIds.length <= 1) {
+      toggleLock(node, name)
+      return
+    }
+    const nextLocked = !effectiveStates.get(node.layer.id)?.locked
+    const updates = expandBoardContextToggleIds(targetIds, nodeById, board).map((id) => ({
+      id,
+      patch: { locked: nextLocked },
+    }))
+    if (onBatchUpdate) {
+      onBatchUpdate(updates, `${nextLocked ? "锁定" : "解锁"}所选组件`)
+      return
+    }
+    for (const update of updates) {
+      onUpdate(update.id, update.patch)
+    }
+  }
+
+  function removeMenuTargets(targetIds: string[], fallbackId: string) {
+    const ids = targetIds.length > 0 ? targetIds : [fallbackId]
+    if (onRemoveMany) {
+      onRemoveMany(ids)
+      return
+    }
+    for (const id of ids) {
+      onRemove(id)
+    }
+  }
+
   function finishDrag() {
     dragId.current = null
     setDropTarget(null)
@@ -1239,7 +1288,23 @@ export function LayerList({
         className="flex h-full min-h-0 flex-col bg-background select-none"
       >
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card px-2">
-          {isTwinEditMode && onExitTwin3D ? (
+          {isMap2dEditMode && onExitMap2dEdit ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="退出鲸地图编辑"
+                  onClick={onExitMap2dEdit}
+                  className="-ml-0.5 shrink-0 text-orange-400 hover:text-orange-300"
+                >
+                  <ArrowLeft />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">退出鲸地图编辑</TooltipContent>
+            </Tooltip>
+          ) : isTwinEditMode && onExitTwin3D ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -1259,7 +1324,7 @@ export function LayerList({
             <Layers className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           )}
           <h2 id="scene-objects-title" className="truncate text-xs font-medium text-foreground">
-            {isTwinEditMode ? "组件图层" : "看板图层"}
+            {isTwinEditMode || isMap2dEditMode ? "组件图层" : "看板图层"}
           </h2>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <Tooltip>
@@ -1367,7 +1432,24 @@ export function LayerList({
         )}
 
         <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block [&_[data-slot=scroll-area-viewport]>div]:h-full [&_[data-slot=scroll-area-viewport]>div]:w-full">
-          {isTwinEditMode && twinSubTab === "material" ? (
+          {editingMap2dLayer ? (
+            <Suspense fallback={<div className="p-2 text-xs text-muted-foreground">正在加载地图图层树…</div>}>
+              <WhaleMap2dLayerTree
+                key={editingMap2dLayer.id}
+                layer={editingMap2dLayer}
+                search={search}
+                disabled={disabled}
+                defaultExpandAdmin={false}
+                selectedTarget={selectedMap2dTarget}
+                onSelectTarget={(t) => onSelectMap2dTarget?.(t)}
+                onSelectTool={onSelectMap2dTool}
+                onUpdateLayerConfig={(layerId, nextWc) =>
+                  onUpdateMap2dLayerConfig?.(layerId, nextWc)
+                }
+                onSelectRegion={onSelectMap2dRegion}
+              />
+            </Suspense>
+          ) : isTwinEditMode && twinSubTab === "material" ? (
             <div className="flex flex-col gap-1.5 p-2 text-xs">
               <div className="flex flex-wrap items-center gap-1">
                 <Button
@@ -1618,7 +1700,7 @@ export function LayerList({
                             )}
                           </div>
                         </ContextMenuTrigger>
-                        <ContextMenuContent>
+                        <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                           <ContextMenuGroup>
                             <ContextMenuItem
                               onSelect={() => setInlineMatRename({ id: mat.id, draft: mat.name })}
@@ -1641,27 +1723,28 @@ export function LayerList({
                                 使用该材质的组件
                               </ContextMenuSubTrigger>
                               {boundNodes.length > 0 && (
-                                <ContextMenuSubContent>
-                                  {boundNodes.map((bn) => (
-                                    <ContextMenuItem
-                                      key={bn.id}
-                                      onSelect={() => {
-                                        setTwinSubTab("scene")
-                                        onSelectTwinTarget?.({ kind: "node", id: bn.id })
-                                      }}
-                                    >
-                                      <Box aria-hidden="true" />
-                                      <span className="truncate">{bn.name}</span>
-                                    </ContextMenuItem>
-                                  ))}
-                                </ContextMenuSubContent>
+                                <ContextMenuPortal>
+                                  <ContextMenuSubContent className="shb-context-menu-sub">
+                                    {boundNodes.map((bn) => (
+                                      <ContextMenuItem
+                                        key={bn.id}
+                                        onSelect={() => {
+                                          setTwinSubTab("scene")
+                                          onSelectTwinTarget?.({ kind: "node", id: bn.id })
+                                        }}
+                                      >
+                                        <Box aria-hidden="true" />
+                                        <span className="truncate">{bn.name}</span>
+                                      </ContextMenuItem>
+                                    ))}
+                                  </ContextMenuSubContent>
+                                </ContextMenuPortal>
                               )}
                             </ContextMenuSub>
                           </ContextMenuGroup>
                           <ContextMenuSeparator />
                           <ContextMenuGroup>
                             <ContextMenuItem
-                              variant="destructive"
                               disabled={!removable || !onDeleteTwinTarget}
                               onSelect={() =>
                                 onDeleteTwinTarget?.({ kind: "material", id: mat.id })
@@ -1968,7 +2051,10 @@ export function LayerList({
                 </div>
               </ContextMenuTrigger>
 
-              <ContextMenuContent>
+              <ContextMenuContent
+                className={cn("shb-context-menu", isTwinEditMode && "shb-context-menu--auto")}
+                backdrop={board}
+              >
                 {isTwinEditMode ? (
                   <>
                     <ContextMenuGroup>
@@ -1976,8 +2062,11 @@ export function LayerList({
                         <Pencil aria-hidden="true" />
                         重命名
                       </ContextMenuItem>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
                       <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                        <Sparkles aria-hidden="true" />
+                        <Copy aria-hidden="true" />
                         复制交互
                       </ContextMenuItem>
                     </ContextMenuGroup>
@@ -2037,7 +2126,7 @@ export function LayerList({
                         </ContextMenuItem>
                       )}
                       <ContextMenuItem onSelect={() => onCopyBoardStyle?.()}>
-                        <Paintbrush aria-hidden="true" />
+                        <ShanhaibiCopyDocumentIcon />
                         复制样式
                       </ContextMenuItem>
                       {!board && canPasteBoardStyle && onPasteBoardStyle && (
@@ -2103,14 +2192,17 @@ export function LayerList({
                         </button>
                       </div>
                     </ContextMenuTrigger>
-                    <ContextMenuContent>
+                    <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                       <ContextMenuGroup>
                         <ContextMenuItem disabled>
                           <Pencil aria-hidden="true" />
                           重命名
                         </ContextMenuItem>
+                      </ContextMenuGroup>
+                      <ContextMenuSeparator />
+                      <ContextMenuGroup>
                         <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                          <Sparkles aria-hidden="true" />
+                          <Copy aria-hidden="true" />
                           复制交互
                         </ContextMenuItem>
                       </ContextMenuGroup>
@@ -2275,12 +2367,48 @@ export function LayerList({
                             )}
                           </div>
                         </ContextMenuTrigger>
-                        <ContextMenuContent>
+                        <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
+                          {camFolderLocked ? (
+                            <ContextMenuGroup>
+                              <ContextMenuItem
+                                disabled={disabled || !onUpdateTwinScene}
+                                onSelect={() =>
+                                  patchCameraFolderMeta(
+                                    { hidden: !camFolderHidden },
+                                    camFolderHidden ? "显示相机分组" : "隐藏相机分组",
+                                  )
+                                }
+                              >
+                                {camFolderHidden ? (
+                                  <Eye aria-hidden="true" />
+                                ) : (
+                                  <EyeOff aria-hidden="true" />
+                                )}
+                                {camFolderHidden ? "显示" : "隐藏"}
+                              </ContextMenuItem>
+                              <ContextMenuItem
+                                disabled={disabled || !onUpdateTwinScene}
+                                onSelect={() =>
+                                  patchCameraFolderMeta(
+                                    { locked: false },
+                                    "解锁相机分组",
+                                  )
+                                }
+                              >
+                                <LockOpen aria-hidden="true" />
+                                解锁
+                              </ContextMenuItem>
+                            </ContextMenuGroup>
+                          ) : (
+                          <>
                           <ContextMenuGroup>
                             <ContextMenuItem disabled>
                               <Pencil aria-hidden="true" />
                               重命名
                             </ContextMenuItem>
+                          </ContextMenuGroup>
+                          <ContextMenuSeparator />
+                          <ContextMenuGroup>
                             <ContextMenuItem
                               disabled={disabled || !onUpdateTwinScene}
                               onSelect={() =>
@@ -2306,15 +2434,14 @@ export function LayerList({
                                 )
                               }
                             >
-                              {camFolderLocked ? (
-                                <LockOpen aria-hidden="true" />
-                              ) : (
-                                <Lock aria-hidden="true" />
-                              )}
-                              {camFolderLocked ? "解锁" : "锁定"}
+                              <Lock aria-hidden="true" />
+                              锁定
                             </ContextMenuItem>
+                          </ContextMenuGroup>
+                          <ContextMenuSeparator />
+                          <ContextMenuGroup>
                             <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                              <Sparkles aria-hidden="true" />
+                              <Copy aria-hidden="true" />
                               复制交互
                             </ContextMenuItem>
                           </ContextMenuGroup>
@@ -2348,6 +2475,8 @@ export function LayerList({
                               下移一层
                             </ContextMenuItem>
                           </ContextMenuGroup>
+                          </>
+                          )}
                         </ContextMenuContent>
                       </ContextMenu>
 
@@ -2569,7 +2698,45 @@ export function LayerList({
                                     )}
                                   </div>
                                 </ContextMenuTrigger>
-                                <ContextMenuContent>
+                                <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
+                                  {!isMainCam && camLocked ? (
+                                    <ContextMenuGroup>
+                                      <ContextMenuItem
+                                        disabled={disabled || !onUpdateTwinScene}
+                                        onSelect={() => {
+                                          const nextHidden = !camHidden
+                                          patchCameraMeta(
+                                            { cameraHidden: nextHidden },
+                                            !nextHidden,
+                                            `${nextHidden ? "隐藏" : "显示"}相机：${camLabel}`,
+                                          )
+                                        }}
+                                      >
+                                        {camHidden ? (
+                                          <Eye aria-hidden="true" />
+                                        ) : (
+                                          <EyeOff aria-hidden="true" />
+                                        )}
+                                        {camHidden ? "显示" : "隐藏"}
+                                      </ContextMenuItem>
+                                      <ContextMenuItem
+                                        disabled={disabled || camFolderLocked || !onUpdateTwinScene}
+                                        title={camFolderLocked ? "请先解锁相机分组" : undefined}
+                                        onSelect={() => {
+                                          if (camFolderLocked) return
+                                          patchCameraMeta(
+                                            { locked: false },
+                                            undefined,
+                                            `解锁相机：${camLabel}`,
+                                          )
+                                        }}
+                                      >
+                                        <LockOpen aria-hidden="true" />
+                                        解锁
+                                      </ContextMenuItem>
+                                    </ContextMenuGroup>
+                                  ) : (
+                                  <>
                                   <ContextMenuGroup>
                                     <ContextMenuItem
                                       onSelect={() =>
@@ -2583,8 +2750,49 @@ export function LayerList({
                                       <Pencil aria-hidden="true" />
                                       重命名
                                     </ContextMenuItem>
+                                  </ContextMenuGroup>
+                                  {!isMainCam && (
+                                    <>
+                                      <ContextMenuSeparator />
+                                      <ContextMenuGroup>
+                                        <ContextMenuItem
+                                          disabled={disabled || !onUpdateTwinScene}
+                                          onSelect={() => {
+                                            const nextHidden = !camHidden
+                                            patchCameraMeta(
+                                              { cameraHidden: nextHidden },
+                                              !nextHidden,
+                                              `${nextHidden ? "隐藏" : "显示"}相机：${camLabel}`,
+                                            )
+                                          }}
+                                        >
+                                          {camHidden ? (
+                                            <Eye aria-hidden="true" />
+                                          ) : (
+                                            <EyeOff aria-hidden="true" />
+                                          )}
+                                          {camHidden ? "显示" : "隐藏"}
+                                        </ContextMenuItem>
+                                        <ContextMenuItem
+                                          disabled={disabled || !onUpdateTwinScene}
+                                          onSelect={() =>
+                                            patchCameraMeta(
+                                              { locked: true },
+                                              undefined,
+                                              `锁定相机：${camLabel}`,
+                                            )
+                                          }
+                                        >
+                                          <Lock aria-hidden="true" />
+                                          锁定
+                                        </ContextMenuItem>
+                                      </ContextMenuGroup>
+                                    </>
+                                  )}
+                                  <ContextMenuSeparator />
+                                  <ContextMenuGroup>
                                     <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                                      <Sparkles aria-hidden="true" />
+                                      <Copy aria-hidden="true" />
                                       复制交互
                                     </ContextMenuItem>
                                     {onCopyTwinData && (
@@ -2611,6 +2819,9 @@ export function LayerList({
                                         添加到资产库
                                       </ContextMenuItem>
                                     )}
+                                  </ContextMenuGroup>
+                                  <ContextMenuSeparator />
+                                  <ContextMenuGroup>
                                     <ContextMenuItem
                                       disabled={isMainCam || !onUpdateTwinScene}
                                       onSelect={() =>
@@ -2630,45 +2841,6 @@ export function LayerList({
                                       <Camera aria-hidden="true" />
                                       {isMainCam ? "已设为主相机" : "设为主相机"}
                                     </ContextMenuItem>
-                                    {!isMainCam && (
-                                      <>
-                                        <ContextMenuItem
-                                          disabled={disabled || !onUpdateTwinScene}
-                                          onSelect={() => {
-                                            const nextHidden = !camHidden
-                                            patchCameraMeta(
-                                              { cameraHidden: nextHidden },
-                                              !nextHidden,
-                                              `${nextHidden ? "隐藏" : "显示"}相机：${camLabel}`,
-                                            )
-                                          }}
-                                        >
-                                          {camHidden ? (
-                                            <Eye aria-hidden="true" />
-                                          ) : (
-                                            <EyeOff aria-hidden="true" />
-                                          )}
-                                          {camHidden ? "显示" : "隐藏"}
-                                        </ContextMenuItem>
-                                        <ContextMenuItem
-                                          disabled={disabled || !onUpdateTwinScene}
-                                          onSelect={() =>
-                                            patchCameraMeta(
-                                              { locked: !camLocked },
-                                              undefined,
-                                              `${camLocked ? "解锁" : "锁定"}相机：${camLabel}`,
-                                            )
-                                          }
-                                        >
-                                          {camLocked ? (
-                                            <LockOpen aria-hidden="true" />
-                                          ) : (
-                                            <Lock aria-hidden="true" />
-                                          )}
-                                          {camLocked ? "解锁" : "锁定"}
-                                        </ContextMenuItem>
-                                      </>
-                                    )}
                                   </ContextMenuGroup>
                                   <ContextMenuSeparator />
                                   <ContextMenuGroup>
@@ -2741,7 +2913,6 @@ export function LayerList({
                                       <ContextMenuSeparator />
                                       <ContextMenuGroup>
                                         <ContextMenuItem
-                                          variant="destructive"
                                           disabled={disabled || !onDeleteTwinTarget}
                                           onSelect={() =>
                                             onDeleteTwinTarget?.({ kind: "camera", id: cam.id })
@@ -2752,6 +2923,8 @@ export function LayerList({
                                         </ContextMenuItem>
                                       </ContextMenuGroup>
                                     </>
+                                  )}
+                                  </>
                                   )}
                                 </ContextMenuContent>
                               </ContextMenu>
@@ -2801,10 +2974,9 @@ export function LayerList({
                                           </button>
                                         </div>
                                       </ContextMenuTrigger>
-                                      <ContextMenuContent>
+                                      <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                                         <ContextMenuGroup>
                                           <ContextMenuItem
-                                            variant="destructive"
                                             disabled={disabled || !canDeleteCamAnim || !onDeleteTwinTarget}
                                             onSelect={() => {
                                               if (canDeleteCamAnim) {
@@ -2933,7 +3105,7 @@ export function LayerList({
                               </button>
                             </div>
                           </ContextMenuTrigger>
-                          <ContextMenuContent>
+                          <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                             <ContextMenuGroup>
                               <ContextMenuItem
                                 onSelect={() =>
@@ -3011,7 +3183,7 @@ export function LayerList({
                             <ContextMenuSeparator />
                             <ContextMenuGroup>
                               <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                                <Sparkles aria-hidden="true" />
+                                <Copy aria-hidden="true" />
                                 复制交互
                               </ContextMenuItem>
                               {material.props?.isSurfaceWaterV2 !== true && (
@@ -3839,8 +4011,23 @@ export function LayerList({
                             </div>
                           </div>
                         </ContextMenuTrigger>
-                        {isPanoramaFolder || isPanoramaNode ? (
-                          <ContextMenuContent>
+                        {isLocked ? (
+                          <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
+                            <ContextMenuGroup>
+                              {!isBrushNonWaterProxy && (
+                                <ContextMenuItem onSelect={toggleNodeVisibility}>
+                                  {isVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                                  {isVisible ? "隐藏" : "显示"}
+                                </ContextMenuItem>
+                              )}
+                              <ContextMenuItem onSelect={toggleNodeLock}>
+                                <LockOpen aria-hidden="true" />
+                                解锁
+                              </ContextMenuItem>
+                            </ContextMenuGroup>
+                          </ContextMenuContent>
+                        ) : isPanoramaFolder || isPanoramaNode ? (
+                          <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                             <ContextMenuGroup>
                               <ContextMenuItem
                                 disabled={disabled || isLocked || isPanoramaFolder}
@@ -3858,7 +4045,6 @@ export function LayerList({
                                 重命名
                               </ContextMenuItem>
                               <ContextMenuItem
-                                variant="destructive"
                                 disabled={disabled || isLocked || !canDeleteNode || !onDeleteTwinTarget}
                                 onSelect={() => {
                                   if (!isLocked && canDeleteNode) {
@@ -3884,7 +4070,7 @@ export function LayerList({
                             <ContextMenuSeparator />
                             <ContextMenuGroup>
                               <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                                <Sparkles aria-hidden="true" />
+                                <Copy aria-hidden="true" />
                                 复制交互
                               </ContextMenuItem>
                               {isPanoramaNode && (
@@ -3929,7 +4115,7 @@ export function LayerList({
                             </ContextMenuGroup>
                           </ContextMenuContent>
                         ) : isMap3dAnyNode(node) ? (
-                          <ContextMenuContent>
+                          <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                             <ContextMenuGroup>
                               <ContextMenuItem
                                 disabled={disabled || isLocked}
@@ -3948,7 +4134,6 @@ export function LayerList({
                               </ContextMenuItem>
                               {!isMap3dSubNode(node) && (
                                 <ContextMenuItem
-                                  variant="destructive"
                                   disabled={disabled || isLocked || !canDeleteNode || !onDeleteTwinTarget}
                                   onSelect={() => {
                                     if (!isLocked && canDeleteNode) {
@@ -3975,7 +4160,7 @@ export function LayerList({
                             <ContextMenuSeparator />
                             <ContextMenuGroup>
                               <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                                <Sparkles aria-hidden="true" />
+                                <Copy aria-hidden="true" />
                                 复制交互
                               </ContextMenuItem>
                               {onCopyTwinData && (
@@ -4215,7 +4400,7 @@ export function LayerList({
                             </ContextMenuGroup>
                           </ContextMenuContent>
                         ) : (
-                        <ContextMenuContent>
+                        <ContextMenuContent className="shb-context-menu shb-context-menu--auto">
                           <ContextMenuGroup>
                             <ContextMenuItem
                               disabled={
@@ -4250,7 +4435,6 @@ export function LayerList({
                                 isAnimationsFolder ||
                                 isParticlesFolder) && (
                               <ContextMenuItem
-                                variant="destructive"
                                 disabled={
                                   disabled ||
                                   isProtectedRoot ||
@@ -4461,7 +4645,7 @@ export function LayerList({
                           <ContextMenuSeparator />
                           <ContextMenuGroup>
                             <ContextMenuItem onSelect={() => onCopyBoardInteraction?.()}>
-                              <Sparkles aria-hidden="true" />
+                              <Copy aria-hidden="true" />
                               复制交互
                             </ContextMenuItem>
                             {showCopyDataAction && (
@@ -4612,41 +4796,44 @@ export function LayerList({
                 .map((row) => {
                 if (row.kind === "group-header") {
                   const { groupId, groupName, groupMembers, isGroupCollapsed } = row
+                  const hasGroupMembers = groupMembers.length > 0
                   const allGroupHidden =
-                    groupMembers.length > 0 && groupMembers.every((m) => Boolean(m.hidden))
+                    hasGroupMembers && groupMembers.every((m) => Boolean(m.hidden))
                   const groupVisibleAction = allGroupHidden ? "显示分组" : "隐藏分组"
                   const GroupVisibilityIcon = allGroupHidden ? EyeOff : Eye
                   const allGroupLocked =
-                    groupMembers.length > 0 && groupMembers.every((m) => Boolean(m.locked))
+                    hasGroupMembers && groupMembers.every((m) => Boolean(m.locked))
                   const groupLockAction = allGroupLocked ? "解锁分组" : "锁定分组"
                   const GroupLockIcon = allGroupLocked ? Lock : LockOpen
-
+                  const GroupFolderIcon = isGroupCollapsed ? Folder : FolderOpen
+                  const allGroupSelected =
+                    hasGroupMembers && groupMembers.every((m) => selectedSet.has(m.id))
                   const groupMemberIds = groupMembers.map((m) => m.id)
-                  const toggleGroupHidden = () => {
-                    const nextHidden = !allGroupHidden
+                  const updateGroupMembers = (patch: LayerMetadata, label: string) => {
                     if (onBatchUpdate) {
                       onBatchUpdate(
-                        groupMembers.map((m) => ({ id: m.id, patch: { hidden: nextHidden } })),
-                        `${nextHidden ? "隐藏" : "显示"}${groupName}`,
+                        groupMembers.map((m) => ({ id: m.id, patch })),
+                        label,
                       )
                     } else {
                       for (const m of groupMembers) {
-                        onUpdate(m.id, { hidden: nextHidden })
+                        onUpdate(m.id, patch)
                       }
                     }
                   }
+                  const toggleGroupHidden = () => {
+                    const nextHidden = !allGroupHidden
+                    updateGroupMembers(
+                      { hidden: nextHidden },
+                      `${nextHidden ? "隐藏" : "显示"}${groupName}`,
+                    )
+                  }
                   const toggleGroupLocked = () => {
                     const nextLocked = !allGroupLocked
-                    if (onBatchUpdate) {
-                      onBatchUpdate(
-                        groupMembers.map((m) => ({ id: m.id, patch: { locked: nextLocked } })),
-                        `${nextLocked ? "锁定" : "解锁"}${groupName}`,
-                      )
-                    } else {
-                      for (const m of groupMembers) {
-                        onUpdate(m.id, { locked: nextLocked })
-                      }
-                    }
+                    updateGroupMembers(
+                      { locked: nextLocked },
+                      `${nextLocked ? "锁定" : "解锁"}${groupName}`,
+                    )
                   }
 
                   return (
@@ -4657,10 +4844,10 @@ export function LayerList({
                           tabIndex={-1}
                           aria-level={2}
                           aria-expanded={!isGroupCollapsed}
-                          aria-selected={groupMembers.length > 0 && groupMembers.every((m) => selectedSet.has(m.id))}
+                          aria-selected={allGroupSelected}
                           className={cn(
                             "group/layer-group flex h-7 items-center gap-1 pr-1 pl-4 text-xs transition-colors",
-                            groupMembers.length > 0 && groupMembers.every((m) => selectedSet.has(m.id))
+                            allGroupSelected
                               ? "bg-primary/20 text-foreground"
                               : "text-card-foreground hover:bg-secondary/70",
                           )}
@@ -4697,14 +4884,13 @@ export function LayerList({
                             }}
                             className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none"
                           >
-                            {isGroupCollapsed ? (
-                              <Folder className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                            ) : (
-                              <FolderOpen
-                                className="size-3.5 shrink-0 text-primary"
-                                aria-hidden="true"
-                              />
-                            )}
+                            <GroupFolderIcon
+                              className={cn(
+                                "size-3.5 shrink-0",
+                                allGroupSelected ? "text-foreground" : "text-muted-foreground",
+                              )}
+                              aria-hidden="true"
+                            />
                             <span className={cn("truncate font-medium", allGroupHidden && "opacity-50")}>
                               {groupName}
                             </span>
@@ -4744,15 +4930,15 @@ export function LayerList({
                           </Button>
                         </div>
                       </ContextMenuTrigger>
-                      <ContextMenuContent>
+                      <ContextMenuContent className="shb-context-menu" backdrop={board}>
                         {board && allGroupLocked ? (
                           <ContextMenuGroup>
                             <ContextMenuItem onSelect={toggleGroupHidden}>
-                              <GroupVisibilityIcon aria-hidden="true" />
+                              {allGroupHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                               {allGroupHidden ? "显示" : "隐藏"}
                             </ContextMenuItem>
                             <ContextMenuItem onSelect={toggleGroupLocked}>
-                              <GroupLockIcon aria-hidden="true" />
+                              {allGroupLocked ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
                               {allGroupLocked ? "解锁" : "锁定"}
                             </ContextMenuItem>
                           </ContextMenuGroup>
@@ -4769,13 +4955,10 @@ export function LayerList({
                             重命名
                           </ContextMenuItem>
                           <ContextMenuItem
-                            variant="destructive"
                             disabled={allGroupLocked}
                             onSelect={() => {
                               applySelection(groupMemberIds)
-                              for (const mid of groupMemberIds) {
-                                onRemove(mid)
-                              }
+                              removeMenuTargets(groupMemberIds, groupMemberIds[0] ?? "")
                             }}
                           >
                             <Trash2 aria-hidden="true" />
@@ -4785,11 +4968,11 @@ export function LayerList({
                         <ContextMenuSeparator />
                         <ContextMenuGroup>
                           <ContextMenuItem onSelect={toggleGroupHidden}>
-                            <GroupVisibilityIcon aria-hidden="true" />
+                            {allGroupHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
                             {allGroupHidden ? "显示" : "隐藏"}
                           </ContextMenuItem>
                           <ContextMenuItem onSelect={toggleGroupLocked}>
-                            <GroupLockIcon aria-hidden="true" />
+                            {allGroupLocked ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
                             {allGroupLocked ? "解锁" : "锁定"}
                           </ContextMenuItem>
                         </ContextMenuGroup>
@@ -4812,7 +4995,7 @@ export function LayerList({
                               onUngroupSelection?.(groupMemberIds)
                             }}
                           >
-                            <Layers aria-hidden="true" />
+                            <Ungroup aria-hidden="true" />
                             取消分组
                           </ContextMenuItem>
                         </ContextMenuGroup>
@@ -4855,10 +5038,47 @@ export function LayerList({
                 const lockAction = effectiveLocked ? "解锁" : "锁定"
                 const VisibilityIcon = effectiveHidden ? EyeOff : Eye
                 const LockIcon = effectiveLocked ? Lock : LockOpen
+                const MenuVisibilityIcon = effectiveHidden ? Eye : EyeOff
+                const MenuLockIcon = effectiveLocked ? LockOpen : Lock
                 const LayerIcon = getLayerIcon(layer, board)
+                const { targetIds: menuTargetIds, isMulti: isMultiMenuTarget } =
+                  resolveBoardContextMenuTargets(layer.id, selectedSet)
+                const lockBlockedByAncestor =
+                  board &&
+                  effectiveLocked &&
+                  isToggleBlockedByExternalAncestor(
+                    menuTargetIds,
+                    "locked",
+                    effectiveStates,
+                    parentIdById,
+                    layerById,
+                  )
+                const hideBlockedByAncestor =
+                  board &&
+                  effectiveHidden &&
+                  isToggleBlockedByExternalAncestor(
+                    menuTargetIds,
+                    "hidden",
+                    effectiveStates,
+                    parentIdById,
+                    layerById,
+                  )
                 const hasPersistentBadge = effectiveHidden || effectiveLocked
                 const isNodeExpanded =
                   hasVisibleChildren && (isFiltering || expandedNodes.has(layer.id))
+                const enterTwin =
+                  !isTwinEditMode && isWhaleTwinLayer(layer) && onEnterTwin3D
+                    ? () => onEnterTwin3D(layer.id)
+                    : undefined
+                const enterMap2d =
+                  !isTwinEditMode &&
+                  !isMap2dEditMode &&
+                  layer.category === "map" &&
+                  isWhaleMap2dTilePreset(layer.presetId) &&
+                  onEnterMap2dEdit
+                    ? () => onEnterMap2dEdit(layer.id)
+                    : undefined
+                const enterEditMode = enterTwin ?? enterMap2d
 
                 return (
                   <ContextMenu key={layer.id}>
@@ -4915,13 +5135,30 @@ export function LayerList({
                           />
                         )}
 
-                        {hasVisibleChildren ? (
+                        {hasVisibleChildren || enterEditMode ? (
                           <button
                             type="button"
-                            aria-label={isNodeExpanded ? `收起 ${name}` : `展开 ${name}`}
+                            disabled={hasVisibleChildren ? undefined : disabled}
+                            title={
+                              hasVisibleChildren
+                                ? undefined
+                                : enterTwin
+                                  ? "展开并进入 3D 模型图层"
+                                  : "展开并进入 2D 地图编辑"
+                            }
+                            aria-label={
+                              hasVisibleChildren
+                                ? isNodeExpanded
+                                  ? `收起 ${name}`
+                                  : `展开 ${name}`
+                                : enterTwin
+                                  ? `展开 ${name} 3D图层`
+                                  : `展开 ${name} 2D地图图层`
+                            }
                             onClick={(event) => {
                               event.stopPropagation()
-                              toggleNodeExpanded(layer.id)
+                              if (hasVisibleChildren) toggleNodeExpanded(layer.id)
+                              else enterEditMode?.()
                             }}
                             className={cn(
                               "flex size-4 shrink-0 items-center justify-center rounded-sm",
@@ -4933,35 +5170,10 @@ export function LayerList({
                             <svg
                               viewBox="0 0 8 8"
                               className={cn(
-                                "size-2 shrink-0 transition-transform duration-150",
+                                "size-2 shrink-0",
+                                hasVisibleChildren && "transition-transform duration-150",
                                 isNodeExpanded && "rotate-90",
                               )}
-                              fill="currentColor"
-                              aria-hidden="true"
-                            >
-                              <polygon points="2,1 6.5,4 2,7" />
-                            </svg>
-                          </button>
-                        ) : !isTwinEditMode && isWhaleTwinLayer(layer) && onEnterTwin3D ? (
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            title="展开并进入 3D 模型图层"
-                            aria-label={`展开 ${name} 3D图层`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              onEnterTwin3D(layer.id)
-                            }}
-                            className={cn(
-                              "flex size-4 shrink-0 items-center justify-center rounded-sm",
-                              isSelected
-                                ? "text-primary-foreground/85 hover:text-primary-foreground"
-                                : "text-amber-400/85 hover:text-amber-300",
-                            )}
-                          >
-                            <svg
-                              viewBox="0 0 8 8"
-                              className="size-2 shrink-0"
                               fill="currentColor"
                               aria-hidden="true"
                             >
@@ -4976,9 +5188,11 @@ export function LayerList({
                           type="button"
                           disabled={disabled}
                           title={
-                            isWhaleTwinLayer(layer) && !isTwinEditMode
+                            enterTwin
                               ? `${name}（双击进入 3D 模型图层）`
-                              : name
+                              : enterMap2d
+                                ? `${name}（双击进入 2D 地图编辑）`
+                                : name
                           }
                           onClick={(event) => {
                             handleLayerClick(event, layer.id)
@@ -4987,8 +5201,8 @@ export function LayerList({
                             }
                           }}
                           onDoubleClick={() => {
-                            if (!isTwinEditMode && isWhaleTwinLayer(layer) && onEnterTwin3D) {
-                              onEnterTwin3D(layer.id)
+                            if (enterEditMode) {
+                              enterEditMode()
                               return
                             }
                             if (!effectiveLocked) setRenaming({ id: layer.id, name })
@@ -4998,11 +5212,7 @@ export function LayerList({
                           <LayerIcon
                             className={cn(
                               "size-3.5 shrink-0",
-                              isSelected
-                                ? "text-primary-foreground"
-                                : isWhaleTwinLayer(layer)
-                                  ? "text-amber-400"
-                                  : "text-muted-foreground",
+                              isSelected ? "text-primary-foreground" : "text-muted-foreground",
                             )}
                             aria-hidden="true"
                           />
@@ -5065,15 +5275,21 @@ export function LayerList({
                       </div>
                     </ContextMenuTrigger>
 
-                    <ContextMenuContent>
+                    <ContextMenuContent className="shb-context-menu" backdrop={board}>
                       {board && effectiveLocked ? (
                         <ContextMenuGroup>
-                          <ContextMenuItem onSelect={() => toggleVisibility(node, name)}>
-                            <VisibilityIcon aria-hidden="true" />
+                          <ContextMenuItem
+                            disabled={hideBlockedByAncestor}
+                            onSelect={() => toggleMenuVisibility(menuTargetIds, node, name)}
+                          >
+                            <MenuVisibilityIcon aria-hidden="true" />
                             {visibleAction}
                           </ContextMenuItem>
-                          <ContextMenuItem onSelect={() => toggleLock(node, name)}>
-                            <LockIcon aria-hidden="true" />
+                          <ContextMenuItem
+                            disabled={lockBlockedByAncestor}
+                            onSelect={() => toggleMenuLock(menuTargetIds, node, name)}
+                          >
+                            <MenuLockIcon aria-hidden="true" />
                             {lockAction}
                           </ContextMenuItem>
                         </ContextMenuGroup>
@@ -5082,6 +5298,10 @@ export function LayerList({
                       <ContextMenuGroup>
                         <ContextMenuItem
                           onSelect={() => {
+                            if (onReloadLayer) {
+                              onReloadLayer(layer.id)
+                              return
+                            }
                             if (layer.chart && onReloadChart) {
                               onReloadChart(layer.id)
                               return
@@ -5095,13 +5315,18 @@ export function LayerList({
                           <RotateCw aria-hidden="true" />
                           重新加载
                         </ContextMenuItem>
-                        {!isTwinEditMode && isWhaleTwinLayer(layer) && onEnterTwin3D && (
-                          <ContextMenuItem onSelect={() => onEnterTwin3D(layer.id)}>
-                            <LogIn aria-hidden="true" />
-                            进入 3D 模型图层
-                          </ContextMenuItem>
-                        )}
                       </ContextMenuGroup>
+                      {enterEditMode && (
+                        <>
+                          <ContextMenuSeparator />
+                          <ContextMenuGroup>
+                            <ContextMenuItem onSelect={enterEditMode}>
+                              <SquarePen aria-hidden="true" />
+                              进入编辑
+                            </ContextMenuItem>
+                          </ContextMenuGroup>
+                        </>
+                      )}
                       <ContextMenuSeparator />
                       <ContextMenuGroup>
                         <ContextMenuItem
@@ -5112,9 +5337,8 @@ export function LayerList({
                           重命名
                         </ContextMenuItem>
                         <ContextMenuItem
-                          variant="destructive"
                           disabled={layer.locked}
-                          onSelect={() => onRemove(layer.id)}
+                          onSelect={() => removeMenuTargets(menuTargetIds, layer.id)}
                         >
                           <Trash2 aria-hidden="true" />
                           删除
@@ -5122,12 +5346,18 @@ export function LayerList({
                       </ContextMenuGroup>
                       <ContextMenuSeparator />
                       <ContextMenuGroup>
-                        <ContextMenuItem onSelect={() => toggleVisibility(node, name)}>
-                          <VisibilityIcon aria-hidden="true" />
+                        <ContextMenuItem
+                          disabled={hideBlockedByAncestor}
+                          onSelect={() => toggleMenuVisibility(menuTargetIds, node, name)}
+                        >
+                          <MenuVisibilityIcon aria-hidden="true" />
                           {visibleAction}
                         </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => toggleLock(node, name)}>
-                          <LockIcon aria-hidden="true" />
+                        <ContextMenuItem
+                          disabled={lockBlockedByAncestor}
+                          onSelect={() => toggleMenuLock(menuTargetIds, node, name)}
+                        >
+                          <MenuLockIcon aria-hidden="true" />
                           {lockAction}
                         </ContextMenuItem>
                       </ContextMenuGroup>
@@ -5146,46 +5376,75 @@ export function LayerList({
                           hasMoveToGroup: Boolean(onMoveToGroup),
                           hasMoveLayersToBoard: Boolean(onMoveLayersToBoard),
                         })
+                        const batchLabel = formatWidgetBatchLabel(
+                          layers,
+                          groupMenu.targetIds,
+                          name,
+                          displayName,
+                        )
+                        const useCopyDialog =
+                          board && Boolean(onCopyLayersToBoard) && copyTargetBoards.length > 0
                         return (
                           <>
                             <ContextMenuGroup>
                               {board && groupMenu.canMoveToBoard ? (
-                                <ContextMenuItem onSelect={() => {
-                                  const ids = groupMenu.targetIds
-                                  const firstIndex = layers.findIndex((item) => item.id === ids[0])
-                                  const firstName = firstIndex >= 0 ? displayName(layers[firstIndex]!, firstIndex) : name
-                                  const sourceName = ids.length === 1 ? name : `${firstName} 等${ids.length}个组件`
-                                  setMoveBoardDialog({ ids, sourceName, name: sourceName, targetId: "" })
-                                }}>
-                                  <Move aria-hidden="true" />
+                                <ContextMenuItem
+                                  onSelect={() =>
+                                    setTransferBoardDialog({
+                                      mode: "move",
+                                      ids: groupMenu.targetIds,
+                                      sourceName: batchLabel,
+                                      name: batchLabel,
+                                      targetId: "",
+                                    })
+                                  }
+                                >
+                                  <ShanhaibiMoveWidgetIcon />
                                   移动组件
                                 </ContextMenuItem>
                               ) : !board && groupMenu.canMoveToBoard && onMoveLayersToBoard ? (
                                 <ContextMenuSub>
                                   <ContextMenuSubTrigger>
-                                    <Move aria-hidden="true" />
+                                    <ShanhaibiMoveWidgetIcon />
                                     移动组件
                                   </ContextMenuSubTrigger>
-                                  <ContextMenuSubContent>
-                                    {moveTargetBoards.map((tb) => (
-                                      <ContextMenuItem
-                                        key={tb.id}
-                                        onSelect={() => onMoveLayersToBoard(groupMenu.targetIds, tb.id)}
-                                      >
-                                        {tb.name}
-                                      </ContextMenuItem>
-                                    ))}
-                                  </ContextMenuSubContent>
+                                  <ContextMenuPortal>
+                                    <ContextMenuSubContent className="shb-context-menu-sub">
+                                      {moveTargetBoards.map((tb) => (
+                                        <ContextMenuItem
+                                          key={tb.id}
+                                          onSelect={() => onMoveLayersToBoard(groupMenu.targetIds, tb.id)}
+                                        >
+                                          <span className="truncate">{tb.name}</span>
+                                        </ContextMenuItem>
+                                      ))}
+                                    </ContextMenuSubContent>
+                                  </ContextMenuPortal>
                                 </ContextMenuSub>
                               ) : (
                                 <ContextMenuItem disabled>
-                                  <Move aria-hidden="true" />
+                                  <ShanhaibiMoveWidgetIcon />
                                   移动组件
                                 </ContextMenuItem>
                               )}
                               <ContextMenuItem
-                                disabled={atCapacity}
-                                onSelect={() => onDuplicate(layer.id)}
+                                disabled={!useCopyDialog && atCapacity}
+                                onSelect={() => {
+                                  if (useCopyDialog) {
+                                    setTransferBoardDialog({
+                                      mode: "copy",
+                                      ids: groupMenu.targetIds,
+                                      sourceName: batchLabel,
+                                      name:
+                                        groupMenu.targetIds.length === 1
+                                          ? defaultCopyWidgetName(name)
+                                          : batchLabel,
+                                      targetId: currentBoardId ?? copyTargetBoards[0]?.id ?? "",
+                                    })
+                                    return
+                                  }
+                                  onDuplicate(layer.id)
+                                }}
                               >
                                 <CopyPlus aria-hidden="true" />
                                 复制组件
@@ -5213,7 +5472,7 @@ export function LayerList({
                                 </ContextMenuItem>
                               )}
                               <ContextMenuItem onSelect={() => onCopyLayerStyle?.(layer.id)}>
-                                <Paintbrush aria-hidden="true" />
+                                <ShanhaibiCopyDocumentIcon />
                                 复制样式
                               </ContextMenuItem>
                               {!board && canPasteStyle && (
@@ -5228,9 +5487,16 @@ export function LayerList({
                               <ContextMenuItem
                                 aria-label="添加到资产库 (保存到资产库)"
                                 disabled={!onSaveToAssetLibrary}
-                                onSelect={() => onSaveToAssetLibrary?.(layer.id)}
+                                onSelect={() => {
+                                  if (!onSaveToAssetLibrary) return
+                                  for (const id of groupMenu.targetIds) {
+                                    onSaveToAssetLibrary(id)
+                                  }
+                                }}
                               >
-                                <PlusCircle aria-hidden="true" />
+                                <span className="shb-menu-icon" aria-hidden="true">
+                                  <ShanhaibiCirclePlusIcon className="size-[14px]" />
+                                </span>
                                 添加到资产库
                               </ContextMenuItem>
                             </ContextMenuGroup>
@@ -5247,13 +5513,17 @@ export function LayerList({
                                 成组
                               </ContextMenuItem>
                               {groupMenu.canMoveToGroup ? (
-                                <ContextMenuItem onSelect={() => setMoveGroupDialog({
-                                  action: "move",
-                                  ids: groupMenu.targetIds,
-                                  sourceName: groupMenu.targetIds.length === 1 ? name : `${groupMenu.targetIds.length} 个组件`,
-                                  groups: groupMenu.candidateGroups,
-                                  targetId: groupMenu.candidateGroups[0]!.id,
-                                })}>
+                                <ContextMenuItem
+                                  onSelect={() =>
+                                    setMoveGroupDialog({
+                                      action: "move",
+                                      ids: groupMenu.targetIds,
+                                      sourceName: batchLabel,
+                                      groups: groupMenu.candidateGroups,
+                                      targetId: groupMenu.candidateGroups[0]!.id,
+                                    })
+                                  }
+                                >
                                   <Layers aria-hidden="true" />
                                   移入到分组
                                 </ContextMenuItem>
@@ -5273,7 +5543,7 @@ export function LayerList({
                                   setMoveGroupDialog({
                                     action: "merge",
                                     ids: groupMenu.targetIds,
-                                    sourceName: groupMenu.targetIds.length === 1 ? name : `${groupMenu.targetIds.length} 个组件`,
+                                    sourceName: batchLabel,
                                     groups: groupMenu.candidateGroups,
                                     targetId: groupMenu.candidateGroups[0]?.id ?? "",
                                   })
@@ -5288,7 +5558,7 @@ export function LayerList({
                                   onUngroupSelection?.(groupMenu.targetIds)
                                 }}
                               >
-                                <Layers aria-hidden="true" />
+                                <Ungroup aria-hidden="true" />
                                 取消分组
                               </ContextMenuItem>
                             </ContextMenuGroup>
@@ -5298,15 +5568,15 @@ export function LayerList({
                       <ContextMenuSeparator />
                       <ContextMenuGroup>
                         <ContextMenuItem
-                          disabled={!hasVisibleChildren}
-                          onSelect={() => toggleNodeExpanded(layer.id, false)}
+                          disabled={!canCollapseOrExpandSelection(menuTargetIds, nodeById)}
+                          onSelect={handleCollapseAllContainers}
                         >
                           <ChevronsDownUp aria-hidden="true" />
                           折叠所有
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={!hasVisibleChildren}
-                          onSelect={() => toggleNodeExpanded(layer.id, true)}
+                          disabled={!canCollapseOrExpandSelection(menuTargetIds, nodeById)}
+                          onSelect={handleExpandAll}
                         >
                           <ChevronsUpDown aria-hidden="true" />
                           展开所有
@@ -5315,28 +5585,28 @@ export function LayerList({
                       <ContextMenuSeparator />
                       <ContextMenuGroup>
                         <ContextMenuItem
-                          disabled={isTop || layer.locked}
+                          disabled={isMultiMenuTarget || isTop || layer.locked}
                           onSelect={() => onMove(layer.id, layers.length - 1)}
                         >
                           <ArrowUpToLine aria-hidden="true" />
                           置于顶层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isBottom || layer.locked}
+                          disabled={isMultiMenuTarget || isBottom || layer.locked}
                           onSelect={() => onMove(layer.id, 0)}
                         >
                           <ArrowDownToLine aria-hidden="true" />
                           置于底层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isTop || layer.locked}
+                          disabled={isMultiMenuTarget || isTop || layer.locked}
                           onSelect={() => onMove(layer.id, index + 1)}
                         >
                           <ArrowUp aria-hidden="true" />
                           上移一层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isBottom || layer.locked}
+                          disabled={isMultiMenuTarget || isBottom || layer.locked}
                           onSelect={() => onMove(layer.id, index - 1)}
                         >
                           <ArrowDown aria-hidden="true" />
@@ -5350,99 +5620,38 @@ export function LayerList({
                 )
               })}
 
-            <ContextMenu>
-              <ContextMenuTrigger asChild disabled={disabled}>
-                <button
-                  type="button"
-                  aria-label="选中当前看板"
-                  onClick={() => applySelection([])}
-                  className="min-h-6 w-full flex-1 cursor-default bg-transparent outline-none"
-                />
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                <ContextMenuGroup>
-                  <ContextMenuItem onSelect={handleCollapseAll}>
-                    <ChevronsDownUp aria-hidden="true" />
-                    折叠所有
-                  </ContextMenuItem>
-                  <ContextMenuItem onSelect={handleExpandAll}>
-                    <ChevronsUpDown aria-hidden="true" />
-                    展开所有
-                  </ContextMenuItem>
-                </ContextMenuGroup>
-              </ContextMenuContent>
-            </ContextMenu>
+            <button
+              type="button"
+              aria-label="选中当前看板"
+              onClick={() => applySelection([])}
+              onContextMenu={(event) => event.preventDefault()}
+              className="min-h-6 w-full flex-1 cursor-default bg-transparent outline-none"
+            />
           </div>
           )}
         </ScrollArea>
 
-        {moveBoardDialog && (
-          <Dialog open onOpenChange={(open) => { if (!open) setMoveBoardDialog(null) }}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>移动组件</DialogTitle>
-                <DialogDescription className="sr-only">选择目标看板并设置组件名称。</DialogDescription>
-              </DialogHeader>
-              <div className="grid grid-cols-[auto_1fr] items-center gap-3">
-                <label htmlFor="move-board-source">移动：</label>
-                <Input id="move-board-source" value={moveBoardDialog.sourceName} disabled />
-                <label htmlFor="move-board-name">为：</label>
-                <Input id="move-board-name" value={moveBoardDialog.name} disabled={moveBoardDialog.ids.length > 1} onChange={(event) => setMoveBoardDialog((prev) => prev ? { ...prev, name: event.target.value } : null)} />
-                <label htmlFor="move-board-current">当前看板：</label>
-                <Input id="move-board-current" value={boardName ?? ""} disabled />
-                <span>目标看板：</span>
-                <Select value={moveBoardDialog.targetId} onValueChange={(targetId) => setMoveBoardDialog((prev) => prev ? { ...prev, targetId } : null)}>
-                  <SelectTrigger aria-label="目标看板"><SelectValue placeholder="请选择目标看板" /></SelectTrigger>
-                  <SelectContent>
-                    {moveTargetBoards.map((target) => <SelectItem key={target.id} value={target.id}>{target.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <DialogFooter>
-                <Button disabled={!moveBoardDialog.targetId || !moveBoardDialog.name.trim()} onClick={() => {
-                  onMoveLayersToBoard?.(moveBoardDialog.ids, moveBoardDialog.targetId, moveBoardDialog.ids.length === 1 ? moveBoardDialog.name.trim() : undefined)
-                  setMoveBoardDialog(null)
-                }}>确定</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
-
-        {moveGroupDialog && (
-          <Dialog open onOpenChange={(open) => { if (!open) setMoveGroupDialog(null) }}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{moveGroupDialog.action === "merge" ? "合并到分组面板" : "移入到分组面板"}</DialogTitle>
-                <DialogDescription className="sr-only">选择目标分组面板。</DialogDescription>
-              </DialogHeader>
-              <div className="grid grid-cols-[auto_1fr] items-center gap-3">
-                <label htmlFor="move-group-source">{moveGroupDialog.action === "merge" ? "合并：" : "移入："}</label>
-                <Input id="move-group-source" value={moveGroupDialog.sourceName} disabled />
-                <span>到</span>
-                <Select value={moveGroupDialog.targetId} onValueChange={(targetId) => setMoveGroupDialog((prev) => prev ? { ...prev, targetId } : null)}>
-                  <SelectTrigger aria-label="到"><SelectValue placeholder="选择分组面板" /></SelectTrigger>
-                  <SelectContent>
-                    {moveGroupDialog.groups.map((group) => <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <DialogFooter>
-                <Button
-                  disabled={!moveGroupDialog.targetId || moveGroupDialog.groups.length === 0}
-                  onClick={() => {
-                    const group = moveGroupDialog.groups.find((item) => item.id === moveGroupDialog.targetId)
-                    if (group) {
-                      onMoveToGroup?.(moveGroupDialog.ids, group.id, group.name)
-                      toggleNodeExpanded(group.id, true)
-                      if (moveGroupDialog.action === "merge") applySelection([group.id])
-                    }
-                    setMoveGroupDialog(null)
-                  }}
-                >确定</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
+        <WidgetActionDialogs
+          projectName={projectName}
+          boardName={boardName}
+          moveTargetBoards={moveTargetBoards}
+          copyTargetBoards={copyTargetBoards}
+          transferDialog={transferBoardDialog}
+          onTransferDialogChange={setTransferBoardDialog}
+          onConfirmMoveToBoard={(ids, targetBoardId, nextName) => {
+            onMoveLayersToBoard?.(ids, targetBoardId, nextName)
+          }}
+          onConfirmCopyToBoard={(ids, targetBoardId, nextName) => {
+            onCopyLayersToBoard?.(ids, targetBoardId, nextName)
+          }}
+          groupDialog={moveGroupDialog}
+          onGroupDialogChange={setMoveGroupDialog}
+          onConfirmMoveToGroup={(action, ids, groupId, groupName) => {
+            onMoveToGroup?.(ids, groupId, groupName)
+            toggleNodeExpanded(groupId, true)
+            if (action === "merge") applySelection([groupId])
+          }}
+        />
 
         {renaming && (
           <RenameDialog

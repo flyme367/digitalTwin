@@ -42,10 +42,12 @@ import { IMAGE_UPLOAD_ACCEPT, uploadImageAsDataUrl } from "@/lib/imageUpload"
 import {
   applyConstraintBodyAChange,
   createDefaultParticleBody,
+  detectWalkAnimationClips,
   formatColorStep,
   formatRangeStep,
   getPhysicsCandidateNodes,
   isMeshTreeChoice,
+  isNodeKc,
   parseColorStep,
   parseRangeStep,
   readCarouselGroupsFromProps,
@@ -816,7 +818,11 @@ export function EffectNodeInspector({
               : Link
 
   const renderPieceRelationHeader = () => {
-    const parentNode = node.parentId ? allNodes.find((n) => n.id === node.parentId) : undefined
+    const boundTargetId =
+      node.kind === "pathAnimation"
+        ? asStr(readVal("targetNodeId") ?? readVal("target-id") ?? node.parentId)
+        : node.parentId
+    const parentNode = boundTargetId ? allNodes.find((n) => n.id === boundTargetId) : undefined
     const cameraId = typeof props.cameraId === "string" ? props.cameraId : ""
     const parentCam = cameraId ? cameras.find((c) => c.id === cameraId) : undefined
     const isParticleChild =
@@ -945,9 +951,18 @@ export function EffectNodeInspector({
       readVal("blendMode") ?? readVal("alphaModeName") ?? readVal("opacity-texture-alpha-mode"),
       "combine",
     )
-    const playing = asBool(readVal("playing") ?? readVal("play-animation"), true)
-    const loopAnim = asBool(readVal("loopAnim") ?? readVal("animation-loop"), true)
-    const speed = asNum(readVal("speed") ?? readVal("animation-speed"), 1)
+    const playing = asBool(
+      readVal("playing") ?? readVal("playAnimation") ?? readVal("play-animation"),
+      true,
+    )
+    const loopAnim = asBool(
+      readVal("loopAnim") ?? readVal("animationLoop") ?? readVal("animation-loop"),
+      true,
+    )
+    const speed = asNum(
+      readVal("speed") ?? readVal("animationSpeed") ?? readVal("animation-speed"),
+      1,
+    )
     const subframes = asBool(readVal("subframes"), true)
     const animFps = asNum(readVal("animFps"), 30)
     const totalFrames = asNum(readVal("totalFrames"), 5305)
@@ -964,28 +979,62 @@ export function EffectNodeInspector({
     )
     const pathOffset = asVec3(readVal("offset"), [0, 0, 0])
     const useNodeRotation = asBool(readVal("useNodeRotation") ?? readVal("use-node-rotation"), false)
+    const boundTargetNode = targetNodeId
+      ? allNodes.find((n) => n.id === targetNodeId)
+      : node.parentId
+        ? allNodes.find((n) => n.id === node.parentId)
+        : undefined
+    const siblingClipAnimations = boundTargetNode
+      ? allNodes.filter(
+          (n) => n.parentId === boundTargetNode.id && n.props?.kitPieceType === "animation",
+        )
+      : []
+    const normalizeClipChoice = (rawVal: unknown): string => {
+      const s = asStr(rawVal, "").trim()
+      if (!s || s === "none") return "none"
+      const byId = siblingClipAnimations.find((c) => c.id === s)
+      if (byId) return byId.id
+      const lower = s.toLowerCase()
+      const byName = siblingClipAnimations.find(
+        (c) =>
+          c.name.trim().toLowerCase() === lower ||
+          asStr(c.props?.["animation-name"], "").trim().toLowerCase() === lower ||
+          asStr(c.props?.activeClip, "").trim().toLowerCase() === lower,
+      )
+      return byName ? byName.id : s
+    }
     const isWalkAnim =
-      props.kitPieceType === "walk-animation" || Boolean(readVal("isWalkAnimation"))
+      props.kitPieceType === "walk-animation" ||
+      Boolean(readVal("isWalkAnimation")) ||
+      (boundTargetNode ? detectWalkAnimationClips(boundTargetNode, allNodes).isWalkCapable : false)
     const enableAnimationBlending = asBool(
       readVal("enableAnimationBlending") ?? readVal("enable-animation-blending"),
       false,
     )
-    const idleAnimationId = asStr(readVal("idleAnimationId") ?? readVal("idle-animation"), "none")
-    const walkAnimationId = asStr(readVal("walkAnimationId") ?? readVal("walk-animation"), "none")
-    const runAnimationId = asStr(readVal("runAnimationId") ?? readVal("run-animation"), "none")
+    const idleAnimationId = normalizeClipChoice(
+      readVal("idleAnimationId") ?? readVal("idleAnimation") ?? readVal("idle-animation"),
+    )
+    const walkAnimationId = normalizeClipChoice(
+      readVal("walkAnimationId") ?? readVal("walkAnimation") ?? readVal("walk-animation"),
+    )
+    const runAnimationId = normalizeClipChoice(
+      readVal("runAnimationId") ?? readVal("runAnimation") ?? readVal("run-animation"),
+    )
     const walkSwitchSpeed = asNum(
-      readVal("walkSwitchSpeed") ?? readVal("animation-speed-to-switch-walk"),
+      readVal("walkSwitchSpeed") ??
+        readVal("walkSpeedThreshold") ??
+        readVal("animation-speed-to-switch-walk"),
       1,
     )
     const runSwitchSpeed = asNum(
-      readVal("runSwitchSpeed") ?? readVal("animation-speed-to-switch-run"),
+      readVal("runSwitchSpeed") ??
+        readVal("runSpeedThreshold") ??
+        readVal("animation-speed-to-switch-run"),
       3,
     )
-    const siblingClipAnimations = node.parentId
-      ? allNodes.filter(
-          (n) => n.parentId === node.parentId && n.props?.kitPieceType === "animation",
-        )
-      : []
+    const selectablePathTargets = selectableSceneObjects.filter(
+      (obj) => obj.id === targetNodeId || isNodeKc(obj, allNodes),
+    )
     const waypoints = Array.isArray(props.waypoints)
       ? (props.waypoints as unknown[]).map((p) => asVec3(p, [0, 0, 0]))
       : []
@@ -997,17 +1046,45 @@ export function EffectNodeInspector({
           title="基础设置"
           open={isOpen("basic")}
           onOpenChange={(o) => setOpen("basic", o)}
-          onReset={() =>
+          onReset={() => {
+            const parentId = node.parentId ?? ""
+            const parentTarget = parentId ? allNodes.find((n) => n.id === parentId) : undefined
+            const parentWalk = parentTarget
+              ? detectWalkAnimationClips(parentTarget, allNodes)
+              : { isWalkCapable: false }
+            const resetIdle = parentWalk.idleNode?.id ?? "none"
+            const resetWalk = parentWalk.walkNode?.id ?? "none"
+            const resetRun = parentWalk.runNode?.id ?? "none"
+            const resetAutoBlend =
+              parentWalk.isWalkCapable &&
+              Boolean(parentWalk.idleNode || parentWalk.walkNode || parentWalk.runNode)
             patchProps({
               enable: true,
               useNodeRotation: false,
               "use-node-rotation": false,
               upDownAngle: 0,
               "up-down-angle": 0,
-              targetNodeId: node.parentId ?? "",
-              "target-id": node.parentId ?? "",
+              targetNodeId: parentId,
+              "target-id": parentId,
+              kitPieceType: parentWalk.isWalkCapable ? "walk-animation" : "path-animation-v2",
+              isWalkAnimation: parentWalk.isWalkCapable,
+              enableAnimationBlending: resetAutoBlend,
+              "enable-animation-blending": resetAutoBlend,
+              ...(parentWalk.isWalkCapable
+                ? {
+                    idleAnimationId: resetIdle,
+                    idleAnimation: resetIdle,
+                    "idle-animation": resetIdle,
+                    walkAnimationId: resetWalk,
+                    walkAnimation: resetWalk,
+                    "walk-animation": resetWalk,
+                    runAnimationId: resetRun,
+                    runAnimation: resetRun,
+                    "run-animation": resetRun,
+                  }
+                : {}),
             })
-          }
+          }}
         >
           <FieldGroup className="gap-1.5 px-2.5 py-2">
             <PropertyRow label="组件名称" htmlFor={`fx-name-${node.id}`} disabled={disabled}>
@@ -1059,7 +1136,50 @@ export function EffectNodeInspector({
                   disabled={disabled}
                   onValueChange={(v) => {
                     const nextId = v === "__none__" ? "" : v
-                    patchProps({ targetNodeId: nextId, "target-id": nextId })
+                    const nextTarget = nextId ? allNodes.find((n) => n.id === nextId) : undefined
+                    const nextWalk = nextTarget
+                      ? detectWalkAnimationClips(nextTarget, allNodes)
+                      : { isWalkCapable: false }
+                    if (nextWalk.isWalkCapable) {
+                      const nextIdle = nextWalk.idleNode?.id ?? "none"
+                      const nextWalkId = nextWalk.walkNode?.id ?? "none"
+                      const nextRun = nextWalk.runNode?.id ?? "none"
+                      const autoEnable = Boolean(
+                        nextWalk.idleNode || nextWalk.walkNode || nextWalk.runNode,
+                      )
+                      patchProps({
+                        targetNodeId: nextId,
+                        "target-id": nextId,
+                        kitPieceType: "walk-animation",
+                        isWalkAnimation: true,
+                        enableAnimationBlending: autoEnable,
+                        "enable-animation-blending": autoEnable,
+                        idleAnimationId: nextIdle,
+                        idleAnimation: nextIdle,
+                        "idle-animation": nextIdle,
+                        walkAnimationId: nextWalkId,
+                        walkAnimation: nextWalkId,
+                        "walk-animation": nextWalkId,
+                        runAnimationId: nextRun,
+                        runAnimation: nextRun,
+                        "run-animation": nextRun,
+                        walkSwitchSpeed: walkSwitchSpeed,
+                        walkSpeedThreshold: walkSwitchSpeed,
+                        "animation-speed-to-switch-walk": walkSwitchSpeed,
+                        runSwitchSpeed: runSwitchSpeed,
+                        runSpeedThreshold: runSwitchSpeed,
+                        "animation-speed-to-switch-run": runSwitchSpeed,
+                      })
+                    } else {
+                      patchProps({
+                        targetNodeId: nextId,
+                        "target-id": nextId,
+                        kitPieceType: "path-animation-v2",
+                        isWalkAnimation: false,
+                        enableAnimationBlending: false,
+                        "enable-animation-blending": false,
+                      })
+                    }
                   }}
                 >
                   <SelectTrigger
@@ -1071,7 +1191,7 @@ export function EffectNodeInspector({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__" className="text-xs">无</SelectItem>
-                    {selectableSceneObjects.map((obj) => (
+                    {selectablePathTargets.map((obj) => (
                       <SelectItem key={obj.id} value={obj.id} className="text-xs">
                         {obj.name}
                       </SelectItem>
@@ -1380,10 +1500,13 @@ export function EffectNodeInspector({
           onReset={() =>
             patchProps({
               playing: true,
+              playAnimation: true,
               "play-animation": true,
               loopAnim: true,
+              animationLoop: true,
               "animation-loop": true,
               speed: 1,
+              animationSpeed: 1,
               "animation-speed": 1,
               subframes: true,
               animFps: 30,
@@ -1401,7 +1524,9 @@ export function EffectNodeInspector({
                 aria-label="自动播放"
                 checked={playing}
                 disabled={disabled}
-                onCheckedChange={(v) => patchProps({ playing: v, "play-animation": v })}
+                onCheckedChange={(v) =>
+                  patchProps({ playing: v, playAnimation: v, "play-animation": v })
+                }
               />
             </PropertyRow>
             <PropertyRow label="循环播放" disabled={disabled}>
@@ -1409,7 +1534,9 @@ export function EffectNodeInspector({
                 size="sm"
                 checked={loopAnim}
                 disabled={disabled}
-                onCheckedChange={(v) => patchProps({ loopAnim: v, "animation-loop": v })}
+                onCheckedChange={(v) =>
+                  patchProps({ loopAnim: v, animationLoop: v, "animation-loop": v })
+                }
               />
             </PropertyRow>
             <SliderNumberRow
@@ -1420,7 +1547,9 @@ export function EffectNodeInspector({
               max={100}
               step={0.1}
               disabled={disabled}
-              onCommit={(v) => patchProps({ speed: v, "animation-speed": v })}
+              onCommit={(v) =>
+                patchProps({ speed: v, animationSpeed: v, "animation-speed": v })
+              }
             />
             <PropertyRow label="子帧" disabled={disabled}>
               <Switch size="sm" checked={subframes} disabled={disabled} onCheckedChange={(v) => patchProps({ subframes: v })} />
@@ -1581,14 +1710,19 @@ export function EffectNodeInspector({
                 enableAnimationBlending: false,
                 "enable-animation-blending": false,
                 idleAnimationId: "none",
+                idleAnimation: "none",
                 "idle-animation": "none",
                 walkAnimationId: "none",
+                walkAnimation: "none",
                 "walk-animation": "none",
                 runAnimationId: "none",
+                runAnimation: "none",
                 "run-animation": "none",
                 walkSwitchSpeed: 1,
+                walkSpeedThreshold: 1,
                 "animation-speed-to-switch-walk": 1,
                 runSwitchSpeed: 3,
+                runSpeedThreshold: 3,
                 "animation-speed-to-switch-run": 3,
               })
             }
@@ -1596,11 +1730,11 @@ export function EffectNodeInspector({
             <FieldGroup className="gap-1.5 px-2.5 py-2">
               {(
                 [
-                  ["idleAnimationId", "idle-animation", "空闲动画", idleAnimationId, [walkAnimationId, runAnimationId]],
-                  ["walkAnimationId", "walk-animation", "行走动画", walkAnimationId, [idleAnimationId, runAnimationId]],
-                  ["runAnimationId", "run-animation", "奔跑动画", runAnimationId, [idleAnimationId, walkAnimationId]],
+                  ["idleAnimationId", "idleAnimation", "idle-animation", "空闲动画", idleAnimationId, [walkAnimationId, runAnimationId]],
+                  ["walkAnimationId", "walkAnimation", "walk-animation", "行走动画", walkAnimationId, [idleAnimationId, runAnimationId]],
+                  ["runAnimationId", "runAnimation", "run-animation", "奔跑动画", runAnimationId, [idleAnimationId, walkAnimationId]],
                 ] as const
-              ).map(([propKey, dashKey, label, currentVal, excluded]) => {
+              ).map(([propKey, wireKey, dashKey, label, currentVal, excluded]) => {
                 const choices = siblingClipAnimations.filter(
                   (c) => c.id === currentVal || !excluded.includes(c.id),
                 )
@@ -1609,7 +1743,13 @@ export function EffectNodeInspector({
                     <Select
                       value={currentVal || "none"}
                       disabled={disabled || !enableAnimationBlending}
-                      onValueChange={(v) => patchProps({ [propKey]: v, [dashKey]: v })}
+                      onValueChange={(v) =>
+                        patchProps({
+                          [propKey]: v,
+                          [wireKey]: v,
+                          [dashKey]: v,
+                        })
+                      }
                     >
                       <SelectTrigger size="sm" className="h-6 flex-1 rounded-[2px] px-1.5 text-xs">
                         <SelectValue />
@@ -1639,7 +1779,11 @@ export function EffectNodeInspector({
                   step={0.1}
                   disabled={disabled || !enableAnimationBlending}
                   onCommit={(v) =>
-                    patchProps({ walkSwitchSpeed: v, "animation-speed-to-switch-walk": v })
+                    patchProps({
+                      walkSwitchSpeed: v,
+                      walkSpeedThreshold: v,
+                      "animation-speed-to-switch-walk": v,
+                    })
                   }
                 />
               </PropertyRow>
@@ -1656,7 +1800,11 @@ export function EffectNodeInspector({
                   step={0.1}
                   disabled={disabled || !enableAnimationBlending}
                   onCommit={(v) =>
-                    patchProps({ runSwitchSpeed: v, "animation-speed-to-switch-run": v })
+                    patchProps({
+                      runSwitchSpeed: v,
+                      runSpeedThreshold: v,
+                      "animation-speed-to-switch-run": v,
+                    })
                   }
                 />
               </PropertyRow>

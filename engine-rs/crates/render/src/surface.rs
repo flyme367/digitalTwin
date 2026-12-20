@@ -13,15 +13,15 @@ use digitaltwin_scene::{
     CameraInputSnapshot, CameraPose, CameraProjectionParams, CameraSolverEvent, CameraSolverState,
     CameraViewPreset, CanvasDocument, CarouselAnimation, DisplayMode, ENU_ORIGIN_WARN_DISTANCE_M,
     FlyToEasing, GizmoHandle, GizmoMode, GizmoSpace, LayerNode, Rect2D, RenderMode, ResizeHandle,
-    SceneView, SnapAxis, SnapGuide, SnapResizeInput, TwinAoMode, TwinCameraDef, TwinCameraKind,
-    TwinCameraPresetView, TwinLight3dMode, TwinMaterialDef, TwinMaterialKind, TwinNodeExt,
-    TwinNodeKind, TwinNodePayload, TwinPrimitiveShape, TwinPropValue, TwinSceneNode, ZoomMode,
-    board_rect_to_world, compute_artboard_viewport, hit_test_2d_layers, hit_test_resize_handle,
+    SceneView, TwinAoMode, TwinCameraDef, TwinCameraKind, TwinCameraPresetView, TwinLight3dMode,
+    TwinMaterialDef, TwinMaterialKind, TwinNodeExt, TwinNodeKind, TwinNodePayload,
+    TwinPrimitiveShape, TwinPropValue, TwinSceneNode, ZoomMode, board_rect_to_world,
+    compute_artboard_viewport, hit_test_2d_layers, hit_test_resize_handle,
     hit_test_whaletwin_drag_bar, inspect_twin_gis_guards, layer_rect_on_board,
     local_origin_distance_m, match_fast3d_snapshot_index_for_preset, ray_aabb_intersect,
     ray_plane_y_intersect, resolve_active_camera, resolve_active_light3d_snapshot,
     resolve_editor_camera_world_pose_with_live, resolve_projection_params, rotate_point_around,
-    solve_snap_move, solve_snap_resize, unproject_viewport_ray,
+    solve_snap_move_ex, solve_snap_resize_ex, unproject_viewport_ray,
 };
 use digitaltwin_scripting::AnimationControlAction;
 use digitaltwin_widgets::{
@@ -56,6 +56,21 @@ struct ResolvedMarkerTarget {
     state_id: String,
     simultaneous_select: bool,
     world_pos: Vec3,
+}
+
+fn is_outline_map_layer(layer: &LayerNode) -> bool {
+    layer.category == digitaltwin_scene::WidgetCategory::Map
+        && layer.preset_id.as_deref().is_some_and(|p| {
+            matches!(
+                p,
+                "map-china"
+                    | "map-world"
+                    | "map-world-1"
+                    | "map-world-2"
+                    | "map-usa"
+                    | "map-custom"
+            )
+        })
 }
 
 fn pointer_dragged(start: [f32; 2], x: f32, y: f32) -> bool {
@@ -207,6 +222,12 @@ enum Gesture {
         start_pointer: [f32; 2],
         start_pan: [f32; 2],
     },
+    Map2dPan {
+        layer_id: String,
+        start_pointer: [f32; 2],
+        last_pointer: [f32; 2],
+        dragged: bool,
+    },
     PanCanvas {
         start_pointer: [f32; 2],
         start_pan: [f32; 2],
@@ -227,6 +248,7 @@ enum Gesture {
     Move2D {
         start_pointer: [f32; 2],
         moved: bool,
+        locked_axis: Option<digitaltwin_scene::SnapAxis>,
         primary_id: String,
         items: Vec<(String, Rect2D, f32, f32)>,
     },
@@ -333,6 +355,11 @@ pub struct TwinSurfaceState {
     pub media_runtimes: HashMap<String, MediaRuntime>,
     /// Per-layer media view state (image animation replay tracking).
     pub media_views: HashMap<String, digitaltwin_media::paint::MediaViewState>,
+    /// Shared pure-Rust 2D GIS & outline map runtime.
+    #[cfg(feature = "map2d")]
+    pub map2d: digitaltwin_map2d::Map2dRuntime,
+    /// Optional 2D map layer ID currently open in interactive 鲸地图 edit mode.
+    pub map2d_editing_layer_id: Option<String>,
     /// Newly arrived RGBA images queued for `egui::Context::load_texture`.
     pub pending_images: HashMap<String, (u32, u32, Vec<u8>)>,
     /// Active egui texture IDs and dimensions (`EguiUserTextures` shared or managed).
@@ -349,6 +376,13 @@ pub struct TwinSurfaceState {
     pub chart_hit_synced_pos: Option<[f32; 2]>,
     /// Whether a click occurred this frame (consumed by 2D runtime widgets/charts).
     pub clicked_this_frame: bool,
+    /// Whether a non-drag double-click occurred on a 2D map this frame.
+    pub map2d_double_clicked_this_frame: bool,
+    /// Previous non-drag click `(layer_id, [x, y], time_ms)` for 2D map double-click detection.
+    map2d_last_click: Option<(String, [f32; 2], f64)>,
+    /// Pending Editor-mode outline map click `(layer_id, was_already_selected, hit_back_button)`
+    /// resolved on `pointer_up` when the gesture did not drag-move the widget.
+    editor_outline_map_click: Option<(String, bool, bool)>,
     /// Current logical viewport dimensions `[width, height]`.
     pub viewport_size: [f32; 2],
     /// Latest computed artboard transform.
@@ -377,6 +411,12 @@ pub struct TwinSurfaceState {
     pub gizmo_space: GizmoSpace,
     /// Whether 3D gizmo transform snapping is enabled.
     pub gizmo_snap: bool,
+    /// Whether 2D board smart alignment guides and snapping are visible/enabled.
+    pub guides_visible: bool,
+    /// User-defined vertical ruler guide positions in board design pixels.
+    pub custom_guides_v: Vec<f32>,
+    /// User-defined horizontal ruler guide positions in board design pixels.
+    pub custom_guides_h: Vec<f32>,
     /// Currently hovered 3D gizmo handle.
     pub hovered_gizmo: Option<GizmoHandle>,
     /// Currently hovered `bevy_egui` 3D HUD control.
@@ -401,6 +441,14 @@ pub struct TwinSurfaceState {
     pub terrain_collider_revision: u64,
     /// Newly registered binary assets (`key -> (mime, bytes)`) queued for GPU/scene loading.
     pub pending_binary_assets: HashMap<String, (String, Vec<u8>)>,
+    /// Last synced [`crate::asset_hub::BinaryAssetHub`] decode revision.
+    pub synced_asset_decode_revision: u64,
+    /// Last synced pending binary asset queue count (kept separate from `asset_decode_summary`).
+    pub synced_pending_binary_count: u32,
+    /// Last synced pure [`crate::asset_hub::AssetDecodeSummary`] from [`crate::asset_hub::BinaryAssetHub`].
+    pub asset_decode_summary: crate::asset_hub::AssetDecodeSummary,
+    /// Last synced per-key decode states from [`crate::asset_hub::BinaryAssetHub`].
+    pub asset_decode_states: HashMap<String, crate::asset_hub::AssetDecodeState>,
     /// Active camera fly-to transition, if any.
     pub fly_to: Option<CameraFlyToState>,
     /// Active camera ID override set via `set_active_camera`.
@@ -729,6 +777,9 @@ impl TwinSurfaceState {
             kits: HashMap::new(),
             media_runtimes: HashMap::new(),
             media_views: HashMap::new(),
+            #[cfg(feature = "map2d")]
+            map2d: digitaltwin_map2d::Map2dRuntime::new(),
+            map2d_editing_layer_id: None,
             pending_images: HashMap::new(),
             textures: HashMap::new(),
             owned_egui_textures: HashMap::new(),
@@ -737,6 +788,9 @@ impl TwinSurfaceState {
             pointer_pos: None,
             chart_hit_synced_pos: None,
             clicked_this_frame: false,
+            map2d_double_clicked_this_frame: false,
+            map2d_last_click: None,
+            editor_outline_map_click: None,
             viewport_size,
             last_transform,
             outgoing_events: Vec::new(),
@@ -751,6 +805,9 @@ impl TwinSurfaceState {
             gizmo_mode: GizmoMode::Translate,
             gizmo_space: GizmoSpace::Global,
             gizmo_snap: false,
+            guides_visible: true,
+            custom_guides_v: Vec::new(),
+            custom_guides_h: Vec::new(),
             hovered_gizmo: None,
             hovered_hud: None,
             active_gizmo: None,
@@ -763,6 +820,10 @@ impl TwinSurfaceState {
             terrain_colliders: Vec::new(),
             terrain_collider_revision: 0,
             pending_binary_assets: HashMap::new(),
+            synced_asset_decode_revision: 0,
+            synced_pending_binary_count: 0,
+            asset_decode_summary: crate::asset_hub::AssetDecodeSummary::default(),
+            asset_decode_states: HashMap::new(),
             fly_to: None,
             active_camera_id: camera_solver.active_camera_id.clone(),
             camera_solver,
@@ -2034,6 +2095,92 @@ impl TwinSurfaceState {
         }
     }
 
+    /// Returns whether any visible layer on the active board stacks uses the built-in world relief
+    /// animated backdrop (either typed `media-video`/`media-image` or legacy `panel_background_media_key`).
+    #[must_use]
+    pub fn has_world_relief_layer(&self) -> bool {
+        if self.doc.active_board.view != SceneView::Board {
+            return false;
+        }
+        for board in [
+            self.doc.foreboard.as_ref(),
+            Some(&self.doc.active_board),
+            self.doc.backboard.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for layer in &board.layers {
+                if digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers)
+                    || layer.style.opacity <= 0.005
+                {
+                    continue;
+                }
+                if self
+                    .media
+                    .get(&layer.id)
+                    .is_some_and(digitaltwin_media::world_relief::is_world_relief_media)
+                {
+                    return true;
+                }
+                if layer
+                    .style
+                    .panel_background_media_key
+                    .as_deref()
+                    .is_some_and(digitaltwin_media::world_relief::is_world_relief_source)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Returns whether any visible world relief layer is currently playing (drives continuous redraw
+    /// without spinning idle boards that contain no playing world relief map).
+    #[must_use]
+    pub fn has_active_world_relief_animation(&self) -> bool {
+        if self.doc.active_board.view != SceneView::Board {
+            return false;
+        }
+        for board in [
+            self.doc.foreboard.as_ref(),
+            Some(&self.doc.active_board),
+            self.doc.backboard.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for layer in &board.layers {
+                if digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers)
+                    || layer.style.opacity <= 0.005
+                {
+                    continue;
+                }
+                if let Some(media) = self.media.get(&layer.id) {
+                    let rt = self
+                        .media_runtimes
+                        .get(&layer.id)
+                        .copied()
+                        .unwrap_or_default();
+                    if digitaltwin_media::world_relief::is_world_relief_playing(media, &rt) {
+                        return true;
+                    }
+                    continue;
+                }
+                if layer
+                    .style
+                    .panel_background_media_key
+                    .as_deref()
+                    .is_some_and(digitaltwin_media::world_relief::is_world_relief_source)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Restarts the interaction and animation state of one existing chart layer.
     pub fn reload_chart(&mut self, id: &str) -> bool {
         if !self.charts.contains_key(id) {
@@ -2126,6 +2273,22 @@ impl TwinSurfaceState {
             self.gizmo_snap = enabled;
             self.dirty_draw = true;
         }
+    }
+
+    /// Updates 2D board smart guide visibility and custom ruler guide positions (board design px).
+    pub fn set_2d_guides(&mut self, visible: bool, vertical: &[f32], horizontal: &[f32]) {
+        self.guides_visible = visible;
+        self.custom_guides_v.clear();
+        self.custom_guides_v
+            .extend(vertical.iter().copied().filter(|v| v.is_finite()));
+        self.custom_guides_h.clear();
+        self.custom_guides_h
+            .extend(horizontal.iter().copied().filter(|v| v.is_finite()));
+        if !visible {
+            self.overlay.snap_guides.clear();
+            self.overlay.snap_distance_lines.clear();
+        }
+        self.dirty_draw = true;
     }
 
     /// Computes the combined world-space `(min, max)` AABB for `target_node_id` and all of its
@@ -3530,6 +3693,7 @@ impl TwinSurfaceState {
             return;
         }
         self.armed_popup_close = None;
+        self.editor_outline_map_click = None;
         self.pointer_pos = Some([x, y]);
         self.last_pointer_pos = Some([x, y]);
         self.dirty_draw = true;
@@ -3565,7 +3729,28 @@ impl TwinSurfaceState {
                     return;
                 }
             }
+            #[cfg(feature = "map2d")]
+            if button == 2
+                && let Some(map_id) = self.map2d_layer_hit(x, y)
+            {
+                let now_sec = (self.last_tick_ms - self.started_at_ms).max(0.0) / 1000.0;
+                if self.map2d.drill_back_on_right_click(&map_id, now_sec) {
+                    self.dirty_draw = true;
+                }
+                return;
+            }
             if button == 0 {
+                // Check 2D map pan/click BEFORE setting `clicked_this_frame` so pan drags never fire a spurious click.
+                if let Some(map_id) = self.map2d_layer_hit(x, y) {
+                    self.gesture = Some(Gesture::Map2dPan {
+                        layer_id: map_id,
+                        start_pointer: [x, y],
+                        last_pointer: [x, y],
+                        dragged: false,
+                    });
+                    self.runtime_press = None;
+                    return;
+                }
                 self.clicked_this_frame = true;
                 // 媒体拖拽漫游（allow_zoom）：按住平移图片视口
                 if let Some(id) = self.media_zoom_hit(x, y) {
@@ -3634,6 +3819,31 @@ impl TwinSurfaceState {
         let bw = self.doc.active_board.settings.width_px;
         let bh = self.doc.active_board.settings.height_px;
         let board_pt = transform.viewport_to_board_point(x, y);
+
+        if let Some(edit_id) = self.map2d_editing_layer_id.clone()
+            && self.editing_map2d_contains(&edit_id, x, y, transform)
+        {
+            if button == 2 {
+                #[cfg(feature = "map2d")]
+                {
+                    let now_sec = (self.last_tick_ms - self.started_at_ms).max(0.0) / 1000.0;
+                    if self.map2d.drill_back_on_right_click(&edit_id, now_sec) {
+                        self.dirty_draw = true;
+                    }
+                }
+                return;
+            }
+            if button == 0 {
+                // Defer click/double-click emission until pointer_up if pointer didn't drag (> 4px).
+                self.gesture = Some(Gesture::Map2dPan {
+                    layer_id: edit_id,
+                    start_pointer: [x, y],
+                    last_pointer: [x, y],
+                    dragged: false,
+                });
+                return;
+            }
+        }
 
         if button == 2 {
             self.editor_last_click = None;
@@ -3772,6 +3982,16 @@ impl TwinSurfaceState {
             let hit_layer = &self.doc.active_board.layers[hit_idx];
             let hit_id = hit_layer.id.clone();
             let hit_group = hit_layer.group_id.clone();
+            let is_outline_map = is_outline_map_layer(hit_layer);
+            if is_outline_map && !ctrl && !shift {
+                let was_already_selected = self.doc.selected_ids.as_slice() == [hit_id.as_str()];
+                #[cfg(feature = "map2d")]
+                let hit_back_btn = self.map2d.hit_test_back_button(&hit_id, pos2(x, y));
+                #[cfg(not(feature = "map2d"))]
+                let hit_back_btn = false;
+                self.editor_outline_map_click =
+                    Some((hit_id.clone(), was_already_selected, hit_back_btn));
+            }
             let is_whale = hit_layer.is_whaletwin();
             let whale_interactive =
                 is_whale && hit_layer.twin_scene.is_some() && hit_layer.widget_config.should_load;
@@ -4083,14 +4303,26 @@ impl TwinSurfaceState {
                     let pt = transform.viewport_to_board_point(x, y);
                     let bw = self.doc.active_board.settings.width_px;
                     let bh = self.doc.active_board.settings.height_px;
-                    if let Some(bar_id) = self.hit_test_whaletwin_drag_bar(x, y, &transform) {
+                    if let Some(edit_id) = self.map2d_editing_layer_id.clone() {
+                        self.overlay.hovered_drag_bar_id = None;
+                        self.overlay.hovered_id = None;
+                        if self.editing_map2d_contains(&edit_id, x, y, transform) {
+                            self.dirty_draw = true;
+                        }
+                    } else if let Some(bar_id) = self.hit_test_whaletwin_drag_bar(x, y, &transform) {
                         self.overlay.hovered_drag_bar_id = Some(bar_id.clone());
                         self.overlay.hovered_id = Some(bar_id);
                     } else {
                         self.overlay.hovered_drag_bar_id = None;
+                        let hovered_idx =
+                            hit_test_editor_2d_layers(&self.doc.active_board.layers, pt, bw, bh);
                         self.overlay.hovered_id =
-                            hit_test_editor_2d_layers(&self.doc.active_board.layers, pt, bw, bh)
-                                .map(|idx| self.doc.active_board.layers[idx].id.clone());
+                            hovered_idx.map(|idx| self.doc.active_board.layers[idx].id.clone());
+                        if let Some(idx) = hovered_idx
+                            && is_outline_map_layer(&self.doc.active_board.layers[idx])
+                        {
+                            self.dirty_draw = true;
+                        }
                     }
                 } else {
                     let hud_hit = self.hud_3d_layout().hit_test(pos2(x, y));
@@ -4142,6 +4374,34 @@ impl TwinSurfaceState {
                 view.pan_x = start_pan[0] + (x - start_pointer[0]);
                 view.pan_y = start_pan[1] + (y - start_pointer[1]);
                 self.dirty_draw = true;
+            }
+            Gesture::Map2dPan {
+                layer_id,
+                start_pointer,
+                last_pointer,
+                mut dragged,
+            } => {
+                let total_dist = (x - start_pointer[0]).hypot(y - start_pointer[1]);
+                if total_dist > 4.0 {
+                    dragged = true;
+                }
+                if dragged {
+                    let dx = x - last_pointer[0];
+                    let dy = y - last_pointer[1];
+                    if dx.abs() > 0.1 || dy.abs() > 0.1 {
+                        #[cfg(feature = "map2d")]
+                        self.map2d.pan_layer(&layer_id, dx, dy);
+                        #[cfg(not(feature = "map2d"))]
+                        let _ = (&layer_id, dx, dy);
+                        self.dirty_draw = true;
+                    }
+                }
+                self.gesture = Some(Gesture::Map2dPan {
+                    layer_id,
+                    start_pointer,
+                    last_pointer: [x, y],
+                    dragged,
+                });
             }
             Gesture::PanCanvas {
                 start_pointer,
@@ -4217,6 +4477,7 @@ impl TwinSurfaceState {
             Gesture::Move2D {
                 start_pointer,
                 mut moved,
+                mut locked_axis,
                 primary_id,
                 items,
             } => {
@@ -4227,8 +4488,23 @@ impl TwinSurfaceState {
                     let transform = self.last_transform;
                     let bw = self.doc.active_board.settings.width_px;
                     let bh = self.doc.active_board.settings.height_px;
-                    let dx_board = dx_vp / transform.scale_x.max(1e-5);
-                    let dy_board = dy_vp / transform.scale_y.max(1e-5);
+                    let mut dx_board = dx_vp / transform.scale_x.max(1e-5);
+                    let mut dy_board = dy_vp / transform.scale_y.max(1e-5);
+                    if shift {
+                        let axis = *locked_axis.get_or_insert_with(|| {
+                            if dx_vp.abs() >= dy_vp.abs() {
+                                digitaltwin_scene::SnapAxis::X
+                            } else {
+                                digitaltwin_scene::SnapAxis::Y
+                            }
+                        });
+                        match axis {
+                            digitaltwin_scene::SnapAxis::X => dy_board = 0.0,
+                            digitaltwin_scene::SnapAxis::Y => dx_board = 0.0,
+                        }
+                    } else {
+                        locked_axis = None;
+                    }
                     let threshold = 6.0 / transform.scale_x.max(1e-5);
 
                     let primary_item = items
@@ -4242,44 +4518,46 @@ impl TwinSurfaceState {
                         primary_item.1.h,
                     );
                     let exclude: Vec<String> = items.iter().map(|(id, ..)| id.clone()).collect();
-                    let (snapped_primary, guides) = if raw_primary.w >= bw || raw_primary.h >= bh {
-                        let mut sx = raw_primary.x.round();
-                        let mut sy = raw_primary.y.round();
-                        let mut g = Vec::new();
-                        if raw_primary.x.abs() <= threshold {
-                            sx = 0.0;
-                            g.push(SnapGuide {
-                                axis: SnapAxis::X,
-                                position_px: 0.0,
-                            });
-                        }
-                        if raw_primary.y.abs() <= threshold {
-                            sy = 0.0;
-                            g.push(SnapGuide {
-                                axis: SnapAxis::Y,
-                                position_px: 0.0,
-                            });
-                        }
-                        (Rect2D::new(sx, sy, raw_primary.w, raw_primary.h), g)
-                    } else {
-                        solve_snap_move(
-                            raw_primary,
-                            &self.doc.active_board.layers,
-                            &exclude,
-                            bw,
-                            bh,
-                            threshold,
+                    let (custom_v, custom_h) = if self.guides_visible {
+                        (
+                            self.custom_guides_v.as_slice(),
+                            self.custom_guides_h.as_slice(),
                         )
+                    } else {
+                        (&[][..], &[][..])
                     };
+                    let snap_out = solve_snap_move_ex(
+                        raw_primary,
+                        &self.doc.active_board.layers,
+                        &exclude,
+                        bw,
+                        bh,
+                        if self.guides_visible { threshold } else { 0.0 },
+                        custom_v,
+                        custom_h,
+                    );
+                    let mut snapped_primary = snap_out.rect;
+                    if locked_axis == Some(digitaltwin_scene::SnapAxis::X) {
+                        snapped_primary.y = primary_item.1.y;
+                    } else if locked_axis == Some(digitaltwin_scene::SnapAxis::Y) {
+                        snapped_primary.x = primary_item.1.x;
+                    }
                     let applied_dx = snapped_primary.x - primary_item.1.x;
                     let applied_dy = snapped_primary.y - primary_item.1.y;
 
-                    self.overlay.snap_guides = guides;
+                    if self.guides_visible {
+                        self.overlay.snap_guides = snap_out.guides;
+                        self.overlay.snap_distance_lines = snap_out.distance_lines;
+                    } else {
+                        self.overlay.snap_guides.clear();
+                        self.overlay.snap_distance_lines.clear();
+                    }
                     self.overlay.hud_text = Some(format!(
-                        "X: {:.0}  Y: {:.0} px",
+                        "X:{:.0},Y:{:.0}",
                         snapped_primary.x.round(),
                         snapped_primary.y.round()
                     ));
+                    self.overlay.hud_rect = Some(snapped_primary);
 
                     for (id, start_rect, orig_y, orig_size_y) in &items {
                         let next_rect = Rect2D::new(
@@ -4315,6 +4593,7 @@ impl TwinSurfaceState {
                 self.gesture = Some(Gesture::Move2D {
                     start_pointer,
                     moved,
+                    locked_axis,
                     primary_id,
                     items,
                 });
@@ -4339,22 +4618,42 @@ impl TwinSurfaceState {
                     let dy_board = dy_vp / transform.scale_y.max(1e-5);
                     let threshold = 6.0 / transform.scale_x.max(1e-5);
 
-                    let (next_rect, guides) = solve_snap_resize(SnapResizeInput {
-                        start: start_rect,
-                        handle,
-                        delta_board_px: [dx_board, dy_board],
-                        keep_aspect: shift,
-                        layers: &self.doc.active_board.layers,
-                        exclude_id: &id,
-                        board_size: [bw, bh],
-                        threshold_px: threshold,
-                    });
-                    self.overlay.snap_guides = guides;
+                    let (custom_v, custom_h) = if self.guides_visible {
+                        (
+                            self.custom_guides_v.as_slice(),
+                            self.custom_guides_h.as_slice(),
+                        )
+                    } else {
+                        (&[][..], &[][..])
+                    };
+                    let snap_out = solve_snap_resize_ex(
+                        digitaltwin_scene::SnapResizeInput {
+                            start: start_rect,
+                            handle,
+                            delta_board_px: [dx_board, dy_board],
+                            keep_aspect: shift,
+                            layers: &self.doc.active_board.layers,
+                            exclude_id: &id,
+                            board_size: [bw, bh],
+                            threshold_px: if self.guides_visible { threshold } else { 0.0 },
+                        },
+                        custom_v,
+                        custom_h,
+                    );
+                    let next_rect = snap_out.rect;
+                    if self.guides_visible {
+                        self.overlay.snap_guides = snap_out.guides;
+                        self.overlay.snap_distance_lines = snap_out.distance_lines;
+                    } else {
+                        self.overlay.snap_guides.clear();
+                        self.overlay.snap_distance_lines.clear();
+                    }
                     self.overlay.hud_text = Some(format!(
-                        "W: {:.0} × H: {:.0} px",
+                        "W:{:.0},H:{:.0}",
                         next_rect.w.round(),
                         next_rect.h.round()
                     ));
+                    self.overlay.hud_rect = Some(next_rect);
                     let (center, size) =
                         board_rect_to_world(next_rect, orig_y, orig_size_y, bw, bh);
                     if let Some(layer) =
@@ -4957,7 +5256,9 @@ impl TwinSurfaceState {
             self.chart_gesture = None;
         }
         self.overlay.snap_guides.clear();
+        self.overlay.snap_distance_lines.clear();
         self.overlay.hud_text = None;
+        self.overlay.hud_rect = None;
         self.overlay.active_handle = None;
         self.overlay.marquee_rect = None;
         self.active_gizmo = None;
@@ -5009,6 +5310,31 @@ impl TwinSurfaceState {
 
         match gesture {
             Gesture::PanCanvas { .. } => {}
+            Gesture::Map2dPan {
+                layer_id,
+                dragged,
+                ..
+            } => {
+                if !dragged {
+                    self.pointer_pos = Some([x, y]);
+                    self.clicked_this_frame = true;
+                    let now_ms = self.last_tick_ms;
+                    let is_double = self.map2d_last_click.as_ref().is_some_and(
+                        |(prev_id, prev_pt, prev_ms)| {
+                            prev_id == &layer_id
+                                && (now_ms - *prev_ms).abs() <= 420.0
+                                && (x - prev_pt[0]).hypot(y - prev_pt[1]) <= 10.0
+                        },
+                    );
+                    if is_double {
+                        self.map2d_double_clicked_this_frame = true;
+                        self.map2d_last_click = None;
+                    } else {
+                        self.map2d_last_click = Some((layer_id, [x, y], now_ms));
+                    }
+                    self.dirty_draw = true;
+                }
+            }
             Gesture::EmbeddedOrbit3D {
                 layer_id,
                 sub_rect,
@@ -5157,6 +5483,7 @@ impl TwinSurfaceState {
             }
             Gesture::Move2D { moved, items, .. } if moved => {
                 self.editor_last_click = None;
+                self.editor_outline_map_click = None;
                 if items.len() == 1 {
                     let id = &items[0].0;
                     if let Some(layer) = self.doc.active_board.layers.iter().find(|l| &l.id == id) {
@@ -5190,6 +5517,32 @@ impl TwinSurfaceState {
                             moves,
                             label: "移动多个组件".into(),
                         });
+                    }
+                }
+            }
+            Gesture::Move2D { moved: false, .. } => {
+                if let Some((map_id, was_already_selected, hit_back_btn)) =
+                    self.editor_outline_map_click.take()
+                {
+                    let now_ms = self.last_tick_ms;
+                    let is_double = self.map2d_last_click.as_ref().is_some_and(
+                        |(prev_id, prev_pt, prev_ms)| {
+                            prev_id == &map_id
+                                && (now_ms - *prev_ms).abs() <= 420.0
+                                && (x - prev_pt[0]).hypot(y - prev_pt[1]) <= 10.0
+                        },
+                    );
+                    if is_double {
+                        self.map2d_last_click = None;
+                    } else {
+                        self.map2d_last_click = Some((map_id.clone(), [x, y], now_ms));
+                    }
+                    if hit_back_btn || was_already_selected || is_double {
+                        self.overlay.hovered_id = Some(map_id);
+                        self.pointer_pos = Some([x, y]);
+                        self.clicked_this_frame = true;
+                        self.map2d_double_clicked_this_frame = is_double;
+                        self.dirty_draw = true;
                     }
                 }
             }
@@ -5675,6 +6028,64 @@ impl TwinSurfaceState {
         media.allow_zoom.then(|| layer.id.clone())
     }
 
+    /// Runtime pointer hit-test for pure-Rust 2D GIS/outline map layers across all board stacks.
+    fn map2d_layer_hit(&self, x: f32, y: f32) -> Option<String> {
+        let id = self.runtime_layer_at(x, y)?;
+        for board in [
+            self.doc.foreboard.as_ref(),
+            Some(&self.doc.active_board),
+            self.doc.backboard.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(layer) = board.layers.iter().find(|l| l.id == id) {
+                return (layer.category == digitaltwin_scene::WidgetCategory::Map)
+                    .then(|| layer.id.clone());
+            }
+        }
+        None
+    }
+
+    fn editing_map2d_contains(
+        &self,
+        layer_id: &str,
+        x: f32,
+        y: f32,
+        transform: ArtboardTransform,
+    ) -> bool {
+        for board in [
+            self.doc.foreboard.as_ref(),
+            Some(&self.doc.active_board),
+            self.doc.backboard.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(layer) = board.layers.iter().find(|l| l.id == layer_id) {
+                if layer.category != digitaltwin_scene::WidgetCategory::Map
+                    || digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers)
+                {
+                    return false;
+                }
+                let rect = transform.board_rect_to_viewport(layer_rect_on_board(
+                    layer,
+                    board.settings.width_px,
+                    board.settings.height_px,
+                ));
+                let [local_x, local_y] = rotate_point_around(
+                    x,
+                    y,
+                    rect.center_x(),
+                    rect.center_y(),
+                    -layer.style.rotation_deg.to_radians(),
+                );
+                return rect.contains(local_x, local_y);
+            }
+        }
+        false
+    }
+
     fn is_runtime_board(&self) -> bool {
         self.doc.mode != RenderMode::Editor && self.doc.active_board.view == SceneView::Board
     }
@@ -5778,6 +6189,13 @@ impl TwinSurfaceState {
                 self.dirty_draw = true;
                 return;
             }
+            #[cfg(feature = "map2d")]
+            if let Some(map_id) = self.map2d_layer_hit(x, y) {
+                let zoom_delta = (-f64::from(dy) * 0.003).clamp(-1.5, 1.5);
+                self.map2d.zoom_layer(&map_id, zoom_delta, Some(pos2(x, y)));
+                self.dirty_draw = true;
+                return;
+            }
             if matches!(
                 self.doc.active_board.settings.display_mode,
                 DisplayMode::Cover | DisplayMode::Original
@@ -5786,6 +6204,17 @@ impl TwinSurfaceState {
                 self.doc.pan_offset[1] -= if shift { 0.0 } else { dy };
                 self.recompute_transform(true);
             }
+            return;
+        }
+
+        #[cfg(feature = "map2d")]
+        if let Some(edit_id) = self.map2d_editing_layer_id.clone()
+            && self.editing_map2d_contains(&edit_id, x, y, self.last_transform)
+            && !ctrl
+        {
+            let zoom_delta = (-f64::from(dy) * 0.003).clamp(-1.5, 1.5);
+            self.map2d.zoom_layer(&edit_id, zoom_delta, Some(pos2(x, y)));
+            self.dirty_draw = true;
             return;
         }
 
@@ -6529,6 +6958,7 @@ impl TwinSurfaceState {
             self.gesture = Some(Gesture::Move2D {
                 start_pointer: [x, y],
                 moved: false,
+                locked_axis: None,
                 primary_id,
                 items,
             });
@@ -17810,5 +18240,306 @@ mod tests {
             "building click inside 100m AO区域 & terrain valley must select `layer-valley-bldg`, got {:?}",
             s.doc.selected_ids
         );
+    }
+
+    #[test]
+    fn board_2d_move_and_resize_emit_red_guides_distance_lines_and_respect_visibility() {
+        let (bc, bs) = board_rect_to_world(
+            Rect2D::new(200.0, 150.0, 300.0, 200.0),
+            0.0,
+            0.1,
+            1920.0,
+            1080.0,
+        );
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-guides".into(),
+                name: "2D Guides Board".into(),
+                view: SceneView::Board,
+                layers: vec![LayerNode {
+                    id: "card-1".into(),
+                    name: "Card 1".into(),
+                    group_id: None,
+                    parent_id: None,
+                    category: WidgetCategory::Shape,
+                    preset_id: None,
+                    center: bc,
+                    size: bs,
+                    color: [0.2, 0.5, 0.9],
+                    hidden: false,
+                    locked: false,
+                    style: WidgetStyle::default(),
+                    widget_config: WidgetConfig::default(),
+                    has_chart: false,
+                    twin_scene: None,
+                    node_ext: None,
+                }],
+                ..BoardLayerStack::default()
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: vec!["card-1".into()],
+            show_grid: false,
+            show_rulers: true,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        s.sync_viewport_size(1280.0, 720.0);
+        let transform = s.recompute_transform(false);
+
+        // 1. Move drag on 2D board populates red guides, distance lines, X:...,Y:... HUD & hud_rect.
+        let vp_rect = transform.board_rect_to_viewport(Rect2D::new(200.0, 150.0, 300.0, 200.0));
+        s.pointer_down(vp_rect.center_x(), vp_rect.center_y(), 0, false, false, false);
+        s.pointer_move(
+            vp_rect.center_x() + 20.0,
+            vp_rect.center_y() + 10.0,
+            false,
+            false,
+        );
+        assert!(
+            s.overlay
+                .snap_guides
+                .iter()
+                .any(|g| g.axis == digitaltwin_scene::SnapAxis::X)
+        );
+        assert!(
+            s.overlay
+                .snap_guides
+                .iter()
+                .any(|g| g.axis == digitaltwin_scene::SnapAxis::Y)
+        );
+        assert!(!s.overlay.snap_distance_lines.is_empty());
+        assert!(
+            s.overlay
+                .hud_text
+                .as_deref()
+                .is_some_and(|t| t.starts_with("X:") && t.contains(",Y:"))
+        );
+        assert!(s.overlay.hud_rect.is_some());
+
+        // 2. Pointer up clears guides, distance lines, HUD text, and hud_rect.
+        s.pointer_up(
+            vp_rect.center_x() + 20.0,
+            vp_rect.center_y() + 10.0,
+            true,
+        );
+        assert!(s.overlay.snap_guides.is_empty());
+        assert!(s.overlay.snap_distance_lines.is_empty());
+        assert!(s.overlay.hud_text.is_none());
+        assert!(s.overlay.hud_rect.is_none());
+
+        // 3. Resize drag emits W:...,H:... HUD and guides for active resize edge.
+        let after_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        let after_vp = transform.board_rect_to_viewport(after_rect);
+        s.pointer_down(after_vp.right(), after_vp.center_y(), 0, false, false, false);
+        s.pointer_move(
+            after_vp.right() + 30.0,
+            after_vp.center_y(),
+            false,
+            false,
+        );
+        assert!(
+            s.overlay
+                .snap_guides
+                .iter()
+                .any(|g| g.axis == digitaltwin_scene::SnapAxis::X)
+        );
+        assert!(
+            s.overlay
+                .snap_guides
+                .iter()
+                .all(|g| g.axis != digitaltwin_scene::SnapAxis::Y)
+        );
+        assert!(
+            s.overlay
+                .hud_text
+                .as_deref()
+                .is_some_and(|t| t.starts_with("W:") && t.contains(",H:"))
+        );
+        s.pointer_up(after_vp.right() + 30.0, after_vp.center_y(), true);
+
+        // 4. Custom ruler guide snapping works when guides are visible, and hiding hides guides.
+        let snap_target_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        let target_x = (snap_target_rect.x + 15.0).round();
+        s.set_2d_guides(true, &[target_x], &[]);
+        let snap_vp = transform.board_rect_to_viewport(snap_target_rect);
+        s.pointer_down(snap_vp.center_x(), snap_vp.center_y(), 0, false, false, false);
+        s.pointer_move(
+            snap_vp.center_x() + 13.0 * transform.scale_x,
+            snap_vp.center_y(),
+            false,
+            false,
+        );
+        let snapped_now = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        assert!((snapped_now.x - target_x).abs() < 1.0);
+        s.set_2d_guides(false, &[target_x], &[]);
+        assert!(s.overlay.snap_guides.is_empty());
+        assert!(s.overlay.snap_distance_lines.is_empty());
+        s.pointer_move(
+            snap_vp.center_x() + 25.0 * transform.scale_x,
+            snap_vp.center_y(),
+            false,
+            false,
+        );
+        assert!(s.overlay.snap_guides.is_empty());
+        assert!(s.overlay.snap_distance_lines.is_empty());
+        s.pointer_up(
+            snap_vp.center_x() + 25.0 * transform.scale_x,
+            snap_vp.center_y(),
+            true,
+        );
+    }
+
+    #[test]
+    fn board_2d_shift_drag_locks_single_axis_without_perpendicular_drift() {
+        let orig_rect = Rect2D::new(200.0, 150.0, 300.0, 200.0);
+        let (bc, bs) = board_rect_to_world(orig_rect, 0.0, 0.1, 1920.0, 1080.0);
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-shift-lock".into(),
+                name: "Shift Lock Board".into(),
+                view: SceneView::Board,
+                layers: vec![LayerNode {
+                    id: "card-1".into(),
+                    name: "Card 1".into(),
+                    group_id: None,
+                    parent_id: None,
+                    category: WidgetCategory::Shape,
+                    preset_id: None,
+                    center: bc,
+                    size: bs,
+                    color: [0.2, 0.5, 0.9],
+                    hidden: false,
+                    locked: false,
+                    style: WidgetStyle::default(),
+                    widget_config: WidgetConfig::default(),
+                    has_chart: false,
+                    twin_scene: None,
+                    node_ext: None,
+                }],
+                ..BoardLayerStack::default()
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: vec!["card-1".into()],
+            show_grid: false,
+            show_rulers: true,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        s.sync_viewport_size(1280.0, 720.0);
+        let transform = s.recompute_transform(false);
+        // Place a horizontal custom guide 3px below orig_rect.y (inside snap threshold) to verify
+        // perpendicular snapping cannot drift the locked Y coordinate while Shift is held.
+        s.set_2d_guides(true, &[], &[orig_rect.y + 3.0]);
+
+        let vp = transform.board_rect_to_viewport(orig_rect);
+        // Press on the selected widget, then hold Shift during move to lock to a single axis
+        // (matching Shift-click toggle semantics on pointer_down).
+        s.pointer_down(vp.center_x(), vp.center_y(), 0, false, false, false);
+        s.pointer_move(vp.center_x() + 60.0, vp.center_y() + 18.0, true, false);
+        let locked_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        assert!(
+            locked_rect.x > orig_rect.x + 10.0,
+            "X must move freely when horizontal Shift lock engages, got {}",
+            locked_rect.x
+        );
+        assert!(
+            (locked_rect.y - orig_rect.y).abs() < 0.5,
+            "Y must remain locked at {} despite snap target, got {}",
+            orig_rect.y,
+            locked_rect.y
+        );
+
+        // Releasing Shift mid-drag unlocks free 2D movement.
+        s.pointer_move(vp.center_x() + 60.0, vp.center_y() + 40.0, false, false);
+        let unlocked_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        assert!(
+            unlocked_rect.y > orig_rect.y + 10.0,
+            "Y must unlock after releasing Shift, got {}",
+            unlocked_rect.y
+        );
+        s.pointer_up(vp.center_x() + 60.0, vp.center_y() + 40.0, true);
+    }
+
+    #[cfg(feature = "map2d")]
+    #[test]
+    fn editor_mode_outline_china_map_drills_on_click_and_moves_on_drag() {
+        use digitaltwin_scene::{WidgetCategory, WidgetConfig, WidgetStyle};
+
+        let orig_rect = Rect2D::new(200.0, 120.0, 800.0, 500.0);
+        let (bc, bs) = board_rect_to_world(orig_rect, 0.0, 1.0, 1920.0, 1080.0);
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: ActiveRole::default(),
+            active_board: BoardLayerStack {
+                id: "board-map".into(),
+                layers: vec![LayerNode {
+                    id: "china-ed".into(),
+                    name: "中国地图".into(),
+                    group_id: None,
+                    parent_id: None,
+                    category: WidgetCategory::Map,
+                    preset_id: Some("map-china".into()),
+                    center: bc,
+                    size: bs,
+                    color: [0.15, 0.53, 0.92],
+                    hidden: false,
+                    locked: false,
+                    style: WidgetStyle::default(),
+                    widget_config: WidgetConfig::default(),
+                    has_chart: false,
+                    twin_scene: None,
+                    node_ext: None,
+                }],
+                ..BoardLayerStack::default()
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: vec![],
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        s.sync_viewport_size(1280.0, 720.0);
+        let transform = s.recompute_transform(false);
+        let vp = transform.board_rect_to_viewport(orig_rect);
+
+        // First click when unselected selects the widget without firing a spurious drill click.
+        s.last_tick_ms = 100.0;
+        s.pointer_down(vp.center_x(), vp.center_y(), 0, false, false, false);
+        s.pointer_up(vp.center_x(), vp.center_y(), true);
+        assert_eq!(s.doc.selected_ids, vec!["china-ed"]);
+        assert!(!s.clicked_this_frame);
+
+        // Second click while selected triggers outline map click/drill.
+        s.last_tick_ms = 300.0;
+        s.pointer_down(vp.center_x(), vp.center_y(), 0, false, false, false);
+        s.pointer_up(vp.center_x(), vp.center_y(), true);
+        assert!(s.clicked_this_frame);
+        assert!(s.map2d_double_clicked_this_frame);
+        assert_eq!(s.overlay.hovered_id.as_deref(), Some("china-ed"));
+
+        // Dragging moves the widget without firing a click.
+        s.clicked_this_frame = false;
+        s.map2d_double_clicked_this_frame = false;
+        s.last_tick_ms = 900.0;
+        s.pointer_down(vp.center_x(), vp.center_y(), 0, false, false, false);
+        s.pointer_move(vp.center_x() + 50.0, vp.center_y() + 20.0, false, false);
+        s.pointer_up(vp.center_x() + 50.0, vp.center_y() + 20.0, true);
+        assert!(!s.clicked_this_frame, "dragging outline map must not fire drill click");
+        let moved_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
+        assert!(moved_rect.x > orig_rect.x + 10.0, "dragging outline map must move widget");
     }
 }

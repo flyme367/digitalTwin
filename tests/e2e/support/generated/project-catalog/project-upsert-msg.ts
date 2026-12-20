@@ -111,8 +111,37 @@ clearScene():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+historySnapshotUrl():string|null
+historySnapshotUrl(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+historySnapshotUrl(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+hasPinned():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+pinned():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+coverUrl():string|null
+coverUrl(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+coverUrl(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 34);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+clearCoverUrl():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startProjectUpsertMsg(builder:flatbuffers.Builder) {
-  builder.startObject(12);
+  builder.startObject(17);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
@@ -187,12 +216,32 @@ static addClearScene(builder:flatbuffers.Builder, clearScene:boolean) {
   builder.addFieldInt8(11, +clearScene, +false);
 }
 
+static addHistorySnapshotUrl(builder:flatbuffers.Builder, historySnapshotUrlOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(12, historySnapshotUrlOffset, 0);
+}
+
+static addHasPinned(builder:flatbuffers.Builder, hasPinned:boolean) {
+  builder.addFieldInt8(13, +hasPinned, +false);
+}
+
+static addPinned(builder:flatbuffers.Builder, pinned:boolean) {
+  builder.addFieldInt8(14, +pinned, +false);
+}
+
+static addCoverUrl(builder:flatbuffers.Builder, coverUrlOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(15, coverUrlOffset, 0);
+}
+
+static addClearCoverUrl(builder:flatbuffers.Builder, clearCoverUrl:boolean) {
+  builder.addFieldInt8(16, +clearCoverUrl, +false);
+}
+
 static endProjectUpsertMsg(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createProjectUpsertMsg(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, hasKind:boolean, folderIdOffset:flatbuffers.Offset, clearFolderId:boolean, tagsOffset:flatbuffers.Offset, hasTags:boolean, templateIdOffset:flatbuffers.Offset, expectedRevisionOffset:flatbuffers.Offset, clearExpectedRevision:boolean, dtpjSnapshotOffset:flatbuffers.Offset, clearScene:boolean):flatbuffers.Offset {
+static createProjectUpsertMsg(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, hasKind:boolean, folderIdOffset:flatbuffers.Offset, clearFolderId:boolean, tagsOffset:flatbuffers.Offset, hasTags:boolean, templateIdOffset:flatbuffers.Offset, expectedRevisionOffset:flatbuffers.Offset, clearExpectedRevision:boolean, dtpjSnapshotOffset:flatbuffers.Offset, clearScene:boolean, historySnapshotUrlOffset:flatbuffers.Offset, hasPinned:boolean, pinned:boolean, coverUrlOffset:flatbuffers.Offset, clearCoverUrl:boolean):flatbuffers.Offset {
   ProjectUpsertMsg.startProjectUpsertMsg(builder);
   ProjectUpsertMsg.addName(builder, nameOffset);
   ProjectUpsertMsg.addKind(builder, kind);
@@ -206,6 +255,11 @@ static createProjectUpsertMsg(builder:flatbuffers.Builder, nameOffset:flatbuffer
   ProjectUpsertMsg.addClearExpectedRevision(builder, clearExpectedRevision);
   ProjectUpsertMsg.addDtpjSnapshot(builder, dtpjSnapshotOffset);
   ProjectUpsertMsg.addClearScene(builder, clearScene);
+  ProjectUpsertMsg.addHistorySnapshotUrl(builder, historySnapshotUrlOffset);
+  ProjectUpsertMsg.addHasPinned(builder, hasPinned);
+  ProjectUpsertMsg.addPinned(builder, pinned);
+  ProjectUpsertMsg.addCoverUrl(builder, coverUrlOffset);
+  ProjectUpsertMsg.addClearCoverUrl(builder, clearCoverUrl);
   return ProjectUpsertMsg.endProjectUpsertMsg(builder);
 }
 
@@ -222,7 +276,12 @@ unpack(): ProjectUpsertMsgT {
     this.expectedRevision(),
     this.clearExpectedRevision(),
     this.bb!.createScalarList<number>(this.dtpjSnapshot.bind(this), this.dtpjSnapshotLength()),
-    this.clearScene()
+    this.clearScene(),
+    this.historySnapshotUrl(),
+    this.hasPinned(),
+    this.pinned(),
+    this.coverUrl(),
+    this.clearCoverUrl()
   );
 }
 
@@ -240,6 +299,11 @@ unpackTo(_o: ProjectUpsertMsgT): void {
   _o.clearExpectedRevision = this.clearExpectedRevision();
   _o.dtpjSnapshot = this.bb!.createScalarList<number>(this.dtpjSnapshot.bind(this), this.dtpjSnapshotLength());
   _o.clearScene = this.clearScene();
+  _o.historySnapshotUrl = this.historySnapshotUrl();
+  _o.hasPinned = this.hasPinned();
+  _o.pinned = this.pinned();
+  _o.coverUrl = this.coverUrl();
+  _o.clearCoverUrl = this.clearCoverUrl();
 }
 }
 
@@ -256,7 +320,12 @@ constructor(
   public expectedRevision: string|Uint8Array|null = null,
   public clearExpectedRevision: boolean = false,
   public dtpjSnapshot: (number)[] = [],
-  public clearScene: boolean = false
+  public clearScene: boolean = false,
+  public historySnapshotUrl: string|Uint8Array|null = null,
+  public hasPinned: boolean = false,
+  public pinned: boolean = false,
+  public coverUrl: string|Uint8Array|null = null,
+  public clearCoverUrl: boolean = false
 ){}
 
 
@@ -267,6 +336,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const templateId = (this.templateId !== null ? builder.createString(this.templateId!) : 0);
   const expectedRevision = (this.expectedRevision !== null ? builder.createString(this.expectedRevision!) : 0);
   const dtpjSnapshot = ProjectUpsertMsg.createDtpjSnapshotVector(builder, this.dtpjSnapshot);
+  const historySnapshotUrl = (this.historySnapshotUrl !== null ? builder.createString(this.historySnapshotUrl!) : 0);
+  const coverUrl = (this.coverUrl !== null ? builder.createString(this.coverUrl!) : 0);
 
   return ProjectUpsertMsg.createProjectUpsertMsg(builder,
     name,
@@ -280,7 +351,12 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     expectedRevision,
     this.clearExpectedRevision,
     dtpjSnapshot,
-    this.clearScene
+    this.clearScene,
+    historySnapshotUrl,
+    this.hasPinned,
+    this.pinned,
+    coverUrl,
+    this.clearCoverUrl
   );
 }
 }

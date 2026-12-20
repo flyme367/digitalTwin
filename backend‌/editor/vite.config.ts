@@ -209,6 +209,52 @@ export default defineConfig({
     },
     dedupe: ["react", "react-dom"],
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: "vendor-react",
+              priority: 40,
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: "vendor-radix",
+              priority: 35,
+              test: /node_modules[\\/](radix-ui|@radix-ui|@floating-ui|aria-hidden|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|detect-node-es|get-nonce|tslib)[\\/]/,
+            },
+            {
+              name: "vendor-lucide",
+              priority: 30,
+              test: /node_modules[\\/]lucide-react[\\/]/,
+            },
+            {
+              name: "vendor-codemirror",
+              priority: 30,
+              test: /node_modules[\\/](@codemirror|@lezer|@marijn|crelt|style-mod|w3c-keyname)[\\/]/,
+            },
+            {
+              name: "vendor-flatbuffers",
+              priority: 25,
+              test: /(node_modules[\\/]flatbuffers[\\/]|src[\\/]lib[\\/]generated[\\/]|src[\\/](charts|controls|media|kits)[\\/]protocol[\\/])/,
+            },
+            {
+              name: "data-modellib-reference",
+              priority: 28,
+              test: /virtual:modellib-reference/,
+            },
+            {
+              name: "data-twin3d-catalogs",
+              priority: 25,
+              test: /src[\\/]lib[\\/](twin3dMapCatalogData|twin3dMaterialCatalogData|twin3dModelLibCatalog|twin3dPlottingCatalogData|twin3dCatalog|twinSceneTypes)\.ts/,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     fs: {

@@ -14,9 +14,10 @@ import type {
 import { defaultMediaState, type MediaState } from "@/media/catalog"
 import { MEDIA_SAMPLE_PATHS } from "@/media/mediaSamples"
 import { extractProjectAssetMime } from "@/lib/canvasImages"
-import { isBoardGroupPanel } from "@/lib/layerHierarchy"
+import { isBoardGroupPanel, resolveLayerParents } from "@/lib/layerHierarchy"
 import type { KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 import {
+  filteredKitRows,
   kitBoolean,
   kitChartKindSpec,
   kitColorAlpha,
@@ -50,6 +51,7 @@ import {
 } from "./weather"
 
 export {
+  filteredKitRows,
   kitBoolean,
   kitColorAlpha,
   kitColorCss,
@@ -265,8 +267,9 @@ export function resolveKitTextContent(
   source: ReferenceKitWidget,
   opts: Record<string, unknown> = kitRecord(source.options) ?? {},
   fallback = "",
+  conditionCtx?: KitConditionContext,
 ): string {
-  const rows = kitRows(source)
+  const rows = filteredKitRows(source, conditionCtx)
   if (rows.length > 0) {
     const relatedFields = kitRecord(opts["related-fields"])
     let boundKey: string | undefined
@@ -303,7 +306,10 @@ export function resolveKitTextContent(
   return kitString(opts.text, fallback)
 }
 
-export function kitChoiceItems(source: ReferenceKitWidget): ControlItem[] {
+export function kitChoiceItems(
+  source: ReferenceKitWidget,
+  conditionCtx?: KitConditionContext,
+): ControlItem[] {
   const opts = kitRecord(source.options) ?? {}
   const dropdownOpts = opts["dropdown-value-text-option"]
   if (Array.isArray(dropdownOpts) && dropdownOpts.length > 0) {
@@ -332,7 +338,7 @@ export function kitChoiceItems(source: ReferenceKitWidget): ControlItem[] {
     })
   }
 
-  const rows = kitRows(source)
+  const rows = filteredKitRows(source, conditionCtx)
   if (rows.length > 0) {
     return rows.map((row, idx) => ({
       label: kitString(row.label ?? row.name ?? row.f_name ?? row.f_1, `项${idx + 1}`),
@@ -343,8 +349,8 @@ export function kitChoiceItems(source: ReferenceKitWidget): ControlItem[] {
 }
 
 /** Extract tree/grouped choice items if nested children exist in privateData. */
-export function kitChoiceTree(source: ReferenceKitWidget): Record<string, unknown>[] {
-  return kitRows(source)
+export function kitChoiceTree(source: ReferenceKitWidget, conditionCtx?: KitConditionContext): Record<string, unknown>[] {
+  return filteredKitRows(source, conditionCtx)
 }
 
 /** Filter kit rows by exact/substring column match. */
@@ -525,7 +531,10 @@ function sanitizeLayerForSceneApi(layer: EditableLayer): EditableLayer {
   }
 }
 
-function deriveTableColumnsAndRows(source: ReferenceKitWidget): {
+function deriveTableColumnsAndRows(
+  source: ReferenceKitWidget,
+  conditionCtx?: KitConditionContext,
+): {
   columns: string[]
   rows: string[][]
 } {
@@ -534,7 +543,7 @@ function deriveTableColumnsAndRows(source: ReferenceKitWidget): {
   const fields = rawFields
     .map((f) => kitRecord(f))
     .filter((f): f is Record<string, unknown> => Boolean(f && f.uid))
-  const rawRows = kitRows(source)
+  const rawRows = filteredKitRows(source, conditionCtx)
 
   if (fields.length > 0) {
     const columns = fields.map((f) => kitString(f.alias || f.uid))
@@ -613,7 +622,7 @@ function deriveWidgetPresentation(
     }
 
     if (widgetType === "widget.echarts.wordle") {
-      const rawRows = kitRows(effectiveSource)
+      const rawRows = filteredKitRows(effectiveSource, conditionCtx)
       const textWords =
         rawRows.length > 0
           ? rawRows.map((r) => ({
@@ -696,7 +705,7 @@ function deriveWidgetPresentation(
     }
 
     case "widget.group.list-v2": {
-      const { columns, rows } = deriveTableColumnsAndRows(effectiveSource)
+      const { columns, rows } = deriveTableColumnsAndRows(effectiveSource, conditionCtx)
       return {
         category: "suite",
         presetId: "kit-group",
@@ -709,7 +718,7 @@ function deriveWidgetPresentation(
 
     case "widget.group.buttons":
     case "widget.group.buttons-v2": {
-      const items = kitChoiceItems(effectiveSource)
+      const items = kitChoiceItems(effectiveSource, conditionCtx)
       const layoutArr = Array.isArray(opts.layout) ? opts.layout : undefined
       const layout = kitRecord(opts.layout)
       const rows = kitNumber(layoutArr?.[0] ?? layout?.rows ?? layout?.row, 1)
@@ -767,7 +776,7 @@ function deriveWidgetPresentation(
         isMulti ? 13 : 16,
         "#e2e8f0",
       )
-      const resolvedText = resolveKitTextContent(effectiveSource, opts, effectiveSource.name ?? "")
+      const resolvedText = resolveKitTextContent(effectiveSource, opts, effectiveSource.name ?? "", conditionCtx)
       return {
         category: "text",
         presetId: isMulti ? "text-multiline" : "text-single",
@@ -794,7 +803,7 @@ function deriveWidgetPresentation(
     case "widget.basic.card":
     case "widget.basic.card-v2": {
       const font = kitTextFont(opts.font, 24, "#f8fafc")
-      const rows = kitRows(effectiveSource)
+      const rows = filteredKitRows(effectiveSource, conditionCtx)
       const firstVal =
         rows.length > 0
           ? kitString(Object.values(rows[0]).find((v) => typeof v === "number" || typeof v === "string"))
@@ -817,7 +826,7 @@ function deriveWidgetPresentation(
     }
 
     case "widget.basic.trend": {
-      const rows = kitRows(effectiveSource)
+      const rows = filteredKitRows(effectiveSource, conditionCtx)
       const firstRow = rows[0] ?? {}
       const numeric = kitNumber(opts["axis-value"] ?? firstRow.f_value ?? firstRow.value, 12.5)
       const presetId =
@@ -842,7 +851,7 @@ function deriveWidgetPresentation(
 
     case "widget.basic.table-v2":
     case "widget.basic.table-v3": {
-      const { columns, rows } = deriveTableColumnsAndRows(effectiveSource)
+      const { columns, rows } = deriveTableColumnsAndRows(effectiveSource, conditionCtx)
       const headerFont = kitTextFont(opts["header-font"], 13, "#e2e8f0")
       return {
         category: "text",
@@ -1094,7 +1103,7 @@ function deriveWidgetPresentation(
     }
 
     case "widget.basic.dropdown-v2": {
-      const items = kitChoiceItems(effectiveSource)
+      const items = kitChoiceItems(effectiveSource, conditionCtx)
       return {
         category: "control",
         presetId: "control-select",
@@ -2107,21 +2116,92 @@ export function applyKitRuntimeToLayers(
     return next
   })
 
-  // Propagate `hidden: true` from any hidden ancestor down to all kit descendants
+  // Propagate `hidden: true` from any hidden ancestor down to all descendants (kit + non-kit children)
   const lookup = buildKitParentLookup(resolved)
+  const parentsById = resolveLayerParents(resolved)
+  const indexById = new Map(resolved.map((l, idx) => [l.id, idx]))
+  const resolveParentIndex = (curIdx: number): number => {
+    const curLayer = resolved[curIdx]
+    if (!curLayer) return -1
+    if (curLayer.kit) {
+      const kitParent = findKitParentIndex(resolved, curIdx, lookup)
+      if (kitParent >= 0) return kitParent
+    }
+    const pid = parentsById.get(curLayer.id)
+    return pid !== undefined ? (indexById.get(pid) ?? -1) : -1
+  }
   return resolved.map((layer, index) => {
-    if (!layer.kit || layer.hidden) return layer
+    if (layer.hidden) return layer
     const visited = new Set<number>([index])
-    let cursor = findKitParentIndex(resolved, index, lookup)
+    let cursor = resolveParentIndex(index)
     while (cursor >= 0 && !visited.has(cursor)) {
       if (resolved[cursor].hidden) {
         return { ...layer, hidden: true }
       }
       visited.add(cursor)
-      cursor = findKitParentIndex(resolved, cursor, lookup)
+      cursor = resolveParentIndex(cursor)
     }
     return layer
   })
+}
+
+/**
+ * Collects descendant layer IDs that should be un-hidden when opening a `LayerList`-batch-hidden
+ * popup (`rootId`), while preserving:
+ * - nested `widget.group.popup` boundaries (never force-opens a nested popup or its descendants),
+ * - direct managed tab-page children of `widget.group.panel-tab` / `widget.group.tab` containers
+ *   (whose `hidden` flag is authoritatively managed by `applyKitRuntimeToLayers` from `activeTabIndex`,
+ *   though grandchildren inside tab pages are still revealed so active tab contents show while
+ *   inactive tab contents remain masked by their hidden tab-page parent).
+ */
+export function collectPopupRevealDescendantIds(
+  layers: readonly EditableLayer[],
+  rootId: string,
+): string[] {
+  const parents = resolveLayerParents(layers)
+  const byId = new Map(layers.map((layer) => [layer.id, layer]))
+  const children = new Map<string, string[]>()
+  for (const [id, parent] of parents) {
+    const siblings = children.get(parent) ?? []
+    siblings.push(id)
+    children.set(parent, siblings)
+  }
+
+  const managedTabChildIds = new Set<string>()
+  for (const layer of layers) {
+    if (!layer.kit?.source || !isKitTabPanel(layer.kit.source)) continue
+    const uid = layer.kit.sourceUid
+    if (!uid) continue
+    const tabCount = Math.max(1, kitTabLabels(layer.kit.source).length)
+    const siblings = layers.filter(
+      (candidate) =>
+        (candidate.groupId ?? "") === (layer.groupId ?? "") &&
+        candidate.kit?.parentUid === uid,
+    )
+    if (siblings.length === tabCount) {
+      for (const sibling of siblings) {
+        managedTabChildIds.add(sibling.id)
+      }
+    }
+  }
+
+  const seen = new Set<string>([rootId])
+  const queue: string[] = [rootId]
+  const revealIds: string[] = []
+  for (let i = 0; i < queue.length; i += 1) {
+    const parentId = queue[i]!
+    for (const childId of children.get(parentId) ?? []) {
+      if (seen.has(childId)) continue
+      seen.add(childId)
+      const childLayer = byId.get(childId)
+      if (childLayer?.kit?.widgetType === "widget.group.popup") continue
+      if (!managedTabChildIds.has(childId)) {
+        revealIds.push(childId)
+      }
+      queue.push(childId)
+    }
+  }
+  return revealIds
 }
 
 export interface KitClickOptions {

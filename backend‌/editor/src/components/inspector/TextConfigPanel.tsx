@@ -193,7 +193,23 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
           }}
         >
           <div className="panel-body">
-            <PanelOptionRow label="不透明度" disabled={disabledStyle}>
+            <PanelOptionRow
+              label="不透明度"
+              disabled={disabledStyle}
+              roleDescriptor={{
+                optionPaths: ["opacity"],
+                valueKind: "number",
+                currentValue: Math.round((layer.opacity ?? 1) * 100),
+                defaultValue: 100,
+                unitSuffix: "%",
+                onApplyValue: (val) => {
+                  const n = Number(val)
+                  if (Number.isFinite(n)) {
+                    onUpdateLayer(layer.id, { opacity: Math.max(0, Math.min(1, n / 100)) })
+                  }
+                },
+              }}
+            >
               <span className="text-[11px] text-muted-foreground">
                 {Math.round((layer.opacity ?? 1) * 100)}%
               </span>
@@ -226,7 +242,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
               </button>
             </PanelOptionRow>
             {single && (
-              <PanelOptionRow label="文本" disabled={disabledStyle}>
+              <PanelOptionRow
+                label="文本"
+                disabled={disabledStyle}
+                roleDescriptor={{
+                  optionPaths: ["text"],
+                  valueKind: "string",
+                  currentValue: draft.content ?? "",
+                  defaultValue: defaults.content ?? "",
+                  onApplyValue: (val) => commit({ content: String(val ?? "") }),
+                }}
+              >
                 <Textarea
                   rows={preset.kind === "multiline" ? 4 : 2}
                   value={draft.content ?? ""}
@@ -238,7 +264,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
             )}
             {(["metric", "flip", "change"].includes(preset.kind)) && (
               <>
-                <PanelOptionRow label="标题" disabled={disabledStyle}>
+                <PanelOptionRow
+                  label="标题"
+                  disabled={disabledStyle}
+                  roleDescriptor={{
+                    optionPaths: ["title"],
+                    valueKind: "string",
+                    currentValue: draft.title ?? "",
+                    defaultValue: defaults.title ?? "",
+                    onApplyValue: (val) => commit({ title: String(val ?? "") }),
+                  }}
+                >
                   <Input
                     value={draft.title ?? ""}
                     disabled={disabledStyle}
@@ -246,7 +282,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
                     onChange={(event) => commit({ title: event.target.value })}
                   />
                 </PanelOptionRow>
-                <PanelOptionRow label="数值" disabled={disabledStyle}>
+                <PanelOptionRow
+                  label="数值"
+                  disabled={disabledStyle}
+                  roleDescriptor={{
+                    optionPaths: ["value"],
+                    valueKind: "string",
+                    currentValue: draft.value ?? "",
+                    defaultValue: defaults.value ?? "",
+                    onApplyValue: (val) => commit({ value: String(val ?? "") }),
+                  }}
+                >
                   <Input
                     value={draft.value ?? ""}
                     disabled={disabledStyle}
@@ -254,7 +300,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
                     onChange={(event) => commit({ value: event.target.value })}
                   />
                 </PanelOptionRow>
-                <PanelOptionRow label="单位" disabled={disabledStyle}>
+                <PanelOptionRow
+                  label="单位"
+                  disabled={disabledStyle}
+                  roleDescriptor={{
+                    optionPaths: ["unit"],
+                    valueKind: "string",
+                    currentValue: draft.unit ?? "",
+                    defaultValue: defaults.unit ?? "",
+                    onApplyValue: (val) => commit({ unit: String(val ?? "") }),
+                  }}
+                >
                   <Input
                     value={draft.unit ?? ""}
                     disabled={disabledStyle}
@@ -308,7 +364,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
                 />
               </PanelOptionRow>
             )}
-            <PanelOptionRow label="文本排列" disabled={disabledStyle}>
+            <PanelOptionRow
+              label="文本排列"
+              disabled={disabledStyle}
+              roleDescriptor={{
+                optionPaths: ["textAlign"],
+                valueKind: "string",
+                currentValue: draft.textAlign ?? "left",
+                defaultValue: "left",
+                onApplyValue: (val) => commit({ textAlign: String(val ?? "left") as WidgetConfig["textAlign"] }),
+              }}
+            >
               <ToggleInline
                 options={ALIGN_OPTIONS}
                 value={draft.textAlign ?? "left"}
@@ -316,7 +382,17 @@ export function TextConfigPanel({ layer, disabled, onUpdateLayer, defaultOpenSec
                 onChange={(value) => commit({ textAlign: value as WidgetConfig["textAlign"] })}
               />
             </PanelOptionRow>
-            <PanelOptionRow label="文字过长策略" disabled={disabledStyle}>
+            <PanelOptionRow
+              label="文字过长策略"
+              disabled={disabledStyle}
+              roleDescriptor={{
+                optionPaths: ["textOverflow"],
+                valueKind: "string",
+                currentValue: typeof draft.textOverflow === "string" ? draft.textOverflow : "truncate",
+                defaultValue: "truncate",
+                onApplyValue: (val) => commit({ textOverflow: String(val ?? "truncate") }),
+              }}
+            >
               <ToggleInline
                 options={OVERFLOW_OPTIONS}
                 value={typeof draft.textOverflow === "string" ? draft.textOverflow : "truncate"}

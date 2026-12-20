@@ -209,17 +209,7 @@ test.describe("ShanHaiBi v4.7.14 Full-Parity Acceptance Suite", () => {
         createdIds.push(createdDecoded.projectDetail.meta.id);
       }
 
-      // Post-create confirmation modal: "项目已创建，是否打开项目？"
-      const promptDialog = page
-        .getByRole("dialog")
-        .filter({ hasText: "项目已创建，是否打开项目？" })
-        .last();
-      await expect(promptDialog).toBeVisible({ timeout: 15_000 });
-      await expect(promptDialog.getByRole("button", { name: "暂不" })).toBeVisible();
-      const openNowBtn = promptDialog.getByRole("button", { name: "打开项目" });
-      await expect(openNowBtn).toBeVisible();
-      await openNowBtn.click();
-
+      // Directly navigates to /editor/:id without secondary confirmation prompt
       await page.waitForURL(/\/editor\/[^/?#]+/, { timeout: 20_000 });
       await waitForCanvasReady(page);
       errorGate.assertClean();

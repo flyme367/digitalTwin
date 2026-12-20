@@ -33,7 +33,7 @@ import {
   waitForAnimationFrames,
 } from "../support/twin3dOracles";
 import { setSourceRefreshInDetail } from "../support/dataSourceModalHelpers";
-import { VALID_JS_EXTENSION_SCRIPT } from "../support/twin3dFixtures";
+import { VALID_LUA_EXTENSION_SCRIPT } from "../support/twin3dFixtures";
 import { setProjectParamsAndConcurrency } from "../support/dataConnectionOracles";
 
 async function add3DInteractionRule(
@@ -374,7 +374,7 @@ test.describe("Tier 1 E2E-12: 3D Interactions, Data Binding, JS Extension & Publ
     }
   });
 
-  test("T1-12-04 @parity-m4 JS Extension lifecycle (mounted, ready, update, destroy) & 接收到二次开发中的事件", async ({
+  test("T1-12-04 @parity-m4 Lua 5.4 Extension lifecycle (mounted, ready, update, destroy) & 接收到二次开发中的事件", async ({
     page,
     request,
   }) => {
@@ -404,7 +404,7 @@ test.describe("Tier 1 E2E-12: 3D Interactions, Data Binding, JS Extension & Publ
         targetState: /新建状态/,
       });
 
-      // Capture baseline Preview before adding the JS extension script (默认状态)
+      // Capture baseline Preview before adding the Lua 5.4 extension script (默认状态)
       await exitTwin3DEditMode(page);
       await page.getByRole("button", { name: "预览", exact: true }).first().click();
       let previewDialog = page.getByRole("dialog").filter({ hasText: "退出预览" }).first();
@@ -415,7 +415,7 @@ test.describe("Tier 1 E2E-12: 3D Interactions, Data Binding, JS Extension & Publ
       await previewDialog.getByRole("button", { name: "退出预览" }).click();
       await expect(previewDialog).toBeHidden();
 
-      // Attach executable JS Extension lifecycle script that emits e2eReadyEvent on mount/ready
+      // Attach executable Lua 5.4 Extension lifecycle script that emits e2eReadyEvent on mounted
       await enterTwin3DEditMode(page, "menu");
       await select3DTreeNode(page, /办公塔楼 A/);
       const codePanel = await selectRightPanelTab(page, "代码");
@@ -424,19 +424,20 @@ test.describe("Tier 1 E2E-12: 3D Interactions, Data Binding, JS Extension & Publ
         await addScriptBtn.click();
       }
       const scriptWithEmit = `
-${VALID_JS_EXTENSION_SCRIPT}
-const __inst = typeof ctx?.getMountedInstance === "function" ? ctx.getMountedInstance() : null;
-if (typeof ctx?.emit === "function") {
-  ctx.emit("e2eReadyEvent", { ready: true, hasInstance: Boolean(__inst) });
-} else if (typeof Extension?.emit === "function") {
-  Extension.emit("e2eReadyEvent", { ready: true, hasInstance: Boolean(__inst) });
-}
+${VALID_LUA_EXTENSION_SCRIPT.replace(
+  "return E2eExtension",
+  `function E2eExtension:ready()
+  local inst = self.element:get_mounted_instance()
+  Extension.emit("e2eReadyEvent", { ready = true, hasInstance = inst ~= nil })
+end
+return E2eExtension`,
+)}
 `.trim();
       const editorArea = codePanel.locator("textarea").first();
       await expect(editorArea).toBeVisible();
       await editorArea.fill(scriptWithEmit);
       await editorArea.blur();
-      await expect(editorArea).toHaveValue(scriptWithEmit);
+      await expect(editorArea).toHaveValue(scriptWithEmit.replace(/^--\s*@lang:\s*lua54\r?\n/, ""));
       await waitForAnimationFrames(page, 2);
 
       await exitTwin3DEditMode(page);

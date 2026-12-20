@@ -23,6 +23,8 @@ import {
   isProprietaryDbConnectorType,
 } from "@/lib/data/connectors"
 import { mapConnectorToDbKind } from "@/lib/dataFeedWire"
+import { validateBridgeUrlFormat } from "@/lib/data/execution"
+export { validateBridgeUrlFormat }
 import {
   executeDataSource,
   formatConnectionHistoryLabel,
@@ -551,6 +553,25 @@ export function DatabaseConnectorForm({
       return
     }
 
+    const bridgeFormatError = validateBridgeUrlFormat(effectiveCfg.bridgeUrl)
+    if (bridgeFormatError) {
+      setFieldError(bridgeFormatError)
+      onToast(bridgeFormatError, "error")
+      return
+    }
+
+    if (isHttpSql) {
+      const endpointFormatError = validateBridgeUrlFormat(
+        effectiveCfg.endpoint ?? draft.endpoint,
+        "HTTP 接口地址",
+      )
+      if (endpointFormatError) {
+        setFieldError(endpointFormatError)
+        onToast(endpointFormatError, "error")
+        return
+      }
+    }
+
     if (isMysql && !String(effectiveCfg.password ?? "")) {
       setFieldError("请输入密码")
       onToast("请输入密码", "error")
@@ -614,6 +635,9 @@ export function DatabaseConnectorForm({
           typeof effectiveCfg.influxVersion === "string" ? effectiveCfg.influxVersion : undefined,
         org: typeof effectiveCfg.org === "string" ? effectiveCfg.org : undefined,
         token: typeof effectiveCfg.token === "string" ? effectiveCfg.token : undefined,
+        endpoint:
+          String(effectiveCfg.endpoint ?? draft.endpoint ?? "").trim() || undefined,
+        bridgeUrl: String(effectiveCfg.bridgeUrl ?? "").trim() || undefined,
       })
       onUpdateConnectionHistory(nextHistory)
 
@@ -653,6 +677,7 @@ export function DatabaseConnectorForm({
     setDraft((prev) => ({
       ...prev,
       connectionHistoryId: entry.id,
+      endpoint: entry.endpoint ?? "",
       config: {
         ...prev.config,
         host: entry.host,
@@ -671,6 +696,8 @@ export function DatabaseConnectorForm({
         ...(entry.influxVersion ? { influxVersion: entry.influxVersion } : {}),
         ...(entry.org !== undefined ? { org: entry.org } : {}),
         ...(entry.token !== undefined ? { token: entry.token } : {}),
+        endpoint: entry.endpoint ?? "",
+        bridgeUrl: entry.bridgeUrl ?? "",
       },
     }))
   }
@@ -689,6 +716,23 @@ export function DatabaseConnectorForm({
       setFieldError(msg)
       onToast(msg, "error")
       return
+    }
+    const previewBridgeErr = validateBridgeUrlFormat(cfg.bridgeUrl)
+    if (previewBridgeErr) {
+      setFieldError(previewBridgeErr)
+      onToast(previewBridgeErr, "error")
+      return
+    }
+    if (isHttpSql) {
+      const previewEndpointErr = validateBridgeUrlFormat(
+        cfg.endpoint ?? draft.endpoint,
+        "HTTP 接口地址",
+      )
+      if (previewEndpointErr) {
+        setFieldError(previewEndpointErr)
+        onToast(previewEndpointErr, "error")
+        return
+      }
     }
     const sqlText = String(cfg.sql ?? "")
     if (isInflux && cfg.influxVersion === "InfluxDB 2") {
@@ -800,6 +844,23 @@ export function DatabaseConnectorForm({
       setFieldError(msg)
       onToast(msg, "error")
       return
+    }
+    const confirmBridgeErr = validateBridgeUrlFormat(cfg.bridgeUrl)
+    if (confirmBridgeErr) {
+      setFieldError(confirmBridgeErr)
+      onToast(confirmBridgeErr, "error")
+      return
+    }
+    if (isHttpSql) {
+      const confirmEndpointErr = validateBridgeUrlFormat(
+        cfg.endpoint ?? draft.endpoint,
+        "HTTP 接口地址",
+      )
+      if (confirmEndpointErr) {
+        setFieldError(confirmEndpointErr)
+        onToast(confirmEndpointErr, "error")
+        return
+      }
     }
 
     if (mode === "sql") {

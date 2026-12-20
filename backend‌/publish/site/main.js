@@ -16,6 +16,7 @@ const statusWrap = document.querySelector(".status-wrap");
 const status = document.querySelector(".status");
 const loaderVisual = document.querySelector(".loader-visual");
 const loaderStageEl = document.querySelector(".loader-stage");
+const loaderProgressEl = document.querySelector(".loader-progress");
 
 // Loading-indicator copy: Chinese for CN/HK/MO/TW time zones, English elsewhere.
 // Plain-JS mirror of editor/src/lib/loaderLocale.ts (kept in sync by canvasLoadingUi.test.ts).
@@ -139,8 +140,22 @@ function setLoaderStage(stage) {
   loaderStageEl.classList.add("is-changing");
 }
 
+function setLoaderProgress(progress) {
+  if (!loaderProgressEl) return;
+  if (!progress || !Number.isFinite(progress.total) || progress.total <= 0) {
+    loaderProgressEl.hidden = true;
+    loaderProgressEl.textContent = "";
+    return;
+  }
+  const percent = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
+  const settled = Math.max(0, Math.min(progress.total, progress.settled || 0));
+  loaderProgressEl.textContent = `${percent}% (${settled}/${progress.total})`;
+  loaderProgressEl.hidden = false;
+}
+
 function showLoadingHud() {
   setLoaderStage("opening");
+  setLoaderProgress(null);
   if (statusWrap) {
     statusWrap.hidden = false;
     statusWrap.dataset.state = "loading";
@@ -150,6 +165,7 @@ function showLoadingHud() {
 }
 
 function showStatusNotice(message, state = "notice") {
+  setLoaderProgress(null);
   if (statusWrap) {
     statusWrap.hidden = false;
     statusWrap.dataset.state = state;
@@ -160,6 +176,7 @@ function showStatusNotice(message, state = "notice") {
 }
 
 function hideStatusHud() {
+  setLoaderProgress(null);
   if (statusWrap) statusWrap.hidden = true;
   if (loaderVisual) loaderVisual.hidden = true;
   status.hidden = true;
@@ -1049,6 +1066,23 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     }
   };
 
+  let assetsReadyTimeout = null;
+  let initialAssetGateClosed = false;
+  let latestCanvasReadyInfo = null;
+  const finishInitialLoading = (readyInfo) => {
+    if (assetsReadyTimeout) {
+      window.clearTimeout(assetsReadyTimeout);
+      assetsReadyTimeout = null;
+    }
+    initialAssetGateClosed = true;
+    hideStatusHud();
+    if (oemLoadingLogoEl) oemLoadingLogoEl.hidden = true;
+    const activeCanvas = readyInfo?.canvas || canvas;
+    if (activeCanvas) {
+      activeCanvas.dataset.engine = readyInfo?.backend ?? "webgl2";
+    }
+  };
+
   const player = mountPublishedProject(canvas, project, requestedBoardId, {
     capabilities,
     initialParams,
@@ -1062,16 +1096,40 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     },
     onStatus: (info) => {
       if (info.ready) {
-        hideStatusHud();
-        if (oemLoadingLogoEl) oemLoadingLogoEl.hidden = true;
+        latestCanvasReadyInfo = info;
         const activeCanvas = info.canvas || canvas;
         if (activeCanvas) {
           activeCanvas.dataset.engine = info.backend ?? "webgl2";
         }
+        const total = info.assetProgress?.total ?? 0;
+        if (total === 0 || info.allAssetsReady || info.assetProgress?.allReady || initialAssetGateClosed) {
+          finishInitialLoading(info);
+        } else {
+          setLoaderProgress(info.assetProgress);
+          if (!assetsReadyTimeout) {
+            assetsReadyTimeout = window.setTimeout(() => {
+              finishInitialLoading(latestCanvasReadyInfo);
+            }, 12000);
+          }
+        }
       } else if (info.error) {
+        if (assetsReadyTimeout) {
+          window.clearTimeout(assetsReadyTimeout);
+          assetsReadyTimeout = null;
+        }
         showStatusNotice(info.error, "error");
       } else if (info.stage) {
         setLoaderStage(info.stage);
+      }
+    },
+    onAssetProgress: (progress) => {
+      if (!initialAssetGateClosed) {
+        setLoaderProgress(progress);
+      }
+    },
+    onAllAssetsReady: () => {
+      if (!initialAssetGateClosed && latestCanvasReadyInfo) {
+        finishInitialLoading(latestCanvasReadyInfo);
       }
     },
     onTelemetry: (telemetry) => {
@@ -1355,6 +1413,11 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
   fullscreenBtn.addEventListener("click", onFullscreenClick);
 
   viewerCleanup = () => {
+    if (assetsReadyTimeout) {
+      window.clearTimeout(assetsReadyTimeout);
+      assetsReadyTimeout = null;
+    }
+    setLoaderProgress(null);
     selection.removeEventListener("change", onBoardSelectChange);
     prevBoardBtn.removeEventListener("click", onPrevClick);
     nextBoardBtn.removeEventListener("click", onNextClick);

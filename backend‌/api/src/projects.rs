@@ -25,8 +25,9 @@ use crate::{
     project_catalog_generated::{
         CatalogMessageKind, ProjectCatalogEnvelope, ProjectCatalogEnvelopeArgs, ProjectDetailMsg,
         ProjectDetailMsgArgs, ProjectEntryKind, ProjectExportRespMsg, ProjectExportRespMsgArgs,
-        ProjectListMsg, ProjectListMsgArgs, ProjectRecordMeta, ProjectRecordMetaArgs,
-        ProjectTrashAction, finish_project_catalog_envelope_buffer,
+        ProjectHistoryAction, ProjectHistoryItem, ProjectHistoryItemArgs, ProjectHistoryListMsg,
+        ProjectHistoryListMsgArgs, ProjectListMsg, ProjectListMsgArgs, ProjectRecordMeta,
+        ProjectRecordMetaArgs, ProjectTrashAction, finish_project_catalog_envelope_buffer,
         root_as_project_catalog_envelope_with_opts,
     },
     publications, scene,
@@ -37,9 +38,14 @@ const NAME_LIMIT: usize = 120;
 const TAG_LIMIT: usize = 24;
 const LIST_SUMMARY_CONCURRENCY: usize = 8;
 const MAX_STATIC_SNAPSHOT_ROWS: usize = 100;
+const MAX_PROJECT_HISTORY_VERSIONS: usize = 50;
+const MAX_HISTORY_SNAPSHOT_URL_LEN: usize = 255;
+const MAX_COVER_URL_LEN: usize = 255;
+const PROJECT_HISTORY_COLUMNS: &str = "id, project_id, revision, dtpj_snapshot, snapshot_url,
+    action, restore_target_timestamp_ms, created_at";
 const PROJECT_COLUMNS: &str = "id, name, CAST(kind AS CHAR) AS kind, folder_id, tags,
     template_id, draft_revision, draft_snapshot, published_slug, published_revision,
-    published_snapshot, created_at, updated_at, deleted_at";
+    published_snapshot, created_at, updated_at, deleted_at, pinned_at, cover_url";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EntryKind {
@@ -94,6 +100,8 @@ struct ProjectRow {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
+    pinned_at: Option<DateTime<Utc>>,
+    cover_url: Option<String>,
 }
 
 struct ProjectMeta {
@@ -109,6 +117,8 @@ struct ProjectMeta {
     created_at_ms: u64,
     updated_at_ms: u64,
     deleted_at_ms: u64,
+    pinned_at_ms: u64,
+    cover_url: Option<String>,
 }
 
 impl TryFrom<ProjectRow> for ProjectMeta {
@@ -129,6 +139,8 @@ impl TryFrom<ProjectRow> for ProjectMeta {
             created_at_ms: dt_to_ms(row.created_at),
             updated_at_ms: dt_to_ms(row.updated_at),
             deleted_at_ms: row.deleted_at.map_or(0, dt_to_ms),
+            pinned_at_ms: row.pinned_at.map_or(0, dt_to_ms),
+            cover_url: row.cover_url,
         })
     }
 }
@@ -152,6 +164,47 @@ struct ParsedUpsert {
     expected_revision: Option<Option<String>>,
     dtpj_snapshot: Option<Bytes>,
     clear_scene: bool,
+    history_snapshot_url: Option<String>,
+    pinned: Option<bool>,
+    cover_url: Option<Option<String>>,
+}
+
+#[derive(Clone, FromRow)]
+struct ProjectHistoryRow {
+    id: String,
+    project_id: String,
+    revision: String,
+    dtpj_snapshot: String,
+    snapshot_url: Option<String>,
+    action: String,
+    restore_target_timestamp_ms: Option<u64>,
+    created_at: DateTime<Utc>,
+}
+
+fn validate_internal_asset_url(
+    raw: &str,
+    max_len: usize,
+    err_msg: &'static str,
+) -> Result<Option<String>, ApiError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > max_len
+        || !trimmed.starts_with("/api/project-assets/")
+        || trimmed.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(ApiError::Invalid(err_msg));
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
+fn validate_history_snapshot_url(raw: &str) -> Result<Option<String>, ApiError> {
+    validate_internal_asset_url(raw, MAX_HISTORY_SNAPSHOT_URL_LEN, "无效的历史快照地址")
+}
+
+fn validate_cover_url(raw: &str) -> Result<Option<String>, ApiError> {
+    validate_internal_asset_url(raw, MAX_COVER_URL_LEN, "无效的项目封面地址")
 }
 
 pub(crate) fn normalize_folder_id(id: Option<&str>) -> Result<Option<String>, ApiError> {
@@ -249,6 +302,19 @@ fn decode_upsert_bytes(body: &Bytes) -> Result<ParsedUpsert, ApiError> {
         None => None,
     };
 
+    let history_snapshot_url = match msg.history_snapshot_url() {
+        Some(raw) => validate_history_snapshot_url(raw)?,
+        None => None,
+    };
+
+    let cover_url = if msg.clear_cover_url() {
+        Some(None)
+    } else if let Some(raw) = msg.cover_url() {
+        Some(validate_cover_url(raw)?)
+    } else {
+        None
+    };
+
     Ok(ParsedUpsert {
         name: msg.name().map(str::to_owned),
         kind: msg.has_kind().then(|| EntryKind::from_wire(msg.kind())),
@@ -261,6 +327,9 @@ fn decode_upsert_bytes(body: &Bytes) -> Result<ParsedUpsert, ApiError> {
         expected_revision,
         dtpj_snapshot,
         clear_scene: msg.clear_scene(),
+        history_snapshot_url,
+        pinned: msg.has_pinned().then(|| msg.pinned()),
+        cover_url,
     })
 }
 
@@ -288,6 +357,7 @@ fn build_meta_offset<'a>(
         Some(fbb.create_vector(&offs))
     };
     let dtpj_summary = dtpj_summary.map(|bytes| fbb.create_vector(bytes));
+    let cover_url = meta.cover_url.as_deref().map(|s| fbb.create_string(s));
 
     ProjectRecordMeta::create(
         fbb,
@@ -305,6 +375,8 @@ fn build_meta_offset<'a>(
             updated_at_ms: meta.updated_at_ms,
             dtpj_summary,
             deleted_at_ms: meta.deleted_at_ms,
+            pinned_at_ms: meta.pinned_at_ms,
+            cover_url,
         },
     )
 }
@@ -332,6 +404,298 @@ fn encode_project_list_dtpc(items: &[ProjectListEntry]) -> Vec<u8> {
     );
     finish_project_catalog_envelope_buffer(&mut fbb, env);
     fbb.finished_data().to_vec()
+}
+
+fn encode_project_history_list_dtpc(items: &[ProjectHistoryRow]) -> Vec<u8> {
+    let mut fbb = FlatBufferBuilder::new();
+    let item_offsets: Vec<_> = items
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let id = fbb.create_string(&row.id);
+            let project_id = fbb.create_string(&row.project_id);
+            let revision = fbb.create_string(&row.revision);
+            let snapshot_url = row.snapshot_url.as_deref().map(|u| fbb.create_string(u));
+            let action = if row.action == "restore" {
+                ProjectHistoryAction::Restore
+            } else {
+                ProjectHistoryAction::Save
+            };
+            ProjectHistoryItem::create(
+                &mut fbb,
+                &ProjectHistoryItemArgs {
+                    id: Some(id),
+                    project_id: Some(project_id),
+                    revision: Some(revision),
+                    snapshot_url,
+                    action,
+                    restore_target_timestamp_ms: row.restore_target_timestamp_ms.unwrap_or(0),
+                    created_at_ms: dt_to_ms(row.created_at),
+                    is_current: index == 0,
+                },
+            )
+        })
+        .collect();
+    let items_vec = fbb.create_vector(&item_offsets);
+    let list_msg = ProjectHistoryListMsg::create(
+        &mut fbb,
+        &ProjectHistoryListMsgArgs {
+            items: Some(items_vec),
+        },
+    );
+    let env = ProjectCatalogEnvelope::create(
+        &mut fbb,
+        &ProjectCatalogEnvelopeArgs {
+            kind: CatalogMessageKind::ProjectHistoryList,
+            project_history_list: Some(list_msg),
+            ..Default::default()
+        },
+    );
+    finish_project_catalog_envelope_buffer(&mut fbb, env);
+    fbb.finished_data().to_vec()
+}
+
+async fn insert_project_history_tx(
+    tx: &mut Transaction<'_, MySql>,
+    project_id: &str,
+    revision: &str,
+    dtpj_hash: &str,
+    snapshot_url: Option<&str>,
+    action: &str,
+    restore_target_timestamp_ms: Option<u64>,
+) -> Result<(), ApiError> {
+    let history_id = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO project_history_versions
+         (id, project_id, revision, dtpj_snapshot, snapshot_url, action, restore_target_timestamp_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&history_id)
+    .bind(project_id)
+    .bind(revision)
+    .bind(dtpj_hash)
+    .bind(snapshot_url)
+    .bind(action)
+    .bind(restore_target_timestamp_ms)
+    .execute(&mut **tx)
+    .await?;
+
+    let overflow_ids: Vec<(String,)> = sqlx::query_as(
+        "SELECT id FROM project_history_versions
+         WHERE project_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 18446744073709551615 OFFSET ?",
+    )
+    .bind(project_id)
+    .bind(u64::try_from(MAX_PROJECT_HISTORY_VERSIONS).unwrap_or(50))
+    .fetch_all(&mut **tx)
+    .await?;
+
+    for chunk in overflow_ids.chunks(128) {
+        let mut qb = QueryBuilder::new("DELETE FROM project_history_versions WHERE id IN (");
+        let mut sep = qb.separated(", ");
+        for (old_id,) in chunk {
+            sep.push_bind(old_id);
+        }
+        sep.push_unseparated(")");
+        qb.build().execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn list_history(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let id = Uuid::parse_str(&id)
+        .map(|value| value.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+    let row = sqlx::query_as::<_, ProjectRow>(&format!(
+        "SELECT {PROJECT_COLUMNS} FROM projects WHERE id = ? AND kind = 'project' AND deleted_at IS NULL"
+    ))
+    .bind(&id)
+    .fetch_optional(&state.mysql)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    let mut history = sqlx::query_as::<_, ProjectHistoryRow>(&format!(
+        "SELECT {PROJECT_HISTORY_COLUMNS}
+         FROM project_history_versions
+         WHERE project_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT ?",
+    ))
+    .bind(&id)
+    .bind(u64::try_from(MAX_PROJECT_HISTORY_VERSIONS).unwrap_or(50))
+    .fetch_all(&state.mysql)
+    .await?;
+
+    if history.is_empty()
+        && let Some(hash) = row.draft_snapshot.clone()
+    {
+        let rev = row.draft_revision.clone().unwrap_or_else(|| row.id.clone());
+        history.push(ProjectHistoryRow {
+            id: rev.clone(),
+            project_id: row.id,
+            revision: rev,
+            dtpj_snapshot: hash,
+            snapshot_url: None,
+            action: "save".to_owned(),
+            restore_target_timestamp_ms: None,
+            created_at: row.updated_at,
+        });
+    }
+
+    Ok(scene::fb_response(encode_project_history_list_dtpc(&history)))
+}
+
+pub(crate) async fn read_history_version(
+    State(state): State<AppState>,
+    Path((id, version_id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let id = Uuid::parse_str(&id)
+        .map(|value| value.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+    let project = sqlx::query_as::<_, ProjectRow>(&format!(
+        "SELECT {PROJECT_COLUMNS} FROM projects WHERE id = ? AND kind = 'project' AND deleted_at IS NULL"
+    ))
+    .bind(&id)
+    .fetch_optional(&state.mysql)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    let target = sqlx::query_as::<_, ProjectHistoryRow>(&format!(
+        "SELECT {PROJECT_HISTORY_COLUMNS}
+         FROM project_history_versions
+         WHERE id = ? AND project_id = ?",
+    ))
+    .bind(&version_id)
+    .bind(&id)
+    .fetch_optional(&state.mysql)
+    .await?;
+
+    let (revision, hash) = if let Some(row) = target {
+        (row.revision, row.dtpj_snapshot)
+    } else {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM project_history_versions WHERE project_id = ?",
+        )
+        .bind(&id)
+        .fetch_one(&state.mysql)
+        .await?;
+        let fallback_rev = project
+            .draft_revision
+            .clone()
+            .unwrap_or_else(|| project.id.clone());
+        if count == 0
+            && version_id == fallback_rev
+            && let Some(hash) = project.draft_snapshot.clone()
+        {
+            (fallback_rev, hash)
+        } else {
+            return Err(ApiError::NotFound);
+        }
+    };
+
+    let bytes = state
+        .storage
+        .get_immutable("drafts", "dtpj", &hash)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let mut meta = ProjectMeta::try_from(project)?;
+    meta.draft_revision = Some(revision);
+    Ok(scene::fb_response(encode_project_detail_dtpc(&meta, Some(&bytes))))
+}
+
+pub(crate) async fn restore_history_version(
+    State(state): State<AppState>,
+    Path((id, version_id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let id = Uuid::parse_str(&id)
+        .map(|value| value.to_string())
+        .map_err(|_| ApiError::NotFound)?;
+
+    let mut tx = state.mysql.begin().await?;
+    let existing = sqlx::query_as::<_, ProjectRow>(&format!(
+        "SELECT {PROJECT_COLUMNS} FROM projects WHERE id = ? AND kind = 'project' AND deleted_at IS NULL FOR UPDATE"
+    ))
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    let target = sqlx::query_as::<_, ProjectHistoryRow>(&format!(
+        "SELECT {PROJECT_HISTORY_COLUMNS}
+         FROM project_history_versions
+         WHERE id = ? AND project_id = ?",
+    ))
+    .bind(&version_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    let source_bytes = state
+        .storage
+        .get_immutable("drafts", "dtpj", &target.dtpj_snapshot)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    let new_rev = Uuid::new_v4().to_string();
+    let canonical = scene::rewrite_dtpj(
+        &source_bytes,
+        Some(&existing.name),
+        Some(&id),
+        Some(&new_rev),
+        existing.published_slug.as_deref(),
+        existing.published_revision.as_deref(),
+        publications::now_millis(),
+        Some(RenderMode::Editor),
+        false,
+        None,
+    )?;
+    let canonical = Bytes::from(canonical);
+    let new_hash = state
+        .storage
+        .put_immutable(
+            "drafts",
+            "dtpj",
+            canonical.clone(),
+            scene::FLATBUFFERS_CONTENT_TYPE,
+        )
+        .await?;
+
+    sqlx::query(
+        "UPDATE projects
+         SET draft_revision = ?, draft_snapshot = ?, scene = NULL, boards = NULL,
+             updated_at = CURRENT_TIMESTAMP(6)
+         WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(&new_rev)
+    .bind(&new_hash)
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
+
+    insert_project_history_tx(
+        &mut tx,
+        &id,
+        &new_rev,
+        &new_hash,
+        target.snapshot_url.as_deref(),
+        "restore",
+        Some(dt_to_ms(target.created_at)),
+    )
+    .await?;
+
+    let updated = fetch_row_in_tx(&mut tx, &id).await?;
+    tx.commit().await?;
+
+    let meta = ProjectMeta::try_from(updated)?;
+    Ok(scene::fb_response(encode_project_detail_dtpc(
+        &meta,
+        Some(&canonical),
+    )))
 }
 
 fn encode_project_detail_dtpc(meta: &ProjectMeta, dtpj_snapshot: Option<&[u8]>) -> Vec<u8> {
@@ -523,7 +887,7 @@ pub(crate) async fn list(
         "SELECT {PROJECT_COLUMNS} FROM projects WHERE deleted_at IS NULL"
     ));
     push_list_filters(&mut query, &filter)?;
-    query.push(" ORDER BY (kind = 'folder') DESC, updated_at DESC");
+    query.push(" ORDER BY (kind = 'folder') DESC, (pinned_at IS NOT NULL) DESC, pinned_at DESC, updated_at DESC");
 
     let rows: Vec<ProjectRow> = query.build_query_as().fetch_all(&state.mysql).await?;
     build_project_list_response(&state, rows).await
@@ -593,10 +957,10 @@ fn encode_project_export_resp_dtpc(dtpj_bytes: &[u8], filename: &str) -> Vec<u8>
     fbb.finished_data().to_vec()
 }
 
-fn decode_export_req_bytes(body: &Bytes) -> Result<bool, ApiError> {
+fn decode_export_req_bytes(body: &Bytes) -> Result<(bool, Option<Bytes>), ApiError> {
     let bytes = body.as_ref();
     if bytes.is_empty() {
-        return Ok(false);
+        return Ok((false, None));
     }
     if bytes.len() > scene::MAX_DTPJ_BYTES {
         return Err(ApiError::Invalid("DTPC 请求体超出大小上限"));
@@ -612,10 +976,20 @@ fn decode_export_req_bytes(body: &Bytes) -> Result<bool, ApiError> {
     let msg = env
         .project_export_req()
         .ok_or(ApiError::Invalid("DTPC 消息缺少 project_export_req 字段"))?;
-    Ok(msg.convert_dynamic_to_static())
+    let snapshot = match msg.dtpj_snapshot() {
+        Some(vec) if !vec.bytes().is_empty() => {
+            let raw = vec.bytes();
+            crate::boards::validate_dtpj_boards(raw)?;
+            Some(body.slice_ref(raw))
+        }
+        _ => None,
+    };
+    Ok((msg.convert_dynamic_to_static(), snapshot))
 }
 
-fn decode_import_req_bytes(body: &Bytes) -> Result<(Bytes, bool, Option<String>), ApiError> {
+fn decode_import_req_bytes(
+    body: &Bytes,
+) -> Result<(Bytes, bool, Option<String>, Option<String>), ApiError> {
     let bytes = body.as_ref();
     if bytes.is_empty() {
         return Err(ApiError::Invalid("导入请求体不能为空"));
@@ -624,7 +998,7 @@ fn decode_import_req_bytes(body: &Bytes) -> Result<(Bytes, bool, Option<String>)
         return Err(ApiError::Invalid("导入文件体积超出大小上限"));
     }
     if scene::is_dtpj_buffer(bytes) {
-        return Ok((body.clone(), true, None));
+        return Ok((body.clone(), true, None, None));
     }
     if !scene::is_dtpc_buffer(bytes) {
         return Err(ApiError::Invalid("导入文件必须为有效的 .dtpj 或 DTPC FlatBuffers 格式"));
@@ -649,10 +1023,12 @@ fn decode_import_req_bytes(body: &Bytes) -> Result<(Bytes, bool, Option<String>)
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
+    let folder_id = normalize_folder_id(msg.folder_id())?;
     Ok((
         body.slice_ref(raw),
         msg.restore_dynamic_sources(),
         name_override,
+        folder_id,
     ))
 }
 
@@ -708,19 +1084,76 @@ fn is_sensitive_config_key(key: &str) -> bool {
     )
 }
 
-fn scrub_sensitive_value(val: &Value) -> Value {
+fn scrub_sensitive_value_tracked(val: &Value) -> (Value, bool) {
     match val {
         Value::Object(map) => {
             let mut out = Map::new();
+            let mut scrubbed = false;
             for (k, v) in map {
-                if !is_sensitive_config_key(k) {
-                    out.insert(k.clone(), scrub_sensitive_value(v));
+                if is_sensitive_config_key(k) {
+                    scrubbed = true;
+                } else {
+                    let (clean, child_scrubbed) = scrub_sensitive_value_tracked(v);
+                    scrubbed |= child_scrubbed;
+                    out.insert(k.clone(), clean);
                 }
             }
-            Value::Object(out)
+            (Value::Object(out), scrubbed)
         }
-        Value::Array(items) => Value::Array(items.iter().map(scrub_sensitive_value).collect()),
-        other => other.clone(),
+        Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            let mut scrubbed = false;
+            for item in items {
+                let (clean, child_scrubbed) = scrub_sensitive_value_tracked(item);
+                scrubbed |= child_scrubbed;
+                out.push(clean);
+            }
+            (Value::Array(out), scrubbed)
+        }
+        other => (other.clone(), false),
+    }
+}
+
+fn scrub_headers_tracked(val: &Value) -> (Value, bool) {
+    match val {
+        Value::Object(map) => {
+            let mut out = Map::new();
+            let mut scrubbed = false;
+            for (k, v) in map {
+                if is_sensitive_config_key(k) {
+                    scrubbed = true;
+                } else {
+                    out.insert(k.clone(), v.clone());
+                }
+            }
+            (Value::Object(out), scrubbed)
+        }
+        Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            let mut scrubbed = false;
+            for item in items {
+                if let Some(row) = item.as_object()
+                    && let Some(header_key) = row.get("key").and_then(Value::as_str)
+                    && is_sensitive_config_key(header_key)
+                {
+                    scrubbed = true;
+                    continue;
+                }
+                out.push(item.clone());
+            }
+            (Value::Array(out), scrubbed)
+        }
+        other => (other.clone(), false),
+    }
+}
+
+fn is_non_empty_value(val: Option<&Value>) -> bool {
+    match val {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(Value::Array(arr)) => !arr.is_empty(),
+        Some(_) => true,
     }
 }
 
@@ -756,21 +1189,46 @@ fn convert_data_source_to_static(source: &mut Map<String, Value>, keep_backup: b
             "method",
             "refreshSec",
             "refreshPolicy",
+            "bodyMode",
+            "rawBodyFormat",
+            "parseMode",
+            "jsonPath",
+            "preScript",
+            "postScript",
+            "query",
+            "body",
         ] {
             if let Some(val) = source.get(key) {
                 backup.insert(key.to_owned(), val.clone());
             }
         }
-        if let Some(Value::Object(cfg)) = source.get("config") {
-            let mut safe_cfg = Map::new();
-            for (k, v) in cfg {
-                if !is_sensitive_config_key(k) {
-                    safe_cfg.insert(k.clone(), scrub_sensitive_value(v));
-                }
+        let mut credentials_scrubbed = false;
+        if is_non_empty_value(source.get("auth")) || is_non_empty_value(source.get("signingKey")) {
+            credentials_scrubbed = true;
+        }
+        if let Some(headers_val) = source.get("headers") {
+            let (clean_headers, scrubbed) = scrub_headers_tracked(headers_val);
+            credentials_scrubbed |= scrubbed;
+            if is_non_empty_value(Some(&clean_headers)) {
+                backup.insert("headers".to_owned(), clean_headers);
             }
-            if !safe_cfg.is_empty() {
-                backup.insert("config".to_owned(), Value::Object(safe_cfg));
+        }
+        if let Some(vars_val) = source.get("variables") {
+            let (clean_vars, scrubbed) = scrub_sensitive_value_tracked(vars_val);
+            credentials_scrubbed |= scrubbed;
+            if is_non_empty_value(Some(&clean_vars)) {
+                backup.insert("variables".to_owned(), clean_vars);
             }
+        }
+        if let Some(cfg_val) = source.get("config") {
+            let (clean_cfg, scrubbed) = scrub_sensitive_value_tracked(cfg_val);
+            credentials_scrubbed |= scrubbed;
+            if is_non_empty_value(Some(&clean_cfg)) {
+                backup.insert("config".to_owned(), clean_cfg);
+            }
+        }
+        if credentials_scrubbed {
+            backup.insert("_credentialsScrubbed".to_owned(), Value::Bool(true));
         }
         source.insert("_dynamicSourceBackup".to_owned(), Value::Object(backup));
     } else if !keep_backup {
@@ -807,15 +1265,21 @@ fn convert_data_source_to_static(source: &mut Map<String, Value>, keep_backup: b
         "body",
         "signingKey",
         "variables",
+        "preScript",
+        "postScript",
     ] {
         source.remove(sensitive_field);
     }
 }
 
 fn restore_dynamic_data_source(source: &mut Map<String, Value>) {
-    let Some(Value::Object(backup)) = source.remove("_dynamicSourceBackup") else {
+    let Some(Value::Object(mut backup)) = source.remove("_dynamicSourceBackup") else {
         return;
     };
+    let credentials_scrubbed = backup
+        .remove("_credentialsScrubbed")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     source.insert(
         "dataCategory".to_owned(),
         Value::String("dynamic".to_owned()),
@@ -823,10 +1287,13 @@ fn restore_dynamic_data_source(source: &mut Map<String, Value>) {
     for (k, v) in backup {
         source.insert(k, v);
     }
+    if credentials_scrubbed {
+        source.insert("_needsCredentials".to_owned(), Value::Bool(true));
+    }
 }
 
 fn mutate_data_sources_list(
-    list: &mut Vec<Value>,
+    list: &mut [Value],
     convert_to_static: bool,
     restore_dynamic: bool,
     keep_backup: bool,
@@ -852,6 +1319,8 @@ fn mutate_data_sources_list(
                     "body",
                     "signingKey",
                     "variables",
+                    "preScript",
+                    "postScript",
                 ] {
                     if obj.remove(sensitive_field).is_some() {
                         changed = true;
@@ -860,13 +1329,56 @@ fn mutate_data_sources_list(
                 if keep_backup
                     && let Some(Value::Object(backup)) = obj.get_mut("_dynamicSourceBackup")
                 {
-                    for sensitive_field in ["headers", "query", "body", "signingKey", "variables"] {
-                        if backup.remove(sensitive_field).is_some() {
+                    let mut scrubbed_any = backup
+                        .get("_credentialsScrubbed")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    for sensitive_field in ["auth", "signingKey"] {
+                        if let Some(removed) = backup.remove(sensitive_field) {
                             changed = true;
+                            if is_non_empty_value(Some(&removed)) {
+                                scrubbed_any = true;
+                            }
+                        }
+                    }
+                    if let Some(headers_val) = backup.get("headers").cloned() {
+                        let (clean, scrubbed) = scrub_headers_tracked(&headers_val);
+                        if scrubbed {
+                            changed = true;
+                            scrubbed_any = true;
+                            if is_non_empty_value(Some(&clean)) {
+                                backup.insert("headers".to_owned(), clean);
+                            } else {
+                                backup.remove("headers");
+                            }
+                        }
+                    }
+                    if let Some(vars_val) = backup.get("variables").cloned() {
+                        let (clean, scrubbed) = scrub_sensitive_value_tracked(&vars_val);
+                        if scrubbed {
+                            changed = true;
+                            scrubbed_any = true;
+                            if is_non_empty_value(Some(&clean)) {
+                                backup.insert("variables".to_owned(), clean);
+                            } else {
+                                backup.remove("variables");
+                            }
                         }
                     }
                     if let Some(cfg_val) = backup.get("config").cloned() {
-                        backup.insert("config".to_owned(), scrub_sensitive_value(&cfg_val));
+                        let (clean, scrubbed) = scrub_sensitive_value_tracked(&cfg_val);
+                        if scrubbed {
+                            changed = true;
+                            scrubbed_any = true;
+                        }
+                        if is_non_empty_value(Some(&clean)) {
+                            backup.insert("config".to_owned(), clean);
+                        } else {
+                            backup.remove("config");
+                        }
+                    }
+                    if scrubbed_any {
+                        backup.insert("_credentialsScrubbed".to_owned(), Value::Bool(true));
                     }
                 }
             }
@@ -1030,11 +1542,12 @@ pub(crate) async fn create(
 
     let mut tx = state.mysql.begin().await?;
     ensure_folder(&mut tx, folder_id.as_deref()).await?;
+    let cover_url = input.cover_url.flatten();
 
     sqlx::query(
         "INSERT INTO projects
-         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
+         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings, cover_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?)",
     )
     .bind(&id)
     .bind(name)
@@ -1042,10 +1555,26 @@ pub(crate) async fn create(
     .bind(folder_id)
     .bind(&tags)
     .bind(template_id)
-    .bind(draft_revision)
-    .bind(draft_snapshot)
+    .bind(&draft_revision)
+    .bind(&draft_snapshot)
+    .bind(&cover_url)
     .execute(&mut *tx)
     .await?;
+
+    if kind == EntryKind::Project
+        && let (Some(rev), Some(hash)) = (draft_revision.as_deref(), draft_snapshot.as_deref())
+    {
+        insert_project_history_tx(
+            &mut tx,
+            &id,
+            rev,
+            hash,
+            cover_url.as_deref(),
+            "save",
+            None,
+        )
+        .await?;
+    }
 
     let row = fetch_row_in_tx(&mut tx, &id).await?;
     tx.commit().await?;
@@ -1081,15 +1610,15 @@ pub(crate) async fn update(
     };
 
     let next_folder = match input.folder_id {
-        Some(Some(folder)) => {
-            if folder == id {
+        Some(Some(ref folder)) => {
+            if folder == &id {
                 return Err(ApiError::Invalid("文件夹不能移动到自身下方"));
             }
-            ensure_folder(&mut tx, Some(&folder)).await?;
+            ensure_folder(&mut tx, Some(folder)).await?;
             if existing_kind == EntryKind::Folder {
-                ensure_no_folder_cycle(&mut tx, &id, &folder).await?;
+                ensure_no_folder_cycle(&mut tx, &id, folder).await?;
             }
-            Some(folder)
+            Some(folder.clone())
         }
         Some(None) => None,
         None => existing.folder_id.clone(),
@@ -1122,7 +1651,7 @@ pub(crate) async fn update(
             Some(&rev),
             existing.published_slug.as_deref(),
             existing.published_revision.as_deref(),
-            0,
+            publications::now_millis(),
             Some(RenderMode::Editor),
             false,
             None,
@@ -1157,20 +1686,61 @@ pub(crate) async fn update(
         out_dtpj = Some(fresh);
     }
 
-    sqlx::query(
-        "UPDATE projects
-         SET name = ?, folder_id = ?, tags = ?, draft_revision = ?, draft_snapshot = ?,
-             scene = NULL, boards = NULL, updated_at = CURRENT_TIMESTAMP(6)
-         WHERE id = ? AND deleted_at IS NULL",
-    )
-    .bind(&next_name)
-    .bind(next_folder)
-    .bind(&next_tags)
-    .bind(&next_revision)
-    .bind(&next_snapshot)
-    .bind(&id)
-    .execute(&mut *tx)
-    .await?;
+    let next_pinned_at = match input.pinned {
+        Some(true) => Some(Utc::now()),
+        Some(false) => None,
+        None => existing.pinned_at,
+    };
+    let next_cover_url = match input.cover_url {
+        Some(ref next) => next.clone(),
+        None => existing.cover_url.clone(),
+    };
+    let pure_pin_toggle = input.pinned.is_some()
+        && input.name.is_none()
+        && input.folder_id.is_none()
+        && input.tags.is_none()
+        && !touches_scene
+        && input.cover_url.is_none();
+
+    if pure_pin_toggle {
+        sqlx::query(
+            "UPDATE projects
+             SET pinned_at = ?
+             WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(next_pinned_at)
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE projects
+             SET name = ?, folder_id = ?, tags = ?, draft_revision = ?, draft_snapshot = ?,
+                 pinned_at = ?, cover_url = ?, scene = NULL, boards = NULL,
+                 updated_at = CURRENT_TIMESTAMP(6)
+             WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(&next_name)
+        .bind(next_folder)
+        .bind(&next_tags)
+        .bind(&next_revision)
+        .bind(&next_snapshot)
+        .bind(next_pinned_at)
+        .bind(&next_cover_url)
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    if touches_scene
+        && let (Some(rev), Some(hash)) = (next_revision.as_deref(), next_snapshot.as_deref())
+    {
+        let hist_snap = input
+            .history_snapshot_url
+            .as_deref()
+            .or(next_cover_url.as_deref());
+        insert_project_history_tx(&mut tx, &id, rev, hash, hist_snap, "save", None).await?;
+    }
 
     let mut updated = fetch_row_in_tx(&mut tx, &id).await?;
     tx.commit().await?;
@@ -1508,21 +2078,40 @@ pub(crate) async fn empty_trash(
     Ok(scene::fb_response(encode_dtpc_ok()))
 }
 
+fn extract_cover_url_from_dtpj(dtpj_bytes: &[u8]) -> Option<String> {
+    let (_, runtimes) = scene::extract_dtpj_runtime_json(dtpj_bytes).ok()?;
+    let raw = runtimes
+        .first()?
+        .get("settings")?
+        .get("coverDataUrl")?
+        .as_str()?;
+    validate_cover_url(raw).ok().flatten()
+}
+
 pub(crate) async fn export_dtpj(
     State(state): State<AppState>,
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let convert_dynamic_to_static = decode_export_req_bytes(&body)?;
+    let (convert_dynamic_to_static, uploaded_snapshot) = decode_export_req_bytes(&body)?;
     let row = fetch_row(&state, &id).await?;
     if EntryKind::from_db(&row.kind)? != EntryKind::Project {
         return Err(ApiError::Invalid("仅项目支持导出 .dtpj 文件"));
     }
 
-    let (dtpj_opt, rev_opt) = load_or_hydrate_project_dtpj(&state, &row).await?;
-    let rev = rev_opt.unwrap_or_else(|| Uuid::new_v4().to_string());
-    let base_bytes = dtpj_opt
-        .unwrap_or_else(|| Bytes::from(scene::build_default_dtpj(&row.id, &row.name, &rev)));
+    let (base_bytes, rev) = if let Some(snapshot) = uploaded_snapshot {
+        let rev = row
+            .draft_revision
+            .clone()
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+        (snapshot, rev)
+    } else {
+        let (dtpj_opt, rev_opt) = load_or_hydrate_project_dtpj(&state, &row).await?;
+        let rev = rev_opt.unwrap_or_else(|| Uuid::new_v4().to_string());
+        let base = dtpj_opt
+            .unwrap_or_else(|| Bytes::from(scene::build_default_dtpj(&row.id, &row.name, &rev)));
+        (base, rev)
+    };
     if !scene::is_dtpj_buffer(&base_bytes) {
         return Err(ApiError::Invalid("项目快照缺少 DTPJ 文件头标识"));
     }
@@ -1550,15 +2139,26 @@ pub(crate) async fn export_dtpj(
     )))
 }
 
+fn ensure_import_editable(
+    parsed: &crate::published_project_generated::PublishedProject<'_>,
+) -> Result<(), ApiError> {
+    if parsed.deployment().is_some_and(|d| d.edit_locked()) {
+        return Err(ApiError::Invalid("该文件已锁定编辑权限，禁止导入到编辑器修改"));
+    }
+    Ok(())
+}
+
 pub(crate) async fn import_dtpj(
     State(state): State<AppState>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let (raw_dtpj, restore_dynamic_sources, name_override) = decode_import_req_bytes(&body)?;
+    let (raw_dtpj, restore_dynamic_sources, name_override, folder_id) =
+        decode_import_req_bytes(&body)?;
     if !scene::is_dtpj_buffer(&raw_dtpj) {
         return Err(ApiError::Invalid("导入文件缺少 DTPJ 文件头标识"));
     }
     let parsed = scene::validate_dtpj(&raw_dtpj)?;
+    ensure_import_editable(&parsed)?;
     let raw_name = name_override.unwrap_or_else(|| parsed.name().to_owned());
     let name = validate_label(&raw_name, NAME_LIMIT, "名称须为 1 到 120 个字符")?.to_owned();
 
@@ -1570,6 +2170,7 @@ pub(crate) async fn import_dtpj(
     } else {
         transform_dtpj_dynamic_sources(&raw_dtpj, true, false, false, &new_rev)?
     };
+    let cover_url = extract_cover_url_from_dtpj(&transformed);
 
     let canonical = Bytes::from(scene::rewrite_dtpj(
         &transformed,
@@ -1578,7 +2179,7 @@ pub(crate) async fn import_dtpj(
         Some(&new_rev),
         None,
         None,
-        0,
+        publications::now_millis(),
         Some(RenderMode::Editor),
         true,
         None,
@@ -1595,16 +2196,30 @@ pub(crate) async fn import_dtpj(
         .await?;
 
     let mut tx = state.mysql.begin().await?;
+    ensure_folder(&mut tx, folder_id.as_deref()).await?;
     sqlx::query(
         "INSERT INTO projects
-         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings)
-         VALUES (?, ?, 'project', NULL, '[]', NULL, ?, ?, NULL, NULL, NULL)",
+         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings, pinned_at, cover_url)
+         VALUES (?, ?, 'project', ?, '[]', NULL, ?, ?, NULL, NULL, NULL, NULL, ?)",
     )
     .bind(&new_id)
     .bind(&name)
+    .bind(&folder_id)
     .bind(&new_rev)
     .bind(&hash)
+    .bind(&cover_url)
     .execute(&mut *tx)
+    .await?;
+
+    insert_project_history_tx(
+        &mut tx,
+        &new_id,
+        &new_rev,
+        &hash,
+        cover_url.as_deref(),
+        "save",
+        None,
+    )
     .await?;
 
     let row = fetch_row_in_tx(&mut tx, &new_id).await?;
@@ -1648,7 +2263,7 @@ pub(crate) async fn duplicate(
                     Some(&rev),
                     None,
                     None,
-                    0,
+                    publications::now_millis(),
                     Some(RenderMode::Editor),
                     true,
                     None,
@@ -1677,8 +2292,8 @@ pub(crate) async fn duplicate(
 
         sqlx::query(
             "INSERT INTO projects
-             (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
+             (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings, pinned_at, cover_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)",
         )
         .bind(&new_id)
         .bind(&new_name)
@@ -1688,6 +2303,7 @@ pub(crate) async fn duplicate(
         .bind(&item.template_id)
         .bind(new_rev)
         .bind(new_hash)
+        .bind(&item.cover_url)
         .execute(&mut *tx)
         .await?;
 
@@ -1759,7 +2375,7 @@ pub(crate) async fn save_as(
         Some(&new_rev),
         None,
         None,
-        0,
+        publications::now_millis(),
         Some(RenderMode::Editor),
         true,
         None,
@@ -1774,12 +2390,16 @@ pub(crate) async fn save_as(
         )
         .await?;
 
+    let next_cover_url = match input.cover_url {
+        Some(next) => next,
+        None => source.cover_url.clone(),
+    };
     let mut tx = state.mysql.begin().await?;
     ensure_folder(&mut tx, next_folder.as_deref()).await?;
     sqlx::query(
         "INSERT INTO projects
-         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings)
-         VALUES (?, ?, 'project', ?, ?, ?, ?, ?, NULL, NULL, NULL)",
+         (id, name, kind, folder_id, tags, template_id, draft_revision, draft_snapshot, scene, boards, settings, pinned_at, cover_url)
+         VALUES (?, ?, 'project', ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?)",
     )
     .bind(&new_id)
     .bind(&new_name)
@@ -1788,7 +2408,19 @@ pub(crate) async fn save_as(
     .bind(&source.template_id)
     .bind(&new_rev)
     .bind(&hash)
+    .bind(&next_cover_url)
     .execute(&mut *tx)
+    .await?;
+
+    insert_project_history_tx(
+        &mut tx,
+        &new_id,
+        &new_rev,
+        &hash,
+        next_cover_url.as_deref(),
+        "save",
+        None,
+    )
     .await?;
 
     let created = fetch_row_in_tx(&mut tx, &new_id).await?;
@@ -2280,6 +2912,11 @@ mod tests {
                 clear_expected_revision: false,
                 dtpj_snapshot: Some(snap),
                 clear_scene: false,
+                history_snapshot_url: None,
+                has_pinned: true,
+                pinned: true,
+                cover_url: None,
+                clear_cover_url: false,
             },
         );
         let env = ProjectCatalogEnvelope::create(
@@ -2296,7 +2933,9 @@ mod tests {
         assert_eq!(decoded.name.as_deref(), Some("测试大屏"));
         assert_eq!(decoded.tags, Some(vec!["园区".to_owned()]));
         assert!(decoded.dtpj_snapshot.is_some());
+        assert_eq!(decoded.pinned, Some(true));
 
+        let cover = "/api/project-assets/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/image/webp";
         let meta = ProjectMeta {
             id: "p-1".to_owned(),
             name: "测试大屏".to_owned(),
@@ -2310,6 +2949,8 @@ mod tests {
             created_at_ms: 1000,
             updated_at_ms: 2000,
             deleted_at_ms: 0,
+            pinned_at_ms: 3000,
+            cover_url: Some(cover.to_owned()),
         };
         let detail_bytes = encode_project_detail_dtpc(&meta, Some(&dtpj));
         let detail_env = root_as_project_catalog_envelope_with_opts(
@@ -2320,6 +2961,8 @@ mod tests {
         assert_eq!(detail_env.kind(), CatalogMessageKind::ProjectDetail);
         let d = detail_env.project_detail().expect("detail payload");
         assert_eq!(d.meta().name(), "测试大屏");
+        assert_eq!(d.meta().pinned_at_ms(), 3000);
+        assert_eq!(d.meta().cover_url(), Some(cover));
         assert!(d.meta().dtpj_summary().is_none());
         assert!(d.dtpj_snapshot().is_some());
 
@@ -2360,6 +3003,8 @@ mod tests {
             created_at_ms: 1000,
             updated_at_ms: 2000,
             deleted_at_ms: 0,
+            pinned_at_ms: 0,
+            cover_url: None,
         };
         let folder_meta = ProjectMeta {
             id: "p-folder".to_owned(),
@@ -2374,6 +3019,8 @@ mod tests {
             created_at_ms: 1000,
             updated_at_ms: 2000,
             deleted_at_ms: 0,
+            pinned_at_ms: 0,
+            cover_url: None,
         };
         let list_bytes = encode_project_list_dtpc(&[
             ProjectListEntry {
@@ -2593,6 +3240,8 @@ mod tests {
             created_at_ms: 1000,
             updated_at_ms: 2000,
             deleted_at_ms: 1_700_000_000_123,
+            pinned_at_ms: 0,
+            cover_url: None,
         };
         let list_bytes = encode_project_list_dtpc(&[ProjectListEntry {
             meta: trashed_meta,
@@ -2642,13 +3291,16 @@ mod tests {
         );
 
         // 3. ProjectExportReqMsg & ProjectExportRespMsg roundtrip
+        let dtpj = scene::build_default_dtpj("p-exp", "导出项目", "rev-1");
         let mut exp_fbb = FlatBufferBuilder::new();
         let exp_pid = exp_fbb.create_string("p-exp");
+        let exp_snap = exp_fbb.create_vector(&dtpj);
         let exp_req = ProjectExportReqMsg::create(
             &mut exp_fbb,
             &ProjectExportReqMsgArgs {
                 project_id: Some(exp_pid),
                 convert_dynamic_to_static: true,
+                dtpj_snapshot: Some(exp_snap),
             },
         );
         let exp_env = ProjectCatalogEnvelope::create(
@@ -2660,16 +3312,16 @@ mod tests {
             },
         );
         finish_project_catalog_envelope_buffer(&mut exp_fbb, exp_env);
-        let convert_flag =
+        let (convert_flag, snap_opt) =
             super::decode_export_req_bytes(&Bytes::copy_from_slice(exp_fbb.finished_data()))
                 .expect("valid export req");
         assert!(convert_flag);
-        assert!(
-            !super::decode_export_req_bytes(&Bytes::new())
-                .expect("empty export req defaults false")
-        );
+        assert!(snap_opt.is_some());
+        let (empty_flag, empty_snap) =
+            super::decode_export_req_bytes(&Bytes::new()).expect("empty export req defaults false");
+        assert!(!empty_flag);
+        assert!(empty_snap.is_none());
 
-        let dtpj = scene::build_default_dtpj("p-exp", "导出项目", "rev-1");
         let resp_bytes = super::encode_project_export_resp_dtpc(&dtpj, "导出项目.dtpj");
         let resp_env = root_as_project_catalog_envelope_with_opts(
             &scene::dtpc_verifier_options(),
@@ -2684,15 +3336,18 @@ mod tests {
         ));
 
         // 4. ProjectImportReqMsg roundtrip & is_dtpj_buffer validation
+        let target_folder = "33333333-3333-4333-8333-333333333333";
         let mut imp_fbb = FlatBufferBuilder::new();
         let imp_bytes_off = imp_fbb.create_vector(&dtpj);
         let imp_name_off = imp_fbb.create_string("导入的新项目");
+        let imp_folder_off = imp_fbb.create_string(target_folder);
         let imp_req = ProjectImportReqMsg::create(
             &mut imp_fbb,
             &ProjectImportReqMsgArgs {
                 dtpj_bytes: Some(imp_bytes_off),
                 restore_dynamic_sources: false,
                 name: Some(imp_name_off),
+                folder_id: Some(imp_folder_off),
             },
         );
         let imp_env = ProjectCatalogEnvelope::create(
@@ -2704,12 +3359,13 @@ mod tests {
             },
         );
         finish_project_catalog_envelope_buffer(&mut imp_fbb, imp_env);
-        let (decoded_dtpj, restore_dyn, custom_name) =
+        let (decoded_dtpj, restore_dyn, custom_name, folder_id) =
             super::decode_import_req_bytes(&Bytes::copy_from_slice(imp_fbb.finished_data()))
                 .expect("valid import req");
         assert!(scene::is_dtpj_buffer(&decoded_dtpj));
         assert!(!restore_dyn);
         assert_eq!(custom_name.as_deref(), Some("导入的新项目"));
+        assert_eq!(folder_id.as_deref(), Some(target_folder));
 
         // Invalid non-DTPJ bytes inside ProjectImportReqMsg must be rejected
         let mut bad_fbb = FlatBufferBuilder::new();
@@ -2720,6 +3376,7 @@ mod tests {
                 dtpj_bytes: Some(bad_off),
                 restore_dynamic_sources: true,
                 name: None,
+                folder_id: None,
             },
         );
         let bad_env = ProjectCatalogEnvelope::create(
@@ -2754,14 +3411,20 @@ mod tests {
                     "dataCategory": "dynamic",
                     "endpoint": "mysql://db.internal:3306/prod",
                     "refreshSec": 15,
-                    "headers": { "Authorization": "Bearer secret-jwt" },
-                    "query": { "api_key": "k-123" },
-                    "body": { "secret": "s-456" },
+                    "headers": {
+                        "Authorization": "Bearer secret-jwt",
+                        "X-Tenant": "acme-corp"
+                    },
+                    "query": { "region": "cn-east" },
+                    "body": { "limit": 50 },
                     "signingKey": "sign-789",
-                    "variables": { "token": "v-tok" },
+                    "variables": { "token": "v-tok", "env": "prod" },
                     "auth": { "type": "bearer", "token": "auth-tok" },
                     "config": {
                         "host": "db.internal",
+                        "port": 3306,
+                        "database": "prod",
+                        "username": "readonly",
                         "password": "secret",
                         "api_key": "ak",
                         "secret_key": "sk",
@@ -2838,14 +3501,18 @@ mod tests {
             );
         }
         let backup = &static_ds["_dynamicSourceBackup"];
-        for stripped_backup_key in ["headers", "query", "body", "signingKey", "variables"] {
-            assert!(
-                backup.get(stripped_backup_key).is_none(),
-                "expected {stripped_backup_key} stripped from _dynamicSourceBackup"
-            );
-        }
+        assert_eq!(backup.get("_credentialsScrubbed"), Some(&json!(true)));
+        assert!(backup.get("auth").is_none());
+        assert!(backup.get("signingKey").is_none());
+        assert_eq!(backup["query"], json!({ "region": "cn-east" }));
+        assert_eq!(backup["body"], json!({ "limit": 50 }));
+        assert_eq!(backup["headers"], json!({ "X-Tenant": "acme-corp" }));
+        assert_eq!(backup["variables"], json!({ "env": "prod" }));
         let backup_cfg = backup["config"].as_object().expect("backup config");
         assert_eq!(backup_cfg.get("host").and_then(|v| v.as_str()), Some("db.internal"));
+        assert_eq!(backup_cfg.get("port").and_then(|v| v.as_i64()), Some(3306));
+        assert_eq!(backup_cfg.get("database").and_then(|v| v.as_str()), Some("prod"));
+        assert_eq!(backup_cfg.get("username").and_then(|v| v.as_str()), Some("readonly"));
         for secret_key in [
             "password",
             "api_key",
@@ -2905,7 +3572,7 @@ mod tests {
                 .is_none()
         );
 
-        // Import with restore_dynamic_sources = true -> restores dynamic source definition
+        // Import with restore_dynamic_sources = true -> restores dynamic source structure & marks _needsCredentials
         let restored_dtpj =
             super::transform_dtpj_dynamic_sources(&static_dtpj, false, true, false, "rev-imp")
                 .expect("restore dynamic sources");
@@ -2916,7 +3583,98 @@ mod tests {
         assert_eq!(restored_ds["type"], "mysql");
         assert_eq!(restored_ds["connectorType"], "mysql");
         assert_eq!(restored_ds["endpoint"], "mysql://db.internal:3306/prod");
+        assert_eq!(restored_ds["query"], json!({ "region": "cn-east" }));
+        assert_eq!(restored_ds["body"], json!({ "limit": 50 }));
+        assert_eq!(restored_ds["headers"], json!({ "X-Tenant": "acme-corp" }));
+        assert_eq!(restored_ds["variables"], json!({ "env": "prod" }));
+        assert_eq!(restored_ds["config"]["host"], json!("db.internal"));
+        assert_eq!(restored_ds["_needsCredentials"], json!(true));
+        assert!(restored_ds.get("_credentialsScrubbed").is_none());
         assert!(restored_ds.get("_dynamicSourceBackup").is_none());
+    }
+
+    #[test]
+    fn validate_cover_url_and_scrub_array_headers_work() {
+        use serde_json::json;
+
+        assert_eq!(super::validate_cover_url("  ").unwrap(), None);
+        let valid = "/api/project-assets/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/image/webp";
+        assert_eq!(super::validate_cover_url(valid).unwrap(), Some(valid.to_owned()));
+        assert!(super::validate_cover_url("https://example.com/cover.webp").is_err());
+        assert!(super::validate_cover_url("/api/project-assets/has space").is_err());
+
+        let (clean, scrubbed) = super::scrub_headers_tracked(&json!([
+            { "key": "Authorization", "value": "Bearer xyz" },
+            { "key": "X-Custom-Header", "value": "ok" }
+        ]));
+        assert!(scrubbed);
+        assert_eq!(clean, json!([{ "key": "X-Custom-Header", "value": "ok" }]));
+    }
+
+    #[tokio::test]
+    async fn mysql_pin_ordering_preserves_updated_at_and_cover_url_roundtrips() {
+        let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+            "mysql://digitaltwin:digitaltwin-local@127.0.0.1:3307/digitaltwin?ssl-mode=DISABLED"
+                .to_owned()
+        });
+        let pool = match sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(2)
+            .acquire_timeout(std::time::Duration::from_secs(3))
+            .connect(&database_url)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        sqlx::migrate!().run(&pool).await.expect("run migrations");
+
+        let p_old = uuid::Uuid::new_v4().to_string();
+        let p_new = uuid::Uuid::new_v4().to_string();
+        let cover = "/api/project-assets/1111111111111111111111111111111111111111111111111111111111111111/image/webp";
+        sqlx::query(
+            "INSERT INTO projects (id, name, kind, tags, cover_url, updated_at)
+             VALUES (?, 'old-pin', 'project', '[]', ?, '2026-01-01 00:00:00.000000')",
+        )
+        .bind(&p_old)
+        .bind(cover)
+        .execute(&pool)
+        .await
+        .expect("insert old");
+        sqlx::query(
+            "INSERT INTO projects (id, name, kind, tags, updated_at)
+             VALUES (?, 'new-unpin', 'project', '[]', '2026-06-01 00:00:00.000000')",
+        )
+        .bind(&p_new)
+        .execute(&pool)
+        .await
+        .expect("insert new");
+
+        sqlx::query("UPDATE projects SET pinned_at = CURRENT_TIMESTAMP(6) WHERE id = ?")
+            .bind(&p_old)
+            .execute(&pool)
+            .await
+            .expect("pin old");
+
+        let ordered: Vec<(String, Option<String>)> = sqlx::query_as(
+            "SELECT id, cover_url FROM projects
+             WHERE id IN (?, ?)
+             ORDER BY (kind = 'folder') DESC, (pinned_at IS NOT NULL) DESC, pinned_at DESC, updated_at DESC",
+        )
+        .bind(&p_old)
+        .bind(&p_new)
+        .fetch_all(&pool)
+        .await
+        .expect("query ordered");
+        assert_eq!(ordered[0].0, p_old);
+        assert_eq!(ordered[0].1.as_deref(), Some(cover));
+        assert_eq!(ordered[1].0, p_new);
+
+        sqlx::query("DELETE FROM projects WHERE id IN (?, ?)")
+            .bind(&p_old)
+            .bind(&p_new)
+            .execute(&pool)
+            .await
+            .expect("cleanup");
     }
 
     #[tokio::test]
@@ -3008,5 +3766,248 @@ mod tests {
             .execute(&pool)
             .await
             .expect("cleanup test rows");
+    }
+
+    #[test]
+    fn rewrite_dtpj_preserves_custom_board_dimensions_and_records_snapshot_timestamp() {
+        use digitaltwin_scene::RenderMode;
+
+        let base = scene::build_default_dtpj("proj-size", "4K大屏", "rev-0");
+        let parsed_base = scene::validate_dtpj(&base).expect("valid base");
+        let mut board_doc = digitaltwin_protocol::decode_canvas_document(
+            parsed_base.boards().get(0).canvas_snapshot().bytes(),
+        )
+        .expect("decode board 0");
+        board_doc.document.active_board.settings.width_px = 3840.0;
+        board_doc.document.active_board.settings.height_px = 2160.0;
+        let updated_dtcd = digitaltwin_protocol::encode_canvas_document(
+            &board_doc.document,
+            &[],
+            &[],
+            &[],
+            &[],
+        );
+        let resized = scene::rewrite_dtpj_board_snapshots(&base, &[Some(updated_dtcd)])
+            .expect("rewrite board snapshots");
+
+        let ts = 1_766_000_000_000_u64;
+        let stamped = scene::rewrite_dtpj(
+            &resized,
+            Some("4K大屏"),
+            Some("proj-size"),
+            Some("rev-1"),
+            None,
+            None,
+            ts,
+            Some(RenderMode::Editor),
+            false,
+            None,
+        )
+        .expect("stamp dtpj");
+
+        let parsed_stamped = scene::validate_dtpj(&stamped).expect("valid stamped");
+        assert_eq!(parsed_stamped.exported_at_ms(), ts);
+        let decoded_board = digitaltwin_protocol::decode_canvas_document(
+            parsed_stamped.boards().get(0).canvas_snapshot().bytes(),
+        )
+        .expect("decode stamped board 0");
+        assert_eq!(decoded_board.document.active_board.settings.width_px, 3840.0);
+        assert_eq!(decoded_board.document.active_board.settings.height_px, 2160.0);
+    }
+
+    #[test]
+    fn validate_history_snapshot_url_accepts_internal_assets_and_rejects_external() {
+        assert_eq!(super::validate_history_snapshot_url("   ").unwrap(), None);
+        let valid = "/api/project-assets/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/image/webp";
+        assert_eq!(
+            super::validate_history_snapshot_url(valid).unwrap(),
+            Some(valid.to_owned())
+        );
+        assert!(super::validate_history_snapshot_url("https://evil.example/snap.png").is_err());
+        assert!(super::validate_history_snapshot_url("/api/project-assets/bad url").is_err());
+        let too_long = format!("/api/project-assets/{}", "a".repeat(260));
+        assert!(super::validate_history_snapshot_url(&too_long).is_err());
+    }
+
+    #[test]
+    fn decode_upsert_round_trips_history_snapshot_url_and_encodes_history_list() {
+        use crate::project_catalog_generated::{
+            CatalogMessageKind, ProjectCatalogEnvelope, ProjectCatalogEnvelopeArgs,
+            ProjectHistoryAction, ProjectUpsertMsg, ProjectUpsertMsgArgs,
+            finish_project_catalog_envelope_buffer, root_as_project_catalog_envelope_with_opts,
+        };
+
+        let snap = "/api/project-assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/image/webp";
+        let mut fbb = flatbuffers::FlatBufferBuilder::new();
+        let snap_off = fbb.create_string(snap);
+        let upsert = ProjectUpsertMsg::create(
+            &mut fbb,
+            &ProjectUpsertMsgArgs {
+                history_snapshot_url: Some(snap_off),
+                ..Default::default()
+            },
+        );
+        let env = ProjectCatalogEnvelope::create(
+            &mut fbb,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::ProjectUpsert,
+                project_upsert: Some(upsert),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut fbb, env);
+        let parsed = super::decode_upsert(fbb.finished_data()).expect("decode upsert");
+        assert_eq!(parsed.history_snapshot_url.as_deref(), Some(snap));
+
+        let now = chrono::Utc::now();
+        let rows = vec![
+            super::ProjectHistoryRow {
+                id: "h-2".to_owned(),
+                project_id: "p-1".to_owned(),
+                revision: "r-2".to_owned(),
+                dtpj_snapshot: "b".repeat(64),
+                snapshot_url: Some(snap.to_owned()),
+                action: "restore".to_owned(),
+                restore_target_timestamp_ms: Some(1_700_000_000_000),
+                created_at: now,
+            },
+            super::ProjectHistoryRow {
+                id: "h-1".to_owned(),
+                project_id: "p-1".to_owned(),
+                revision: "r-1".to_owned(),
+                dtpj_snapshot: "a".repeat(64),
+                snapshot_url: None,
+                action: "save".to_owned(),
+                restore_target_timestamp_ms: None,
+                created_at: now,
+            },
+        ];
+        let encoded = super::encode_project_history_list_dtpc(&rows);
+        let decoded =
+            root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &encoded)
+                .expect("decode history list");
+        assert_eq!(decoded.kind(), CatalogMessageKind::ProjectHistoryList);
+        let items = decoded.project_history_list().expect("list").items().expect("items");
+        assert_eq!(items.len(), 2);
+        assert!(items.get(0).is_current());
+        assert_eq!(items.get(0).action(), ProjectHistoryAction::Restore);
+        assert_eq!(items.get(0).restore_target_timestamp_ms(), 1_700_000_000_000);
+        assert_eq!(items.get(0).snapshot_url(), Some(snap));
+        assert!(!items.get(1).is_current());
+        assert_eq!(items.get(1).action(), ProjectHistoryAction::Save);
+        assert_eq!(items.get(1).snapshot_url(), None);
+    }
+
+    #[tokio::test]
+    async fn mysql_project_history_records_restores_and_prunes() {
+        let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+            "mysql://digitaltwin:digitaltwin-local@127.0.0.1:3307/digitaltwin?ssl-mode=DISABLED"
+                .to_owned()
+        });
+        let pool = match sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(2)
+            .acquire_timeout(std::time::Duration::from_secs(3))
+            .connect(&database_url)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        sqlx::migrate!().run(&pool).await.expect("run migrations");
+
+        let proj_id = uuid::Uuid::new_v4().to_string();
+        let h_hash = "c".repeat(64);
+        sqlx::query(
+            "INSERT INTO projects (id, name, kind, tags, draft_revision, draft_snapshot)
+             VALUES (?, 'hist-test', 'project', '[]', 'rev-0', ?)",
+        )
+        .bind(&proj_id)
+        .bind(&h_hash)
+        .execute(&pool)
+        .await
+        .expect("insert test project");
+
+        let mut tx = pool.begin().await.expect("begin tx");
+        for i in 0..52 {
+            if i == 51 {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+            let rev = format!("rev-{i}");
+            let action = if i == 51 { "restore" } else { "save" };
+            let target_ts = if i == 51 { Some(1_700_000_000_000_u64) } else { None };
+            super::insert_project_history_tx(
+                &mut tx,
+                &proj_id,
+                &rev,
+                &h_hash,
+                Some("/api/project-assets/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/image/webp"),
+                action,
+                target_ts,
+            )
+            .await
+            .expect("insert history row");
+        }
+        tx.commit().await.expect("commit history");
+
+        let remaining: (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM project_history_versions WHERE project_id = ?",
+        )
+        .bind(&proj_id)
+        .fetch_one(&pool)
+        .await
+        .expect("count history rows");
+        assert_eq!(remaining.0, 50);
+
+        let latest: (String, Option<u64>) = sqlx::query_as(
+            "SELECT action, restore_target_timestamp_ms FROM project_history_versions
+             WHERE project_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(&proj_id)
+        .fetch_one(&pool)
+        .await
+        .expect("fetch latest");
+        assert_eq!(latest.0, "restore");
+        assert_eq!(latest.1, Some(1_700_000_000_000));
+
+        sqlx::query("DELETE FROM project_history_versions WHERE project_id = ?")
+            .bind(&proj_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup history rows");
+        sqlx::query("DELETE FROM projects WHERE id = ?")
+            .bind(&proj_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup project row");
+    }
+
+    #[test]
+    fn ensure_import_editable_rejects_edit_locked_deployment_package() {
+        let base = scene::build_default_dtpj("p-lock", "锁定部署包", "rev-1");
+        let editable_parsed = scene::validate_dtpj(&base).expect("valid editable");
+        assert!(super::ensure_import_editable(&editable_parsed).is_ok());
+
+        let locked_dep = scene::DeploymentSettingsOwned {
+            edit_locked: true,
+            ..Default::default()
+        };
+        let locked_bytes = scene::rewrite_dtpj(
+            &base,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            false,
+            Some(&locked_dep),
+        )
+        .expect("rewrite with edit_locked");
+        let locked_parsed = scene::validate_dtpj(&locked_bytes).expect("valid locked");
+        assert!(matches!(
+            super::ensure_import_editable(&locked_parsed),
+            Err(ApiError::Invalid("该文件已锁定编辑权限，禁止导入到编辑器修改"))
+        ));
     }
 }

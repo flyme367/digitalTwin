@@ -10,6 +10,8 @@ import {
   Pause,
   Play,
   Smartphone,
+  Terminal,
+  Trash2,
   X,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -37,35 +39,48 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import type { ProjectDemoOrderConfig, ProjectParamItem } from "@/lib/api"
+import { dataProxyApi, type ProjectDemoOrderConfig, type ProjectParamItem } from "@/lib/api"
+import { propagateSelectionTransfer } from "@/lib/linkageSelectionRuntime"
 import {
-  buildExtensionFunctionBody,
-  CESIUM_VIEWER_ANTI_PATTERN_WARNING,
-  createDualExtensionClass,
   createMountedCesiumBridge,
   createShanhaibiBoardScriptRegistry,
-  detectCesiumViewerAntiPattern,
-  hydrateExtensionClassInstance,
-  invokeExtensionDefaultLifecycle,
   parseTwinExtensionHook,
-  parseTwinExtensionLanguage,
   parseTwinExtensionSettingsJson,
-  SCRIPT_DESCRIPTOR_GLOBALS,
   stripTwinExtensionHookPragma,
-  type ExtensionExecutionEnvelope,
-  type ShanhaibiElementHandle,
 } from "@/lib/cesiumCompatBridge"
 import {
   LuaScriptWorkerHost,
   collectChangedBoundRowsLuaTelemetry,
-  collectLua54ScriptsFromScene,
+  collectLua54ExtensionScriptsFromScene,
   collectLuaNodeSnapshotsFromScene,
   extractLuaTelemetryFromRows,
+  type LuaExtensionScriptMeta,
 } from "@/lib/luaScriptHost"
+import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
+import {
+  buildBasicLayerPropPatch,
+  buildClonedLayerEntry,
+  buildLayerTextPatch,
+  buildLuaSceneNodesSnapshot,
+  createLayerEchartsProxy,
+  applyChartOptionWriteWithAliases,
+  readExtendedLayerOption,
+  readExtensionFileContent,
+  resolveDataSlotRowsForLayer,
+  resolveExtensionDataForLayer,
+  resolveExtensionFieldDataForLayer,
+  writeNestedOptionPreservingArrays,
+} from "@/lib/luaExtensionAdapterHelpers"
+import {
+  normalizeLinkageConditions,
+  type LinkageConditionItem,
+} from "@/lib/shanhaibiScriptRuntime"
 import type { LuaTelemetrySample } from "@/lib/luaScriptWire"
 import { installShanhaibiIframeBridge } from "@/lib/shanhaibiIframeBridge"
 import {
+  createMap2dDrillTracker,
   isSearchControlLayer,
+  readWhaleMap2dConfig,
   resolveSearchToMapLinkage,
 } from "@/lib/whaleMap2dRuntime"
 import {
@@ -89,8 +104,8 @@ import {
   type DevScriptEntry,
   type EditableLayer,
   type InteractionRule,
-  type WidgetConfig,
 } from "@/lib/editorTypes"
+import { isBoardGroupPanel } from "@/lib/layerHierarchy"
 import {
   applyTwin3dFxActionToBoardScene,
   applyTwinNodeStateOverridesToScene,
@@ -100,9 +115,10 @@ import {
   type Twin3dFxAction,
 } from "@/lib/layerInteractions"
 import { syncCamerasFast3dSnapshotForPreset } from "@/lib/gpuCapabilities"
-import type { Cuboid, ProjectBoard, Scene } from "@/lib/projects"
+import type { ProjectBoard, Scene } from "@/lib/projects"
 import {
   applyKitRuntimeToLayers,
+  collectPopupRevealDescendantIds,
   handleKitLayerClick,
   kitTabLabels,
   type KitClickOptions,
@@ -514,7 +530,6 @@ export function collectPreviewScriptsForScene(
         script: {
           id: ext.id,
           name: ext.name,
-          language: parseTwinExtensionLanguage(ext),
           hook: parseTwinExtensionHook(ext),
           enabled: ext.enabled,
           code: stripTwinExtensionHookPragma(ext.code),
@@ -542,7 +557,6 @@ export function collectPreviewScriptsForScene(
           twinScene: layer.twinScene ?? (scene.view === "scene" ? scene : null),
           script: {
             ...s,
-            language: parseTwinExtensionLanguage(s),
             hook: parseTwinExtensionHook(s),
             code: stripTwinExtensionHookPragma(s.code),
           },
@@ -563,7 +577,6 @@ export function collectPreviewScriptsForScene(
           script: {
             id: ext.id,
             name: ext.name,
-            language: parseTwinExtensionLanguage(ext),
             hook: parseTwinExtensionHook(ext),
             enabled: ext.enabled,
             code: stripTwinExtensionHookPragma(ext.code),
@@ -654,6 +667,12 @@ export type PreviewCustomEventDeps = {
   ) => void
   onEmitExtensionListeners?: (eventName: string, payload: unknown) => void
   onRunCustomScripts?: (detail: Record<string, unknown>, targetLayerId?: string) => void
+  onRunInlineScript?: (
+    code: string,
+    layerId: string,
+    event: ChartElementEventPayload,
+    rule: InteractionRule,
+  ) => void
   onControl3dPopup?: (targetId: string, payload?: string, hintNodeId?: string) => void
   onRecordNodeState?: (slotId: string, nodeId: string, stateName: string) => void
   activeEvents?: Set<string>
@@ -1034,6 +1053,11 @@ export function dispatchPreviewCustomEventRules(
               if (presetId) activeHost.flyToCameraPreset(cameraId, presetId, durationSec ?? 0.8, easing)
               else if (cameraId) activeHost.setActiveCamera(cameraId)
             },
+            runScript: (code, event, ruleObj) => {
+              const targetLayerId =
+                !ruleObj.target || ruleObj.target === "__self__" ? ownerLayerId : ruleObj.target
+              deps.onRunInlineScript?.(code, targetLayerId, event, ruleObj)
+            },
           }
           executeChartInteractionAction(rule, scopedPayload, scopedCallbacks)
         },
@@ -1179,6 +1203,8 @@ export function ProjectPreview({
   onUpdateParam,
   onPayloadWrite,
   onClearPayload,
+  onApplyLinkage,
+  onWithdrawLinkage,
   onClose,
 }: {
   name: string
@@ -1205,20 +1231,22 @@ export function ProjectPreview({
   onUpdateParam?: (key: string, value: string) => void
   onPayloadWrite?: (sourceId: string, payload: unknown) => void
   onClearPayload?: (sourceId: string) => void
+  onApplyLinkage?: (
+    targetLayerId: string | undefined,
+    conditions: readonly LinkageConditionItem[],
+    sourceLayerId: string,
+  ) => void
+  onWithdrawLinkage?: (
+    targetLayerId: string | undefined,
+    sourceLayerId: string,
+    names?: readonly string[],
+  ) => void
   onClose: () => void
 }) {
   const containerRef = useRef<HTMLDialogElement>(null)
   const prevBoardRef = useRef<TwinBoardInput | null>(null)
   const syncedHostBoardRef = useRef<PreviewHostSyncRecord | null>(null)
   const lastSyncedDocRef = useRef<{ host: TwinCanvasHost; snapshot: Uint8Array } | null>(null)
-  const mountedScriptsRanRef = useRef<Set<string>>(new Set())
-  const readyBoardsRanRef = useRef<Set<string>>(new Set())
-  const inUpdateHookRef = useRef(false)
-  const prevDataSignatureRef = useRef<string | null>(null)
-  const prevUpdateSignatureRef = useRef<string | null>(null)
-  const extensionEventListenersRef = useRef<Map<string, Set<(payload: unknown) => void>>>(
-    new Map(),
-  )
   const [scriptPatchesByBoard, setScriptPatchesByBoard] = useState<
     Record<string, Record<string, Partial<EditableLayer>>>
   >({})
@@ -1231,8 +1259,6 @@ export function ProjectPreview({
   const [markerPopups, setMarkerPopups] = useState<Record<string, PreviewMarkerPopupCard>>({})
   const markerPopupsOpenRef = useRef<Map<string, boolean>>(new Map())
   const activeMarkerByPanelRef = useRef<Map<string, string>>(new Map())
-  const mountedDefaultExportsRef = useRef<Map<string, unknown>>(new Map())
-  const mountedInstancesByTargetKeyRef = useRef<Map<string, unknown[]>>(new Map())
   const localProjectVarsRef = useRef<Record<string, string>>({})
   useEffect(() => {
     const next: Record<string, string> = { ...localProjectVarsRef.current }
@@ -1449,9 +1475,8 @@ export function ProjectPreview({
       const keys = boardPatches ? Object.keys(boardPatches) : []
       if (keys.length === 0 && !boardNodesOv && !boardScenePatch) return scene
       const sceneDirtyIds = patchedTwinNodeIdsByBoard[boardId]?.["__scene__"]
-      const effectiveTopNodes = boardNodesOv
-      const mergedTopNodes = effectiveTopNodes
-        ? mergePatchedTwinNodesWithFreshData(scene.nodes, effectiveTopNodes, sceneDirtyIds)
+      const mergedTopNodes = boardNodesOv
+        ? mergePatchedTwinNodesWithFreshData(scene.nodes, boardNodesOv, sceneDirtyIds)
         : undefined
       return {
         ...scene,
@@ -1877,6 +1902,8 @@ export function ProjectPreview({
     onUpdateParam,
     onPayloadWrite,
     onClearPayload,
+    onApplyLinkage,
+    onWithdrawLinkage,
     projectParams,
     host,
   })
@@ -1888,6 +1915,8 @@ export function ProjectPreview({
       onUpdateParam,
       onPayloadWrite,
       onClearPayload,
+      onApplyLinkage,
+      onWithdrawLinkage,
       projectParams,
       host,
     }
@@ -1903,6 +1932,82 @@ export function ProjectPreview({
     boardIdRef.current = board.id
   }, [board.id])
   const [appRemoteOpen, setAppRemoteOpen] = useState(false)
+  const [debugDrawerOpen, setDebugDrawerOpen] = useState(false)
+  const [devLogs, setDevLogs] = useState<
+    Array<{ id: number; ts: string; level: string; scriptId: string; message: string }>
+  >([])
+  const devLogSeqRef = useRef(0)
+  const appendPreviewDevLog = useCallback((level: string, scriptId: string, message: string) => {
+    devLogSeqRef.current += 1
+    const id = devLogSeqRef.current
+    const now = new Date()
+    const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`
+    setDevLogs((prev) => [...prev.slice(-199), { id, ts, level, scriptId, message }])
+  }, [])
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const onNoopPayload = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ payloadJson?: string; event?: unknown; sourceId?: string }>).detail
+      const jsonStr =
+        typeof detail?.payloadJson === "string"
+          ? detail.payloadJson
+          : JSON.stringify(detail?.event ?? detail ?? {})
+      appendPreviewDevLog("info", "[系统信息]", `[交互Payload] ${jsonStr}`)
+    }
+    const onControlCustom = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ targetId?: string; command?: string; payload?: string }>).detail
+      if (!detail?.targetId || !detail.command) return
+      const targetScene = previewScenesRef.current.find((s) =>
+        s.cuboids.some((l) => l.id === detail.targetId),
+      )
+      if (!targetScene) return
+      const target = targetScene.cuboids.find((l) => l.id === detail.targetId)
+      if (!target) return
+      if (detail.command === "switchTab" || detail.command === "selectItem") {
+        const idx = Math.max(0, Math.floor(Number(detail.payload) || 0))
+        setKitOverridesByBoard((prev) => {
+          const cur = prev[targetScene.id] ?? {}
+          return {
+            ...prev,
+            [targetScene.id]: {
+              ...cur,
+              ...(detail.command === "switchTab"
+                ? { tabByLayerId: { ...cur.tabByLayerId, [target.id]: idx } }
+                : { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [target.id]: idx } }),
+            },
+          }
+        })
+      } else if (
+        detail.command === "openPopup"
+        || detail.command === "closePopup"
+        || detail.command === "hide-popup"
+        || detail.command === "toggle-popup"
+      ) {
+        const nextHidden =
+          detail.command === "openPopup"
+            ? false
+            : detail.command === "toggle-popup"
+              ? !target.hidden
+              : true
+        setScriptPatchesByBoard((prev) => {
+          const curBoard = prev[targetScene.id] ?? {}
+          return {
+            ...prev,
+            [targetScene.id]: {
+              ...curBoard,
+              [target.id]: { ...curBoard[target.id], hidden: nextHidden },
+            },
+          }
+        })
+      }
+    }
+    window.addEventListener("dt:noop-payload", onNoopPayload)
+    window.addEventListener("dt:control-custom", onControlCustom)
+    return () => {
+      window.removeEventListener("dt:noop-payload", onNoopPayload)
+      window.removeEventListener("dt:control-custom", onControlCustom)
+    }
+  }, [appendPreviewDevLog])
   const [remoteZoomScale, setRemoteZoomScale] = useState(1)
   const [virtualCursor, setVirtualCursor] = useState<{
     enabled: boolean
@@ -1911,8 +2016,11 @@ export function ProjectPreview({
   }>({ enabled: false, u: 0.5, v: 0.5 })
   const remoteChannelRef = useRef<ShanhaibiRemoteChannelHandle | null>(null)
   const luaWorkerHostRef = useRef<LuaScriptWorkerHost | null>(null)
+  const luaExtensionBridgeRef = useRef<LuaExtensionBridge | null>(null)
+  const map2dDrillTrackerRef = useRef(createMap2dDrillTracker())
   const pendingLuaTelemetryRef = useRef<Map<string, LuaTelemetrySample>>(new Map())
   const pushedLuaBoundRowSigsRef = useRef<Map<string, string>>(new Map())
+  const prevLuaDataSigsRef = useRef<Map<string, string>>(new Map())
 
   const stagePreviewLuaTelemetry = useCallback((samples: readonly LuaTelemetrySample[]) => {
     if (samples.length === 0) return
@@ -1934,11 +2042,24 @@ export function ProjectPreview({
     boardSceneRef.current = currentBoardUnstripped.scene
   }, [currentBoardUnstripped.scene])
 
-  const luaScriptsSerialized = useMemo(() => {
-    const scripts = collectLua54ScriptsFromScene(board.scene)
-    if (scripts.length === 0) return ""
-    return JSON.stringify(scripts)
+  const luaScriptsBundle = useMemo(
+    () => collectLua54ExtensionScriptsFromScene(board.scene),
+    [board.scene],
+  )
+  const hasPreviewRunScriptRules = useMemo(() => {
+    const hasRunScript = (rules: readonly { action?: string; enabled?: boolean }[] | undefined) =>
+      Array.isArray(rules) && rules.some((r) => r.enabled !== false && r.action === "run-script")
+    if (hasRunScript(board.scene.interactions)) return true
+    return (board.scene.cuboids ?? []).some(
+      (c) =>
+        hasRunScript(c.interactions) ||
+        hasRunScript((c as EditableLayer).twinScene?.interactions),
+    )
   }, [board.scene])
+  const luaScriptsSerialized = useMemo(() => {
+    if (luaScriptsBundle.sources.length === 0 && !hasPreviewRunScriptRules) return ""
+    return JSON.stringify(luaScriptsBundle)
+  }, [hasPreviewRunScriptRules, luaScriptsBundle])
   const isLuaHostReady = resolvePreviewLuaHostReady(host, hostReady)
 
   useEffect(() => {
@@ -1970,13 +2091,28 @@ export function ProjectPreview({
   // 预览数据源遥测补齐：把实时数据源绑定行（boundRowsByNode）转发进 LuaScriptWorkerHost，
   // 与发布页 DataRefreshManager 行为完全对齐（支持冷启动缓冲与按节点变更去重）。
   useEffect(() => {
+    prevLuaDataSigsRef.current.clear()
     if (!luaScriptsSerialized || typeof Worker === "undefined") return
     const samples = collectChangedBoundRowsLuaTelemetry(
       boundRowsByNode,
       pushedLuaBoundRowSigsRef.current,
     )
     stagePreviewLuaTelemetry(samples)
+    if (boundRowsByNode && luaExtensionBridgeRef.current) {
+      for (const [nodeId, rows] of boundRowsByNode.entries()) {
+        const sig = JSON.stringify(rows)
+        if (prevLuaDataSigsRef.current.get(nodeId) !== sig) {
+          prevLuaDataSigsRef.current.set(nodeId, sig)
+          luaExtensionBridgeRef.current.notifyDataChanged(nodeId, rows, rows)
+        }
+      }
+    }
   }, [board.id, boundRowsByNode, luaScriptsSerialized, stagePreviewLuaTelemetry])
+
+  useEffect(() => {
+    if (!luaScriptsSerialized || !luaExtensionBridgeRef.current) return
+    luaExtensionBridgeRef.current.syncWatchedOptionsFromAdapter()
+  }, [luaScriptsSerialized, previewScenes])
 
   const orderedBoardIdsRef = useRef<string[]>(orderedBoards.map((b) => b.id))
   useEffect(() => {
@@ -2141,11 +2277,6 @@ export function ProjectPreview({
     projectNameRef.current = name
   }, [name])
 
-  const extensionUpdateRafRef = useRef<number | null>(null)
-  const lastExtensionUpdateMsRef = useRef<number>(0)
-  const stopPreviewExtensionUpdateLoopRef = useRef<() => void>(() => {})
-  const ensurePreviewExtensionUpdateLoopRef = useRef<() => void>(() => {})
-
   const previewScriptRegistryRef = useRef<ReturnType<typeof createShanhaibiBoardScriptRegistry> | null>(
     null,
   )
@@ -2219,30 +2350,7 @@ export function ProjectPreview({
         readLayerOption: (targetLayerId, path) => {
           const found = getPreviewLayerEntry(targetLayerId)
           if (!found) return undefined
-          const optObj = (found.layer.chart?.data.chart as Record<string, unknown> | undefined) ?? {}
-          if (path === undefined) return structuredClone(optObj)
-          const parts = Array.isArray(path)
-            ? path.map(String).map((p) => p.trim()).filter(Boolean)
-            : String(path).replace(/^chart\./, "").split(".").map((p) => p.trim()).filter(Boolean)
-          if (parts.length === 0) return structuredClone(optObj)
-          if (parts[0] === "basic" && parts.length >= 2) {
-            const k = parts[1]!
-            if (k === "opacity") return Math.round((found.layer.opacity ?? 1) * 100)
-            if (k === "hidden") return Boolean(found.layer.hidden)
-            if (k === "rotation") return found.layer.rotation ?? 0
-            const c = found.layer.center ?? [0, 0, 0]
-            const s = found.layer.size ?? [4, 1, 2]
-            if (k === "x") return c[0]
-            if (k === "y") return c[2]
-            if (k === "width") return s[0]
-            if (k === "height") return s[2]
-          }
-          let cur: unknown = optObj
-          for (const seg of parts) {
-            if (cur === null || cur === undefined || typeof cur !== "object") return undefined
-            cur = (cur as Record<string, unknown>)[seg]
-          }
-          return cur !== undefined ? structuredClone(cur) : undefined
+          return readExtendedLayerOption(found.layer, path)
         },
         writeLayerOption: (targetLayerId, pathOrPatch, value) => {
           const found = getPreviewLayerEntry(targetLayerId)
@@ -2263,30 +2371,40 @@ export function ProjectPreview({
             )
             applyPreviewLayerPatch(targetLayerId, patch)
           }
-          if (parts && parts.length >= 2 && parts[0] === "basic") {
-            const k = parts[1]!
-            if (k === "opacity" && Number.isFinite(Number(value))) {
-              syncLocalPreviewLayer({ opacity: Math.max(0, Math.min(1, Number(value) / 100)) })
+          if (parts && parts.length === 1 && (parts[0] === "text" || parts[0] === "content")) {
+            syncLocalPreviewLayer(buildLayerTextPatch(found.layer, String(value ?? "")))
+            return
+          }
+          if (
+            parts &&
+            parts.length === 1 &&
+            (parts[0] === "opacity" || parts[0] === "hidden" || parts[0] === "rotation")
+          ) {
+            const topPatch = buildBasicLayerPropPatch(found.layer, parts[0], value)
+            if (topPatch) {
+              syncLocalPreviewLayer(topPatch)
               return
             }
-            if (k === "hidden") {
-              syncLocalPreviewLayer({ hidden: Boolean(value) })
+          }
+          if (parts && parts.length >= 1 && parts[0] === "basic") {
+            const basicPatch =
+              parts.length === 1 &&
+              value !== null &&
+              typeof value === "object" &&
+              !Array.isArray(value)
+                ? buildBasicLayerPropPatch(found.layer, value as Record<string, unknown>)
+                : parts.length >= 2
+                  ? buildBasicLayerPropPatch(found.layer, parts[1]!, value)
+                  : null
+            if (basicPatch) {
+              syncLocalPreviewLayer(basicPatch)
               return
             }
           }
           if (parts && parts.length > 0 && found.layer.chart) {
             const prevChart =
               (found.layer.chart.data.chart as Record<string, unknown> | undefined) ?? {}
-            const nextChart = structuredClone(prevChart)
-            let cur: Record<string, unknown> = nextChart
-            for (let i = 0; i < parts.length - 1; i += 1) {
-              const seg = parts[i]!
-              if (!cur[seg] || typeof cur[seg] !== "object" || Array.isArray(cur[seg])) {
-                cur[seg] = {}
-              }
-              cur = cur[seg] as Record<string, unknown>
-            }
-            cur[parts[parts.length - 1]!] = value
+            const { nextChart } = applyChartOptionWriteWithAliases(prevChart, parts, value)
             syncLocalPreviewLayer({
               chart: {
                 ...found.layer.chart,
@@ -2296,30 +2414,76 @@ export function ProjectPreview({
                 },
               },
             })
+          } else if (parts && parts.length > 0 && found.layer.kit) {
+            const prevOpts =
+              (found.layer.kit.source?.options as Record<string, unknown> | undefined) ?? {}
+            const nextOpts = writeNestedOptionPreservingArrays(prevOpts, parts, value)
+            syncLocalPreviewLayer({
+              kit: {
+                ...found.layer.kit,
+                source: { ...found.layer.kit.source, options: nextOpts },
+              },
+            })
+          } else if (parts && parts.length > 0) {
+            const prevCfg =
+              (found.layer.widgetConfig as Record<string, unknown> | undefined) ?? {}
+            const nextCfg = writeNestedOptionPreservingArrays(prevCfg, parts, value)
+            syncLocalPreviewLayer({
+              widgetConfig: nextCfg as EditableLayer["widgetConfig"],
+            })
           } else if (
             !parts &&
             pathOrPatch !== null &&
             typeof pathOrPatch === "object" &&
-            !Array.isArray(pathOrPatch) &&
-            found.layer.chart
+            !Array.isArray(pathOrPatch)
           ) {
-            const prevChart =
-              (found.layer.chart.data.chart as Record<string, unknown> | undefined) ?? {}
-            syncLocalPreviewLayer({
-              chart: {
-                ...found.layer.chart,
-                data: {
-                  ...found.layer.chart.data,
-                  chart: { ...prevChart, ...(pathOrPatch as Record<string, unknown>) },
-                },
-              },
-            })
+            const patchObj = pathOrPatch as Record<string, unknown>
+            const nextPatch: Partial<EditableLayer> = {}
+            if (
+              patchObj.basic !== null &&
+              typeof patchObj.basic === "object" &&
+              !Array.isArray(patchObj.basic)
+            ) {
+              const basicPatch = buildBasicLayerPropPatch(
+                found.layer,
+                patchObj.basic as Record<string, unknown>,
+              )
+              if (basicPatch) Object.assign(nextPatch, basicPatch)
+            }
+            if (found.layer.chart) {
+              const prevChart =
+                (found.layer.chart.data.chart as Record<string, unknown> | undefined) ?? {}
+              const chartEntries = Object.fromEntries(
+                Object.entries(patchObj).filter(([k]) => k !== "basic"),
+              )
+              if (Object.keys(chartEntries).length > 0) {
+                nextPatch.chart = {
+                  ...found.layer.chart,
+                  data: {
+                    ...found.layer.chart.data,
+                    chart: { ...prevChart, ...chartEntries },
+                  },
+                }
+              }
+            }
+            if (Object.keys(nextPatch).length > 0) {
+              syncLocalPreviewLayer(nextPatch)
+            }
           }
         },
         readLayerRows: (targetLayerId) => {
           const found = getPreviewLayerEntry(targetLayerId)
+          const bound = boundRowsByNodeRef.current?.get(targetLayerId)
+          if (bound) return structuredClone(bound) as Record<string, unknown>[]
           const rows = (found?.layer.chart?.data as Record<string, unknown> | undefined)?.rows
           return Array.isArray(rows) ? (structuredClone(rows) as Record<string, unknown>[]) : []
+        },
+        resolveDataSlotRows: (targetLayerId, paths) => {
+          const found = getPreviewLayerEntry(targetLayerId)
+          if (!found) return null
+          return {
+            rows: resolveDataSlotRowsForLayer(found.layer, paths, boundRowsByNodeRef.current),
+          }
         },
         getMountedInstanceForLayer: (targetLayerId) => {
           const curScene = boardSceneRef.current
@@ -2336,7 +2500,29 @@ export function ProjectPreview({
               !targetLayer.kit &&
               !targetLayer.widgetConfig)
           if (!is3dContext) {
-            return targetLayer?.chart?.data.chart ?? targetLayer?.widgetConfig ?? null
+            if (targetLayer?.chart) {
+              return createLayerEchartsProxy(
+                targetLayerId,
+                (id, method, args) => previewCallbacksRef.current.host?.callLayerEcharts(id, method, args),
+                (id) => {
+                  const found = getPreviewLayerEntry(id)
+                  if (!found?.layer.chart) return
+                  const prevChart =
+                    (found.layer.chart.data.chart as Record<string, unknown> | undefined) ?? {}
+                  if (prevChart.__echartsOverlayActive === true) return
+                  applyPreviewLayerPatch(id, {
+                    chart: {
+                      ...found.layer.chart,
+                      data: {
+                        ...found.layer.chart.data,
+                        chart: { ...prevChart, __echartsOverlayActive: true },
+                      },
+                    },
+                  })
+                },
+              )
+            }
+            return targetLayer?.widgetConfig ?? null
           }
           const activeHost = previewCallbacksRef.current.host
           const twinScene =
@@ -2356,9 +2542,23 @@ export function ProjectPreview({
             twinScene,
           })
         },
-        getExtensionInstancesForTarget: (targetKey) => [
-          ...(mountedInstancesByTargetKeyRef.current.get(targetKey) ?? []),
-        ],
+        getExtensionInstancesForTarget: () => [],
+        onApplyLinkage: (targetId, filter, sourceLayerId) => {
+          const conditions = normalizeLinkageConditions(filter)
+          if (conditions.length === 0) return
+          previewCallbacksRef.current.onApplyLinkage?.(
+            targetId,
+            conditions,
+            sourceLayerId || targetId || "__script__",
+          )
+        },
+        onWithdrawLinkage: (targetId, sourceLayerId, names) => {
+          previewCallbacksRef.current.onWithdrawLinkage?.(
+            targetId,
+            sourceLayerId || targetId || "__script__",
+            names,
+          )
+        },
         onApplySelection: (targetId, selectionRecord) => {
           if (!targetId) return
           applyPreviewLayerPatch(targetId, {
@@ -2366,12 +2566,87 @@ export function ProjectPreview({
               activeSelectionTransfer: selectionRecord,
             } as EditableLayer["widgetConfig"],
           })
+          const targetScene = previewScenesRef.current.find((s) =>
+            s.cuboids.some((l) => l.id === targetId),
+          )
+          const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
+          if (targetScene && srcLayer) {
+            const propagated = propagateSelectionTransfer({
+              sourceLayer: srcLayer,
+              selection: selectionRecord,
+              allLayers: targetScene.cuboids,
+              forceAllowOutgoing: true,
+            })
+            for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+              const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+              const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+              const keyVal = propagated.activeKeyByLayerId.get(recvId)
+              applyPreviewLayerPatch(recvId, {
+                widgetConfig: {
+                  activeSelectionTransfer: transfer,
+                  ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                } as EditableLayer["widgetConfig"],
+              })
+              if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
+                setKitOverridesByBoard((prev) => {
+                  const cur = prev[targetScene.id] ?? {}
+                  return {
+                    ...prev,
+                    [targetScene.id]: {
+                      ...cur,
+                      ...(tabIdx !== undefined
+                        ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
+                        : {}),
+                      ...(rowIdx !== undefined && rowIdx !== null
+                        ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
+                        : {}),
+                      ...(keyVal !== undefined && keyVal !== null
+                        ? { activeKeyByLayerId: { ...cur.activeKeyByLayerId, [recvId]: keyVal } }
+                        : {}),
+                    },
+                  }
+                })
+              }
+            }
+          }
         },
         onWithdrawSelection: (targetId) => {
           if (!targetId) return
           applyPreviewLayerPatch(targetId, {
             widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
           })
+          const targetScene = previewScenesRef.current.find((s) =>
+            s.cuboids.some((l) => l.id === targetId),
+          )
+          const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
+          if (targetScene && srcLayer) {
+            const propagated = propagateSelectionTransfer({
+              sourceLayer: srcLayer,
+              selection: null,
+              allLayers: targetScene.cuboids,
+              forceAllowOutgoing: true,
+            })
+            for (const recvId of propagated.selectionTransferByLayerId.keys()) {
+              applyPreviewLayerPatch(recvId, {
+                widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
+              })
+              setKitOverridesByBoard((prev) => {
+                const cur = prev[targetScene.id] ?? {}
+                const nextIdx = { ...cur.activeIndexByLayerId }
+                const nextKey = { ...cur.activeKeyByLayerId }
+                delete nextIdx[recvId]
+                delete nextKey[recvId]
+                return {
+                  ...prev,
+                  [targetScene.id]: {
+                    ...cur,
+                    activeIndexByLayerId: nextIdx,
+                    activeKeyByLayerId: nextKey,
+                  },
+                }
+              })
+            }
+          }
         },
         onEmitCustomEvent: (eventName, payload, sourceLayerId, targetRef) => {
           if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -2396,952 +2671,29 @@ export function ProjectPreview({
     return previewScriptRegistryRef.current
   }, [applyPreviewLayerPatch, getPreviewLayerEntry, markPatchedTwinNodes])
 
-  const runPreviewLifecycleHook = useCallback(
-    (
-      hook: DevScriptHook,
-      triggerPayload?: unknown,
-      filterOwnerId?: string,
-      onlyOncePerBoard?: boolean,
-    ) => {
-      type PlainRec = Record<string, unknown>
-      const isPlain = (v: unknown): v is PlainRec =>
+  const dispatchPreviewClickToLua = useCallback(
+    (triggerPayload?: unknown, filterOwnerId?: string, skipElementDispatch?: boolean) => {
+      const isPlain = (v: unknown): v is Record<string, unknown> =>
         v !== null && typeof v === "object" && !Array.isArray(v)
-      const isArrIdx = (k: string) => /^(0|[1-9]\d*)$/.test(k)
-      const BASIC_KEYS = new Set(["opacity", "hidden", "rotation", "x", "y", "width", "height"])
-
-      const entries: Array<{ id: string; scene: Scene; cuboids: Cuboid[] }> = [
-        { id: board.id, scene: board.scene, cuboids: board.scene.cuboids ?? [] },
-      ]
-      const foreSrc = foreboard?.scene ?? board.scene.foreboard ?? orderedBoards[0]?.scene.foreboard
-      const backSrc = backboard?.scene ?? board.scene.backboard ?? orderedBoards[0]?.scene.backboard
-      const foreId = foreboard?.id ?? "foreboard"
-      const backId = backboard?.id ?? "backboard"
-      if (foreSrc) entries.push({ id: foreId, scene: foreSrc, cuboids: foreSrc.cuboids ?? [] })
-      if (backSrc) entries.push({ id: backId, scene: backSrc, cuboids: backSrc.cuboids ?? [] })
-
-      const localPatches = new Map<string, Map<string, Partial<EditableLayer>>>()
-
-      const getLayerEntry = (
-        targetLayerId: string,
-      ): { boardId: string; layer: EditableLayer } | undefined => {
-        for (const entry of entries) {
-          const raw = entry.cuboids.find((l) => l.id === targetLayerId)
-          if (!raw) continue
-          const patch = localPatches.get(entry.id)?.get(targetLayerId)
-          const layer = raw as EditableLayer
-          return {
-            boardId: entry.id,
-            layer: patch
-              ? {
-                  ...layer,
-                  ...patch,
-                  ...(patch.widgetConfig
-                    ? { widgetConfig: { ...layer.widgetConfig, ...patch.widgetConfig } }
-                    : {}),
-                }
-              : layer,
-          }
-        }
-        return undefined
-      }
-
-      const setPatch = (targetBoardId: string, targetLayerId: string, patch: Partial<EditableLayer>) => {
-        if (!targetLayerId || targetLayerId === "__scene__") return
-        let bMap = localPatches.get(targetBoardId)
-        if (!bMap) {
-          bMap = new Map()
-          localPatches.set(targetBoardId, bMap)
-        }
-        const prev = bMap.get(targetLayerId) ?? {}
-        bMap.set(targetLayerId, {
-          ...prev,
-          ...patch,
-          ...(patch.widgetConfig || prev.widgetConfig
-            ? { widgetConfig: { ...prev.widgetConfig, ...patch.widgetConfig } }
-            : {}),
-        })
-      }
-
-      const setChartDelta = (targetBoardId: string, targetLayerId: string, delta: PlainRec) => {
-        const entry = getLayerEntry(targetLayerId)
-        if (!entry?.layer.chart) return
-        const prevChartData = entry.layer.chart.data
-        const prevChartOpts = (prevChartData.chart as PlainRec | undefined) ?? {}
-        setPatch(targetBoardId, targetLayerId, {
-          chart: {
-            ...entry.layer.chart,
-            data: {
-              ...prevChartData,
-              chart: { ...prevChartOpts, ...delta },
-            },
-          },
-        })
-      }
-
-      const normalizeParts = (path: string | readonly (string | number)[]): string[] =>
-        Array.isArray(path)
-          ? path.map(String).map((p) => p.trim()).filter(Boolean)
-          : String(path).replace(/^chart\./, "").split(".").map((p) => p.trim()).filter(Boolean)
-
-      const getPathParts = (target: unknown, parts: readonly string[]): unknown => {
-        let cur: unknown = target
-        for (const part of parts) {
-          if (cur === null || cur === undefined || typeof cur !== "object") return undefined
-          cur = Array.isArray(cur)
-            ? (isArrIdx(part) ? cur[Number(part)] : undefined)
-            : (cur as PlainRec)[part]
-        }
-        return cur
-      }
-
-      const setPathParts = (obj: PlainRec, parts: readonly string[], val: unknown): PlainRec => {
-        if (parts.length === 0) return obj
-        const write = (container: unknown, idx: number): unknown => {
-          const key = parts[idx]!
-          if (idx === parts.length - 1) {
-            if (Array.isArray(container) && isArrIdx(key)) {
-              const nextArr = [...container]
-              nextArr[Number(key)] = val
-              return nextArr
-            }
-            const base = isPlain(container) ? container : {}
-            return { ...base, [key]: val }
-          }
-          const nextKey = parts[idx + 1]!
-          if (Array.isArray(container) && isArrIdx(key)) {
-            const nextArr = [...container]
-            const arrIdx = Number(key)
-            const child = nextArr[arrIdx]
-            const childContainer =
-              Array.isArray(child) || isPlain(child) ? child : isArrIdx(nextKey) ? [] : {}
-            nextArr[arrIdx] = write(childContainer, idx + 1)
-            return nextArr
-          }
-          const base = isPlain(container) ? container : {}
-          const child = base[key]
-          const childContainer =
-            Array.isArray(child) || isPlain(child) ? child : isArrIdx(nextKey) ? [] : {}
-          return { ...base, [key]: write(childContainer, idx + 1) }
-        }
-        return write(obj, 0) as PlainRec
-      }
-
-      let anyChanged = false
-      const dispatchedElementKeys = new Set<string>()
-      for (const entry of entries) {
-        const collected = collectPreviewScriptsForScene(entry.id, entry.scene)
-        for (const item of collected) {
-          const { script } = item
-          if (script.enabled === false) continue
-          if (parseTwinExtensionLanguage(script) === "lua54") continue
-          const exportCacheKey = `${entry.id}:${item.ownerId}:${script.id}`
-          const cachedDefaultExport = mountedDefaultExportsRef.current.get(exportCacheKey)
-          const isExportLifecycleForward =
-            script.hook === "mounted" &&
-            cachedDefaultExport !== undefined &&
-            (hook === "ready" ||
-              hook === "update" ||
-              hook === "dataChange" ||
-              hook === "destroy" ||
-              hook === "click" ||
-              hook === "custom")
-          if (script.hook !== hook && !isExportLifecycleForward) continue
-          if (
-            filterOwnerId &&
-            item.ownerId !== filterOwnerId &&
-            item.targetNodeId !== filterOwnerId
-          ) {
-            continue
-          }
-          if (onlyOncePerBoard) {
-            const runKey = `${hook}:${entry.id}:${item.ownerId}:${script.id}`
-            if (mountedScriptsRanRef.current.has(runKey)) continue
-            mountedScriptsRanRef.current.add(runKey)
-          }
-
-          const latestLayer: EditableLayer =
-            (item.layer?.id ? getLayerEntry(item.layer.id)?.layer : undefined) ??
-            item.layer ??
-            ({
-              id: "__scene__",
-              name: board.name,
-              center: [0, 0, 0],
-              size: [1, 1, 1],
-              color: [1, 1, 1],
-            } as EditableLayer)
-          const chartData = (latestLayer.chart?.data ?? {}) as PlainRec
-          let nextOpt: PlainRec = { ...(chartData.chart as PlainRec | undefined) }
-          const initialOptJson = JSON.stringify(nextOpt)
-          let selfDelta: PlainRec = {}
-          let sideEffectDirty = false
-          const fullData = Array.isArray(chartData.rows) ? chartData.rows : []
-
-          const readBasicProp = (targetLayer: EditableLayer, key: string): unknown => {
-            if (key === "opacity") return Math.round((targetLayer.opacity ?? 1) * 100)
-            if (key === "hidden") return Boolean(targetLayer.hidden)
-            if (key === "rotation") return targetLayer.rotation ?? 0
-            const c = targetLayer.center ?? [0, 0, 0]
-            const s = targetLayer.size ?? [4, 1, 2]
-            if (key === "x") return c[0]
-            if (key === "y") return c[2]
-            if (key === "width") return s[0]
-            if (key === "height") return s[2]
-            return undefined
-          }
-
-          const writeBasicProp = (
-            targetBoardId: string,
-            targetLayerId: string,
-            key: string,
-            value: unknown,
-          ) => {
-            if (key === "opacity") {
-              const num = Number(value)
-              if (Number.isFinite(num)) {
-                setPatch(targetBoardId, targetLayerId, {
-                  opacity: Math.max(0, Math.min(1, num / 100)),
-                })
-                sideEffectDirty = true
-              }
-              return
-            }
-            if (key === "hidden") {
-              setPatch(targetBoardId, targetLayerId, { hidden: Boolean(value) })
-              sideEffectDirty = true
-              return
-            }
-            if (key === "rotation") {
-              const num = Number(value)
-              if (Number.isFinite(num)) {
-                setPatch(targetBoardId, targetLayerId, { rotation: num })
-                sideEffectDirty = true
-              }
-              return
-            }
-            const curLayer = getLayerEntry(targetLayerId)?.layer ?? latestLayer
-            if (key === "x" || key === "y") {
-              const num = Number(value)
-              if (Number.isFinite(num)) {
-                const prevC = curLayer.center ?? [0, 0, 0]
-                const nextC: [number, number, number] = [prevC[0], prevC[1], prevC[2]]
-                if (key === "x") nextC[0] = num
-                else nextC[2] = num
-                setPatch(targetBoardId, targetLayerId, { center: nextC })
-                sideEffectDirty = true
-              }
-              return
-            }
-            if (key === "width" || key === "height") {
-              const num = Number(value)
-              if (Number.isFinite(num)) {
-                const prevS = curLayer.size ?? [4, 1, 2]
-                const nextS: [number, number, number] = [prevS[0], prevS[1], prevS[2]]
-                if (key === "width") nextS[0] = num
-                else nextS[2] = num
-                setPatch(targetBoardId, targetLayerId, { size: nextS })
-                sideEffectDirty = true
-              }
-            }
-          }
-
-          const syncEchartsOptionAliases = (
-            opt: PlainRec,
-            parts: readonly string[],
-            val: unknown,
-          ): { opt: PlainRec; extraKeys: string[] } => {
-            if (parts[0] === "color") {
-              if (parts.length === 1) {
-                const colorsVal = Array.isArray(val)
-                  ? [...val]
-                  : typeof val === "string" && val.trim()
-                    ? [val]
-                    : undefined
-                if (colorsVal !== undefined) {
-                  return { opt: { ...opt, colors: colorsVal }, extraKeys: ["colors"] }
-                }
-              } else if (parts.length === 2 && isArrIdx(parts[1]!)) {
-                const prevColors = Array.isArray(opt.colors) && opt.colors.length > 0
-                  ? [...(opt.colors as unknown[])]
-                  : Array.isArray(opt.color)
-                    ? [...(opt.color as unknown[])]
-                    : typeof opt.color === "string" && opt.color.trim()
-                      ? [opt.color]
-                      : []
-                prevColors[Number(parts[1])] = val
-                return { opt: { ...opt, colors: prevColors }, extraKeys: ["colors"] }
-              }
-            }
-            if (parts[0] === "series" && parts.length === 3 && isArrIdx(parts[1]!) && parts[2] === "name") {
-              const prevLabels = Array.isArray(opt.seriesLabels) ? [...(opt.seriesLabels as unknown[])] : []
-              prevLabels[Number(parts[1])] = val
-              return { opt: { ...opt, seriesLabels: prevLabels }, extraKeys: ["seriesLabels"] }
-            }
-            return { opt, extraKeys: [] }
-          }
-
-          const syncEchartsPatchAliases = (baseOpt: PlainRec, patch: PlainRec): PlainRec => {
-            const next = { ...patch }
-            if (next.color !== undefined && next.colors === undefined) {
-              if (Array.isArray(next.color)) next.colors = [...next.color]
-              else if (typeof next.color === "string" && next.color.trim()) next.colors = [next.color]
-            }
-            if (Array.isArray(next.series) && next.seriesLabels === undefined) {
-              const prevLabels = Array.isArray(baseOpt.seriesLabels) ? [...(baseOpt.seriesLabels as unknown[])] : []
-              let changed = false
-              next.series.forEach((item, idx) => {
-                if (isPlain(item) && typeof item.name === "string" && item.name.trim()) {
-                  prevLabels[idx] = item.name
-                  changed = true
-                }
-              })
-              if (changed) next.seriesLabels = prevLabels
-            }
-            return next
-          }
-
-          const applyTargetOption = (
-            targetId: string,
-            keyOrPatch: string | readonly (string | number)[] | PlainRec,
-            value?: unknown,
-          ) => {
-            const resolvedTarget = !targetId || targetId === "__self__" ? latestLayer.id : targetId
-            const targetEntry = getLayerEntry(resolvedTarget)
-            if (!targetEntry) return
-            if (Array.isArray(keyOrPatch) || typeof keyOrPatch === "string") {
-              const parts = normalizeParts(keyOrPatch)
-              if (parts.length === 0) return
-              if (parts[0] === "basic" && parts.length >= 2 && BASIC_KEYS.has(parts[1]!)) {
-                writeBasicProp(targetEntry.boardId, resolvedTarget, parts[1]!, value)
-                return
-              }
-              const rootKey = parts[0]
-              if (resolvedTarget === latestLayer.id) {
-                const updated = setPathParts(nextOpt, parts, value)
-                const aliased = syncEchartsOptionAliases(updated, parts, value)
-                nextOpt = aliased.opt
-                const patchDelta: PlainRec = {}
-                if (rootKey) patchDelta[rootKey] = nextOpt[rootKey]
-                for (const k of aliased.extraKeys) patchDelta[k] = nextOpt[k]
-                selfDelta = { ...selfDelta, ...patchDelta }
-              } else {
-                const prevTargetChart = (targetEntry.layer.chart?.data.chart as PlainRec | undefined) ?? {}
-                const updatedTarget = setPathParts(prevTargetChart, parts, value)
-                const aliased = syncEchartsOptionAliases(updatedTarget, parts, value)
-                const patchDelta: PlainRec = {}
-                if (rootKey) patchDelta[rootKey] = aliased.opt[rootKey]
-                for (const k of aliased.extraKeys) patchDelta[k] = aliased.opt[k]
-                if (Object.keys(patchDelta).length > 0) {
-                  setChartDelta(targetEntry.boardId, resolvedTarget, patchDelta)
-                  sideEffectDirty = true
-                }
-              }
-            } else if (isPlain(keyOrPatch)) {
-              const rest: PlainRec = { ...keyOrPatch }
-              if (isPlain(keyOrPatch.basic)) {
-                const remainingBasic: PlainRec = {}
-                for (const [k, v] of Object.entries(keyOrPatch.basic)) {
-                  if (BASIC_KEYS.has(k)) writeBasicProp(targetEntry.boardId, resolvedTarget, k, v)
-                  else remainingBasic[k] = v
-                }
-                if (Object.keys(remainingBasic).length > 0) rest.basic = remainingBasic
-                else delete rest.basic
-              }
-              if (Object.keys(rest).length > 0) {
-                if (resolvedTarget === latestLayer.id) {
-                  const aliasedRest = syncEchartsPatchAliases(nextOpt, rest)
-                  nextOpt = { ...nextOpt, ...aliasedRest }
-                  selfDelta = { ...selfDelta, ...aliasedRest }
-                } else {
-                  const prevTargetChart = (targetEntry.layer.chart?.data.chart as PlainRec | undefined) ?? {}
-                  const aliasedRest = syncEchartsPatchAliases(prevTargetChart, rest)
-                  setChartDelta(targetEntry.boardId, resolvedTarget, aliasedRest)
-                  sideEffectDirty = true
-                }
-              }
-            }
-          }
-
-          const readTargetOption = (targetId: string, path?: string | readonly (string | number)[]): unknown => {
-            const resolvedTarget = !targetId || targetId === "__self__" ? latestLayer.id : targetId
-            const targetEntry = resolvedTarget === latestLayer.id
-              ? { boardId: entry.id, layer: getLayerEntry(latestLayer.id)?.layer ?? latestLayer }
-              : getLayerEntry(resolvedTarget)
-            const optObj = resolvedTarget === latestLayer.id
-              ? nextOpt
-              : ((targetEntry?.layer.chart?.data.chart as PlainRec | undefined) ?? {})
-            if (path === undefined) return structuredClone(optObj)
-            const parts = normalizeParts(path)
-            if (parts.length === 0) return structuredClone(optObj)
-            if (parts[0] === "basic" && parts.length >= 2 && BASIC_KEYS.has(parts[1]!) && targetEntry) {
-              return readBasicProp(targetEntry.layer, parts[1]!)
-            }
-            return structuredClone(getPathParts(optObj, parts))
-          }
-
-          const getOption = (...args: unknown[]) => {
-            if (args.length === 0 || args[0] === undefined) return structuredClone(nextOpt)
-            if (args.length >= 2 && typeof args[0] === "string") {
-              return readTargetOption(args[0], args[1] as string | readonly (string | number)[])
-            }
-            const arg0 = args[0]
-            if (typeof arg0 === "string") {
-              if (arg0 === "__self__" || arg0 === latestLayer.id) return structuredClone(nextOpt)
-              if (getLayerEntry(arg0)) return readTargetOption(arg0)
-              return readTargetOption(latestLayer.id, arg0)
-            }
-            if (Array.isArray(arg0)) return readTargetOption(latestLayer.id, arg0 as readonly (string | number)[])
-            return structuredClone(nextOpt)
-          }
-
-          const setOption = (...args: unknown[]) => {
-            if (args.length >= 3) {
-              if (typeof args[0] === "string" && (Array.isArray(args[1]) || typeof args[1] === "string")) {
-                applyTargetOption(args[0], args[1] as string | readonly (string | number)[], args[2])
-              } else if (typeof args[0] === "string" && isPlain(args[1])) {
-                applyTargetOption(args[0], args[1])
-              }
-              return
-            }
-            if (args.length === 2) {
-              if (Array.isArray(args[0])) {
-                applyTargetOption(latestLayer.id, args[0] as readonly (string | number)[], args[1])
-              } else if (typeof args[0] === "string") {
-                if (isPlain(args[1]) && (args[0] === "__self__" || args[0] === latestLayer.id || Boolean(getLayerEntry(args[0])))) {
-                  applyTargetOption(args[0], args[1])
-                } else {
-                  applyTargetOption(latestLayer.id, args[0], args[1])
-                }
-              }
-              return
-            }
-            if (args.length === 1 && isPlain(args[0])) {
-              applyTargetOption(latestLayer.id, args[0])
-            }
-          }
-
-          const getFullData = (targetId?: string) => {
-            const resolvedTarget = !targetId || targetId === "__self__" ? latestLayer.id : targetId
-            const target = getLayerEntry(resolvedTarget)?.layer
-            const rows = (target?.chart?.data as PlainRec | undefined)?.rows
-            if (Array.isArray(rows)) return structuredClone(rows)
-            if (resolvedTarget === latestLayer.id) return structuredClone(fullData)
-            return []
-          }
-
-          const setBasicProp = (keyOrTarget: string, valOrKey: unknown, maybeVal?: unknown) => {
-            if (maybeVal !== undefined) {
-              const resolved = !keyOrTarget || keyOrTarget === "__self__" ? latestLayer.id : keyOrTarget
-              const targetEntry = getLayerEntry(resolved)
-              if (targetEntry && BASIC_KEYS.has(String(valOrKey))) {
-                writeBasicProp(targetEntry.boardId, resolved, String(valOrKey), maybeVal)
-              }
-              return
-            }
-            if (BASIC_KEYS.has(keyOrTarget)) {
-              writeBasicProp(entry.id, latestLayer.id, keyOrTarget, valOrKey)
-            }
-          }
-
-          const Extension = {
-            layerId: latestLayer.id,
-            boardId: entry.id,
-            emit: (eventName: string, payload?: unknown) => {
-              const listeners = extensionEventListenersRef.current.get(eventName)
-              if (listeners) {
-                for (const fn of Array.from(listeners)) {
-                  try {
-                    fn(payload)
-                  } catch {
-                    // ignore listener error
-                  }
-                }
-              }
-              window.dispatchEvent(
-                new CustomEvent("dt:dev-event", {
-                  detail: { eventName, payload, layerId: latestLayer.id },
-                }),
-              )
-            },
-            on: (eventName: string, handler: (payload: unknown) => void) => {
-              let set = extensionEventListenersRef.current.get(eventName)
-              if (!set) {
-                set = new Set()
-                extensionEventListenersRef.current.set(eventName, set)
-              }
-              set.add(handler)
-              return () => {
-                set?.delete(handler)
-              }
-            },
-            refreshData: () => previewCallbacksRef.current.onRefreshData?.(),
-            getParams: () =>
-              Object.fromEntries((previewCallbacksRef.current.projectParams ?? []).map((p) => [p.key, p.value])),
-            navigateBoard: (targetBoardId: string) => navigateRef.current(targetBoardId),
-            switchState: (stateId: string) => previewCallbacksRef.current.onSwitchState?.(stateId || "default"),
-          }
-
-          const scriptRegistry = getPreviewScriptRegistry()
-          const selfTargetRef = item.targetNodeId
-            ? ({
-                kind: "node3d",
-                slotId: latestLayer.id === "__scene__" ? "" : latestLayer.id,
-                nodeId: item.targetNodeId,
-              } as const)
-            : latestLayer.id === "__scene__"
-              ? ({ kind: "scene3d", slotId: "" } as const)
-              : ({ kind: "layer", layerId: latestLayer.id } as const)
-          const selfTargetKey = scriptRegistry.keyForRef(selfTargetRef)
-          const canonicalElem: ShanhaibiElementHandle = scriptRegistry.getCanonicalElement(
-            selfTargetRef,
-            latestLayer.id,
-          )
-          const localWatchedPaths: string[][] = []
-
-          const Element: ShanhaibiElementHandle =
-            selfTargetRef.kind === "node3d"
-              ? canonicalElem
-              : Object.assign(
-                  Object.create(canonicalElem, {
-                    id: { value: latestLayer.id, enumerable: true, configurable: true },
-                    name: {
-                      get: () => canonicalElem.name || latestLayer.name || "",
-                      enumerable: true,
-                      configurable: true,
-                    },
-                  }) as ShanhaibiElementHandle,
-                  {
-                    empty: canonicalElem.empty,
-                  addEventListener: canonicalElem.addEventListener,
-                  removeEventListener: canonicalElem.removeEventListener,
-                  emit: canonicalElem.emit,
-                  dispatchEvent: canonicalElem.dispatchEvent,
-                  readData: canonicalElem.readData,
-                  readDataAsync: canonicalElem.readDataAsync,
-                  isEmpty: canonicalElem.isEmpty,
-                  whenMounted: canonicalElem.whenMounted,
-                  getExtensionInstances: canonicalElem.getExtensionInstances,
-                  getExtensionInstance: canonicalElem.getExtensionInstance,
-                  getChildren: canonicalElem.getChildren,
-                  getParent: canonicalElem.getParent,
-                  clone: canonicalElem.clone,
-                  remove: canonicalElem.remove,
-                  applySelection: canonicalElem.applySelection,
-                  withdrawSelection: canonicalElem.withdrawSelection,
-                  applyLinkage: canonicalElem.applyLinkage,
-                  withdrawLinkage: canonicalElem.withdrawLinkage,
-                  getOption: (path?: string | readonly (string | number)[]) => {
-                    if (path !== undefined) {
-                      const norm = normalizeParts(path)
-                      if (norm.length > 0) {
-                        localWatchedPaths.push(norm)
-                        if (
-                          (latestLayer.id === "__scene__" || latestLayer.twinScene) &&
-                          (norm[0] === "worldOrigin" ||
-                            norm[0] === "origin" ||
-                            norm[0] === "daytime" ||
-                            norm[0] === "dayNight" ||
-                            norm[0] === "sceneSettings" ||
-                            norm[0] === "sky")
-                        ) {
-                          return canonicalElem.getOption(path)
-                        }
-                      }
-                    }
-                    return path === undefined
-                      ? readTargetOption(latestLayer.id)
-                      : readTargetOption(latestLayer.id, path)
-                  },
-                  setOption: (
-                    pathOrPatch: string | readonly (string | number)[] | PlainRec,
-                    value?: unknown,
-                  ) => {
-                    if (Array.isArray(pathOrPatch) || typeof pathOrPatch === "string") {
-                      const norm = normalizeParts(pathOrPatch)
-                      if (
-                        norm.length > 0 &&
-                        (latestLayer.id === "__scene__" || latestLayer.twinScene) &&
-                        (norm[0] === "worldOrigin" ||
-                          norm[0] === "origin" ||
-                          norm[0] === "daytime" ||
-                          norm[0] === "dayNight")
-                      ) {
-                        canonicalElem.setOption(pathOrPatch, value)
-                        sideEffectDirty = true
-                        return
-                      }
-                      applyTargetOption(latestLayer.id, pathOrPatch, value)
-                      if (
-                        localWatchedPaths.length === 0 ||
-                        localWatchedPaths.some((w) =>
-                          SCRIPT_DESCRIPTOR_GLOBALS.Paths.overlaps(w, norm),
-                        )
-                      ) {
-                        canonicalElem.emit("option-changed", { paths: norm, value })
-                      }
-                    } else if (isPlain(pathOrPatch)) {
-                      applyTargetOption(latestLayer.id, pathOrPatch, value)
-                      canonicalElem.emit("option-changed", {
-                        paths: Object.keys(pathOrPatch),
-                        value: pathOrPatch,
-                      })
-                    }
-                  },
-                  setBasicProp: (key: string, value: unknown) =>
-                    setBasicProp(latestLayer.id, key, value),
-                  getFullData: () => getFullData(latestLayer.id),
-                  getProp: (path: string) => getPathParts(latestLayer, path.split(".")),
-                  setProp: (path: string, value: unknown) => {
-                    if (path.startsWith("chart.")) applyTargetOption(latestLayer.id, path, value)
-                    else if (path.startsWith("widgetConfig.")) {
-                      const field = path.slice("widgetConfig.".length)
-                      setPatch(entry.id, latestLayer.id, {
-                        widgetConfig: { [field]: value } as WidgetConfig,
-                      })
-                      sideEffectDirty = true
-                    } else if (path === "hidden") {
-                      setPatch(entry.id, latestLayer.id, { hidden: Boolean(value) })
-                      sideEffectDirty = true
-                    } else if (path === "opacity" && typeof value === "number") {
-                      setPatch(entry.id, latestLayer.id, { opacity: value })
-                      sideEffectDirty = true
-                    } else if (BASIC_KEYS.has(path)) {
-                      writeBasicProp(entry.id, latestLayer.id, path, value)
-                    }
-                  },
-                  show: () => {
-                    setPatch(entry.id, latestLayer.id, { hidden: false })
-                    sideEffectDirty = true
-                  },
-                  hide: () => {
-                    setPatch(entry.id, latestLayer.id, { hidden: true })
-                    sideEffectDirty = true
-                  },
-                  toggle: () => {
-                    const cur = getLayerEntry(latestLayer.id)?.layer
-                    setPatch(entry.id, latestLayer.id, { hidden: !(cur?.hidden === true) })
-                    sideEffectDirty = true
-                  },
-                  switchState: (stateId: string) =>
-                    previewCallbacksRef.current.onSwitchState?.(stateId || "default"),
-                  animate: (enabled: boolean) => {
-                    setPatch(entry.id, latestLayer.id, {
-                      widgetConfig: { animate: Boolean(enabled) },
-                    })
-                    sideEffectDirty = true
-                  },
-                  getMountedInstance: () => {
-                    const is3dContext =
-                      latestLayer.id === "__scene__" ||
-                      isWhaleTwinLayer(latestLayer) ||
-                      entry.scene.view === "scene"
-                    if (!is3dContext) return null
-                    const activeHost = previewCallbacksRef.current.host
-                    const twinScene =
-                      item.twinScene ??
-                      latestLayer.twinScene ??
-                      (entry.scene.view === "scene" ? entry.scene : null)
-                    return createMountedCesiumBridge({
-                      host: activeHost
-                        ? {
-                            setActiveCamera: (cameraId) => activeHost.setActiveCamera(cameraId),
-                            flyToCameraPreset: (cameraId, presetId, durationSec) =>
-                              activeHost.flyToCameraPreset(cameraId, presetId, durationSec),
-                            setCesiumCameraPose: (posX, posY, posZ, targetX, targetY, targetZ) =>
-                              activeHost.setCesiumCameraPose(
-                                posX,
-                                posY,
-                                posZ,
-                                targetX,
-                                targetY,
-                                targetZ,
-                              ),
-                          }
-                        : null,
-                      twinScene,
-                    })
-                  },
-                })
-
-          const ExtensionClass = createDualExtensionClass(Extension, {
-            element: Element,
-            project: scriptRegistry.project,
-          })
-
-          let parsedScriptSettings: PlainRec = {}
-          if (typeof script.settingsJson === "string" && script.settingsJson.trim()) {
-            try {
-              const parsed = JSON.parse(script.settingsJson) as unknown
-              if (isPlain(parsed)) parsedScriptSettings = parsed
-            } catch {
-              // ignore invalid settingsJson
-            }
-          }
-
-          const dw = {
-            settings: parsedScriptSettings,
-            setOption,
-            getOption,
-            getFullData,
-            setBasicProp,
-            Extension: ExtensionClass,
-            Element,
-            project: scriptRegistry.project,
-            __scriptGlobals: {
-              ...SCRIPT_DESCRIPTOR_GLOBALS,
-              ElementArray: scriptRegistry.createElementArrayCtor(latestLayer.id),
-              project: scriptRegistry.project,
-            },
-            __hydrateExtensionInstance: (inst: Record<string, unknown>) => {
-              hydrateExtensionClassInstance(inst, {
-                element: Element,
-                project: scriptRegistry.project,
-                settings: parsedScriptSettings,
-              })
-            },
-          }
-
-          const ctx = {
-            getOption,
-            setOption,
-            getFullData,
-            setBasicProp,
-            Extension: ExtensionClass,
-            Element,
-            element: Element,
-            project: scriptRegistry.project,
-            dw,
-            payload: triggerPayload,
-            emit: Extension.emit,
-            on: Extension.on,
-            refreshData: Extension.refreshData,
-            getParams: Extension.getParams,
-            navigateBoard: Extension.navigateBoard,
-            switchState: Extension.switchState,
-            getMountedInstance: Element.getMountedInstance,
-            setProp: (_id: string, key: string, val: unknown) => setOption({ [key]: val }),
-          }
-
-          try {
-            if (detectCesiumViewerAntiPattern(script.code)) {
-              console.warn(`[preview-script] ${CESIUM_VIEWER_ANTI_PATTERN_WARNING} (${script.name})`)
-              queueMicrotask(() => setInteractionNotice(CESIUM_VIEWER_ANTI_PATTERN_WARNING))
-            }
-            const dtSec =
-              isPlain(triggerPayload) && typeof triggerPayload.dtSec === "number"
-                ? triggerPayload.dtSec
-                : 0.016
-            const payloadArg = isPlain(triggerPayload)
-              ? { targetId: latestLayer.id, ...triggerPayload }
-              : { targetId: latestLayer.id, data: triggerPayload }
-            if (isExportLifecycleForward) {
-              const skipElementDispatch = dispatchedElementKeys.has(selfTargetKey)
-              dispatchedElementKeys.add(selfTargetKey)
-              invokeExtensionDefaultLifecycle(cachedDefaultExport, hook, {
-                ctx,
-                payload: payloadArg,
-                event: triggerPayload ?? {},
-                dw,
-                dtSec,
-                skipElementDispatch,
-              })
-            } else {
-              const { body } = buildExtensionFunctionBody(script.code)
-              const fn = new Function(
-                "getOption",
-                "setOption",
-                "getFullData",
-                "setBasicProp",
-                "Extension",
-                "Element",
-                "element",
-                "dw",
-                "ctx",
-                "__payload",
-                "__event",
-                "__dw",
-                "__hookName",
-                body,
-              )
-              const rawExec = fn.call(
-                {
-                  element: Element,
-                  project: scriptRegistry.project,
-                  Element,
-                  Extension: ExtensionClass,
-                  dw,
-                  getOption,
-                  setOption,
-                  getFullData,
-                  setBasicProp,
-                },
-                getOption,
-                setOption,
-                getFullData,
-                setBasicProp,
-                ExtensionClass,
-                Element,
-                Element,
-                dw,
-                ctx,
-                payloadArg,
-                triggerPayload ?? {},
-                dw,
-                hook,
-              ) as unknown
-              if (
-                rawExec &&
-                typeof rawExec === "object" &&
-                (rawExec as ExtensionExecutionEnvelope).__dtExtEnv === true
-              ) {
-                const env = rawExec as ExtensionExecutionEnvelope
-                if (env.defaultExport !== undefined && env.defaultExport !== null) {
-                  mountedDefaultExportsRef.current.set(exportCacheKey, env.defaultExport)
-                  const list = mountedInstancesByTargetKeyRef.current.get(selfTargetKey) ?? []
-                  if (!list.includes(env.defaultExport)) {
-                    list.push(env.defaultExport)
-                    mountedInstancesByTargetKeyRef.current.set(selfTargetKey, list)
-                  }
-                  ensurePreviewExtensionUpdateLoopRef.current()
-                }
-              }
-            }
-            const selfChanged = JSON.stringify(nextOpt) !== initialOptJson
-            if (selfChanged && Object.keys(selfDelta).length > 0) {
-              setChartDelta(entry.id, latestLayer.id, selfDelta)
-            }
-            if (selfChanged || sideEffectDirty) {
-              anyChanged = true
-            }
-          } catch (err) {
-            console.warn(
-              `[preview-script] Error executing script "${script.name}" on layer ${latestLayer.id}:`,
-              err,
-            )
-            const errMsg = err instanceof Error ? err.message : String(err ?? "未知异常")
-            queueMicrotask(() => setExtensionError(`扩展脚本异常: ${errMsg}`))
-          }
-        }
-      }
-      const reg = getPreviewScriptRegistry()
-      if (reg) {
-        if (hook === "custom" && filterOwnerId && filterOwnerId !== "__board__") {
-          const evName =
-            isPlain(triggerPayload) && typeof triggerPayload.eventName === "string"
-              ? triggerPayload.eventName
-              : ""
-          if (evName) {
-            const targetKey = reg.keyForRef(
-              filterOwnerId === "__scene__"
-                ? { kind: "scene3d", slotId: "" }
-                : { kind: "layer", layerId: filterOwnerId },
-            )
-            if (!dispatchedElementKeys.has(targetKey)) {
-              reg.dispatchEventToTarget(filterOwnerId, evName, triggerPayload)
-            }
-          }
-        } else if (hook === "dataChange") {
-          reg.broadcastDataChanged(filterOwnerId, dispatchedElementKeys)
-        } else if (hook === "click") {
-          const clickNodeId =
-            isPlain(triggerPayload) && typeof triggerPayload.nodeId === "string"
-              ? triggerPayload.nodeId
-              : ""
-          const clickLayerId =
-            isPlain(triggerPayload) && typeof triggerPayload.layerId === "string"
-              ? triggerPayload.layerId
-              : filterOwnerId || ""
-          luaWorkerHostRef.current?.dispatchEvent({
-            ...(clickNodeId ? { targetNodeId: clickNodeId } : {}),
-            eventName: "click",
-            payloadJson: JSON.stringify(triggerPayload ?? {}),
-          })
-          if (clickNodeId) {
-            const clickKey = reg.keyForRef({
-              kind: "node3d",
-              slotId: clickLayerId && clickLayerId !== "__scene__" ? clickLayerId : "",
-              nodeId: clickNodeId,
-            })
-            if (!dispatchedElementKeys.has(clickKey)) {
-              reg.dispatchEventToTarget(clickKey, "click", triggerPayload)
-            }
-          } else if (clickLayerId) {
-            const clickKey = `layer:${clickLayerId}`
-            if (!dispatchedElementKeys.has(clickKey)) {
-              reg.dispatchEventToTarget(clickKey, "click", triggerPayload)
-            }
-          }
-        }
-      }
-      if (anyChanged) {
-        queueMicrotask(() => {
-          setScriptPatchesByBoard((prev) => {
-            const next: Record<string, Record<string, Partial<EditableLayer>>> = { ...prev }
-            for (const [bId, layerMap] of localPatches.entries()) {
-              const nextBoardMap = { ...next[bId] }
-              for (const [lId, patch] of layerMap.entries()) {
-                const existing = nextBoardMap[lId] ?? {}
-                nextBoardMap[lId] = {
-                  ...existing,
-                  ...patch,
-                  ...(patch.widgetConfig || existing.widgetConfig
-                    ? { widgetConfig: { ...existing.widgetConfig, ...patch.widgetConfig } }
-                    : {}),
-                }
-              }
-              next[bId] = nextBoardMap
-            }
-            return next
-          })
-        })
+      const clickNodeId =
+        isPlain(triggerPayload) && typeof triggerPayload.nodeId === "string"
+          ? triggerPayload.nodeId
+          : ""
+      const clickLayerId =
+        isPlain(triggerPayload) && typeof triggerPayload.layerId === "string"
+          ? triggerPayload.layerId
+          : filterOwnerId || ""
+      luaWorkerHostRef.current?.dispatchEvent({
+        ...(clickNodeId ? { targetNodeId: clickNodeId } : {}),
+        eventName: "click",
+        payloadJson: JSON.stringify(triggerPayload ?? {}),
+      })
+      if (!skipElementDispatch && clickLayerId) {
+        luaExtensionBridgeRef.current?.dispatchElementEvent(clickLayerId, "click", triggerPayload)
       }
     },
-    [backboard, board.id, board.name, board.scene, foreboard, getPreviewScriptRegistry, orderedBoards],
+    [],
   )
-
-  const runPreviewLifecycleHookRef = useRef(runPreviewLifecycleHook)
-  useEffect(() => {
-    runPreviewLifecycleHookRef.current = runPreviewLifecycleHook
-    stopPreviewExtensionUpdateLoopRef.current = () => {
-      if (extensionUpdateRafRef.current !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(extensionUpdateRafRef.current)
-        extensionUpdateRafRef.current = null
-      }
-    }
-    ensurePreviewExtensionUpdateLoopRef.current = () => {
-      if (typeof requestAnimationFrame !== "function") return
-      const hasUpdater = Array.from(mountedDefaultExportsRef.current.values()).some(
-        (inst) =>
-          Boolean(inst) &&
-          typeof inst === "object" &&
-          typeof (inst as { update?: unknown }).update === "function",
-      )
-      if (!hasUpdater) {
-        stopPreviewExtensionUpdateLoopRef.current()
-        return
-      }
-      if (extensionUpdateRafRef.current !== null) return
-      lastExtensionUpdateMsRef.current =
-        typeof performance !== "undefined" ? performance.now() : Date.now()
-      const step = (nowMs: number) => {
-        extensionUpdateRafRef.current = null
-        const dtSec = Math.min(
-          0.1,
-          Math.max(0.001, (nowMs - lastExtensionUpdateMsRef.current) / 1000),
-        )
-        lastExtensionUpdateMsRef.current = nowMs
-        if (!inUpdateHookRef.current) {
-          inUpdateHookRef.current = true
-          try {
-            runPreviewLifecycleHookRef.current("update", { dtSec })
-          } finally {
-            inUpdateHookRef.current = false
-          }
-        }
-        ensurePreviewExtensionUpdateLoopRef.current()
-      }
-      extensionUpdateRafRef.current = requestAnimationFrame(step)
-    }
-  })
 
   const control3dPopup = useCallback(
     (targetId: string, payload?: string, hintNodeId?: string) => {
@@ -3440,22 +2792,29 @@ export function ProjectPreview({
           previewCallbacksRef.current.onPayloadWrite?.(sourceId, payload),
         onClearPayload: (sourceId) => previewCallbacksRef.current.onClearPayload?.(sourceId),
         onWidgetCustomHook: (targetId, payload, event) => {
-          runPreviewLifecycleHook("custom", { targetId, payload, event }, targetId)
-        },
-        onEmitExtensionListeners: (evName, payload) => {
-          const listeners = extensionEventListenersRef.current.get(evName)
-          if (listeners) {
-            for (const fn of Array.from(listeners)) {
-              try {
-                fn(payload)
-              } catch {
-                // ignore listener error
-              }
-            }
-          }
+          luaExtensionBridgeRef.current?.dispatchElementEvent(targetId, "custom", {
+            targetId,
+            payload,
+            event,
+          })
         },
         onRunCustomScripts: (d, targetLId) => {
-          runPreviewLifecycleHook("custom", d, targetLId)
+          const evName = typeof d.eventName === "string" ? d.eventName.trim() : ""
+          const resolvedLayerId =
+            targetLId || (typeof d.layerId === "string" ? d.layerId : "")
+          if (resolvedLayerId && evName) {
+            luaExtensionBridgeRef.current?.dispatchElementEvent(resolvedLayerId, evName, d)
+          }
+          luaWorkerHostRef.current?.dispatchEvent({
+            ...(resolvedLayerId && resolvedLayerId !== "__scene__" && resolvedLayerId !== "__board__"
+              ? { targetNodeId: resolvedLayerId }
+              : {}),
+            eventName: evName || "custom",
+            payloadJson: JSON.stringify(d),
+          })
+        },
+        onRunInlineScript: (code, targetId, event, rule) => {
+          luaExtensionBridgeRef.current?.runInlineScript(code, { targetId, event, rule })
         },
         onControl3dPopup: control3dPopup,
         onFullscreenControl: handleFullscreenControl,
@@ -3697,7 +3056,6 @@ export function ProjectPreview({
     getPreviewScriptRegistry,
     handleFullscreenControl,
     markPatchedTwinNodes,
-    runPreviewLifecycleHook,
   ])
 
   const remoteScreenState: RemoteScreenStateSync = useMemo(() => {
@@ -3940,6 +3298,11 @@ export function ProjectPreview({
           onUpdateParamRef.current?.(broadcast.adcodeParamKey, String(broadcast.adcode))
         }
         onUpdateParamRef.current?.(broadcast.levelParamKey, String(broadcast.drillLevel))
+        previewCallbacksRef.current.onApplyLinkage?.(
+          undefined,
+          [{ name: broadcast.categoryField, value: broadcast.shortName }],
+          targetLayerId,
+        )
         window.dispatchEvent(
           new CustomEvent("dt:map3d-region-selected", {
             detail: {
@@ -4025,6 +3388,11 @@ export function ProjectPreview({
           onUpdateParamRef.current?.(broadcast.adcodeParamKey, String(broadcast.adcode))
         }
         onUpdateParamRef.current?.(broadcast.levelParamKey, String(broadcast.drillLevel))
+        previewCallbacksRef.current.onApplyLinkage?.(
+          undefined,
+          [{ name: broadcast.categoryField, value: broadcast.shortName }],
+          targetLayerId,
+        )
         window.dispatchEvent(
           new CustomEvent("dt:map3d-region-selected", {
             detail: {
@@ -4059,16 +3427,19 @@ export function ProjectPreview({
         targetScene && clickedLayerId
           ? targetScene.cuboids.find((l) => l.id === clickedLayerId)
           : undefined
-      const hasOpenPopup = scenes.some((s) =>
-        s.cuboids.some(
-          (l) =>
-            !l.hidden &&
-            l.kit?.widgetType === "widget.group.popup" &&
-            l.kit.closeOnOutside !== false,
-        ),
-      )
-      if (!clickedLayer?.kit && !hasOpenPopup) return
       setKitOverridesByBoard((prev) => {
+        const hasOpenPopup = scenes.some((s) => {
+          const prevOv = prev[s.id] ?? {}
+          return s.cuboids.some((l) => {
+            if (l.kit?.widgetType !== "widget.group.popup" || l.kit.closeOnOutside === false) {
+              return false
+            }
+            const isOpen = prevOv.popupOpenByLayerId?.[l.id] ?? l.kit.popupOpen ?? !l.hidden
+            const isHidden = prevOv.hiddenByLayerId?.[l.id] ?? !isOpen
+            return !isHidden
+          })
+        })
+        if (!clickedLayer?.kit && !hasOpenPopup) return prev
         const next: Record<string, KitRuntimeOverrides> = { ...prev }
         for (const s of scenes) {
           const prevOv = prev[s.id] ?? {}
@@ -4108,7 +3479,7 @@ export function ProjectPreview({
       }
       if (event.type === "chartElementClicked") {
         applyKitClick(null, null, { outside: true })
-        runPreviewLifecycleHookRef.current("click", event, event.layerId)
+        dispatchPreviewClickToLua(event, event.layerId)
         if (host && event.category) {
           const curScene = boardSceneRef.current
           let matched = curScene?.nodes
@@ -4212,7 +3583,7 @@ export function ProjectPreview({
           const ownerId =
             ("layerId" in event ? event.layerId : undefined) ||
             ("nodeId" in event ? event.nodeId : undefined)
-          runPreviewLifecycleHookRef.current("click", event, ownerId)
+          dispatchPreviewClickToLua(event, ownerId)
         }
         const scenes = previewScenesRef.current
         const eventLayerId = "layerId" in event ? event.layerId : ""
@@ -4245,6 +3616,11 @@ export function ProjectPreview({
                 onUpdateParamRef.current?.(broadcast.adcodeParamKey, String(broadcast.adcode))
               }
               onUpdateParamRef.current?.(broadcast.levelParamKey, String(broadcast.drillLevel))
+              previewCallbacksRef.current.onApplyLinkage?.(
+                undefined,
+                [{ name: broadcast.categoryField, value: broadcast.shortName }],
+                eventLayerId,
+              )
               window.dispatchEvent(
                 new CustomEvent("dt:map3d-region-selected", {
                   detail: {
@@ -4459,11 +3835,217 @@ export function ProjectPreview({
         return
       }
       if (event.type === "widgetInteraction") {
-        if (event.kind === "layer-mouseenter" || event.kind === "layer-mouseleave") {
+        if (event.kind === "layer-mouseenter") {
+          luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, "mouseenter", event)
+          return
+        }
+        if (event.kind === "layer-mouseleave") {
+          luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, "mouseleave", event)
+          return
+        }
+        const openBoundPopupLayer = (popId: string) => {
+          const popEntry = getPreviewLayerEntry(popId)
+          if (!popEntry) return
+          const boardCuboids =
+            previewScenesRef.current.find((s) => s.id === popEntry.boardId)?.cuboids ?? []
+          const revealIds =
+            popEntry.layer.hidden && !isBoardGroupPanel(popEntry.layer)
+              ? collectPopupRevealDescendantIds(boardCuboids, popId)
+              : []
+          if (popEntry.layer.kit?.widgetType === "widget.group.popup") {
+            const nextHidden: Record<string, boolean> = { [popId]: false }
+            for (const dId of revealIds) {
+              const dLayer = boardCuboids.find((l) => l.id === dId)
+              if (dLayer?.kit) {
+                nextHidden[dId] = false
+              } else if (dLayer) {
+                applyPreviewLayerPatch(dId, { hidden: false })
+              }
+            }
+            setKitOverridesByBoard((prev) => {
+              const prevOv = prev[popEntry.boardId] ?? {}
+              return {
+                ...prev,
+                [popEntry.boardId]: {
+                  ...prevOv,
+                  popupOpenByLayerId: {
+                    ...prevOv.popupOpenByLayerId,
+                    [popId]: true,
+                  },
+                  hiddenByLayerId: {
+                    ...prevOv.hiddenByLayerId,
+                    ...nextHidden,
+                  },
+                },
+              }
+            })
+          } else {
+            applyPreviewLayerPatch(popId, {
+              hidden: false,
+              ...(popEntry.layer.kit ? { kit: { ...popEntry.layer.kit, popupOpen: true } } : {}),
+            })
+            for (const dId of revealIds) {
+              applyPreviewLayerPatch(dId, { hidden: false })
+            }
+            const allIds = [popId, ...revealIds]
+            setKitOverridesByBoard((prev) => {
+              const prevOv = prev[popEntry.boardId]
+              if (!prevOv?.hiddenByLayerId) return prev
+              let changed = false
+              const nextHidden = { ...prevOv.hiddenByLayerId }
+              for (const lid of allIds) {
+                if (lid in nextHidden && nextHidden[lid] !== false) {
+                  nextHidden[lid] = false
+                  changed = true
+                }
+              }
+              if (!changed) return prev
+              return {
+                ...prev,
+                [popEntry.boardId]: {
+                  ...prevOv,
+                  hiddenByLayerId: nextHidden,
+                },
+              }
+            })
+          }
+        }
+        if (event.kind === "map2d") {
+          try {
+            const parsed = JSON.parse(event.value) as Record<string, unknown>
+            const isClickEvent =
+              parsed.event === "markerClicked" ||
+              parsed.event === "elementClicked" ||
+              parsed.event === "regionSelected"
+            if (isClickEvent) {
+              const popId =
+                typeof parsed.popupLayerId === "string" ? parsed.popupLayerId.trim() : ""
+              if (popId) {
+                openBoundPopupLayer(popId)
+              } else {
+                applyKitClick(null, null, { outside: true })
+              }
+            }
+            if (parsed.event === "drillChanged" && typeof parsed.adcode === "string") {
+              const found = getPreviewLayerEntry(event.layerId)
+              if (found?.layer.category === "map") {
+                const prevWc = (found.layer.widgetConfig ?? {}) as Record<string, unknown>
+                let rootObj: Record<string, unknown> = {}
+                if (typeof prevWc.content === "string" && prevWc.content.trim().startsWith("{")) {
+                  try {
+                    const obj = JSON.parse(prevWc.content) as unknown
+                    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+                      rootObj = obj as Record<string, unknown>
+                    }
+                  } catch {
+                    rootObj = {}
+                  }
+                }
+                const prevEnv =
+                  rootObj.__whaleMap2d && typeof rootObj.__whaleMap2d === "object"
+                    ? (rootObj.__whaleMap2d as Record<string, unknown>)
+                    : {}
+                const nextName =
+                  typeof parsed.name === "string" && parsed.name.trim()
+                    ? parsed.name.trim()
+                    : undefined
+                if (
+                  prevEnv.activeAdcode !== parsed.adcode ||
+                  (nextName !== undefined && prevEnv.activeAdcodeName !== nextName)
+                ) {
+                  const nextEnv: Record<string, unknown> = {
+                    ...prevEnv,
+                    activeAdcode: parsed.adcode,
+                  }
+                  if (nextName !== undefined) {
+                    nextEnv.activeAdcodeName = nextName
+                  } else {
+                    delete nextEnv.activeAdcodeName
+                  }
+                  applyPreviewLayerPatch(event.layerId, {
+                    widgetConfig: {
+                      ...prevWc,
+                      content: JSON.stringify({
+                        ...rootObj,
+                        __whaleMap2d: nextEnv,
+                      }),
+                    } as EditableLayer["widgetConfig"],
+                  })
+                }
+              }
+              const evName = map2dDrillTrackerRef.current.onDrillChanged(
+                event.layerId,
+                typeof parsed.depth === "number" ? parsed.depth : 0,
+              )
+              if (evName) {
+                luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, evName, parsed)
+              }
+              const mapTarget = getPreviewLayerEntry(event.layerId)?.layer
+              const drilledName = typeof parsed.name === "string" ? parsed.name.trim() : ""
+              if (mapTarget?.widgetConfig?.linkageOut && drilledName) {
+                const mCfg = readWhaleMap2dConfig(mapTarget)
+                const depth = typeof parsed.depth === "number" ? parsed.depth : 0
+                const levelField =
+                  depth === 0
+                    ? mCfg.dataBindings?.baseProvinceField || "一级地点"
+                    : depth === 1
+                      ? mCfg.dataBindings?.baseCityField || "二级地点"
+                      : mCfg.dataBindings?.baseDistrictField || "三级地点"
+                previewCallbacksRef.current.onApplyLinkage?.(
+                  undefined,
+                  [{ name: levelField, value: drilledName }],
+                  event.layerId,
+                )
+              }
+            } else if (parsed.event === "backClicked") {
+              map2dDrillTrackerRef.current.armBackDrillUp(event.layerId)
+            } else if (parsed.event === "regionSelected") {
+              luaExtensionBridgeRef.current?.dispatchElementEvent(
+                event.layerId,
+                "map-region-click",
+                parsed,
+              )
+              const mapTarget = getPreviewLayerEntry(event.layerId)?.layer
+              const regionName = typeof parsed.name === "string" ? parsed.name.trim() : ""
+              if (mapTarget?.widgetConfig?.linkageOut && regionName) {
+                const mCfg = readWhaleMap2dConfig(mapTarget)
+                const adcode = String(mCfg.activeAdcode ?? "100000")
+                const levelField =
+                  !adcode || adcode === "100000"
+                    ? mCfg.dataBindings?.baseProvinceField || "一级地点"
+                    : adcode.endsWith("0000")
+                      ? mCfg.dataBindings?.baseCityField || "二级地点"
+                      : mCfg.dataBindings?.baseDistrictField || "三级地点"
+                previewCallbacksRef.current.onApplyLinkage?.(
+                  undefined,
+                  [{ name: levelField, value: regionName }],
+                  event.layerId,
+                )
+              }
+            } else if (parsed.event === "markerClicked") {
+              luaExtensionBridgeRef.current?.dispatchElementEvent(
+                event.layerId,
+                "map-marker-click",
+                parsed,
+              )
+            } else if (parsed.event === "elementClicked") {
+              luaExtensionBridgeRef.current?.dispatchElementEvent(
+                event.layerId,
+                "map-element-click",
+                parsed,
+              )
+            }
+            if (isClickEvent) {
+              dispatchPreviewClickToLua({ ...parsed, layerId: event.layerId }, event.layerId)
+            }
+          } catch {
+            // ignore malformed map2d event payload
+          }
           return
         }
         if (event.kind === "layer-click") {
-          runPreviewLifecycleHookRef.current("click", event, event.layerId)
+          dispatchPreviewClickToLua(event, event.layerId, true)
+          luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, "click", event)
         }
         const scenes = previewScenesRef.current
         for (const s of scenes) {
@@ -4493,13 +4075,7 @@ export function ProjectPreview({
               })
             }
             for (const popId of searchRes.popupLayerIdsToOpen) {
-              const popTarget = s.cuboids.find((l) => l.id === popId)
-              if (popTarget) {
-                applyPreviewLayerPatch(popId, {
-                  hidden: false,
-                  ...(popTarget.kit ? { kit: { ...popTarget.kit, popupOpen: true } } : {}),
-                })
-              }
+              openBoundPopupLayer(popId)
             }
             if (searchRes.matched3dTargets.length > 0) {
               const first3d = searchRes.matched3dTargets[0]!
@@ -4520,13 +4096,67 @@ export function ProjectPreview({
           } else if (event.kind !== "layer-dblclick") {
             applyKitClick(null, null, { outside: true })
           }
+          // Propagate selection transfer for Dropdown / Menu / Table / Tabs clicks
+          if (event.kind === "kit" || event.kind === "select" || event.kind === "tabs") {
+            const rawLabel =
+              event.kind === "kit" && event.value.startsWith("item:")
+                ? (layer.control?.items[Math.floor(Number(event.value.slice(5)))]?.label ?? event.value)
+                : event.value
+            if (rawLabel) {
+              const selObj: Record<string, unknown> = { value: rawLabel, name: rawLabel }
+              const firstSelField = layer.widgetConfig?.selectionFields?.[0]
+              if (firstSelField) selObj[firstSelField] = rawLabel
+              const propagated = propagateSelectionTransfer({
+                sourceLayer: layer,
+                selection: selObj,
+                allLayers: s.cuboids,
+              })
+              for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+                const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+                const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+                const keyVal = propagated.activeKeyByLayerId.get(recvId)
+                applyPreviewLayerPatch(recvId, {
+                  widgetConfig: {
+                    activeSelectionTransfer: transfer,
+                    ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                  } as EditableLayer["widgetConfig"],
+                })
+                if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
+                  setKitOverridesByBoard((prev) => {
+                    const cur = prev[s.id] ?? {}
+                    return {
+                      ...prev,
+                      [s.id]: {
+                        ...cur,
+                        ...(tabIdx !== undefined
+                          ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
+                          : {}),
+                        ...(rowIdx !== undefined && rowIdx !== null
+                          ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
+                          : {}),
+                        ...(keyVal !== undefined && keyVal !== null
+                          ? { activeKeyByLayerId: { ...cur.activeKeyByLayerId, [recvId]: keyVal } }
+                          : {}),
+                      },
+                    }
+                  })
+                }
+              }
+            }
+          }
           break
         }
       }
     })
 
     host.setWidgetNotice((kind, value) => {
-      if (pointerInteractionTrigger(kind) || (kind === "kit" && value === "click")) return
+      if (
+        pointerInteractionTrigger(kind) ||
+        kind === "map2d" ||
+        (kind === "kit" && value === "click")
+      ) {
+        return
+      }
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current)
       setInteractionNotice(`${kind}: ${value}`)
       noticeTimerRef.current = window.setTimeout(() => setInteractionNotice(null), 2200)
@@ -4540,6 +4170,7 @@ export function ProjectPreview({
   }, [
     applyElevatorCommandToPreviewBoard,
     applyPreviewLayerPatch,
+    dispatchPreviewClickToLua,
     executePreviewMap3dDrillDown,
     getPreviewLayerEntry,
     host,
@@ -4660,17 +4291,25 @@ export function ProjectPreview({
       !isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id) ||
       typeof Worker === "undefined"
     ) {
+      luaExtensionBridgeRef.current?.notifyLifecyclePhase("destroy")
+      luaExtensionBridgeRef.current?.dispose()
+      luaExtensionBridgeRef.current = null
       luaWorkerHostRef.current?.dispose()
       luaWorkerHostRef.current = null
       return
     }
-    const scripts = JSON.parse(luaScriptsSerialized) as ReturnType<
-      typeof collectLua54ScriptsFromScene
-    >
+    const { sources: scripts, scriptMeta } = JSON.parse(luaScriptsSerialized) as {
+      sources: ReturnType<typeof collectLua54ExtensionScriptsFromScene>["sources"]
+      scriptMeta: Record<string, LuaExtensionScriptMeta>
+    }
+    let extensionBridge: LuaExtensionBridge | null = null
     const workerHost = new LuaScriptWorkerHost({
       fixedHz: 5,
       getNodeSnapshots: () => collectLuaNodeSnapshotsFromScene(boardSceneRef.current),
       getCanvasHost: () => previewCallbacksRef.current.host,
+      onExtensionRpc: (rpc) => {
+        extensionBridge?.handleRpc(rpc)
+      },
       onAlarm: (alarm) => {
         setInteractionNotice(`[Lua 5.4 告警:${alarm.code}] ${alarm.message}`)
         window.dispatchEvent(new CustomEvent("dt:lua-alarm", { detail: alarm }))
@@ -4686,12 +4325,287 @@ export function ProjectPreview({
           }),
         )
       },
+      onLog: (log) => {
+        appendPreviewDevLog(log.level, log.scriptId, log.message)
+      },
       onError: (err) => {
         console.warn(`[preview-lua54:${err.scriptId}] (${err.errorKind}) ${err.message}`)
+        appendPreviewDevLog("error", err.scriptId, `(${err.errorKind}) ${err.message}`)
         setInteractionNotice(`[Lua 5.4 脚本异常] ${err.message}`)
+        setExtensionError(`[Lua 5.4 脚本异常] ${err.message}`)
       },
     })
+    extensionBridge = new LuaExtensionBridge(wrapLuaWorkerHostDispatch(workerHost), {
+      getProjectSnapshot: () => ({
+        id: boardIdRef.current,
+        name: projectNameRef.current || "山海鲸可视化项目",
+        title: projectNameRef.current || "山海鲸可视化项目",
+        currentBoardId: boardIdRef.current,
+        currentBoardName: board.name,
+        variables: { ...localProjectVarsRef.current },
+      }),
+      getSceneNodesSnapshot: () => {
+        const activeScene = previewScenesRef.current.find((s) => s.id === boardIdRef.current)
+        return buildLuaSceneNodesSnapshot(
+          activeScene?.cuboids ?? ((boardSceneRef.current?.cuboids ?? []) as EditableLayer[]),
+          {
+            boundRowsByNode: boundRowsByNodeRef.current,
+            nodes3d: boardSceneRef.current?.nodes,
+          },
+        )
+      },
+      readLayerOption: (targetId, path) =>
+        getPreviewScriptRegistry().resolveElementByTarget(targetId).getOption(path),
+      writeLayerOption: (targetId, path, value) => {
+        const el = getPreviewScriptRegistry().resolveElementByTarget(targetId)
+        const prevVal = el.getOption(path)
+        el.setOption(path, value)
+        extensionBridge?.notifyOptionChanged(targetId, path, value, prevVal)
+      },
+      setVariable: (varName, val) => {
+        const nextStr = String(val ?? "")
+        localProjectVarsRef.current[varName] = nextStr
+        onUpdateParamRef.current?.(varName, nextStr)
+      },
+      applyLinkage: (targetId, conditions) => {
+        previewCallbacksRef.current.onApplyLinkage?.(
+          targetId,
+          conditions,
+          targetId === "__project__" ? "__script__" : targetId,
+        )
+      },
+      withdrawLinkage: (targetId, names) => {
+        previewCallbacksRef.current.onWithdrawLinkage?.(
+          targetId,
+          targetId === "__project__" ? "__script__" : targetId,
+          names,
+        )
+      },
+      applySelection: (targetId, selection) => {
+        const selectionRecord =
+          selection && typeof selection === "object"
+            ? (selection as Record<string, unknown>)
+            : { value: selection }
+        applyPreviewLayerPatch(targetId, {
+          widgetConfig: {
+            activeSelectionTransfer: selectionRecord,
+          } as EditableLayer["widgetConfig"],
+        })
+        const targetScene = previewScenesRef.current.find((s) =>
+          s.cuboids.some((l) => l.id === targetId),
+        )
+        const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
+        if (targetScene && srcLayer) {
+          const propagated = propagateSelectionTransfer({
+            sourceLayer: srcLayer,
+            selection: selectionRecord,
+            allLayers: targetScene.cuboids,
+            forceAllowOutgoing: true,
+          })
+          for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+            const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+            const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+            const keyVal = propagated.activeKeyByLayerId.get(recvId)
+            applyPreviewLayerPatch(recvId, {
+              widgetConfig: {
+                activeSelectionTransfer: transfer,
+                ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+              } as EditableLayer["widgetConfig"],
+            })
+            if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
+              setKitOverridesByBoard((prev) => {
+                const cur = prev[targetScene.id] ?? {}
+                return {
+                  ...prev,
+                  [targetScene.id]: {
+                    ...cur,
+                    ...(tabIdx !== undefined
+                      ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
+                      : {}),
+                    ...(rowIdx !== undefined && rowIdx !== null
+                      ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
+                      : {}),
+                    ...(keyVal !== undefined && keyVal !== null
+                      ? { activeKeyByLayerId: { ...cur.activeKeyByLayerId, [recvId]: keyVal } }
+                      : {}),
+                  },
+                }
+              })
+            }
+          }
+        }
+      },
+      withdrawSelection: (targetId) => {
+        applyPreviewLayerPatch(targetId, {
+          widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
+        })
+        const targetScene = previewScenesRef.current.find((s) =>
+          s.cuboids.some((l) => l.id === targetId),
+        )
+        const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
+        if (targetScene && srcLayer) {
+          const propagated = propagateSelectionTransfer({
+            sourceLayer: srcLayer,
+            selection: null,
+            allLayers: targetScene.cuboids,
+            forceAllowOutgoing: true,
+          })
+          for (const recvId of propagated.selectionTransferByLayerId.keys()) {
+            applyPreviewLayerPatch(recvId, {
+              widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
+            })
+          }
+        }
+      },
+      emitElementEvent: (targetId, eventName, payload) => {
+        window.dispatchEvent(
+          new CustomEvent("dt:dev-event", {
+            detail: { eventName, payload, layerId: targetId || "__board__" },
+          }),
+        )
+      },
+      readData: (targetId, path, opts) => {
+        const layer = getPreviewLayerEntry(targetId)?.layer
+        return resolveExtensionDataForLayer(layer, path, opts, boundRowsByNodeRef.current)
+      },
+      readFieldData: (targetId, fields, _propNames, opts) => {
+        const layer = getPreviewLayerEntry(targetId)?.layer
+        return resolveExtensionFieldDataForLayer(
+          layer,
+          fields,
+          opts,
+          boundRowsByNodeRef.current,
+        )
+      },
+      readFile: (file, filePath, format) => readExtensionFileContent(file, filePath, format),
+      map2dDrillTo: (targetId: string, adcode: string, name?: string) => {
+        const found = getPreviewLayerEntry(targetId)
+        if (found?.layer.category === "map") {
+          const prevWc = (found.layer.widgetConfig ?? {}) as Record<string, unknown>
+          let rootObj: Record<string, unknown> = {}
+          if (typeof prevWc.content === "string" && prevWc.content.trim().startsWith("{")) {
+            try {
+              const obj = JSON.parse(prevWc.content) as unknown
+              if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+                rootObj = obj as Record<string, unknown>
+              }
+            } catch {
+              rootObj = {}
+            }
+          }
+          const prevEnv =
+            rootObj.__whaleMap2d && typeof rootObj.__whaleMap2d === "object"
+              ? (rootObj.__whaleMap2d as Record<string, unknown>)
+              : {}
+          const nextEnv: Record<string, unknown> = { ...prevEnv, activeAdcode: adcode }
+          if (typeof name === "string" && name.trim()) {
+            nextEnv.activeAdcodeName = name.trim()
+          } else {
+            delete nextEnv.activeAdcodeName
+          }
+          applyPreviewLayerPatch(targetId, {
+            widgetConfig: {
+              ...prevWc,
+              content: JSON.stringify({ ...rootObj, __whaleMap2d: nextEnv }),
+            } as EditableLayer["widgetConfig"],
+          })
+        }
+        previewCallbacksRef.current.host?.map2dDrillTo(targetId, adcode, name ?? "")
+      },
+      map2dDrillUp: (targetId: string) => {
+        previewCallbacksRef.current.host?.map2dDrillBack(targetId)
+      },
+      map2dFlyTo: (
+        targetId: string,
+        lon: number,
+        lat: number,
+        zoom: number,
+        durationMs: number,
+      ) => {
+        previewCallbacksRef.current.host?.map2dFlyTo(targetId, lon, lat, zoom, durationMs)
+      },
+      callLayerEcharts: (targetId, method, args) => {
+        if (method === "setOption") {
+          const found = getPreviewLayerEntry(targetId)
+          if (found?.layer.chart) {
+            const prevChart =
+              (found.layer.chart.data.chart as Record<string, unknown> | undefined) ?? {}
+            if (prevChart.__echartsOverlayActive !== true) {
+              applyPreviewLayerPatch(targetId, {
+                chart: {
+                  ...found.layer.chart,
+                  data: {
+                    ...found.layer.chart.data,
+                    chart: { ...prevChart, __echartsOverlayActive: true },
+                  },
+                },
+              })
+            }
+          }
+        }
+        previewCallbacksRef.current.host?.callLayerEcharts(targetId, method, args)
+      },
+      getIframeElement: (targetId) =>
+        previewCallbacksRef.current.host?.getIframeElement(targetId) ?? null,
+      cloneElement: (targetId, newName) => {
+        const found = getPreviewLayerEntry(targetId)
+        if (!found) return null
+        const cloned = buildClonedLayerEntry(found.layer, newName)
+        previewScenesRef.current = previewScenesRef.current.map((s) =>
+          s.id !== found.boardId ? s : { ...s, cuboids: [...s.cuboids, cloned] },
+        )
+        return {
+          id: cloned.id,
+          key: cloned.id,
+          name: cloned.name || cloned.id,
+          type: cloned.kit?.widgetType ?? cloned.chart?.kind ?? "layer",
+          visible: !cloned.hidden,
+          options: {},
+        }
+      },
+      removeElement: (targetId) => {
+        applyPreviewLayerPatch(targetId, { hidden: true })
+        return true
+      },
+      switchBoard: (boardTarget) => navigateRef.current(boardTarget),
+      switchState: (stateId, targetId) =>
+        previewCallbacksRef.current.onSwitchState?.(stateId || "default", targetId),
+      proxyFetch: async (req) => {
+        const method = (["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].includes(
+          (req.method ?? "GET").toUpperCase(),
+        )
+          ? (req.method ?? "GET").toUpperCase()
+          : "GET") as "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD"
+        const resp = await dataProxyApi.execute({
+          url: req.url,
+          method,
+          headers: req.headers,
+          body: req.body,
+          timeoutMs: req.timeoutMs,
+        })
+        const bodyText =
+          typeof resp.bodyText === "string"
+            ? resp.bodyText
+            : resp.bodyJson !== undefined
+              ? JSON.stringify(resp.bodyJson)
+              : ""
+        return {
+          ok: resp.status >= 200 && resp.status < 300,
+          status: resp.status,
+          headers: resp.headers ?? {},
+          bodyText,
+        }
+      },
+    })
+    luaExtensionBridgeRef.current = extensionBridge
     workerHost.loadScripts(scripts)
+    const extScriptIds = Object.values(scriptMeta)
+      .filter((m) => m.isExtension)
+      .map((m) => m.scriptId)
+    extensionBridge.syncAll(scriptMeta)
+    if (extScriptIds.length > 0) {
+      extensionBridge.startLifecycle(extScriptIds)
+    }
     const latestBoundRows = boundRowsByNodeRef.current
     if (latestBoundRows && latestBoundRows.size > 0) {
       pushedLuaBoundRowSigsRef.current.clear()
@@ -4714,12 +4628,28 @@ export function ProjectPreview({
     luaWorkerHostRef.current = workerHost
 
     return () => {
+      previewCallbacksRef.current.host?.clearLayerEcharts()
+      extensionBridge?.notifyLifecyclePhase("destroy")
+      extensionBridge?.dispose()
+      if (luaExtensionBridgeRef.current === extensionBridge) {
+        luaExtensionBridgeRef.current = null
+      }
       workerHost.dispose()
       if (luaWorkerHostRef.current === workerHost) {
         luaWorkerHostRef.current = null
       }
     }
-  }, [board.id, host, isLuaHostReady, luaScriptsSerialized])
+  }, [
+    appendPreviewDevLog,
+    applyPreviewLayerPatch,
+    board.id,
+    board.name,
+    getPreviewLayerEntry,
+    getPreviewScriptRegistry,
+    host,
+    isLuaHostReady,
+    luaScriptsSerialized,
+  ])
 
   useEffect(() => {
     if (!isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id)) return
@@ -4730,83 +4660,12 @@ export function ProjectPreview({
     }
   }, [board.id, host])
 
-  // mounted + destroy 生命周期（在 host.update 提交 RenderMode::Preview 之后执行）
+  // 清理脚本文本表缓存
   useEffect(() => {
-    if (!isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id)) return
-    let mountedExecuted = true
-    const mountedExports = mountedDefaultExportsRef.current
-    const mountedInstances = mountedInstancesByTargetKeyRef.current
-    const mountedRan = mountedScriptsRanRef.current
-    const readyRan = readyBoardsRanRef.current
-    runPreviewLifecycleHookRef.current("mounted", undefined, undefined, true)
-    ensurePreviewExtensionUpdateLoopRef.current()
     return () => {
-      if (mountedExecuted) {
-        mountedExecuted = false
-        stopPreviewExtensionUpdateLoopRef.current()
-        runPreviewLifecycleHookRef.current("destroy", { boardId: board.id })
-        mountedExports.clear()
-        mountedInstances.clear()
-        mountedRan.clear()
-        readyRan.delete(board.id)
-        getPreviewScriptRegistry().clear()
-      }
+      getPreviewScriptRegistry().clear()
     }
-  }, [board.id, getPreviewScriptRegistry, host])
-
-  // ready 生命周期（宿主完成 RenderMode::Preview 同步后每个看板触发一次）
-  useEffect(() => {
-    if (
-      !isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id) ||
-      readyBoardsRanRef.current.has(board.id)
-    ) {
-      return
-    }
-    readyBoardsRanRef.current.add(board.id)
-    runPreviewLifecycleHookRef.current("ready", { boardId: board.id })
-  }, [board.id, host])
-
-  // update 生命周期（带防重入守卫）
-  const updateSignature = useMemo(
-    () =>
-      JSON.stringify({
-        boardId: board.id,
-        params: projectParams ?? [],
-      }),
-    [board.id, projectParams],
-  )
-  useEffect(() => {
-    if (prevUpdateSignatureRef.current === null) {
-      prevUpdateSignatureRef.current = updateSignature
-      return
-    }
-    if (prevUpdateSignatureRef.current === updateSignature || inUpdateHookRef.current) return
-    prevUpdateSignatureRef.current = updateSignature
-    inUpdateHookRef.current = true
-    try {
-      runPreviewLifecycleHook("update", { params: projectParams })
-    } finally {
-      inUpdateHookRef.current = false
-    }
-  }, [projectParams, runPreviewLifecycleHook, updateSignature])
-
-  // dataChange 生命周期
-  const dataSignature = useMemo(
-    () =>
-      `${board.id}:${(board.scene.cuboids ?? [])
-        .map((c) => `${c.id}:${Array.isArray(c.chart?.data?.rows) ? c.chart.data.rows.length : 0}`)
-        .join("|")}:${(board.scene.nodes ?? []).length}`,
-    [board.id, board.scene.cuboids, board.scene.nodes],
-  )
-  useEffect(() => {
-    if (prevDataSignatureRef.current === null) {
-      prevDataSignatureRef.current = dataSignature
-      return
-    }
-    if (prevDataSignatureRef.current === dataSignature) return
-    prevDataSignatureRef.current = dataSignature
-    runPreviewLifecycleHook("dataChange", { boardId: board.id })
-  }, [board.id, dataSignature, runPreviewLifecycleHook])
+  }, [board.id, getPreviewScriptRegistry])
 
   const switchBoardRef = useRef(switchBoard)
   useEffect(() => {
@@ -4910,6 +4769,17 @@ export function ProjectPreview({
           activeEl instanceof HTMLTextAreaElement ||
           (activeEl instanceof HTMLElement && activeEl.isContentEditable)
         if (!isTyping) {
+          // Real 2D WhaleMap drill-back when drilled below country level
+          for (const s of previewScenesRef.current) {
+            for (const l of s.cuboids) {
+              if (l.category === "map") {
+                const mCfg = readWhaleMap2dConfig(l)
+                if (mCfg.activeAdcode && mCfg.activeAdcode !== "100000") {
+                  host?.map2dDrillBack?.(l.id)
+                }
+              }
+            }
+          }
           setMapDrillStackByLayer((prev) => {
             const entries = Object.entries(prev).filter(([, stack]) => stack.length > 0)
             if (entries.length === 0) return prev
@@ -5441,6 +5311,19 @@ export function ProjectPreview({
 
           <Button
             type="button"
+            variant={debugDrawerOpen ? "secondary" : "ghost"}
+            size="xs"
+            title="打开调试窗查看二次开发输出"
+            aria-label="调试窗"
+            className="h-7 gap-1 rounded-full px-2.5 text-xs"
+            onClick={() => setDebugDrawerOpen((v) => !v)}
+          >
+            <Terminal className="size-3.5" aria-hidden="true" />
+            调试窗
+          </Button>
+
+          <Button
+            type="button"
             variant="ghost"
             size="icon-xs"
             title={barHidden ? "固定工具栏 (Ctrl+Alt+H)" : "自动隐藏工具栏 (Ctrl+Alt+H)"}
@@ -5498,6 +5381,62 @@ export function ProjectPreview({
           remoteChannelRef.current?.sendCommand(cmd)
         }}
       />
+
+      {debugDrawerOpen && (
+        <div
+          data-testid="preview-dev-debug-drawer"
+          className="pointer-events-auto fixed bottom-4 left-4 z-[88] flex h-64 w-[440px] max-w-[92vw] flex-col rounded-md border border-white/15 bg-[#12161f]/95 text-xs text-slate-200 shadow-2xl backdrop-blur-md"
+        >
+          <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
+            <span className="font-medium text-white">调试窗 · 二次开发输出</span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="清空二次开发输出"
+                title="清空日志"
+                onClick={() => setDevLogs([])}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="关闭调试窗"
+                onClick={() => setDebugDrawerOpen(false)}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto p-2 font-mono text-[11px]">
+            {devLogs.length === 0 ? (
+              <div className="py-8 text-center text-slate-400">暂无二次开发输出</div>
+            ) : (
+              devLogs.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={
+                    entry.level === "error"
+                      ? "break-words text-rose-400"
+                      : entry.level === "warn"
+                        ? "break-words text-amber-300"
+                        : "break-words text-emerald-300"
+                  }
+                >
+                  <span className="mr-1.5 text-slate-500">[{entry.ts}]</span>
+                  {entry.scriptId ? (
+                    <span className="mr-1.5 text-sky-400">[{entry.scriptId}]</span>
+                  ) : null}
+                  <span>{entry.message}</span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       <AlertDialog
         open={showLight3dPrompt}

@@ -88,6 +88,12 @@ def check_scene(name, manifest):
             assert anchor in scene.objects, anchor
     if name == "tank_farm":
         assert "warning_pin" in scene.objects
+        for label, shell in (("blue", "front_cyl_1"), ("amber", "front_cyl_3"), ("sphere", "mid_sphere_2")):
+            wall = scene.objects[f"lining_{label}"]
+            vessel = scene.objects[shell]
+            assert wall.parent == vessel and wall.active_material.name == "tf_pressure_wall", label
+            assert (wall.matrix_world.translation - vessel.matrix_world.translation).length < 0.001
+            assert all(0 < inner < outer for inner, outer in zip(wall.dimensions, vessel.dimensions))
     else:
         check_gate(scene)
     print(f"PASS {name} ({len(scene.objects)} objects)", flush=True)

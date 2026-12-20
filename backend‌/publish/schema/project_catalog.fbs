@@ -28,6 +28,8 @@ table ProjectRecordMeta {
   updated_at_ms:ulong = 0;
   dtpj_summary:[ubyte];
   deleted_at_ms:ulong = 0;
+  pinned_at_ms:ulong = 0;
+  cover_url:string;
 }
 
 table ProjectTemplateItem {
@@ -52,6 +54,11 @@ table ProjectUpsertMsg {
   clear_expected_revision:bool = false;
   dtpj_snapshot:[ubyte];
   clear_scene:bool = false;
+  history_snapshot_url:string;
+  has_pinned:bool = false;
+  pinned:bool = false;
+  cover_url:string;
+  clear_cover_url:bool = false;
 }
 
 table ProjectDetailMsg {
@@ -104,6 +111,8 @@ table AssetFolderItem {
   parent_id:string;
   created_at_ms:ulong = 0;
   updated_at_ms:ulong = 0;
+  deleted_at_ms:ulong = 0;
+  owner_scope:string;
 }
 
 table AssetFolderListMsg {
@@ -132,6 +141,64 @@ table AssetTemplateItem {
   payload_fields:[CatalogField];
   created_at_ms:ulong = 0;
   updated_at_ms:ulong = 0;
+  deleted_at_ms:ulong = 0;
+  owner_scope:string;
+}
+
+table AssetTrashListMsg {
+  folders:[AssetFolderItem];
+  templates:[AssetTemplateItem];
+}
+
+enum AssetTrashAction : ubyte {
+  Restore = 0,
+  Purge = 1,
+  EmptyTrash = 2
+}
+
+table AssetTrashActionReqMsg {
+  action:AssetTrashAction = Restore;
+  target_id:string;
+}
+
+table MultipartUploadInitReqMsg {
+  filename:string;
+  mime_type:string;
+  total_bytes:ulong = 0;
+  chunk_bytes:uint = 0;
+}
+
+table MultipartUploadInitRespMsg {
+  upload_id:string (required);
+  chunk_bytes:uint = 0;
+  max_file_bytes:ulong = 0;
+}
+
+table MultipartUploadPartRespMsg {
+  part_number:uint = 0;
+  byte_len:ulong = 0;
+  sha256:string;
+}
+
+table MultipartUploadCompleteReqMsg {
+  expected_sha256:string;
+  part_count:uint = 0;
+}
+
+table AssetGcReqMsg {
+  dry_run:bool = true;
+  min_age_seconds:ulong = 3600;
+}
+
+table AssetGcRespMsg {
+  dry_run:bool = true;
+  scanned_objects:ulong = 0;
+  referenced_objects:ulong = 0;
+  orphan_objects:ulong = 0;
+  deleted_objects:ulong = 0;
+  skipped_recent_objects:ulong = 0;
+  reclaimed_bytes:ulong = 0;
+  sample_orphan_keys:[string];
 }
 
 table AssetTemplateListMsg {
@@ -159,6 +226,78 @@ table AssetTemplateUpsertMsg {
   clear_thumbnail_url:bool = false;
   payload_fields:[CatalogField];
   has_payload:bool = false;
+  change_note:string;
+}
+
+table AuthRegisterReqMsg {
+  username:string;
+  password:string;
+  display_name:string;
+  tenant_id:string;
+}
+
+table AuthLoginReqMsg {
+  username:string;
+  password:string;
+}
+
+table AuthSessionRespMsg {
+  authenticated:bool = false;
+  auth_required:bool = false;
+  user_id:string;
+  username:string;
+  display_name:string;
+  tenant_id:string;
+  role:string;
+  effective_owner_scope:string;
+  bound_by_auth:bool = false;
+  expires_at_ms:ulong = 0;
+  access_token:string;
+}
+
+table AssetProjectRefItem {
+  project_id:string (required);
+  project_name:string (required);
+  in_trash:bool = false;
+  in_draft:bool = false;
+  in_published:bool = false;
+  matched_hashes:[string];
+}
+
+table AssetReferencesRespMsg {
+  target_id:string (required);
+  asset_hashes:[string];
+  references:[AssetProjectRefItem];
+}
+
+table MultipartUploadStatusRespMsg {
+  upload_id:string (required);
+  filename:string;
+  mime_type:string;
+  total_bytes:ulong = 0;
+  chunk_bytes:uint = 0;
+  uploaded_part_numbers:[uint];
+  uploaded_bytes:ulong = 0;
+  expires_at_ms:ulong = 0;
+}
+
+table AssetVersionItem {
+  id:string (required);
+  template_id:string (required);
+  version_number:uint = 1;
+  name:string (required);
+  category:string (required);
+  sub_category:string;
+  description:string;
+  thumbnail_url:string;
+  change_note:string;
+  created_by:string;
+  created_at_ms:ulong = 0;
+  payload_byte_len:uint = 0;
+}
+
+table AssetVersionListMsg {
+  items:[AssetVersionItem];
 }
 
 enum CloudSessionAction : ubyte {
@@ -198,16 +337,38 @@ table ProjectImportReqMsg {
   dtpj_bytes:[ubyte];
   restore_dynamic_sources:bool = true;
   name:string;
+  folder_id:string;
 }
 
 table ProjectExportReqMsg {
   project_id:string;
   convert_dynamic_to_static:bool = false;
+  dtpj_snapshot:[ubyte];
 }
 
 table ProjectExportRespMsg {
   dtpj_bytes:[ubyte];
   filename:string;
+}
+
+enum ProjectHistoryAction : ubyte {
+  Save = 0,
+  Restore = 1
+}
+
+table ProjectHistoryItem {
+  id:string (required);
+  project_id:string (required);
+  revision:string;
+  snapshot_url:string;
+  action:ProjectHistoryAction = Save;
+  restore_target_timestamp_ms:ulong = 0;
+  created_at_ms:ulong = 0;
+  is_current:bool = false;
+}
+
+table ProjectHistoryListMsg {
+  items:[ProjectHistoryItem];
 }
 
 enum CatalogMessageKind : ubyte {
@@ -229,7 +390,22 @@ enum CatalogMessageKind : ubyte {
   ProjectTrashActionReq = 15,
   ProjectImportReq = 16,
   ProjectExportReq = 17,
-  ProjectExportResp = 18
+  ProjectExportResp = 18,
+  AssetTrashList = 19,
+  AssetTrashActionReq = 20,
+  MultipartUploadInitReq = 21,
+  MultipartUploadInitResp = 22,
+  MultipartUploadPartResp = 23,
+  MultipartUploadCompleteReq = 24,
+  AssetGcReq = 25,
+  AssetGcResp = 26,
+  AuthRegisterReq = 27,
+  AuthLoginReq = 28,
+  AuthSessionResp = 29,
+  AssetReferencesResp = 30,
+  MultipartUploadStatusResp = 31,
+  AssetVersionList = 32,
+  ProjectHistoryList = 33
 }
 
 table ProjectCatalogEnvelope {
@@ -252,6 +428,21 @@ table ProjectCatalogEnvelope {
   project_import_req:ProjectImportReqMsg;
   project_export_req:ProjectExportReqMsg;
   project_export_resp:ProjectExportRespMsg;
+  asset_trash_list:AssetTrashListMsg;
+  asset_trash_action_req:AssetTrashActionReqMsg;
+  multipart_upload_init_req:MultipartUploadInitReqMsg;
+  multipart_upload_init_resp:MultipartUploadInitRespMsg;
+  multipart_upload_part_resp:MultipartUploadPartRespMsg;
+  multipart_upload_complete_req:MultipartUploadCompleteReqMsg;
+  asset_gc_req:AssetGcReqMsg;
+  asset_gc_resp:AssetGcRespMsg;
+  auth_register_req:AuthRegisterReqMsg;
+  auth_login_req:AuthLoginReqMsg;
+  auth_session_resp:AuthSessionRespMsg;
+  asset_references_resp:AssetReferencesRespMsg;
+  multipart_upload_status_resp:MultipartUploadStatusRespMsg;
+  asset_version_list:AssetVersionListMsg;
+  project_history_list:ProjectHistoryListMsg;
 }
 
 root_type ProjectCatalogEnvelope;

@@ -1398,6 +1398,9 @@ fn spawn_batched_meshes_under_root(
     );
 
     if pending.show_label {
+        let terrain_depth_test = visual_registry
+            .gis_layer_config(pending.slot)
+            .depth_test_against_terrain;
         let label_entries = batched
             .labels
             .into_iter()
@@ -1407,7 +1410,7 @@ fn spawn_batched_meshes_under_root(
                 world_pos: pending.root_world_pos + anchor,
                 text,
                 color: pending.label_color,
-                disable_depth_test: pending.disable_depth_test,
+                disable_depth_test: pending.disable_depth_test && !terrain_depth_test,
             })
             .collect();
         label_registry.replace_node_labels(pending.slot, &pending.node_id, label_entries);

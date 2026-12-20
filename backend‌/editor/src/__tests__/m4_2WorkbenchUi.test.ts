@@ -342,6 +342,21 @@ describe("M4.2 Deliverable 2: Left Layer Tree (场景/材质/辅助), Root Delet
     )
   })
 
+  const assertNoColorfulLayerClasses = (html: string, treeLabel: string) => {
+    for (const forbidden of [
+      "text-amber-",
+      "text-sky-",
+      "text-emerald-",
+      /\btext-primary(?!-foreground)\b/,
+    ]) {
+      const matched =
+        typeof forbidden === "string"
+          ? html.includes(forbidden)
+          : forbidden.test(html)
+      assert.equal(matched, false, `${treeLabel} must not contain colorful icon class ${String(forbidden)}`)
+    }
+  }
+
   it("renders monochrome outline layer icons in 3D edit mode (white on selection, muted-foreground unselected)", () => {
     const twinScene = makeTwinSceneDoc({
       cuboids: [],
@@ -430,18 +445,7 @@ describe("M4.2 Deliverable 2: Left Layer Tree (场景/材质/辅助), Root Delet
     assert.ok(treeStart > 0)
     const treeHtml = camSelectedHtml.slice(treeStart)
 
-    for (const forbidden of [
-      "text-amber-",
-      "text-sky-",
-      "text-emerald-",
-      /\btext-primary(?!-foreground)\b/,
-    ]) {
-      const matched =
-        typeof forbidden === "string"
-          ? treeHtml.includes(forbidden)
-          : forbidden.test(treeHtml)
-      assert.equal(matched, false, `3D layer tree must not contain colorful icon class ${String(forbidden)}`)
-    }
+    assertNoColorfulLayerClasses(treeHtml, "3D layer tree")
 
     // Selected camera uses crisp white outline (`text-primary-foreground`), unselected nodes use `text-muted-foreground`
     assert.match(treeHtml, /<svg[^>]*lucide-camera[^>]*text-primary-foreground/)
@@ -469,6 +473,62 @@ describe("M4.2 Deliverable 2: Left Layer Tree (场景/材质/辅助), Root Delet
       helperUnselectedHtml.indexOf("辅助工具"),
     )
     assert.match(helperUnselectedBody, /<svg[^>]*lucide-lightbulb[^>]*text-muted-foreground/)
+  })
+
+  it("renders monochrome outline layer icons in board LayerList (no amber whale-twin or blue folder icons)", () => {
+    const boardLayers = [
+      {
+        id: "whale-1",
+        name: "鲸孪生 · 3D空场景",
+        category: "3d" as const,
+        presetId: "3d-whaletwin",
+        center: [0, 0, 0] as [number, number, number],
+        size: [1920, 0.2, 1080] as [number, number, number],
+        color: [0.16, 0.48, 0.88] as [number, number, number],
+      },
+      {
+        id: "ctrl-1",
+        name: "分组面板",
+        category: "control" as const,
+        groupId: "grp-1",
+        groupName: "分组1",
+        center: [0, 0, 0] as [number, number, number],
+        size: [200, 1, 100] as [number, number, number],
+        color: [0.5, 0.5, 0.5] as [number, number, number],
+      },
+    ]
+
+    const renderBoardTree = (selectedId: string) => {
+      const html = renderToStaticMarkup(
+        React.createElement(LayerList, {
+          layers: boardLayers,
+          selectedId,
+          board: true,
+          boardName: "主看板",
+          isTwinEditMode: false,
+          onEnterTwin3D: noop,
+          onSelect: noop,
+          onUpdate: noop,
+          onDuplicate: noop,
+          onRemove: noop,
+          onMove: noop,
+        }),
+      )
+      const treeStart = html.indexOf('aria-label="看板图层"')
+      assert.ok(treeStart > 0)
+      return html.slice(treeStart)
+    }
+
+    const ctrlSelectedHtml = renderBoardTree("ctrl-1")
+    assertNoColorfulLayerClasses(ctrlSelectedHtml, "board layer tree")
+    assert.match(ctrlSelectedHtml, /<svg[^>]*lucide-box[^>]*text-muted-foreground/)
+    assert.match(ctrlSelectedHtml, /<svg[^>]*lucide-folder-open[^>]*text-foreground/)
+    assert.match(ctrlSelectedHtml, /<svg[^>]*lucide-sliders-vertical[^>]*text-primary-foreground/)
+
+    const whaleSelectedHtml = renderBoardTree("whale-1")
+    assert.match(whaleSelectedHtml, /<svg[^>]*lucide-box[^>]*text-primary-foreground/)
+    assert.match(whaleSelectedHtml, /<svg[^>]*lucide-folder-open[^>]*text-muted-foreground/)
+    assert.match(whaleSelectedHtml, /<svg[^>]*lucide-sliders-vertical[^>]*text-muted-foreground/)
   })
 })
 

@@ -4,6 +4,16 @@ import path from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import { ByteBuffer } from "flatbuffers"
+import React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+
+import { KitConfigPanel, KitOptionRow } from "@/components/inspector/KitConfigPanel"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { kitOptionDefinitionsFor } from "@/kits/optionSchema"
+import {
+  columnTextFontFamilies,
+  columnTextFontFamilyOption,
+} from "@/vendor/data-wind/data/columnChart"
 
 import {
   COMPONENT_SUBCATEGORIES,
@@ -1293,6 +1303,127 @@ describe("Phase 2 Parity: free-000 Charts, MainVisual Hybrid, Text/Buttons, & Ki
     assert.equal(Number.isNaN(areaPad[0]), true, "diy with undefined left (leftFirst idx 0) must stay auto (NaN)")
     assert.equal(areaModes[3], "auto")
     assert.equal(areaModes[0], "auto")
+  })
+
+  it("encodes light-036 search hover/click nine-patch into activeStyle separately from default hoverStyle", () => {
+    const entry = mustKit("light-036")
+    const layers = importKitToLayers(entry, readTemplateFromDisk(entry), {
+      boardWidthPx: 1920,
+      boardHeightPx: 1080,
+    })
+    const searchLayer = layers.find((l) => l.kit?.widgetType === "widget.basic.search")
+    assert.ok(searchLayer, "light-036 should import widget.basic.search")
+
+    const encoded = encodeKitSnapshot(searchLayer)
+    assert.ok(encoded, "search layer should encode DTKT")
+    const unpacked = KitSnapshot.getRootAsKitSnapshot(new ByteBuffer(encoded.snapshot)).unpack()
+    assert.equal(unpacked.kind, KitKind.Search)
+    assert.equal(unpacked.tabWidth, 56)
+    assert.equal(unpacked.menuIconKey, "")
+    assert.ok(
+      String(unpacked.hoverStyle?.fill?.bgImageKey ?? "").includes("b49274b4"),
+      `Expected default button texture b49274b4 in hoverStyle, got ${unpacked.hoverStyle?.fill?.bgImageKey}`,
+    )
+    assert.ok(
+      String(unpacked.activeStyle?.fill?.bgImageKey ?? "").includes("4e730980"),
+      `Expected hover button texture 4e730980 in activeStyle, got ${unpacked.activeStyle?.fill?.bgImageKey}`,
+    )
+    assert.equal(unpacked.activeStyle?.fill?.bgFit, KitImageFit.NinePatch)
+    assert.ok(unpacked.activeStyle?.fill?.ninePatch, "Expected ninePatch on activeStyle fill")
+
+    const overridden: EditableLayer = {
+      ...searchLayer,
+      kit: {
+        ...searchLayer.kit!,
+        source: {
+          ...searchLayer.kit!.source,
+          options: {
+            ...(searchLayer.kit!.source.options as Record<string, unknown>),
+            "button-use-nine-patch-hover": true,
+            "button-nine-patch-hover": { top: 10, right: 20, bottom: 10, left: 20 },
+          },
+        },
+      },
+    }
+    const encodedOverride = encodeKitSnapshot(overridden)
+    assert.ok(encodedOverride, "overridden search layer should encode DTKT")
+    const unpackedOverride = KitSnapshot.getRootAsKitSnapshot(
+      new ByteBuffer(encodedOverride.snapshot),
+    ).unpack()
+    assert.equal(unpackedOverride.activeStyle?.fill?.bgFit, KitImageFit.NinePatch)
+    assert.equal(unpackedOverride.activeStyle?.fill?.ninePatch?.top, 10)
+    assert.equal(unpackedOverride.activeStyle?.fill?.ninePatch?.right, 20)
+    assert.equal(unpackedOverride.activeStyle?.fill?.ninePatch?.bottom, 10)
+    assert.equal(unpackedOverride.activeStyle?.fill?.ninePatch?.left, 20)
+  })
+
+  it("normalizes quoted font family in china-red-000 table-v3 without expanding columnTextFontFamilies", () => {
+    const entry = mustKit("china-red-000")
+    const layers = importKitToLayers(entry, readTemplateFromDisk(entry), {
+      boardWidthPx: 1920,
+      boardHeightPx: 1080,
+    })
+    const tableLayer = layers.find(
+      (l) => l.name === "表格1" && l.kit?.widgetType === "widget.basic.table-v3",
+    )
+    assert.ok(tableLayer, "china-red-000 should include 表格1 (widget.basic.table-v3)")
+    const headerFont = (tableLayer.kit?.source.options as Record<string, unknown> | undefined)?.[
+      "header-font"
+    ] as { family?: string } | undefined
+    assert.equal(headerFont?.family, '"思源黑体 CN"')
+    assert.equal(columnTextFontFamilyOption(headerFont.family), "board-cjk")
+    assert.equal(
+      columnTextFontFamilies.find((opt) => opt.value === "board-cjk")?.label,
+      "思源黑体 CN",
+    )
+
+    const panelHtml = renderToStaticMarkup(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(KitConfigPanel, {
+          layer: tableLayer,
+          onUpdateLayer: () => {},
+        }),
+      ),
+    )
+    assert.ok(panelHtml.includes("行配置"), "KitConfigPanel should render 行配置 section for table-v3")
+    assert.ok(
+      !panelHtml.includes("&quot;思源黑体 CN&quot;"),
+      "KitConfigPanel must not render raw quoted font name",
+    )
+
+    const defs = kitOptionDefinitionsFor("widget.basic.table-v3", "style")
+    const defsByKey = new Map(defs.map((d) => [d.key, d]))
+    const headerFontDef = defsByKey.get("header-font")
+    assert.ok(headerFontDef, "table-v3 style schema should include header-font")
+    const rowHtml = renderToStaticMarkup(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(KitOptionRow, {
+          idPrefix: "test-table-v3",
+          def: headerFontDef,
+          sourceType: "widget.basic.table-v3",
+          rawVal: headerFont,
+          disabled: false,
+          defsByKey,
+          effectiveOptions: (tableLayer.kit?.source.options as Record<string, unknown>) ?? {},
+          privateFields: [],
+          dataConditions: [],
+          onPatch: () => {},
+        }),
+      ),
+    )
+    assert.ok(
+      rowHtml.includes('role="combobox"') && rowHtml.includes('aria-label="文字字体"'),
+      "header-font must render a Select combobox labeled 文字字体",
+    )
+    assert.ok(
+      !rowHtml.includes("&quot;思源黑体 CN&quot;"),
+      "header-font row must not render raw quoted font name",
+    )
+    assert.equal(columnTextFontFamilies.length, 32)
   })
 })
 

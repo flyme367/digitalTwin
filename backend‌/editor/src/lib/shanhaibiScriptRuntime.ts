@@ -90,6 +90,130 @@ export interface ExtractedCustomPropDef {
   step?: number
   options?: Array<{ label: string; value: string | number }>
   accept?: string
+  unit?: string
+  valueType?: "int" | "float"
+  showInput?: boolean
+  inputWidth?: number
+  generics?: Array<{ key: string; label?: string; type?: string }>
+  hideGeneric?: boolean
+  isMultiple?: boolean
+  rows?: number
+  format?: string
+  minFields?: number
+  maxFields?: number
+  readonly?: boolean
+}
+
+export type BoundFieldRef =
+  | string
+  | {
+      field: string
+      sourceId?: string
+      tableId?: string
+      label?: string
+    }
+
+export function normalizeBoundFieldList(
+  raw: unknown,
+): Array<{ field: string; sourceId?: string; tableId?: string }> {
+  const out: Array<{ field: string; sourceId?: string; tableId?: string }> = []
+  const seen = new Set<string>()
+  const pushItem = (fieldRaw: string, sourceId?: string, tableId?: string) => {
+    const field = fieldRaw.trim()
+    if (!field) return
+    const key = `${sourceId ?? ""}\0${tableId ?? ""}\0${field}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({
+      field,
+      ...(sourceId ? { sourceId } : {}),
+      ...(tableId ? { tableId } : {}),
+    })
+  }
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === "string") {
+        pushItem(item)
+      } else if (item && typeof item === "object") {
+        const rec = item as Record<string, unknown>
+        const f =
+          typeof rec.field === "string"
+            ? rec.field
+            : typeof rec.token === "string"
+              ? rec.token
+              : typeof rec.name === "string"
+                ? rec.name
+                : ""
+        const sourceId = typeof rec.sourceId === "string" && rec.sourceId ? rec.sourceId : undefined
+        const tableId = typeof rec.tableId === "string" && rec.tableId ? rec.tableId : undefined
+        if (f) pushItem(f, sourceId, tableId)
+      }
+    }
+    return out
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim()
+    if (!trimmed) return out
+    if (trimmed.includes(",")) {
+      for (const seg of trimmed.split(",")) pushItem(seg)
+    } else {
+      pushItem(trimmed)
+    }
+    return out
+  }
+  if (raw && typeof raw === "object") {
+    const rec = raw as Record<string, unknown>
+    const f =
+      typeof rec.field === "string"
+        ? rec.field
+        : typeof rec.token === "string"
+          ? rec.token
+          : typeof rec.name === "string"
+            ? rec.name
+            : ""
+    if (f) {
+      pushItem(
+        f,
+        typeof rec.sourceId === "string" ? rec.sourceId : undefined,
+        typeof rec.tableId === "string" ? rec.tableId : undefined,
+      )
+    }
+  }
+  return out
+}
+
+export interface LinkageConditionItem {
+  name: string
+  value: unknown
+}
+
+export function normalizeLinkageConditions(input: unknown): LinkageConditionItem[] {
+  if (!input) return []
+  if (Array.isArray(input)) {
+    const out: LinkageConditionItem[] = []
+    for (const item of input) {
+      if (!item || typeof item !== "object") continue
+      const rec = item as Record<string, unknown>
+      if (typeof rec.name === "string" && rec.name.trim()) {
+        out.push({ name: rec.name.trim(), value: rec.value })
+      } else {
+        for (const [k, v] of Object.entries(rec)) {
+          if (k.trim()) out.push({ name: k.trim(), value: v })
+        }
+      }
+    }
+    return out
+  }
+  if (typeof input === "object") {
+    const rec = input as Record<string, unknown>
+    if (typeof rec.name === "string" && rec.name.trim() && "value" in rec) {
+      return [{ name: rec.name.trim(), value: rec.value }]
+    }
+    return Object.entries(rec)
+      .filter(([k]) => k.trim().length > 0)
+      .map(([k, v]) => ({ name: k.trim(), value: v }))
+  }
+  return []
 }
 
 export interface ShanhaibiCustomDescriptor<T = unknown> {
@@ -131,11 +255,12 @@ export interface ShanhaibiFileHandle {
 }
 
 function decodeDataUriBytes(dataUri: string): { mime: string; bytes: Uint8Array } | null {
-  const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(dataUri)
+  const match = /^data:([^,]*),(.*)$/is.exec(dataUri)
   if (!match) return null
-  const mime = match[1] || "application/octet-stream"
-  const isBase64 = Boolean(match[2])
-  const body = match[3] ?? ""
+  const header = match[1] ?? ""
+  const body = match[2] ?? ""
+  const isBase64 = /;base64$/i.test(header)
+  const mime = header.split(";")[0]?.trim() || "application/octet-stream"
   if (isBase64) {
     if (typeof atob === "function") {
       const bin = atob(body)
@@ -157,7 +282,7 @@ export function createShanhaibiFileHandle(rawUrl = ""): ShanhaibiFileHandle {
     value: rawUrl,
     get relativePath() {
       const u = getCleanUrl()
-      if (!u || u.startsWith("data:")) return ""
+      if (!u || /^data:/i.test(u)) return ""
       try {
         if (/^https?:\/\//i.test(u)) {
           return new URL(u).pathname
@@ -170,7 +295,7 @@ export function createShanhaibiFileHandle(rawUrl = ""): ShanhaibiFileHandle {
     async readAsArrayBuffer(): Promise<ArrayBuffer> {
       const u = getCleanUrl()
       if (!u) return new ArrayBuffer(0)
-      if (u.startsWith("data:")) {
+      if (/^data:/i.test(u)) {
         const parsed = decodeDataUriBytes(u)
         if (!parsed) return new ArrayBuffer(0)
         return parsed.bytes.buffer.slice(
@@ -197,7 +322,7 @@ export function createShanhaibiFileHandle(rawUrl = ""): ShanhaibiFileHandle {
     },
     async readAsBlob(): Promise<Blob> {
       const u = getCleanUrl()
-      if (u.startsWith("data:")) {
+      if (/^data:/i.test(u)) {
         const parsed = decodeDataUriBytes(u)
         const bytes = parsed?.bytes ?? new Uint8Array(0)
         const slice = bytes.buffer.slice(
@@ -333,61 +458,114 @@ export function ensureShanhaibiIframeHandle(
 export interface ShanhaibiFieldHandle {
   readonly __isShanhaibiFieldHandle: true
   column: string
+  columns: string[]
   readData: (
-    callback: (values: unknown[]) => void,
+    callback: (data: unknown) => void,
     options?: ReadDataOptions,
   ) => () => void
   readDataAsync: (options?: ReadDataOptions) => Promise<unknown[]>
 }
 
 export function createShanhaibiFieldHandle(
-  initialColumn: string,
+  initialColumn: string | readonly string[],
   hostElementGetter: () => ShanhaibiElementHandle | null,
+  rowsResolver?: (cols: readonly string[]) => Record<string, unknown>[],
 ): ShanhaibiFieldHandle {
-  const extractCol = (rows: Record<string, unknown>[], colName: string): unknown[] => {
-    if (rows.length === 0) return []
-    const effectiveCol = colName || Object.keys(rows[0] ?? {})[0] || ""
-    if (!effectiveCol) return []
-    return rows.map((r) => r[effectiveCol])
+  let boundColumns: string[] = Array.isArray(initialColumn)
+    ? initialColumn.map((c) => String(c).trim()).filter(Boolean)
+    : typeof initialColumn === "string" && initialColumn.trim()
+      ? [initialColumn.trim()]
+      : []
+
+  const resolveFormatted = (options?: ReadDataOptions): unknown[] => {
+    const el = hostElementGetter()
+    const rawRows = rowsResolver
+      ? rowsResolver(boundColumns)
+      : el
+        ? el.getFullData()
+        : []
+    const cols =
+      boundColumns.length > 0
+        ? boundColumns
+        : rawRows.length > 0
+          ? Object.keys(rawRows[0] ?? {}).slice(0, 1)
+          : []
+    if (cols.length === 0) return []
+    const formatted = formatDatasetRows(rawRows, options?.dataFormat ?? "row", cols)
+    return Array.isArray(formatted) ? formatted : []
   }
+
   const handle: ShanhaibiFieldHandle = {
     __isShanhaibiFieldHandle: true,
-    column: initialColumn,
-    readData(callback, options) {
-      const el = hostElementGetter()
-      if (!el) {
-        callback([])
-        return () => {}
-      }
-      return el.readData(
-        [],
-        (raw) => {
-          const rows = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []
-          callback(extractCol(rows, handle.column))
-        },
-        { ...options, dataFormat: "object" },
-      )
+    get column() {
+      return boundColumns[0] ?? ""
     },
-    async readDataAsync(): Promise<unknown[]> {
+    set column(val: string) {
+      const clean = typeof val === "string" ? val.trim() : ""
+      boundColumns = clean ? [clean] : []
+    },
+    get columns() {
+      return [...boundColumns]
+    },
+    set columns(cols: string[]) {
+      boundColumns = Array.isArray(cols)
+        ? cols.map((c) => String(c).trim()).filter(Boolean)
+        : []
+    },
+    readData(callback, options) {
+      const deliver = () => callback(resolveFormatted(options))
+      deliver()
       const el = hostElementGetter()
-      if (!el) return []
-      const raw = await el.readDataAsync([], { dataFormat: "object" })
-      const rows = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []
-      return extractCol(rows, handle.column)
+      if (el && options?.callbackOnDataChanged) {
+        const onChanged = () => deliver()
+        el.addEventListener("data-changed", onChanged)
+        return () => el.removeEventListener("data-changed", onChanged)
+      }
+      return () => {}
+    },
+    async readDataAsync(options?: ReadDataOptions): Promise<unknown[]> {
+      return resolveFormatted(options)
     },
   }
+  Object.defineProperty(handle, "__hostElementGetter", {
+    value: hostElementGetter,
+    enumerable: false,
+  })
+  Object.defineProperty(handle, "__rowsResolver", {
+    value: rowsResolver,
+    enumerable: false,
+  })
   return handle
 }
 
 const decimalFn = (
   value = 0,
-  options?: { min?: number; max?: number; step?: number; slider?: boolean; label?: string },
+  options?: {
+    min?: number
+    max?: number
+    step?: number
+    slider?: boolean
+    label?: string
+    unit?: string
+    type?: "int" | "float"
+    showInput?: boolean
+    inputWidth?: number
+  },
 ) => makeDescriptor("decimal", Number.isFinite(value) ? value : 0, options)
 export const Decimal = Object.assign(decimalFn, { default: decimalFn })
 
 const vectorFn = (
   value: number[] = [0, 0, 0],
-  options?: { min?: number; max?: number; step?: number; labels?: string[]; label?: string },
+  options?: {
+    min?: number
+    max?: number
+    step?: number
+    labels?: string[]
+    label?: string
+    generics?: Array<{ key: string; label?: string; type?: string }>
+    unit?: string
+    hideGeneric?: boolean
+  },
 ) => {
   const clean = Array.isArray(value) ? value.map((n) => (Number.isFinite(n) ? Number(n) : 0)) : [0, 0, 0]
   return makeDescriptor("vector", clean, options)
@@ -395,10 +573,12 @@ const vectorFn = (
 export const Vector = Object.assign(vectorFn, { default: vectorFn })
 
 const selectFn = (
-  value: string | number = "",
+  value: string | number | Array<string | number> = "",
   options?: {
     items?: Array<{ label: string; value: string | number } | string | number>
     options?: Array<{ label: string; value: string | number } | string | number>
+    selectChoices?: Array<{ label: string; value: string | number } | string | number>
+    isMultiple?: boolean
     label?: string
   },
 ) => makeDescriptor("select", value, options as Record<string, unknown> | undefined)
@@ -416,39 +596,116 @@ export const Paragraph = Object.assign(paragraphFn, { default: paragraphFn })
 
 const fontFn = (
   value:
-    | { family?: string; size?: number; color?: string; bold?: boolean; italic?: boolean }
-    | string = { family: "sans-serif", size: 14, color: "#ffffff" },
-  options?: { label?: string },
+    | {
+        family?: string
+        size?: number
+        color?: string
+        bold?: boolean
+        italic?: boolean
+        underline?: boolean
+        "line-through"?: boolean
+      }
+    | string = { family: "", size: 12, color: "#fff", bold: false, italic: false },
+  options?: { label?: string; bold?: boolean; italic?: boolean; underline?: boolean; "line-through"?: boolean },
 ) => makeDescriptor("font", value, options)
 export const Font = Object.assign(fontFn, { default: fontFn })
 
-const fileFn = (value = "", options?: { accept?: string; label?: string }) =>
-  makeDescriptor("file", typeof value === "string" ? value : "", options)
+const fileFn = (
+  value: string | string[] = "",
+  options?: { accept?: string; format?: string; isMultiple?: boolean; label?: string },
+) => makeDescriptor("file", Array.isArray(value) ? value : typeof value === "string" ? value : "", options)
 export const File = Object.assign(fileFn, { default: fileFn })
 
-const fieldFn = (options?: { column?: string; label?: string }) =>
+const fieldFn = (options?: { column?: string; minFields?: number; maxFields?: number; label?: string }) =>
   makeDescriptor("field", options?.column ?? "", options)
+
+function readMergedFieldsSync(
+  fieldOrFields: ShanhaibiFieldHandle | readonly ShanhaibiFieldHandle[] | null | undefined,
+  options?: ReadDataOptions,
+): unknown[] {
+  const fields = Array.isArray(fieldOrFields)
+    ? fieldOrFields.filter((f): f is ShanhaibiFieldHandle => Boolean(f && typeof f === "object"))
+    : fieldOrFields
+      ? [fieldOrFields as ShanhaibiFieldHandle]
+      : []
+  if (fields.length === 0) return []
+  if (fields.length === 1) {
+    let result: unknown[] = []
+    fields[0]!.readData((d) => {
+      result = Array.isArray(d) ? d : []
+    }, { ...options, callbackOnDataChanged: false })
+    return result
+  }
+  const mergedCols: string[] = []
+  let rows: Record<string, unknown>[] = []
+  for (const f of fields) {
+    const fCols = Array.isArray(f.columns) && f.columns.length > 0 ? f.columns : f.column ? [f.column] : []
+    for (const col of fCols) {
+      if (!mergedCols.includes(col)) mergedCols.push(col)
+    }
+    if (rows.length === 0) {
+      const resolver = (f as unknown as { __rowsResolver?: (c: readonly string[]) => Record<string, unknown>[] })
+        .__rowsResolver
+      const hostGetter = (f as unknown as { __hostElementGetter?: () => ShanhaibiElementHandle | null })
+        .__hostElementGetter
+      if (typeof resolver === "function") {
+        rows = resolver(mergedCols)
+      } else {
+        rows = hostGetter?.()?.getFullData() ?? []
+      }
+    }
+  }
+  if (mergedCols.length === 0) return []
+  const formatted = formatDatasetRows(rows, options?.dataFormat ?? "row", mergedCols)
+  return Array.isArray(formatted) ? formatted : []
+}
+
 export const Field = Object.assign(fieldFn, {
   default: fieldFn,
   readData(
-    field: ShanhaibiFieldHandle | null | undefined,
+    field: ShanhaibiFieldHandle | readonly ShanhaibiFieldHandle[] | null | undefined,
     callback: (values: unknown[]) => void,
     options?: ReadDataOptions,
   ) {
-    if (field && typeof field.readData === "function") {
-      return field.readData(callback, options)
+    const fields = Array.isArray(field)
+      ? field.filter((f): f is ShanhaibiFieldHandle => Boolean(f && typeof f === "object"))
+      : field
+        ? [field as ShanhaibiFieldHandle]
+        : []
+    if (fields.length === 0) {
+      callback([])
+      return () => {}
     }
-    callback([])
+    if (fields.length === 1) {
+      return fields[0]!.readData((data) => callback(Array.isArray(data) ? data : []), options)
+    }
+    const deliver = () => callback(readMergedFieldsSync(fields, options))
+    deliver()
+    if (options?.callbackOnDataChanged) {
+      const unsubs: Array<() => void> = []
+      const seenHosts = new Set<ShanhaibiElementHandle>()
+      for (const f of fields) {
+        const hostGetter = (f as unknown as { __hostElementGetter?: () => ShanhaibiElementHandle | null })
+          .__hostElementGetter
+        const el = hostGetter?.() ?? null
+        if (el && !seenHosts.has(el)) {
+          seenHosts.add(el)
+          const onChanged = () => deliver()
+          el.addEventListener("data-changed", onChanged)
+          unsubs.push(() => el.removeEventListener("data-changed", onChanged))
+        }
+      }
+      return () => {
+        for (const fn of unsubs) fn()
+      }
+    }
     return () => {}
   },
   async readDataAsync(
-    field: ShanhaibiFieldHandle | null | undefined,
+    field: ShanhaibiFieldHandle | readonly ShanhaibiFieldHandle[] | null | undefined,
     options?: ReadDataOptions,
   ): Promise<unknown[]> {
-    if (field && typeof field.readDataAsync === "function") {
-      return await field.readDataAsync(options)
-    }
-    return []
+    return readMergedFieldsSync(field, options)
   },
 })
 
@@ -508,6 +765,14 @@ const RESERVED_METHOD_NAMES = new Set([
   "onEnable",
   "onDisable",
   "onPropertyChanged",
+  "on_enable",
+  "on_disable",
+  "on_property_changed",
+  "on_init",
+  "on_tick",
+  "on_telemetry",
+  "on_event",
+  "on_destroy",
   "init",
   "onMount",
   "onReady",
@@ -519,21 +784,396 @@ const RESERVED_METHOD_NAMES = new Set([
   "project",
   "iframe",
   "enabled",
+  "props",
 ])
 
-/**
- * Statically extracts custom properties (`Element.empty()`, `ElementArray.empty()`,
- * `Decimal.default(...)`, `Vector.default(...)`, `Select.default(...)`, `Color.default(...)`,
- * `Paragraph.default(...)`, `Font.default(...)`, `File.default(...)`, `Field.default(...)`,
- * and primitive public class fields) from an Extension script for auto-generating the
- * Inspector Custom Property Panel (`自定义属性面板`).
- */
-export function extractExtensionCustomPropertyDefs(
-  rawCode: string | undefined | null,
-): ExtractedCustomPropDef[] {
-  if (typeof rawCode !== "string" || !rawCode.trim()) return []
+function stripQuotedString(raw: string): string | null {
+  const s = raw.trim()
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1)
+  }
+  return null
+}
+
+function splitTopLevelComma(src: string): string[] {
+  const parts: string[] = []
+  let depthParen = 0
+  let depthBrace = 0
+  let depthBracket = 0
+  let inQuote: string | null = null
+  let start = 0
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i]!
+    if (inQuote) {
+      if (ch === "\\") {
+        i += 1
+        continue
+      }
+      if (ch === inQuote) inQuote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch
+      continue
+    }
+    if (ch === "(") depthParen += 1
+    else if (ch === ")") depthParen = Math.max(0, depthParen - 1)
+    else if (ch === "{") depthBrace += 1
+    else if (ch === "}") depthBrace = Math.max(0, depthBrace - 1)
+    else if (ch === "[") depthBracket += 1
+    else if (ch === "]") depthBracket = Math.max(0, depthBracket - 1)
+    else if (ch === "," && depthParen === 0 && depthBrace === 0 && depthBracket === 0) {
+      parts.push(src.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  const tail = src.slice(start).trim()
+  if (tail) parts.push(tail)
+  return parts
+}
+
+function findMatchingDelimiter(src: string, openIdx: number, openCh: string, closeCh: string): number {
+  let depth = 0
+  let inQuote: string | null = null
+  for (let i = openIdx; i < src.length; i += 1) {
+    const ch = src[i]!
+    if (inQuote) {
+      if (ch === "\\") {
+        i += 1
+        continue
+      }
+      if (ch === inQuote) inQuote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch
+      continue
+    }
+    if (ch === openCh) depth += 1
+    else if (ch === closeCh) {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+function parseDescriptorFromCall(
+  name: string,
+  ctorName: string,
+  argsSrc: string,
+  readonly?: boolean,
+): ExtractedCustomPropDef | null {
+  const args = splitTopLevelComma(argsSrc)
+  const sep = "="
+  const braceArgs = args.filter((a) => a.startsWith("{") && a.endsWith("}"))
+  const optsBlock =
+    braceArgs.length >= 2
+      ? braceArgs[braceArgs.length - 1]!
+      : (braceArgs[0] ?? argsSrc)
+
+  const parseNumOpt = (optKey: string): number | undefined => {
+    const m = new RegExp(`\\b${optKey}\\s*${sep}\\s*([+-]?\\d+(?:\\.\\d+)?)`).exec(optsBlock)
+    return m ? Number(m[1]) : undefined
+  }
+  const parseStrOpt = (optKey: string): string | undefined => {
+    const m = new RegExp(`\\b${optKey}\\s*${sep}\\s*(?:"([^"]*)"|'([^']*)')`).exec(optsBlock)
+    return m ? (m[1] ?? m[2] ?? "") : undefined
+  }
+  const parseBoolOpt = (optKey: string): boolean | undefined => {
+    const m = new RegExp(`\\b${optKey}\\s*${sep}\\s*(true|false)\\b`).exec(optsBlock)
+    return m ? m[1] === "true" : undefined
+  }
+
+  const label = parseStrOpt("label") || name
+  const roFlag = readonly ? { readonly: true } : {}
+
+  switch (ctorName) {
+    case "Element":
+      return { name, label, kind: "element", defaultValue: "", ...roFlag }
+    case "ElementArray":
+      return { name, label, kind: "elementArray", defaultValue: [], ...roFlag }
+    case "Decimal": {
+      const firstNum = args[0] && /^[+-]?\d+(?:\.\d+)?$/.test(args[0]) ? Number(args[0]) : 0
+      const unit = parseStrOpt("unit")
+      const rawType = parseStrOpt("valueType") ?? parseStrOpt("type")
+      const valueType = rawType === "int" || rawType === "float" ? rawType : undefined
+      const showInput = parseBoolOpt("showInput")
+      const inputWidth = parseNumOpt("inputWidth")
+      return {
+        name,
+        label,
+        kind: "decimal",
+        defaultValue: firstNum,
+        min: parseNumOpt("min"),
+        max: parseNumOpt("max"),
+        step: parseNumOpt("step"),
+        ...(unit ? { unit } : {}),
+        ...(valueType ? { valueType } : {}),
+        ...(showInput !== undefined ? { showInput } : {}),
+        ...(inputWidth !== undefined ? { inputWidth } : {}),
+        ...roFlag,
+      }
+    }
+    case "Vector": {
+      const firstArg = args[0] ?? ""
+      const innerMatch = /^\{([\s\S]*)\}$/.exec(firstArg)
+      const vec = innerMatch
+        ? innerMatch[1]!
+            .split(",")
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isFinite(n))
+        : [0, 0, 0]
+      const generics: Array<{ key: string; label?: string; type?: string }> = []
+      const genMatch = new RegExp(
+        `\\bgenerics\\s*${sep}\\s*(?:\\[|\\{)([\\s\\S]*?)(?:\\]|\\})`,
+      ).exec(optsBlock)
+      if (genMatch) {
+        const entryRe = /\{([^}]*)\}/g
+        let gm: RegExpExecArray | null
+        while ((gm = entryRe.exec(genMatch[1]!)) !== null) {
+          const body = gm[1]!
+          const km = new RegExp(`\\bkey\\s*${sep}\\s*["']([^"']+)["']`).exec(body)
+          const lm = new RegExp(`\\blabel\\s*${sep}\\s*["']([^"']+)["']`).exec(body)
+          const tm = new RegExp(`\\btype\\s*${sep}\\s*["']([^"']+)["']`).exec(body)
+          if (km?.[1]) {
+            generics.push({
+              key: km[1],
+              ...(lm?.[1] ? { label: lm[1] } : {}),
+              ...(tm?.[1] ? { type: tm[1] } : {}),
+            })
+          }
+        }
+      }
+      const unit = parseStrOpt("unit")
+      const hideGeneric = parseBoolOpt("hideGeneric")
+      return {
+        name,
+        label,
+        kind: "vector",
+        defaultValue: vec.length > 0 ? vec : [0, 0, 0],
+        min: parseNumOpt("min"),
+        max: parseNumOpt("max"),
+        step: parseNumOpt("step"),
+        ...(generics.length > 0 ? { generics } : {}),
+        ...(unit ? { unit } : {}),
+        ...(hideGeneric !== undefined ? { hideGeneric } : {}),
+        ...roFlag,
+      }
+    }
+    case "Select": {
+      const firstArg = args[0] ?? ""
+      let defaultVal: string | number | Array<string | number> = ""
+      const strVal = stripQuotedString(firstArg)
+      if (strVal !== null) defaultVal = strVal
+      else if (/^[+-]?\d+(?:\.\d+)?$/.test(firstArg)) defaultVal = Number(firstArg)
+      else if (firstArg.startsWith("{") && !firstArg.includes("=")) {
+        const inner = firstArg.slice(1, -1)
+        defaultVal = splitTopLevelComma(inner)
+          .map((item) => {
+            const q = stripQuotedString(item)
+            if (q !== null) return q
+            const n = Number(item)
+            return Number.isFinite(n) ? n : item
+          })
+          .filter((x) => x !== "")
+      }
+      const options: Array<{ label: string; value: string | number }> = []
+      const optPairRe =
+        /\{\s*(?:label\s*=\s*["']([^"']+)["']\s*,\s*value\s*=\s*(?:["']([^"']*)["']|([+-]?\d+(?:\.\d+)?))|value\s*=\s*(?:["']([^"']*)["']|([+-]?\d+(?:\.\d+)?))\s*,\s*label\s*=\s*["']([^"']+)["'])\s*,?\s*\}/g
+      let pm: RegExpExecArray | null
+      while ((pm = optPairRe.exec(optsBlock)) !== null) {
+        const optLabel = pm[1] ?? pm[6] ?? ""
+        const optValStr = pm[2] ?? pm[4]
+        const optValNum = pm[3] ?? pm[5]
+        if (optLabel) {
+          options.push({
+            label: optLabel,
+            value: optValStr !== undefined ? optValStr : Number(optValNum),
+          })
+        }
+      }
+      if (options.length === 0) {
+        const listKeyMatch = /\b(?:selectChoices|options|items)\s*=\s*\{/.exec(optsBlock)
+        if (listKeyMatch) {
+          const openIdx = optsBlock.indexOf("{", listKeyMatch.index)
+          const closeIdx = findMatchingDelimiter(optsBlock, openIdx, "{", "}")
+          if (closeIdx > openIdx) {
+            const inner = optsBlock.slice(openIdx + 1, closeIdx)
+            for (const rawItem of splitTopLevelComma(inner)) {
+              const q = stripQuotedString(rawItem)
+              if (q !== null && q.length > 0) {
+                options.push({ label: q, value: q })
+              } else if (/^[+-]?\d+(?:\.\d+)?$/.test(rawItem)) {
+                const n = Number(rawItem)
+                options.push({ label: String(n), value: n })
+              }
+            }
+          }
+        }
+      }
+      const isMultiple = parseBoolOpt("isMultiple") ?? Array.isArray(defaultVal)
+      return {
+        name,
+        label,
+        kind: "select",
+        defaultValue: defaultVal,
+        ...(options.length > 0 ? { options } : {}),
+        ...(isMultiple ? { isMultiple: true } : {}),
+        ...roFlag,
+      }
+    }
+    case "Color": {
+      const cVal = stripQuotedString(args[0] ?? "") || "#38bdf8"
+      return { name, label, kind: "color", defaultValue: cVal, ...roFlag }
+    }
+    case "Paragraph": {
+      const pVal = stripQuotedString(args[0] ?? "") ?? ""
+      const rows = parseNumOpt("rows")
+      return {
+        name,
+        label,
+        kind: "paragraph",
+        defaultValue: pVal,
+        ...(rows !== undefined ? { rows } : {}),
+        ...roFlag,
+      }
+    }
+    case "Font": {
+      const firstArg = args[0] ?? ""
+      const fontDefault: Record<string, unknown> = {
+        family: "",
+        size: 12,
+        color: "#ffffff",
+        bold: false,
+        italic: false,
+        underline: false,
+        "line-through": false,
+      }
+      if (firstArg.startsWith("{") && firstArg.endsWith("}")) {
+        const famM = new RegExp(`\\bfamily\\s*${sep}\\s*["']([^"']*)["']`).exec(firstArg)
+        const szM = new RegExp(`\\bsize\\s*${sep}\\s*(\\d+(?:\\.\\d+)?)`).exec(firstArg)
+        const colM = new RegExp(`\\bcolor\\s*${sep}\\s*["']([^"']+)["']`).exec(firstArg)
+        const boldM = new RegExp(`\\bbold\\s*${sep}\\s*(true|false)`).exec(firstArg)
+        const italicM = new RegExp(`\\bitalic\\s*${sep}\\s*(true|false)`).exec(firstArg)
+        const underM = new RegExp(`\\bunderline\\s*${sep}\\s*(true|false)`).exec(firstArg)
+        const strikeM = new RegExp(`["']line-through["']\\s*${sep}\\s*(true|false)`).exec(firstArg)
+        if (famM) fontDefault.family = famM[1]
+        if (szM) fontDefault.size = Number(szM[1])
+        if (colM) fontDefault.color = colM[1]
+        if (boldM) fontDefault.bold = boldM[1] === "true"
+        if (italicM) fontDefault.italic = italicM[1] === "true"
+        if (underM) fontDefault.underline = underM[1] === "true"
+        if (strikeM) fontDefault["line-through"] = strikeM[1] === "true"
+      }
+      return {
+        name,
+        label,
+        kind: "font",
+        defaultValue: fontDefault,
+        ...roFlag,
+      }
+    }
+    case "File": {
+      const firstArg = args[0] ?? ""
+      const strVal = stripQuotedString(firstArg)
+      const arrMatch = /^\{([\s\S]*)\}$/.exec(firstArg)
+      const isArr = Boolean(arrMatch && !firstArg.includes("="))
+      const defaultVal = isArr
+        ? splitTopLevelComma(arrMatch![1]!)
+            .map((s) => stripQuotedString(s) ?? "")
+            .filter(Boolean)
+        : (strVal ?? "")
+      const format = parseStrOpt("format") ?? parseStrOpt("accept")
+      const isMultiple = isArr || parseBoolOpt("isMultiple") === true
+      return {
+        name,
+        label,
+        kind: "file",
+        defaultValue: defaultVal,
+        ...(format ? { accept: format, format } : {}),
+        ...(isMultiple ? { isMultiple: true } : {}),
+        ...roFlag,
+      }
+    }
+    case "Field": {
+      const column = parseStrOpt("column") ?? ""
+      const minFields = parseNumOpt("minFields")
+      const maxFields = parseNumOpt("maxFields")
+      return {
+        name,
+        label,
+        kind: "field",
+        defaultValue: column,
+        ...(minFields !== undefined ? { minFields } : {}),
+        ...(maxFields !== undefined ? { maxFields } : {}),
+        ...roFlag,
+      }
+    }
+  }
+  return null
+}
+
+function stripLuaCommentsAndTrackReadonly(rawCode: string): {
+  code: string
+  readonlyHints: Set<string>
+} {
+  // Strip `--[[ ... ]]` block comments while preserving newlines, and `-- ...` line comments.
+  // Record `-- @readonly` hints attached to the line immediately preceding a declaration.
+  const withoutBlocks = rawCode.replace(/--\[\[[\s\S]*?\]\]/g, (m) => m.replace(/[^\n]/g, " "))
+  const readonlyHints = new Set<string>()
+  const lines = withoutBlocks.split(/\r?\n/)
+  const outLines: string[] = []
+  let pendingReadonly = false
+  for (const rawLine of lines) {
+    let inQuote: string | null = null
+    let commentStart = -1
+    for (let i = 0; i < rawLine.length; i += 1) {
+      const ch = rawLine[i]!
+      if (inQuote) {
+        if (ch === "\\") {
+          i += 1
+          continue
+        }
+        if (ch === inQuote) inQuote = null
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch
+        continue
+      }
+      if (ch === "-" && rawLine[i + 1] === "-") {
+        commentStart = i
+        break
+      }
+    }
+    const codePart = commentStart >= 0 ? rawLine.slice(0, commentStart) : rawLine
+    const commentPart = commentStart >= 0 ? rawLine.slice(commentStart + 2).trim() : ""
+    const trimmedCode = codePart.trim()
+    if (!trimmedCode) {
+      if (commentPart.includes("@readonly")) {
+        pendingReadonly = true
+      }
+      outLines.push("")
+      continue
+    }
+    if (pendingReadonly || commentPart.includes("@readonly")) {
+      const keyMatch = /^(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*)\s*=/.exec(
+        trimmedCode,
+      )
+      if (keyMatch?.[1]) readonlyHints.add(keyMatch[1])
+    }
+    pendingReadonly = false
+    outLines.push(codePart)
+  }
+  return { code: outLines.join("\n"), readonlyHints }
+}
+
+function extractLuaCustomPropertyDefs(rawCode: string): ExtractedCustomPropDef[] {
   const defs: ExtractedCustomPropDef[] = []
   const seen = new Set<string>()
+  const { code, readonlyHints } = stripLuaCommentsAndTrackReadonly(rawCode)
+
   const addDef = (def: ExtractedCustomPropDef) => {
     if (!def.name || RESERVED_METHOD_NAMES.has(def.name) || def.name.startsWith("_")) return
     if (seen.has(def.name)) return
@@ -541,164 +1181,186 @@ export function extractExtensionCustomPropertyDefs(
     defs.push(def)
   }
 
-  const lines = rawCode.split(/\r?\n/)
-  for (const rawLine of lines) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) continue
-    if (/^(?:const|let|var|function|async|export|import|return|if|for|while)\b/.test(line)) continue
+  // Detect getters `function M:get_foo()` / `function M.get_foo()` and setters `set_foo`
+  const getterNames = new Set<string>()
+  const setterNames = new Set<string>()
+  const methodRe = /\bfunction\s+[A-Za-z_][A-Za-z0-9_]*[:.](get|set)_([A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*)\s*\(/g
+  let mm: RegExpExecArray | null
+  while ((mm = methodRe.exec(code)) !== null) {
+    if (mm[1] === "get") getterNames.add(mm[2]!)
+    else setterNames.add(mm[2]!)
+  }
+  const inlineGetterRe = /\b(get|set)_([A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*)\s*=\s*function\s*\(/g
+  while ((mm = inlineGetterRe.exec(code)) !== null) {
+    if (mm[1] === "get") getterNames.add(mm[2]!)
+    else setterNames.add(mm[2]!)
+  }
 
-    const fieldMatch = /^(?:public\s+)?([A-Za-z_$\u4e00-\u9fa5][A-Za-z0-9_$\u4e00-\u9fa5]*)\s*(?::[^=]+)?=\s*(.+?);?\s*$/.exec(
-      line,
+  // Determine returned table block(s): `Extension.extend({ ... })`, `return { ... }` or `local M = { ... } ... return M`
+  const tableBodies: string[] = []
+  const returnNameMatch =
+    /\breturn\s+(?:Extension\.(?:extend|define|create)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)|([A-Za-z_][A-Za-z0-9_]*))\s*;?\s*$/.exec(
+      code.trim(),
     )
-    if (!fieldMatch) continue
-    const name = fieldMatch[1]!.trim()
-    const rhs = fieldMatch[2]!.trim()
+  const moduleVar = returnNameMatch?.[1] ?? returnNameMatch?.[2]
 
-    const elemEmptyMatch = /^Element\.empty\s*\((.*)\)$/.exec(rhs)
-    if (elemEmptyMatch) {
-      const lbl = /\blabel\s*:\s*["']([^"']+)["']/.exec(elemEmptyMatch[1] ?? "")?.[1]?.trim() || name
-      addDef({ name, label: lbl, kind: "element", defaultValue: "" })
-      continue
+  const extCallRe = /\bExtension\.(?:extend|define|create)\s*(?:\(\s*)?\{/g
+  let extMatch: RegExpExecArray | null
+  while ((extMatch = extCallRe.exec(code)) !== null) {
+    const openIdx = code.indexOf("{", extMatch.index)
+    const closeIdx = findMatchingDelimiter(code, openIdx, "{", "}")
+    if (closeIdx > openIdx) {
+      tableBodies.push(code.slice(openIdx + 1, closeIdx))
+      extCallRe.lastIndex = closeIdx + 1
     }
-    const elemArrMatch = /^ElementArray\.empty\s*\((.*)\)$/.exec(rhs)
-    if (elemArrMatch) {
-      const lbl = /\blabel\s*:\s*["']([^"']+)["']/.exec(elemArrMatch[1] ?? "")?.[1]?.trim() || name
-      addDef({ name, label: lbl, kind: "elementArray", defaultValue: [] })
-      continue
+  }
+
+  const returnBraceMatch = /\breturn\s*\{/.exec(code)
+  if (returnBraceMatch) {
+    const openIdx = code.indexOf("{", returnBraceMatch.index)
+    const closeIdx = findMatchingDelimiter(code, openIdx, "{", "}")
+    if (closeIdx > openIdx) {
+      tableBodies.push(code.slice(openIdx + 1, closeIdx))
     }
-    const descMatch =
-      /^(?:new\s+)?(Decimal|Vector|Select|Color|Paragraph|Font|File|Field)(?:\.default)?\s*\((.*)\)$/.exec(
-        rhs,
-      )
+  }
+  if (moduleVar) {
+    const declRe = new RegExp(`\\blocal\\s+${moduleVar}\\s*=\\s*\\{`)
+    const declMatch = declRe.exec(code)
+    if (declMatch) {
+      const openIdx = code.indexOf("{", declMatch.index)
+      const closeIdx = findMatchingDelimiter(code, openIdx, "{", "}")
+      if (closeIdx > openIdx) {
+        tableBodies.push(code.slice(openIdx + 1, closeIdx))
+      }
+    }
+  }
+
+  const processAssignment = (name: string, rawRhs: string) => {
+    const rhs = rawRhs.trim().replace(/[,;]\s*$/, "").trim()
+    if (!rhs || /^function\s*\(/.test(rhs)) return
+    const isReadonly = readonlyHints.has(name)
+    if (/^Element\.empty\s*\(/.test(rhs)) {
+      const openIdx = rhs.indexOf("(")
+      const closeIdx = findMatchingDelimiter(rhs, openIdx, "(", ")")
+      const argsSrc = closeIdx > openIdx ? rhs.slice(openIdx + 1, closeIdx) : ""
+      const def = parseDescriptorFromCall(name, "Element", argsSrc, isReadonly)
+      if (def) addDef(def)
+      return
+    }
+    if (/^ElementArray\.empty\s*\(/.test(rhs)) {
+      const openIdx = rhs.indexOf("(")
+      const closeIdx = findMatchingDelimiter(rhs, openIdx, "(", ")")
+      const argsSrc = closeIdx > openIdx ? rhs.slice(openIdx + 1, closeIdx) : ""
+      const def = parseDescriptorFromCall(name, "ElementArray", argsSrc, isReadonly)
+      if (def) addDef(def)
+      return
+    }
+    const descMatch = /^(Decimal|Vector|Select|Color|Paragraph|Font|File|Field)(?:\.default)?\s*\(/.exec(
+      rhs,
+    )
     if (descMatch) {
-      const ctorName = descMatch[1]!
-      const argsSrc = descMatch[2]!.trim()
-      const parseNumOption = (optKey: string): number | undefined => {
-        const m = new RegExp(`\\b${optKey}\\s*:\\s*([+-]?\\d+(?:\\.\\d+)?)`).exec(argsSrc)
-        return m ? Number(m[1]) : undefined
-      }
-      const labelMatch = /\blabel\s*:\s*["']([^"']+)["']/.exec(argsSrc)
-      const label = labelMatch?.[1]?.trim() || name
-
-      switch (ctorName) {
-        case "Decimal": {
-          const valMatch = /^([+-]?\d+(?:\.\d+)?)/.exec(argsSrc)
-          addDef({
-            name,
-            label,
-            kind: "decimal",
-            defaultValue: valMatch ? Number(valMatch[1]) : 0,
-            min: parseNumOption("min"),
-            max: parseNumOption("max"),
-            step: parseNumOption("step"),
-          })
-          break
-        }
-        case "Vector": {
-          const vecMatch = /^\[([^\]]*)\]/.exec(argsSrc)
-          const vec = vecMatch
-            ? vecMatch[1]!
-                .split(",")
-                .map((s) => Number(s.trim()))
-                .filter((n) => Number.isFinite(n))
-            : [0, 0, 0]
-          addDef({
-            name,
-            label,
-            kind: "vector",
-            defaultValue: vec.length > 0 ? vec : [0, 0, 0],
-            min: parseNumOption("min"),
-            max: parseNumOption("max"),
-            step: parseNumOption("step"),
-          })
-          break
-        }
-        case "Select": {
-          const strMatch = /^["']([^"']*)["']/.exec(argsSrc)
-          const numMatch = !strMatch ? /^([+-]?\d+(?:\.\d+)?)/.exec(argsSrc) : null
-          const defaultVal = strMatch ? strMatch[1]! : numMatch ? Number(numMatch[1]) : ""
-          const options: Array<{ label: string; value: string | number }> = []
-          const optPairRe = /\{\s*label\s*:\s*["']([^"']+)["']\s*,\s*value\s*:\s*(?:["']([^"']*)["']|([+-]?\d+(?:\.\d+)?))\s*\}/g
-          let pm: RegExpExecArray | null
-          while ((pm = optPairRe.exec(argsSrc)) !== null) {
-            options.push({
-              label: pm[1]!,
-              value: pm[2] !== undefined ? pm[2] : Number(pm[3]),
-            })
-          }
-          addDef({
-            name,
-            label,
-            kind: "select",
-            defaultValue: defaultVal,
-            ...(options.length > 0 ? { options } : {}),
-          })
-          break
-        }
-        case "Color": {
-          const cMatch = /^["']([^"']+)["']/.exec(argsSrc)
-          addDef({
-            name,
-            label,
-            kind: "color",
-            defaultValue: cMatch?.[1] || "#38bdf8",
-          })
-          break
-        }
-        case "Paragraph": {
-          const pMatch = /^["']([^"']*)["']/.exec(argsSrc)
-          addDef({
-            name,
-            label,
-            kind: "paragraph",
-            defaultValue: pMatch?.[1] ?? "",
-          })
-          break
-        }
-        case "Font":
-          addDef({
-            name,
-            label,
-            kind: "font",
-            defaultValue: "14px sans-serif",
-          })
-          break
-        case "File": {
-          const fMatch = /^["']([^"']*)["']/.exec(argsSrc)
-          const acceptMatch = /\baccept\s*:\s*["']([^"']+)["']/.exec(argsSrc)
-          addDef({
-            name,
-            label,
-            kind: "file",
-            defaultValue: fMatch?.[1] ?? "",
-            ...(acceptMatch?.[1] ? { accept: acceptMatch[1] } : {}),
-          })
-          break
-        }
-        case "Field": {
-          const colMatch = /\bcolumn\s*:\s*["']([^"']+)["']/.exec(argsSrc)
-          addDef({
-            name,
-            label,
-            kind: "field",
-            defaultValue: colMatch?.[1] ?? "",
-          })
-          break
-        }
-      }
-      continue
+      const openIdx = rhs.indexOf("(")
+      const closeIdx = findMatchingDelimiter(rhs, openIdx, "(", ")")
+      const argsSrc = closeIdx > openIdx ? rhs.slice(openIdx + 1, closeIdx) : ""
+      const def = parseDescriptorFromCall(name, descMatch[1]!, argsSrc, isReadonly)
+      if (def) addDef(def)
+      return
     }
-
     if (rhs === "true" || rhs === "false") {
-      addDef({ name, label: name, kind: "boolean", defaultValue: rhs === "true" })
+      addDef({
+        name,
+        label: name,
+        kind: "boolean",
+        defaultValue: rhs === "true",
+        ...(isReadonly ? { readonly: true } : {}),
+      })
     } else if (/^[+-]?\d+(?:\.\d+)?$/.test(rhs)) {
-      addDef({ name, label: name, kind: "number", defaultValue: Number(rhs) })
-    } else if (/^(?:"[^"]*"|'[^']*')$/.test(rhs)) {
-      addDef({ name, label: name, kind: "string", defaultValue: rhs.slice(1, -1) })
+      addDef({
+        name,
+        label: name,
+        kind: "number",
+        defaultValue: Number(rhs),
+        ...(isReadonly ? { readonly: true } : {}),
+      })
+    } else {
+      const strVal = stripQuotedString(rhs)
+      if (strVal !== null) {
+        addDef({
+          name,
+          label: name,
+          kind: "string",
+          defaultValue: strVal,
+          ...(isReadonly ? { readonly: true } : {}),
+        })
+      }
+    }
+  }
+
+  for (const body of tableBodies) {
+    for (const entry of splitTopLevelComma(body)) {
+      const m = /^(?:\[\s*["']([^"']+)["']\s*\]|([A-Za-z_\u4e00-\u9fa5][A-Za-z0-9_\u4e00-\u9fa5]*))\s*=\s*([\s\S]+)$/.exec(
+        entry.trim(),
+      )
+      if (!m) continue
+      const key = (m[1] ?? m[2] ?? "").trim()
+      processAssignment(key, m[3]!)
+    }
+  }
+
+  // Also parse `Module.prop = ...` dotted assignments at top level
+  if (moduleVar) {
+    const dottedRe = new RegExp(
+      `(?:^|\\n)\\s*${moduleVar}\\.([A-Za-z_\\u4e00-\\u9fa5][A-Za-z0-9_\\u4e00-\\u9fa5]*)\\s*=\\s*`,
+      "g",
+    )
+    let dm: RegExpExecArray | null
+    while ((dm = dottedRe.exec(code)) !== null) {
+      const key = dm[1]!.trim()
+      let cursor = dm.index + dm[0].length
+      while (cursor < code.length && /\s/.test(code[cursor]!)) cursor += 1
+      let rhs = ""
+      const rest = code.slice(cursor)
+      const callPrefix = /^(?:Element\.empty|ElementArray\.empty|(?:Decimal|Vector|Select|Color|Paragraph|Font|File|Field)(?:\.default)?)\s*\(/.exec(
+        rest,
+      )
+      if (callPrefix) {
+        const openIdx = rest.indexOf("(")
+        const closeIdx = findMatchingDelimiter(rest, openIdx, "(", ")")
+        rhs = closeIdx > openIdx ? rest.slice(0, closeIdx + 1) : rest.split(/\r?\n/)[0] ?? ""
+      } else {
+        rhs = (rest.split(/\r?\n/)[0] ?? "").trim()
+      }
+      processAssignment(key, rhs)
+    }
+  }
+
+  for (const gName of getterNames) {
+    if (!seen.has(gName)) {
+      addDef({
+        name: gName,
+        label: gName,
+        kind: "string",
+        defaultValue: "",
+        readonly: !setterNames.has(gName),
+      })
     }
   }
 
   return defs
+}
+
+/**
+ * Statically extracts custom properties (`Element.empty()`, `ElementArray.empty()`,
+ * `Decimal.default(...)`, `Vector.default(...)`, `Select.default(...)`, `Color.default(...)`,
+ * `Paragraph.default(...)`, `Font.default(...)`, `File.default(...)`, `Field.default(...)`,
+ * Lua `get_<name>` / `-- @readonly`, and primitive public fields) from a Lua 5.4 Extension
+ * script for auto-generating the Inspector Custom Property Panel (`自定义属性面板`).
+ */
+export function extractExtensionCustomPropertyDefs(
+  rawCode: string | undefined | null,
+): ExtractedCustomPropDef[] {
+  if (typeof rawCode !== "string" || !rawCode.trim()) return []
+  return extractLuaCustomPropertyDefs(rawCode)
 }
 
 /* ============================================================================
@@ -799,8 +1461,10 @@ export interface ShanhaibiElementHandle {
   getFullData: () => Record<string, unknown>[]
   applySelection: (selection: Record<string, unknown>) => void
   withdrawSelection: () => void
-  applyLinkage: (filter: Record<string, unknown>) => void
-  withdrawLinkage: () => void
+  applyLinkage: (
+    filter: Record<string, unknown> | ReadonlyArray<LinkageConditionItem>,
+  ) => void
+  withdrawLinkage: (names?: readonly string[]) => void
   addEventListener: (eventName: string, listener: (payload?: unknown) => void) => void
   removeEventListener: (eventName: string, listener?: (payload?: unknown) => void) => void
   emit: (eventName: string, payload?: unknown) => number
@@ -842,6 +1506,10 @@ export interface ShanhaibiBoardEnvironmentAdapter {
     value?: unknown,
   ) => void
   readLayerRows: (layerId: string) => Record<string, unknown>[]
+  resolveDataSlotRows?: (
+    layerId: string,
+    paths: readonly string[],
+  ) => { rows: Record<string, unknown>[]; columns?: string[] } | null
   getMountedInstanceForLayer: (layerId: string) => unknown
   getExtensionInstancesForTarget: (targetKey: string) => unknown[]
   onApplySelection: (
@@ -852,10 +1520,14 @@ export interface ShanhaibiBoardEnvironmentAdapter {
   onWithdrawSelection: (targetLayerId: string | undefined, sourceLayerId: string) => void
   onApplyLinkage?: (
     targetLayerId: string | undefined,
-    filter: Record<string, unknown>,
+    filter: Record<string, unknown> | ReadonlyArray<LinkageConditionItem>,
     sourceLayerId: string,
   ) => void
-  onWithdrawLinkage?: (targetLayerId: string | undefined, sourceLayerId: string) => void
+  onWithdrawLinkage?: (
+    targetLayerId: string | undefined,
+    sourceLayerId: string,
+    names?: readonly string[],
+  ) => void
   onEmitCustomEvent?: (
     eventName: string,
     payload: unknown,
@@ -1512,7 +2184,23 @@ export function createShanhaibiBoardScriptRegistry(adapter: ShanhaibiBoardEnviro
         }
         if (typeof cb !== "function") return () => {}
         const format = opts?.dataFormat ?? "row"
+        const normPaths = normalizeOptionPath(paths)
         const deliver = () => {
+          const ref = getRef()
+          const targetSlotLayer =
+            ref.kind === "layer"
+              ? ref.layerId
+              : (ref.kind === "scene3d" || ref.kind === "node3d") && ref.slotId
+                ? ref.slotId
+                : ""
+          const slotResolved =
+            targetSlotLayer && normPaths.length > 0 && adapter.resolveDataSlotRows
+              ? adapter.resolveDataSlotRows(targetSlotLayer, normPaths)
+              : null
+          if (slotResolved) {
+            cb!(formatDatasetRows(slotResolved.rows, format, slotResolved.columns))
+            return
+          }
           const rows = handle.getFullData()
           cb!(formatDatasetRows(rows, format, paths))
         }
@@ -1538,6 +2226,21 @@ export function createShanhaibiBoardScriptRegistry(adapter: ShanhaibiBoardEnviro
           opts = maybeOpts
         }
         const format = opts?.dataFormat ?? "row"
+        const normPaths = normalizeOptionPath(paths)
+        const ref = getRef()
+        const targetSlotLayer =
+          ref.kind === "layer"
+            ? ref.layerId
+            : (ref.kind === "scene3d" || ref.kind === "node3d") && ref.slotId
+              ? ref.slotId
+              : ""
+        const slotResolved =
+          targetSlotLayer && normPaths.length > 0 && adapter.resolveDataSlotRows
+            ? adapter.resolveDataSlotRows(targetSlotLayer, normPaths)
+            : null
+        if (slotResolved) {
+          return Promise.resolve(formatDatasetRows(slotResolved.rows, format, slotResolved.columns))
+        }
         return Promise.resolve(formatDatasetRows(handle.getFullData(), format, paths))
       },
       applySelection(selection: Record<string, unknown>) {
@@ -1565,16 +2268,16 @@ export function createShanhaibiBoardScriptRegistry(adapter: ShanhaibiBoardEnviro
                 : undefined
         adapter.onWithdrawSelection(targetId, sourceLayerId)
       },
-      applyLinkage(filter: Record<string, unknown>) {
+      applyLinkage(filter: Record<string, unknown> | ReadonlyArray<LinkageConditionItem>) {
         if (!filter || typeof filter !== "object") return
         const ref = getRef()
         const targetId = ref.kind === "layer" ? ref.layerId : undefined
         adapter.onApplyLinkage?.(targetId, filter, sourceLayerId)
       },
-      withdrawLinkage() {
+      withdrawLinkage(names?: readonly string[]) {
         const ref = getRef()
         const targetId = ref.kind === "layer" ? ref.layerId : undefined
-        adapter.onWithdrawLinkage?.(targetId, sourceLayerId)
+        adapter.onWithdrawLinkage?.(targetId, sourceLayerId, names)
       },
       addEventListener(eventName: string, listener: (payload?: unknown) => void) {
         if (!eventName || typeof listener !== "function") return
@@ -1906,6 +2609,7 @@ export function createShanhaibiBoardScriptRegistry(adapter: ShanhaibiBoardEnviro
   }
 
   return {
+    adapter,
     project: projectHandle,
     getElementForLayer,
     getCanonicalElement,
@@ -1920,211 +2624,4 @@ export function createShanhaibiBoardScriptRegistry(adapter: ShanhaibiBoardEnviro
     keyForRef,
     clear,
   }
-}
-
-/**
- * Hydrates an instantiated `Extension` class object with `this.element`, `this.project`,
- * `this.iframe`, `this.enabled` (with `onEnable` / `onDisable` transitions), and unwraps
- * any `ShanhaibiCustomDescriptor` fields (`Decimal`, `Vector`, `Select`, `Color`, `Paragraph`,
- * `Font`, `File`, `Field`, `Element.empty()`, `ElementArray.empty()`) against `scriptSettings`.
- */
-export function hydrateExtensionClassInstance(
-  inst: Record<string, unknown>,
-  options: {
-    element: ShanhaibiElementHandle
-    project: ShanhaibiProjectHandle
-    settings?: Record<string, unknown>
-    iframe?: HTMLIFrameElement | ShanhaibiIframeHandle | null
-  },
-): void {
-  const { element, project, settings = {}, iframe = null } = options
-  if (!inst.element) inst.element = element
-  if (!inst.project) inst.project = project
-  if (!inst.iframe || !isShanhaibiIframeHandle(inst.iframe)) {
-    inst.iframe = ensureShanhaibiIframeHandle(iframe)
-  }
-
-  let internalEnabled = typeof inst.enabled === "boolean" ? inst.enabled : true
-  delete inst.enabled
-  Object.defineProperty(inst, "enabled", {
-    configurable: true,
-    enumerable: true,
-    get() {
-      return internalEnabled
-    },
-    set(nextVal: unknown) {
-      const nextBool = Boolean(nextVal)
-      if (nextBool === internalEnabled) return
-      internalEnabled = nextBool
-      if (nextBool) {
-        if (typeof inst.onEnable === "function") {
-          ;(inst.onEnable as () => void).call(inst)
-        }
-      } else if (typeof inst.onDisable === "function") {
-        ;(inst.onDisable as () => void).call(inst)
-      }
-    },
-  })
-
-  for (const key of Object.keys(inst)) {
-    if (RESERVED_METHOD_NAMES.has(key)) continue
-    const rawVal = inst[key]
-    const hasSetting = Object.prototype.hasOwnProperty.call(settings, key)
-    const settingVal = settings[key]
-
-    if (
-      rawVal &&
-      typeof rawVal === "object" &&
-      (rawVal as { __isElementEmptyHandle?: unknown }).__isElementEmptyHandle === true
-    ) {
-      if (typeof settingVal === "string" && settingVal.trim()) {
-        ;(rawVal as ShanhaibiElementHandle).bindTarget(settingVal.trim())
-      }
-      continue
-    }
-
-    if (
-      rawVal &&
-      typeof rawVal === "object" &&
-      (rawVal as { __isElementArrayHandle?: unknown }).__isElementArrayHandle === true
-    ) {
-      const targetIds = Array.isArray(settingVal)
-        ? settingVal.map((x) => String(x))
-        : typeof settingVal === "string" && settingVal.trim()
-          ? settingVal.split(",").map((s) => s.trim())
-          : []
-      if (targetIds.length > 0) {
-        ;(rawVal as ShanhaibiElementArrayHandle).bindTargets(targetIds)
-      }
-      continue
-    }
-
-    if (isShanhaibiCustomDescriptor(rawVal)) {
-      switch (rawVal.descriptorKind) {
-        case "file": {
-          const url =
-            typeof settingVal === "string" && settingVal
-              ? settingVal
-              : typeof rawVal.defaultValue === "string"
-                ? rawVal.defaultValue
-                : ""
-          inst[key] = createShanhaibiFileHandle(url)
-          break
-        }
-        case "field": {
-          const col =
-            typeof settingVal === "string" && settingVal
-              ? settingVal
-              : typeof rawVal.defaultValue === "string"
-                ? rawVal.defaultValue
-                : ""
-          inst[key] = createShanhaibiFieldHandle(col, () => element)
-          break
-        }
-        case "decimal":
-          inst[key] =
-            hasSetting && Number.isFinite(Number(settingVal))
-              ? Number(settingVal)
-              : rawVal.defaultValue
-          break
-        case "vector":
-          inst[key] = Array.isArray(settingVal)
-            ? settingVal.map((n) => (Number.isFinite(Number(n)) ? Number(n) : 0))
-            : structuredClone(rawVal.defaultValue)
-          break
-        default:
-          inst[key] = hasSetting && settingVal !== undefined ? settingVal : rawVal.defaultValue
-          break
-      }
-      continue
-    }
-
-    if (hasSetting && settingVal !== undefined) {
-      if (typeof rawVal === "number" && Number.isFinite(Number(settingVal))) {
-        inst[key] = Number(settingVal)
-      } else if (typeof rawVal === "boolean") {
-        inst[key] = Boolean(settingVal)
-      } else if (typeof rawVal === "string" && typeof settingVal === "string") {
-        inst[key] = settingVal
-      }
-    }
-  }
-}
-
-/**
- * Applies a live custom property update to an active `Extension` instance and fires `onPropertyChanged(key)`.
- */
-export function applyExtensionPropertyChange(
-  inst: unknown,
-  property: string,
-  nextValue: unknown,
-): void {
-  if (!inst || typeof inst !== "object") return
-  const rec = inst as Record<string, unknown>
-  const cur = rec[property]
-  if (
-    cur &&
-    typeof cur === "object" &&
-    (cur as { __isElementEmptyHandle?: unknown }).__isElementEmptyHandle === true
-  ) {
-    ;(cur as ShanhaibiElementHandle).bindTarget(
-      typeof nextValue === "string" ? nextValue : undefined,
-    )
-  } else if (
-    cur &&
-    typeof cur === "object" &&
-    (cur as { __isElementArrayHandle?: unknown }).__isElementArrayHandle === true
-  ) {
-    const ids = Array.isArray(nextValue)
-      ? nextValue.map(String)
-      : typeof nextValue === "string"
-        ? nextValue.split(",").map((s) => s.trim())
-        : []
-    ;(cur as ShanhaibiElementArrayHandle).bindTargets(ids)
-  } else if (
-    cur &&
-    typeof cur === "object" &&
-    (cur as { __isShanhaibiFileHandle?: unknown }).__isShanhaibiFileHandle === true
-  ) {
-    ;(cur as ShanhaibiFileHandle).value = typeof nextValue === "string" ? nextValue : ""
-  } else if (
-    cur &&
-    typeof cur === "object" &&
-    (cur as { __isShanhaibiFieldHandle?: unknown }).__isShanhaibiFieldHandle === true
-  ) {
-    ;(cur as ShanhaibiFieldHandle).column = typeof nextValue === "string" ? nextValue : ""
-  } else {
-    rec[property] = nextValue
-  }
-  if (typeof rec.onPropertyChanged === "function") {
-    ;(rec.onPropertyChanged as (prop: string, val?: unknown) => void).call(
-      rec,
-      property,
-      nextValue,
-    )
-  }
-}
-
-/**
- * Creates a dual-purpose `Extension` constructor + static namespace object supporting BOTH:
- * - `export default class MyScript extends Extension { ... }`
- * - `Extension.emit(...)`, `Extension.on(...)`, `Extension.getParams()`, etc.
- */
-export function createDualExtensionClass<TStatic extends Record<string, unknown>>(
-  staticApi: TStatic,
-  defaults: {
-    element: ShanhaibiElementHandle
-    project: ShanhaibiProjectHandle
-    iframe?: HTMLIFrameElement | ShanhaibiIframeHandle | null
-  },
-): TStatic & (new () => Record<string, unknown>) {
-  const defaultIframe = ensureShanhaibiIframeHandle(defaults.iframe ?? null)
-  class ShanhaibiExtensionBase {
-    element: ShanhaibiElementHandle = defaults.element
-    project: ShanhaibiProjectHandle = defaults.project
-    iframe: ShanhaibiIframeHandle = defaultIframe
-    enabled = true
-  }
-  return Object.assign(ShanhaibiExtensionBase, staticApi) as unknown as TStatic &
-    (new () => Record<string, unknown>)
 }

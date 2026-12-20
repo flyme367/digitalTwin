@@ -87,8 +87,7 @@ fn is_valid_geojson_feature_collection(bytes: &[u8]) -> bool {
         .is_some_and(|arr| !arr.is_empty())
 }
 
-async fn fetch_datav_geojson(adcode: u32) -> Option<Vec<u8>> {
-    let path = format!("/areas_v3/bound/{adcode}_full.json");
+async fn fetch_datav_path(path: &str) -> Option<Vec<u8>> {
     let uri = path.parse::<Uri>().ok()?;
     let request = Request::builder()
         .method(Method::GET)
@@ -138,6 +137,17 @@ async fn fetch_datav_geojson(adcode: u32) -> Option<Vec<u8>> {
         .await
         .ok()
         .flatten()
+}
+
+async fn fetch_datav_geojson(adcode: u32) -> Option<Vec<u8>> {
+    // Prefer `_full.json` (child subdivisions); fall back to `{adcode}.json` for leaf counties/districts
+    // and direct-administered cities (e.g. 510104, 110108, 441900, 710000).
+    let full_path = format!("/areas_v3/bound/{adcode}_full.json");
+    if let Some(bytes) = fetch_datav_path(&full_path).await {
+        return Some(bytes);
+    }
+    let leaf_path = format!("/areas_v3/bound/{adcode}.json");
+    fetch_datav_path(&leaf_path).await
 }
 
 async fn persist_cache_atomic(cache_path: &Path, bytes: &[u8]) {

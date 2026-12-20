@@ -8,28 +8,17 @@ import {
   scopeTwinExtensionsForTarget,
 } from "@/components/InspectorPanel"
 import {
-  Color,
-  Decimal,
-  Field,
-  File,
-  Font,
-  Paragraph,
   Paths,
-  SCRIPT_DESCRIPTOR_GLOBALS,
-  Select,
-  Vector,
-  applyExtensionPropertyChange,
   applyTwinExtensionHook,
-  buildExtensionFunctionBody,
-  createDualExtensionClass,
   createShanhaibiBoardScriptRegistry,
   createShanhaibiFileHandle,
   extractExtensionCustomPropertyDefs,
-  hydrateExtensionClassInstance,
-  invokeExtensionDefaultLifecycle,
   parseTwinExtensionSettingsJson,
-  type ExtensionExecutionEnvelope,
 } from "@/lib/cesiumCompatBridge"
+import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
+import { LUA_INTERNAL_RPC_EVENT } from "@/lib/luaScriptHost"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
+import type { LuaScriptCommand } from "@/lib/luaScriptWire"
 import type { EditableLayer, InteractionRule } from "@/lib/editorTypes"
 import { CanvasDocumentSnapshot } from "@/lib/generated/canvas-document/canvas_document"
 import { CanvasEventSnapshot, EventKind } from "@/lib/generated/canvas-event/canvas_event"
@@ -660,21 +649,25 @@ describe("山海鲸《鲸孪生》官方手册子章节进阶能力 1:1 对齐�
 
   it("3. 鲸孪生二开脚本 API (Extension / Element / Project / 13 类自定义属性描述符与自动面板)", async () => {
     const sampleExtCode = `
-export default class BuildingController extends Extension {
-  targetChart = Element.empty({ label: "联动图表" })
-  watchGroup = ElementArray.empty({ label: "监控组" })
-  speed = Decimal(2.5, { label: "旋转速度", min: 0, max: 10, step: 0.5 })
-  offset = Vector([1, 2, 3], { label: "偏移向量" })
-  mode = Select("auto", { label: "运行模式", options: [{ label: "自动", value: "auto" }, { label: "手动", value: "manual" }] })
-  tint = Color("#22d3ee", { label: "高亮颜色" })
-  notes = Paragraph("默认备注", { label: "说明" })
-  labelFont = Font({ label: "字体" })
-  configFile = File("", { label: "配置文件", accept: ".json" })
-  metricField = Field({ label: "指标列", column: "value" })
-  autoStart = true
-  maxRetries = 3
-  tag = "zone-a"
+local BuildingController = {
+  targetChart = Element.empty({ label = "联动图表" }),
+  watchGroup = ElementArray.empty({ label = "监控组" }),
+  speed = Decimal.default(2.5, { label = "旋转速度", min = 0, max = 10, step = 0.5 }),
+  offset = Vector.default({ 1, 2, 3 }, { label = "偏移向量" }),
+  mode = Select.default("auto", {
+    label = "运行模式",
+    options = { { label = "自动", value = "auto" }, { label = "手动", value = "manual" } },
+  }),
+  tint = Color.default("#22d3ee", { label = "高亮颜色" }),
+  notes = Paragraph.default("默认备注", { label = "说明" }),
+  labelFont = Font.default({ label = "字体" }),
+  configFile = File.default("", { label = "配置文件", accept = ".json" }),
+  metricField = Field.default({ label = "指标列", column = "value" }),
+  autoStart = true,
+  maxRetries = 3,
+  tag = "zone-a",
 }
+return BuildingController
 `
     const defs = extractExtensionCustomPropertyDefs(sampleExtCode)
     const kindsByName = Object.fromEntries(defs.map((d) => [d.name, d.kind]))
@@ -703,7 +696,7 @@ export default class BuildingController extends Extension {
       {
         id: "ext-0",
         name: "直接钩子编码",
-        code: "export default class A extends Extension {}",
+        code: "local A = {}\nreturn A",
         settingsJson: '{"speed":4}',
       },
       "mounted",
@@ -922,128 +915,158 @@ export default class BuildingController extends Extension {
     registry.broadcastDataChanged("chart-energy")
     assert.equal(dataChangedCount, 2)
 
-    // Extension class lifecycle, custom property hydration, enabled toggle & onPropertyChanged
-    const userScript = `
-export default class PumpSyncExt extends Extension {
-  linkedChart = Element.empty({ label: "关联图表" })
-  rpmLimit = Decimal(1500, { label: "转速阈值" })
-  created() { this.project.setVariable("hookOrder", "created") }
-  onEnable() { this.project.setVariable("enabledState", "on") }
-  onDisable() { this.project.setVariable("enabledState", "off") }
-  mounted() {
-    this.project.setVariable("hookOrder", this.project.getVariable("hookOrder") + "->mounted")
-    if (!this.linkedChart.isEmpty()) {
-      this.linkedChart.setOption(["title", "text"], "转速上限:" + this.rpmLimit)
-    }
-  }
-  ready() {
-    this.project.setVariable("hookOrder", this.project.getVariable("hookOrder") + "->ready")
-  }
-  update(dt) {
-    this.project.setVariable("lastDt", String(dt))
-  }
-  onPropertyChanged(prop) {
-    this.project.setVariable("changedProp", prop)
-  }
-  destroy() {
-    this.project.setVariable("hookOrder", this.project.getVariable("hookOrder") + "->destroy")
-  }
+    // Lua 5.4 Extension lifecycle, custom property hydration, enabled toggle & on_property_changed
+    const luaScript = `
+local PumpSyncExt = {
+  linkedChart = Element.empty({ label = "关联图表" }),
+  rpmLimit = Decimal.default(1500, { label = "转速阈值" }),
 }
-`
-    const ExtensionBase = createDualExtensionClass(
-      {
-        empty: () => registry.createEmptyElementHandle(),
-      },
-      { element: pumpElem, project: registry.project },
-    )
-    const pumpElementWithEmpty = Object.assign(Object.create(pumpElem), {
-      empty: () => registry.createEmptyElementHandle(),
-    })
-    const settings = { linkedChart: "chart-energy", rpmLimit: 1800 }
-    const dw = {
-      settings,
-      __scriptGlobals: {
-        ...SCRIPT_DESCRIPTOR_GLOBALS,
-        Color,
-        Decimal,
-        Field,
-        File,
-        Font,
-        Paragraph,
-        Select,
-        Vector,
-        ElementArray: registry.createElementArrayCtor(),
-        project: registry.project,
-      },
-      __hydrateExtensionInstance: (inst: Record<string, unknown>) => {
-        hydrateExtensionClassInstance(inst, {
-          element: pumpElem,
-          project: registry.project,
-          settings,
-        })
-      },
+function PumpSyncExt:created()
+  self.project:set_variable("hookOrder", "created")
+end
+function PumpSyncExt:on_enable()
+  self.project:set_variable("enabledState", "on")
+end
+function PumpSyncExt:on_disable()
+  self.project:set_variable("enabledState", "off")
+end
+function PumpSyncExt:mounted()
+  self.project:set_variable("hookOrder", (self.project:get_variable("hookOrder") or "") .. "->mounted")
+  if not self.linkedChart:is_empty() then
+    self.linkedChart:set_option({ "title", "text" }, "转速上限:" .. tostring(self.rpmLimit))
+  end
+end
+function PumpSyncExt:ready()
+  self.project:set_variable("hookOrder", (self.project:get_variable("hookOrder") or "") .. "->ready")
+end
+function PumpSyncExt:update(dt)
+  self.project:set_variable("lastDt", tostring(dt))
+end
+function PumpSyncExt:on_property_changed(prop)
+  self.project:set_variable("changedProp", prop)
+  self.project:set_variable("changedRpm", tostring(self.rpmLimit))
+end
+function PumpSyncExt:destroy()
+  self.project:set_variable("hookOrder", (self.project:get_variable("hookOrder") or "") .. "->destroy")
+end
+return PumpSyncExt
+`.trim()
+
+    const engine = await LuaScriptSandboxEngine.create()
+    try {
+      let bridge: LuaExtensionBridge
+      const pendingEvents: Array<{ targetNodeId?: string; eventName: string; payloadJson: string }> = []
+      let draining = false
+      const drainCmds = (cmds: LuaScriptCommand[]) => {
+        for (const cmd of cmds) {
+          if (cmd.kind === "emitEvent" && cmd.eventName === LUA_INTERNAL_RPC_EVENT) {
+            bridge.handleRpc({
+              scriptId: cmd.scriptId,
+              targetNodeId: cmd.targetNodeId ?? "",
+              payloadJson: cmd.payloadJson,
+            })
+          }
+        }
+      }
+      bridge = new LuaExtensionBridge(
+        wrapLuaWorkerHostDispatch({
+          dispatchEvent(ev) {
+            pendingEvents.push({
+              ...(ev.targetNodeId !== undefined ? { targetNodeId: ev.targetNodeId } : {}),
+              eventName: ev.eventName,
+              payloadJson: ev.payloadJson ?? "{}",
+            })
+            if (draining) return
+            draining = true
+            try {
+              while (pendingEvents.length > 0) {
+                drainCmds(engine.handleInput({ kind: "dispatchEvent", event: pendingEvents.shift()! }))
+              }
+            } finally {
+              draining = false
+            }
+          },
+        }),
+        {
+          getProjectSnapshot: () => ({
+            id: "b1",
+            name: "TwinProj",
+            title: "TwinProj",
+            currentBoardId: "b1",
+            variables: { ...projectVars },
+          }),
+          getSceneNodesSnapshot: () => ({
+            "pump-01": { id: "pump-01", key: "pump-01", name: "Pump", type: "node3d", visible: true, childIds: [], options: {} },
+            "chart-energy": {
+              id: "chart-energy",
+              key: "chart-energy",
+              name: "能耗图表",
+              type: "chart",
+              visible: true,
+              childIds: [],
+              options: {},
+            },
+          }),
+          readLayerOption: (tid, path) => registry.adapter.readLayerOption(tid, path),
+          writeLayerOption: (tid, path, val) => registry.adapter.writeLayerOption(tid, path, val),
+          setVariable: (k, v) => {
+            projectVars[k] = String(v ?? "")
+          },
+          applyLinkage: () => {},
+          withdrawLinkage: () => {},
+          readData: () => [],
+        },
+      )
+
+      const settingsJson = JSON.stringify({ linkedChart: "chart-energy", rpmLimit: 1800 })
+      engine.handleInput({
+        kind: "loadScripts",
+        scripts: [{ id: "pump-ext", name: "PumpSyncExt", targetNodeId: "pump-01", enabled: true, code: luaScript }],
+      })
+      bridge.syncAll({
+        "pump-ext": {
+          scriptId: "pump-ext",
+          name: "PumpSyncExt",
+          isExtension: true,
+          enabled: true,
+          elementId: "pump-01",
+          layerId: "pump-01",
+          settingsJson,
+        },
+      })
+      bridge.startLifecycle(["pump-ext"])
+      assert.equal(projectVars.hookOrder, "created->mounted->ready")
+      assert.equal(chartElem.getOption(["title", "text"]), "转速上限:1800")
+
+      drainCmds(
+        engine.handleInput({
+          kind: "tickBatch",
+          batch: { tickSeq: 1, dtSec: 0.032, elapsedSec: 0.032, nodes: [], telemetry: [], events: [] },
+        }),
+      )
+      assert.equal(projectVars.lastDt, "0.032")
+
+      // Disabling triggers `on_disable()` and suspends `update(dt)`
+      bridge.notifyEnabledChanged("pump-ext", false)
+      assert.equal(projectVars.enabledState, "off")
+      drainCmds(
+        engine.handleInput({
+          kind: "tickBatch",
+          batch: { tickSeq: 2, dtSec: 0.05, elapsedSec: 0.082, nodes: [], telemetry: [], events: [] },
+        }),
+      )
+      assert.equal(projectVars.lastDt, "0.032")
+
+      bridge.notifyEnabledChanged("pump-ext", true)
+      assert.equal(projectVars.enabledState, "on")
+      bridge.notifyPropertyChanged("pump-ext", "rpmLimit", 2000)
+      assert.equal(projectVars.changedProp, "rpmLimit")
+      assert.equal(projectVars.changedRpm, "2000")
+
+      bridge.notifyLifecyclePhase("destroy", "pump-ext")
+      assert.equal(projectVars.hookOrder, "created->mounted->ready->destroy")
+    } finally {
+      engine.close()
     }
-    const { body } = buildExtensionFunctionBody(userScript)
-    const fn = new Function(
-      "getOption",
-      "setOption",
-      "getFullData",
-      "setBasicProp",
-      "Extension",
-      "Element",
-      "element",
-      "dw",
-      "ctx",
-      "__payload",
-      "__event",
-      "__dw",
-      "__hookName",
-      body,
-    )
-    const env = fn.call(
-      { element: pumpElem, project: registry.project },
-      () => ({}),
-      () => {},
-      () => [],
-      () => {},
-      ExtensionBase,
-      pumpElementWithEmpty,
-      pumpElem,
-      dw,
-      {},
-      {},
-      {},
-      dw,
-      "mounted",
-    ) as ExtensionExecutionEnvelope
-
-    const inst = env.defaultExport as Record<string, unknown>
-    assert.ok(inst)
-    mountedByKey.set(registry.keyForRef({ kind: "node3d", slotId: "", nodeId: "pump-01" }), [inst])
-    assert.equal(pumpElem.getExtensionInstance(), inst)
-    assert.equal(projectVars.hookOrder, "created->mounted")
-    assert.equal(projectVars.enabledState, "on")
-    assert.equal(chartElem.getOption(["title", "text"]), "转速上限:1800")
-
-    invokeExtensionDefaultLifecycle(inst, "ready", { ctx: {}, dw })
-    assert.equal(projectVars.hookOrder, "created->mounted->ready")
-
-    invokeExtensionDefaultLifecycle(inst, "update", { ctx: {}, dw, dtSec: 0.032 })
-    assert.equal(projectVars.lastDt, "0.032")
-
-    // Disabling `inst.enabled = false` triggers `onDisable()` and suspends `update(dt)`
-    inst.enabled = false
-    assert.equal(projectVars.enabledState, "off")
-    invokeExtensionDefaultLifecycle(inst, "update", { ctx: {}, dw, dtSec: 0.05 })
-    assert.equal(projectVars.lastDt, "0.032")
-
-    inst.enabled = true
-    assert.equal(projectVars.enabledState, "on")
-    applyExtensionPropertyChange(inst, "rpmLimit", 2000)
-    assert.equal(inst.rpmLimit, 2000)
-    assert.equal(projectVars.changedProp, "rpmLimit")
-
-    invokeExtensionDefaultLifecycle(inst, "destroy", { ctx: {}, dw })
-    assert.equal(projectVars.hookOrder, "created->mounted->ready->destroy")
   })
 })

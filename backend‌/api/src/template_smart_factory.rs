@@ -7,12 +7,11 @@ use std::collections::BTreeMap;
 use digitaltwin_scene::{
     BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument, LayerNode,
     SceneView, TextAlign, TwinAlphaBlendMode, TwinAntiAliasingMode, TwinCameraDef, TwinCameraKind,
-    TwinCameraLimits, TwinCameraPresetView, TwinDofBlurLevel, TwinEmitterShape, TwinExposureMode,
-    TwinIblSource, TwinInteractionRule, TwinMaterialDef, TwinMaterialKind, TwinNodeKind,
-    TwinNodePayload, TwinParticleSystemExt, TwinPathAnimationExt, TwinPathTrailKind,
-    TwinPbrMaterialConfig, TwinPropValue, TwinSceneDocument, TwinSceneNode, TwinSceneSettings,
-    TwinSkySettings, TwinSkyType, TwinToneMappingKind, TwinTransparencyMode, WidgetCategory,
-    WidgetConfig,
+    TwinCameraLimits, TwinCameraPresetView, TwinEmitterShape, TwinExposureMode, TwinIblSource,
+    TwinInteractionRule, TwinMaterialDef, TwinMaterialKind, TwinNodeKind, TwinNodePayload,
+    TwinParticleSystemExt, TwinPathAnimationExt, TwinPathTrailKind, TwinPbrMaterialConfig,
+    TwinPropValue, TwinSceneDocument, TwinSceneNode, TwinSceneSettings, TwinSkySettings,
+    TwinSkyType, TwinToneMappingKind, TwinTransparencyMode, WidgetCategory, WidgetConfig,
 };
 use serde_json::{Value, json};
 
@@ -27,7 +26,7 @@ use crate::{
 // Saved projects keep their embedded model URLs. Only new boards use the new bake.
 const ASSET_ROOT: &str = "/kits/smart-factory/v2";
 const HUD_ROOT: &str = "/kits/smart-factory";
-const FACTORY_FOV: f32 = 19.5;
+const FACTORY_FOV: f32 = 16.05;
 const TANK_FOV: f32 = 23.4;
 
 const BOARD_DARK_HUD: &str = "board-dark-hud";
@@ -281,22 +280,28 @@ fn make_group(id: &str, name: &str, role: &str, children: Vec<String>) -> TwinSc
     }
 }
 
-fn make_postfx_config_node(id: &str, theme: FactoryTheme, auto_focus_dof: bool) -> TwinSceneNode {
+fn make_postfx_config_node(id: &str, theme: FactoryTheme) -> TwinSceneNode {
     let mut props = BTreeMap::new();
     props.insert("ssrMinRoughness".to_owned(), TwinPropValue::Float(0.0));
     props.insert(
         "ssrMaxRoughness".to_owned(),
-        // Scope SSR strictly to pure mirror roofs (`roof_mirror` r=0.0) so rough surfaces never
-        // suffer single-ray GGX speckle while `ssr_override.wesl` gives deterministic reflections.
+        // Only polished roofs and pads use the deterministic reflection path.
+        // Keep the broad, rough road out of the single-ray GGX pass.
         TwinPropValue::Float(if theme == FactoryTheme::Dark {
             0.10
         } else {
             0.08
         }),
     );
-    if auto_focus_dof {
-        props.insert("dofAutoFocusTarget".to_owned(), TwinPropValue::Bool(true));
-    }
+    // Light, scene-local edge recovery after AA. HUD text and charts are composited separately.
+    props.insert(
+        "casStrength".to_owned(),
+        TwinPropValue::Float(if theme == FactoryTheme::Dark {
+            0.32
+        } else {
+            0.23
+        }),
+    );
     TwinSceneNode {
         id: id.to_owned(),
         name: "画面后处理配置".to_owned(),
@@ -312,24 +317,24 @@ fn make_postfx_config_node(id: &str, theme: FactoryTheme, auto_focus_dof: bool) 
 fn make_hud_blur_node(id: &str, theme: FactoryTheme, is_tank_farm: bool) -> TwinSceneNode {
     let mut props = BTreeMap::new();
     props.insert("kitPieceType".to_owned(), str_prop("hud-edge-blur"));
-    props.insert("edgeBlurLeft".to_owned(), TwinPropValue::Float(0.205));
-    props.insert("edgeBlurRight".to_owned(), TwinPropValue::Float(0.224));
-    props.insert("edgeBlurTop".to_owned(), TwinPropValue::Float(0.055));
-    props.insert("edgeBlurRadiusPx".to_owned(), TwinPropValue::Float(7.5));
+    props.insert("edgeBlurLeft".to_owned(), TwinPropValue::Float(0.199));
+    props.insert("edgeBlurRight".to_owned(), TwinPropValue::Float(0.211));
+    props.insert("edgeBlurTop".to_owned(), TwinPropValue::Float(0.0));
+    props.insert("edgeBlurRadiusPx".to_owned(), TwinPropValue::Float(1.35));
     match theme {
         FactoryTheme::Dark => {
             props.insert(
                 "edgeBlurTint".to_owned(),
-                str_prop(if is_tank_farm { "#061020" } else { "#060d1f" }),
+                str_prop(if is_tank_farm { "#061020" } else { "#060918" }),
             );
             props.insert(
                 "edgeBlurAlpha".to_owned(),
-                TwinPropValue::Float(if is_tank_farm { 0.68 } else { 0.66 }),
+                TwinPropValue::Float(if is_tank_farm { 0.68 } else { 0.70 }),
             );
         }
         FactoryTheme::Day => {
             props.insert("edgeBlurTint".to_owned(), str_prop("#cdd0d5"));
-            props.insert("edgeBlurAlpha".to_owned(), TwinPropValue::Float(0.56));
+            props.insert("edgeBlurAlpha".to_owned(), TwinPropValue::Float(0.50));
         }
     }
     TwinSceneNode {
@@ -386,13 +391,8 @@ fn make_smoke_emitter(
             texture_url: Some(format!("{ASSET_ROOT}/textures/smoke_puff.png")),
             update_speed: 0.018,
             gravity: [drift_x, gravity_y, -0.32],
-            blend_mode: if is_dark {
-                TwinAlphaBlendMode::Combine
-            } else {
-                // Soft additive puffs lift the pale day sky into luminous white steam without
-                // rolling off to muddy grey under ACES.
-                TwinAlphaBlendMode::Add
-            },
+            // A lower night emission rate keeps the white plume localized above the outlet.
+            blend_mode: TwinAlphaBlendMode::Add,
             emitter_shape: TwinEmitterShape::Hemisphere,
             emit_rate,
             min_power: if is_dark { 0.45 } else { 1.4 },
@@ -574,7 +574,7 @@ fn make_base_settings(
     // Separate the midnight sky from the lighter, fogged ground behind the plant.
     // The tank view uses a shorter fog ramp to blend its much smaller floor.
     let (bg_hex, sky_int, fog_hex) = match (is_dark, is_tank_farm) {
-        (true, false) => ("#5b7092", 0.83_f32, "#8296b6"),
+        (true, false) => ("#50678c", 0.83_f32, "#7398c8"),
         (true, true) => ("#63789c", 0.81_f32, "#8197b9"),
         (false, _) => ("#ffffff", 1.32_f32, "#ffffff"),
     };
@@ -595,49 +595,37 @@ fn make_base_settings(
     settings.post_process.exposure.mode = TwinExposureMode::Manual;
     settings.post_process.exposure.value = 1.0;
     settings.post_process.exposure.compensation = match (is_dark, is_tank_farm) {
-        (true, false) => -0.08,
-        (true, true) => -0.08,
+        (true, false) => -0.015,
+        (true, true) => -0.04,
         (false, _) => -0.32,
     };
 
+    // Keep foreground pipework and distant steelwork in focus throughout the tour.
+    settings.post_process.dof.enabled = false;
+    settings.post_process.glow.enabled = false;
+    settings.post_process.dithering.enabled = true;
+    settings.post_process.dithering.intensity = 0.14;
     if is_dark {
         settings.post_process.bloom.enabled = true;
-        settings.post_process.bloom.weight = if is_tank_farm { 0.69 } else { 0.84 };
-        settings.post_process.bloom.texture_ratio = if is_tank_farm { 0.88 } else { 0.95 };
-        settings.post_process.bloom.kernel = if is_tank_farm { 26.0 } else { 34.0 };
-        settings.post_process.glow.enabled = true;
-        settings.post_process.glow.intensity = if is_tank_farm { 0.19 } else { 0.22 };
-        settings.post_process.glow.main_texture_ratio = 1.0;
+        settings.post_process.bloom.weight = if is_tank_farm { 0.32 } else { 0.40 };
+        settings.post_process.bloom.texture_ratio = if is_tank_farm { 0.76 } else { 0.82 };
+        settings.post_process.bloom.kernel = if is_tank_farm { 14.0 } else { 17.0 };
         settings.post_process.ssr.enabled = !is_tank_farm;
         settings.post_process.ssr.strength = 1.6;
         settings.post_process.ssr.attenuation = 1.25;
         settings.post_process.ssr.blur_strength = 0.04;
         settings.post_process.ssr.high_precision_edge = true;
-        if !is_tank_farm {
-            // Auto-focused DoF (WebGPU only; disabled automatically on WebGL2) keeps the panoramic
-            // overview sharp via `dofAutoFocusTarget` while giving low-angle close-ups shallow bokeh.
-            settings.post_process.dof.enabled = true;
-            settings.post_process.dof.blur_level = TwinDofBlurLevel::Medium;
-            settings.post_process.dof.factor = 0.85;
-            settings.post_process.dof.focus_distance = 174.3;
-        }
         settings.post_process.vignette.enabled = true;
-        settings.post_process.vignette.weight = if is_tank_farm { 0.32 } else { 0.35 };
+        settings.post_process.vignette.weight = 0.22;
         settings.post_process.vignette.color =
             if is_tank_farm { "#0a1422" } else { "#080e16" }.to_owned();
-        settings.post_process.dithering.enabled = true;
-        settings.post_process.dithering.intensity = 0.28;
-        // `grading_pass` applies `(rgb - 0.5) * contrast + 0.5` in linear space; keep at 1.0 on
-        // dark scenes so low red-channel shadows do not crush into blue-black.
-        settings.post_process.contrast = 1.0;
-        settings.post_process.saturation = 1.25;
+        // Contrast is applied in linear light. A larger offset clips the dark steel.
+        settings.post_process.contrast = if is_tank_farm { 1.001 } else { 1.004 };
+        settings.post_process.saturation = if is_tank_farm { 5.0 } else { 9.0 };
     } else {
         settings.post_process.bloom.enabled = false;
-        settings.post_process.glow.enabled = false;
         settings.post_process.ssr.enabled = false;
         settings.post_process.vignette.enabled = false;
-        settings.post_process.dithering.enabled = true;
-        settings.post_process.dithering.intensity = 0.35;
         settings.post_process.brightness = 7.0;
         settings.post_process.contrast = 1.08;
         settings.post_process.saturation = 1.85;
@@ -664,8 +652,8 @@ fn make_base_settings(
         (true, false) => {
             sky.ibl.reflection_intensity = 1.85;
             sky.ibl.diffuse_intensity = 1.34;
-            sky.fog.start_distance = 214.0;
-            sky.fog.end_distance = 351.0;
+            sky.fog.start_distance = 272.0;
+            sky.fog.end_distance = 397.0;
             sky.sun.intensity = 0.95;
             sky.sun.azimuth_deg = 110.0;
             sky.sun.atmosphere_tint = false;
@@ -679,8 +667,8 @@ fn make_base_settings(
         (true, true) => {
             sky.ibl.reflection_intensity = 1.45;
             sky.ibl.diffuse_intensity = 1.45;
-            sky.fog.start_distance = 124.0;
-            sky.fog.end_distance = 171.0;
+            sky.fog.start_distance = 132.0;
+            sky.fog.end_distance = 181.0;
             sky.sun.intensity = 0.59;
             sky.sun.azimuth_deg = -145.0;
             sky.sun.atmosphere_tint = false;
@@ -694,7 +682,7 @@ fn make_base_settings(
         (false, _) => {
             sky.ibl.reflection_intensity = 1.15;
             sky.ibl.diffuse_intensity = 0.96;
-            sky.fog.start_distance = 235.0;
+            sky.fog.start_distance = 260.0;
             sky.fog.end_distance = 500.0;
             sky.sun.intensity = 1.45;
             sky.sun.azimuth_deg = -42.0;
@@ -1398,8 +1386,8 @@ fn build_factory_board(
     let is_dark = theme == FactoryTheme::Dark;
     let mode = if is_dark { "dark" } else { "day" };
     let hero_pose = CameraPose {
-        position: [-89.0, 72.5, 135.0],
-        target: [0.0, 6.5, 0.0],
+        position: [-105.0, 79.5, 146.0],
+        target: [0.0, 8.0, 0.0],
     };
     let (settings, sky) = make_base_settings(theme, false);
 
@@ -1508,7 +1496,7 @@ fn build_factory_board(
         "fx-smoke-stack",
         "主烟囱白烟",
         [-0.6, 21.88, 2.0],
-        if is_dark { 67 } else { 44 },
+        if is_dark { 36 } else { 44 },
         if is_dark { 1.16 } else { 1.34 },
         if is_dark { 1.66 } else { 1.96 },
         if is_dark { 2.5 } else { 2.6 },
@@ -1532,7 +1520,7 @@ fn build_factory_board(
         "fx-smoke-tower",
         "右冷却塔水汽",
         [17.5, 16.15, -9.8],
-        if is_dark { 56 } else { 33 },
+        if is_dark { 30 } else { 33 },
         if is_dark { 1.82 } else { 2.3 },
         if is_dark { 2.34 } else { 2.9 },
         if is_dark { 1.8 } else { 2.0 },
@@ -1664,7 +1652,7 @@ fn build_factory_board(
         ]),
         ..TwinSceneNode::default()
     };
-    let postfx_node = make_postfx_config_node("fx-postfx-cfg", theme, is_dark);
+    let postfx_node = make_postfx_config_node("fx-postfx-cfg", theme);
     let mut model_children = vec![
         factory_glb.id.clone(),
         accent_tank_orange.id.clone(),
@@ -1714,7 +1702,7 @@ fn build_factory_board(
         },
         TwinCameraPresetView {
             id: "preset-tour-low".to_owned(),
-            name: "低角度景深特写".to_owned(),
+            name: "低角度双塔特写".to_owned(),
             position: [-52.0, 17.8, 60.0],
             target: [0.0, 7.4, 0.0],
             duration_sec: 2.0,
@@ -2182,7 +2170,7 @@ fn build_tank_farm_board() -> (CanvasDocument, Vec<String>) {
         0.08,
     );
 
-    let postfx_node = make_postfx_config_node("tf-postfx-cfg", FactoryTheme::Dark, false);
+    let postfx_node = make_postfx_config_node("tf-postfx-cfg", FactoryTheme::Dark);
     let blur_node = make_hud_blur_node("tf-hud-blur", FactoryTheme::Dark, true);
     let nodes = vec![
         make_group(
@@ -2495,7 +2483,7 @@ pub(crate) fn template_smart_factory_baked() -> ProjectTemplate {
         id: "smart-factory-baked".to_owned(),
         category: TemplateCategoryKind::Twin,
         name: "智慧工厂烘焙数字孪生".to_owned(),
-        description: "Sculta 精密硬表面 + Blender Cycles Metal 2K 烘焙 GI/AO + Bevy 实时 WebGPU（SSR/DoF/Bloom/毛玻璃/全息液位/白烟粒子/流动管线/货车路径），含暗色全景、白模日景、暗色纯净与储罐区详情 4 个可交互看板。".to_owned(),
+        description: "Sculta 精密硬表面 + Blender Cycles Metal 2K 烘焙 GI/AO + Bevy 实时 WebGPU（SSR/CAS/局部泛光/全息液位/白烟粒子/流动管线/货车路径），含暗色全景、白模日景、暗色纯净与储罐区详情 4 个可交互看板。".to_owned(),
         suggested_name: "智慧工厂烘焙数字孪生".to_owned(),
         dtpj_snapshot: dtpj,
     }
@@ -2505,6 +2493,32 @@ pub(crate) fn template_smart_factory_baked() -> ProjectTemplate {
 mod tests {
     use super::*;
     use digitaltwin_scene::RenderMode;
+
+    #[test]
+    fn factory_keeps_detail_across_views_and_the_hud() {
+        for (theme, is_tank) in [
+            (FactoryTheme::Dark, false),
+            (FactoryTheme::Dark, true),
+            (FactoryTheme::Day, false),
+        ] {
+            let (settings, sky) = make_base_settings(theme, is_tank);
+            let pp = settings.post_process;
+            assert!(!pp.dof.enabled && !pp.glow.enabled);
+            assert!(!pp.bloom.enabled || (pp.bloom.weight <= 0.4 && pp.bloom.kernel <= 17.0));
+            assert!(sky.fog.start_distance >= if is_tank { 130.0 } else { 260.0 });
+            assert!(sky.fog.end_distance > sky.fog.start_distance);
+            let hud = make_hud_blur_node("hud", theme, is_tank);
+            assert_eq!(hud.extra_props["edgeBlurTop"], TwinPropValue::Float(0.0));
+            assert!(
+                matches!(hud.extra_props["edgeBlurRadiusPx"], TwinPropValue::Float(r) if r <= 1.5)
+            );
+            let fx = make_postfx_config_node("postfx", theme);
+            assert!(!fx.extra_props.contains_key("dofAutoFocusTarget"));
+            assert!(
+                matches!(fx.extra_props["casStrength"], TwinPropValue::Float(s) if (0.2..=0.4).contains(&s))
+            );
+        }
+    }
 
     #[test]
     fn runtime_anchors_match_baked_geometry() {

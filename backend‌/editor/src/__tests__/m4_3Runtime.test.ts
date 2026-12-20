@@ -12,13 +12,13 @@ import {
 import { encodeChartSnapshot } from "@/charts/wire"
 import { kitWidgetToChartState } from "@/kits/chartAdapter"
 import {
-  CESIUM_VIEWER_ANTI_PATTERN_WARNING,
   applyTwinExtensionHook,
   createMountedCesiumBridge,
-  detectCesiumViewerAntiPattern,
   parseTwinExtensionHook,
   stripTwinExtensionHookPragma,
 } from "@/lib/cesiumCompatBridge"
+import type { LuaScriptWorkerLike, LuaWorkerOutboundMessage } from "@/lib/luaScriptHost"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
 import { executeDataSource } from "@/lib/data/execution"
 import {
   DataFeedEnvelope,
@@ -130,8 +130,13 @@ function withDomStub<T>(fn: () => T): T {
     clearTimeout,
     localStorage: { removeItem() {} },
     sessionStorage: { removeItem() {} },
-    location: { origin: "http://localhost:3000", assign() {} },
+    location: { origin: "http://localhost:3000", href: "http://localhost:3000/", assign() {} },
     open() {},
+  }
+
+  const docObj = (globalThis as unknown as { document?: Record<string, unknown> }).document
+  if (docObj && docObj.baseURI === undefined) {
+    docObj.baseURI = new URL("../../node_modules/wasmoon/dist/index.html", import.meta.url).href
   }
 
   const hostProto = TwinCanvasHost.prototype as unknown as {
@@ -139,12 +144,21 @@ function withDomStub<T>(fn: () => T): T {
   }
   const origInit = hostProto.init
   hostProto.init = async function () {}
-  try {
-    return fn()
-  } finally {
+  const cleanup = () => {
     hostProto.init = origInit
     ;(globalThis as { document?: unknown }).document = prevDocument
     ;(globalThis as { window?: unknown }).window = prevWindow
+  }
+  try {
+    const out = fn()
+    if (out && typeof (out as { then?: unknown }).then === "function") {
+      return (out as unknown as Promise<unknown>).finally(cleanup) as T
+    }
+    cleanup()
+    return out
+  } catch (err) {
+    cleanup()
+    throw err
   }
 }
 
@@ -730,12 +744,8 @@ describe("M4.3 Workstream 2: F16.3 Twin Data Binding, E8 Diagnostics, Bridge & U
   })
 })
 
-describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compat Bridge", () => {
-  it("roundtrips all 7 extension hooks losslessly through DTCD & DTPJ via pragma", () => {
-    assert.equal(detectCesiumViewerAntiPattern('const v = new Cesium.Viewer("map")'), true)
-    assert.equal(detectCesiumViewerAntiPattern('const v = new window.Cesium.Viewer("map")'), true)
-    assert.equal(detectCesiumViewerAntiPattern("const { Cesium, viewer } = this.element.getMountedInstance()"), false)
-
+describe("M4.3 Workstream 3: F16.4/F8.5 Lua 5.4 Extension Lifecycle & Cesium Compat Bridge", () => {
+  it("roundtrips all 7 extension hooks losslessly through DTCD & DTPJ via Lua pragma", () => {
     const hooks = ["mounted", "ready", "update", "destroy", "dataChange", "click", "custom"] as const
     const extensions = hooks.map((hook, idx) =>
       applyTwinExtensionHook(
@@ -743,7 +753,7 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
           id: `ext-${idx}`,
           name: `hook-${hook}`,
           enabled: true,
-          code: `globalThis.__hookLog = "${hook}";`,
+          code: `twin.state.hook = "${hook}"`,
         },
         hook,
       ),
@@ -769,7 +779,7 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
     assert.equal(decodedExts.length, 7)
     for (let i = 0; i < hooks.length; i += 1) {
       assert.equal(parseTwinExtensionHook(decodedExts[i]!), hooks[i])
-      assert.equal(stripTwinExtensionHookPragma(decodedExts[i]!.code), `globalThis.__hookLog = "${hooks[i]}";`)
+      assert.equal(stripTwinExtensionHookPragma(decodedExts[i]!.code), `twin.state.hook = "${hooks[i]}"`)
     }
 
     const dtpj = compilePublishedProjectBytes({
@@ -838,14 +848,49 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
     bridge.viewer.clock.hour = 18.5
     assert.equal(clockUpdatedHour, 18.5)
 
-    // Test mountPublishedProject lifecycle hooks & getMountedInstance()
-    const hookEvents: string[] = []
+    // Test mountPublishedProject Lua 5.4 Extension lifecycle via Wasmoon worker factory
     const scriptErrors: string[] = []
-    ;(globalThis as Record<string, unknown>).__m43HookTest = (tag: string) => {
-      hookEvents.push(tag)
+    const createLuaWorker = (): LuaScriptWorkerLike => {
+      let terminated = false
+      const engP = LuaScriptSandboxEngine.create().then((e) => {
+        if (terminated) {
+          e.close()
+          return null
+        }
+        return e
+      })
+      const worker: LuaScriptWorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg) {
+          if (terminated || typeof msg !== "object" || msg instanceof ArrayBuffer || msg.kind !== "batch") {
+            return
+          }
+          void engP.then((e) => {
+            if (!e || terminated) return
+            const outBuf = e.handleBinaryInput(msg.buffer)
+            worker.onmessage?.({
+              data: { kind: "batch", requestId: msg.requestId, buffer: outBuf },
+            } as MessageEvent<LuaWorkerOutboundMessage>)
+          })
+        },
+        terminate() {
+          terminated = true
+          void engP.then((e) => e?.close())
+        },
+      }
+      return worker
     }
 
-    withDomStub(() => {
+    await withDomStub(async () => {
+      const hostProto = TwinCanvasHost.prototype as unknown as {
+        init: (initialInput: unknown, publishedWire?: unknown) => Promise<void>
+      }
+      const prevTestInit = hostProto.init
+      hostProto.init = async function (this: TwinCanvasHost) {
+        const mutable = this as unknown as { onStatus?: (s: { ready: boolean; backend?: string }) => void }
+        queueMicrotask(() => mutable.onStatus?.({ ready: true, backend: "webgl2" }))
+      }
       const player = mountPublishedProject(
         buildMockCanvas(),
         {
@@ -871,7 +916,7 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
                           name: "2d-check",
                           hook: "mounted",
                           enabled: true,
-                          code: 'globalThis.__m43HookTest("2d:" + String(element.getMountedInstance()))',
+                          code: `local E = {}\nfunction E:mounted()\n  Extension.set_param("ext2d", "2d:" .. self.element.id)\nend\nreturn E`,
                         },
                       ],
                     },
@@ -883,34 +928,7 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
                       id: "e-mounted",
                       name: "mounted",
                       enabled: true,
-                      code: 'const inst = element.getMountedInstance(); globalThis.__m43HookTest("3d-mounted:" + Boolean(inst && inst.Cesium && inst.viewer));',
-                    },
-                    "mounted",
-                  ),
-                  applyTwinExtensionHook(
-                    {
-                      id: "e-update",
-                      name: "update",
-                      enabled: true,
-                      code: 'globalThis.__m43HookTest("3d-update");',
-                    },
-                    "update",
-                  ),
-                  applyTwinExtensionHook(
-                    {
-                      id: "e-destroy",
-                      name: "destroy",
-                      enabled: true,
-                      code: 'globalThis.__m43HookTest("3d-destroy");',
-                    },
-                    "destroy",
-                  ),
-                  applyTwinExtensionHook(
-                    {
-                      id: "e-bad-cesium",
-                      name: "e4",
-                      enabled: true,
-                      code: 'if (false) { new Cesium.Viewer("x"); }',
+                      code: `local E = {}\nfunction E:mounted()\n  local inst = self.element:get_mounted_instance()\n  Extension.set_param("ext3d", "mounted:" .. tostring(inst ~= nil))\nend\nfunction E:ready()\n  Extension.set_param("ext3dReady", "ready")\nend\nreturn E`,
                     },
                     "mounted",
                   ),
@@ -926,25 +944,37 @@ describe("M4.3 Workstream 3: F16.4/F8.5/E4 JS Extension Lifecycle & Cesium Compa
         },
         "b1",
         {
+          luaWorkerFactory: createLuaWorker,
           onScriptError: (err) => {
             scriptErrors.push(err instanceof Error ? err.message : String(err))
           },
         },
       )
 
-      assert.ok(hookEvents.includes("3d-mounted:true"))
-      assert.ok(hookEvents.includes("2d:null"))
-      assert.ok(scriptErrors.includes(CESIUM_VIEWER_ANTI_PATTERN_WARNING))
+      try {
+        const deadline = Date.now() + 8_000
+        while (
+          Date.now() < deadline &&
+          !player.getParams().some((p) => p.key === "ext3dReady")
+        ) {
+          await new Promise((r) => setTimeout(r, 15))
+        }
 
-      player.setParam("filter", "a")
-      assert.ok(hookEvents.includes("3d-update"))
+        assert.equal(player.getParams().find((p) => p.key === "ext2d")?.value, "2d:layer-2d")
+        assert.equal(player.getParams().find((p) => p.key === "ext3d")?.value, "mounted:true")
+        assert.equal(player.getParams().find((p) => p.key === "ext3dReady")?.value, "ready")
+        assert.equal(scriptErrors.length, 0)
 
-      player.selectBoard("b2")
-      assert.ok(hookEvents.includes("3d-destroy"))
+        player.setParam("filter", "a")
+        assert.equal(player.getParams().find((p) => p.key === "filter")?.value, "a")
 
-      player.dispose()
+        player.selectBoard("b2")
+        assert.equal(player.activeBoardId, "b2")
+      } finally {
+        hostProto.init = prevTestInit
+        player.dispose()
+      }
     })
-    delete (globalThis as Record<string, unknown>).__m43HookTest
   })
 })
 

@@ -51,7 +51,8 @@ function readModelLibReferenceSnapshot(
 }
 
 export function modelLibReferencePlugin(kitsRoot: string): Plugin {
-  const referenceDir = path.join(kitsRoot, "modellib", "reference")
+  const modelLibDir = path.join(kitsRoot, "modellib")
+  const referenceDir = path.join(modelLibDir, "reference")
 
   return {
     name: "model-lib-reference",
@@ -69,23 +70,36 @@ export function modelLibReferencePlugin(kitsRoot: string): Plugin {
           this.addWatchFile(file)
         },
       )
+      const rootManifestPath = path.join(modelLibDir, "manifest.json")
+      if (fs.existsSync(rootManifestPath)) {
+        this.addWatchFile(rootManifestPath)
+        try {
+          manifestModules["../../../kits/modellib/manifest.json"] = JSON.parse(
+            fs.readFileSync(rootManifestPath, "utf8"),
+          )
+        } catch (err) {
+          console.error(`[model-lib-reference] 解析根 manifest 失败: ${rootManifestPath}`, err)
+        }
+      }
       return [
         `export const manifestModules = ${JSON.stringify(manifestModules)};`,
         `export const configSchemaModules = ${JSON.stringify(configSchemaModules)};`,
       ].join("\n")
     },
     configureServer(server) {
-      const watchTarget = fs.existsSync(referenceDir)
-        ? referenceDir
-        : path.join(kitsRoot, "modellib")
+      const watchTarget = fs.existsSync(modelLibDir)
+        ? modelLibDir
+        : referenceDir
       if (fs.existsSync(watchTarget)) {
         server.watcher.add(watchTarget)
       }
       const normalizedRefDir = path.resolve(referenceDir)
+      const rootManifestResolved = path.resolve(modelLibDir, "manifest.json")
       const handleFsEvent = (changedPath: string) => {
         const resolved = path.resolve(changedPath)
         const rel = path.relative(normalizedRefDir, resolved)
-        if (rel.startsWith("..") || path.isAbsolute(rel)) return
+        const isRootManifest = resolved === rootManifestResolved
+        if (!isRootManifest && (rel.startsWith("..") || path.isAbsolute(rel))) return
         if (!resolved.endsWith(".json")) return
 
         const virtualMod = server.moduleGraph.getModuleById(

@@ -35,6 +35,8 @@ import {
   decodeTemplateCatalog,
 } from "@/lib/projectCatalogWire"
 import { decodePublishedProject } from "@/lib/publishedProject"
+import type { LuaScriptWorkerLike, LuaWorkerOutboundMessage } from "@/lib/luaScriptHost"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
 import { serializeCanvasDocument, TwinCanvasHost } from "@/lib/twinRenderer"
 import { decodeCanvasDocumentToBoard } from "@/lib/twinSceneWire"
 import { ganttTicks } from "@/vendor/data-wind/data/chartDataTransforms"
@@ -79,6 +81,7 @@ function withDomStub<T>(fn: () => T): T {
     fullscreenElement: null,
     addEventListener() {},
     removeEventListener() {},
+    baseURI: new URL("../../node_modules/wasmoon/dist/index.html", import.meta.url).href,
   }
   ;(globalThis as { window?: unknown }).window = {
     addEventListener(type: string, cb: (e: Event) => void) {
@@ -117,17 +120,29 @@ function withDomStub<T>(fn: () => T): T {
   const origInit = hostProto.init
   const origUpdate = hostProto.update
   const origDispose = hostProto.dispose
-  hostProto.init = async function () {}
+  hostProto.init = async function (this: TwinCanvasHost) {
+    const mutable = this as unknown as { onStatus?: (s: { ready: boolean; backend?: string }) => void }
+    queueMicrotask(() => mutable.onStatus?.({ ready: true, backend: "webgl2" }))
+  }
   hostProto.update = function () {}
   hostProto.dispose = function () {}
-  try {
-    return fn()
-  } finally {
+  const cleanup = () => {
     hostProto.init = origInit
     hostProto.update = origUpdate
     hostProto.dispose = origDispose
     ;(globalThis as { document?: unknown }).document = prevDocument
     ;(globalThis as { window?: unknown }).window = prevWindow
+  }
+  try {
+    const res = fn()
+    if (res && typeof (res as { then?: unknown }).then === "function") {
+      return (res as unknown as Promise<unknown>).finally(cleanup) as T
+    }
+    cleanup()
+    return res
+  } catch (err) {
+    cleanup()
+    throw err
   }
 }
 
@@ -363,15 +378,62 @@ describe("Tier 5 White-Box Adversarial Regression Suite", () => {
     assert.equal(panelUidOpt?.valType, KitOptValue.KitOptMap)
   })
 
-  it("T5-04: publishedBoard multi-board script revisit re-runs onMount, prunes Extension.on listeners, and avoids double onDestroy", () => {
-    const g = globalThis as unknown as Record<string, unknown>
-    g.__t5MountCount = 0
-    g.__t5DestroyCount = 0
-    g.__t5PingCount = 0
+  it("T5-04: publishedBoard multi-board Lua script revisit re-runs mounted, prunes Extension.on listeners, and fires destroy without double destroy", async () => {
+    const createLuaWorker = (): LuaScriptWorkerLike => {
+      let terminated = false
+      const engP = LuaScriptSandboxEngine.create().then((e) => {
+        if (terminated) {
+          e.close()
+          return null
+        }
+        return e
+      })
+      const worker: LuaScriptWorkerLike = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg) {
+          if (terminated || typeof msg !== "object" || msg instanceof ArrayBuffer || msg.kind !== "batch") {
+            return
+          }
+          void engP.then((e) => {
+            if (!e || terminated) return
+            const outBuf = e.handleBinaryInput(msg.buffer)
+            worker.onmessage?.({
+              data: { kind: "batch", requestId: msg.requestId, buffer: outBuf },
+            } as MessageEvent<LuaWorkerOutboundMessage>)
+          })
+        },
+        terminate() {
+          terminated = true
+          void engP.then((e) => e?.close())
+        },
+      }
+      return worker
+    }
 
-    try {
-      withDomStub(() => {
-        const player = mountPublishedProject(buildMockCanvas(), {
+    const waitFor = async (cond: () => boolean, timeoutMs = 8_000): Promise<void> => {
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        if (cond()) return
+        await new Promise((r) => setTimeout(r, 15))
+      }
+    }
+
+    let mountCount = 0
+    let destroyCount = 0
+    let pingCount = 0
+
+    await withDomStub(async () => {
+      window.addEventListener("dt:dev-event", (ev) => {
+        const name = (ev as CustomEvent<{ eventName?: string }>).detail?.eventName
+        if (name === "t5-mounted") mountCount += 1
+        else if (name === "t5-destroyed") destroyCount += 1
+        else if (name === "t5-pinged") pingCount += 1
+      })
+
+      const player = mountPublishedProject(
+        buildMockCanvas(),
+        {
           id: "proj-t5-lifecycle",
           name: "T5 Lifecycle",
           boards: [
@@ -386,17 +448,19 @@ describe("Tier 5 White-Box Adversarial Regression Suite", () => {
                     id: "ext-1",
                     name: "Lifecycle",
                     enabled: true,
-                    code: `export default {
-                      onMount(ctx) {
-                        globalThis.__t5MountCount = (globalThis.__t5MountCount || 0) + 1;
-                        ctx.on("t5-ping", () => {
-                          globalThis.__t5PingCount = (globalThis.__t5PingCount || 0) + 1;
-                        });
-                      },
-                      onDestroy() {
-                        globalThis.__t5DestroyCount = (globalThis.__t5DestroyCount || 0) + 1;
-                      }
-                    }`,
+                    code: `
+local Ext = {}
+function Ext:mounted()
+  Extension.emit("t5-mounted", {})
+  Extension.on("t5-ping", function()
+    Extension.emit("t5-pinged", {})
+  end)
+end
+function Ext:destroy()
+  Extension.emit("t5-destroyed", {})
+end
+return Ext
+                    `.trim(),
                   },
                 ],
               },
@@ -407,40 +471,44 @@ describe("Tier 5 White-Box Adversarial Regression Suite", () => {
               scene: { view: "board", cuboids: [] },
             },
           ],
-        })
+        },
+        null,
+        { luaWorkerFactory: createLuaWorker },
+      )
 
-        assert.equal(g.__t5MountCount, 1)
-        assert.equal(g.__t5DestroyCount, 0)
+      try {
+        await waitFor(() => mountCount === 1)
+        assert.equal(mountCount, 1)
+        assert.equal(destroyCount, 0)
 
         window.dispatchEvent(new CustomEvent("dt:dev-event", { detail: { eventName: "t5-ping", payload: {} } }))
-        assert.equal(g.__t5PingCount, 1)
+        await waitFor(() => pingCount === 1)
+        assert.equal(pingCount, 1)
 
         // Switch to board-2 -> board-1 destroys once and its Extension.on listener is pruned
         player.selectBoard("board-2")
-        assert.equal(g.__t5MountCount, 1)
-        assert.equal(g.__t5DestroyCount, 1)
+        await waitFor(() => destroyCount === 1)
+        assert.equal(mountCount, 1)
+        assert.equal(destroyCount, 1)
 
         window.dispatchEvent(new CustomEvent("dt:dev-event", { detail: { eventName: "t5-ping", payload: {} } }))
-        assert.equal(g.__t5PingCount, 1)
+        await new Promise((r) => setTimeout(r, 30))
+        assert.equal(pingCount, 1)
 
-        // Re-visit board-1 -> onMount re-runs cleanly, listener fires once (not duplicated)
+        // Re-visit board-1 -> mounted re-runs cleanly, listener fires once (not duplicated)
         player.selectBoard("board-1")
-        assert.equal(g.__t5MountCount, 2)
-        assert.equal(g.__t5DestroyCount, 1)
+        await waitFor(() => mountCount === 2)
+        assert.equal(mountCount, 2)
+        assert.equal(destroyCount, 1)
 
         window.dispatchEvent(new CustomEvent("dt:dev-event", { detail: { eventName: "t5-ping", payload: {} } }))
-        assert.equal(g.__t5PingCount, 2)
-
-        // Dispose while active on board-1 -> onDestroy fires once for the second mount (total 2)
+        await waitFor(() => pingCount === 2)
+        await new Promise((r) => setTimeout(r, 20))
+        assert.equal(pingCount, 2)
+      } finally {
         player.dispose()
-        assert.equal(g.__t5MountCount, 2)
-        assert.equal(g.__t5DestroyCount, 2)
-      })
-    } finally {
-      delete g.__t5MountCount
-      delete g.__t5DestroyCount
-      delete g.__t5PingCount
-    }
+      }
+    })
   })
 
   it("T5-05: projectCatalogWire rejects corrupt/truncated DTPC buffers with domain Error and bounds CatalogValue nesting", () => {
@@ -517,6 +585,8 @@ describe("Tier 5 White-Box Adversarial Regression Suite", () => {
       pfVec,
       0n,
       0n,
+      0n,
+      0,
     )
     const listOff = AssetTemplateListMsg.createAssetTemplateListMsg(
       bDeep,

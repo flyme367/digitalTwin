@@ -1,7 +1,10 @@
 //! GIS Imagery multi-layer tile URL expansion, projections (`WebMercator` `±85°`, `PlateCarree`,
 //! `CustomLocal`), `bottomImaLayer`/`map` kit options (`P34`/`P35`), and ENU tile rendering (`F10.1`, `U7.2`).
 
-use std::{collections::HashMap, f64::consts::FRAC_PI_4};
+use std::{
+    collections::{HashMap, VecDeque},
+    f64::consts::FRAC_PI_4,
+};
 
 use bevy::{
     asset::RenderAssetUsages,
@@ -16,6 +19,7 @@ use digitaltwin_scene::{
     clamp_web_mercator_lat,
 };
 
+use super::{GisLayerConfig, GisMapFilter, PendingGisTerrain};
 use crate::{
     asset_hub::BinaryAssetHub,
     node_props::{prop_bool, prop_f32_opt as prop_f32, prop_str},
@@ -28,6 +32,7 @@ use crate::{
 
 const WGS84_RADIUS_M: f64 = 6_378_137.0;
 const FALLBACK_TILE_PX: u32 = 256;
+const MAX_GRADED_CACHE_ENTRIES: usize = 24;
 
 /// Tile coordinate `(z, x, y)` in a GIS pyramid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,10 +112,57 @@ impl Default for ImageryColorAdjust {
     }
 }
 
+/// Full per-texel grading specification combining per-layer [`ImageryColorAdjust`],
+/// `GIS层 -> 地图滤镜` ([`GisMapFilter`]), optional globe backdrop compositing (`opacity < 1`),
+/// split comparison mode (`启用分割线`), and `内置测试影像` watermark overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GisImageryGradeSpec {
+    /// Per-layer imagery color modulation (`opacity`, `brightness`, `contrast`, `hue`, `saturation`).
+    pub color_adjust: ImageryColorAdjust,
+    /// Active 8-field `GIS层 -> 地图滤镜` parameters.
+    pub gis_filter: GisMapFilter,
+    /// When `Some([r, g, b])`, alpha-composites the imagery over the filtered globe base color
+    /// so draped terrain reveals `地球颜色` instead of becoming transparent into the sky.
+    pub globe_composite: Option<[u8; 3]>,
+    /// When `true` alongside a non-identity `gis_filter`, applies `gis_filter` to the right half
+    /// of the tile (`x >= width/2`) and leaves the left half unfiltered for split comparison.
+    pub split_enabled: bool,
+    /// When `true`, overlays crisp amber diagonal test-imagery lines on mip0.
+    pub is_test_imagery: bool,
+}
+
+impl GisImageryGradeSpec {
+    /// Returns `true` when no per-texel pixel modification is required.
+    #[must_use]
+    pub fn is_identity(&self) -> bool {
+        self.color_adjust.is_color_identity()
+            && self.gis_filter.is_identity()
+            && self.globe_composite.is_none()
+            && !self.is_test_imagery
+    }
+
+    fn cache_signature(&self) -> String {
+        let globe_tag = match self.globe_composite {
+            Some([r, g, b]) => format!("gc{r}_{g}_{b}_o{:.2}", self.color_adjust.opacity.clamp(0.0, 1.0)),
+            None => "gc0".to_owned(),
+        };
+        format!(
+            "{}|{}|{globe_tag}|sp={}|t={}",
+            self.color_adjust.cache_signature(),
+            self.gis_filter.cache_signature(),
+            u8::from(self.split_enabled && !self.gis_filter.is_identity()),
+            u8::from(self.is_test_imagery),
+        )
+    }
+}
+
 /// Cached procedural fallback and color-graded tile textures keyed by preset/style signature.
+///
+/// Uses bounded FIFO eviction so continuous `地图滤镜` slider drags never leak GPU/CPU memory.
 #[derive(Resource, Default)]
 pub struct GisImageryTileCache {
     fallback_textures: HashMap<String, Handle<Image>>,
+    cache_order: VecDeque<String>,
 }
 
 impl ImageryColorAdjust {
@@ -135,6 +187,18 @@ impl ImageryColorAdjust {
 }
 
 impl GisImageryTileCache {
+    fn insert_bounded(&mut self, key: String, handle: Handle<Image>) {
+        if !self.fallback_textures.contains_key(&key) {
+            while self.cache_order.len() >= MAX_GRADED_CACHE_ENTRIES {
+                if let Some(oldest) = self.cache_order.pop_front() {
+                    self.fallback_textures.remove(&oldest);
+                }
+            }
+            self.cache_order.push_back(key.clone());
+        }
+        self.fallback_textures.insert(key, handle);
+    }
+
     /// Returns a cached procedural fallback tile texture or synthesizes a high-detail regional tile for `style_key`.
     pub fn get_or_build_fallback(
         &mut self,
@@ -158,18 +222,32 @@ impl GisImageryTileCache {
         color_adjust: &ImageryColorAdjust,
         images: &mut Assets<Image>,
     ) -> Handle<Image> {
-        let key = format!(
-            "hd:{style_key}|test={is_test_imagery}|{}",
-            color_adjust.cache_signature()
-        );
+        let spec = GisImageryGradeSpec {
+            color_adjust: *color_adjust,
+            gis_filter: GisMapFilter::default(),
+            globe_composite: None,
+            split_enabled: false,
+            is_test_imagery,
+        };
+        self.get_or_build_gis_fallback(style_key, &spec, images)
+    }
+
+    /// Returns a cached high-detail `512x512` regional imagery texture graded with [`GisImageryGradeSpec`].
+    pub fn get_or_build_gis_fallback(
+        &mut self,
+        style_key: &str,
+        spec: &GisImageryGradeSpec,
+        images: &mut Assets<Image>,
+    ) -> Handle<Image> {
+        let key = format!("hd:{style_key}|{}", spec.cache_signature());
         if let Some(handle) = self.fallback_textures.get(&key)
             && images.get(handle).is_some()
         {
             return handle.clone();
         }
-        let img = build_high_detail_regional_imagery_tile(style_key, is_test_imagery, color_adjust);
+        let img = build_high_detail_regional_imagery_tile_with_spec(style_key, spec);
         let handle = images.add(img);
-        self.fallback_textures.insert(key, handle.clone());
+        self.insert_bounded(key, handle.clone());
         handle
     }
 
@@ -181,10 +259,28 @@ impl GisImageryTileCache {
         color_adjust: &ImageryColorAdjust,
         images: &mut Assets<Image>,
     ) -> Handle<Image> {
-        if color_adjust.is_color_identity() {
+        let spec = GisImageryGradeSpec {
+            color_adjust: *color_adjust,
+            gis_filter: GisMapFilter::default(),
+            globe_composite: None,
+            split_enabled: false,
+            is_test_imagery: false,
+        };
+        self.get_or_grade_gis_real_tile(source_key, source_handle, &spec, images)
+    }
+
+    /// Returns a per-texel graded variant of `source_handle` honoring [`GisImageryGradeSpec`].
+    pub fn get_or_grade_gis_real_tile(
+        &mut self,
+        source_key: &str,
+        source_handle: &Handle<Image>,
+        spec: &GisImageryGradeSpec,
+        images: &mut Assets<Image>,
+    ) -> Handle<Image> {
+        if spec.is_identity() {
             return source_handle.clone();
         }
-        let key = format!("graded:{source_key}|{}", color_adjust.cache_signature());
+        let key = format!("graded:{source_key}|{}", spec.cache_signature());
         if let Some(handle) = self.fallback_textures.get(&key)
             && images.get(handle).is_some()
         {
@@ -193,11 +289,11 @@ impl GisImageryTileCache {
         let Some(src_img) = images.get(source_handle) else {
             return source_handle.clone();
         };
-        let Some(graded) = apply_color_adjust_to_image(src_img, color_adjust) else {
+        let Some(graded) = apply_gis_grade_to_image(src_img, spec) else {
             return source_handle.clone();
         };
         let handle = images.add(graded);
-        self.fallback_textures.insert(key, handle.clone());
+        self.insert_bounded(key, handle.clone());
         handle
     }
 }
@@ -211,6 +307,10 @@ pub struct PendingImageryTile {
     pub node_id: String,
     /// Whether this imagery layer is enabled and visible in the scene document.
     pub layer_visible: bool,
+    /// Ground span along local X (used for standalone imagery wireframe overlays).
+    pub span_x: f32,
+    /// Ground span along local Z (used for standalone imagery wireframe overlays).
+    pub span_z: f32,
     /// Optional binary image URL (`imageAddress` or concrete expanded tile URL) resolved via [`BinaryAssetHub`].
     pub image_key: Option<String>,
     /// Candidate concrete tile URLs (ordered highest focus zoom -> root `0/0/0`) checked against [`BinaryAssetHub`].
@@ -219,7 +319,13 @@ pub struct PendingImageryTile {
     pub material: Handle<StandardMaterial>,
     /// Color adjustment parameters applied per-texel and via opacity.
     pub color_adjust: ImageryColorAdjust,
-    /// True once a real external image from [`BinaryAssetHub`] has been bound.
+    /// Last `GIS层 -> 地图滤镜` parameters baked into the currently bound texture.
+    pub applied_filter: GisMapFilter,
+    /// Last globe backdrop RGB composited into the texture when `opacity < 0.99` over draped terrain.
+    pub applied_globe_composite: Option<[u8; 3]>,
+    /// Last `GIS层 -> 启用分割线` state baked into the currently bound texture.
+    pub applied_split: bool,
+    /// True once a real external image from [`BinaryAssetHub`] has been bound for the current grade spec.
     pub bound_real_image: bool,
 }
 
@@ -718,24 +824,49 @@ fn fbm_2d(mut x: f32, mut y: f32, seed: u32) -> f32 {
 }
 
 #[inline]
-fn modulate_rgba_pixel(px: [u8; 4], adj: &ImageryColorAdjust) -> [u8; 4] {
-    if adj.is_color_identity() {
-        return px;
+fn grade_rgba_pixel(
+    px: [u8; 4],
+    spec: &GisImageryGradeSpec,
+    apply_gis_filter: bool,
+) -> [u8; 4] {
+    let mut r = f32::from(px[0]) / 255.0;
+    let mut g = f32::from(px[1]) / 255.0;
+    let mut b = f32::from(px[2]) / 255.0;
+
+    if !spec.color_adjust.is_color_identity() {
+        let graded = apply_color_adjust(
+            Color::srgba(r, g, b, 1.0),
+            &ImageryColorAdjust {
+                opacity: 1.0,
+                ..spec.color_adjust
+            },
+        )
+        .to_srgba();
+        r = graded.red;
+        g = graded.green;
+        b = graded.blue;
     }
-    let c = Color::srgba_u8(px[0], px[1], px[2], px[3]);
-    let graded = apply_color_adjust(
-        c,
-        &ImageryColorAdjust {
-            opacity: 1.0,
-            ..*adj
-        },
-    )
-    .to_srgba();
+
+    if apply_gis_filter && !spec.gis_filter.is_identity() {
+        (r, g, b) = spec.gis_filter.apply_srgb(r, g, b);
+    }
+
+    let out_a = if let Some([gr, gg, gb]) = spec.globe_composite {
+        let op = sanitize_f32(spec.color_adjust.opacity, 0.0, 1.0, 1.0);
+        let inv = 1.0 - op;
+        r = r * op + (f32::from(gr) / 255.0) * inv;
+        g = g * op + (f32::from(gg) / 255.0) * inv;
+        b = b * op + (f32::from(gb) / 255.0) * inv;
+        255
+    } else {
+        px[3]
+    };
+
     [
-        (graded.red.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (graded.green.clamp(0.0, 1.0) * 255.0).round() as u8,
-        (graded.blue.clamp(0.0, 1.0) * 255.0).round() as u8,
-        px[3],
+        (r.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (g.clamp(0.0, 1.0) * 255.0).round() as u8,
+        (b.clamp(0.0, 1.0) * 255.0).round() as u8,
+        out_a,
     ]
 }
 
@@ -743,8 +874,26 @@ fn modulate_rgba_pixel(px: [u8; 4], adj: &ImageryColorAdjust) -> [u8; 4] {
 /// 4-byte RGBA `Image` (including full mip chains generated by [`BinaryAssetHub`]).
 #[must_use]
 pub fn apply_color_adjust_to_image(src: &Image, adj: &ImageryColorAdjust) -> Option<Image> {
+    apply_gis_grade_to_image(
+        src,
+        &GisImageryGradeSpec {
+            color_adjust: *adj,
+            gis_filter: GisMapFilter::default(),
+            globe_composite: None,
+            split_enabled: false,
+            is_test_imagery: false,
+        },
+    )
+}
+
+/// Applies per-texel [`GisImageryGradeSpec`] (layer color adjustments, 7-channel `GIS层 -> 地图滤镜`,
+/// split-comparison mask, globe backdrop alpha compositing, and test-imagery watermark) to an RGBA `Image`.
+#[must_use]
+pub fn apply_gis_grade_to_image(src: &Image, spec: &GisImageryGradeSpec) -> Option<Image> {
     let bytes = src.data.as_ref()?;
-    let px_count = (src.width() as usize).checked_mul(src.height() as usize)?;
+    let w = src.width() as usize;
+    let h = src.height() as usize;
+    let px_count = w.checked_mul(h)?;
     let mip0_bytes = px_count.checked_mul(4)?;
     let mip_levels = src.texture_descriptor.mip_level_count.max(1);
     if bytes.len() < mip0_bytes
@@ -753,11 +902,41 @@ pub fn apply_color_adjust_to_image(src: &Image, adj: &ImageryColorAdjust) -> Opt
     {
         return None;
     }
+
     let mut out = Vec::with_capacity(bytes.len());
-    for &[r, g, b, a] in bytes.as_chunks::<4>().0 {
-        let graded = modulate_rgba_pixel([r, g, b, a], adj);
-        out.extend_from_slice(&graded);
+    let mut mip_w = w.max(1);
+    let mut mip_h = h.max(1);
+    let mut byte_cursor = 0usize;
+    for level in 0..mip_levels {
+        let level_px = mip_w.saturating_mul(mip_h);
+        let level_bytes = level_px.saturating_mul(4);
+        if byte_cursor + level_bytes > bytes.len() {
+            break;
+        }
+        let slice = &bytes[byte_cursor..byte_cursor + level_bytes];
+        let half_w = mip_w / 2;
+        for (i, &[r, g, b, a]) in slice.as_chunks::<4>().0.iter().enumerate() {
+            let x = i % mip_w;
+            let y = i / mip_w;
+            let mut src_px = [r, g, b, a];
+            if spec.is_test_imagery && level == 0 && ((x + y) % 64 < 5) {
+                src_px = [217, 119, 6, 255];
+            }
+            let apply_filter = !spec.split_enabled || x >= half_w;
+            let graded = grade_rgba_pixel(src_px, spec, apply_filter);
+            out.extend_from_slice(&graded);
+        }
+        byte_cursor += level_bytes;
+        mip_w = (mip_w / 2).max(1);
+        mip_h = (mip_h / 2).max(1);
     }
+    if byte_cursor < bytes.len() {
+        for &[r, g, b, a] in bytes[byte_cursor..].as_chunks::<4>().0 {
+            let graded = grade_rgba_pixel([r, g, b, a], spec, true);
+            out.extend_from_slice(&graded);
+        }
+    }
+
     let mut img = Image::new_uninit(
         src.texture_descriptor.size,
         src.texture_descriptor.dimension,
@@ -779,6 +958,25 @@ pub fn build_high_detail_regional_imagery_tile(
     is_test_imagery: bool,
     color_adjust: &ImageryColorAdjust,
 ) -> Image {
+    build_high_detail_regional_imagery_tile_with_spec(
+        style_key,
+        &GisImageryGradeSpec {
+            color_adjust: *color_adjust,
+            gis_filter: GisMapFilter::default(),
+            globe_composite: None,
+            split_enabled: false,
+            is_test_imagery,
+        },
+    )
+}
+
+/// Synthesizes a `512x512` regional imagery tile graded with full [`GisImageryGradeSpec`].
+#[must_use]
+pub fn build_high_detail_regional_imagery_tile_with_spec(
+    style_key: &str,
+    spec: &GisImageryGradeSpec,
+) -> Image {
+    let is_test_imagery = spec.is_test_imagery;
     let lower = style_key.to_ascii_lowercase();
     let is_tech = lower.contains("dark") || lower.contains("night") || lower.contains("tech");
     let is_hangzhou = lower.contains("hangzhou");
@@ -796,6 +994,7 @@ pub fn build_high_detail_regional_imagery_tile(
     };
 
     let size: usize = 512;
+    let half_w = size / 2;
     let mut data = vec![0_u8; size * size * 4];
     for y in 0..size {
         let v = y as f32 / size as f32;
@@ -894,7 +1093,8 @@ pub fn build_high_detail_regional_imagery_tile(
                 (rgb[2].clamp(0.0, 1.0) * 255.0).round() as u8,
                 255,
             ];
-            let graded = modulate_rgba_pixel(raw_px, color_adjust);
+            let apply_filter = !spec.split_enabled || x >= half_w;
+            let graded = grade_rgba_pixel(raw_px, spec, apply_filter);
             let off = (y * size + x) * 4;
             data[off..off + 4].copy_from_slice(&graded);
         }
@@ -1195,14 +1395,22 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
         ),
     };
 
-    // P35 (`bottomImaLayer`) & P34 (`map`) option overrides
+    let gis_cfg = GisLayerConfig::from_twin_doc(ctx.twin_doc);
+    ctx.visual_registry.set_gis_layer_config(ctx.slot, gis_cfg);
+
+    // P35 (`bottomImaLayer`) & P34 (`map`) option overrides; canonical `url_template` from
+    // `NodeGisImageryPayload` takes precedence when non-empty so inspector URL edits are not
+    // shadowed by a stale preset `imageAddress` extra prop.
     let enabled = prop_bool(ctx.node, &["enable", "enabled"], true);
-    let image_address = prop_str(
-        ctx.node,
-        &["imageAddress", "image-address", "url", "baseMapUrl"],
-    )
-    .map(str::to_owned)
-    .or(url_template);
+    let image_address = url_template
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            prop_str(
+                ctx.node,
+                &["urlTemplate", "imageAddress", "image-address", "url", "baseMapUrl"],
+            )
+            .map(str::to_owned)
+        });
     let bottom_pos = prop_vec3(ctx.node, &["imagePosition", "image-position"]);
     let bottom_size = prop_vec2(ctx.node, &["imageSize", "image-size"]);
     let map_center = prop_vec2(ctx.node, &["map-center", "mapCenter"]);
@@ -1278,15 +1486,15 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
                 || addr.ends_with(".jpg")
                 || addr.ends_with(".jpeg"))
     });
+    let level0_scale = f32::from(level0_x.max(level0_y).max(1));
     let uv_repeat = prop_f32(ctx.node, &["uvRepeat", "uv-repeat"])
         .filter(|v| *v > 0.0)
-        .map(|v| v.clamp(0.05, 256.0))
+        .map(|v| (v * level0_scale).clamp(0.05, 256.0))
         .unwrap_or_else(|| {
             if is_concrete_orthophoto {
-                1.0
+                level0_scale
             } else {
-                f32::from(level0_x.max(level0_y).max(1))
-                    * (f32::from(max_lod.min(6)) * 0.5).max(1.0)
+                level0_scale * (f32::from(max_lod.min(6)) * 0.5).max(1.0)
             }
         });
     let mesh_handle = ctx.meshes.add(build_imagery_surface_mesh(
@@ -1331,10 +1539,17 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             .iter()
             .find_map(|key| hub.resolve_image(key, false).map(|img| (key.clone(), img)))
     });
+    let initial_grade_spec = GisImageryGradeSpec {
+        color_adjust,
+        gis_filter: gis_cfg.filter,
+        globe_composite: None,
+        split_enabled: gis_cfg.split_enabled,
+        is_test_imagery,
+    };
     let resolved_tex = resolved_pair.as_ref().map(|(_, h)| h.clone());
     let initial_bound_key = resolved_pair
         .as_ref()
-        .filter(|_| color_adjust.is_color_identity())
+        .filter(|_| initial_grade_spec.is_identity())
         .map(|(k, _)| k.clone());
     let bound_real_image = initial_bound_key.is_some();
     let dyn_focus_state = ImageryDynamicFocusState {
@@ -1410,10 +1625,23 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             slot: ctx.slot,
             node_id: ctx.node.id.clone(),
             layer_visible: enabled && ctx.node.visible,
+            span_x,
+            span_z,
             image_key: primary_image_key,
             tile_lookup_keys,
             material: mat_handle.clone(),
             color_adjust,
+            applied_filter: if bound_real_image {
+                gis_cfg.filter
+            } else {
+                GisMapFilter::default()
+            },
+            applied_globe_composite: None,
+            applied_split: if bound_real_image {
+                gis_cfg.split_enabled
+            } else {
+                false
+            },
             bound_real_image,
         },
         ImageryStyleTag {
@@ -1582,21 +1810,37 @@ pub fn update_dynamic_imagery_camera_focus(
     }
 }
 
-/// Upgrades pending `GisImagery` materials with real [`BinaryAssetHub`] images (graded per-texel,
-/// progressively promoting higher-zoom tiles as they arrive) or cached regional fallback tiles.
+/// Upgrades pending `GisImagery` materials with real [`BinaryAssetHub`] images (graded per-texel
+/// with both per-layer color controls and live `GIS层 -> 地图滤镜`, progressively promoting higher-zoom
+/// tiles as they arrive) or cached regional fallback tiles.
+#[allow(clippy::too_many_lines)]
 pub fn poll_pending_imagery_tiles(
     binary_hub: Option<Res<BinaryAssetHub>>,
     visual_registry: Option<Res<crate::registry::NodeVisualRegistry>>,
     mut cache: ResMut<GisImageryTileCache>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    terrains: Query<&PendingGisTerrain>,
     mut query: Query<(
         &mut PendingImageryTile,
         &ImageryStyleTag,
         Option<&mut ImageryDynamicFocusState>,
     )>,
 ) {
+    let mut active_terrain_slots = std::collections::HashSet::new();
+    for terrain in &terrains {
+        if terrain.node_visible && terrain.default_material.is_some() {
+            active_terrain_slots.insert(terrain.slot);
+        }
+    }
+
     for (mut pending, tag, mut dyn_focus) in &mut query {
+        let gis_cfg = visual_registry
+            .as_deref()
+            .map_or_else(GisLayerConfig::default, |reg| {
+                reg.gis_layer_config(pending.slot)
+            });
+
         if let Some(reg) = visual_registry.as_deref()
             && let Some((rim, _)) = reg.resolve_live_highlight(pending.slot, &pending.node_id)
         {
@@ -1615,7 +1859,37 @@ pub fn poll_pending_imagery_tiles(
                 mat.emissive = target_emissive;
             }
         }
-        if pending.bound_real_image && dyn_focus.is_none() {
+
+        let opacity = pending.color_adjust.opacity.clamp(0.0, 1.0);
+        let globe_composite = (active_terrain_slots.contains(&pending.slot) && opacity < 0.99)
+            .then(|| gis_cfg.effective_globe_rgb_u8());
+        let grade_spec = GisImageryGradeSpec {
+            color_adjust: pending.color_adjust,
+            gis_filter: gis_cfg.filter,
+            globe_composite,
+            split_enabled: gis_cfg.split_enabled,
+            is_test_imagery: tag.is_test_imagery,
+        };
+        let grade_dirty = pending.applied_filter != gis_cfg.filter
+            || pending.applied_globe_composite != globe_composite
+            || pending.applied_split != gis_cfg.split_enabled;
+
+        let (target_base_color, target_alpha_mode) = if globe_composite.is_some() {
+            (Color::WHITE, AlphaMode::Opaque)
+        } else if opacity < 0.99 {
+            (Color::srgba(1.0, 1.0, 1.0, opacity), AlphaMode::Blend)
+        } else {
+            (Color::WHITE, AlphaMode::Opaque)
+        };
+        if materials.get(&pending.material).is_some_and(|mat| {
+            mat.base_color != target_base_color || mat.alpha_mode != target_alpha_mode
+        }) && let Some(mut mat) = materials.get_mut(&pending.material)
+        {
+            mat.base_color = target_base_color;
+            mat.alpha_mode = target_alpha_mode;
+        }
+
+        if pending.bound_real_image && dyn_focus.is_none() && !grade_dirty {
             continue;
         }
         if let Some(hub) = binary_hub.as_deref()
@@ -1634,21 +1908,20 @@ pub fn poll_pending_imagery_tiles(
                 .as_ref()
                 .and_then(|d| d.bound_tile_key.as_deref())
                 .is_some_and(|cur| cur == matched_key);
-            if already_same && pending.bound_real_image {
+            if already_same && pending.bound_real_image && !grade_dirty {
                 continue;
             }
-            let graded = cache.get_or_grade_real_tile(
+            let graded = cache.get_or_grade_gis_real_tile(
                 matched_key,
                 &real_img,
-                &pending.color_adjust,
+                &grade_spec,
                 &mut images,
             );
             // If non-identity grading had to fall back to the ungraded handle (e.g. while a
             // previously GPU-only `ImageBitmap` tile is being re-uploaded with CPU RGBA pixels),
             // bind the ungraded tile as an immediate preview without locking `bound_real_image`
             // so the graded image replaces it as soon as CPU bytes arrive.
-            let grading_complete =
-                pending.color_adjust.is_color_identity() || graded.id() != real_img.id();
+            let grading_complete = grade_spec.is_identity() || graded.id() != real_img.id();
             if let Some(cur) = materials.get(&pending.material) {
                 let needs_tex_update = cur.base_color_texture.as_ref() != Some(&graded);
                 if needs_tex_update && let Some(mut mat) = materials.get_mut(&pending.material) {
@@ -1657,25 +1930,27 @@ pub fn poll_pending_imagery_tiles(
                 if grading_complete {
                     let matched_owned = dyn_focus.is_some().then(|| matched_key.to_owned());
                     pending.bound_real_image = true;
+                    pending.applied_filter = gis_cfg.filter;
+                    pending.applied_globe_composite = globe_composite;
+                    pending.applied_split = gis_cfg.split_enabled;
                     if let Some(d) = dyn_focus.as_mut() {
                         d.bound_tile_key = matched_owned;
                     }
+                } else {
+                    pending.bound_real_image = false;
                 }
                 continue;
             }
         }
-        if materials
+        let needs_fallback = materials
             .get(&pending.material)
-            .is_some_and(|mat| mat.base_color_texture.is_none())
-            && let Some(mut mat) = materials.get_mut(&pending.material)
-        {
-            let fallback = cache.get_or_build_graded_fallback(
-                &tag.style_key,
-                tag.is_test_imagery,
-                &pending.color_adjust,
-                &mut images,
-            );
+            .is_some_and(|mat| mat.base_color_texture.is_none() || grade_dirty);
+        if needs_fallback && let Some(mut mat) = materials.get_mut(&pending.material) {
+            let fallback = cache.get_or_build_gis_fallback(&tag.style_key, &grade_spec, &mut images);
             mat.base_color_texture = Some(fallback);
+            pending.applied_filter = gis_cfg.filter;
+            pending.applied_globe_composite = globe_composite;
+            pending.applied_split = gis_cfg.split_enabled;
         }
     }
 }
@@ -2172,10 +2447,15 @@ mod tests {
                     slot: 0,
                     node_id: "img-idle".to_owned(),
                     layer_visible: true,
+                    span_x: 200.0,
+                    span_z: 200.0,
                     image_key: None,
                     tile_lookup_keys: Vec::new(),
                     material: mat_handle,
                     color_adjust: ImageryColorAdjust::default(),
+                    applied_filter: GisMapFilter::default(),
+                    applied_globe_composite: None,
+                    applied_split: false,
                     bound_real_image: false,
                 },
                 ImageryStyleTag {
@@ -2344,10 +2624,15 @@ mod tests {
                     slot: 0,
                     node_id: "img-dyn".to_owned(),
                     layer_visible: true,
+                    span_x: 200.0,
+                    span_z: 200.0,
                     image_key: Some(key_z4.to_owned()),
                     tile_lookup_keys: vec![key_z4.to_owned()],
                     material: mat_handle,
                     color_adjust: ImageryColorAdjust::default(),
+                    applied_filter: GisMapFilter::default(),
+                    applied_globe_composite: None,
+                    applied_split: false,
                     bound_real_image: false,
                 },
                 ImageryStyleTag {
@@ -2569,6 +2854,8 @@ mod tests {
                     slot: 0,
                     node_id: "gis-mip".to_owned(),
                     layer_visible: true,
+                    span_x: 200.0,
+                    span_z: 200.0,
                     image_key: Some(tile_url.clone()),
                     tile_lookup_keys: vec![tile_url.clone()],
                     material: mat_handle.clone(),
@@ -2576,6 +2863,9 @@ mod tests {
                         brightness: 1.5,
                         ..ImageryColorAdjust::default()
                     },
+                    applied_filter: GisMapFilter::default(),
+                    applied_globe_composite: None,
+                    applied_split: false,
                     bound_real_image: false,
                 },
                 ImageryStyleTag {

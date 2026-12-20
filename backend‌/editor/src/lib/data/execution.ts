@@ -534,6 +534,27 @@ function buildHttpSqlBaseUrl(
   return `${scheme}://${hostAuthority}:${port}${defaultPath}`
 }
 
+const WHOLE_TEMPLATE_PLACEHOLDER_RE = /^(\{:[^}]+\}|\{[^}:]+:[^}]+\}|\{\{[^}]+\}\})$/
+const HTTP_BRIDGE_URL_RE = /^https?:\/\/[^\s/$.?#][^\s]*$/i
+const RELATIVE_BRIDGE_PATH_RE = /^\/(?!\/)[^\s]*$/
+
+export function validateBridgeUrlFormat(
+  rawBridge: unknown,
+  label = "代理网关地址 (bridgeUrl)",
+): string | null {
+  const trimmed = String(rawBridge ?? "").trim()
+  if (!trimmed) return null
+  if (WHOLE_TEMPLATE_PLACEHOLDER_RE.test(trimmed)) return null
+  if (HTTP_BRIDGE_URL_RE.test(trimmed)) return null
+  return `${label} 必须以 http:// 或 https:// 开头`
+}
+
+function isSafeBridgeExecutionUrl(url: string): boolean {
+  const trimmed = url.trim()
+  if (!trimmed) return false
+  return HTTP_BRIDGE_URL_RE.test(trimmed) || RELATIVE_BRIDGE_PATH_RE.test(trimmed)
+}
+
 export function assertReadOnlyHttpSql(rawSql: string): void {
   const tokens: Array<{ kind: "word" | "quoted" | "semi" | "lparen" | "other"; value: string }> = []
   const len = rawSql.length
@@ -578,8 +599,8 @@ export function assertReadOnlyHttpSql(rawSql: string): void {
       let closed = false
       while (i < len) {
         const cur = rawSql[i]!
-        if (cur === "\\" && i + 1 < len) {
-          if (isQuotedIdent) buf += rawSql[i + 1]!
+        if (isQuotedIdent && cur === "\\" && i + 1 < len) {
+          buf += rawSql[i + 1]!
           i += 2
           continue
         }
@@ -683,11 +704,31 @@ export function assertReadOnlyHttpSql(rawSql: string): void {
     "PRAGMA",
     "OPTIMIZE",
     "EXCHANGE",
+    "WAITFOR",
+  ])
+
+  const forbiddenFunctions = new Set([
+    "SLEEP",
+    "BENCHMARK",
+    "PG_SLEEP",
+    "WAITFOR",
+    "URL",
+    "REMOTE",
+    "REMOTE_SECURE",
+    "FILE",
+    "HDFS",
+    "S3",
+    "JDBC",
+    "MYSQL",
+    "POSTGRESQL",
   ])
 
   for (let idx = 0; idx < tokens.length; idx += 1) {
     const tok = tokens[idx]!
     if (tok.kind !== "word") continue
+    if (tokens[idx + 1]?.kind === "lparen" && forbiddenFunctions.has(tok.value)) {
+      throw new Error(`安全策略拒绝执行危险 SQL 函数: ${tok.value}()`)
+    }
     if (tok.value === "REPLACE" && tokens[idx + 1]?.kind === "lparen") {
       continue
     }
@@ -1164,15 +1205,89 @@ function buildPlatformHttpRequest(
   }
 }
 
+async function testBridgeDbConnection(
+  bridgeUrl: string,
+  connector: string,
+  metaLabel: string,
+  cfg: Row,
+  vars: Record<string, string>,
+  projectParamMap: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<DbConnectResponsePayload> {
+  try {
+    const res = await executeHttpTransport(
+      {
+        url: bridgeUrl,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: {
+          action: "connect",
+          connectorType: connector,
+          config: interpolateVariables(cfg, vars, projectParamMap),
+        },
+        timeoutMs: 15_000,
+        parseFormat: "json",
+      },
+      signal,
+    )
+    if (res.status >= 400) {
+      return {
+        ok: false,
+        databases: [],
+        schemas: [],
+        tables: [],
+        message: `HTTP ${res.status} 代理网关连接失败`,
+      }
+    }
+    const body = isPlainRecord(res.data) ? res.data : {}
+    const databases = Array.isArray(body.databases) ? body.databases.map(String) : []
+    const schemas = Array.isArray(body.schemas) ? body.schemas.map(String) : []
+    const tables = Array.isArray(body.tables)
+      ? body.tables
+          .map((t) =>
+            isPlainRecord(t)
+              ? { name: String(t.name ?? ""), kind: String(t.kind ?? "table") }
+              : { name: String(t), kind: "table" },
+          )
+          .filter((t) => Boolean(t.name))
+      : []
+    const ok = typeof body.ok === "boolean" ? body.ok : true
+    const message =
+      typeof body.message === "string" && body.message.trim()
+        ? body.message
+        : ok
+          ? `${metaLabel} 代理连接成功`
+          : `${metaLabel} 代理连接失败`
+    return { ok, databases, schemas, tables, message }
+  } catch (err) {
+    return {
+      ok: false,
+      databases: [],
+      schemas: [],
+      tables: [],
+      message: err instanceof Error ? err.message : `${metaLabel} 代理连接失败`,
+    }
+  }
+}
+
+function normalizeExecutionConnector(raw: unknown, fallback = ""): string {
+  const trimmed = String(raw ?? "").trim().toLowerCase()
+  const bare = (trimmed || fallback).replace(/^connectors_/, "")
+  if (bare === "apiv2") return "api"
+  if (bare === "post-message") return "postmessage"
+  if (bare === "static") return "json"
+  if (bare === "dm8") return "dm"
+  if (bare === "sap-hana") return "hana"
+  if (bare === "shentongdb" || bare === "oscar") return "shentong"
+  return bare
+}
+
 export async function testDbConnection(
   source: DataSourceDef,
   projectParams?: readonly ProjectParamItem[],
   signal?: AbortSignal,
 ): Promise<DbConnectResponsePayload> {
-  const connector = String(source.connectorType || source.type || "")
-    .trim()
-    .toLowerCase()
-    .replace(/^connectors_/, "")
+  const connector = normalizeExecutionConnector(source.connectorType || source.type)
   const vars = buildVariablesMap(source.variables, projectParams)
   const projectParamMap = buildVariablesMap(undefined, projectParams)
   const cfg = asRecord(source.config)
@@ -1211,6 +1326,31 @@ export async function testDbConnection(
         message: err instanceof Error ? err.message : `${meta.label} 连接失败`,
       }
     }
+  }
+
+  const explicitBridgeUrl =
+    typeof cfg.bridgeUrl === "string" && cfg.bridgeUrl.trim()
+      ? interpolateVariables(cfg.bridgeUrl, vars, projectParamMap).trim()
+      : ""
+  if (explicitBridgeUrl) {
+    if (!isSafeBridgeExecutionUrl(explicitBridgeUrl)) {
+      return {
+        ok: false,
+        databases: [],
+        schemas: [],
+        tables: [],
+        message: "代理网关地址 (bridgeUrl) 必须以 http://、https:// 或 / 开头",
+      }
+    }
+    return testBridgeDbConnection(
+      explicitBridgeUrl,
+      connector,
+      meta.label,
+      cfg,
+      vars,
+      projectParamMap,
+      signal,
+    )
   }
 
   if (connector === "clickhouse") {
@@ -1332,7 +1472,7 @@ export async function testDbConnection(
     const rawBridge =
       typeof cfg.bridgeUrl === "string" && cfg.bridgeUrl.trim()
         ? cfg.bridgeUrl
-        : typeof source.endpoint === "string" && /^https?:\/\//i.test(source.endpoint.trim())
+        : typeof source.endpoint === "string" && source.endpoint.trim()
           ? source.endpoint
           : ""
     const bridgeUrl = rawBridge ? interpolateVariables(rawBridge, vars, projectParamMap).trim() : ""
@@ -1347,60 +1487,24 @@ export async function testDbConnection(
           : `不支持的数据源类型: ${connector}`,
       }
     }
-    try {
-      const res = await executeHttpTransport(
-        {
-          url: bridgeUrl,
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: {
-            action: "connect",
-            connectorType: connector,
-            config: interpolateVariables(cfg, vars, projectParamMap),
-          },
-          timeoutMs: 15_000,
-          parseFormat: "json",
-        },
-        signal,
-      )
-      if (res.status >= 400) {
-        return {
-          ok: false,
-          databases: [],
-          schemas: [],
-          tables: [],
-          message: `HTTP ${res.status} 代理网关连接失败`,
-        }
-      }
-      const body = isPlainRecord(res.data) ? res.data : {}
-      const databases = Array.isArray(body.databases) ? body.databases.map(String) : []
-      const schemas = Array.isArray(body.schemas) ? body.schemas.map(String) : []
-      const tables = Array.isArray(body.tables)
-        ? body.tables
-            .map((t) =>
-              isPlainRecord(t)
-                ? { name: String(t.name ?? ""), kind: String(t.kind ?? "table") }
-                : { name: String(t), kind: "table" },
-            )
-            .filter((t) => Boolean(t.name))
-        : []
-      const ok = typeof body.ok === "boolean" ? body.ok : true
-      const message =
-        typeof body.message === "string" && body.message.trim()
-          ? body.message
-          : ok
-            ? `${meta.label} 代理连接成功`
-            : `${meta.label} 代理连接失败`
-      return { ok, databases, schemas, tables, message }
-    } catch (err) {
+    if (!isSafeBridgeExecutionUrl(bridgeUrl)) {
       return {
         ok: false,
         databases: [],
         schemas: [],
         tables: [],
-        message: err instanceof Error ? err.message : `${meta.label} 代理连接失败`,
+        message: "代理网关地址 (bridgeUrl) 必须以 http://、https:// 或 / 开头",
       }
     }
+    return testBridgeDbConnection(
+      bridgeUrl,
+      connector,
+      meta.label,
+      cfg,
+      vars,
+      projectParamMap,
+      signal,
+    )
   }
 
   const payload = buildDbConnectPayload(source, kind, vars)
@@ -1489,7 +1593,7 @@ export async function executeDataSource(
 ): Promise<DataSourceExecutionResult> {
   const started = Date.now()
   const logs: string[] = []
-  const connector = String(source.connectorType || source.type || "json").toLowerCase()
+  const connector = normalizeExecutionConnector(source.connectorType || source.type, "json")
   const vars = buildVariablesMap(source.variables, context.projectParams)
   const projectParamMap = buildVariablesMap(undefined, context.projectParams)
 
@@ -2514,18 +2618,23 @@ export async function executeDataSource(
       }
     }
 
-    // Databases: preserve optional HTTP bridgeUrl / HTTP endpoint proxy fallback
+    // Databases: route to HTTP bridge only when bridgeUrl is explicitly configured,
+    // or for bridge-only dialects without a native driver (never let source.endpoint hijack native DBs).
     const rawEndpoint = typeof source.endpoint === "string" ? source.endpoint.trim() : ""
     const interpolatedEndpoint = rawEndpoint
       ? interpolateVariables(rawEndpoint, vars, projectParamMap).trim()
       : ""
-    const isHttpEndpoint = Boolean(
-      interpolatedEndpoint &&
-        (/^https?:\/\//i.test(interpolatedEndpoint) ||
-          (!dbKind && !isHttpSqlConnectorType(connector) && interpolatedEndpoint.startsWith("/"))),
-    )
-    const bridgeUrl = explicitBridgeUrl || (isHttpEndpoint ? interpolatedEndpoint : "")
+    const allowEndpointBridge = !dbKind && !isHttpSqlConnectorType(connector)
+    const bridgeUrl = explicitBridgeUrl || (allowEndpointBridge ? interpolatedEndpoint : "")
     if (bridgeUrl) {
+      if (!isSafeBridgeExecutionUrl(bridgeUrl)) {
+        throw new Error("代理网关地址 (bridgeUrl) 必须以 http://、https:// 或 / 开头")
+      }
+      const interpolatedSql =
+        typeof cfg.sql === "string" ? interpolateVariables(cfg.sql, vars, projectParamMap) : ""
+      if (interpolatedSql.trim()) {
+        assertReadOnlyHttpSql(interpolatedSql)
+      }
       const res = await executeHttpTransport(
         {
           url: bridgeUrl,
@@ -2534,7 +2643,7 @@ export async function executeDataSource(
           body: {
             connectorType: connector,
             config: interpolateVariables(cfg, vars, projectParamMap),
-            sql: interpolateVariables(cfg.sql, vars, projectParamMap),
+            sql: interpolatedSql,
           },
           timeoutMs: 15_000,
           parseFormat: "json",
@@ -2873,7 +2982,7 @@ export function createStreamSubscription(
   onError?: (err: string) => void,
   projectParams?: readonly ProjectParamItem[],
 ): { close: () => void } {
-  const connector = String(source.connectorType || source.type || "").toLowerCase()
+  const connector = normalizeExecutionConnector(source.connectorType || source.type)
   const cfg = asRecord(source.config)
   const vars = buildVariablesMap(source.variables, projectParams)
   const projectParamMap = buildVariablesMap(undefined, projectParams)
@@ -3415,7 +3524,7 @@ export function mergeStreamLiveTables(
 }
 
 function hasInternalStreamPoller(source: DataSourceDef): boolean {
-  const connector = String(source.connectorType || source.type || "").toLowerCase()
+  const connector = normalizeExecutionConnector(source.connectorType || source.type)
   if (connector !== "webhook") return false
   const cfg = asRecord(source.config)
   const pollIntervalMs =
@@ -3426,7 +3535,7 @@ function hasInternalStreamPoller(source: DataSourceDef): boolean {
 }
 
 export function isPassiveStreamSource(source: DataSourceDef): boolean {
-  const connector = String(source.connectorType || source.type || "").toLowerCase()
+  const connector = normalizeExecutionConnector(source.connectorType || source.type)
   const cfg = asRecord(source.config)
   if (connector === "postmessage") return true
   if (connector === "websocket") {
@@ -3499,7 +3608,7 @@ export class DataRefreshManager {
     })
 
     for (const source of sources) {
-      const connector = String(source.connectorType || source.type || "").toLowerCase()
+      const connector = normalizeExecutionConnector(source.connectorType || source.type)
       if (connector === "websocket" || connector === "postmessage" || connector === "webhook") {
         const sub = createStreamSubscription(
           source,
@@ -3560,7 +3669,7 @@ export class DataRefreshManager {
     source: DataSourceDef,
     result: DataSourceExecutionResult,
   ): { result: DataSourceExecutionResult; shouldEmit: boolean } {
-    const connector = String(source.connectorType || source.type || "").toLowerCase()
+    const connector = normalizeExecutionConnector(source.connectorType || source.type)
     const isStream = connector === "webhook" || connector === "websocket" || connector === "postmessage"
     if (
       connector === "webhook" &&

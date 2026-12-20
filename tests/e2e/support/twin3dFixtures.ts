@@ -908,31 +908,33 @@ export const GEOJSON_SAMPLES = {
   },
 } as const;
 
-export const VALID_JS_EXTENSION_SCRIPT = `
-export default {
-  onMount(ctx) {
-    const inst = typeof ctx?.getMountedInstance === "function" ? ctx.getMountedInstance() : null;
-    if (inst && typeof inst.setState === "function") {
-      inst.setState({ e2eMounted: true });
-    }
-    return { mounted: true, hasInstance: Boolean(inst) };
-  },
-  onUpdate(ctx, data) {
-    return { updated: true, count: Array.isArray(data) ? data.length : 0 };
-  },
-  onUnmount() {}
-};
+export const VALID_LUA_EXTENSION_SCRIPT = `
+-- @lang: lua54
+local E2eExtension = {}
+function E2eExtension:mounted()
+  local inst = self.element:get_mounted_instance()
+  if inst ~= nil and type(inst.set_state) == "function" then
+    inst.set_state({ e2eMounted = true })
+  end
+  return { mounted = true, hasInstance = inst ~= nil }
+end
+function E2eExtension:update(dt)
+  return { updated = true, dt = dt }
+end
+function E2eExtension:destroy() end
+return E2eExtension
 `.trim();
 
-export const THROWING_JS_EXTENSION_SCRIPT = `
-export default {
-  onMount() {
-    throw new Error("E2E controlled extension failure");
-  },
-  onUpdate() {
-    throw new Error("E2E controlled extension update failure");
-  }
-};
+export const THROWING_LUA_EXTENSION_SCRIPT = `
+-- @lang: lua54
+local ThrowingExtension = {}
+function ThrowingExtension:mounted()
+  error("E2E controlled extension failure")
+end
+function ThrowingExtension:update()
+  error("E2E controlled extension update failure")
+end
+return ThrowingExtension
 `.trim();
 
 /**

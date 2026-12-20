@@ -325,18 +325,6 @@ function attachLuaAssetTracker(page: Page): {
   };
 }
 
-async function selectLua54Language(codePanel: ReturnType<Page["locator"]>, page: Page): Promise<void> {
-  const langTrigger = codePanel.getByRole("combobox", { name: "脚本语言" }).first();
-  await expect(langTrigger).toBeVisible();
-  await langTrigger.click();
-  const luaOption = page
-    .getByRole("option", { name: /Lua 5\.4（跨端沙箱/ })
-    .first();
-  await expect(luaOption).toBeVisible();
-  await luaOption.click();
-  await expect(langTrigger).toContainText("Lua 5.4");
-}
-
 test.describe("Lua 5.4 scripting end-to-end", () => {
   const createdIds: string[] = [];
 
@@ -618,7 +606,7 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
       expect(towerNode, "industrial-park should contain node 办公塔楼 A").toBeTruthy();
       const targetNodeId = towerNode!.id;
 
-      // 2. Enter 3D edit mode, select 办公塔楼 A, open 代码 tab, add script & switch to Lua 5.4
+      // 2. Enter 3D edit mode, select 办公塔楼 A, open 代码 tab, add Lua 5.4 script (default sole language)
       await enterTwin3DEditMode(page, "menu");
       await select3DTreeNode(page, /办公塔楼 A/);
       const codePanel = await selectRightPanelTab(page, "代码");
@@ -630,7 +618,6 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
       await expect(scriptNameInput).toBeVisible();
       await scriptNameInput.fill(SCRIPT_NAME);
 
-      await selectLua54Language(codePanel, page);
       await expect(
         codePanel.getByText(/Lua 5\.4 沙箱：Web 端运行于 Wasmoon Web Worker/).first(),
       ).toBeVisible();
@@ -762,7 +749,6 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
       await addScriptBtn.click();
       const secondNameInput = codePanel.getByRole("textbox", { name: "脚本名称" }).first();
       await secondNameInput.fill("e2e-lua54-temp");
-      await selectLua54Language(codePanel, page);
       const tempCmContent = codePanel
         .locator('[data-testid="lua-codemirror-editor"] .cm-content')
         .first();
@@ -827,8 +813,8 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
         reloadedCodePanel.getByRole("textbox", { name: "脚本名称" }).first(),
       ).toHaveValue(SCRIPT_NAME);
       await expect(
-        reloadedCodePanel.getByRole("combobox", { name: "脚本语言" }).first(),
-      ).toContainText("Lua 5.4");
+        reloadedCodePanel.getByText(/Lua 5\.4 沙箱：Web 端运行于 Wasmoon Web Worker/).first(),
+      ).toBeVisible();
       await expect(reloadedCodePanel.locator("textarea").first()).toHaveValue(
         /local THRESHOLD <const> = 80\.0/,
       );
@@ -1157,7 +1143,7 @@ end`;
       await luaFileOpt.click();
 
       await expect(chartCodePanel.locator("textarea").first()).toHaveValue(/e2e_chart_lua_ready/);
-      // Wait past syntax-validator debounce and verify Lua file is not flagged as JS syntax error
+      // Wait past syntax-validator debounce and verify Lua file is not flagged as a syntax error
       await page.waitForTimeout(1000);
       await expect(
         chartCodePanel.getByRole("alert").filter({ hasText: "脚本语法错误" }),
@@ -1170,7 +1156,6 @@ end`;
       await nodeCodePanel.getByRole("button", { name: "添加脚本", exact: true }).first().click();
       const crashName = "e2e-lua54-crash";
       await nodeCodePanel.getByRole("textbox", { name: "脚本名称" }).first().fill(crashName);
-      await selectLua54Language(nodeCodePanel, page);
       const nodeEditor = nodeCodePanel.locator("textarea").first();
       await nodeEditor.fill(`function on_init(ctx)
   error("e2e_runtime_boom")
@@ -1322,7 +1307,6 @@ end`);
       const codePanel = await selectRightPanelTab(page, "代码");
       await codePanel.getByRole("button", { name: "添加脚本", exact: true }).first().click();
       await codePanel.getByRole("textbox", { name: "脚本名称" }).first().fill("e2e-oninit-hide");
-      await selectLua54Language(codePanel, page);
       const editorArea = codePanel.locator("textarea").first();
       await editorArea.fill(`function on_init(ctx)
   twin.set_visible(ctx.target_node_id, false)
@@ -1431,7 +1415,6 @@ end`);
       const codePanel = await selectRightPanelTab(page, "代码");
       await codePanel.getByRole("button", { name: "添加脚本", exact: true }).first().click();
       await codePanel.getByRole("textbox", { name: "脚本名称" }).first().fill("e2e-race-guard");
-      await selectLua54Language(codePanel, page);
       const editorArea = codePanel.locator("textarea").first();
       await editorArea.fill(`function on_init(ctx)
   twin.set_visible(ctx.target_node_id, false)

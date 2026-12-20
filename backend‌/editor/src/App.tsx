@@ -1,20 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { CircleAlert } from "lucide-react"
-import { CreateProjectDialog } from "@/components/CreateProjectDialog"
-import { EditorViewport } from "@/components/EditorViewport"
-import { ProjectDialog, type ProjectAction, type WorkspaceAction } from "@/components/ProjectDialogs"
-import { ProjectPreview } from "@/components/ProjectPreview"
-import { SceneEditor } from "@/components/SceneEditor"
-import { Workspace, type WorkspaceView } from "@/components/Workspace"
+import type { ProjectAction, WorkspaceAction } from "@/components/ProjectDialogs"
+import type { WorkspaceView } from "@/components/Workspace"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { EditorShellSkeleton } from "@/components/EditorSkeletons"
-import {
-  DEFAULT_BOARD_SETTINGS,
-  type BoardSettings,
-  type EditableScene,
-} from "@/lib/editorTypes"
-import type { TwinCanvasHost } from "@/lib/twinRenderer"
+
+const CreateProjectDialog = lazy(() =>
+  import("@/components/CreateProjectDialog").then((m) => ({ default: m.CreateProjectDialog })),
+)
+const ProjectDialog = lazy(() =>
+  import("@/components/ProjectDialogs").then((m) => ({ default: m.ProjectDialog })),
+)
+const ApiDomainReplaceDialog = lazy(() =>
+  import("@/components/modals/ApiDomainReplaceDialog").then((m) => ({
+    default: m.ApiDomainReplaceDialog,
+  })),
+)
+const DataSourceModal = lazy(() =>
+  import("@/components/modals/DataSourceModal").then((m) => ({
+    default: m.DataSourceModal,
+  })),
+)
+const SceneEditor = lazy(() =>
+  import("@/components/SceneEditor").then((m) => ({ default: m.SceneEditor })),
+)
+const StandalonePreviewRoute = lazy(() =>
+  import("@/components/StandalonePreviewRoutes").then((m) => ({
+    default: m.StandalonePreviewRoute,
+  })),
+)
+const HistoryVersionPreviewRoute = lazy(() =>
+  import("@/components/StandalonePreviewRoutes").then((m) => ({
+    default: m.HistoryVersionPreviewRoute,
+  })),
+)
+const Workspace = lazy(() =>
+  import("@/components/Workspace").then((m) => ({ default: m.Workspace })),
+)
 import {
   deploymentApi,
   downloadProject,
@@ -22,7 +45,11 @@ import {
   errorText,
   folderTrail,
   folderUrl,
+  projectDataSourcesApi,
   projectsApi,
+  type ConnectionHistoryEntry,
+  type DataConditionDef,
+  type DataSourceDef,
   type DeploymentSettingsConfig,
   type Project,
   type ProjectBoard,
@@ -31,11 +58,8 @@ import {
   type ProjectTemplate,
   type ProjectWithExtras,
 } from "@/lib/api"
-import {
-  boardHasTwinBindings,
-  resolveSceneWithTwinDataBindings,
-} from "@/lib/twinDataBinding"
 import { compilePublishedProject } from "@/lib/publishedProject"
+import { initWorkbenchTheme } from "@/lib/workspaceSettings"
 
 function nonEmptyString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined
@@ -95,11 +119,29 @@ function extractBoardExtras(
 }
 
 function ProjectWorkspace() {
-  const [view, setView] = useState<WorkspaceView>("projects")
+  const [view, setView] = useState<WorkspaceView>(() => {
+    const param = new URLSearchParams(window.location.search).get("view")
+    if (param === "assets" || param === "trash" || param === "plaza") return param
+    return "projects"
+  })
   const [items, setItems] = useState<Project[] | null>(null)
   const [trashItems, setTrashItems] = useState<Project[] | null>(null)
   const [templates, setTemplates] = useState<ProjectTemplate[] | null>(null)
-  const [action, setAction] = useState<Exclude<WorkspaceAction, { kind: "duplicate" | "export" | "restore" }> | null>(null)
+  const [action, setAction] = useState<
+    Exclude<
+      WorkspaceAction,
+      { kind: "duplicate" | "export" | "restore" | "pin" | "edit-data" | "replace-api-domain" }
+    > | null
+  >(null)
+  const [domainReplaceProject, setDomainReplaceProject] = useState<Project | null>(null)
+  const [editDataState, setEditDataState] = useState<{
+    project: ProjectWithExtras
+    draftRevision: string | null
+    dataSources: DataSourceDef[]
+    connectionHistory: ConnectionHistoryEntry[]
+    usedSourceTableKeys: Set<string>
+    dataConditions: DataConditionDef[]
+  } | null>(null)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
   const [loadVersion, setLoadVersion] = useState(0)
@@ -258,6 +300,47 @@ function ProjectWorkspace() {
       await performProjectAction(command)
       return
     }
+    if (command.kind === "pin") {
+      setPending(true)
+      try {
+        const updated = await projectsApi.update(command.project.id, {
+          pinned: !command.project.pinnedAt,
+        })
+        store(updated)
+        setLoadVersion((v) => v + 1)
+      } catch (cause) {
+        setError(errorText(cause))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+    if (command.kind === "edit-data") {
+      setPending(true)
+      try {
+        const [dsResp, draft] = await Promise.all([
+          projectDataSourcesApi.list(command.project.id),
+          resolveLatestProjectDraft(command.project.id),
+        ])
+        setEditDataState({
+          project: draft,
+          draftRevision: dsResp.draftRevision ?? draft.draftRevision,
+          dataSources: dsResp.dataSources,
+          connectionHistory: dsResp.connectionHistory,
+          usedSourceTableKeys: new Set(dsResp.usedSourceTableKeys),
+          dataConditions: draft.dataConditions ?? draft.projectSettings?.dataConditions ?? [],
+        })
+      } catch (cause) {
+        setError(errorText(cause))
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+    if (command.kind === "replace-api-domain") {
+      setDomainReplaceProject(command.project)
+      return
+    }
     if (command.kind === "publish") {
       setPending(true)
       try {
@@ -274,7 +357,7 @@ function ProjectWorkspace() {
   }
 
   return (
-    <>
+    <Suspense fallback={<EditorShellSkeleton />}>
       <Workspace
         view={view}
         onViewChange={(nextView) => {
@@ -313,17 +396,112 @@ function ProjectWorkspace() {
         />
       )}
       {action && action.kind !== "project" && (
-        <ProjectDialog action={action} destinations={destinations} onSubmit={submit} onClose={() => setAction(null)} />
+        <ProjectDialog
+          action={action}
+          destinations={destinations}
+          folderId={folderId}
+          onSubmit={submit}
+          onClose={() => setAction(null)}
+        />
       )}
-    </>
+      {domainReplaceProject && (
+        <ApiDomainReplaceDialog
+          project={domainReplaceProject}
+          onClose={() => setDomainReplaceProject(null)}
+          onReplaced={() => setLoadVersion((v) => v + 1)}
+        />
+      )}
+      {editDataState && (
+        <DataSourceModal
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditDataState(null)
+          }}
+          mode={editDataState.dataSources.length > 0 ? "edit" : "add"}
+          projectId={editDataState.project.id}
+          projectSettings={{
+            ...(editDataState.project.projectSettings ?? editDataState.project.settings),
+            connectionHistory: editDataState.connectionHistory,
+          }}
+          projectParams={
+            editDataState.project.projectSettings?.params ??
+            editDataState.project.settings?.params ??
+            []
+          }
+          dataSources={editDataState.dataSources}
+          dataConditions={editDataState.dataConditions}
+          usedSourceTableKeys={editDataState.usedSourceTableKeys}
+          onSave={(nextSources) => {
+            const target = editDataState
+            void projectDataSourcesApi
+              .replaceAll(target.project.id, {
+                expectedRevision: target.draftRevision,
+                dataSources: nextSources,
+                connectionHistory: target.connectionHistory,
+              })
+              .then((res) => {
+                setEditDataState((prev) =>
+                  prev && prev.project.id === target.project.id
+                    ? { ...prev, draftRevision: res.draftRevision, dataSources: res.dataSources }
+                    : prev,
+                )
+                setLoadVersion((v) => v + 1)
+              })
+              .catch((cause) => {
+                setError(errorText(cause))
+              })
+          }}
+          onCommitAll={(payload) => {
+            const target = editDataState
+            void (async () => {
+              const saved = await projectDataSourcesApi.replaceAll(target.project.id, {
+                expectedRevision: target.draftRevision,
+                dataSources: payload.dataSources,
+                connectionHistory: payload.connectionHistory ?? target.connectionHistory,
+              })
+              let nextRev = saved.draftRevision
+              let nextConds = payload.dataConditions ?? target.dataConditions
+              if (payload.replacementPlan?.length) {
+                const replaced = await projectDataSourcesApi.applyReplacement(target.project.id, {
+                  expectedRevision: nextRev,
+                  plan: payload.replacementPlan,
+                })
+                nextRev = replaced.draftRevision
+                nextConds = replaced.dataConditions
+              }
+              setEditDataState((prev) =>
+                prev && prev.project.id === target.project.id
+                  ? {
+                      ...prev,
+                      draftRevision: nextRev,
+                      dataSources: saved.dataSources,
+                      connectionHistory: payload.connectionHistory ?? prev.connectionHistory,
+                      dataConditions: nextConds,
+                    }
+                  : prev,
+              )
+              setLoadVersion((v) => v + 1)
+            })().catch((cause) => {
+              setError(errorText(cause))
+            })
+          }}
+          onNotify={(message, variant) => {
+            if (variant === "error") setError(message)
+          }}
+        />
+      )}
+    </Suspense>
   )
 }
 
 async function fetchNormalizedProject(
   id: string,
   signal?: AbortSignal,
+  historyVersionId?: string | null,
 ): Promise<ProjectWithExtras> {
-  const remote = await projectsApi.get(id, signal)
+  const remote = historyVersionId
+    ? await projectsApi.getHistoryVersion(id, historyVersionId, signal)
+    : await projectsApi.get(id, signal)
   if (remote.kind !== "project") throw new Error("此条目是文件夹。")
 
   let boards = remote.boards?.length
@@ -350,143 +528,28 @@ async function fetchNormalizedProject(
   }
 }
 
-function StandalonePreviewRoute({
-  project,
-  onReloadProject,
-}: {
-  project: ProjectWithExtras
-  onReloadProject: () => Promise<void>
-}) {
-  const [engineHost, setEngineHost] = useState<TwinCanvasHost | null>(null)
-  const [engineReady, setEngineReady] = useState(false)
-  const { rawBoards, boundRowsByNode } = useMemo(() => {
-    const baseBoards: ProjectBoard[] = project.boards?.length
-      ? project.boards
-      : [{ id: project.id, name: "看板 1", scene: project.scene ?? { view: "board", cuboids: [] } }]
-    const mergedRows = new Map<string, ReturnType<typeof resolveSceneWithTwinDataBindings>["boundRowsByNode"] extends Map<string, infer V> ? V : never>()
-    const resolvedBoards = baseBoards.map((b) => {
-      if (!boardHasTwinBindings(b.scene as EditableScene)) return b
-      const res = resolveSceneWithTwinDataBindings(
-        b.scene as EditableScene,
-        {
-          dataSources: project.dataSources,
-          resolvedTablesBySourceId: new Map(),
-          dataConditions: project.dataConditions,
-          projectParams: project.projectSettings?.params ?? [],
-        },
-      )
-      for (const [k, v] of res.boundRowsByNode) {
-        mergedRows.set(k, v)
-      }
-      return {
-        ...b,
-        scene: res.scene as ProjectBoard["scene"],
-      }
-    })
-    return { rawBoards: resolvedBoards, boundRowsByNode: mergedRows }
-  }, [project.boards, project.dataConditions, project.dataSources, project.id, project.projectSettings?.params, project.scene])
-  const [activeBoardId, setActiveBoardId] = useState(() =>
-    project.activeBoardId && rawBoards.some((b) => b.id === project.activeBoardId)
-      ? project.activeBoardId
-      : rawBoards[0]!.id,
-  )
-  const activeBoard = rawBoards.find((b) => b.id === activeBoardId) ?? rawBoards[0]!
-  const activeSettings: BoardSettings = useMemo(
-    () => ({
-      ...DEFAULT_BOARD_SETTINGS,
-      ...activeBoard.scene.settings,
-    }),
-    [activeBoard.scene.settings],
-  )
-  const [paramOverrides, setParamOverrides] = useState<Record<string, string>>({})
-  const effectiveProjectParams = useMemo(() => {
-    const base = project.projectSettings?.params ?? []
-    if (Object.keys(paramOverrides).length === 0) return base
-    const seen = new Set<string>()
-    const next = base.map((p) => {
-      seen.add(p.key)
-      return p.key in paramOverrides ? { ...p, value: paramOverrides[p.key]! } : p
-    })
-    for (const [k, v] of Object.entries(paramOverrides)) {
-      if (!seen.has(k)) next.push({ key: k, value: v })
-    }
-    return next
-  }, [paramOverrides, project.projectSettings?.params])
-
-  const onReloadRef = useRef(onReloadProject)
-  useEffect(() => {
-    onReloadRef.current = onReloadProject
-  }, [onReloadProject])
-  useEffect(() => {
-    const onRefresh = () => {
-      void onReloadRef.current()
-    }
-    window.addEventListener("dt:refresh-data", onRefresh)
-    return () => window.removeEventListener("dt:refresh-data", onRefresh)
-  }, [])
-
-  return (
-    <div className="relative flex h-dvh w-screen overflow-hidden bg-background">
-      <EditorViewport
-        boardId={activeBoard.id}
-        boardName={activeBoard.name}
-        scene={activeBoard.scene as EditableScene}
-        settings={activeSettings}
-        zoom="fit"
-        grid={false}
-        rulers={false}
-        disabled={false}
-        previewActive={true}
-        onSelect={() => {}}
-        onMoveLayer={() => {}}
-        onZoomChange={() => {}}
-        onFitPercentChange={() => {}}
-        onHostReady={(host) => {
-          setEngineHost(host)
-          setEngineReady(Boolean(host?.getBackend()))
-        }}
-        onBootStatusChange={(status) => {
-          setEngineReady(Boolean(status.ready))
-        }}
-      />
-      <ProjectPreview
-        name={project.name}
-        boards={rawBoards}
-        initialId={activeBoard.id}
-        externalBoardId={activeBoardId}
-        onActiveBoardChange={setActiveBoardId}
-        demoOrder={project.projectSettings?.demoOrder}
-        projectParams={effectiveProjectParams}
-        boundRowsByNode={boundRowsByNode}
-        host={engineHost}
-        hostReady={engineReady}
-        onUpdateParam={(key, value) => {
-          setParamOverrides((prev) => ({ ...prev, [key]: value }))
-        }}
-        onRefreshData={() => {
-          void onReloadProject()
-        }}
-        onClose={() => window.location.assign(editorUrl(project.id))}
-      />
-    </div>
-  )
-}
-
 function EditorRoute({ id }: { id: string }) {
   const [project, setProject] = useState<ProjectWithExtras | null>(null)
   const [publishing, setPublishing] = useState<ProjectWithExtras | null>(null)
   const [error, setError] = useState("")
   const serverRevisionRef = useRef<string | null>(null)
-  const standalonePreview =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("preview") === "standalone"
+  const searchParams =
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null
+  const previewParam = searchParams?.get("preview") ?? null
+  const historyVersionId = searchParams?.get("historyVersion")?.trim() || null
+  const standalonePreview = previewParam === "standalone"
+  const historyPreview = previewParam === "history" && Boolean(historyVersionId)
 
   useEffect(() => {
     const controller = new AbortController()
     serverRevisionRef.current = null
 
     async function load() {
-      const normalized = await fetchNormalizedProject(id, controller.signal)
+      const normalized = await fetchNormalizedProject(
+        id,
+        controller.signal,
+        historyPreview ? historyVersionId : null,
+      )
       if (controller.signal.aborted) return
       serverRevisionRef.current = normalized.draftRevision
       setProject(normalized)
@@ -496,7 +559,7 @@ function EditorRoute({ id }: { id: string }) {
       if (!controller.signal.aborted) setError(errorText(cause))
     })
     return () => controller.abort()
-  }, [id])
+  }, [id, historyPreview, historyVersionId])
 
   if (error) {
     return (
@@ -511,21 +574,31 @@ function EditorRoute({ id }: { id: string }) {
     return <EditorShellSkeleton />
   }
 
+  if (historyPreview) {
+    return (
+      <Suspense fallback={<EditorShellSkeleton />}>
+        <HistoryVersionPreviewRoute project={project} />
+      </Suspense>
+    )
+  }
+
   if (standalonePreview) {
     return (
-      <StandalonePreviewRoute
-        project={project}
-        onReloadProject={async () => {
-          const normalized = await fetchNormalizedProject(id)
-          serverRevisionRef.current = normalized.draftRevision
-          setProject(normalized)
-        }}
-      />
+      <Suspense fallback={<EditorShellSkeleton />}>
+        <StandalonePreviewRoute
+          project={project}
+          onReloadProject={async () => {
+            const normalized = await fetchNormalizedProject(id)
+            serverRevisionRef.current = normalized.draftRevision
+            setProject(normalized)
+          }}
+        />
+      </Suspense>
     )
   }
 
   return (
-    <>
+    <Suspense fallback={<EditorShellSkeleton />}>
       <SceneEditor key={project.id} project={project}
         onBack={() => window.location.assign(folderUrl(project.folderId))}
         onSave={async (boards: ProjectBoard[], name: string, extras?: ProjectSaveExtras) => {
@@ -572,6 +645,12 @@ function EditorRoute({ id }: { id: string }) {
             scene: boards[0]?.scene ?? null,
             expectedRevision: serverRevisionRef.current,
             ...(settingsPayload !== undefined && { settings: settingsPayload }),
+            ...(extras?.historySnapshotUrl !== undefined && {
+              historySnapshotUrl: extras.historySnapshotUrl,
+            }),
+            ...(extras?.coverUrl !== undefined && {
+              coverUrl: extras.coverUrl,
+            }),
           })
           serverRevisionRef.current = remoteSaved.draftRevision
 
@@ -589,6 +668,9 @@ function EditorRoute({ id }: { id: string }) {
         onDraftRevisionSynced={(nextRevision) => {
           serverRevisionRef.current = nextRevision
           setProject((prev) => (prev ? { ...prev, draftRevision: nextRevision } : prev))
+        }}
+        onProjectRestored={() => {
+          window.location.reload()
         }}
         onPublish={(currentProject) => setPublishing(currentProject as ProjectWithExtras)} />
       {publishing && (
@@ -657,11 +739,14 @@ function EditorRoute({ id }: { id: string }) {
           }}
         />
       )}
-    </>
+    </Suspense>
   )
 }
 
 export default function App() {
+  useEffect(() => {
+    initWorkbenchTheme()
+  }, [])
   const editorId = /^\/editor\/([\w-]+)\/?$/.exec(window.location.pathname)?.[1]
   return editorId ? <EditorRoute id={editorId} /> : <ProjectWorkspace />
 }

@@ -323,9 +323,11 @@ impl Plugin for FxPlugin {
         if !app.is_plugin_added::<AssetPlugin>() {
             app.init_resource::<Assets<AnimationClip>>();
             app.init_resource::<Assets<AnimationGraph>>();
+            app.init_resource::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>();
         } else {
             app.init_asset::<AnimationClip>();
             app.init_asset::<AnimationGraph>();
+            app.init_asset::<bevy::mesh::skinning::SkinnedMeshInverseBindposes>();
         }
 
         if app.get_sub_app(bevy::render::RenderApp).is_some() {

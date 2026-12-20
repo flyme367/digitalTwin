@@ -52,20 +52,42 @@ import {
   DTPC_CONTENT_TYPE,
   decodeAssetFolderDetail,
   decodeAssetFolderList,
+  decodeAssetGcResp,
   decodeAssetTemplateDetail,
   decodeAssetTemplateList,
+  decodeAssetTrashList,
   decodeDtpcErrorMessage,
+  decodeAssetReferencesResp,
+  decodeAssetVersionList,
+  decodeAuthSessionResp,
   decodeDtpcOk,
+  decodeMultipartUploadStatusResp,
   decodeProjectDetail,
   decodeProjectExportResp,
+  decodeProjectHistoryList,
   decodeProjectList,
   encodeAssetFolderUpsert,
+  encodeAssetGcReq,
   encodeAssetTemplateUpsert,
+  encodeAssetTrashActionReq,
+  encodeAuthLoginReq,
+  encodeAuthRegisterReq,
   encodeProjectExportReq,
   encodeProjectImportReq,
   encodeProjectTrashActionReq,
   encodeProjectUpsert,
+  type AssetGcWireResult,
+  type AssetProjectReference,
+  type AssetReferencesWireResult,
+  type AssetTrashListWireResult,
+  type AssetVersionWireItem,
+  type AuthSessionWireResult,
+  type MultipartUploadStatusWireResult,
+  type ProjectHistoryVersionItem,
 } from "@/lib/projectCatalogWire"
+export type { ProjectHistoryVersionItem }
+import { authHeaders, clearAuthToken, loadAuthToken } from "@/lib/authSession"
+import { loadAssetScope } from "@/lib/workspaceSettings"
 import {
   FLATBUFFERS_CONTENT_TYPE,
   compilePublishedProject,
@@ -167,6 +189,8 @@ export type ConnectionHistoryEntry = {
   influxVersion?: string
   org?: string
   token?: string
+  endpoint?: string
+  bridgeUrl?: string
   updatedAt: string
 }
 
@@ -348,6 +372,7 @@ export type DataSourceDef = {
   tables?: DataTableDef[]
   refreshPolicy?: DataRefreshPolicy
   config?: Record<string, unknown>
+  _needsCredentials?: boolean
 }
 
 export type DataConditionRule = {
@@ -383,6 +408,8 @@ export type ProjectSaveExtras = {
   interactions?: InteractionRule[]
   states?: EditorStateItem[]
   projectSettings?: ProjectSettings
+  historySnapshotUrl?: string | null
+  coverUrl?: string | null
 }
 
 export type ProjectWithExtras = Project & ProjectSaveExtras & {
@@ -410,6 +437,9 @@ export type ProjectPatchInput = {
   boards?: ProjectBoard[]
   expectedRevision?: string | null
   settings?: ProjectSettings | null
+  historySnapshotUrl?: string | null
+  pinned?: boolean
+  coverUrl?: string | null
 }
 
 export type SaveAsInput = {
@@ -456,6 +486,8 @@ export type AssetFolder = {
   parentId: string | null
   createdAt: string
   updatedAt: string
+  deletedAt?: string | null
+  ownerScope?: string
 }
 
 export type CreateAssetFolderInput = {
@@ -480,6 +512,8 @@ export type AssetTemplate = {
   payload: Record<string, unknown>
   createdAt: string
   updatedAt: string
+  deletedAt?: string | null
+  ownerScope?: string
 }
 
 export type CreateAssetTemplateInput = {
@@ -492,6 +526,7 @@ export type CreateAssetTemplateInput = {
   thumbnailDataUrl?: string
   thumbnailUrl?: string
   payload: Record<string, unknown>
+  changeNote?: string
 }
 
 export type UpdateAssetTemplateInput = {
@@ -504,6 +539,7 @@ export type UpdateAssetTemplateInput = {
   thumbnailDataUrl?: string
   thumbnailUrl?: string | null
   payload?: Record<string, unknown>
+  changeNote?: string
 }
 
 function projectEndpoint(id: string) {
@@ -726,7 +762,11 @@ export const projectsApi = {
     ).then((buf) => decodeDtpcOk(buf)),
   exportDtpj: async (
     id: string,
-    options?: { convertDynamicToStatic?: boolean; filename?: string },
+    options?: {
+      convertDynamicToStatic?: boolean
+      filename?: string
+      dtpjSnapshot?: Uint8Array
+    },
   ) => {
     const buf = await fbRequest(
       `${projectEndpoint(id)}/export-dtpj`,
@@ -734,6 +774,7 @@ export const projectsApi = {
       encodeProjectExportReq({
         projectId: id,
         convertDynamicToStatic: Boolean(options?.convertDynamicToStatic),
+        ...(options?.dtpjSnapshot ? { dtpjSnapshot: options.dtpjSnapshot } : {}),
       }),
       undefined,
       undefined,
@@ -746,7 +787,7 @@ export const projectsApi = {
   },
   importDtpj: (
     dtpjBytes: Uint8Array,
-    options?: { restoreDynamicSources?: boolean; name?: string },
+    options?: { restoreDynamicSources?: boolean; name?: string; folderId?: string | null },
   ) =>
     fbRequest(
       "/api/projects/import-dtpj",
@@ -755,6 +796,7 @@ export const projectsApi = {
         dtpjBytes,
         restoreDynamicSources: options?.restoreDynamicSources ?? true,
         name: options?.name,
+        ...(options?.folderId ? { folderId: options.folderId } : {}),
       }),
       undefined,
       undefined,
@@ -804,9 +846,14 @@ export const projectsApi = {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
         ...(input.tags !== undefined ? { tags: input.tags } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.coverUrl !== undefined ? { coverUrl: input.coverUrl } : {}),
         ...(input.expectedRevision !== undefined ? { expectedRevision: input.expectedRevision } : {}),
         ...(dtpjSnapshot ? { dtpjSnapshot } : {}),
         ...(input.scene === null ? { clearScene: true } : {}),
+        ...(input.historySnapshotUrl !== undefined
+          ? { historySnapshotUrl: input.historySnapshotUrl }
+          : {}),
       }),
       undefined,
       undefined,
@@ -832,7 +879,27 @@ export const projectsApi = {
       expectedRevision: current.draftRevision,
     })
   },
-  uploadAsset: (blob: Blob, filename?: string) => baseProjectsApi.uploadAsset(blob, filename),
+  uploadAsset: (
+    blob: Blob,
+    filename?: string,
+    options?: import("@/lib/projects").AssetUploadOptions,
+  ) => baseProjectsApi.uploadAsset(blob, filename, options),
+  listHistory: (id: string, signal?: AbortSignal): Promise<ProjectHistoryVersionItem[]> =>
+    fbRequest(`${projectEndpoint(id)}/history`, "GET", undefined, signal).then((buf) =>
+      decodeProjectHistoryList(buf),
+    ),
+  getHistoryVersion: (id: string, versionId: string, signal?: AbortSignal) =>
+    fbRequest(
+      `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}`,
+      "GET",
+      undefined,
+      signal,
+    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+  restoreHistoryVersion: (id: string, versionId: string) =>
+    fbRequest(
+      `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}/restore`,
+      "POST",
+    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
   remove: (id: string) => baseProjectsApi.remove(id),
   duplicate: (id: string) =>
     fbRequest(`${projectEndpoint(id)}/duplicate`, "POST").then((buf) =>
@@ -1054,6 +1121,111 @@ export const dataWebhookApi = {
   },
 }
 
+function assetScopeHeaders(): HeadersInit {
+  if (loadAuthToken()) {
+    return authHeaders()
+  }
+  return { "X-Workspace-Scope": loadAssetScope() }
+}
+
+export type {
+  AssetProjectReference,
+  AssetReferencesWireResult,
+  AssetVersionWireItem,
+  AuthSessionWireResult,
+  MultipartUploadStatusWireResult,
+}
+
+export const authApi = {
+  session: (signal?: AbortSignal): Promise<AuthSessionWireResult> =>
+    fbRequest("/api/auth/session", "GET", undefined, signal, assetScopeHeaders()).then(
+      decodeAuthSessionResp,
+    ),
+  register: (input: {
+    username: string
+    password: string
+    displayName?: string
+    tenantId?: string
+  }): Promise<AuthSessionWireResult> =>
+    fbRequest(
+      "/api/auth/register",
+      "POST",
+      encodeAuthRegisterReq(input),
+      undefined,
+      undefined,
+      DTPC_CONTENT_TYPE,
+    ).then(decodeAuthSessionResp),
+  login: (input: { username: string; password: string }): Promise<AuthSessionWireResult> =>
+    fbRequest(
+      "/api/auth/login",
+      "POST",
+      encodeAuthLoginReq(input),
+      undefined,
+      undefined,
+      DTPC_CONTENT_TYPE,
+    ).then(decodeAuthSessionResp),
+  logout: async (): Promise<void> => {
+    try {
+      await fbRequest("/api/auth/logout", "POST")
+    } finally {
+      clearAuthToken()
+    }
+  },
+}
+
+export const assetVersionsApi = {
+  list: (templateId: string, signal?: AbortSignal): Promise<AssetVersionWireItem[]> =>
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(templateId)}/versions`,
+      "GET",
+      undefined,
+      signal,
+      assetScopeHeaders(),
+    ).then(decodeAssetVersionList),
+  restore: (templateId: string, versionId: string): Promise<AssetTemplate> =>
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(templateId)}/versions/${encodeURIComponent(versionId)}/restore`,
+      "POST",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(decodeAssetTemplateDetail),
+}
+
+export const assetReferencesApi = {
+  template: (templateId: string, signal?: AbortSignal): Promise<AssetReferencesWireResult> =>
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(templateId)}/references`,
+      "GET",
+      undefined,
+      signal,
+      assetScopeHeaders(),
+    ).then(decodeAssetReferencesResp),
+  folder: (folderId: string, signal?: AbortSignal): Promise<AssetReferencesWireResult> =>
+    fbRequest(
+      `/api/assets/folders/${encodeURIComponent(folderId)}/references`,
+      "GET",
+      undefined,
+      signal,
+      assetScopeHeaders(),
+    ).then(decodeAssetReferencesResp),
+}
+
+export const multipartUploadsApi = {
+  status: (uploadId: string, signal?: AbortSignal): Promise<MultipartUploadStatusWireResult> =>
+    fbRequest(
+      `/api/project-assets/uploads/${encodeURIComponent(uploadId)}`,
+      "GET",
+      undefined,
+      signal,
+    ).then(decodeMultipartUploadStatusResp),
+  abort: (uploadId: string): Promise<void> =>
+    fbRequest(
+      `/api/project-assets/uploads/${encodeURIComponent(uploadId)}`,
+      "DELETE",
+    ).then(() => undefined),
+}
+
 export const assetTemplatesApi = {
   list: (query?: { folderId?: string; category?: string; q?: string }, signal?: AbortSignal) => {
     const params = new URLSearchParams()
@@ -1066,6 +1238,7 @@ export const assetTemplatesApi = {
       "GET",
       undefined,
       signal,
+      assetScopeHeaders(),
     ).then(decodeAssetTemplateList)
   },
   create: (input: CreateAssetTemplateInput) =>
@@ -1074,7 +1247,7 @@ export const assetTemplatesApi = {
       "POST",
       encodeAssetTemplateUpsert(input),
       undefined,
-      undefined,
+      assetScopeHeaders(),
       DTPC_CONTENT_TYPE,
     ).then(decodeAssetTemplateDetail),
   update: (id: string, input: UpdateAssetTemplateInput) =>
@@ -1083,23 +1256,31 @@ export const assetTemplatesApi = {
       "PATCH",
       encodeAssetTemplateUpsert(input),
       undefined,
-      undefined,
+      assetScopeHeaders(),
       DTPC_CONTENT_TYPE,
     ).then(decodeAssetTemplateDetail),
   remove: (id: string) =>
-    fbRequest(`/api/assets/templates/${encodeURIComponent(id)}`, "DELETE").then(() => undefined),
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(id)}`,
+      "DELETE",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(() => undefined),
 }
 
 export const assetFoldersApi = {
   list: (signal?: AbortSignal) =>
-    fbRequest("/api/assets/folders", "GET", undefined, signal).then(decodeAssetFolderList),
+    fbRequest("/api/assets/folders", "GET", undefined, signal, assetScopeHeaders()).then(
+      decodeAssetFolderList,
+    ),
   create: (input: CreateAssetFolderInput) =>
     fbRequest(
       "/api/assets/folders",
       "POST",
       encodeAssetFolderUpsert(input),
       undefined,
-      undefined,
+      assetScopeHeaders(),
       DTPC_CONTENT_TYPE,
     ).then(decodeAssetFolderDetail),
   update: (id: string, input: UpdateAssetFolderInput) =>
@@ -1108,11 +1289,77 @@ export const assetFoldersApi = {
       "PATCH",
       encodeAssetFolderUpsert(input),
       undefined,
-      undefined,
+      assetScopeHeaders(),
       DTPC_CONTENT_TYPE,
     ).then(decodeAssetFolderDetail),
   remove: (id: string) =>
-    fbRequest(`/api/assets/folders/${encodeURIComponent(id)}`, "DELETE").then(() => undefined),
+    fbRequest(
+      `/api/assets/folders/${encodeURIComponent(id)}`,
+      "DELETE",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(() => undefined),
+}
+
+export const assetTrashApi = {
+  list: (signal?: AbortSignal): Promise<AssetTrashListWireResult> =>
+    fbRequest("/api/assets/trash", "GET", undefined, signal, assetScopeHeaders()).then(
+      decodeAssetTrashList,
+    ),
+  restoreTemplate: (id: string) =>
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(id)}/restore`,
+      "POST",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(decodeAssetTemplateDetail),
+  purgeTemplate: (id: string) =>
+    fbRequest(
+      `/api/assets/templates/${encodeURIComponent(id)}/purge`,
+      "DELETE",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(() => undefined),
+  restoreFolder: (id: string) =>
+    fbRequest(
+      `/api/assets/folders/${encodeURIComponent(id)}/restore`,
+      "POST",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(decodeAssetFolderDetail),
+  purgeFolder: (id: string) =>
+    fbRequest(
+      `/api/assets/folders/${encodeURIComponent(id)}/purge`,
+      "DELETE",
+      undefined,
+      undefined,
+      assetScopeHeaders(),
+    ).then(() => undefined),
+  emptyTrash: () =>
+    fbRequest(
+      "/api/assets/trash/empty",
+      "POST",
+      encodeAssetTrashActionReq({ action: "empty_trash" }),
+      undefined,
+      assetScopeHeaders(),
+      DTPC_CONTENT_TYPE,
+    ).then((buf) => decodeDtpcOk(buf)),
+}
+
+export const assetGcApi = {
+  run: (input: { dryRun: boolean; minAgeSeconds?: number }): Promise<AssetGcWireResult> =>
+    fbRequest(
+      "/api/assets/gc",
+      "POST",
+      encodeAssetGcReq(input),
+      undefined,
+      undefined,
+      DTPC_CONTENT_TYPE,
+    ).then(decodeAssetGcResp),
 }
 
 // ---------------------------------------------------------------------------
@@ -1742,6 +1989,16 @@ export type ReplaceProjectBindingsResponse = {
   dataConditions: DataConditionDef[]
 }
 
+export type ReplaceApiDomainResponse = {
+  ok: boolean
+  message: string
+  projectId: string
+  draftRevision: string
+  replacedCount: number
+  matchedSourceIds: string[]
+  dataSources: DataSourceDef[]
+}
+
 export const projectDataSourcesApi = {
   list: (projectId: string, signal?: AbortSignal) =>
     jsonApiRequest<ProjectDataSourcesResponse>(
@@ -1863,6 +2120,25 @@ export const projectDataSourcesApi = {
       {
         ...(payload.expectedRevision ? { expectedRevision: payload.expectedRevision } : {}),
         plan: payload.plan,
+      },
+      signal,
+    ),
+  replaceApiDomain: (
+    projectId: string,
+    payload: {
+      expectedRevision?: string | null
+      oldDomain: string
+      newDomain: string
+    },
+    signal?: AbortSignal,
+  ) =>
+    jsonApiRequest<ReplaceApiDomainResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/data-sources/replace-api-domain`,
+      "POST",
+      {
+        ...(payload.expectedRevision ? { expectedRevision: payload.expectedRevision } : {}),
+        oldDomain: payload.oldDomain,
+        newDomain: payload.newDomain,
       },
       signal,
     ),

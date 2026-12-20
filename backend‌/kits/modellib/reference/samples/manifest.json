@@ -1,0 +1,841 @@
+{
+  "category": "商品样品",
+  "subGroup": "模型库",
+  "slug": "samples",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "phone",
+      "name": "手机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/phone.webp",
+      "glbUrl": "glb/samples/phone.glb",
+      "approxSizeMeters": [
+        0.62,
+        1.28,
+        0.12
+      ],
+      "description": "模型库 · 商品样品（手机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "手机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_phone_back_glass_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_bezel_f_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_cam_bump_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_chassis_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_flash_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lglass_0.08_0.94_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lglass_0.08_1.04_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lglass_0.18_0.99_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lring_0.08_0.94_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lring_0.08_1.04_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_lring_0.18_0.99_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_pwr_btn_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_screen_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_vol_0.72_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_phone_vol_0.86_14",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_phone_pback",
+          "gltfMaterialName": "MAT_samples_phone_pback",
+          "albedoColor": "#2c3440",
+          "metallic": 0.12,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_samples_phone_back_glass_4"
+          ]
+        },
+        {
+          "name": "MAT_samples_phone_dark",
+          "gltfMaterialName": "MAT_samples_phone_dark",
+          "albedoColor": "#181c22",
+          "metallic": 0.45,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_samples_phone_bezel_f_2",
+            "SM_samples_phone_cam_bump_5"
+          ]
+        },
+        {
+          "name": "MAT_samples_phone_ti",
+          "gltfMaterialName": "MAT_samples_phone_ti",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.92,
+          "roughness": 0.2,
+          "meshNames": [
+            "SM_samples_phone_chassis_1",
+            "SM_samples_phone_lring_0.08_0.94_8",
+            "SM_samples_phone_lring_0.08_1.04_6",
+            "SM_samples_phone_lring_0.18_0.99_10",
+            "SM_samples_phone_pwr_btn_13",
+            "SM_samples_phone_vol_0.72_15",
+            "SM_samples_phone_vol_0.86_14"
+          ]
+        },
+        {
+          "name": "MAT_samples_phone_pflash",
+          "gltfMaterialName": "MAT_samples_phone_pflash",
+          "albedoColor": "#fef3c7",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fff4c8",
+          "emissiveIntensity": 1.784,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_phone_flash_12"
+          ]
+        },
+        {
+          "name": "MAT_samples_phone_lens_g",
+          "gltfMaterialName": "MAT_samples_phone_lens_g",
+          "albedoColor": "#0b192c",
+          "metallic": 0.35,
+          "roughness": 0.04,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.88,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_phone_lglass_0.08_0.94_9",
+            "SM_samples_phone_lglass_0.08_1.04_7",
+            "SM_samples_phone_lglass_0.18_0.99_11"
+          ]
+        },
+        {
+          "name": "MAT_samples_phone_ph_ui",
+          "gltfMaterialName": "MAT_samples_phone_ph_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.35,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_phone_screen_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "商品样品",
+        "手机",
+        "phone"
+      ]
+    },
+    {
+      "id": "cup",
+      "name": "纸杯",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/cup.webp",
+      "glbUrl": "glb/samples/cup.glb",
+      "approxSizeMeters": [
+        0.76,
+        0.92,
+        0.76
+      ],
+      "description": "模型库 · 商品样品（纸杯，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "纸杯",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_cup_cup_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_cup_lid_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_cup_sip_tab_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_cup_sleeve_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_cup_paper",
+          "gltfMaterialName": "MAT_samples_cup_paper",
+          "albedoColor": "#f5efe6",
+          "metallic": 0.12,
+          "roughness": 0.72,
+          "meshNames": [
+            "SM_samples_cup_cup_1"
+          ]
+        },
+        {
+          "name": "MAT_samples_cup_dark",
+          "gltfMaterialName": "MAT_samples_cup_dark",
+          "albedoColor": "#181c22",
+          "metallic": 0.45,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_samples_cup_lid_3",
+            "SM_samples_cup_sip_tab_4"
+          ]
+        },
+        {
+          "name": "MAT_samples_cup_sleeve",
+          "gltfMaterialName": "MAT_samples_cup_sleeve",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_samples_cup_sleeve_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "商品样品",
+        "纸杯",
+        "cup"
+      ]
+    },
+    {
+      "id": "umbrella",
+      "name": "伞",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/umbrella.webp",
+      "glbUrl": "glb/samples/umbrella.glb",
+      "approxSizeMeters": [
+        1.84,
+        1.38,
+        1.84
+      ],
+      "description": "模型库 · 商品样品（伞，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "伞",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_umbrella_canopy_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_ferrule_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_handle_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_3_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_4_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_5_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_6_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_7_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_8_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_9_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_10_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_rib_11_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_runner_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_3_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_4_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_5_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_6_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_7_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_8_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_9_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_10_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_str_11_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_3_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_4_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_5_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_6_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_7_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_8_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_9_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_10_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_umbrella_tip_11_40",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_umbrella_cloth",
+          "gltfMaterialName": "MAT_samples_umbrella_cloth",
+          "albedoColor": "#1d4ed8",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_umbrella_canopy_4"
+          ]
+        },
+        {
+          "name": "MAT_samples_umbrella_ti",
+          "gltfMaterialName": "MAT_samples_umbrella_ti",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.92,
+          "roughness": 0.2,
+          "meshNames": [
+            "SM_samples_umbrella_ferrule_2",
+            "SM_samples_umbrella_rib_0_5",
+            "SM_samples_umbrella_rib_1_8",
+            "SM_samples_umbrella_rib_2_11",
+            "SM_samples_umbrella_rib_3_14",
+            "SM_samples_umbrella_rib_4_17",
+            "SM_samples_umbrella_rib_5_20",
+            "SM_samples_umbrella_rib_6_23",
+            "SM_samples_umbrella_rib_7_26",
+            "SM_samples_umbrella_rib_8_29",
+            "SM_samples_umbrella_rib_9_32",
+            "SM_samples_umbrella_rib_10_35",
+            "SM_samples_umbrella_rib_11_38",
+            "SM_samples_umbrella_str_0_6",
+            "SM_samples_umbrella_str_1_9",
+            "SM_samples_umbrella_str_2_12",
+            "SM_samples_umbrella_str_3_15",
+            "SM_samples_umbrella_str_4_18",
+            "SM_samples_umbrella_str_5_21",
+            "SM_samples_umbrella_str_6_24",
+            "SM_samples_umbrella_str_7_27",
+            "SM_samples_umbrella_str_8_30",
+            "SM_samples_umbrella_str_9_33",
+            "SM_samples_umbrella_str_10_36",
+            "SM_samples_umbrella_str_11_39",
+            "SM_samples_umbrella_tip_0_7",
+            "SM_samples_umbrella_tip_1_10",
+            "SM_samples_umbrella_tip_2_13",
+            "SM_samples_umbrella_tip_3_16",
+            "SM_samples_umbrella_tip_4_19",
+            "SM_samples_umbrella_tip_5_22",
+            "SM_samples_umbrella_tip_6_25",
+            "SM_samples_umbrella_tip_7_28",
+            "SM_samples_umbrella_tip_8_31",
+            "SM_samples_umbrella_tip_9_34",
+            "SM_samples_umbrella_tip_10_37",
+            "SM_samples_umbrella_tip_11_40"
+          ]
+        },
+        {
+          "name": "MAT_samples_umbrella_uh",
+          "gltfMaterialName": "MAT_samples_umbrella_uh",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_samples_umbrella_handle_1"
+          ]
+        },
+        {
+          "name": "MAT_samples_umbrella_dark",
+          "gltfMaterialName": "MAT_samples_umbrella_dark",
+          "albedoColor": "#181c22",
+          "metallic": 0.45,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_samples_umbrella_runner_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "商品样品",
+        "伞",
+        "umbrella"
+      ]
+    },
+    {
+      "id": "football",
+      "name": "足球",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/football.webp",
+      "glbUrl": "glb/samples/football.glb",
+      "approxSizeMeters": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "description": "模型库 · 商品样品（足球，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "足球",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_football_soccer_ball_1",
+              "type": "内联库模型节点",
+              "children": [
+                {
+                  "name": "SM_samples_football_soccer_ball_1_primitive0",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_samples_football_soccer_ball_1_primitive1",
+                  "type": "内联库高性能模型"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_football_fb_w",
+          "gltfMaterialName": "MAT_samples_football_fb_w",
+          "albedoColor": "#f4f5f7",
+          "metallic": 0.0,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_samples_football_soccer_ball_1_primitive0"
+          ]
+        },
+        {
+          "name": "MAT_samples_football_fb_b",
+          "gltfMaterialName": "MAT_samples_football_fb_b",
+          "albedoColor": "#161a20",
+          "metallic": 0.0,
+          "roughness": 0.42,
+          "meshNames": [
+            "SM_samples_football_soccer_ball_1_primitive1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "商品样品",
+        "足球",
+        "football"
+      ]
+    },
+    {
+      "id": "basketball",
+      "name": "篮球",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/basketball.webp",
+      "glbUrl": "glb/samples/basketball.glb",
+      "approxSizeMeters": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "description": "模型库 · 商品样品（篮球，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "篮球",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_basketball_ball_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_basketball_bb",
+          "gltfMaterialName": "MAT_samples_basketball_bb",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "meshNames": [
+            "SM_samples_basketball_ball_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "商品样品",
+        "篮球",
+        "basketball"
+      ]
+    },
+    {
+      "id": "laptop",
+      "name": "笔记本电脑",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/laptop.webp",
+      "glbUrl": "glb/samples/laptop.glb",
+      "approxSizeMeters": [
+        0.42,
+        0.3,
+        0.32
+      ],
+      "description": "模型库 · 商品样品（笔记本电脑，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "笔记本电脑",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_laptop_0",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_laptop_1",
+              "type": "内联库模型节点",
+              "children": [
+                {
+                  "name": "SM_samples_laptop_1_primitive0",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_samples_laptop_1_primitive1",
+                  "type": "内联库高性能模型"
+                }
+              ]
+            },
+            {
+              "name": "SM_samples_laptop_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "classic_laptop",
+          "gltfMaterialName": "classic_laptop",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_laptop_0",
+            "SM_samples_laptop_1_primitive0",
+            "SM_samples_laptop_2"
+          ]
+        },
+        {
+          "name": "classic_laptop_screen",
+          "gltfMaterialName": "classic_laptop_screen",
+          "albedoColor": "#252525",
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_laptop_1_primitive1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "商品样品",
+        "笔记本电脑",
+        "laptop"
+      ]
+    },
+    {
+      "id": "smart-speaker",
+      "name": "智能音箱",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/samples/smart-speaker.webp",
+      "glbUrl": "glb/samples/smart-speaker.glb",
+      "approxSizeMeters": [
+        0.24,
+        0.34,
+        0.24
+      ],
+      "description": "模型库 · 商品样品（智能音箱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "智能音箱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_samples_smart-speaker_btn_+0.000_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_btn_+0.032_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_btn_-0.032_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_mic_dot_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_ring_led_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_rubber_foot_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_top_bezel_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_top_cap_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_samples_smart-speaker_woven_body_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_samples_smart-speaker_ti",
+          "gltfMaterialName": "MAT_samples_smart-speaker_ti",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.92,
+          "roughness": 0.2,
+          "meshNames": [
+            "SM_samples_smart-speaker_btn_+0.000_7",
+            "SM_samples_smart-speaker_btn_+0.032_8",
+            "SM_samples_smart-speaker_btn_-0.032_6",
+            "SM_samples_smart-speaker_top_bezel_3"
+          ]
+        },
+        {
+          "name": "MAT_samples_smart-speaker_sp_mic",
+          "gltfMaterialName": "MAT_samples_smart-speaker_sp_mic",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fbfdff",
+          "emissiveIntensity": 2.142,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_smart-speaker_mic_dot_9"
+          ]
+        },
+        {
+          "name": "MAT_samples_smart-speaker_sp_led",
+          "gltfMaterialName": "MAT_samples_smart-speaker_sp_led",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#3ac2ff",
+          "emissiveIntensity": 3.942,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_samples_smart-speaker_ring_led_4"
+          ]
+        },
+        {
+          "name": "MAT_samples_smart-speaker_dark",
+          "gltfMaterialName": "MAT_samples_smart-speaker_dark",
+          "albedoColor": "#181c22",
+          "metallic": 0.45,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_samples_smart-speaker_rubber_foot_1"
+          ]
+        },
+        {
+          "name": "MAT_samples_smart-speaker_sp_glass",
+          "gltfMaterialName": "MAT_samples_smart-speaker_sp_glass",
+          "albedoColor": "#0f172a",
+          "metallic": 0.0,
+          "roughness": 0.08,
+          "meshNames": [
+            "SM_samples_smart-speaker_top_cap_5"
+          ]
+        },
+        {
+          "name": "MAT_samples_smart-speaker_mesh_sp",
+          "gltfMaterialName": "MAT_samples_smart-speaker_mesh_sp",
+          "albedoColor": "#2f3b4c",
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "meshNames": [
+            "SM_samples_smart-speaker_woven_body_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型库",
+        "商品样品",
+        "智能音箱",
+        "smart-speaker"
+      ]
+    }
+  ]
+}

@@ -6,10 +6,10 @@ extern crate alloc;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_EVENT_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_EVENT_KIND: u8 = 28;
+pub const ENUM_MAX_EVENT_KIND: u8 = 29;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_EVENT_KIND: [EventKind; 29] = [
+pub const ENUM_VALUES_EVENT_KIND: [EventKind; 30] = [
   EventKind::SelectionChanged,
   EventKind::LayerTransformPreview,
   EventKind::LayerTransformCommitted,
@@ -39,6 +39,7 @@ pub const ENUM_VALUES_EVENT_KIND: [EventKind; 29] = [
   EventKind::FxDiagnostic,
   EventKind::CameraFocusNearVertical,
   EventKind::CameraFocusFarVertical,
+  EventKind::AssetLoadProgress,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -75,9 +76,10 @@ impl EventKind {
   pub const FxDiagnostic: Self = Self(26);
   pub const CameraFocusNearVertical: Self = Self(27);
   pub const CameraFocusFarVertical: Self = Self(28);
+  pub const AssetLoadProgress: Self = Self(29);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 28;
+  pub const ENUM_MAX: u8 = 29;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::SelectionChanged,
     Self::LayerTransformPreview,
@@ -108,6 +110,7 @@ impl EventKind {
     Self::FxDiagnostic,
     Self::CameraFocusNearVertical,
     Self::CameraFocusFarVertical,
+    Self::AssetLoadProgress,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -141,6 +144,7 @@ impl EventKind {
       Self::FxDiagnostic => Some("FxDiagnostic"),
       Self::CameraFocusNearVertical => Some("CameraFocusNearVertical"),
       Self::CameraFocusFarVertical => Some("CameraFocusFarVertical"),
+      Self::AssetLoadProgress => Some("AssetLoadProgress"),
       _ => None,
     }
   }
@@ -865,6 +869,10 @@ impl<'a> CanvasEventSnapshot<'a> {
   pub const VT_ROTATION_EULER: ::flatbuffers::VOffsetT = 120;
   pub const VT_PREV_DISTANCE_M: ::flatbuffers::VOffsetT = 122;
   pub const VT_HAS_PREV_DISTANCE: ::flatbuffers::VOffsetT = 124;
+  pub const VT_ASSETS_LOADING: ::flatbuffers::VOffsetT = 126;
+  pub const VT_ASSETS_LOADED: ::flatbuffers::VOffsetT = 128;
+  pub const VT_ASSETS_FAILED: ::flatbuffers::VOffsetT = 130;
+  pub const VT_ASSETS_REVISION: ::flatbuffers::VOffsetT = 132;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -876,7 +884,11 @@ impl<'a> CanvasEventSnapshot<'a> {
     args: &'args CanvasEventSnapshotArgs<'args>
   ) -> ::flatbuffers::WIPOffset<CanvasEventSnapshot<'bldr>> {
     let mut builder = CanvasEventSnapshotBuilder::new(_fbb);
+    builder.add_assets_revision(args.assets_revision);
     builder.add_numeric_value(args.numeric_value);
+    builder.add_assets_failed(args.assets_failed);
+    builder.add_assets_loaded(args.assets_loaded);
+    builder.add_assets_loading(args.assets_loading);
     builder.add_prev_distance_m(args.prev_distance_m);
     if let Some(x) = args.rotation_euler { builder.add_rotation_euler(x); }
     if let Some(x) = args.diagnostic_message { builder.add_diagnostic_message(x); }
@@ -1368,6 +1380,34 @@ impl<'a> CanvasEventSnapshot<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<bool>(CanvasEventSnapshot::VT_HAS_PREV_DISTANCE, Some(false)).unwrap()}
   }
+  #[inline]
+  pub fn assets_loading(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(CanvasEventSnapshot::VT_ASSETS_LOADING, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn assets_loaded(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(CanvasEventSnapshot::VT_ASSETS_LOADED, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn assets_failed(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(CanvasEventSnapshot::VT_ASSETS_FAILED, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn assets_revision(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(CanvasEventSnapshot::VT_ASSETS_REVISION, Some(0)).unwrap()}
+  }
 }
 
 impl ::flatbuffers::Verifiable for CanvasEventSnapshot<'_> {
@@ -1437,6 +1477,10 @@ impl ::flatbuffers::Verifiable for CanvasEventSnapshot<'_> {
      .visit_field::<EventVec3>("rotation_euler", Self::VT_ROTATION_EULER, false)?
      .visit_field::<f32>("prev_distance_m", Self::VT_PREV_DISTANCE_M, false)?
      .visit_field::<bool>("has_prev_distance", Self::VT_HAS_PREV_DISTANCE, false)?
+     .visit_field::<u32>("assets_loading", Self::VT_ASSETS_LOADING, false)?
+     .visit_field::<u32>("assets_loaded", Self::VT_ASSETS_LOADED, false)?
+     .visit_field::<u32>("assets_failed", Self::VT_ASSETS_FAILED, false)?
+     .visit_field::<u64>("assets_revision", Self::VT_ASSETS_REVISION, false)?
      .finish();
     Ok(())
   }
@@ -1503,6 +1547,10 @@ pub struct CanvasEventSnapshotArgs<'a> {
     pub rotation_euler: Option<&'a EventVec3>,
     pub prev_distance_m: f32,
     pub has_prev_distance: bool,
+    pub assets_loading: u32,
+    pub assets_loaded: u32,
+    pub assets_failed: u32,
+    pub assets_revision: u64,
 }
 impl<'a> Default for CanvasEventSnapshotArgs<'a> {
   #[inline]
@@ -1569,6 +1617,10 @@ impl<'a> Default for CanvasEventSnapshotArgs<'a> {
       rotation_euler: None,
       prev_distance_m: 0.0,
       has_prev_distance: false,
+      assets_loading: 0,
+      assets_loaded: 0,
+      assets_failed: 0,
+      assets_revision: 0,
     }
   }
 }
@@ -1823,6 +1875,22 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> CanvasEventSnapshotBuilder<'a
     self.fbb_.push_slot::<bool>(CanvasEventSnapshot::VT_HAS_PREV_DISTANCE, has_prev_distance, false);
   }
   #[inline]
+  pub fn add_assets_loading(&mut self, assets_loading: u32) {
+    self.fbb_.push_slot::<u32>(CanvasEventSnapshot::VT_ASSETS_LOADING, assets_loading, 0);
+  }
+  #[inline]
+  pub fn add_assets_loaded(&mut self, assets_loaded: u32) {
+    self.fbb_.push_slot::<u32>(CanvasEventSnapshot::VT_ASSETS_LOADED, assets_loaded, 0);
+  }
+  #[inline]
+  pub fn add_assets_failed(&mut self, assets_failed: u32) {
+    self.fbb_.push_slot::<u32>(CanvasEventSnapshot::VT_ASSETS_FAILED, assets_failed, 0);
+  }
+  #[inline]
+  pub fn add_assets_revision(&mut self, assets_revision: u64) {
+    self.fbb_.push_slot::<u64>(CanvasEventSnapshot::VT_ASSETS_REVISION, assets_revision, 0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> CanvasEventSnapshotBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     CanvasEventSnapshotBuilder {
@@ -1901,6 +1969,10 @@ impl ::core::fmt::Debug for CanvasEventSnapshot<'_> {
       ds.field("rotation_euler", &self.rotation_euler());
       ds.field("prev_distance_m", &self.prev_distance_m());
       ds.field("has_prev_distance", &self.has_prev_distance());
+      ds.field("assets_loading", &self.assets_loading());
+      ds.field("assets_loaded", &self.assets_loaded());
+      ds.field("assets_failed", &self.assets_failed());
+      ds.field("assets_revision", &self.assets_revision());
       ds.finish()
   }
 }

@@ -849,7 +849,7 @@ describe("M1.2 Unified 3D Protocol (DTCD / DTEV / DTKT / DTPJ)", () => {
     const idOff = b.createString(boardId)
     const nameOff = b.createString("部署测试项目")
     const snapOff = ProjectDetailMsg.createDtpjSnapshotVector(b, dtpjBytes)
-    const metaOff = ProjectRecordMeta.createProjectRecordMeta(b, idOff, nameOff, ProjectEntryKind.Project, 0, 0, 0, 0, 0, 0, 0n, 0n, 0, 0n)
+    const metaOff = ProjectRecordMeta.createProjectRecordMeta(b, idOff, nameOff, ProjectEntryKind.Project, 0, 0, 0, 0, 0, 0, 0n, 0n, 0, 0n, 0n, 0)
     const detailOff = ProjectDetailMsg.createProjectDetailMsg(b, metaOff, snapOff)
     ProjectCatalogEnvelope.startProjectCatalogEnvelope(b)
     ProjectCatalogEnvelope.addKind(b, CatalogMessageKind.ProjectDetail)
@@ -863,7 +863,7 @@ describe("M1.2 Unified 3D Protocol (DTCD / DTEV / DTKT / DTPJ)", () => {
     assert.equal(detail.boards?.length, 1)
 
     const bList = new Builder(512)
-    const mOff = ProjectRecordMeta.createProjectRecordMeta(bList, bList.createString(boardId), bList.createString("项目A"), ProjectEntryKind.Project, 0, 0, 0, 0, 0, 0, 0n, 0n, 0, 0n)
+    const mOff = ProjectRecordMeta.createProjectRecordMeta(bList, bList.createString(boardId), bList.createString("项目A"), ProjectEntryKind.Project, 0, 0, 0, 0, 0, 0, 0n, 0n, 0, 0n, 0n, 0)
     const lOff = ProjectListMsg.createProjectListMsg(bList, ProjectListMsg.createItemsVector(bList, [mOff]))
     ProjectCatalogEnvelope.startProjectCatalogEnvelope(bList)
     ProjectCatalogEnvelope.addKind(bList, CatalogMessageKind.ProjectList)
@@ -938,6 +938,8 @@ describe("M1.2 Unified 3D Protocol (DTCD / DTEV / DTKT / DTPJ)", () => {
       2000n,
       0,
       0n,
+      0n,
+      0,
     )
     const mDeleted = ProjectRecordMeta.createProjectRecordMeta(
       bTrash,
@@ -954,6 +956,8 @@ describe("M1.2 Unified 3D Protocol (DTCD / DTEV / DTKT / DTPJ)", () => {
       2000n,
       0,
       deletedMs,
+      0n,
+      0,
     )
     const trashListOff = ProjectListMsg.createProjectListMsg(
       bTrash,

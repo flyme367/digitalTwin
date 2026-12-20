@@ -143,7 +143,7 @@ struct ActiveSurface {
     cam3d: Entity,
     cam2d: Entity,
     lights: Vec<Entity>,
-    state: SharedSurface,
+    pub(crate) state: SharedSurface,
     lua_runtime: SharedLuaRuntime,
     on_event: Function,
     cancelled: Rc<Cell<bool>>,
@@ -158,7 +158,7 @@ struct Surfaces(HashMap<u32, ActiveSurface>);
 pub struct TwinCanvas {
     id: u32,
     slot: usize,
-    state: SharedSurface,
+    pub(crate) state: SharedSurface,
     lua_runtime: SharedLuaRuntime,
     canvas: HtmlCanvasElement,
     original_id: String,
@@ -598,6 +598,13 @@ impl TwinCanvas {
         self.state.borrow_mut().set_gizmo_snap(enabled);
     }
 
+    /// Updates 2D board smart guide visibility and custom ruler guide coordinates (board px).
+    pub fn set_2d_guides(&self, visible: bool, vertical: &[f32], horizontal: &[f32]) {
+        self.state
+            .borrow_mut()
+            .set_2d_guides(visible, vertical, horizontal);
+    }
+
     /// Frames the currently selected 3D model(s) in the 3D viewport camera.
     pub fn frame_selected(&self) {
         self.state.borrow_mut().frame_selected();
@@ -977,6 +984,34 @@ impl TwinCanvas {
         u32::try_from(rev).unwrap_or(0)
     }
 
+    /// Returns decode state code for `key`: `0` unknown, `1` loading/pending, `2` loaded, `3` failed.
+    #[must_use]
+    pub fn binary_asset_decode_state(&self, key: &str) -> u8 {
+        let state = self.state.borrow();
+        if state.pending_binary_assets.contains_key(key) {
+            return 1;
+        }
+        match state.asset_decode_states.get(key) {
+            Some(digitaltwin_render::AssetDecodeState::Loading) => 1,
+            Some(digitaltwin_render::AssetDecodeState::Loaded) => 2,
+            Some(digitaltwin_render::AssetDecodeState::Failed) => 3,
+            None => 0,
+        }
+    }
+
+    /// Returns `[loading_including_pending, loaded, failed, total]` decode counts for this surface.
+    #[must_use]
+    pub fn asset_decode_stats(&self) -> Vec<u32> {
+        let state = self.state.borrow();
+        let pending = u32::try_from(state.pending_binary_assets.len()).unwrap_or(u32::MAX);
+        let summary = state.asset_decode_summary;
+        let loading = summary.loading.saturating_add(pending);
+        let total = loading
+            .saturating_add(summary.loaded)
+            .saturating_add(summary.failed);
+        vec![loading, summary.loaded, summary.failed, total]
+    }
+
     /// Encodes the current 3D scene node snapshots for `slot_id` into a flat binary `DTLB` v1
     /// `TickBatch` buffer ready for zero-copy Transferable `ArrayBuffer` dispatch to a Wasmoon
     /// Web Worker.
@@ -1303,6 +1338,7 @@ fn close_surface(surface: ActiveSurface, params: &mut SyncSurfacesParams<'_, '_>
     params.revisions.remove_slot(surface.slot);
     params.visual_registry.clear_slot(surface.slot);
     params.visual_registry.clear_slot_interaction(surface.slot);
+    params.visual_registry.clear_gis_layer_config(surface.slot);
     params
         .visual_registry
         .clear_slot_transform_targets(surface.slot);
@@ -1898,6 +1934,8 @@ fn sync_3d_scenes(
                 }
             }
             if !state.pending_binary_assets.is_empty() || !state.pending_images.is_empty() {
+                let candidate_keys: Vec<String> =
+                    state.pending_binary_assets.keys().cloned().collect();
                 postfx_params.lut_registry.ingest_pending_luts(
                     &mut state.pending_binary_assets,
                     &mut asset_params.images,
@@ -1906,6 +1944,17 @@ fn sync_3d_scenes(
                     &mut state.pending_binary_assets,
                     &mut asset_params.images,
                 );
+                for key in candidate_keys {
+                    if !state.pending_binary_assets.contains_key(&key) {
+                        if postfx_params.lut_registry.has_key(&key)
+                            || env_params.hdr_registry.has_key(&key)
+                        {
+                            asset_params.binary_hub.mark_loaded(&key);
+                        } else {
+                            asset_params.binary_hub.mark_failed(&key);
+                        }
+                    }
+                }
                 let pending_rgba = std::mem::take(&mut state.pending_images);
                 let mut opaque_srgb_owned: Vec<(String, u32, u32, Vec<u8>)> = Vec::new();
                 let mut other_pending_rgba: HashMap<String, (u32, u32, Vec<u8>)> =
@@ -2498,6 +2547,29 @@ fn paint_2d_overlays(
                 state.sync_marker_events_from_3d(&extra_3d);
             }
             state.step_frame_with_telemetry(now_ms, telemetry_input);
+            let pending_bin = u32::try_from(state.pending_binary_assets.len()).unwrap_or(u32::MAX);
+            if let Some(hub) = assets.binary_hub.as_deref() {
+                let summary = hub.decode_summary();
+                if summary.revision != state.synced_asset_decode_revision
+                    || pending_bin != state.synced_pending_binary_count
+                {
+                    if summary.revision != state.synced_asset_decode_revision {
+                        state.asset_decode_states = hub.key_decode_states().clone();
+                        state.synced_asset_decode_revision = summary.revision;
+                    }
+                    state.synced_pending_binary_count = pending_bin;
+                    state.asset_decode_summary = summary;
+                    let next_loading = summary.loading.saturating_add(pending_bin);
+                    state.outgoing_events.push(
+                        digitaltwin_protocol::CanvasEvent::AssetLoadProgress {
+                            loading: next_loading,
+                            loaded: summary.loaded,
+                            failed: summary.failed,
+                            revision: summary.revision,
+                        },
+                    );
+                }
+            }
             paint_surface_2d(
                 &mut state,
                 window.width(),

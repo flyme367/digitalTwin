@@ -1,5 +1,6 @@
 import { useId } from "react"
 import { LOADER_TEXT, viewerLoaderLocale, type LoaderLocale, type LoaderStage } from "@/lib/loaderLocale"
+import type { TwinAssetProgress } from "@/lib/twinRenderer"
 import { cn } from "@/lib/utils"
 
 /**
@@ -29,6 +30,8 @@ export type CanvasLoadingOverlayProps = {
   stage?: CanvasLoadingStage
   /** Caption language; defaults to the viewer's time zone (Chinese in CN/HK/MO/TW, English elsewhere). */
   locale?: LoaderLocale
+  /** Optional real fetch + engine decode progress for the active binary asset batch. */
+  assetProgress?: TwinAssetProgress | null
   className?: string
 }
 
@@ -38,6 +41,7 @@ export function CanvasLoadingOverlay({
   ariaLabel,
   stage,
   locale,
+  assetProgress,
   className,
 }: CanvasLoadingOverlayProps) {
   const uid = useId().replace(/:/g, "")
@@ -51,6 +55,7 @@ export function CanvasLoadingOverlay({
   const label =
     ariaLabel ??
     (deferBootForPrompt ? text.ariaPaused : stage === "opening" ? text.ariaProject : text.ariaCanvas)
+  const hasAssetProgress = Boolean(assetProgress && assetProgress.total > 0)
 
   return (
     <output
@@ -174,11 +179,23 @@ export function CanvasLoadingOverlay({
         </div>
         <div className="cp-icon-loader__caption" aria-hidden="true">
           <div className="cp-icon-loader__track">
-            <span className="cp-icon-loader__sweep" />
+            {hasAssetProgress && assetProgress ? (
+              <span
+                className="cp-icon-loader__bar"
+                style={{ width: `${Math.max(0, Math.min(100, assetProgress.percent))}%` }}
+              />
+            ) : (
+              <span className="cp-icon-loader__sweep" />
+            )}
           </div>
           {!compact && (
             <span key={caption} className="cp-icon-loader__stage">
               {caption}
+            </span>
+          )}
+          {!compact && hasAssetProgress && assetProgress && (
+            <span className="cp-icon-loader__progress">
+              {assetProgress.percent}% ({assetProgress.settled}/{assetProgress.total})
             </span>
           )}
         </div>

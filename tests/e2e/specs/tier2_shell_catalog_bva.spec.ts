@@ -128,7 +128,7 @@ test.describe("F01 BVA — Workspace & Project Lifecycle", () => {
       await page.goto(`${env.baseUrl}/`);
       await page.getByRole("button", { name: "新建项目" }).first().click();
 
-      const dialog = page.getByRole("dialog", { name: "新建项目" });
+      const dialog = page.getByRole("dialog", { name: /创建新的项目|新建项目/ });
       await expect(dialog).toBeVisible();
 
       const nameInput = dialog.locator("#new-project-name");
@@ -223,7 +223,7 @@ test.describe("F01 BVA — Workspace & Project Lifecycle", () => {
       const unicodeName = `孪生看板🚀-αβγ-${Date.now().toString(36)}`;
       await page.goto(`${env.baseUrl}/`);
       await page.getByRole("button", { name: "新建项目" }).first().click();
-      const dialog = page.getByRole("dialog", { name: "新建项目" });
+      const dialog = page.getByRole("dialog", { name: /创建新的项目|新建项目/ });
       await dialog.locator("#new-project-name").fill(unicodeName);
       await dialog.getByRole("button", { name: "创建项目" }).click();
       await page.waitForURL(/\/editor\/[^/?#]+/, { timeout: 20_000 });
@@ -457,7 +457,7 @@ test.describe("F02 BVA — Save/Draft Persistence & Reload Roundtrip", () => {
 
     // Verify newer 2-layer board was not overwritten
     const latest = await getProjectViaApi(request, proj.id);
-    expect(latest.dtpj?.boards[0]?.dtcd?.activeBoard.twinScene?.cuboidsCount).toBe(2);
+    expect(latest.dtpj?.boards[0]?.dtcd?.activeBoard.twinScene?.nodesCount).toBe(2);
   });
 
   test("F02-BVA-4: large multi-layer board (8 charts) persists and renders intact across reload", async ({
@@ -601,8 +601,8 @@ test.describe("F03 BVA — Chart Catalog Boundaries", () => {
       });
 
       const popup = await openChartCatalog(page);
-      // Dark tab hosts all 913 kit entries (including 污水处理厂套件 & 浅色系套件); Light tab shows 套件 0
-      await expect(await getSidebarCategoryButton(popup, "套件")).toContainText("913");
+      // Dark tab hosts all 872 kit entries (41 污水厂 kits live under 拓扑); Light tab shows 套件 0
+      await expect(await getSidebarCategoryButton(popup, "套件")).toContainText("872");
       await (await getSidebarCategoryButton(popup, "套件")).click();
       const lightFamilyBtn = popup
         .locator('nav[aria-label="套件系列"]')

@@ -67,25 +67,22 @@ pub struct LuaScriptSource {
 }
 
 impl LuaScriptSource {
-    /// Converts a [`TwinExtensionScript`] into a [`LuaScriptSource`] if it targets Lua 5.4.
+    /// Converts a [`TwinExtensionScript`] into a [`LuaScriptSource`].
     #[must_use]
-    pub fn from_twin_extension(script: &TwinExtensionScript) -> Option<Self> {
-        if !script.is_lua54() {
-            return None;
-        }
+    pub fn from_twin_extension(script: &TwinExtensionScript) -> Self {
         let target_node_id = script
             .target_node_id
             .as_deref()
             .map(str::trim)
             .filter(|id| !id.is_empty() && *id != "__scene__" && *id != "__wrapper__")
             .map(str::to_owned);
-        Some(Self {
+        Self {
             id: script.id.clone(),
             name: script.name.clone(),
             target_node_id,
             enabled: script.enabled,
             code: script.body_without_pragmas(),
-        })
+        }
     }
 }
 

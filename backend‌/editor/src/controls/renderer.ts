@@ -253,12 +253,20 @@ export class ControlRenderer {
         break
       case "iframe": {
         try {
-          const url = new URL(c.url, location.href)
-          if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) break
+          const extra = c as unknown as Record<string, unknown>
           const frame = document.createElement("iframe")
           frame.title = c.label
-          frame.src = url.href
-          frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups")
+          frame.dataset.iframeLayerId = this.input.id
+          if (extra.sandbox !== false) {
+            frame.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups")
+          }
+          if (typeof extra.srcdoc === "string" && extra.srcdoc.trim()) {
+            frame.srcdoc = extra.srcdoc
+          } else {
+            const url = new URL(c.url, location.href)
+            if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) break
+            frame.src = url.href
+          }
           Object.assign(frame.style, { position: "absolute", inset: "0", width: "100%", height: "100%", border: "0" })
           overlay.append(frame)
         } catch { /* Invalid URLs leave the Bevy placeholder visible. */ }

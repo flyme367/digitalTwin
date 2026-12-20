@@ -309,13 +309,14 @@ export interface InstalledShanhaibiIframeBridge {
 export function installShanhaibiIframeBridge(
   deps: Omit<ShanhaibiIframeBridgeDeps, "currentWindow" | "postToParent">,
 ): InstalledShanhaibiIframeBridge {
-  const hasWindow = typeof window !== "undefined" && typeof window.addEventListener === "function"
-  const isEmbeddedInIframe = Boolean(hasWindow && window.parent && window.parent !== window)
+  const win = typeof window !== "undefined" ? window : null
+  const hasWindow = Boolean(win && typeof win.addEventListener === "function")
+  const isEmbeddedInIframe = Boolean(hasWindow && win && win.parent && win.parent !== win)
 
   const postToParent = (payload: unknown, targetOrigin = "*") => {
-    if (!isEmbeddedInIframe) return
+    if (!isEmbeddedInIframe || !win) return
     try {
-      window.parent.postMessage(payload, targetOrigin)
+      win.parent.postMessage(payload, targetOrigin)
     } catch {
       // ignore cross-origin parent frame restrictions
     }
@@ -339,12 +340,12 @@ export function installShanhaibiIframeBridge(
   const onMessage = (ev: MessageEvent) => {
     handleShanhaibiInboundPostMessage(ev, {
       ...deps,
-      currentWindow: window,
+      currentWindow: win ?? undefined,
       postToParent,
     })
   }
 
-  window.addEventListener("message", onMessage)
+  win!.addEventListener("message", onMessage)
 
   const reg = deps.getRegistry()
   notifyParent("ready", {
@@ -354,7 +355,7 @@ export function installShanhaibiIframeBridge(
   return {
     notifyParent,
     dispose() {
-      window.removeEventListener("message", onMessage)
+      win?.removeEventListener?.("message", onMessage)
     },
   }
 }

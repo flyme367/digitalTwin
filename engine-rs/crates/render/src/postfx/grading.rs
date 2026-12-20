@@ -5,6 +5,7 @@
 use bevy::pbr::ScreenSpaceReflections;
 use bevy::{
     anti_alias::{
+        contrast_adaptive_sharpening::ContrastAdaptiveSharpening,
         fxaa::{Fxaa, Sensitivity},
         taa::TemporalAntiAliasing,
     },
@@ -145,6 +146,22 @@ fn prop_f32_opt(
         }
     }
     None
+}
+
+// Opt in per scene. Bevy runs CAS after anti-aliasing on the 3D camera,
+// before the separate overlay pass draws text and charts.
+fn resolve_sharpening(doc: &TwinSceneDocument, caps: BackendCapabilities) -> f32 {
+    // The Bevy CAS pass produces a black canvas on the WebGL2 path. Keep
+    // the existing FXAA resolve there, including when switching boards.
+    if !caps.is_webgpu {
+        return 0.0;
+    }
+    doc.nodes
+        .iter()
+        .filter(|node| node.visible)
+        .find_map(|node| prop_f32_opt(&node.extra_props, &["casStrength"]))
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0)
 }
 
 fn resolve_hud_edge_blur(doc: &TwinSceneDocument) -> (Vec4, Vec4) {
@@ -616,6 +633,7 @@ pub fn sync_camera_postfx_and_quality(
             MotionBlur,
             TemporalAntiAliasing,
             Fxaa,
+            ContrastAdaptiveSharpening,
             DepthPrepass,
             NormalPrepass,
             MotionVectorPrepass,
@@ -640,6 +658,7 @@ pub fn sync_camera_postfx_and_quality(
         ..BackendCapabilities::default()
     };
     let profile = resolve_quality_profile(doc, input.viewport_phys, caps);
+    let sharpening = resolve_sharpening(doc, caps);
     let pp = &doc.scene_settings.post_process;
     let (exposure, _) = resolve_exposure_profile(doc, clock.solar_elevation_rad(input.slot));
     let postfx_settings = build_postfx_render_settings(doc, &profile, lut_registry, input.time_sec);
@@ -668,6 +687,7 @@ pub fn sync_camera_postfx_and_quality(
         (profile.msaa as u8).hash(&mut hasher);
         profile.use_taa.hash(&mut hasher);
         profile.use_fxaa.hash(&mut hasher);
+        sharpening.to_bits().hash(&mut hasher);
         profile.resolution_override.hash(&mut hasher);
         profile.depth_prepass.hash(&mut hasher);
         profile.normal_prepass.hash(&mut hasher);
@@ -764,6 +784,14 @@ pub fn sync_camera_postfx_and_quality(
         ecmd.remove::<TemporalAntiAliasing>();
     } else {
         ecmd.remove::<(TemporalAntiAliasing, Fxaa)>();
+    }
+    if sharpening > 0.0 {
+        ecmd.insert(ContrastAdaptiveSharpening {
+            sharpening_strength: sharpening,
+            ..default()
+        });
+    } else {
+        ecmd.remove::<ContrastAdaptiveSharpening>();
     }
 
     // 4. Resolution Scale override (`MainPassResolutionOverride` extracted via custom system)
@@ -997,6 +1025,71 @@ pub fn sync_heat_distortion_masks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sharpening_is_opt_in_and_tracks_visibility_and_scene_switches() {
+        use digitaltwin_scene::{TwinPropValue, TwinSceneNode};
+
+        let mut world = World::new();
+        let camera = world.spawn_empty().id();
+        let mut prepass = crate::PrepassRuntimeState::default();
+        let mut lens = Camera3d::default();
+        let mut opaque = DefaultOpaqueRendererMethod::default();
+        let clock = SceneRuntimeClock::default();
+        let lut = BinaryLutRegistry::with_images(&mut Assets::default());
+        let mut apply = |twin_doc: Option<&TwinSceneDocument>| {
+            sync_camera_postfx_and_quality(
+                CameraPostFxSyncInput {
+                    slot: 0,
+                    twin_doc,
+                    viewport_phys: UVec2::new(1280, 720),
+                    time_sec: 0.0,
+                    is_perspective: true,
+                    cam_entity: camera,
+                    live_focus_distance: None,
+                },
+                &mut world.commands(),
+                &mut lens,
+                &mut opaque,
+                &clock,
+                &lut,
+                &mut prepass,
+            );
+            world.flush();
+            world
+                .get::<ContrastAdaptiveSharpening>(camera)
+                .map(|cas| cas.sharpening_strength)
+        };
+        let mut doc = TwinSceneDocument::default();
+        assert_eq!(apply(Some(&doc)), None);
+        doc.nodes.push(TwinSceneNode {
+            visible: true,
+            ..default()
+        });
+        for (raw, expected) in [
+            (0.32, Some(0.32)),
+            (2.0, Some(1.0)),
+            (-1.0, None),
+            (f64::NAN, None),
+            (0.25, Some(0.25)),
+        ] {
+            doc.nodes[0]
+                .extra_props
+                .insert("casStrength".into(), TwinPropValue::Float(raw));
+            assert_eq!(apply(Some(&doc)), expected);
+        }
+        let webgl = BackendCapabilities {
+            is_wasm: true,
+            is_webgpu: false,
+            is_night: false,
+        };
+        assert_eq!(resolve_sharpening(&doc, webgl), 0.0);
+        doc.nodes[0].visible = false;
+        assert_eq!(apply(Some(&doc)), None);
+        doc.nodes[0].visible = true;
+        assert_eq!(apply(Some(&doc)), Some(0.25));
+        assert_eq!(apply(None), None);
+    }
 
     #[test]
     fn e2_low_sun_auto_exposure_guard_prevents_blackout() {

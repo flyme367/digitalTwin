@@ -93,7 +93,7 @@ fn resolve_fit(media: &Media, selected: bool) -> Fit {
     }
 }
 
-/// 图片逐层视图状态：动画重播跟踪 + 滚轮缩放/拖拽漫游（allow_zoom）。
+/// 图片逐层视图状态：动画重播跟踪 + 滚轮缩放/拖拽漫游（allow_zoom）+ 世界浮雕动画相位。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MediaViewState {
     anim_start_ms: Option<f64>,
@@ -103,6 +103,10 @@ pub struct MediaViewState {
     /// 预览态拖拽平移（层局部像素）。
     pub pan_x: f32,
     pub pan_y: f32,
+    pub(crate) world_relief_phase_sec: f64,
+    pub(crate) world_relief_last_ms: Option<f64>,
+    pub(crate) world_relief_last_runtime_sec: f32,
+    pub(crate) world_relief_initialized: bool,
 }
 
 /// 绘制期指针状态（坐标已由调用方按图层旋转换算到本地矩形空间）。
@@ -1295,11 +1299,13 @@ pub fn draw(
             layer_id,
             media,
             runtime,
+            view,
             rect,
             clip_rect,
             clip_radius,
             scale,
             alpha,
+            now_ms,
             textures,
         ),
         MediaKind::Audio => draw_audio(painter, media, runtime, rect, scale, alpha, preview),
@@ -1483,6 +1489,21 @@ fn draw_image(
     } else {
         painter.add(Shape::Mesh(std::sync::Arc::new(mesh)));
     }
+    if crate::world_relief::is_world_relief_media(media) {
+        let src = media.src_urls.first().map_or("", String::as_str);
+        let t = crate::world_relief::advance_world_relief_phase(media, runtime, view, now_ms);
+        crate::world_relief::paint_world_relief_overlay(
+            painter,
+            rect,
+            clip_rect,
+            alpha * alpha_mul.clamp(0.0, 1.0),
+            crate::world_relief::is_world_relief_light_source(src),
+            media.transparent_black,
+            &media.post_process,
+            t,
+            textures,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1652,11 +1673,13 @@ fn draw_stream(
     layer_id: &str,
     media: &Media,
     runtime: &MediaRuntime,
+    view: &mut MediaViewState,
     rect: Rect,
     clip_rect: Rect,
     clip_radius: f32,
     scale: f32,
     alpha: f32,
+    now_ms: f64,
     textures: &dyn TextureSource,
 ) {
     let fit = resolve_fit(media, false);
@@ -1680,6 +1703,34 @@ fn draw_stream(
             Vec2::ZERO,
             Color32::WHITE,
         );
+        if crate::world_relief::is_world_relief_media(media) {
+            let src = media.src_urls.first().map_or("", String::as_str);
+            let t = crate::world_relief::advance_world_relief_phase(media, runtime, view, now_ms);
+            let tex_w = texture.1[0].max(1.0);
+            let tex_h = texture.1[1].max(1.0);
+            let overlay_rect = match fit {
+                Fit::Contain => {
+                    let s = (rect.width() / tex_w).min(rect.height() / tex_h);
+                    Rect::from_center_size(rect.center(), vec2(tex_w * s, tex_h * s))
+                }
+                Fit::Cover => {
+                    let s = (rect.width() / tex_w).max(rect.height() / tex_h);
+                    Rect::from_center_size(rect.center(), vec2(tex_w * s, tex_h * s))
+                }
+                _ => rect,
+            };
+            crate::world_relief::paint_world_relief_overlay(
+                painter,
+                overlay_rect,
+                clip_rect,
+                alpha,
+                crate::world_relief::is_world_relief_light_source(src),
+                media.transparent_black,
+                &media.post_process,
+                t,
+                textures,
+            );
+        }
     } else {
         if !media.transparent_black {
             painter.rect_filled(

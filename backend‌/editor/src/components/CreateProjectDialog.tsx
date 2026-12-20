@@ -3,52 +3,112 @@ import {
   Activity,
   BarChart3,
   Box,
-  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   CircleAlert,
   Folder,
   Globe2,
-  LayoutGrid,
   LayoutPanelTop,
   Plus,
 } from "lucide-react"
 import { SceneCanvas } from "@/components/SceneCanvas"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { projectsApi } from "@/lib/api"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/editorTypes"
 import {
   editorUrl,
   errorText,
-  projectsApi,
   type Project,
+  type ProjectBoard,
   type ProjectTemplate,
   type ProjectTemplateCategory,
 } from "@/lib/projects"
+import { cn } from "@/lib/utils"
 
-const categories: Record<ProjectTemplateCategory, { label: string; icon: typeof LayoutPanelTop }> = {
-  visualization: { label: "大屏看板", icon: LayoutPanelTop },
-  twin: { label: "数字孪生", icon: Box },
-  physics: { label: "物理和仿真", icon: Activity },
-  gis_map: { label: "GIS和地图", icon: Globe2 },
-  bi_report: { label: "BI报表看板", icon: BarChart3 },
-}
-
-const categoryTabs: Array<{ key: "all" | ProjectTemplateCategory; label: string; icon: typeof LayoutPanelTop }> = [
-  { key: "all", label: "全部", icon: LayoutGrid },
-  { key: "visualization", label: "大屏看板", icon: LayoutPanelTop },
-  { key: "twin", label: "数字孪生", icon: Box },
-  { key: "physics", label: "物理和仿真", icon: Activity },
-  { key: "gis_map", label: "GIS和地图", icon: Globe2 },
-  { key: "bi_report", label: "BI报表看板", icon: BarChart3 },
+const CATEGORY_ORDER: ProjectTemplateCategory[] = [
+  "visualization",
+  "twin",
+  "physics",
+  "gis_map",
+  "bi_report",
 ]
 
-type FilterCategory = "all" | ProjectTemplateCategory
+const categories: Record<
+  ProjectTemplateCategory,
+  {
+    label: string
+    subtitle: string
+    icon: typeof LayoutPanelTop
+    bannerClass: string
+  }
+> = {
+  visualization: {
+    label: "大屏看板",
+    subtitle: "多维数据可视化大屏",
+    icon: LayoutPanelTop,
+    bannerClass: "create-cat-visualization",
+  },
+  twin: {
+    label: "数字孪生",
+    subtitle: "3D 场景与工业孪生",
+    icon: Box,
+    bannerClass: "create-cat-twin",
+  },
+  physics: {
+    label: "物理和仿真",
+    subtitle: "流体、碰撞与机理模拟",
+    icon: Activity,
+    bannerClass: "create-cat-physics",
+  },
+  gis_map: {
+    label: "GIS和地图",
+    subtitle: "二维地图与 3D GIS 底座",
+    icon: Globe2,
+    bannerClass: "create-cat-gis",
+  },
+  bi_report: {
+    label: "BI报表看板",
+    subtitle: "中国式报表与分析看板",
+    icon: BarChart3,
+    bannerClass: "create-cat-bi",
+  },
+}
+
+type BoardSizePresetKey = "1920x1080" | "3840x2160" | "3840x1080" | "2560x1440" | "custom"
+
+const BOARD_SIZE_PRESETS: Array<{
+  key: BoardSizePresetKey
+  label: string
+  widthPx: number
+  heightPx: number
+}> = [
+  { key: "1920x1080", label: "1920×1080 (默认 16:9)", widthPx: 1920, heightPx: 1080 },
+  { key: "3840x2160", label: "3840×2160 (4K 超清)", widthPx: 3840, heightPx: 2160 },
+  { key: "3840x1080", label: "3840×1080 (32:9 超宽)", widthPx: 3840, heightPx: 1080 },
+  { key: "2560x1440", label: "2560×1440 (2K QHD)", widthPx: 2560, heightPx: 1440 },
+  { key: "custom", label: "自定义尺寸", widthPx: 1920, heightPx: 1080 },
+]
+
+function clampBoardDimension(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(16384, Math.max(320, Math.round(value)))
+}
 
 type Props = {
   location: string
@@ -69,47 +129,63 @@ function formatTemplateSize(bytes?: number): string {
 }
 
 function TemplatePreview({ template }: { template: ProjectTemplate }) {
+  const cover = template.scene.settings?.coverDataUrl?.trim()
+  if (cover) {
+    return <img src={cover} alt={template.name} className="h-full w-full object-cover" loading="lazy" />
+  }
   if ((template.scene.cuboids?.length ?? 0) > 0 || (template.scene.nodes?.length ?? 0) > 0) {
     return <SceneCanvas scene={template.scene} decorative />
   }
   const Icon = categories[template.category]?.icon ?? LayoutPanelTop
-  return <span className="template-preview-empty" aria-hidden="true"><Icon /></span>
+  return (
+    <span className="template-preview-empty" aria-hidden="true">
+      <Icon />
+    </span>
+  )
 }
 
-function TemplatePicker({ templates, busy, setBusy, onCreate, onCreated }: {
+export function TemplatePicker({
+  templates,
+  busy,
+  setBusy,
+  onCreate,
+  onCreated,
+}: {
   templates: ProjectTemplate[]
   busy: boolean
   setBusy: (busy: boolean) => void
   onCreate: Props["onCreate"]
   onCreated: (created: Project) => void
 }) {
-  const [category, setCategory] = useState<FilterCategory>("all")
-  const [templateId, setTemplateId] = useState(templates[0].id)
+  const initialCategory: ProjectTemplateCategory = templates.some((t) => t.category === "visualization")
+    ? "visualization"
+    : (templates[0]?.category ?? "visualization")
+  const initialList = templates.filter((t) => t.category === initialCategory)
+  const [category, setCategory] = useState<ProjectTemplateCategory>(initialCategory)
+  const [templateId, setTemplateId] = useState(initialList[0]?.id ?? templates[0]?.id ?? "")
   const [customName, setCustomName] = useState<string | null>(null)
+  const [boardSizeExpanded, setBoardSizeExpanded] = useState(false)
+  const [sizePreset, setSizePreset] = useState<BoardSizePresetKey>("1920x1080")
+  const [customWidth, setCustomWidth] = useState(1920)
+  const [customHeight, setCustomHeight] = useState(1080)
   const [invalid, setInvalid] = useState(false)
   const [error, setError] = useState("")
   const submitting = useRef(false)
 
-  const available = category === "all"
-    ? templates
-    : templates.filter((template) => template.category === category)
-  const selected = available.find((template) => template.id === templateId) ?? available[0] ?? templates[0]
-  const name = customName ?? selected.suggestedName
+  const available = templates.filter((template) => template.category === category)
+  const selected =
+    available.find((template) => template.id === templateId) ?? available[0] ?? templates[0]
+  const name = customName ?? selected?.suggestedName ?? selected?.name ?? "未命名项目"
 
-  function chooseCategory(value: string) {
-    if (!value) return
-    if (
-      value !== "all" &&
-      value !== "visualization" &&
-      value !== "twin" &&
-      value !== "physics" &&
-      value !== "gis_map" &&
-      value !== "bi_report"
-    ) {
-      return
-    }
-    setCategory(value)
-    const nextList = value === "all" ? templates : templates.filter((template) => template.category === value)
+  const activePreset = BOARD_SIZE_PRESETS.find((item) => item.key === sizePreset) ?? BOARD_SIZE_PRESETS[0]!
+  const targetWidthPx =
+    sizePreset === "custom" ? clampBoardDimension(customWidth, 1920) : activePreset.widthPx
+  const targetHeightPx =
+    sizePreset === "custom" ? clampBoardDimension(customHeight, 1080) : activePreset.heightPx
+
+  function chooseCategory(next: ProjectTemplateCategory) {
+    setCategory(next)
+    const nextList = templates.filter((template) => template.category === next)
     setTemplateId(nextList[0]?.id ?? "")
     setError("")
   }
@@ -128,11 +204,45 @@ function TemplatePicker({ templates, busy, setBusy, onCreate, onCreated }: {
     setError("")
     try {
       const created = await onCreate(value, selected.id)
+      if (created && typeof created === "object" && "id" in created) {
+        const defaultW = selected.scene.settings?.widthPx ?? 1920
+        const defaultH = selected.scene.settings?.heightPx ?? 1080
+        let finalProject: Project = created
+        if (targetWidthPx !== defaultW || targetHeightPx !== defaultH) {
+          const full = await projectsApi.get(created.id)
+          const sourceBoards: ProjectBoard[] = full.boards?.length
+            ? full.boards
+            : [{ id: full.id, name: "看板 1", scene: full.scene ?? selected.scene }]
+          const updatedBoards: ProjectBoard[] = sourceBoards.map((board, index) =>
+            index === 0
+              ? {
+                  ...board,
+                  scene: {
+                    ...board.scene,
+                    settings: {
+                      ...DEFAULT_BOARD_SETTINGS,
+                      ...board.scene.settings,
+                      widthPx: targetWidthPx,
+                      heightPx: targetHeightPx,
+                    },
+                  },
+                }
+              : board,
+          )
+          finalProject = await projectsApi.update(created.id, {
+            name: full.name,
+            boards: updatedBoards,
+            settings: full.projectSettings ?? full.settings,
+            expectedRevision: full.draftRevision,
+          })
+        }
+        submitting.current = false
+        setBusy(false)
+        onCreated(finalProject)
+        return
+      }
       submitting.current = false
       setBusy(false)
-      if (created && typeof created === "object" && "id" in created) {
-        onCreated(created)
-      }
     } catch (cause) {
       submitting.current = false
       setBusy(false)
@@ -141,63 +251,251 @@ function TemplatePicker({ templates, busy, setBusy, onCreate, onCreated }: {
   }
 
   return (
-    <form id="create-project-form" className="create-project-form" onSubmit={submit} noValidate>
-      <div className="template-catalog">
-        <ToggleGroup type="single" value={category} onValueChange={chooseCategory} aria-label="项目类型"
-          variant="outline" disabled={busy} className="template-categories flex-wrap">
-          {categoryTabs.map(({ key, label, icon: Icon }) => (
-            <ToggleGroupItem key={key} value={key} className="text-xs">
-              <Icon aria-hidden="true" />
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        {available.length === 0 ? (
-          <Empty><EmptyHeader><EmptyDescription>当前分类下暂无模板</EmptyDescription></EmptyHeader></Empty>
-        ) : (
-          <RadioGroup aria-label="项目模板" value={selected.id} onValueChange={(value) => { setTemplateId(value); setError("") }}
-            disabled={busy} className="template-grid">
-            {available.map((template) => (
-              <div key={template.id} className="template-option">
-                <div className="template-option-preview"><TemplatePreview template={template} /></div>
-                <div className="template-option-label">
-                  <RadioGroupItem id={`template-${template.id}`} value={template.id} />
-                  <label htmlFor={`template-${template.id}`}>{template.name}</label>
-                </div>
+    <form id="create-project-form" className="create-project-form-v2" onSubmit={submit} noValidate>
+      <aside className="create-project-cats" aria-label="项目类型">
+        {CATEGORY_ORDER.map((key) => {
+          const meta = categories[key]
+          const Icon = meta.icon
+          const active = category === key
+          const count = templates.filter((t) => t.category === key).length
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={busy}
+              aria-pressed={active}
+              onClick={() => chooseCategory(key)}
+              className={cn("create-cat-card", meta.bannerClass, active && "is-active")}
+            >
+              <Icon className="create-cat-bg-icon" aria-hidden="true" />
+              <div className="create-cat-scrim" />
+              <div className="create-cat-copy">
+                <span className="create-cat-title">{meta.label}</span>
+                <span className="create-cat-sub">
+                  {meta.subtitle} · {count}
+                </span>
               </div>
-            ))}
-          </RadioGroup>
-        )}
-      </div>
+            </button>
+          )
+        })}
+      </aside>
 
-      <section className="template-details" aria-label="所选模板">
-        <div className="template-details-preview"><TemplatePreview template={selected} /></div>
-        <h2>{selected.name}</h2>
-        <p className="mt-1.5 text-xs font-medium text-foreground/90">
-          · 项目信息 ： 大小{formatTemplateSize(selected.dtpjByteLength)}
-        </p>
-        <p>{selected.description}</p>
+      <section className="create-project-templates" aria-label="模板列表">
+        <div className="create-templates-tabs" role="tablist" aria-label="模板子分类">
+          <button type="button" role="tab" aria-selected="true" className="create-templates-tab is-active">
+            全部
+          </button>
+          <span className="ml-auto text-[11px] text-muted-foreground">{available.length} 个模板</span>
+        </div>
+
+        <div className="create-templates-scroll">
+          {available.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyDescription>当前分类下暂无模板</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <RadioGroup
+              aria-label="项目模板"
+              value={selected?.id ?? ""}
+              onValueChange={(value) => {
+                setTemplateId(value)
+                setError("")
+              }}
+              disabled={busy}
+              className="template-grid-v2"
+            >
+              {available.map((template) => {
+                const isChecked = selected?.id === template.id
+                return (
+                  <div
+                    key={template.id}
+                    className={cn("template-option-v2", isChecked && "is-checked")}
+                  >
+                    <div className="template-option-preview">
+                      <TemplatePreview template={template} />
+                    </div>
+                    <div className="template-option-label-v2">
+                      <RadioGroupItem
+                        id={`template-${template.id}`}
+                        value={template.id}
+                        className="sr-only"
+                      />
+                      <label htmlFor={`template-${template.id}`} title={template.name}>
+                        {template.name}
+                      </label>
+                    </div>
+                  </div>
+                )
+              })}
+            </RadioGroup>
+          )}
+        </div>
       </section>
 
-      <div className="create-project-confirm">
-        <FieldGroup>
-          <Field data-invalid={invalid || undefined} data-disabled={busy || undefined}>
-            <FieldLabel htmlFor="new-project-name">项目名称</FieldLabel>
-            <Input id="new-project-name" value={name} required maxLength={240} aria-invalid={invalid}
-              aria-describedby={invalid ? "new-project-name-error" : undefined} disabled={busy}
-              onChange={(event) => { setCustomName(event.target.value); setInvalid(false); setError("") }} />
-            {invalid && <FieldError id="new-project-name-error">请输入 1 至 120 个字符，名称里不能有控制字符。</FieldError>}
-          </Field>
-        </FieldGroup>
-        <div className="create-project-buttons">
-          <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>取消</Button></DialogClose>
-          <Button type="submit" disabled={busy || !selected}>
-            {busy ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
-            {busy ? "正在创建" : "创建项目"}
-          </Button>
+      <section className="create-project-details" aria-label="所选模板">
+        {selected && (
+          <>
+            <div className="template-details-preview">
+              <TemplatePreview template={selected} />
+            </div>
+            <div className="mt-3 grid gap-1">
+              <h2 className="text-sm font-semibold text-foreground">{selected.name}</h2>
+              <p className="text-xs leading-relaxed text-muted-foreground">{selected.description}</p>
+            </div>
+            <p className="mt-3 border-t border-border pt-3 text-xs font-medium text-foreground/90">
+              · 项目信息 ： 大小{formatTemplateSize(selected.dtpjByteLength)}
+            </p>
+          </>
+        )}
+
+        <div className="mt-3 rounded-md border border-border bg-background/50">
+          <button
+            type="button"
+            disabled={busy}
+            aria-expanded={boardSizeExpanded}
+            aria-controls="new-project-board-size-panel"
+            onClick={() => setBoardSizeExpanded((prev) => !prev)}
+            className="flex w-full items-center justify-between px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span>
+              看板尺寸：{targetWidthPx} × {targetHeightPx}
+            </span>
+            {boardSizeExpanded ? (
+              <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+          {boardSizeExpanded && (
+            <div
+              id="new-project-board-size-panel"
+              className="grid gap-2 border-t border-border px-2.5 py-2.5"
+            >
+              <Select
+                value={sizePreset}
+                onValueChange={(value) => {
+                  const key = value as BoardSizePresetKey
+                  setSizePreset(key)
+                  const found = BOARD_SIZE_PRESETS.find((item) => item.key === key)
+                  if (found && key !== "custom") {
+                    setCustomWidth(found.widthPx)
+                    setCustomHeight(found.heightPx)
+                  }
+                }}
+                disabled={busy}
+              >
+                <SelectTrigger
+                  id="new-project-board-size"
+                  aria-label="看板尺寸"
+                  className="h-8 w-full text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectGroup>
+                    {BOARD_SIZE_PRESETS.map((preset) => (
+                      <SelectItem key={preset.key} value={preset.key}>
+                        {preset.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {sizePreset === "custom" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-1">
+                    <FieldLabel
+                      htmlFor="new-project-board-width"
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      宽度 (px)
+                    </FieldLabel>
+                    <Input
+                      id="new-project-board-width"
+                      type="number"
+                      min={320}
+                      max={16384}
+                      disabled={busy}
+                      value={customWidth}
+                      onChange={(event) => setCustomWidth(Number(event.target.value))}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <FieldLabel
+                      htmlFor="new-project-board-height"
+                      className="text-[11px] text-muted-foreground"
+                    >
+                      高度 (px)
+                    </FieldLabel>
+                    <Input
+                      id="new-project-board-height"
+                      type="number"
+                      min={320}
+                      max={16384}
+                      disabled={busy}
+                      value={customHeight}
+                      onChange={(event) => setCustomHeight(Number(event.target.value))}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        {error && <Alert variant="destructive" className="create-project-error"><CircleAlert /><AlertDescription>{error}</AlertDescription></Alert>}
-      </div>
+
+        <div className="mt-auto grid gap-3 pt-4">
+          <FieldGroup>
+            <Field data-invalid={invalid || undefined} data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="new-project-name" className="text-xs">
+                项目名称
+              </FieldLabel>
+              <Input
+                id="new-project-name"
+                value={name}
+                required
+                maxLength={240}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? "new-project-name-error" : undefined}
+                disabled={busy}
+                className="h-9 text-xs"
+                onChange={(event) => {
+                  setCustomName(event.target.value)
+                  setInvalid(false)
+                  setError("")
+                }}
+              />
+              {invalid && (
+                <FieldError id="new-project-name-error">
+                  请输入 1 至 120 个字符，名称里不能有控制字符。
+                </FieldError>
+              )}
+            </Field>
+          </FieldGroup>
+
+          {error && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription className="text-xs">{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex items-center justify-end gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" size="sm" disabled={busy}>
+                取消
+              </Button>
+            </DialogClose>
+            <Button type="submit" size="sm" disabled={busy || !selected}>
+              {busy ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
+              {busy ? "正在创建" : "创建项目"}
+            </Button>
+          </div>
+        </div>
+      </section>
     </form>
   )
 }
@@ -206,75 +504,81 @@ export function CreateProjectDialog({ location, onCreate, onClose }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [creating, setCreating] = useState(false)
-  const [createdProject, setCreatedProject] = useState<Project | null>(null)
-  const [trigger] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  const [trigger] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  )
 
   useEffect(() => {
     const controller = new AbortController()
-    projectsApi.templates(controller.signal)
-      .then((templates) => { if (!controller.signal.aborted) setCatalog({ templates }) })
-      .catch((cause) => { if (!controller.signal.aborted) setCatalog({ error: errorText(cause) }) })
+    projectsApi
+      .templates(controller.signal)
+      .then((templates) => {
+        if (!controller.signal.aborted) setCatalog({ templates })
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setCatalog({ error: errorText(cause) })
+      })
     return () => controller.abort()
   }, [attempt])
 
-  if (createdProject) {
-    return (
-      <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-        <DialogContent
-          className="w-[420px] max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-[420px]"
-          onCloseAutoFocus={(event) => { if (trigger?.isConnected) { event.preventDefault(); trigger.focus() } }}
-        >
-          <DialogHeader className="gap-1 border-b border-border px-5 py-4 pr-11">
-            <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-              <CheckCircle2 className="size-4 text-emerald-500" aria-hidden="true" />
-              项目已创建，是否打开项目？
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              已创建项目「{createdProject.name}」，您可以立即进入编辑器或暂留工作台。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="m-0 mx-0 mb-0 rounded-none bg-muted/50 px-5 py-3">
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
-              暂不
-            </Button>
-            <Button type="button" size="sm" onClick={() => window.location.assign(editorUrl(createdProject.id))}>
-              打开项目
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    )
-  }
-
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !creating) onClose() }}>
-      <DialogContent className="create-project-dialog" showCloseButton={!creating}
-        onCloseAutoFocus={(event) => { if (trigger?.isConnected) { event.preventDefault(); trigger.focus() } }}>
+      <DialogContent
+        className="create-project-dialog create-project-dialog-v2"
+        showCloseButton={!creating}
+        onCloseAutoFocus={(event) => {
+          if (trigger?.isConnected) {
+            event.preventDefault()
+            trigger.focus()
+          }
+        }}
+      >
         <DialogHeader className="create-project-header">
-          <DialogTitle>新建项目</DialogTitle>
-          <DialogDescription className="create-project-location"><Folder aria-hidden="true" /><span title={location}>{location}</span></DialogDescription>
+          <DialogTitle>创建新的项目</DialogTitle>
+          <DialogDescription className="create-project-location">
+            <Folder aria-hidden="true" />
+            <span title={location}>{location}</span>
+          </DialogDescription>
         </DialogHeader>
 
         {catalog === null ? (
           <div className="create-project-loading">
             <output className="sr-only">正在加载项目模板</output>
             <Skeleton className="h-8 w-52" />
-            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-56 w-full" />
           </div>
         ) : "error" in catalog ? (
           <div className="create-project-loading">
-            <Alert variant="destructive"><CircleAlert /><AlertDescription>{catalog.error}</AlertDescription></Alert>
-            <Button type="button" variant="outline" onClick={() => { setCatalog(null); setAttempt((value) => value + 1) }}>重试</Button>
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{catalog.error}</AlertDescription>
+            </Alert>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCatalog(null)
+                setAttempt((value) => value + 1)
+              }}
+            >
+              重试
+            </Button>
           </div>
         ) : catalog.templates.length === 0 ? (
-          <Empty><EmptyHeader><EmptyDescription>暂无可用模板</EmptyDescription></EmptyHeader></Empty>
+          <Empty>
+            <EmptyHeader>
+              <EmptyDescription>暂无可用模板</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <TemplatePicker
             templates={catalog.templates}
             busy={creating}
             setBusy={setCreating}
             onCreate={onCreate}
-            onCreated={setCreatedProject}
+            onCreated={(project) => {
+              window.location.assign(editorUrl(project.id))
+            }}
           />
         )}
       </DialogContent>

@@ -287,9 +287,10 @@ test.describe("Tier 1 E2E-03, E2E-04 & E2E-05: Scene, Sky/Weather & Multi-Camera
       await enterTwin3DEditMode(page, "menu");
       await insertTwin3DPreset(page, "动效", "光环动效信标");
 
-      // Set high intensity on inserted beacon
+      // Set high intensity on inserted beacon (点光源 -> 体积光源 -> 光线强度)
       const panel = getRightPanel(page);
-      await setFieldNumber(panel, /^光照强度$/, "50");
+      const lightSection = await expandInspectorSection(panel, /^体积光源$/);
+      await setFieldNumber(lightSection, /^光线强度$/, "50");
       await waitForAnimationFrames(page, 3);
       const noBloomPng = await captureCanvasPng(page);
 

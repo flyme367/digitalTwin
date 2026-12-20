@@ -583,16 +583,17 @@ test.describe("ShanHaiBi 1:1 Right State Menu & Sub-Windows Parity", () => {
         draftRevision: string;
         file: { relativePath: string; content: string };
       };
-      expect(createdScript.file.relativePath).toBe("code/sample.js");
-      expect(createdScript.file.content).toContain("extends Extension");
+      expect(createdScript.file.relativePath).toBe("code/sample.lua");
+      expect(createdScript.file.content).toContain("-- @lang: lua54");
       rev2 = createdScript.draftRevision;
 
       const upsertScriptResp = await request.put(
-        `/api/projects/${pid}/behavior-files/code/sample.js`,
+        `/api/projects/${pid}/behavior-files/code/sample.lua`,
         {
           data: {
             expectedRevision: rev2,
-            content: "export default class CustomBehavior extends Extension { ready() {} }",
+            content:
+              "-- @lang: lua54\nlocal CustomBehavior = Extension.extend({})\nfunction CustomBehavior:ready() end\nreturn CustomBehavior\n",
           },
         },
       );
@@ -600,7 +601,7 @@ test.describe("ShanHaiBi 1:1 Right State Menu & Sub-Windows Parity", () => {
       rev2 = ((await upsertScriptResp.json()) as { draftRevision: string }).draftRevision;
 
       const readScriptResp = await request.get(
-        `/api/projects/${pid}/behavior-files/code/sample.js`,
+        `/api/projects/${pid}/behavior-files/code/sample.lua`,
       );
       expect(readScriptResp.status()).toBe(200);
       expect(
@@ -609,12 +610,12 @@ test.describe("ShanHaiBi 1:1 Right State Menu & Sub-Windows Parity", () => {
 
       // Path traversal must be rejected (400 Bad Request)
       const traversalResp = await request.post(`/api/projects/${pid}/behavior-files`, {
-        data: { relativePath: "../escape.js", content: "bad" },
+        data: { relativePath: "../escape.lua", content: "bad" },
       });
       expect(traversalResp.status()).toBe(400);
 
       const delScriptResp = await request.delete(
-        `/api/projects/${pid}/behavior-files/code/sample.js?expectedRevision=${encodeURIComponent(rev2)}`,
+        `/api/projects/${pid}/behavior-files/code/sample.lua?expectedRevision=${encodeURIComponent(rev2)}`,
       );
       expect(delScriptResp.status()).toBe(200);
 

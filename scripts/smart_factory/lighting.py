@@ -27,6 +27,11 @@ def shell(base, u, v, filename):
         # liquid plane and the back wall through the unfilled shell.
         shade = shade * (0.84 - 0.21 * v)
         reflected *= 0.72
+    elif filename.startswith("tower_"):
+        # Keep the spaces between the wires saturated. A white softbox over
+        # the whole shell would turn the blue glass grey at overview scale.
+        shade = 0.71 + 0.32 * key + 0.20 * fill
+        reflected *= 0.36
     if "orange" in filename:
         return base * (shade + 0.12)[..., None] + reflected[..., None] * [1.0, 0.85, 0.76]
     return base * shade[..., None] + reflected[..., None] * [0.63, 0.94, 1.0]
@@ -80,7 +85,9 @@ def deck(rgb, daylight=False):
     if not daylight:
         rgb *= 1.45
         # Diffuse skylight reflected between buildings.
-        rgb += np.array([0.021, 0.028, 0.042], np.float32)
+        rgb += np.array([0.030, 0.038, 0.054], np.float32)
+        wash = np.exp(-((x + 19) / 9.0)**2 - ((y + 6.1) / 14.0)**2)
+        add_light(rgb, wash, (0.030, 0.042, 0.057))
     for cx, cy, hx, hy in [(-15.1, -17.36, 5, 4.38), (-3.9, -17.36, 5, 4.38),
                            (-19.2, 3.8, 4.4, 3.4), (-7.65, -10.15, 6.4, 0.91),
                            (10.1, -10.05, 7.5, 0.86), (19.6, -15.2, 4.4, 3.8),
@@ -90,19 +97,19 @@ def deck(rgb, daylight=False):
 
     if daylight:
         # Keep the white-model contact soft without adding the night gel lights.
-        for cx, cy, radius in [(-22.6, -2.85, 1.45), (-20.08, -5.5, 1.48), (5.3, 9.8, 4.64),
-                               (17.5, 9.8, 4.85), (-7.5, 13, 2.9), (-3.5, 17.9, 2.5),
+        for cx, cy, radius in [(-22.6, -2.85, 1.45), (-20.08, -5.5, 1.48), (5.3, 9.8, 5.15),
+                               (17.5, 9.8, 5.35), (-7.5, 13, 2.9), (-3.5, 17.9, 2.5),
                                (22.4, 2, 1.8), (-0.6, -2, 2.1)]:
             d = np.abs(np.hypot(x - cx, y - cy) - radius)
             rgb *= (1.0 - 0.47 * np.exp(-d / 0.64))[..., None]
         return rgb
 
-    blue, amber = (0.012, 0.19, 1.0), (1.0, 0.118, 0.018)
+    blue, amber = (0.002, 0.115, 1.0), (1.0, 0.060, 0.009)
     for cx, cy, radius, colour, power in [
-        (-22.6, -2.85, 1.45, blue, 0.34), (-20.08, -5.5, 1.48, amber, 0.34),
-        (-12.2, -5.145, 1.48, blue, 0.21), (-4.0, -5.145, 1.48, blue, 0.23),
-        (5.8, -5.145, 1.48, amber, 0.21), (14.8, -5.145, 1.48, amber, 0.21),
-        (5.3, 9.8, 4.64, blue, 0.20), (17.5, 9.8, 4.85, amber, 0.22),
+        (-22.6, -2.85, 1.45, blue, 0.96), (-20.08, -5.5, 1.48, amber, 0.85),
+        (-12.2, -5.145, 1.48, blue, 0.69), (-4.0, -5.145, 1.48, blue, 0.67),
+        (5.8, -5.145, 1.48, amber, 0.65), (14.8, -5.145, 1.48, amber, 0.64),
+        (5.3, 9.8, 5.15, blue, 0.36), (17.5, 9.8, 5.35, amber, 0.38),
     ]:
         dx, dy = x - cx, y - cy
         distance = np.hypot(dx, dy) - radius
@@ -110,21 +117,27 @@ def deck(rgb, daylight=False):
         # Broad reflection towards the south-west viewing aisle.
         across = (dx * 0.789 - dy * 0.614) / radius
         along = -(dx * 0.614 + dy * 0.789) / radius
-        gloss = np.exp(-1.84 * across**2 - 0.48 * np.abs(along - 1.4))
-        add_light(rgb, power * (bounce * 0.71 + gloss * 1.02), colour)
+        gloss = np.exp(-2.2 * across**2 - 0.30 * np.abs(along - 1.4))
+        core = np.exp(-11 * across**2 - 0.46 * np.abs(along - 1.0))
+        add_light(rgb, power * (bounce * 0.42 + gloss + core * 0.61), colour)
         rgb *= (1.0 - 0.85 * np.exp(-np.abs(distance) * 8.5))[..., None]
     for cx, colour in [(-8.2, blue), (10.6, amber)]:
         d = np.hypot(np.maximum(np.abs(x - cx) - 5.4, 0), y + 2.15)
-        add_light(rgb, 0.158 * np.exp(-(d / 2.25)**2), colour)
+        add_light(rgb, 0.42 * np.exp(-(d / 2.25)**2), colour)
     for cx in (7.9, 9.4, 10.8, 12.2, 13.7):
         beam = np.exp(-((x - cx - (y + 17.2) * 0.51) / 0.62)**2 - np.abs(y + 17.18) / 2.50)
-        add_light(rgb, beam, (0.14, 0.25, 0.89))
+        add_light(rgb, beam, (0.44, 0.56, 1.0))
     for x0 in (-16.6, -11.8):
         beam = np.exp(-((x - x0) / 1.25)**2 - ((y - 6.5) / 2.38)**2)
         add_light(rgb, beam, (0.17, 0.05, 0.012))
     for wy in (2.1, 5.3):
         pool = np.exp(-((y - wy) / 1.0)**2 - np.abs(x + 23.6) / 1.3)
-        add_light(rgb, pool, (0.21, 0.1, 0.011))
+        add_light(rgb, pool, (0.28, 0.13, 0.011))
+    # Vertical streaks from the warm service windows reflected in the deck.
+    for wx in (-21.75, -16.65):
+        dy = y - 0.4
+        mirror = np.exp(-((x - wx - 0.68 * dy) / 0.84)**4 - np.abs(dy) / 2.36)
+        add_light(rgb, mirror, (0.35, 0.17, 0.018))
     return rgb
 
 
@@ -186,6 +199,19 @@ def approach(rgb, size):
     yard = np.exp(-np.square((x - 1) / 92) - np.square((y - 1) / 83))
     add_light(rgb, yard, (0.024, 0.033, 0.046))
     add_light(rgb, np.exp(-((x + 16) / 62)**2 - ((y - 54) / 32)**2), (0.040, 0.051, 0.068))
+    # The blue light behind the vessels belongs to the dock and riverbank.
+    # Put it below the machinery, leaving the black point of the tanks intact.
+    dock = np.exp(-((x - 12) / 78)**4 - ((y - 59) / 39)**2)
+    add_light(rgb, dock, (0.078, 0.132, 0.211))
+    add_light(rgb, np.exp(-((x - 59) / 32)**2 - (y / 54)**2), (0.074, 0.096, 0.14))
+    add_light(rgb, np.exp(-((x + 35) / 19)**2 - ((y - 8) / 31)**2), (0.039, 0.058, 0.080))
+    # Let the low sky reflect in the far ground, maintaining a common
+    # border colour with the circular horizon skirt in low camera presets.
+    distance = np.hypot(x, y)
+    horizon = np.clip((distance - 72) / 91, 0.0, 1.0)
+    horizon = (horizon**2 * (3.0 - 2.0 * horizon))[..., None]
+    rgb[:] = rgb * (1.0 - horizon) + horizon * np.array([0.083, 0.132, 0.211], np.float32)
+    add_light(rgb, np.exp(-((x - 17) / 61)**4 - ((y - 75) / 29)**2), (0.062, 0.084, 0.127))
     footprint = np.maximum(np.abs(x) - 26.2, np.abs(y) - 24.2)
     rgb *= (1.0 - 0.85 * np.exp(-np.abs(footprint) / 0.87))[..., None]
     add_light(rgb, np.exp(-np.abs(footprint - 0.45) / 0.82), (0.026, 0.016, 0.008))
@@ -202,8 +228,6 @@ def approach(rgb, size):
         rgb *= (1.0 - 0.84 * shade)[..., None]
     beam = np.exp(-((x - 11.5) / 2.4)**2 - ((y + 24) / 3.6)**2)
     add_light(rgb, beam, (0.011, 0.035, 0.165))
-    # A broad highlight behind the processing line suggests a studio softbox.
-    add_light(rgb, np.exp(-((x - 40) / 62)**2 - ((y - 56) / 31)**2), (0.064, 0.085, 0.11))
     return rgb
 
 
@@ -232,6 +256,11 @@ def foothills(rgb, terrain, ground, size):
         gx = ((0.5 + (cx + (2 * u - 1) * rx) / size) * ground.shape[1]).astype(int)
         gy = ((0.5 + (cy + (2 * v - 1) * ry) / size) * ground.shape[0]).astype(int)
         apron = ground[np.ix_(gy.clip(0, ground.shape[0] - 1), gx.clip(0, ground.shape[1] - 1))]
-        blend = np.exp(-np.maximum(height, 0.0) / 0.89)[..., None]
+        # Directional grazing light picks out the rock faces, independently
+        # from the distance fog which is applied later by the browser.
+        dy, dx = np.gradient(height, 2 * ry / block.shape[0], 2 * rx / block.shape[1])
+        rim = np.maximum(0, (0.70 * dx - 0.66 * dy + 0.19) / np.sqrt(1 + dx*dx + dy*dy))
+        add_light(block, rim**2 * np.clip(height / 2.7, 0, 1), (0.125, 0.181, 0.294))
+        blend = np.exp(-np.maximum(height, 0.0) / 1.32)[..., None]
         block[:] = block * (1 - blend) + apron * blend
     return rgb

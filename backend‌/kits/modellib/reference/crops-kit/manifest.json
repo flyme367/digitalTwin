@@ -1,0 +1,4413 @@
+{
+  "category": "农作物",
+  "subGroup": "模型套件",
+  "slug": "crops-kit",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "cabbage",
+      "name": "白菜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/cabbage.webp",
+      "glbUrl": "glb/crops-kit/cabbage.glb",
+      "approxSizeMeters": [
+        0.85,
+        0.66,
+        0.85
+      ],
+      "description": "模型套件 · 农作物（白菜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "白菜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_cabbage_cabbage_inner_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_cabbage_mid_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_cabbage_outer_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_core_bulb_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_4_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_5_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_rib_6_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_cabbage_soil_mound_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_cabbage_heart",
+          "gltfMaterialName": "MAT_crop_cabbage_heart",
+          "albedoColor": "#b6dc74",
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "meshNames": [
+            "SM_crop_cabbage_cabbage_inner_3",
+            "SM_crop_cabbage_core_bulb_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_cabbage_mid_leaf",
+          "gltfMaterialName": "MAT_crop_cabbage_mid_leaf",
+          "albedoColor": "#6ab544",
+          "metallic": 0.0,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_crop_cabbage_cabbage_mid_4"
+          ]
+        },
+        {
+          "name": "MAT_crop_cabbage_outer_leaf",
+          "gltfMaterialName": "MAT_crop_cabbage_outer_leaf",
+          "albedoColor": "#2f782b",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "meshNames": [
+            "SM_crop_cabbage_cabbage_outer_12"
+          ]
+        },
+        {
+          "name": "MAT_crop_cabbage_midrib",
+          "gltfMaterialName": "MAT_crop_cabbage_midrib",
+          "albedoColor": "#d8ecc0",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_crop_cabbage_rib_0_5",
+            "SM_crop_cabbage_rib_1_6",
+            "SM_crop_cabbage_rib_2_7",
+            "SM_crop_cabbage_rib_3_8",
+            "SM_crop_cabbage_rib_4_9",
+            "SM_crop_cabbage_rib_5_10",
+            "SM_crop_cabbage_rib_6_11"
+          ]
+        },
+        {
+          "name": "MAT_crop_cabbage_soil",
+          "gltfMaterialName": "MAT_crop_cabbage_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_cabbage_soil_mound_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农作物",
+        "白菜",
+        "cabbage"
+      ]
+    },
+    {
+      "id": "wheat",
+      "name": "小麦",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/wheat.webp",
+      "glbUrl": "glb/crops-kit/wheat.glb",
+      "approxSizeMeters": [
+        0.6,
+        1.06,
+        0.6
+      ],
+      "description": "模型套件 · 农作物（小麦，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "小麦",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_wheat_grain_blades_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_grain_ears_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_soil_mound_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_7_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_8_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_9_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_10_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_11_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_12_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_13_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_14_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_15_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_16_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_17_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_18_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_19_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_20_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_21_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_22_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_23_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_24_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_25_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_26_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_27_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_28_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_29_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_30_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_31_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_32_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_wheat_stalk_33_35",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_wheat_wleaf",
+          "gltfMaterialName": "MAT_crop_wheat_wleaf",
+          "albedoColor": "#a89042",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "meshNames": [
+            "SM_crop_wheat_grain_blades_36"
+          ]
+        },
+        {
+          "name": "MAT_crop_wheat_ear",
+          "gltfMaterialName": "MAT_crop_wheat_ear",
+          "albedoColor": "#deb64c",
+          "metallic": 0.0,
+          "roughness": 0.74,
+          "meshNames": [
+            "SM_crop_wheat_grain_ears_37"
+          ]
+        },
+        {
+          "name": "MAT_crop_wheat_soil",
+          "gltfMaterialName": "MAT_crop_wheat_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_wheat_soil_mound_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_wheat_stalk",
+          "gltfMaterialName": "MAT_crop_wheat_stalk",
+          "albedoColor": "#b89844",
+          "metallic": 0.0,
+          "roughness": 0.64,
+          "meshNames": [
+            "SM_crop_wheat_stalk_0_2",
+            "SM_crop_wheat_stalk_1_3",
+            "SM_crop_wheat_stalk_2_4",
+            "SM_crop_wheat_stalk_3_5",
+            "SM_crop_wheat_stalk_4_6",
+            "SM_crop_wheat_stalk_5_7",
+            "SM_crop_wheat_stalk_6_8",
+            "SM_crop_wheat_stalk_7_9",
+            "SM_crop_wheat_stalk_8_10",
+            "SM_crop_wheat_stalk_9_11",
+            "SM_crop_wheat_stalk_10_12",
+            "SM_crop_wheat_stalk_11_13",
+            "SM_crop_wheat_stalk_12_14",
+            "SM_crop_wheat_stalk_13_15",
+            "SM_crop_wheat_stalk_14_16",
+            "SM_crop_wheat_stalk_15_17",
+            "SM_crop_wheat_stalk_16_18",
+            "SM_crop_wheat_stalk_17_19",
+            "SM_crop_wheat_stalk_18_20",
+            "SM_crop_wheat_stalk_19_21",
+            "SM_crop_wheat_stalk_20_22",
+            "SM_crop_wheat_stalk_21_23",
+            "SM_crop_wheat_stalk_22_24",
+            "SM_crop_wheat_stalk_23_25",
+            "SM_crop_wheat_stalk_24_26",
+            "SM_crop_wheat_stalk_25_27",
+            "SM_crop_wheat_stalk_26_28",
+            "SM_crop_wheat_stalk_27_29",
+            "SM_crop_wheat_stalk_28_30",
+            "SM_crop_wheat_stalk_29_31",
+            "SM_crop_wheat_stalk_30_32",
+            "SM_crop_wheat_stalk_31_33",
+            "SM_crop_wheat_stalk_32_34",
+            "SM_crop_wheat_stalk_33_35"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农作物",
+        "小麦",
+        "wheat"
+      ]
+    },
+    {
+      "id": "sunflower",
+      "name": "向日葵",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/sunflower.webp",
+      "glbUrl": "glb/crops-kit/sunflower.glb",
+      "approxSizeMeters": [
+        0.76,
+        1.82,
+        0.76
+      ],
+      "description": "模型套件 · 农作物（向日葵，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "向日葵",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_sunflower_disc_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_leaf_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_leaf_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_leaf_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_leaf_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_petals_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_soil_mound_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_sunflower_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_sunflower_disc",
+          "gltfMaterialName": "MAT_crop_sunflower_disc",
+          "albedoColor": "#422612",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_sunflower_disc_7"
+          ]
+        },
+        {
+          "name": "MAT_crop_sunflower_stem",
+          "gltfMaterialName": "MAT_crop_sunflower_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_sunflower_leaf_0_3",
+            "SM_crop_sunflower_leaf_1_4",
+            "SM_crop_sunflower_leaf_2_5",
+            "SM_crop_sunflower_leaf_3_6",
+            "SM_crop_sunflower_stem_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_sunflower_petal",
+          "gltfMaterialName": "MAT_crop_sunflower_petal",
+          "albedoColor": "#f6bd16",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_crop_sunflower_petals_8"
+          ]
+        },
+        {
+          "name": "MAT_crop_sunflower_soil",
+          "gltfMaterialName": "MAT_crop_sunflower_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_sunflower_soil_mound_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农作物",
+        "向日葵",
+        "sunflower"
+      ]
+    },
+    {
+      "id": "tomato",
+      "name": "西红柿",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/tomato.webp",
+      "glbUrl": "glb/crops-kit/tomato.glb",
+      "approxSizeMeters": [
+        1.0,
+        1.15,
+        1.0
+      ],
+      "description": "模型套件 · 农作物（西红柿，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "西红柿",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_tomato_calyx_0_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_2_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_3_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_4_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_5_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_6_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_7_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_8_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_9_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_10_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_11_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_12_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_13_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_14_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_calyx_15_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_plowed_ridges_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_pole_b_+0.52_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_pole_b_-0.52_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_pole_f_+0.52_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_pole_f_-0.52_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_ridge_bar_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tie_0.55_+0.22_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tie_0.55_-0.22_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tie_0.94_+0.12_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tie_0.94_-0.12_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_2_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_3_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_5_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_6_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_7_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_8_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_9_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_10_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_11_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_12_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_13_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_14_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_15_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tom_leaves_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_3_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_4_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_5_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_6_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_7_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_8_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_9_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_10_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_11_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_12_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_13_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_14_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_tped_15_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_vine_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_vine_1_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_vine_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_vine_3_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_tomato_vine_4_15",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_tomato_stem",
+          "gltfMaterialName": "MAT_crop_tomato_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_tomato_calyx_0_19",
+            "SM_crop_tomato_calyx_1_22",
+            "SM_crop_tomato_calyx_2_25",
+            "SM_crop_tomato_calyx_3_28",
+            "SM_crop_tomato_calyx_4_31",
+            "SM_crop_tomato_calyx_5_34",
+            "SM_crop_tomato_calyx_6_37",
+            "SM_crop_tomato_calyx_7_40",
+            "SM_crop_tomato_calyx_8_43",
+            "SM_crop_tomato_calyx_9_46",
+            "SM_crop_tomato_calyx_10_49",
+            "SM_crop_tomato_calyx_11_52",
+            "SM_crop_tomato_calyx_12_55",
+            "SM_crop_tomato_calyx_13_58",
+            "SM_crop_tomato_calyx_14_61",
+            "SM_crop_tomato_calyx_15_64",
+            "SM_crop_tomato_tped_0_17",
+            "SM_crop_tomato_tped_1_20",
+            "SM_crop_tomato_tped_2_23",
+            "SM_crop_tomato_tped_3_26",
+            "SM_crop_tomato_tped_4_29",
+            "SM_crop_tomato_tped_5_32",
+            "SM_crop_tomato_tped_6_35",
+            "SM_crop_tomato_tped_7_38",
+            "SM_crop_tomato_tped_8_41",
+            "SM_crop_tomato_tped_9_44",
+            "SM_crop_tomato_tped_10_47",
+            "SM_crop_tomato_tped_11_50",
+            "SM_crop_tomato_tped_12_53",
+            "SM_crop_tomato_tped_13_56",
+            "SM_crop_tomato_tped_14_59",
+            "SM_crop_tomato_tped_15_62",
+            "SM_crop_tomato_vine_0_11",
+            "SM_crop_tomato_vine_1_12",
+            "SM_crop_tomato_vine_2_13",
+            "SM_crop_tomato_vine_3_14",
+            "SM_crop_tomato_vine_4_15"
+          ]
+        },
+        {
+          "name": "MAT_crop_tomato_soil",
+          "gltfMaterialName": "MAT_crop_tomato_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_tomato_plowed_ridges_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_tomato_bamboo",
+          "gltfMaterialName": "MAT_crop_tomato_bamboo",
+          "albedoColor": "#9c8a54",
+          "metallic": 0.0,
+          "roughness": 0.62,
+          "meshNames": [
+            "SM_crop_tomato_pole_b_+0.52_5",
+            "SM_crop_tomato_pole_b_-0.52_3",
+            "SM_crop_tomato_pole_f_+0.52_4",
+            "SM_crop_tomato_pole_f_-0.52_2",
+            "SM_crop_tomato_ridge_bar_6",
+            "SM_crop_tomato_tie_0.55_+0.22_8",
+            "SM_crop_tomato_tie_0.55_-0.22_7",
+            "SM_crop_tomato_tie_0.94_+0.12_10",
+            "SM_crop_tomato_tie_0.94_-0.12_9"
+          ]
+        },
+        {
+          "name": "MAT_crop_tomato_tom_o",
+          "gltfMaterialName": "MAT_crop_tomato_tom_o",
+          "albedoColor": "#ea580c",
+          "metallic": 0.0,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_crop_tomato_tom_0_18",
+            "SM_crop_tomato_tom_4_30",
+            "SM_crop_tomato_tom_8_42",
+            "SM_crop_tomato_tom_12_54"
+          ]
+        },
+        {
+          "name": "MAT_crop_tomato_tom_r",
+          "gltfMaterialName": "MAT_crop_tomato_tom_r",
+          "albedoColor": "#d92626",
+          "metallic": 0.0,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_crop_tomato_tom_1_21",
+            "SM_crop_tomato_tom_2_24",
+            "SM_crop_tomato_tom_3_27",
+            "SM_crop_tomato_tom_5_33",
+            "SM_crop_tomato_tom_6_36",
+            "SM_crop_tomato_tom_7_39",
+            "SM_crop_tomato_tom_9_45",
+            "SM_crop_tomato_tom_10_48",
+            "SM_crop_tomato_tom_11_51",
+            "SM_crop_tomato_tom_13_57",
+            "SM_crop_tomato_tom_14_60",
+            "SM_crop_tomato_tom_15_63"
+          ]
+        },
+        {
+          "name": "MAT_crop_tomato_leaf",
+          "gltfMaterialName": "MAT_crop_tomato_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_tomato_tom_leaves_16"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "农作物",
+        "西红柿",
+        "tomato"
+      ]
+    },
+    {
+      "id": "crop-corn",
+      "name": "玉米植株",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-corn.webp",
+      "glbUrl": "glb/crops-kit/crop-corn.glb",
+      "approxSizeMeters": [
+        0.7,
+        1.85,
+        0.7
+      ],
+      "description": "模型套件 · 农作物（玉米植株，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "玉米植株",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-corn_cob_0_0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_0_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_1_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_1_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_2_0_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_2_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_3_0_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_cob_3_1_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_0_5_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_0_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_1_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_2_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_3_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_4_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_1_5_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_0_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_2_5_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_0_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_2_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_ribbon_3_5_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_soil_mound_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_stalk_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_stalk_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_stalk_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-corn_stalk_3_29",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-corn_cob",
+          "gltfMaterialName": "MAT_crop_crop-corn_cob",
+          "albedoColor": "#f2c43d",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_crop_crop-corn_cob_0_0_9",
+            "SM_crop_crop-corn_cob_0_1_10",
+            "SM_crop_crop-corn_cob_1_0_18",
+            "SM_crop_crop-corn_cob_1_1_19",
+            "SM_crop_crop-corn_cob_2_0_27",
+            "SM_crop_crop-corn_cob_2_1_28",
+            "SM_crop_crop-corn_cob_3_0_36",
+            "SM_crop_crop-corn_cob_3_1_37"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-corn_stem",
+          "gltfMaterialName": "MAT_crop_crop-corn_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-corn_ribbon_0_0_3",
+            "SM_crop_crop-corn_ribbon_0_1_4",
+            "SM_crop_crop-corn_ribbon_0_2_5",
+            "SM_crop_crop-corn_ribbon_0_3_6",
+            "SM_crop_crop-corn_ribbon_0_4_7",
+            "SM_crop_crop-corn_ribbon_0_5_8",
+            "SM_crop_crop-corn_ribbon_1_0_12",
+            "SM_crop_crop-corn_ribbon_1_1_13",
+            "SM_crop_crop-corn_ribbon_1_2_14",
+            "SM_crop_crop-corn_ribbon_1_3_15",
+            "SM_crop_crop-corn_ribbon_1_4_16",
+            "SM_crop_crop-corn_ribbon_1_5_17",
+            "SM_crop_crop-corn_ribbon_2_0_21",
+            "SM_crop_crop-corn_ribbon_2_1_22",
+            "SM_crop_crop-corn_ribbon_2_2_23",
+            "SM_crop_crop-corn_ribbon_2_3_24",
+            "SM_crop_crop-corn_ribbon_2_4_25",
+            "SM_crop_crop-corn_ribbon_2_5_26",
+            "SM_crop_crop-corn_ribbon_3_0_30",
+            "SM_crop_crop-corn_ribbon_3_1_31",
+            "SM_crop_crop-corn_ribbon_3_2_32",
+            "SM_crop_crop-corn_ribbon_3_3_33",
+            "SM_crop_crop-corn_ribbon_3_4_34",
+            "SM_crop_crop-corn_ribbon_3_5_35"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-corn_soil",
+          "gltfMaterialName": "MAT_crop_crop-corn_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-corn_soil_mound_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-corn_cane",
+          "gltfMaterialName": "MAT_crop_crop-corn_cane",
+          "albedoColor": "#4e8a32",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_crop_crop-corn_stalk_0_2",
+            "SM_crop_crop-corn_stalk_1_11",
+            "SM_crop_crop-corn_stalk_2_20",
+            "SM_crop_crop-corn_stalk_3_29"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "玉米植株",
+        "crop-corn"
+      ]
+    },
+    {
+      "id": "crop-rice",
+      "name": "水稻禾丛",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-rice.webp",
+      "glbUrl": "glb/crops-kit/crop-rice.glb",
+      "approxSizeMeters": [
+        0.65,
+        0.95,
+        0.65
+      ],
+      "description": "模型套件 · 农作物（水稻禾丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "水稻禾丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-rice_grain_blades_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_grain_ears_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_soil_mound_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_7_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_8_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_9_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_10_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_11_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_12_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_13_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_14_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_15_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_16_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_17_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_18_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_19_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_20_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_21_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_22_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_23_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_24_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_25_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_26_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_27_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_28_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rice_stalk_29_31",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-rice_wleaf",
+          "gltfMaterialName": "MAT_crop_crop-rice_wleaf",
+          "albedoColor": "#3e742a",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "meshNames": [
+            "SM_crop_crop-rice_grain_blades_32"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-rice_ear",
+          "gltfMaterialName": "MAT_crop_crop-rice_ear",
+          "albedoColor": "#d6b446",
+          "metallic": 0.0,
+          "roughness": 0.74,
+          "meshNames": [
+            "SM_crop_crop-rice_grain_ears_33"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-rice_soil",
+          "gltfMaterialName": "MAT_crop_crop-rice_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-rice_soil_mound_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-rice_stalk",
+          "gltfMaterialName": "MAT_crop_crop-rice_stalk",
+          "albedoColor": "#4b7c2e",
+          "metallic": 0.0,
+          "roughness": 0.64,
+          "meshNames": [
+            "SM_crop_crop-rice_stalk_0_2",
+            "SM_crop_crop-rice_stalk_1_3",
+            "SM_crop_crop-rice_stalk_2_4",
+            "SM_crop_crop-rice_stalk_3_5",
+            "SM_crop_crop-rice_stalk_4_6",
+            "SM_crop_crop-rice_stalk_5_7",
+            "SM_crop_crop-rice_stalk_6_8",
+            "SM_crop_crop-rice_stalk_7_9",
+            "SM_crop_crop-rice_stalk_8_10",
+            "SM_crop_crop-rice_stalk_9_11",
+            "SM_crop_crop-rice_stalk_10_12",
+            "SM_crop_crop-rice_stalk_11_13",
+            "SM_crop_crop-rice_stalk_12_14",
+            "SM_crop_crop-rice_stalk_13_15",
+            "SM_crop_crop-rice_stalk_14_16",
+            "SM_crop_crop-rice_stalk_15_17",
+            "SM_crop_crop-rice_stalk_16_18",
+            "SM_crop_crop-rice_stalk_17_19",
+            "SM_crop_crop-rice_stalk_18_20",
+            "SM_crop_crop-rice_stalk_19_21",
+            "SM_crop_crop-rice_stalk_20_22",
+            "SM_crop_crop-rice_stalk_21_23",
+            "SM_crop_crop-rice_stalk_22_24",
+            "SM_crop_crop-rice_stalk_23_25",
+            "SM_crop_crop-rice_stalk_24_26",
+            "SM_crop_crop-rice_stalk_25_27",
+            "SM_crop_crop-rice_stalk_26_28",
+            "SM_crop_crop-rice_stalk_27_29",
+            "SM_crop_crop-rice_stalk_28_30",
+            "SM_crop_crop-rice_stalk_29_31"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "水稻禾丛",
+        "crop-rice"
+      ]
+    },
+    {
+      "id": "crop-soybean",
+      "name": "大豆苗株",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-soybean.webp",
+      "glbUrl": "glb/crops-kit/crop-soybean.glb",
+      "approxSizeMeters": [
+        0.65,
+        0.85,
+        0.65
+      ],
+      "description": "模型套件 · 农作物（大豆苗株，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大豆苗株",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-soybean_sbr_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_4_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_5_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_6_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_7_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_8_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_9_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_10_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_11_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_12_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_13_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_14_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_15_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_16_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sbr_17_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_soy_furrows_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_soy_leaves_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_0_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_0_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_1_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_1_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_2_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_2_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_3_0_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_3_1_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_4_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_4_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_5_0_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_5_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_6_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_6_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_7_0_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_7_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_8_0_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_8_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_9_0_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_9_1_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_10_0_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_10_1_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_11_0_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_11_1_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_12_0_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_12_1_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_13_0_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_13_1_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_14_0_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_14_1_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_15_0_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_15_1_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_16_0_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_16_1_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_17_0_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_spod_17_1_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_+0.00_+0.22_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_+0.00_-0.22_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_+0.36_+0.22_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_+0.36_-0.22_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_-0.36_+0.22_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-soybean_sstem_-0.36_-0.22_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-soybean_stem",
+          "gltfMaterialName": "MAT_crop_crop-soybean_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-soybean_sbr_0_3",
+            "SM_crop_crop-soybean_sbr_1_6",
+            "SM_crop_crop-soybean_sbr_2_9",
+            "SM_crop_crop-soybean_sbr_3_13",
+            "SM_crop_crop-soybean_sbr_4_16",
+            "SM_crop_crop-soybean_sbr_5_19",
+            "SM_crop_crop-soybean_sbr_6_23",
+            "SM_crop_crop-soybean_sbr_7_26",
+            "SM_crop_crop-soybean_sbr_8_29",
+            "SM_crop_crop-soybean_sbr_9_33",
+            "SM_crop_crop-soybean_sbr_10_36",
+            "SM_crop_crop-soybean_sbr_11_39",
+            "SM_crop_crop-soybean_sbr_12_43",
+            "SM_crop_crop-soybean_sbr_13_46",
+            "SM_crop_crop-soybean_sbr_14_49",
+            "SM_crop_crop-soybean_sbr_15_53",
+            "SM_crop_crop-soybean_sbr_16_56",
+            "SM_crop_crop-soybean_sbr_17_59",
+            "SM_crop_crop-soybean_sstem_+0.00_+0.22_42",
+            "SM_crop_crop-soybean_sstem_+0.00_-0.22_12",
+            "SM_crop_crop-soybean_sstem_+0.36_+0.22_52",
+            "SM_crop_crop-soybean_sstem_+0.36_-0.22_22",
+            "SM_crop_crop-soybean_sstem_-0.36_+0.22_32",
+            "SM_crop_crop-soybean_sstem_-0.36_-0.22_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-soybean_soil",
+          "gltfMaterialName": "MAT_crop_crop-soybean_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-soybean_soy_furrows_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-soybean_leaf",
+          "gltfMaterialName": "MAT_crop_crop-soybean_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-soybean_soy_leaves_62"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-soybean_soy_pod",
+          "gltfMaterialName": "MAT_crop_crop-soybean_soy_pod",
+          "albedoColor": "#7bc043",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-soybean_spod_0_0_4",
+            "SM_crop_crop-soybean_spod_0_1_5",
+            "SM_crop_crop-soybean_spod_1_0_7",
+            "SM_crop_crop-soybean_spod_1_1_8",
+            "SM_crop_crop-soybean_spod_2_0_10",
+            "SM_crop_crop-soybean_spod_2_1_11",
+            "SM_crop_crop-soybean_spod_3_0_14",
+            "SM_crop_crop-soybean_spod_3_1_15",
+            "SM_crop_crop-soybean_spod_4_0_17",
+            "SM_crop_crop-soybean_spod_4_1_18",
+            "SM_crop_crop-soybean_spod_5_0_20",
+            "SM_crop_crop-soybean_spod_5_1_21",
+            "SM_crop_crop-soybean_spod_6_0_24",
+            "SM_crop_crop-soybean_spod_6_1_25",
+            "SM_crop_crop-soybean_spod_7_0_27",
+            "SM_crop_crop-soybean_spod_7_1_28",
+            "SM_crop_crop-soybean_spod_8_0_30",
+            "SM_crop_crop-soybean_spod_8_1_31",
+            "SM_crop_crop-soybean_spod_9_0_34",
+            "SM_crop_crop-soybean_spod_9_1_35",
+            "SM_crop_crop-soybean_spod_10_0_37",
+            "SM_crop_crop-soybean_spod_10_1_38",
+            "SM_crop_crop-soybean_spod_11_0_40",
+            "SM_crop_crop-soybean_spod_11_1_41",
+            "SM_crop_crop-soybean_spod_12_0_44",
+            "SM_crop_crop-soybean_spod_12_1_45",
+            "SM_crop_crop-soybean_spod_13_0_47",
+            "SM_crop_crop-soybean_spod_13_1_48",
+            "SM_crop_crop-soybean_spod_14_0_50",
+            "SM_crop_crop-soybean_spod_14_1_51",
+            "SM_crop_crop-soybean_spod_15_0_54",
+            "SM_crop_crop-soybean_spod_15_1_55",
+            "SM_crop_crop-soybean_spod_16_0_57",
+            "SM_crop_crop-soybean_spod_16_1_58",
+            "SM_crop_crop-soybean_spod_17_0_60",
+            "SM_crop_crop-soybean_spod_17_1_61"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "大豆苗株",
+        "crop-soybean"
+      ]
+    },
+    {
+      "id": "crop-cotton",
+      "name": "棉花植株",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-cotton.webp",
+      "glbUrl": "glb/crops-kit/crop-cotton.glb",
+      "approxSizeMeters": [
+        0.8,
+        1.15,
+        0.8
+      ],
+      "description": "模型套件 · 农作物（棉花植株，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "棉花植株",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-cotton_boll_0_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_0_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_0_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_0_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_1_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_1_1_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_1_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_1_3_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_2_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_2_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_2_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_2_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_3_0_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_3_1_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_3_2_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_3_3_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_4_0_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_4_1_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_4_2_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_4_3_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_5_0_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_5_1_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_5_2_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_5_3_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_6_0_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_6_1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_6_2_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_6_3_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_7_0_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_7_1_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_7_2_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_7_3_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_8_0_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_8_1_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_8_2_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_8_3_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_9_0_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_9_1_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_9_2_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_boll_9_3_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_+0.34_0_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_+0.34_1_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_+0.34_2_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_+0.34_3_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_+0.34_4_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_-0.34_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_-0.34_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_-0.34_2_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_-0.34_3_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cbr_-0.34_4_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cmain_+0.34_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cmain_-0.34_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cotton_leaves_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cotton_ridge_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_2_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_3_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_4_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_5_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_6_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_7_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_8_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-cotton_cup_9_59",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-cotton_cotton_fluff",
+          "gltfMaterialName": "MAT_crop_crop-cotton_cotton_fluff",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.9,
+          "meshNames": [
+            "SM_crop_crop-cotton_boll_0_0_5",
+            "SM_crop_crop-cotton_boll_0_1_6",
+            "SM_crop_crop-cotton_boll_0_2_7",
+            "SM_crop_crop-cotton_boll_0_3_8",
+            "SM_crop_crop-cotton_boll_1_0_11",
+            "SM_crop_crop-cotton_boll_1_1_12",
+            "SM_crop_crop-cotton_boll_1_2_13",
+            "SM_crop_crop-cotton_boll_1_3_14",
+            "SM_crop_crop-cotton_boll_2_0_17",
+            "SM_crop_crop-cotton_boll_2_1_18",
+            "SM_crop_crop-cotton_boll_2_2_19",
+            "SM_crop_crop-cotton_boll_2_3_20",
+            "SM_crop_crop-cotton_boll_3_0_23",
+            "SM_crop_crop-cotton_boll_3_1_24",
+            "SM_crop_crop-cotton_boll_3_2_25",
+            "SM_crop_crop-cotton_boll_3_3_26",
+            "SM_crop_crop-cotton_boll_4_0_29",
+            "SM_crop_crop-cotton_boll_4_1_30",
+            "SM_crop_crop-cotton_boll_4_2_31",
+            "SM_crop_crop-cotton_boll_4_3_32",
+            "SM_crop_crop-cotton_boll_5_0_36",
+            "SM_crop_crop-cotton_boll_5_1_37",
+            "SM_crop_crop-cotton_boll_5_2_38",
+            "SM_crop_crop-cotton_boll_5_3_39",
+            "SM_crop_crop-cotton_boll_6_0_42",
+            "SM_crop_crop-cotton_boll_6_1_43",
+            "SM_crop_crop-cotton_boll_6_2_44",
+            "SM_crop_crop-cotton_boll_6_3_45",
+            "SM_crop_crop-cotton_boll_7_0_48",
+            "SM_crop_crop-cotton_boll_7_1_49",
+            "SM_crop_crop-cotton_boll_7_2_50",
+            "SM_crop_crop-cotton_boll_7_3_51",
+            "SM_crop_crop-cotton_boll_8_0_54",
+            "SM_crop_crop-cotton_boll_8_1_55",
+            "SM_crop_crop-cotton_boll_8_2_56",
+            "SM_crop_crop-cotton_boll_8_3_57",
+            "SM_crop_crop-cotton_boll_9_0_60",
+            "SM_crop_crop-cotton_boll_9_1_61",
+            "SM_crop_crop-cotton_boll_9_2_62",
+            "SM_crop_crop-cotton_boll_9_3_63"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-cotton_bract",
+          "gltfMaterialName": "MAT_crop_crop-cotton_bract",
+          "albedoColor": "#6b4e31",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_crop_crop-cotton_cbr_+0.34_0_34",
+            "SM_crop_crop-cotton_cbr_+0.34_1_40",
+            "SM_crop_crop-cotton_cbr_+0.34_2_46",
+            "SM_crop_crop-cotton_cbr_+0.34_3_52",
+            "SM_crop_crop-cotton_cbr_+0.34_4_58",
+            "SM_crop_crop-cotton_cbr_-0.34_0_3",
+            "SM_crop_crop-cotton_cbr_-0.34_1_9",
+            "SM_crop_crop-cotton_cbr_-0.34_2_15",
+            "SM_crop_crop-cotton_cbr_-0.34_3_21",
+            "SM_crop_crop-cotton_cbr_-0.34_4_27",
+            "SM_crop_crop-cotton_cmain_+0.34_33",
+            "SM_crop_crop-cotton_cmain_-0.34_2",
+            "SM_crop_crop-cotton_cup_0_4",
+            "SM_crop_crop-cotton_cup_1_10",
+            "SM_crop_crop-cotton_cup_2_16",
+            "SM_crop_crop-cotton_cup_3_22",
+            "SM_crop_crop-cotton_cup_4_28",
+            "SM_crop_crop-cotton_cup_5_35",
+            "SM_crop_crop-cotton_cup_6_41",
+            "SM_crop_crop-cotton_cup_7_47",
+            "SM_crop_crop-cotton_cup_8_53",
+            "SM_crop_crop-cotton_cup_9_59"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-cotton_leaf",
+          "gltfMaterialName": "MAT_crop_crop-cotton_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-cotton_cotton_leaves_64"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-cotton_soil",
+          "gltfMaterialName": "MAT_crop_crop-cotton_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-cotton_cotton_ridge_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "棉花植株",
+        "crop-cotton"
+      ]
+    },
+    {
+      "id": "crop-apple-tree",
+      "name": "矮化苹果果树",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-apple-tree.webp",
+      "glbUrl": "glb/crops-kit/crop-apple-tree.glb",
+      "approxSizeMeters": [
+        1.8,
+        2.4,
+        1.8
+      ],
+      "description": "模型套件 · 农作物（矮化苹果果树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "矮化苹果果树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_apple_tree_leaves",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_apple_tree_solid",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_6_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_7_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_8_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_9_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_10_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_11_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_12_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_13_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_14_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_15_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_16_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-apple-tree_apple_17_18",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_leaves",
+          "gltfMaterialName": "tree_small_02_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.4,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_apple_tree_leaves"
+          ]
+        },
+        {
+          "name": "tree_small_02_branches",
+          "gltfMaterialName": "tree_small_02_branches",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_apple_tree_solid"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-apple-tree_apple",
+          "gltfMaterialName": "MAT_crop_crop-apple-tree_apple",
+          "albedoColor": "#c81e24",
+          "metallic": 0.0,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_crop_crop-apple-tree_apple_0_1",
+            "SM_crop_crop-apple-tree_apple_1_2",
+            "SM_crop_crop-apple-tree_apple_2_3",
+            "SM_crop_crop-apple-tree_apple_3_4",
+            "SM_crop_crop-apple-tree_apple_4_5",
+            "SM_crop_crop-apple-tree_apple_5_6",
+            "SM_crop_crop-apple-tree_apple_6_7",
+            "SM_crop_crop-apple-tree_apple_7_8",
+            "SM_crop_crop-apple-tree_apple_8_9",
+            "SM_crop_crop-apple-tree_apple_9_10",
+            "SM_crop_crop-apple-tree_apple_10_11",
+            "SM_crop_crop-apple-tree_apple_11_12",
+            "SM_crop_crop-apple-tree_apple_12_13",
+            "SM_crop_crop-apple-tree_apple_13_14",
+            "SM_crop_crop-apple-tree_apple_14_15",
+            "SM_crop_crop-apple-tree_apple_15_16",
+            "SM_crop_crop-apple-tree_apple_16_17",
+            "SM_crop_crop-apple-tree_apple_17_18"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "矮化苹果果树",
+        "crop-apple-tree"
+      ]
+    },
+    {
+      "id": "crop-grape-trellis",
+      "name": "葡萄棚架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-grape-trellis.webp",
+      "glbUrl": "glb/crops-kit/crop-grape-trellis.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.0,
+        1.6
+      ],
+      "description": "模型套件 · 农作物（葡萄棚架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "葡萄棚架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-grape-trellis_beam_0.7_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_beam_-0.7_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_canopy_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_0_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_0_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_0_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_0_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_0_4_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_1_0_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_1_1_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_1_2_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_1_3_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_1_4_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_2_0_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_2_1_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_2_2_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_2_3_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_2_4_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_3_0_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_3_1_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_3_2_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_3_3_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_3_4_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_4_0_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_4_1_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_4_2_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_4_3_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_4_4_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_5_0_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_5_1_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_5_2_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_5_3_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_5_4_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_6_0_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_6_1_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_6_2_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_6_3_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_6_4_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_7_0_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_7_1_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_7_2_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_7_3_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_grape_7_4_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_3_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_4_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_5_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_6_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_gstem_7_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_post_0.9_0.7_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_post_0.9_-0.7_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_post_-0.9_0.7_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_post_-0.9_-0.7_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_rafter_0.0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_rafter_0.4_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_rafter_0.8_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_rafter_-0.4_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_rafter_-0.8_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_vcane_+0.25_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_vcane_-0.25_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-grape-trellis_vine_trunk_12",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-grape-trellis_wood",
+          "gltfMaterialName": "MAT_crop_crop-grape-trellis_wood",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.78,
+          "meshNames": [
+            "SM_crop_crop-grape-trellis_beam_0.7_6",
+            "SM_crop_crop-grape-trellis_beam_-0.7_5",
+            "SM_crop_crop-grape-trellis_post_0.9_0.7_4",
+            "SM_crop_crop-grape-trellis_post_0.9_-0.7_3",
+            "SM_crop_crop-grape-trellis_post_-0.9_0.7_2",
+            "SM_crop_crop-grape-trellis_post_-0.9_-0.7_1",
+            "SM_crop_crop-grape-trellis_rafter_0.0_9",
+            "SM_crop_crop-grape-trellis_rafter_0.4_10",
+            "SM_crop_crop-grape-trellis_rafter_0.8_11",
+            "SM_crop_crop-grape-trellis_rafter_-0.4_8",
+            "SM_crop_crop-grape-trellis_rafter_-0.8_7"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-grape-trellis_leaf",
+          "gltfMaterialName": "MAT_crop_crop-grape-trellis_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-grape-trellis_canopy_15"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-grape-trellis_grape",
+          "gltfMaterialName": "MAT_crop_crop-grape-trellis_grape",
+          "albedoColor": "#4c1d6e",
+          "metallic": 0.0,
+          "roughness": 0.26,
+          "meshNames": [
+            "SM_crop_crop-grape-trellis_grape_0_0_17",
+            "SM_crop_crop-grape-trellis_grape_0_1_18",
+            "SM_crop_crop-grape-trellis_grape_0_2_19",
+            "SM_crop_crop-grape-trellis_grape_0_3_20",
+            "SM_crop_crop-grape-trellis_grape_0_4_21",
+            "SM_crop_crop-grape-trellis_grape_1_0_23",
+            "SM_crop_crop-grape-trellis_grape_1_1_24",
+            "SM_crop_crop-grape-trellis_grape_1_2_25",
+            "SM_crop_crop-grape-trellis_grape_1_3_26",
+            "SM_crop_crop-grape-trellis_grape_1_4_27",
+            "SM_crop_crop-grape-trellis_grape_2_0_29",
+            "SM_crop_crop-grape-trellis_grape_2_1_30",
+            "SM_crop_crop-grape-trellis_grape_2_2_31",
+            "SM_crop_crop-grape-trellis_grape_2_3_32",
+            "SM_crop_crop-grape-trellis_grape_2_4_33",
+            "SM_crop_crop-grape-trellis_grape_3_0_35",
+            "SM_crop_crop-grape-trellis_grape_3_1_36",
+            "SM_crop_crop-grape-trellis_grape_3_2_37",
+            "SM_crop_crop-grape-trellis_grape_3_3_38",
+            "SM_crop_crop-grape-trellis_grape_3_4_39",
+            "SM_crop_crop-grape-trellis_grape_4_0_41",
+            "SM_crop_crop-grape-trellis_grape_4_1_42",
+            "SM_crop_crop-grape-trellis_grape_4_2_43",
+            "SM_crop_crop-grape-trellis_grape_4_3_44",
+            "SM_crop_crop-grape-trellis_grape_4_4_45",
+            "SM_crop_crop-grape-trellis_grape_5_0_47",
+            "SM_crop_crop-grape-trellis_grape_5_1_48",
+            "SM_crop_crop-grape-trellis_grape_5_2_49",
+            "SM_crop_crop-grape-trellis_grape_5_3_50",
+            "SM_crop_crop-grape-trellis_grape_5_4_51",
+            "SM_crop_crop-grape-trellis_grape_6_0_53",
+            "SM_crop_crop-grape-trellis_grape_6_1_54",
+            "SM_crop_crop-grape-trellis_grape_6_2_55",
+            "SM_crop_crop-grape-trellis_grape_6_3_56",
+            "SM_crop_crop-grape-trellis_grape_6_4_57",
+            "SM_crop_crop-grape-trellis_grape_7_0_59",
+            "SM_crop_crop-grape-trellis_grape_7_1_60",
+            "SM_crop_crop-grape-trellis_grape_7_2_61",
+            "SM_crop_crop-grape-trellis_grape_7_3_62",
+            "SM_crop_crop-grape-trellis_grape_7_4_63"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-grape-trellis_stem",
+          "gltfMaterialName": "MAT_crop_crop-grape-trellis_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-grape-trellis_gstem_0_16",
+            "SM_crop_crop-grape-trellis_gstem_1_22",
+            "SM_crop_crop-grape-trellis_gstem_2_28",
+            "SM_crop_crop-grape-trellis_gstem_3_34",
+            "SM_crop_crop-grape-trellis_gstem_4_40",
+            "SM_crop_crop-grape-trellis_gstem_5_46",
+            "SM_crop_crop-grape-trellis_gstem_6_52",
+            "SM_crop_crop-grape-trellis_gstem_7_58"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-grape-trellis_bark",
+          "gltfMaterialName": "MAT_crop_crop-grape-trellis_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-grape-trellis_vcane_+0.25_14",
+            "SM_crop_crop-grape-trellis_vcane_-0.25_13",
+            "SM_crop_crop-grape-trellis_vine_trunk_12"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "葡萄棚架",
+        "crop-grape-trellis"
+      ]
+    },
+    {
+      "id": "crop-tea-bush",
+      "name": "梯田茶树垄",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-tea-bush.webp",
+      "glbUrl": "glb/crops-kit/crop-tea-bush.glb",
+      "approxSizeMeters": [
+        1.8,
+        0.95,
+        1.0
+      ],
+      "description": "模型套件 · 农作物（梯田茶树垄，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "梯田茶树垄",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-tea-bush_tea_base_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tea_flushes_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tea_terrace_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_4_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-tea-bush_tstem_1_5_13",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-tea-bush_tea_deep",
+          "gltfMaterialName": "MAT_crop_crop-tea-bush_tea_deep",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-tea-bush_tea_base_14"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-tea-bush_tea_buds",
+          "gltfMaterialName": "MAT_crop_crop-tea-bush_tea_buds",
+          "albedoColor": "#92e354",
+          "metallic": 0.0,
+          "roughness": 0.44,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-tea-bush_tea_flushes_15"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-tea-bush_tea_soil",
+          "gltfMaterialName": "MAT_crop_crop-tea-bush_tea_soil",
+          "albedoColor": "#926a48",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-tea-bush_tea_terrace_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-tea-bush_tea_bark",
+          "gltfMaterialName": "MAT_crop_crop-tea-bush_tea_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-tea-bush_tstem_0_0_2",
+            "SM_crop_crop-tea-bush_tstem_0_1_3",
+            "SM_crop_crop-tea-bush_tstem_0_2_4",
+            "SM_crop_crop-tea-bush_tstem_0_3_5",
+            "SM_crop_crop-tea-bush_tstem_0_4_6",
+            "SM_crop_crop-tea-bush_tstem_0_5_7",
+            "SM_crop_crop-tea-bush_tstem_1_0_8",
+            "SM_crop_crop-tea-bush_tstem_1_1_9",
+            "SM_crop_crop-tea-bush_tstem_1_2_10",
+            "SM_crop_crop-tea-bush_tstem_1_3_11",
+            "SM_crop_crop-tea-bush_tstem_1_4_12",
+            "SM_crop_crop-tea-bush_tstem_1_5_13"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "梯田茶树垄",
+        "crop-tea-bush"
+      ]
+    },
+    {
+      "id": "crop-strawberry",
+      "name": "草莓高架槽",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-strawberry.webp",
+      "glbUrl": "glb/crops-kit/crop-strawberry.glb",
+      "approxSizeMeters": [
+        1.6,
+        0.65,
+        0.8
+      ],
+      "description": "模型套件 · 农作物（草莓高架槽，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "草莓高架槽",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-strawberry_berry_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_6_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_7_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_8_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_9_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_10_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_berry_11_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leaves_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_0.0_0.2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_0.0_-0.2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_0.6_0.2_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_0.6_-0.2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_-0.6_0.2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_leg_-0.6_-0.2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_substrate_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-strawberry_trough_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-strawberry_berry",
+          "gltfMaterialName": "MAT_crop_crop-strawberry_berry",
+          "albedoColor": "#d91e2a",
+          "metallic": 0.0,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_crop_crop-strawberry_berry_0_10",
+            "SM_crop_crop-strawberry_berry_1_11",
+            "SM_crop_crop-strawberry_berry_2_12",
+            "SM_crop_crop-strawberry_berry_3_13",
+            "SM_crop_crop-strawberry_berry_4_14",
+            "SM_crop_crop-strawberry_berry_5_15",
+            "SM_crop_crop-strawberry_berry_6_16",
+            "SM_crop_crop-strawberry_berry_7_17",
+            "SM_crop_crop-strawberry_berry_8_18",
+            "SM_crop_crop-strawberry_berry_9_19",
+            "SM_crop_crop-strawberry_berry_10_20",
+            "SM_crop_crop-strawberry_berry_11_21"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-strawberry_leaf",
+          "gltfMaterialName": "MAT_crop_crop-strawberry_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-strawberry_leaves_9"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-strawberry_steel",
+          "gltfMaterialName": "MAT_crop_crop-strawberry_steel",
+          "albedoColor": "#cfd6df",
+          "metallic": 0.85,
+          "roughness": 0.36,
+          "meshNames": [
+            "SM_crop_crop-strawberry_leg_0.0_0.2_6",
+            "SM_crop_crop-strawberry_leg_0.0_-0.2_5",
+            "SM_crop_crop-strawberry_leg_0.6_0.2_8",
+            "SM_crop_crop-strawberry_leg_0.6_-0.2_7",
+            "SM_crop_crop-strawberry_leg_-0.6_0.2_4",
+            "SM_crop_crop-strawberry_leg_-0.6_-0.2_3",
+            "SM_crop_crop-strawberry_trough_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-strawberry_soil",
+          "gltfMaterialName": "MAT_crop_crop-strawberry_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-strawberry_substrate_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "草莓高架槽",
+        "crop-strawberry"
+      ]
+    },
+    {
+      "id": "crop-watermelon",
+      "name": "西瓜藤蔓瓜地",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-watermelon.webp",
+      "glbUrl": "glb/crops-kit/crop-watermelon.glb",
+      "approxSizeMeters": [
+        1.5,
+        0.45,
+        1.5
+      ],
+      "description": "模型套件 · 农作物（西瓜藤蔓瓜地，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "西瓜藤蔓瓜地",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-watermelon_melon_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_melon_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_melon_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_soil_bed_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-watermelon_vine_leaves_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-watermelon_melon",
+          "gltfMaterialName": "MAT_crop_crop-watermelon_melon",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_crop_crop-watermelon_melon_0_8",
+            "SM_crop_crop-watermelon_melon_1_9",
+            "SM_crop_crop-watermelon_melon_2_10"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-watermelon_soil",
+          "gltfMaterialName": "MAT_crop_crop-watermelon_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-watermelon_soil_bed_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-watermelon_stem",
+          "gltfMaterialName": "MAT_crop_crop-watermelon_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-watermelon_vine_0_2",
+            "SM_crop_crop-watermelon_vine_1_3",
+            "SM_crop_crop-watermelon_vine_2_4",
+            "SM_crop_crop-watermelon_vine_3_5",
+            "SM_crop_crop-watermelon_vine_4_6"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-watermelon_leaf",
+          "gltfMaterialName": "MAT_crop_crop-watermelon_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-watermelon_vine_leaves_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "西瓜藤蔓瓜地",
+        "crop-watermelon"
+      ]
+    },
+    {
+      "id": "crop-chili",
+      "name": "辣椒植株",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-chili.webp",
+      "glbUrl": "glb/crops-kit/crop-chili.glb",
+      "approxSizeMeters": [
+        0.7,
+        0.95,
+        0.7
+      ],
+      "description": "模型套件 · 农作物（辣椒植株，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "辣椒植株",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-chili_br_+0.00_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.00_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.00_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.00_3_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.42_0_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.42_1_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.42_2_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_+0.42_3_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_-0.42_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_-0.42_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_-0.42_2_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_br_-0.42_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_4_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_5_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_6_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_7_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_8_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_9_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_10_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_11_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_12_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_13_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_14_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_15_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_16_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_17_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_18_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_19_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_20_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_21_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_22_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_23_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_leaves_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_chili_ridge_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_trunk_+0.00_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_trunk_+0.42_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-chili_trunk_-0.42_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-chili_stem",
+          "gltfMaterialName": "MAT_crop_crop-chili_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-chili_br_+0.00_0_16",
+            "SM_crop_crop-chili_br_+0.00_1_19",
+            "SM_crop_crop-chili_br_+0.00_2_22",
+            "SM_crop_crop-chili_br_+0.00_3_25",
+            "SM_crop_crop-chili_br_+0.42_0_29",
+            "SM_crop_crop-chili_br_+0.42_1_32",
+            "SM_crop_crop-chili_br_+0.42_2_35",
+            "SM_crop_crop-chili_br_+0.42_3_38",
+            "SM_crop_crop-chili_br_-0.42_0_3",
+            "SM_crop_crop-chili_br_-0.42_1_6",
+            "SM_crop_crop-chili_br_-0.42_2_9",
+            "SM_crop_crop-chili_br_-0.42_3_12",
+            "SM_crop_crop-chili_trunk_+0.00_15",
+            "SM_crop_crop-chili_trunk_+0.42_28",
+            "SM_crop_crop-chili_trunk_-0.42_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-chili_ch_g",
+          "gltfMaterialName": "MAT_crop_crop-chili_ch_g",
+          "albedoColor": "#2f9e34",
+          "metallic": 0.0,
+          "roughness": 0.24,
+          "meshNames": [
+            "SM_crop_crop-chili_chili_0_4",
+            "SM_crop_crop-chili_chili_3_8",
+            "SM_crop_crop-chili_chili_6_13",
+            "SM_crop_crop-chili_chili_9_18",
+            "SM_crop_crop-chili_chili_12_23",
+            "SM_crop_crop-chili_chili_15_27",
+            "SM_crop_crop-chili_chili_18_33",
+            "SM_crop_crop-chili_chili_21_37"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-chili_ch_r",
+          "gltfMaterialName": "MAT_crop_crop-chili_ch_r",
+          "albedoColor": "#dc2626",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "meshNames": [
+            "SM_crop_crop-chili_chili_1_5",
+            "SM_crop_crop-chili_chili_2_7",
+            "SM_crop_crop-chili_chili_4_10",
+            "SM_crop_crop-chili_chili_5_11",
+            "SM_crop_crop-chili_chili_7_14",
+            "SM_crop_crop-chili_chili_8_17",
+            "SM_crop_crop-chili_chili_10_20",
+            "SM_crop_crop-chili_chili_11_21",
+            "SM_crop_crop-chili_chili_13_24",
+            "SM_crop_crop-chili_chili_14_26",
+            "SM_crop_crop-chili_chili_16_30",
+            "SM_crop_crop-chili_chili_17_31",
+            "SM_crop_crop-chili_chili_19_34",
+            "SM_crop_crop-chili_chili_20_36",
+            "SM_crop_crop-chili_chili_22_39",
+            "SM_crop_crop-chili_chili_23_40"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-chili_leaf",
+          "gltfMaterialName": "MAT_crop_crop-chili_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-chili_chili_leaves_41"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-chili_soil",
+          "gltfMaterialName": "MAT_crop_crop-chili_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-chili_chili_ridge_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "辣椒植株",
+        "crop-chili"
+      ]
+    },
+    {
+      "id": "crop-eggplant",
+      "name": "茄子植株",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-eggplant.webp",
+      "glbUrl": "glb/crops-kit/crop-eggplant.glb",
+      "approxSizeMeters": [
+        0.75,
+        1.0,
+        0.75
+      ],
+      "description": "模型套件 · 农作物（茄子植株，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "茄子植株",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-eggplant_blos_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_blos_2_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_blos_4_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_blos_6_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_+0.32_0_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_+0.32_1_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_+0.32_2_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_+0.32_3_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_-0.32_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_-0.32_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_-0.32_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_br_-0.32_3_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_2_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_5_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_6_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_ecap_7_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_egg_broad_leaves_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_egg_foliage_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_egg_ridge_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_2_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_3_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_4_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_5_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_6_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_eggplant_7_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_2_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_3_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_4_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_5_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_6_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_estem_7_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_stem_+0.32_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-eggplant_stem_-0.32_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-eggplant_eblos",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_eblos",
+          "albedoColor": "#a855f7",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "meshNames": [
+            "SM_crop_crop-eggplant_blos_0_7",
+            "SM_crop_crop-eggplant_blos_2_16",
+            "SM_crop_crop-eggplant_blos_4_26",
+            "SM_crop_crop-eggplant_blos_6_35"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-eggplant_stem",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-eggplant_br_+0.32_0_22",
+            "SM_crop_crop-eggplant_br_+0.32_1_27",
+            "SM_crop_crop-eggplant_br_+0.32_2_31",
+            "SM_crop_crop-eggplant_br_+0.32_3_36",
+            "SM_crop_crop-eggplant_br_-0.32_0_3",
+            "SM_crop_crop-eggplant_br_-0.32_1_8",
+            "SM_crop_crop-eggplant_br_-0.32_2_12",
+            "SM_crop_crop-eggplant_br_-0.32_3_17",
+            "SM_crop_crop-eggplant_ecap_0_6",
+            "SM_crop_crop-eggplant_ecap_1_11",
+            "SM_crop_crop-eggplant_ecap_2_15",
+            "SM_crop_crop-eggplant_ecap_3_20",
+            "SM_crop_crop-eggplant_ecap_4_25",
+            "SM_crop_crop-eggplant_ecap_5_30",
+            "SM_crop_crop-eggplant_ecap_6_34",
+            "SM_crop_crop-eggplant_ecap_7_39",
+            "SM_crop_crop-eggplant_estem_0_4",
+            "SM_crop_crop-eggplant_estem_1_9",
+            "SM_crop_crop-eggplant_estem_2_13",
+            "SM_crop_crop-eggplant_estem_3_18",
+            "SM_crop_crop-eggplant_estem_4_23",
+            "SM_crop_crop-eggplant_estem_5_28",
+            "SM_crop_crop-eggplant_estem_6_32",
+            "SM_crop_crop-eggplant_estem_7_37",
+            "SM_crop_crop-eggplant_stem_+0.32_21",
+            "SM_crop_crop-eggplant_stem_-0.32_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-eggplant_el_leaf",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_el_leaf",
+          "albedoColor": "#306b2c",
+          "metallic": 0.0,
+          "roughness": 0.54,
+          "meshNames": [
+            "SM_crop_crop-eggplant_egg_broad_leaves_40"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-eggplant_leaf",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-eggplant_egg_foliage_41"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-eggplant_soil",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-eggplant_egg_ridge_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-eggplant_egg",
+          "gltfMaterialName": "MAT_crop_crop-eggplant_egg",
+          "albedoColor": "#3d125e",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_crop_crop-eggplant_eggplant_0_5",
+            "SM_crop_crop-eggplant_eggplant_1_10",
+            "SM_crop_crop-eggplant_eggplant_2_14",
+            "SM_crop_crop-eggplant_eggplant_3_19",
+            "SM_crop_crop-eggplant_eggplant_4_24",
+            "SM_crop_crop-eggplant_eggplant_5_29",
+            "SM_crop_crop-eggplant_eggplant_6_33",
+            "SM_crop_crop-eggplant_eggplant_7_38"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "茄子植株",
+        "crop-eggplant"
+      ]
+    },
+    {
+      "id": "crop-lettuce",
+      "name": "结球生菜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-lettuce.webp",
+      "glbUrl": "glb/crops-kit/crop-lettuce.glb",
+      "approxSizeMeters": [
+        0.6,
+        0.42,
+        0.6
+      ],
+      "description": "模型套件 · 农作物（结球生菜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "结球生菜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-lettuce_lettuce_tier_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-lettuce_lettuce_tier_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-lettuce_lettuce_tier_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-lettuce_soil_mound_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-lettuce_l_heart",
+          "gltfMaterialName": "MAT_crop_crop-lettuce_l_heart",
+          "albedoColor": "#a6e25d",
+          "metallic": 0.0,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_crop_crop-lettuce_lettuce_tier_0_2"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-lettuce_l_mid",
+          "gltfMaterialName": "MAT_crop_crop-lettuce_l_mid",
+          "albedoColor": "#5ec43c",
+          "metallic": 0.0,
+          "roughness": 0.42,
+          "meshNames": [
+            "SM_crop_crop-lettuce_lettuce_tier_1_3"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-lettuce_l_outer",
+          "gltfMaterialName": "MAT_crop_crop-lettuce_l_outer",
+          "albedoColor": "#389428",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_crop_crop-lettuce_lettuce_tier_2_4"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-lettuce_soil",
+          "gltfMaterialName": "MAT_crop_crop-lettuce_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-lettuce_soil_mound_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "结球生菜",
+        "crop-lettuce"
+      ]
+    },
+    {
+      "id": "crop-carrot",
+      "name": "胡萝卜苗垄",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-carrot.webp",
+      "glbUrl": "glb/crops-kit/crop-carrot.glb",
+      "approxSizeMeters": [
+        0.9,
+        0.48,
+        0.9
+      ],
+      "description": "模型套件 · 农作物（胡萝卜苗垄，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "胡萝卜苗垄",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-carrot_carrot_fronds_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_carrot_furrows_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_4_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_5_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_6_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_hill_7_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_4_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_5_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_6_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_root_7_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-carrot_tops_19",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-carrot_frond",
+          "gltfMaterialName": "MAT_crop_crop-carrot_frond",
+          "albedoColor": "#388a28",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "meshNames": [
+            "SM_crop_crop-carrot_carrot_fronds_18"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-carrot_soil",
+          "gltfMaterialName": "MAT_crop_crop-carrot_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-carrot_carrot_furrows_1",
+            "SM_crop_crop-carrot_hill_0_2",
+            "SM_crop_crop-carrot_hill_1_4",
+            "SM_crop_crop-carrot_hill_2_6",
+            "SM_crop_crop-carrot_hill_3_8",
+            "SM_crop_crop-carrot_hill_4_10",
+            "SM_crop_crop-carrot_hill_5_12",
+            "SM_crop_crop-carrot_hill_6_14",
+            "SM_crop_crop-carrot_hill_7_16"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-carrot_carrot",
+          "gltfMaterialName": "MAT_crop_crop-carrot_carrot",
+          "albedoColor": "#d95314",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "meshNames": [
+            "SM_crop_crop-carrot_root_0_3",
+            "SM_crop_crop-carrot_root_1_5",
+            "SM_crop_crop-carrot_root_2_7",
+            "SM_crop_crop-carrot_root_3_9",
+            "SM_crop_crop-carrot_root_4_11",
+            "SM_crop_crop-carrot_root_5_13",
+            "SM_crop_crop-carrot_root_6_15",
+            "SM_crop_crop-carrot_root_7_17"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-carrot_leaf",
+          "gltfMaterialName": "MAT_crop_crop-carrot_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-carrot_tops_19"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "胡萝卜苗垄",
+        "crop-carrot"
+      ]
+    },
+    {
+      "id": "crop-sugarcane",
+      "name": "甘蔗丛",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-sugarcane.webp",
+      "glbUrl": "glb/crops-kit/crop-sugarcane.glb",
+      "approxSizeMeters": [
+        0.85,
+        2.4,
+        0.85
+      ],
+      "description": "模型套件 · 农作物（甘蔗丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "甘蔗丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_0_5_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_1_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_4_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_2_5_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_3_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_4_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_3_5_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_0_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_1_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_2_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_3_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_4_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_4_5_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_0_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_1_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_2_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_3_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_4_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_5_5_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_0_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_1_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_2_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_3_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_4_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_ribbon_6_5_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_soil_mound_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_2_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_3_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_5_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-sugarcane_stalk_6_44",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-sugarcane_stem",
+          "gltfMaterialName": "MAT_crop_crop-sugarcane_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-sugarcane_ribbon_0_0_3",
+            "SM_crop_crop-sugarcane_ribbon_0_1_4",
+            "SM_crop_crop-sugarcane_ribbon_0_2_5",
+            "SM_crop_crop-sugarcane_ribbon_0_3_6",
+            "SM_crop_crop-sugarcane_ribbon_0_4_7",
+            "SM_crop_crop-sugarcane_ribbon_0_5_8",
+            "SM_crop_crop-sugarcane_ribbon_1_0_10",
+            "SM_crop_crop-sugarcane_ribbon_1_1_11",
+            "SM_crop_crop-sugarcane_ribbon_1_2_12",
+            "SM_crop_crop-sugarcane_ribbon_1_3_13",
+            "SM_crop_crop-sugarcane_ribbon_1_4_14",
+            "SM_crop_crop-sugarcane_ribbon_1_5_15",
+            "SM_crop_crop-sugarcane_ribbon_2_0_17",
+            "SM_crop_crop-sugarcane_ribbon_2_1_18",
+            "SM_crop_crop-sugarcane_ribbon_2_2_19",
+            "SM_crop_crop-sugarcane_ribbon_2_3_20",
+            "SM_crop_crop-sugarcane_ribbon_2_4_21",
+            "SM_crop_crop-sugarcane_ribbon_2_5_22",
+            "SM_crop_crop-sugarcane_ribbon_3_0_24",
+            "SM_crop_crop-sugarcane_ribbon_3_1_25",
+            "SM_crop_crop-sugarcane_ribbon_3_2_26",
+            "SM_crop_crop-sugarcane_ribbon_3_3_27",
+            "SM_crop_crop-sugarcane_ribbon_3_4_28",
+            "SM_crop_crop-sugarcane_ribbon_3_5_29",
+            "SM_crop_crop-sugarcane_ribbon_4_0_31",
+            "SM_crop_crop-sugarcane_ribbon_4_1_32",
+            "SM_crop_crop-sugarcane_ribbon_4_2_33",
+            "SM_crop_crop-sugarcane_ribbon_4_3_34",
+            "SM_crop_crop-sugarcane_ribbon_4_4_35",
+            "SM_crop_crop-sugarcane_ribbon_4_5_36",
+            "SM_crop_crop-sugarcane_ribbon_5_0_38",
+            "SM_crop_crop-sugarcane_ribbon_5_1_39",
+            "SM_crop_crop-sugarcane_ribbon_5_2_40",
+            "SM_crop_crop-sugarcane_ribbon_5_3_41",
+            "SM_crop_crop-sugarcane_ribbon_5_4_42",
+            "SM_crop_crop-sugarcane_ribbon_5_5_43",
+            "SM_crop_crop-sugarcane_ribbon_6_0_45",
+            "SM_crop_crop-sugarcane_ribbon_6_1_46",
+            "SM_crop_crop-sugarcane_ribbon_6_2_47",
+            "SM_crop_crop-sugarcane_ribbon_6_3_48",
+            "SM_crop_crop-sugarcane_ribbon_6_4_49",
+            "SM_crop_crop-sugarcane_ribbon_6_5_50"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-sugarcane_soil",
+          "gltfMaterialName": "MAT_crop_crop-sugarcane_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-sugarcane_soil_mound_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-sugarcane_cane",
+          "gltfMaterialName": "MAT_crop_crop-sugarcane_cane",
+          "albedoColor": "#6e5a7c",
+          "metallic": 0.0,
+          "roughness": 0.45,
+          "meshNames": [
+            "SM_crop_crop-sugarcane_stalk_0_2",
+            "SM_crop_crop-sugarcane_stalk_1_9",
+            "SM_crop_crop-sugarcane_stalk_2_16",
+            "SM_crop_crop-sugarcane_stalk_3_23",
+            "SM_crop_crop-sugarcane_stalk_4_30",
+            "SM_crop_crop-sugarcane_stalk_5_37",
+            "SM_crop_crop-sugarcane_stalk_6_44"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "甘蔗丛",
+        "crop-sugarcane"
+      ]
+    },
+    {
+      "id": "crop-rapeseed",
+      "name": "油菜花田块",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/crops-kit/crop-rapeseed.webp",
+      "glbUrl": "glb/crops-kit/crop-rapeseed.glb",
+      "approxSizeMeters": [
+        1.4,
+        1.05,
+        1.4
+      ],
+      "description": "模型套件 · 农作物（油菜花田块，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "油菜花田块",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_crop_crop-rapeseed_blossoms_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rape_field_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_1_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_1_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_1_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_2_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_2_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_crop_crop-rapeseed_rstem_2_2_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_crop_crop-rapeseed_rape",
+          "gltfMaterialName": "MAT_crop_crop-rapeseed_rape",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_crop_crop-rapeseed_blossoms_11"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-rapeseed_soil",
+          "gltfMaterialName": "MAT_crop_crop-rapeseed_soil",
+          "albedoColor": "#7a5b40",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_crop_crop-rapeseed_rape_field_1"
+          ]
+        },
+        {
+          "name": "MAT_crop_crop-rapeseed_stem",
+          "gltfMaterialName": "MAT_crop_crop-rapeseed_stem",
+          "albedoColor": "#4b7b30",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_crop_crop-rapeseed_rstem_0_0_2",
+            "SM_crop_crop-rapeseed_rstem_0_1_3",
+            "SM_crop_crop-rapeseed_rstem_0_2_4",
+            "SM_crop_crop-rapeseed_rstem_1_0_5",
+            "SM_crop_crop-rapeseed_rstem_1_1_6",
+            "SM_crop_crop-rapeseed_rstem_1_2_7",
+            "SM_crop_crop-rapeseed_rstem_2_0_8",
+            "SM_crop_crop-rapeseed_rstem_2_1_9",
+            "SM_crop_crop-rapeseed_rstem_2_2_10"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "农作物",
+        "油菜花田块",
+        "crop-rapeseed"
+      ]
+    }
+  ]
+}

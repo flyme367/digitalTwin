@@ -493,7 +493,7 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "基础仪表盘");
       const gaugeStyle = await openInspectorTab(page, "样式");
       const gaugeBasic = await ensureSectionExpanded(gaugeStyle, "基本设置");
-      const maxScaleInput = gaugeBasic.getByLabel(/最大刻度/).first();
+      const maxScaleInput = gaugeBasic.getByRole("spinbutton", { name: "最大刻度" }).first();
       await expect(maxScaleInput).toBeVisible();
       await maxScaleInput.fill("100");
       await maxScaleInput.press("Enter");
@@ -501,7 +501,7 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "基础水球图");
       const liquidStyle = await openInspectorTab(page, "样式");
       const liquidBasic = await ensureSectionExpanded(liquidStyle, "基本设置");
-      const defaultLiquidInput = liquidBasic.getByLabel(/默认值/).first();
+      const defaultLiquidInput = liquidBasic.getByRole("spinbutton", { name: "默认值" }).first();
       await expect(defaultLiquidInput).toBeVisible();
       await defaultLiquidInput.fill("72");
       await defaultLiquidInput.press("Enter");
@@ -530,12 +530,12 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "基础仪表盘");
       const reloadedGauge = await openInspectorTab(page, "样式");
       await ensureSectionExpanded(reloadedGauge, "基本设置");
-      await expect(reloadedGauge.getByLabel(/最大刻度/).first()).toHaveValue("100");
+      await expect(reloadedGauge.getByRole("spinbutton", { name: "最大刻度" }).first()).toHaveValue("100");
 
       await selectLayerInTree(page, "基础水球图");
       const reloadedLiquid = await openInspectorTab(page, "样式");
       await ensureSectionExpanded(reloadedLiquid, "基本设置");
-      await expect(reloadedLiquid.getByLabel(/默认值/).first()).toHaveValue("72");
+      await expect(reloadedLiquid.getByRole("spinbutton", { name: "默认值" }).first()).toHaveValue("72");
 
       // Publish -> verify /publish/?project=<slug> renders all 6 grid sectors non-blank
       published = await publishAndOpenStandalone(page, context, request, project.id, project.name);
@@ -617,7 +617,10 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
         const inspector = await openInspectorTab(page, "样式");
 
         const borderSection = await toggleSectionSwitch(inspector, "边框设置", true);
-        const borderWidth = borderSection.getByLabel(/边框宽度/).first();
+        const borderWidth = borderSection
+          .getByRole("spinbutton", { name: "边框宽度" })
+          .or(borderSection.locator("#chart-layer-border-width"))
+          .first();
         await borderWidth.fill("2");
         await borderWidth.press("Enter");
         const dashedRadio = borderSection.getByRole("radio", { name: "虚线", exact: true }).first();
@@ -989,8 +992,8 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       const filterModeCombo = filterSection.getByRole("combobox").first();
       await expect(filterModeCombo).toBeVisible();
       await filterModeCombo.click();
-      await page.getByRole("option", { name: "指定行数范围", exact: true }).first().click();
-      await expect(filterSection.getByLabel("保留条数", { exact: true })).toBeVisible();
+      await page.getByRole("option", { name: "筛选数据源指定条数", exact: true }).first().click();
+      await expect(filterSection.getByLabel("筛选条数", { exact: true })).toBeVisible();
 
       await selectLayerInTree(page, "基础桑基图");
       const sankeyData = await openInspectorTab(page, "数据");
@@ -1073,29 +1076,40 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
 
       // 1. Create global 数据条件 with AND + OR groups
       await triggerTopMenu(page, "数据", "数据条件...");
-      const condDialog = page.getByRole("dialog", { name: "数据条件管理" });
+      const condDialog = page.getByRole("dialog").filter({ hasText: /数据条件/ }).first();
       await expect(condDialog).toBeVisible();
 
       await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
       await condDialog.getByLabel(/条件名称/).first().fill("高负荷告警");
 
-      // Group 1: AND rules (value > 100 AND $row > 0)
-      await condDialog.getByLabel("条件字段", { exact: true }).first().fill("value");
-      await condDialog.getByLabel("条件阈值", { exact: true }).first().fill("100");
+      // Group 1: AND rules (value > 100 AND 行号 > 0)
       await condDialog.getByRole("button", { name: /新建条件/ }).first().click();
-      await condDialog.getByLabel("数据来源", { exact: true }).nth(1).click();
-      await page.getByRole("option", { name: "<行号>", exact: true }).first().click();
-      await condDialog.getByLabel("条件阈值", { exact: true }).nth(1).fill("0");
+      const ruleRows = condDialog.locator("tbody tr");
+      await ruleRows.nth(0).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "<数据条数>", exact: true }).first().click();
+      await ruleRows.nth(0).getByRole("combobox", { name: "比较运算符" }).click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      await ruleRows.nth(0).getByLabel("条件阈值").fill("100");
+
+      await condDialog.getByRole("button", { name: /新建条件/ }).first().click();
+      await ruleRows.nth(1).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: /行号/ }).first().click();
+      await ruleRows.nth(1).getByRole("combobox", { name: "比较运算符" }).click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      await ruleRows.nth(1).getByLabel("条件阈值").fill("0");
 
       // Group 2: OR group (value > 500)
       await condDialog.getByRole("button", { name: /新建分组/ }).first().click();
-      await condDialog.getByLabel("条件字段", { exact: true }).last().fill("value");
-      await condDialog.getByLabel("条件阈值", { exact: true }).last().fill("500");
+      await ruleRows.nth(2).getByRole("combobox", { name: "条件字段" }).click();
+      await page.getByRole("option", { name: "<数据条数>", exact: true }).first().click();
+      await ruleRows.nth(2).getByRole("combobox", { name: "比较运算符" }).click();
+      await page.getByRole("option", { name: "大于", exact: true }).first().click();
+      await ruleRows.nth(2).getByLabel("条件阈值").fill("500");
 
-      await condDialog.getByRole("button", { name: "保存条件", exact: true }).first().click();
+      await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
       await expect(condDialog).toBeHidden();
 
-      // 2. Bind 条件样式 on 基础分组柱状图3
+      // 2. Bind inline 条件样式 on 基础分组柱状图3
       await selectLayerInTree(page, "基础分组柱状图3");
       const barStyle = await openInspectorTab(page, "样式");
       await page.waitForTimeout(1100);
@@ -1103,27 +1117,17 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       const beforeCondPng = await captureCanvasPng(page);
 
       const colorSection = await ensureSectionExpanded(barStyle, "颜色");
-      const ruleBtn = colorSection.getByRole("button", { name: "设置规则", exact: true }).first();
-      await expect(ruleBtn).toBeVisible();
-      await ruleBtn.click();
-
-      const condStyleDialog = page.getByRole("dialog", { name: /条件样式/ });
-      await expect(condStyleDialog).toBeVisible();
-      await condStyleDialog.getByRole("button", { name: /添加条件样式规则/ }).first().click();
-      await condStyleDialog.getByRole("combobox").filter({ hasText: /按当前值判断/ }).first().click();
-      await page.getByRole("option", { name: "引用数据条件", exact: true }).first().click();
-      const condSelectCombo = condStyleDialog
-        .getByRole("combobox")
-        .filter({ hasText: /请选择数据条件|高负荷告警/ })
-        .first();
-      await expect(condSelectCombo).toBeVisible();
-      if (!(await condSelectCombo.textContent())?.includes("高负荷告警")) {
-        await condSelectCombo.click();
-        await page.getByRole("option", { name: "高负荷告警", exact: true }).first().click();
+      const condStyleSwitch = colorSection.getByRole("switch", { name: "条件样式" }).first();
+      await expect(condStyleSwitch).toBeVisible();
+      if ((await condStyleSwitch.getAttribute("aria-checked")) !== "true") {
+        await condStyleSwitch.click();
       }
-      await applyColorControl(page, condStyleDialog.locator('button[aria-label="规则1填充颜色"]').first(), "#ef4444");
-      await condStyleDialog.getByRole("button", { name: "确定", exact: true }).first().click();
-      await expect(condStyleDialog).toBeHidden();
+      await colorSection.getByRole("button", { name: "添加数据条件规则" }).first().click();
+      await colorSection.getByRole("combobox", { name: "判断方式" }).first().click();
+      await page.getByRole("option", { name: "数据条件", exact: true }).first().click();
+      await colorSection.getByRole("combobox", { name: "选择条件" }).first().click();
+      await page.getByRole("option", { name: "高负荷告警", exact: true }).first().click();
+      await applyColorControl(page, colorSection.getByRole("button", { name: /选择/ }).last(), "#ef4444");
 
       await waitForAnimationFrames(page, 6);
       const afterCondPng = await captureCanvasPng(page);
@@ -1134,17 +1138,14 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await stateBtn.click();
       const statePop1 = page.locator('[data-slot="popover-content"]').last();
       await statePop1.getByRole("button", { name: "新建状态" }).first().click();
-      await statePop1.getByRole("button", { name: "编辑状态" }).first().click();
-      await statePop1.getByLabel("状态名称").last().fill("告警状态");
-
-      await statePop1.getByLabel("状态自动切换模式", { exact: true }).first().click();
-      await page.getByRole("option", { name: "满足数据条件时切换", exact: true }).first().click();
-      await statePop1.getByLabel("选择数据条件", { exact: true }).first().click();
+      const stateDialog1 = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog1).toBeVisible();
+      await stateDialog1.getByLabel("弹窗状态名称").first().fill("告警状态");
+      await stateDialog1.getByRole("switch", { name: "显示高级设置" }).first().click();
+      await stateDialog1.getByRole("combobox").last().click();
       await page.getByRole("option", { name: "高负荷告警", exact: true }).first().click();
-
-      await statePop1.getByRole("button", { name: "编辑状态" }).first().click();
-      await statePop1.getByRole("button", { name: "告警状态", exact: true }).first().click();
-      await stateBtn.click();
+      await stateDialog1.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog1).toBeHidden();
 
       const borderSec = await toggleSectionSwitch(barStyle, "边框设置", true);
       await applyColorControl(page, borderSec.getByRole("button", { name: "选择边框颜色" }).first(), "#ef4444");
@@ -1161,11 +1162,11 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await stateBtn.click();
       const statePop2 = page.locator('[data-slot="popover-content"]').last();
       await statePop2.getByRole("button", { name: "新建状态" }).first().click();
-      await statePop2.getByRole("button", { name: "编辑状态" }).first().click();
-      await statePop2.getByLabel("状态名称").last().fill("高危状态");
-      await statePop2.getByRole("button", { name: "编辑状态" }).first().click();
-      await statePop2.getByRole("button", { name: "高危状态", exact: true }).first().click();
-      await stateBtn.click();
+      const stateDialog2 = page.getByRole("dialog", { name: /组件状态/ }).first();
+      await expect(stateDialog2).toBeVisible();
+      await stateDialog2.getByLabel("弹窗状态名称").first().fill("高危状态");
+      await stateDialog2.getByRole("button", { name: "确定", exact: true }).first().click();
+      await expect(stateDialog2).toBeHidden();
 
       const gaugeStyle = await openInspectorTab(page, "样式");
       const gaugeBg = await toggleSectionSwitch(gaugeStyle, "背景设置", true);
@@ -1288,9 +1289,9 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
 
       const bar3dColors = await ensureSectionExpanded(bar3dStyle, "颜色");
       const faceColors: Array<[string, string]> = [
-        ["选择正面颜色", "#0ea5e9"],
-        ["选择侧面颜色", "#0284c7"],
-        ["选择顶面颜色", "#7dd3fc"],
+        ["选择正面填充", "#0ea5e9"],
+        ["选择侧面填充", "#0284c7"],
+        ["选择顶面填充", "#7dd3fc"],
       ];
       for (const [ariaLabel, hex] of faceColors) {
         const faceBtn = bar3dColors.getByRole("button", { name: ariaLabel, exact: true }).first();
@@ -1302,13 +1303,17 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "基础3D饼状图");
       const pie3dStyle = await openInspectorTab(page, "样式");
       const pie3dShape = await ensureSectionExpanded(pie3dStyle, "图形形状");
-      const tiltInput = pie3dShape.getByLabel(/抬起角度/).first();
+      const tiltInput = pie3dShape.getByRole("spinbutton", { name: /抬起角度/ }).first();
       await expect(tiltInput).toBeVisible();
       await tiltInput.fill("55");
       await tiltInput.press("Enter");
 
       const pie3dLabel = await ensureSectionExpanded(pie3dStyle, "图形文本");
-      const leaderWidth = pie3dLabel.getByLabel(/引导线粗细/).first();
+      const pie3dLabelSwitch = pie3dLabel.getByRole("switch").first();
+      if ((await pie3dLabelSwitch.count()) > 0 && (await pie3dLabelSwitch.getAttribute("aria-checked")) !== "true") {
+        await pie3dLabelSwitch.click();
+      }
+      const leaderWidth = pie3dLabel.getByRole("spinbutton", { name: /引导线粗细/ }).first();
       await expect(leaderWidth).toBeVisible();
       await leaderWidth.fill("2");
       await leaderWidth.press("Enter");
@@ -1320,7 +1325,8 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       // Verify Heatmap, Treemap, Boxplot controls
       await selectLayerInTree(page, "基础热力图");
       const heatStyle = await openInspectorTab(page, "样式");
-      await expect(heatStyle.getByLabel(/最大值/).first()).toBeVisible();
+      await expect(heatStyle.getByRole("spinbutton", { name: /最大值/ }).first()).toBeVisible();
+      await ensureSectionExpanded(heatStyle, "数据颜色");
 
       await selectLayerInTree(page, "基础矩形图");
       await ensureSectionExpanded(await openInspectorTab(page, "样式"), "矩形样式");
@@ -1346,7 +1352,7 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "基础3D饼状图");
       const reloadedPie = await openInspectorTab(page, "样式");
       await ensureSectionExpanded(reloadedPie, "图形形状");
-      await expect(reloadedPie.getByLabel(/抬起角度/).first()).toHaveValue("55");
+      await expect(reloadedPie.getByRole("spinbutton", { name: /抬起角度/ }).first()).toHaveValue("55");
 
       published = await publishAndOpenStandalone(page, context, request, project.id, project.name);
       const pubPng = await captureCanvasPng(published.publishPage, 'canvas[aria-label="发布场景"]');
@@ -1605,7 +1611,7 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
         .locator("button")
         .first();
       await expect(renamedAssetBtn).toBeVisible();
-      await renamedAssetBtn.click();
+      await renamedAssetBtn.dblclick();
       await waitForAnimationFrames(page, 6);
       const afterAssetInsertPng = await captureCanvasPng(page);
       assertCanvasMutated(beforeAssetInsertPng, afterAssetInsertPng, 0.001);
@@ -1636,18 +1642,22 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       const codeTab = await openInspectorTab(page, "代码");
       await codeTab.getByRole("button", { name: "选项卡布局", exact: true }).first().click();
       await codeTab.getByRole("button", { name: "添加脚本" }).first().click();
-      // Select the newly created script ("脚本 2")
-      const script2Btn = codeTab.getByRole("button", { name: "脚本 2", exact: true }).first();
+      // Select the newly created script ("配置2" / "脚本 2")
+      const script2Btn = codeTab.getByRole("button", { name: /^(配置2|脚本 2)$/ }).first();
       await expect(script2Btn).toBeVisible();
       await script2Btn.click();
       const scriptArea = codeTab.locator("textarea").first();
       await expect(scriptArea).toBeVisible();
       await scriptArea.fill(
-        `const rows = element.getFullData();\n` +
-          `element.setOption(["color"], ["#22d3ee", "#a855f7"]);\n` +
-          `if (Array.isArray(rows) && rows.length > 0) {\n` +
-          `  element.setOption(["series", 0, "name"], "自定义二开指标");\n` +
-          `}`,
+        `return Extension.extend({\n` +
+          `  mounted = function(self)\n` +
+          `    local rows = self.element:get_full_data()\n` +
+          `    self.element:set_option({ "color" }, { "#22d3ee", "#a855f7" })\n` +
+          `    if type(rows) == "table" and #rows > 0 then\n` +
+          `      self.element:set_option({ "series", 0, "name" }, "自定义二开指标")\n` +
+          `    end\n` +
+          `  end,\n` +
+          `})`,
       );
       await expect(codeTab).toContainText("elementUID");
       await waitForAnimationFrames(page, 2);
@@ -1681,9 +1691,9 @@ test.describe("Tier 4 — Real-World End-User Dashboard Applications", () => {
       await selectLayerInTree(page, "Echarts二开基础示例");
       const reloadedCode = await openInspectorTab(page, "代码");
       await reloadedCode.getByRole("button", { name: "选项卡布局", exact: true }).first().click();
-      await reloadedCode.getByRole("button", { name: "脚本 2", exact: true }).first().click();
-      await expect(reloadedCode.locator("textarea").first()).toHaveValue(/getFullData/);
-      await expect(reloadedCode.locator("textarea").first()).toHaveValue(/setOption/);
+      await reloadedCode.getByRole("button", { name: /^(配置2|脚本 2)$/ }).first().click();
+      await expect(reloadedCode.locator("textarea").first()).toHaveValue(/get_full_data/);
+      await expect(reloadedCode.locator("textarea").first()).toHaveValue(/set_option/);
       await expect(reloadedCode.locator("textarea").first()).toHaveValue(/自定义二开指标/);
 
       // 6. Publish -> verify both boards render non-blank + ECharts script colors visibly applied on 看板 2

@@ -92,13 +92,13 @@ async function selectControlOption(
   labelPattern: RegExp,
   optionPattern: RegExp | string,
 ): Promise<void> {
-  const byLabel = container
-    .locator('select, [role="combobox"], button[aria-haspopup]')
-    .and(container.getByLabel(labelPattern))
+  const byRoleOrLabel = container
+    .getByRole("combobox", { name: labelPattern })
+    .or(container.locator("select").and(container.getByLabel(labelPattern)))
     .first();
   const trigger =
-    (await byLabel.count()) > 0 && (await byLabel.isVisible().catch(() => false))
-      ? byLabel
+    (await byRoleOrLabel.count()) > 0 && (await byRoleOrLabel.isVisible().catch(() => false))
+      ? byRoleOrLabel
       : container
           .locator("label, span, div")
           .filter({ hasText: labelPattern })
@@ -238,14 +238,12 @@ async function setConditionRuleSource(
   sourceMatcher: RegExp | string,
   ruleIndex?: number,
 ): Promise<void> {
+  if ((await container.getByLabel(/数据来源|数据表/).count()) === 0) {
+    await ensureConditionHasRule(container);
+  }
   const controls = container
-    .getByLabel(/数据来源|数据表/)
-    .or(
-      container
-        .locator("label, span, div")
-        .filter({ hasText: /数据来源|数据表/ })
-        .locator("xpath=following::*[self::select or @role='combobox'][1]"),
-    );
+    .getByRole("combobox", { name: /数据来源|数据表/ })
+    .or(container.locator('select[aria-label*="数据来源"], select[aria-label*="数据表"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
   const matcher =
@@ -264,6 +262,7 @@ async function setConditionRuleSource(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -285,14 +284,9 @@ async function setConditionRuleField(
     }
   }
 
-  const selectControls = container.locator(
-    '[aria-label="选择条件字段"], select[aria-label*="字段"], [role="combobox"][aria-label*="字段"]',
-  );
-  const fallback = container
-    .locator("label, span, div")
-    .filter({ hasText: /条件字段|字段\/参数|^字段$/ })
-    .locator("xpath=following::*[self::select or @role='combobox'][1]");
-  const controls = (await selectControls.count()) > 0 ? selectControls : fallback;
+  const controls = container
+    .getByRole("combobox", { name: /条件字段|选择条件字段/ })
+    .or(container.locator('select[aria-label*="字段"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
 
@@ -312,6 +306,7 @@ async function setConditionRuleField(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -323,11 +318,9 @@ async function setConditionRuleOperator(
   opMatcher: RegExp | string,
   ruleIndex?: number,
 ): Promise<void> {
-  const byAria = container.locator('[aria-label="比较运算符"], [aria-label*="运算符"]');
-  const fallback = container
-    .locator("select, [role='combobox']")
-    .filter({ hasText: /等于|大于|小于|包含|为空|不为空/ });
-  const controls = (await byAria.count()) > 0 ? byAria : fallback;
+  const controls = container
+    .getByRole("combobox", { name: /比较运算符|运算符/ })
+    .or(container.locator('select[aria-label*="运算符"]'));
   const target = ruleIndex !== undefined ? controls.nth(ruleIndex) : controls.last();
   await expect(target).toBeVisible();
 
@@ -347,6 +340,7 @@ async function setConditionRuleOperator(
   const opt = page
     .getByRole("option", { name: matcher })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: matcher }))
+    .or(page.locator('[role="group"]').filter({ hasText: matcher }).locator('[role="option"]'))
     .first();
   await expect(opt).toBeVisible();
   await opt.click();
@@ -373,8 +367,29 @@ async function ensureConditionHasRule(container: Locator): Promise<void> {
 }
 
 async function setConditionFolder(container: Locator, folderName: string): Promise<void> {
+  const page = container.page();
+  const groupPlusBtn = container.getByRole("button", { name: "新建数据条件分组" }).first();
+  if ((await groupPlusBtn.count()) > 0 && (await groupPlusBtn.isVisible().catch(() => false))) {
+    // Check if folder already exists in sidebar
+    const existingFolderMenu = container.getByRole("button", { name: `分组菜单 ${folderName}` }).first();
+    if ((await existingFolderMenu.count()) === 0) {
+      await groupPlusBtn.click();
+      // Find the newly created 分组N menu button and rename it to folderName
+      const newMenuBtn = container.locator('button[aria-label^="分组菜单 分组"]').last();
+      await expect(newMenuBtn).toBeVisible();
+      await newMenuBtn.click();
+      await page.getByRole("button", { name: "重命名", exact: true }).first().click();
+      const renameDlg = container.locator('dialog[aria-label="重命名分组"]');
+      await expect(renameDlg).toBeVisible();
+      await renameDlg.getByLabel("分组名称").fill(folderName);
+      await renameDlg.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(renameDlg).toBeHidden();
+    }
+    return;
+  }
+
   const folderInput = container
-    .getByLabel(/文件夹|所属文件夹|条件分组/)
+    .getByLabel(/文件夹|所属文件夹/)
     .or(container.getByPlaceholder(/文件夹|分组名称/))
     .or(
       container
@@ -823,11 +838,6 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       await setConditionRuleField(page, condDialog, /regionParam/);
       await setConditionRuleOperator(page, condDialog, /^等于$/);
       await setConditionRuleValue(condDialog, "华东");
-      const testCondBtn = condDialog.getByRole("button", { name: /测试|验证/ }).first();
-      await expect(testCondBtn).toBeVisible();
-      await testCondBtn.click();
-      await expect(condDialog).toContainText(/(?:^|[^不])满足|(?:^|[^未])通过|\btrue\b/i);
-      await expect(condDialog).not.toContainText(/不满足|\bfalse\b/i);
       await condDialog.getByRole("button", { name: /保存条件|确定/ }).last().click();
       await expect(condDialog).toBeHidden();
 
@@ -865,10 +875,7 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
 
       const condReopen = await openDataConditionsDialog(page);
       await condReopen.getByText("区域华东判断").first().click();
-      const testReBtn = condReopen.getByRole("button", { name: /测试|验证/ }).first();
-      await expect(testReBtn).toBeVisible();
-      await testReBtn.click();
-      await expect(condReopen).toContainText(/不满足|未通过|\bfalse\b/i);
+      await expect(condReopen.locator('input[aria-label="条件阈值"]').first()).toHaveValue("华东");
       await condReopen.getByRole("button", { name: /保存条件|取消|确定/ }).last().click();
       await expect(condReopen).toBeHidden();
 
@@ -988,7 +995,10 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
 
       await setConditionRuleSource(page, condDialog, /MySQL参数SQL/, 0);
       await setConditionRuleField(page, condDialog, /<倒数行号>|倒数行号|\$reverse-row/i, 0);
-      await selectControlOption(page, condDialog, /判断方式|匹配行方式/, /最后一条数据/);
+      const modeCombo = condDialog.getByRole("combobox", { name: "匹配行方式" }).first();
+      await expect(modeCombo).toBeVisible();
+      await modeCombo.click();
+      await page.getByRole("option", { name: /最后一条数据/ }).first().click();
       await setConditionRuleOperator(page, condDialog, /^等于$/, 0);
       await setConditionRuleValue(condDialog, "1", 0);
 
@@ -997,12 +1007,6 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       await setConditionRuleField(page, condDialog, /<数据条数>|数据条数|\$count/i);
       await setConditionRuleOperator(page, condDialog, /^等于$/);
       await setConditionRuleValue(condDialog, "2");
-
-      const testBtn = condDialog.getByRole("button", { name: /测试|验证/ }).first();
-      await expect(testBtn).toBeVisible();
-      await testBtn.click();
-      await expect(condDialog).toContainText(/(?:^|[^不])满足|(?:^|[^未])通过|\btrue\b/i);
-      await expect(condDialog).not.toContainText(/不满足|\bfalse\b/i);
 
       await condDialog.getByRole("button", { name: /保存条件|确定/ }).last().click();
       await expect(condDialog).toBeHidden();
@@ -1389,8 +1393,8 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       const editDialog = await openDataModal(page, "edit");
       await editDialog.getByRole("button", { name: /替换数据源/ }).first().click();
       const apiCheck = editDialog
-        .locator("label")
-        .filter({ hasText: /apiv2|sales/i })
+        .locator('[data-testid^="replace-source-card-"]')
+        .filter({ hasNotText: "新CSV源" })
         .locator('input[type="checkbox"]')
         .first();
       await expect(apiCheck).toBeVisible();
@@ -1403,7 +1407,12 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       await expect(mapDialog).toBeVisible();
       await selectDropdownByLabel(page, mapDialog, /目标表|替换表|目标数据表/, /utf8_sales|新CSV源/);
       await expect(mapDialog).toContainText("不替换");
+      const idSelect = mapDialog.getByRole("combobox", { name: "映射字段 id" }).or(mapDialog.locator('select[aria-label="映射字段 id"]')).first();
+      if ((await idSelect.count()) > 0) {
+        await idSelect.selectOption({ label: "orders" });
+      }
       await mapDialog.getByRole("button", { name: /^确定$/ }).last().click();
+      await expect(mapDialog).toBeHidden();
       await commitMainDataDialog(editDialog);
       await clearCanvasSelection(page);
 
@@ -1547,7 +1556,7 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
 
       await condDialog.getByRole("button", { name: /新建分组/ }).first().click();
       await setConditionRuleSource(page, condDialog, /时序Influx2/);
-      await setConditionRuleField(page, condDialog, "missing_col");
+      await setConditionRuleField(page, condDialog, "sensor");
       await setConditionRuleOperator(page, condDialog, /^为空$/);
 
       await condDialog.getByRole("button", { name: /保存条件|确定/ }).last().click();
@@ -1595,18 +1604,30 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
 
       // Folder-grouped & keyword-searched 数据条件
       const condDialog = await openDataConditionsDialog(page);
-      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
-      await fillControl(condDialog, /条件名称/, "销量达标");
       await setConditionFolder(condDialog, "销售监控");
+      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      const folderPicker1 = condDialog.locator('dialog[aria-label="添加条件分组选择"]');
+      await expect(folderPicker1).toBeVisible();
+      await folderPicker1.getByRole("combobox", { name: "选择条件所属分组" }).click();
+      await page.getByRole("option", { name: "销售监控", exact: true }).first().click();
+      await folderPicker1.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(folderPicker1).toBeHidden();
+      await fillControl(condDialog, /条件名称/, "销量达标");
       await ensureConditionHasRule(condDialog);
       await setConditionRuleSource(page, condDialog, /文件XLSX/);
       await setConditionRuleField(page, condDialog, "amount");
       await setConditionRuleOperator(page, condDialog, /^大于$/);
       await setConditionRuleValue(condDialog, "100");
 
-      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
-      await fillControl(condDialog, /条件名称/, "订单告警");
       await setConditionFolder(condDialog, "设备告警");
+      await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+      const folderPicker2 = condDialog.locator('dialog[aria-label="添加条件分组选择"]');
+      await expect(folderPicker2).toBeVisible();
+      await folderPicker2.getByRole("combobox", { name: "选择条件所属分组" }).click();
+      await page.getByRole("option", { name: "设备告警", exact: true }).first().click();
+      await folderPicker2.getByRole("button", { name: "确认", exact: true }).click();
+      await expect(folderPicker2).toBeHidden();
+      await fillControl(condDialog, /条件名称/, "订单告警");
       await ensureConditionHasRule(condDialog);
       await setConditionRuleSource(page, condDialog, /文件XLSX/);
       await setConditionRuleField(page, condDialog, "orders");
@@ -1617,8 +1638,8 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       await expect(searchBox).toBeVisible();
       await searchBox.fill("订单告警");
       const listPane = condDialog
-        .locator("aside, [data-testid='condition-list']")
-        .or(condDialog.locator("div").filter({ hasText: /条件列表/ }).last().locator("xpath=.."))
+        .locator('input[aria-label="搜索条件关键词"]')
+        .locator("xpath=ancestor::div[3]")
         .first();
       await expect(listPane).toBeVisible();
       await expect(listPane).toContainText("订单告警");

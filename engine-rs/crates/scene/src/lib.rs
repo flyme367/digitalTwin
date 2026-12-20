@@ -18,9 +18,10 @@ pub use camera::{
 };
 
 pub use geometry::{
-    ArtboardTransform, Rect2D, ResizeHandle, SnapAxis, SnapGuide, SnapResizeInput,
-    board_rect_to_world, compute_artboard_viewport, layer_rect_on_board, solve_snap_move,
-    solve_snap_resize,
+    ArtboardTransform, Rect2D, ResizeHandle, SnapAxis, SnapDistanceLine, SnapGuide,
+    SnapResizeInput, SnapSolveOutput, board_rect_to_world, compute_artboard_viewport,
+    layer_rect_on_board, solve_snap_move, solve_snap_move_ex, solve_snap_resize,
+    solve_snap_resize_ex,
 };
 pub use hit_test::{
     WHALETWIN_DRAG_BAR_BOARD_HEIGHT_PX, hit_test_2d_layers, hit_test_resize_handle,
@@ -50,14 +51,14 @@ pub use twin_v2::{
     TwinPathTrailKind, TwinPbrMaterialConfig, TwinPhysicsConfig, TwinPopupMode, TwinPopupShowMode,
     TwinPostProcessSettings, TwinPrimitiveShape, TwinPropValue, TwinRenderQualitySettings,
     TwinResolutionMode, TwinSceneDimensionMode, TwinSceneDocument, TwinSceneNode,
-    TwinSceneSettings, TwinScriptLanguage, TwinShadowKind, TwinShadowRangeMode, TwinSkySettings,
+    TwinSceneSettings, TwinShadowKind, TwinShadowRangeMode, TwinSkySettings,
     TwinSkyType, TwinSsrSettings, TwinStreamerDirection, TwinSunSettings, TwinTerrainFlattenZone,
     TwinTilesColorRule, TwinToneMappingKind, TwinTransform3d, TwinTransparencyMode,
     TwinVegetationInstance, TwinVideoFusionKind, TwinViewportShading, TwinVignetteSettings,
     TwinVolumetricCloudSettings, TwinWaterKind, TwinWaterMaterialConfig, TwinWaterSurfaceType,
     TwinWaterWaveKind, TwinWaterWaveshape, TwinWeatherKind, TwinWeatherSettings,
     TwinWorldOriginPreset, TwinWorldOriginSettings, WEB_MERCATOR_MAX_LAT_DEG,
-    clamp_twin_web_mercator_bounds, clamp_web_mercator_lat, detect_extension_script_language,
+    clamp_twin_web_mercator_bounds, clamp_web_mercator_lat,
     enu_origin_distance_m, inspect_twin_gis_guards, local_origin_distance_m,
     strip_extension_script_pragmas,
 };

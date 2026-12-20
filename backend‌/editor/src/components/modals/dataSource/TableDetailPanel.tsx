@@ -88,8 +88,33 @@ export function TableDetailPanel({
   const [renaming, setRenaming] = useState(false)
   const [tableNameDraft, setTableNameDraft] = useState(table.name)
   const [aliasDrafts, setAliasDrafts] = useState<Record<string, string>>({})
+  const [colTypeMenu, setColTypeMenu] = useState<{
+    colName: string
+    colIndex: number
+    originalName: string
+    x: number
+    y: number
+  } | null>(null)
   const renameInputRef = useRef<HTMLInputElement | null>(null)
   const skipRenameBlurCommitRef = useRef(false)
+
+  useEffect(() => {
+    if (!colTypeMenu || typeof window === "undefined") return
+    const closeMenu = () => setColTypeMenu(null)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        closeMenu()
+      }
+    }
+    window.addEventListener("click", closeMenu)
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => {
+      window.removeEventListener("click", closeMenu)
+      window.removeEventListener("keydown", onKeyDown, true)
+    }
+  }, [colTypeMenu])
 
   const isStaticFile = isStaticTextRefreshSource(source)
   const currentPreset = isStaticFile ? "follow_source" : resolveTablePresetId(table.refreshPolicy)
@@ -294,9 +319,21 @@ export function TableDetailPanel({
     onUpdateTableSchema(source.id, table.id, nextSchemas, nextTypes)
   }
 
-  const handleFieldTypeChange = (schema: DataColumnSchema, nextType: ColumnDataType) => {
+  const handleFieldTypeChange = (
+    schema: DataColumnSchema,
+    nextType: ColumnDataType,
+    colIndex?: number,
+  ) => {
     const orig = schema.originalName || schema.name
-    const nextSchemas: DataColumnSchema[] = schemas.map((item) => {
+    const canMatchIndex =
+      typeof colIndex === "number" &&
+      colIndex >= 0 &&
+      colIndex < schemas.length &&
+      (schemas[colIndex]!.originalName || schemas[colIndex]!.name) === orig
+    const nextSchemas: DataColumnSchema[] = schemas.map((item, idx) => {
+      if (canMatchIndex) {
+        return idx === colIndex ? { ...item, type: nextType } : item
+      }
       const itemOrig = item.originalName || item.name
       return itemOrig === orig ? { ...item, type: nextType } : item
     })
@@ -488,20 +525,43 @@ export function TableDetailPanel({
                     <th className="w-12 border-b border-r border-border px-2.5 py-1.5 text-center font-medium text-muted-foreground">
                       #
                     </th>
-                    {displayColumns.map((col) => (
-                      <th
-                        key={col}
-                        aria-label={col}
-                        className="border-b border-r border-border px-2.5 py-1.5 font-medium whitespace-nowrap last:border-r-0"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span>{col}</span>
-                          <span className="font-mono text-[10px] font-normal text-muted-foreground">
-                            {columnTypeToShortBadge(resolvedTable.columnTypes[col])}
-                          </span>
-                        </div>
-                      </th>
-                    ))}
+                    {displayColumns.map((col, colIdx) => {
+                      const matchedSchema =
+                        schemas[colIdx] ??
+                        schemas.find(
+                          (s) =>
+                            (s.alias?.trim() || s.name || s.originalName) === col ||
+                            s.originalName === col,
+                        )
+                      const targetOriginalName =
+                        matchedSchema?.originalName || matchedSchema?.name || col
+                      return (
+                        <th
+                          key={`${col}-${colIdx}`}
+                          aria-label={col}
+                          title="右键修改字段数据类型"
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setColTypeMenu({
+                              colName: col,
+                              colIndex: colIdx,
+                              originalName: targetOriginalName,
+                              x: e.clientX,
+                              y: e.clientY,
+                            })
+                          }}
+                          className="cursor-context-menu border-b border-r border-border px-2.5 py-1.5 font-medium whitespace-nowrap last:border-r-0 hover:bg-secondary"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{col}</span>
+                            <span className="font-mono text-[10px] font-normal text-muted-foreground">
+                              {columnTypeToShortBadge(resolvedTable.columnTypes[col])}
+                            </span>
+                          </div>
+                        </th>
+                      )
+                    })}
                   </tr>
                 </thead>
                 <tbody>
@@ -513,7 +573,7 @@ export function TableDetailPanel({
                       <td className="border-r border-border/60 px-2.5 py-1.5 text-center text-muted-foreground">
                         {rowIdx + 1}
                       </td>
-                      {displayColumns.map((col) => {
+                      {displayColumns.map((col, colIdx) => {
                         const { text: displayText, title: titleText } =
                           formatPreviewCellWithFallback(
                             row[col],
@@ -524,7 +584,7 @@ export function TableDetailPanel({
                           )
                         return (
                           <td
-                            key={`${rowIdx}-${col}`}
+                            key={`${rowIdx}-${col}-${colIdx}`}
                             className="max-w-xs truncate border-r border-border/60 px-2.5 py-1.5 text-foreground/90 last:border-r-0"
                             title={titleText}
                           >
@@ -555,14 +615,14 @@ export function TableDetailPanel({
                 </tr>
               </thead>
               <tbody>
-                {schemas.map((col) => {
+                {schemas.map((col, colIdx) => {
                   const orig = col.originalName || col.name
                   const displayAlias =
                     aliasDrafts[orig] !== undefined
                       ? aliasDrafts[orig]
                       : (col.alias?.trim() || col.name || orig)
                   return (
-                    <tr key={orig} className="border-b border-border/60 hover:bg-secondary/20">
+                    <tr key={`${orig}-${colIdx}`} className="border-b border-border/60 hover:bg-secondary/20">
                       <td className="border-r border-border/60 px-3 py-1.5">
                         <Input
                           value={displayAlias}
@@ -611,6 +671,70 @@ export function TableDetailPanel({
           )}
         </div>
       )}
+
+      {colTypeMenu ? (
+        <div
+          role="menu"
+          tabIndex={-1}
+          aria-label={`修改字段 ${colTypeMenu.colName} 数据类型`}
+          style={{ left: colTypeMenu.x, top: colTypeMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation()
+              setColTypeMenu(null)
+            }
+          }}
+          className="fixed z-[90] min-w-[144px] rounded-md border border-border bg-popover p-1 text-xs text-popover-foreground shadow-lg"
+        >
+          <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+            修改字段类型：{colTypeMenu.colName}
+          </div>
+          {ALL_COLUMN_TYPE_OPTIONS.map((opt) => {
+            const indexedSchema =
+              colTypeMenu.colIndex >= 0 && colTypeMenu.colIndex < schemas.length
+                ? schemas[colTypeMenu.colIndex]
+                : undefined
+            const targetSchema =
+              (indexedSchema &&
+              (indexedSchema.originalName || indexedSchema.name) === colTypeMenu.originalName
+                ? indexedSchema
+                : undefined) ??
+              schemas.find(
+                (s) =>
+                  (s.originalName || s.name) === colTypeMenu.originalName ||
+                  (s.alias?.trim() || s.name || s.originalName) === colTypeMenu.colName,
+              ) ?? {
+                name: colTypeMenu.colName,
+                originalName: colTypeMenu.originalName,
+                type: resolvedTable.columnTypes[colTypeMenu.colName] ?? "string",
+              }
+            const active = targetSchema.type === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  handleFieldTypeChange(targetSchema, opt.value, colTypeMenu.colIndex)
+                  setColTypeMenu(null)
+                  onToast?.(`字段「${colTypeMenu.colName}」已修改为${opt.label}`, "success")
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between rounded px-2 py-1.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground",
+                  active && "bg-primary/15 font-medium text-primary",
+                )}
+              >
+                <span>{opt.label}</span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {columnTypeToShortBadge(opt.value)}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
     </div>
   )
 }

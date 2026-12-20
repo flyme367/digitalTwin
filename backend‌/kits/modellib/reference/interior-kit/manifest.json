@@ -1,0 +1,3382 @@
+{
+  "category": "室内家具",
+  "subGroup": "模型套件",
+  "slug": "interior-kit",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "bed-1",
+      "name": "床Ⅰ",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/bed-1.webp",
+      "glbUrl": "glb/interior-kit/bed-1.glb",
+      "approxSizeMeters": [
+        1.94,
+        1.16,
+        2.2
+      ],
+      "description": "模型套件 · 室内家具（床Ⅰ，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "床Ⅰ",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_bed-1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "GothicBed_01",
+          "gltfMaterialName": "GothicBed_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_bed-1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "室内家具",
+        "床Ⅰ",
+        "bed-1"
+      ]
+    },
+    {
+      "id": "sofa-1",
+      "name": "沙发Ⅰ",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/sofa-1.webp",
+      "glbUrl": "glb/interior-kit/sofa-1.glb",
+      "approxSizeMeters": [
+        2.26,
+        0.96,
+        0.94
+      ],
+      "description": "模型套件 · 室内家具（沙发Ⅰ，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "沙发Ⅰ",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_sofa-1_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_sofa-1_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "sofa_03_fringe",
+          "gltfMaterialName": "sofa_03_fringe",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_sofa-1_leaf"
+          ]
+        },
+        {
+          "name": "sofa_03",
+          "gltfMaterialName": "sofa_03",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_sofa-1_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "室内家具",
+        "沙发Ⅰ",
+        "sofa-1"
+      ]
+    },
+    {
+      "id": "desk-chair",
+      "name": "桌椅套装",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/desk-chair.webp",
+      "glbUrl": "glb/interior-kit/desk-chair.glb",
+      "approxSizeMeters": [
+        1.5,
+        0.8,
+        1.82
+      ],
+      "description": "模型套件 · 室内家具（桌椅套装，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "桌椅套装",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_desk-chair_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_bookbox_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cbpost_+0.19_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cbpost_-0.19_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_ch_back_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_ch_seat_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cleg_+0.19_+0.18_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cleg_+0.19_-0.18_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cleg_-0.19_+0.18_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_cleg_-0.19_-0.18_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_leg_+0.59_+0.31_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_leg_+0.59_-0.31_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_leg_-0.59_+0.31_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_leg_-0.59_-0.31_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_desk-chair_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_desk-chair_dark_m",
+          "gltfMaterialName": "MAT_int_desk-chair_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_desk-chair_apron_2",
+            "SM_int_desk-chair_cbpost_+0.19_15",
+            "SM_int_desk-chair_cbpost_-0.19_12",
+            "SM_int_desk-chair_cleg_+0.19_+0.18_14",
+            "SM_int_desk-chair_cleg_+0.19_-0.18_13",
+            "SM_int_desk-chair_cleg_-0.19_+0.18_11",
+            "SM_int_desk-chair_cleg_-0.19_-0.18_10",
+            "SM_int_desk-chair_leg_+0.59_+0.31_6",
+            "SM_int_desk-chair_leg_+0.59_-0.31_5",
+            "SM_int_desk-chair_leg_-0.59_+0.31_4",
+            "SM_int_desk-chair_leg_-0.59_-0.31_3"
+          ]
+        },
+        {
+          "name": "MAT_int_desk-chair_oak",
+          "gltfMaterialName": "MAT_int_desk-chair_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_desk-chair_bookbox_7",
+            "SM_int_desk-chair_ch_back_9",
+            "SM_int_desk-chair_ch_seat_8",
+            "SM_int_desk-chair_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "室内家具",
+        "桌椅套装",
+        "desk-chair"
+      ]
+    },
+    {
+      "id": "int-sofa-l",
+      "name": "现代布艺L型沙发",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-sofa-l.webp",
+      "glbUrl": "glb/interior-kit/int-sofa-l.glb",
+      "approxSizeMeters": [
+        2.8,
+        0.9,
+        1.9
+      ],
+      "description": "模型套件 · 室内家具（现代布艺L型沙发，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "现代布艺L型沙发",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-sofa-l_arm_+1.22_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_arm_-1.22_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_back_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_chaise_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_cush_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_cush_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_cush_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_leg_+1.11_+0.36_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_leg_+1.11_-0.36_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_leg_-1.11_+0.36_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-sofa-l_leg_-1.11_-0.36_9",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-sofa-l_fabric",
+          "gltfMaterialName": "MAT_int_int-sofa-l_fabric",
+          "albedoColor": "#64748b",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-sofa-l_arm_+1.22_4",
+            "SM_int_int-sofa-l_arm_-1.22_3",
+            "SM_int_int-sofa-l_back_2",
+            "SM_int_int-sofa-l_base_1",
+            "SM_int_int-sofa-l_chaise_8"
+          ]
+        },
+        {
+          "name": "MAT_int_int-sofa-l_cfab",
+          "gltfMaterialName": "MAT_int_int-sofa-l_cfab",
+          "albedoColor": "#e6e1d6",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-sofa-l_cush_0_5",
+            "SM_int_int-sofa-l_cush_1_6",
+            "SM_int_int-sofa-l_cush_2_7"
+          ]
+        },
+        {
+          "name": "MAT_int_int-sofa-l_brass",
+          "gltfMaterialName": "MAT_int_int-sofa-l_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-sofa-l_leg_+1.11_+0.36_12",
+            "SM_int_int-sofa-l_leg_+1.11_-0.36_11",
+            "SM_int_int-sofa-l_leg_-1.11_+0.36_10",
+            "SM_int_int-sofa-l_leg_-1.11_-0.36_9"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "现代布艺L型沙发",
+        "int-sofa-l"
+      ]
+    },
+    {
+      "id": "int-sofa-single",
+      "name": "单人休闲扶手沙发",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-sofa-single.webp",
+      "glbUrl": "glb/interior-kit/int-sofa-single.glb",
+      "approxSizeMeters": [
+        1.0,
+        0.88,
+        0.95
+      ],
+      "description": "模型套件 · 室内家具（单人休闲扶手沙发，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "单人休闲扶手沙发",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-sofa-single",
+              "type": "内联库模型节点",
+              "children": [
+                {
+                  "name": "SM_int_int-sofa-single_primitive0",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_int_int-sofa-single_primitive1",
+                  "type": "内联库高性能模型"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "modern_arm_chair_01_legs",
+          "gltfMaterialName": "modern_arm_chair_01_legs",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-sofa-single_primitive0"
+          ]
+        },
+        {
+          "name": "modern_arm_chair_01_pillow",
+          "gltfMaterialName": "modern_arm_chair_01_pillow",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-sofa-single_primitive1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "单人休闲扶手沙发",
+        "int-sofa-single"
+      ]
+    },
+    {
+      "id": "int-coffee-table",
+      "name": "大理石圆茶几",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-coffee-table.webp",
+      "glbUrl": "glb/interior-kit/int-coffee-table.glb",
+      "approxSizeMeters": [
+        1.1,
+        0.45,
+        1.1
+      ],
+      "description": "模型套件 · 室内家具（大理石圆茶几，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大理石圆茶几",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-coffee-table_leg_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-coffee-table_leg_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-coffee-table_leg_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-coffee-table_marble_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-coffee-table_brass",
+          "gltfMaterialName": "MAT_int_int-coffee-table_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-coffee-table_leg_0_2",
+            "SM_int_int-coffee-table_leg_1_3",
+            "SM_int_int-coffee-table_leg_2_4"
+          ]
+        },
+        {
+          "name": "MAT_int_int-coffee-table_marble",
+          "gltfMaterialName": "MAT_int_int-coffee-table_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-coffee-table_marble_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "大理石圆茶几",
+        "int-coffee-table"
+      ]
+    },
+    {
+      "id": "int-tv-console",
+      "name": "简约实木电视柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-tv-console.webp",
+      "glbUrl": "glb/interior-kit/int-tv-console.glb",
+      "approxSizeMeters": [
+        2.2,
+        0.55,
+        0.48
+      ],
+      "description": "模型套件 · 室内家具（简约实木电视柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "简约实木电视柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-tv-console_console_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-tv-console_tv_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-tv-console_tv_ui_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-tv-console_walnut",
+          "gltfMaterialName": "MAT_int_int-tv-console_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-tv-console_console_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-tv-console_dark_m",
+          "gltfMaterialName": "MAT_int_int-tv-console_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-tv-console_tv_2"
+          ]
+        },
+        {
+          "name": "MAT_int_int-tv-console_tv_s",
+          "gltfMaterialName": "MAT_int_int-tv-console_tv_s",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.2,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-tv-console_tv_ui_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "简约实木电视柜",
+        "int-tv-console"
+      ]
+    },
+    {
+      "id": "int-dining-table",
+      "name": "六人实木餐桌椅组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-dining-table.webp",
+      "glbUrl": "glb/interior-kit/int-dining-table.glb",
+      "approxSizeMeters": [
+        2.0,
+        0.78,
+        1.1
+      ],
+      "description": "模型套件 · 室内家具（六人实木餐桌椅组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "六人实木餐桌椅组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-dining-table_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_+1_0_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_+1_1_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_+1_2_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_-1_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_-1_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_db_-1_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_0_+0.18_+0.18_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_0_+0.18_-0.18_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_0_-0.18_+0.18_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_0_-0.18_-0.18_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_1_+0.18_+0.18_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_1_+0.18_-0.18_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_1_-0.18_+0.18_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_1_-0.18_-0.18_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_2_+0.18_+0.18_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_2_+0.18_-0.18_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_2_-0.18_+0.18_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_+1_2_-0.18_-0.18_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_0_+0.18_+0.18_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_0_+0.18_-0.18_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_0_-0.18_+0.18_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_0_-0.18_-0.18_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_1_+0.18_+0.18_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_1_+0.18_-0.18_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_1_-0.18_+0.18_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_1_-0.18_-0.18_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_2_+0.18_+0.18_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_2_+0.18_-0.18_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_2_-0.18_+0.18_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_dl_-1_2_-0.18_-0.18_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_+1_0_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_+1_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_+1_2_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_-1_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_-1_1_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_ds_-1_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_leg_+0.92_+0.56_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_leg_+0.92_-0.56_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_leg_-0.92_+0.56_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_leg_-0.92_-0.56_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-dining-table_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-dining-table_dark_m",
+          "gltfMaterialName": "MAT_int_int-dining-table_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-dining-table_apron_2",
+            "SM_int_int-dining-table_leg_+0.92_+0.56_6",
+            "SM_int_int-dining-table_leg_+0.92_-0.56_5",
+            "SM_int_int-dining-table_leg_-0.92_+0.56_4",
+            "SM_int_int-dining-table_leg_-0.92_-0.56_3"
+          ]
+        },
+        {
+          "name": "MAT_int_int-dining-table_walnut",
+          "gltfMaterialName": "MAT_int_int-dining-table_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-dining-table_db_+1_0_26",
+            "SM_int_int-dining-table_db_+1_1_32",
+            "SM_int_int-dining-table_db_+1_2_38",
+            "SM_int_int-dining-table_db_-1_0_8",
+            "SM_int_int-dining-table_db_-1_1_14",
+            "SM_int_int-dining-table_db_-1_2_20",
+            "SM_int_int-dining-table_dl_+1_0_+0.18_+0.18_30",
+            "SM_int_int-dining-table_dl_+1_0_+0.18_-0.18_29",
+            "SM_int_int-dining-table_dl_+1_0_-0.18_+0.18_28",
+            "SM_int_int-dining-table_dl_+1_0_-0.18_-0.18_27",
+            "SM_int_int-dining-table_dl_+1_1_+0.18_+0.18_36",
+            "SM_int_int-dining-table_dl_+1_1_+0.18_-0.18_35",
+            "SM_int_int-dining-table_dl_+1_1_-0.18_+0.18_34",
+            "SM_int_int-dining-table_dl_+1_1_-0.18_-0.18_33",
+            "SM_int_int-dining-table_dl_+1_2_+0.18_+0.18_42",
+            "SM_int_int-dining-table_dl_+1_2_+0.18_-0.18_41",
+            "SM_int_int-dining-table_dl_+1_2_-0.18_+0.18_40",
+            "SM_int_int-dining-table_dl_+1_2_-0.18_-0.18_39",
+            "SM_int_int-dining-table_dl_-1_0_+0.18_+0.18_12",
+            "SM_int_int-dining-table_dl_-1_0_+0.18_-0.18_11",
+            "SM_int_int-dining-table_dl_-1_0_-0.18_+0.18_10",
+            "SM_int_int-dining-table_dl_-1_0_-0.18_-0.18_9",
+            "SM_int_int-dining-table_dl_-1_1_+0.18_+0.18_18",
+            "SM_int_int-dining-table_dl_-1_1_+0.18_-0.18_17",
+            "SM_int_int-dining-table_dl_-1_1_-0.18_+0.18_16",
+            "SM_int_int-dining-table_dl_-1_1_-0.18_-0.18_15",
+            "SM_int_int-dining-table_dl_-1_2_+0.18_+0.18_24",
+            "SM_int_int-dining-table_dl_-1_2_+0.18_-0.18_23",
+            "SM_int_int-dining-table_dl_-1_2_-0.18_+0.18_22",
+            "SM_int_int-dining-table_dl_-1_2_-0.18_-0.18_21",
+            "SM_int_int-dining-table_top_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-dining-table_cfab",
+          "gltfMaterialName": "MAT_int_int-dining-table_cfab",
+          "albedoColor": "#e6e1d6",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-dining-table_ds_+1_0_25",
+            "SM_int_int-dining-table_ds_+1_1_31",
+            "SM_int_int-dining-table_ds_+1_2_37",
+            "SM_int_int-dining-table_ds_-1_0_7",
+            "SM_int_int-dining-table_ds_-1_1_13",
+            "SM_int_int-dining-table_ds_-1_2_19"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "六人实木餐桌椅组",
+        "int-dining-table"
+      ]
+    },
+    {
+      "id": "int-wardrobe-door",
+      "name": "四门衣柜组合",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-wardrobe-door.webp",
+      "glbUrl": "glb/interior-kit/int-wardrobe-door.glb",
+      "approxSizeMeters": [
+        2.0,
+        2.2,
+        0.62
+      ],
+      "description": "模型套件 · 室内家具（四门衣柜组合，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "四门衣柜组合",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-wardrobe-door_0",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-wardrobe-door_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-wardrobe-door_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-wardrobe-door_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-wardrobe-door_4",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "chinese_cabinet",
+          "gltfMaterialName": "chinese_cabinet",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-wardrobe-door_0",
+            "SM_int_int-wardrobe-door_1",
+            "SM_int_int-wardrobe-door_2",
+            "SM_int_int-wardrobe-door_3",
+            "SM_int_int-wardrobe-door_4"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "四门衣柜组合",
+        "int-wardrobe-door"
+      ]
+    },
+    {
+      "id": "int-bookshelf-tall",
+      "name": "开放式铁艺书架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-bookshelf-tall.webp",
+      "glbUrl": "glb/interior-kit/int-bookshelf-tall.glb",
+      "approxSizeMeters": [
+        1.6,
+        2.1,
+        0.42
+      ],
+      "description": "模型套件 · 室内家具（开放式铁艺书架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "开放式铁艺书架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-bookshelf-tall",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "wooden_bookshelf_worn",
+          "gltfMaterialName": "wooden_bookshelf_worn",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-bookshelf-tall"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "开放式铁艺书架",
+        "int-bookshelf-tall"
+      ]
+    },
+    {
+      "id": "int-kitchen-island",
+      "name": "现代厨房中岛台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-kitchen-island.webp",
+      "glbUrl": "glb/interior-kit/int-kitchen-island.glb",
+      "approxSizeMeters": [
+        2.2,
+        0.92,
+        1.0
+      ],
+      "description": "模型套件 · 室内家具（现代厨房中岛台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "现代厨房中岛台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-kitchen-island_base_cab_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_counter_top_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_drw_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_drw_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_drw_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_faucet_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_sink_basin_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_base_+0.52_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_base_-0.52_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_leg_+0.52_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_leg_-0.52_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_seat_+0.52_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_st_seat_-0.52_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_waterfall_+1.08_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-island_waterfall_-1.08_6",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-kitchen-island_walnut",
+          "gltfMaterialName": "MAT_int_int-kitchen-island_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-kitchen-island_base_cab_1",
+            "SM_int_int-kitchen-island_drw_0_2",
+            "SM_int_int-kitchen-island_drw_1_3",
+            "SM_int_int-kitchen-island_drw_2_4"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-island_marble",
+          "gltfMaterialName": "MAT_int_int-kitchen-island_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-kitchen-island_counter_top_5",
+            "SM_int_int-kitchen-island_waterfall_+1.08_7",
+            "SM_int_int-kitchen-island_waterfall_-1.08_6"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-island_chr",
+          "gltfMaterialName": "MAT_int_int-kitchen-island_chr",
+          "albedoColor": "#e2e8f0",
+          "metallic": 0.95,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-kitchen-island_faucet_9"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-island_dark_m",
+          "gltfMaterialName": "MAT_int_int-kitchen-island_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-kitchen-island_sink_basin_8",
+            "SM_int_int-kitchen-island_st_base_+0.52_15",
+            "SM_int_int-kitchen-island_st_base_-0.52_12",
+            "SM_int_int-kitchen-island_st_leg_+0.52_14",
+            "SM_int_int-kitchen-island_st_leg_-0.52_11"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-island_cfab",
+          "gltfMaterialName": "MAT_int_int-kitchen-island_cfab",
+          "albedoColor": "#e6e1d6",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-kitchen-island_st_seat_+0.52_13",
+            "SM_int_int-kitchen-island_st_seat_-0.52_10"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "现代厨房中岛台",
+        "int-kitchen-island"
+      ]
+    },
+    {
+      "id": "int-kitchen-cabinet",
+      "name": "整体厨柜操作台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-kitchen-cabinet.webp",
+      "glbUrl": "glb/interior-kit/int-kitchen-cabinet.glb",
+      "approxSizeMeters": [
+        2.8,
+        2.1,
+        0.65
+      ],
+      "description": "模型套件 · 室内家具（整体厨柜操作台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "整体厨柜操作台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-kitchen-cabinet_backsplash_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_cooktop_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_counter_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_hood_canopy_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_hood_chimney_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_ldoor_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_ldoor_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_ldoor_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_ldoor_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_lhdl_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_lhdl_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_lhdl_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_lhdl_3_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_lower_cab_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_upper_l_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-kitchen-cabinet_upper_r_15",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-kitchen-cabinet_marble",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_backsplash_12",
+            "SM_int_int-kitchen-cabinet_counter_10"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-cabinet_dark_m",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_cooktop_11"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-cabinet_chr",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_chr",
+          "albedoColor": "#e2e8f0",
+          "metallic": 0.95,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_hood_canopy_13",
+            "SM_int_int-kitchen-cabinet_hood_chimney_14"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-cabinet_white",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_ldoor_0_2",
+            "SM_int_int-kitchen-cabinet_ldoor_1_4",
+            "SM_int_int-kitchen-cabinet_ldoor_2_6",
+            "SM_int_int-kitchen-cabinet_ldoor_3_8",
+            "SM_int_int-kitchen-cabinet_lower_cab_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-cabinet_brass",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_lhdl_0_3",
+            "SM_int_int-kitchen-cabinet_lhdl_1_5",
+            "SM_int_int-kitchen-cabinet_lhdl_2_7",
+            "SM_int_int-kitchen-cabinet_lhdl_3_9"
+          ]
+        },
+        {
+          "name": "MAT_int_int-kitchen-cabinet_oak",
+          "gltfMaterialName": "MAT_int_int-kitchen-cabinet_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-kitchen-cabinet_upper_l_16",
+            "SM_int_int-kitchen-cabinet_upper_r_15"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "整体厨柜操作台",
+        "int-kitchen-cabinet"
+      ]
+    },
+    {
+      "id": "int-bed-king",
+      "name": "双人主卧大床",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-bed-king.webp",
+      "glbUrl": "glb/interior-kit/int-bed-king.glb",
+      "approxSizeMeters": [
+        2.1,
+        1.15,
+        2.3
+      ],
+      "description": "模型套件 · 室内家具（双人主卧大床，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "双人主卧大床",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-bed-king_duvet_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-bed-king_frame_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-bed-king_headboard_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-bed-king_mattress_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-bed-king_pillow_+0.5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-bed-king_pillow_-0.5_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-bed-king_duvet",
+          "gltfMaterialName": "MAT_int_int-bed-king_duvet",
+          "albedoColor": "#475569",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_int_int-bed-king_duvet_4"
+          ]
+        },
+        {
+          "name": "MAT_int_int-bed-king_walnut",
+          "gltfMaterialName": "MAT_int_int-bed-king_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-bed-king_frame_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-bed-king_fabric",
+          "gltfMaterialName": "MAT_int_int-bed-king_fabric",
+          "albedoColor": "#64748b",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-bed-king_headboard_2"
+          ]
+        },
+        {
+          "name": "MAT_int_int-bed-king_cfab",
+          "gltfMaterialName": "MAT_int_int-bed-king_cfab",
+          "albedoColor": "#e6e1d6",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-bed-king_mattress_3",
+            "SM_int_int-bed-king_pillow_+0.5_6",
+            "SM_int_int-bed-king_pillow_-0.5_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "双人主卧大床",
+        "int-bed-king"
+      ]
+    },
+    {
+      "id": "int-bedside-table",
+      "name": "床头柜台灯组合",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-bedside-table.webp",
+      "glbUrl": "glb/interior-kit/int-bedside-table.glb",
+      "approxSizeMeters": [
+        0.55,
+        0.72,
+        0.45
+      ],
+      "description": "模型套件 · 室内家具（床头柜台灯组合，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "床头柜台灯组合",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-bedside-table",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "ClassicNightstand_01",
+          "gltfMaterialName": "ClassicNightstand_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-bedside-table"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "床头柜台灯组合",
+        "int-bedside-table"
+      ]
+    },
+    {
+      "id": "int-office-workstation-4",
+      "name": "四人办公卡位组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-office-workstation-4.webp",
+      "glbUrl": "glb/interior-kit/int-office-workstation-4.glb",
+      "approxSizeMeters": [
+        2.8,
+        1.15,
+        1.5
+      ],
+      "description": "模型套件 · 室内家具（四人办公卡位组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "四人办公卡位组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-office-workstation-4_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_divider_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_leg_+1.14_+0.56_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_leg_+1.14_-0.56_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_leg_-1.14_+0.56_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_leg_-1.14_-0.56_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mfoot_+0.65_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mfoot_-0.65_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mneck_+0.65_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mneck_-0.65_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mon_+0.65_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mon_-0.65_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mscr_+0.65_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_mscr_-0.65_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-4_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-office-workstation-4_dark_m",
+          "gltfMaterialName": "MAT_int_int-office-workstation-4_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-office-workstation-4_apron_2",
+            "SM_int_int-office-workstation-4_leg_+1.14_+0.56_6",
+            "SM_int_int-office-workstation-4_leg_+1.14_-0.56_5",
+            "SM_int_int-office-workstation-4_leg_-1.14_+0.56_4",
+            "SM_int_int-office-workstation-4_leg_-1.14_-0.56_3",
+            "SM_int_int-office-workstation-4_mfoot_+0.65_12",
+            "SM_int_int-office-workstation-4_mfoot_-0.65_8",
+            "SM_int_int-office-workstation-4_mneck_+0.65_13",
+            "SM_int_int-office-workstation-4_mneck_-0.65_9",
+            "SM_int_int-office-workstation-4_mon_+0.65_14",
+            "SM_int_int-office-workstation-4_mon_-0.65_10"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-4_glass",
+          "gltfMaterialName": "MAT_int_int-office-workstation-4_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-office-workstation-4_divider_7"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-4_mon_ui",
+          "gltfMaterialName": "MAT_int_int-office-workstation-4_mon_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.2,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-office-workstation-4_mscr_+0.65_15",
+            "SM_int_int-office-workstation-4_mscr_-0.65_11"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-4_oak",
+          "gltfMaterialName": "MAT_int_int-office-workstation-4_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-office-workstation-4_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "四人办公卡位组",
+        "int-office-workstation-4"
+      ]
+    },
+    {
+      "id": "int-office-workstation-2",
+      "name": "双人对称工位",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-office-workstation-2.webp",
+      "glbUrl": "glb/interior-kit/int-office-workstation-2.glb",
+      "approxSizeMeters": [
+        1.6,
+        1.15,
+        1.4
+      ],
+      "description": "模型套件 · 室内家具（双人对称工位，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "双人对称工位",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-office-workstation-2_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_divider_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_leg_+0.92_+0.42_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_leg_+0.92_-0.42_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_leg_-0.92_+0.42_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_leg_-0.92_-0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_mfoot_+0.00_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_mneck_+0.00_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_mon_+0.00_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_mscr_+0.00_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-office-workstation-2_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-office-workstation-2_dark_m",
+          "gltfMaterialName": "MAT_int_int-office-workstation-2_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-office-workstation-2_apron_2",
+            "SM_int_int-office-workstation-2_leg_+0.92_+0.42_6",
+            "SM_int_int-office-workstation-2_leg_+0.92_-0.42_5",
+            "SM_int_int-office-workstation-2_leg_-0.92_+0.42_4",
+            "SM_int_int-office-workstation-2_leg_-0.92_-0.42_3",
+            "SM_int_int-office-workstation-2_mfoot_+0.00_8",
+            "SM_int_int-office-workstation-2_mneck_+0.00_9",
+            "SM_int_int-office-workstation-2_mon_+0.00_10"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-2_glass",
+          "gltfMaterialName": "MAT_int_int-office-workstation-2_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-office-workstation-2_divider_7"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-2_mon_ui",
+          "gltfMaterialName": "MAT_int_int-office-workstation-2_mon_ui",
+          "albedoColor": "#ffffff",
+          "metallic": 0.05,
+          "roughness": 0.28,
+          "emissiveColor": "#ffffff",
+          "emissiveIntensity": 1.2,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-office-workstation-2_mscr_+0.00_11"
+          ]
+        },
+        {
+          "name": "MAT_int_int-office-workstation-2_oak",
+          "gltfMaterialName": "MAT_int_int-office-workstation-2_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-office-workstation-2_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "双人对称工位",
+        "int-office-workstation-2"
+      ]
+    },
+    {
+      "id": "int-conf-table-long",
+      "name": "大型长条会议桌",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-conf-table-long.webp",
+      "glbUrl": "glb/interior-kit/int-conf-table-long.glb",
+      "approxSizeMeters": [
+        4.2,
+        0.78,
+        1.5
+      ],
+      "description": "模型套件 · 室内家具（大型长条会议桌，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大型长条会议桌",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-conf-table-long_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-conf-table-long_leg_+1.41_+0.56_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-conf-table-long_leg_+1.41_-0.56_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-conf-table-long_leg_-1.41_+0.56_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-conf-table-long_leg_-1.41_-0.56_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-conf-table-long_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-conf-table-long_dark_m",
+          "gltfMaterialName": "MAT_int_int-conf-table-long_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-conf-table-long_apron_2",
+            "SM_int_int-conf-table-long_leg_+1.41_+0.56_6",
+            "SM_int_int-conf-table-long_leg_+1.41_-0.56_5",
+            "SM_int_int-conf-table-long_leg_-1.41_+0.56_4",
+            "SM_int_int-conf-table-long_leg_-1.41_-0.56_3"
+          ]
+        },
+        {
+          "name": "MAT_int_int-conf-table-long_oak",
+          "gltfMaterialName": "MAT_int_int-conf-table-long_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-conf-table-long_top_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "大型长条会议桌",
+        "int-conf-table-long"
+      ]
+    },
+    {
+      "id": "int-conf-chair",
+      "name": "会议室网布座椅",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-conf-chair.webp",
+      "glbUrl": "glb/interior-kit/int-conf-chair.glb",
+      "approxSizeMeters": [
+        0.65,
+        1.05,
+        0.65
+      ],
+      "description": "模型套件 · 室内家具（会议室网布座椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "会议室网布座椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-conf-chair",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "dining_chair_02",
+          "gltfMaterialName": "dining_chair_02",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-conf-chair"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "会议室网布座椅",
+        "int-conf-chair"
+      ]
+    },
+    {
+      "id": "int-file-cabinet",
+      "name": "钢制三层资料文件柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-file-cabinet.webp",
+      "glbUrl": "glb/interior-kit/int-file-cabinet.glb",
+      "approxSizeMeters": [
+        0.95,
+        1.85,
+        0.45
+      ],
+      "description": "模型套件 · 室内家具（钢制三层资料文件柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "钢制三层资料文件柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-file-cabinet_body_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_drw_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_drw_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_drw_2_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_drw_3_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_hdl_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_hdl_1_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_hdl_2_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-file-cabinet_hdl_3_9",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-file-cabinet_st_cab",
+          "gltfMaterialName": "MAT_int_int-file-cabinet_st_cab",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.68,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_int_int-file-cabinet_body_1",
+            "SM_int_int-file-cabinet_drw_0_2",
+            "SM_int_int-file-cabinet_drw_1_4",
+            "SM_int_int-file-cabinet_drw_2_6",
+            "SM_int_int-file-cabinet_drw_3_8"
+          ]
+        },
+        {
+          "name": "MAT_int_int-file-cabinet_dark_m",
+          "gltfMaterialName": "MAT_int_int-file-cabinet_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-file-cabinet_hdl_0_3",
+            "SM_int_int-file-cabinet_hdl_1_5",
+            "SM_int_int-file-cabinet_hdl_2_7",
+            "SM_int_int-file-cabinet_hdl_3_9"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "钢制三层资料文件柜",
+        "int-file-cabinet"
+      ]
+    },
+    {
+      "id": "int-reception-counter",
+      "name": "企业大厅前台台面",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-reception-counter.webp",
+      "glbUrl": "glb/interior-kit/int-reception-counter.glb",
+      "approxSizeMeters": [
+        3.0,
+        1.08,
+        0.95
+      ],
+      "description": "模型套件 · 室内家具（企业大厅前台台面，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "企业大厅前台台面",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-reception-counter_inner_desk_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_led_strip_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_lower_body_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_marble_upper_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_1_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_5_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_6_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_7_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_8_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_9_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_10_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_11_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_slat_12_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-reception-counter_toekick_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-reception-counter_oak",
+          "gltfMaterialName": "MAT_int_int-reception-counter_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-reception-counter_inner_desk_18"
+          ]
+        },
+        {
+          "name": "MAT_int_int-reception-counter_rec_g",
+          "gltfMaterialName": "MAT_int_int-reception-counter_rec_g",
+          "albedoColor": "#fef3c7",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fff4c8",
+          "emissiveIntensity": 2.973,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-reception-counter_led_strip_17"
+          ]
+        },
+        {
+          "name": "MAT_int_int-reception-counter_walnut",
+          "gltfMaterialName": "MAT_int_int-reception-counter_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-reception-counter_lower_body_2",
+            "SM_int_int-reception-counter_slat_0_3",
+            "SM_int_int-reception-counter_slat_1_4",
+            "SM_int_int-reception-counter_slat_2_5",
+            "SM_int_int-reception-counter_slat_3_6",
+            "SM_int_int-reception-counter_slat_4_7",
+            "SM_int_int-reception-counter_slat_5_8",
+            "SM_int_int-reception-counter_slat_6_9",
+            "SM_int_int-reception-counter_slat_7_10",
+            "SM_int_int-reception-counter_slat_8_11",
+            "SM_int_int-reception-counter_slat_9_12",
+            "SM_int_int-reception-counter_slat_10_13",
+            "SM_int_int-reception-counter_slat_11_14",
+            "SM_int_int-reception-counter_slat_12_15"
+          ]
+        },
+        {
+          "name": "MAT_int_int-reception-counter_marble",
+          "gltfMaterialName": "MAT_int_int-reception-counter_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-reception-counter_marble_upper_16"
+          ]
+        },
+        {
+          "name": "MAT_int_int-reception-counter_brass",
+          "gltfMaterialName": "MAT_int_int-reception-counter_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-reception-counter_toekick_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "企业大厅前台台面",
+        "int-reception-counter"
+      ]
+    },
+    {
+      "id": "int-bar-stool",
+      "name": "高脚吧台椅",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-bar-stool.webp",
+      "glbUrl": "glb/interior-kit/int-bar-stool.glb",
+      "approxSizeMeters": [
+        0.48,
+        0.95,
+        0.48
+      ],
+      "description": "模型套件 · 室内家具（高脚吧台椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "高脚吧台椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-bar-stool",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "Bar Chair",
+          "gltfMaterialName": "Bar Chair",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-bar-stool"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "高脚吧台椅",
+        "int-bar-stool"
+      ]
+    },
+    {
+      "id": "int-lab-bench",
+      "name": "实验室中央实验台",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-lab-bench.webp",
+      "glbUrl": "glb/interior-kit/int-lab-bench.glb",
+      "approxSizeMeters": [
+        2.8,
+        0.9,
+        1.2
+      ],
+      "description": "模型套件 · 室内家具（实验室中央实验台，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "实验室中央实验台",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-lab-bench_apron_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_faucet_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_leg_+1.14_+0.42_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_leg_+1.14_-0.42_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_leg_-1.14_+0.42_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_leg_-1.14_-0.42_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_lped_+0.83_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_lped_-0.83_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_reagent_shelf_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_rpost_+0.00_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_rpost_+0.99_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_rpost_-0.99_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-lab-bench_top_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-lab-bench_dark_m",
+          "gltfMaterialName": "MAT_int_int-lab-bench_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-lab-bench_apron_2",
+            "SM_int_int-lab-bench_leg_+1.14_+0.42_6",
+            "SM_int_int-lab-bench_leg_+1.14_-0.42_5",
+            "SM_int_int-lab-bench_leg_-1.14_+0.42_4",
+            "SM_int_int-lab-bench_leg_-1.14_-0.42_3",
+            "SM_int_int-lab-bench_rpost_+0.00_10",
+            "SM_int_int-lab-bench_rpost_+0.99_11",
+            "SM_int_int-lab-bench_rpost_-0.99_9",
+            "SM_int_int-lab-bench_top_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-lab-bench_brass",
+          "gltfMaterialName": "MAT_int_int-lab-bench_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-lab-bench_faucet_13"
+          ]
+        },
+        {
+          "name": "MAT_int_int-lab-bench_white",
+          "gltfMaterialName": "MAT_int_int-lab-bench_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-lab-bench_lped_+0.83_8",
+            "SM_int_int-lab-bench_lped_-0.83_7"
+          ]
+        },
+        {
+          "name": "MAT_int_int-lab-bench_glass",
+          "gltfMaterialName": "MAT_int_int-lab-bench_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-lab-bench_reagent_shelf_12"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "实验室中央实验台",
+        "int-lab-bench"
+      ]
+    },
+    {
+      "id": "int-fume-hood",
+      "name": "实验室通风橱柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-fume-hood.webp",
+      "glbUrl": "glb/interior-kit/int-fume-hood.glb",
+      "approxSizeMeters": [
+        1.5,
+        2.2,
+        0.85
+      ],
+      "description": "模型套件 · 室内家具（实验室通风橱柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "实验室通风橱柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-fume-hood_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-fume-hood_glass_box_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-fume-hood_top_cap_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-fume-hood_white",
+          "gltfMaterialName": "MAT_int_int-fume-hood_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-fume-hood_base_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-fume-hood_glass",
+          "gltfMaterialName": "MAT_int_int-fume-hood_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-fume-hood_glass_box_2"
+          ]
+        },
+        {
+          "name": "MAT_int_int-fume-hood_dark_m",
+          "gltfMaterialName": "MAT_int_int-fume-hood_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-fume-hood_top_cap_3"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "实验室通风橱柜",
+        "int-fume-hood"
+      ]
+    },
+    {
+      "id": "int-display-showcase",
+      "name": "展厅玻璃陈列展柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-display-showcase.webp",
+      "glbUrl": "glb/interior-kit/int-display-showcase.glb",
+      "approxSizeMeters": [
+        1.4,
+        2.0,
+        0.65
+      ],
+      "description": "模型套件 · 室内家具（展厅玻璃陈列展柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "展厅玻璃陈列展柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-display-showcase_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-display-showcase_glass_box_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-display-showcase_top_cap_3",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-display-showcase_walnut",
+          "gltfMaterialName": "MAT_int_int-display-showcase_walnut",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.46,
+          "meshNames": [
+            "SM_int_int-display-showcase_base_1",
+            "SM_int_int-display-showcase_top_cap_3"
+          ]
+        },
+        {
+          "name": "MAT_int_int-display-showcase_glass",
+          "gltfMaterialName": "MAT_int_int-display-showcase_glass",
+          "albedoColor": "#8fb8d6",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.46,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-display-showcase_glass_box_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "展厅玻璃陈列展柜",
+        "int-display-showcase"
+      ]
+    },
+    {
+      "id": "int-display-island",
+      "name": "零售中岛陈列货架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-display-island.webp",
+      "glbUrl": "glb/interior-kit/int-display-island.glb",
+      "approxSizeMeters": [
+        2.0,
+        1.45,
+        0.9
+      ],
+      "description": "模型套件 · 室内家具（零售中岛陈列货架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "零售中岛陈列货架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-display-island",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "Shelf_01",
+          "gltfMaterialName": "Shelf_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-display-island"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "零售中岛陈列货架",
+        "int-display-island"
+      ]
+    },
+    {
+      "id": "int-supermarket-shelf",
+      "name": "商超双面货架",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-supermarket-shelf.webp",
+      "glbUrl": "glb/interior-kit/int-supermarket-shelf.glb",
+      "approxSizeMeters": [
+        2.2,
+        1.9,
+        0.95
+      ],
+      "description": "模型套件 · 室内家具（商超双面货架，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "商超双面货架",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-supermarket-shelf",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "steel_frame_shelves_01",
+          "gltfMaterialName": "steel_frame_shelves_01",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-supermarket-shelf"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "商超双面货架",
+        "int-supermarket-shelf"
+      ]
+    },
+    {
+      "id": "int-locker-bank",
+      "name": "员工更衣储物柜组",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-locker-bank.webp",
+      "glbUrl": "glb/interior-kit/int-locker-bank.glb",
+      "approxSizeMeters": [
+        1.8,
+        1.95,
+        0.5
+      ],
+      "description": "模型套件 · 室内家具（员工更衣储物柜组，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "员工更衣储物柜组",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-locker-bank_carcass_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_0_0_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_0_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_1_0_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_1_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_2_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_hdl_2_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_0_0_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_0_1_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_1_0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_1_1_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_2_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_ld_2_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_0_0_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_0_1_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_1_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_1_1_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_2_0_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-locker-bank_vent_2_1_19",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-locker-bank_st_lck",
+          "gltfMaterialName": "MAT_int_int-locker-bank_st_lck",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.65,
+          "roughness": 0.38,
+          "meshNames": [
+            "SM_int_int-locker-bank_carcass_2",
+            "SM_int_int-locker-bank_ld_0_0_3",
+            "SM_int_int-locker-bank_ld_0_1_6",
+            "SM_int_int-locker-bank_ld_1_0_9",
+            "SM_int_int-locker-bank_ld_1_1_12",
+            "SM_int_int-locker-bank_ld_2_0_15",
+            "SM_int_int-locker-bank_ld_2_1_18"
+          ]
+        },
+        {
+          "name": "MAT_int_int-locker-bank_dark_m",
+          "gltfMaterialName": "MAT_int_int-locker-bank_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-locker-bank_hdl_0_0_5",
+            "SM_int_int-locker-bank_hdl_0_1_8",
+            "SM_int_int-locker-bank_hdl_1_0_11",
+            "SM_int_int-locker-bank_hdl_1_1_14",
+            "SM_int_int-locker-bank_hdl_2_0_17",
+            "SM_int_int-locker-bank_hdl_2_1_20",
+            "SM_int_int-locker-bank_plinth_1",
+            "SM_int_int-locker-bank_vent_0_0_4",
+            "SM_int_int-locker-bank_vent_0_1_7",
+            "SM_int_int-locker-bank_vent_1_0_10",
+            "SM_int_int-locker-bank_vent_1_1_13",
+            "SM_int_int-locker-bank_vent_2_0_16",
+            "SM_int_int-locker-bank_vent_2_1_19"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "员工更衣储物柜组",
+        "int-locker-bank"
+      ]
+    },
+    {
+      "id": "int-potted-ficus",
+      "name": "室内大型绿植盆栽",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-potted-ficus.webp",
+      "glbUrl": "glb/interior-kit/int-potted-ficus.glb",
+      "approxSizeMeters": [
+        0.7,
+        1.65,
+        0.7
+      ],
+      "description": "模型套件 · 室内家具（室内大型绿植盆栽，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "室内大型绿植盆栽",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-potted-ficus_0",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-potted-ficus_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-potted-ficus_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "potted_plant_02_pot",
+          "gltfMaterialName": "potted_plant_02_pot",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-potted-ficus_0",
+            "SM_int_int-potted-ficus_2"
+          ]
+        },
+        {
+          "name": "potted_plant_02_leaves",
+          "gltfMaterialName": "potted_plant_02_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-potted-ficus_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "室内大型绿植盆栽",
+        "int-potted-ficus"
+      ]
+    },
+    {
+      "id": "int-partition-screen",
+      "name": "办公磨砂玻璃隔断",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-partition-screen.webp",
+      "glbUrl": "glb/interior-kit/int-partition-screen.glb",
+      "approxSizeMeters": [
+        2.4,
+        1.8,
+        0.15
+      ],
+      "description": "模型套件 · 室内家具（办公磨砂玻璃隔断，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "办公磨砂玻璃隔断",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-partition-screen_acoustic_low_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_foot_+1.18_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_foot_-1.18_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_frosted_hi_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_post_+1.18_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_post_-1.18_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_rail_bot_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_rail_mid_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-partition-screen_rail_top_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-partition-screen_part_fab",
+          "gltfMaterialName": "MAT_int_int-partition-screen_part_fab",
+          "albedoColor": "#94a3b8",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_int_int-partition-screen_acoustic_low_8"
+          ]
+        },
+        {
+          "name": "MAT_int_int-partition-screen_dark_m",
+          "gltfMaterialName": "MAT_int_int-partition-screen_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-partition-screen_foot_+1.18_3",
+            "SM_int_int-partition-screen_foot_-1.18_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-partition-screen_part_gl",
+          "gltfMaterialName": "MAT_int_int-partition-screen_part_gl",
+          "albedoColor": "#cfe2f2",
+          "metallic": 0.08,
+          "roughness": 0.18,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.52,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-partition-screen_frosted_hi_9"
+          ]
+        },
+        {
+          "name": "MAT_int_int-partition-screen_part_alu",
+          "gltfMaterialName": "MAT_int_int-partition-screen_part_alu",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.86,
+          "roughness": 0.28,
+          "meshNames": [
+            "SM_int_int-partition-screen_post_+1.18_4",
+            "SM_int_int-partition-screen_post_-1.18_2",
+            "SM_int_int-partition-screen_rail_bot_5",
+            "SM_int_int-partition-screen_rail_mid_6",
+            "SM_int_int-partition-screen_rail_top_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "办公磨砂玻璃隔断",
+        "int-partition-screen"
+      ]
+    },
+    {
+      "id": "int-pendant-ring",
+      "name": "环形吊灯灯具",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-pendant-ring.webp",
+      "glbUrl": "glb/interior-kit/int-pendant-ring.glb",
+      "approxSizeMeters": [
+        1.1,
+        0.8,
+        1.1
+      ],
+      "description": "模型套件 · 室内家具（环形吊灯灯具，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "环形吊灯灯具",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-pendant-ring",
+              "type": "内联库模型节点",
+              "children": [
+                {
+                  "name": "SM_int_int-pendant-ring_primitive0",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_int_int-pendant-ring_primitive1",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_int_int-pendant-ring_primitive2",
+                  "type": "内联库高性能模型"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "modern_ceiling_lamp_01_glass",
+          "gltfMaterialName": "modern_ceiling_lamp_01_glass",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-pendant-ring_primitive0"
+          ]
+        },
+        {
+          "name": "modern_ceiling_lamp_01",
+          "gltfMaterialName": "modern_ceiling_lamp_01",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-pendant-ring_primitive1"
+          ]
+        },
+        {
+          "name": "modern_ceiling_globe",
+          "gltfMaterialName": "modern_ceiling_globe",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "emissiveColor": "#cfc2b7",
+          "emissiveIntensity": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-pendant-ring_primitive2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "环形吊灯灯具",
+        "int-pendant-ring"
+      ]
+    },
+    {
+      "id": "int-floor-lamp",
+      "name": "现代落地阅读灯",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-floor-lamp.webp",
+      "glbUrl": "glb/interior-kit/int-floor-lamp.glb",
+      "approxSizeMeters": [
+        0.45,
+        1.75,
+        0.45
+      ],
+      "description": "模型套件 · 室内家具（现代落地阅读灯，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "现代落地阅读灯",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-floor-lamp_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-floor-lamp_shade_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-floor-lamp_stem_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-floor-lamp_marble",
+          "gltfMaterialName": "MAT_int_int-floor-lamp_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-floor-lamp_base_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-floor-lamp_lamp_glow",
+          "gltfMaterialName": "MAT_int_int-floor-lamp_lamp_glow",
+          "albedoColor": "#fef3c7",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fff4c8",
+          "emissiveIntensity": 4.163,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-floor-lamp_shade_3"
+          ]
+        },
+        {
+          "name": "MAT_int_int-floor-lamp_brass",
+          "gltfMaterialName": "MAT_int_int-floor-lamp_brass",
+          "albedoColor": "#d4af37",
+          "metallic": 0.92,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_int_int-floor-lamp_stem_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "现代落地阅读灯",
+        "int-floor-lamp"
+      ]
+    },
+    {
+      "id": "int-projector-screen",
+      "name": "会议投影大屏白板",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-projector-screen.webp",
+      "glbUrl": "glb/interior-kit/int-projector-screen.glb",
+      "approxSizeMeters": [
+        2.6,
+        1.6,
+        0.18
+      ],
+      "description": "模型套件 · 室内家具（会议投影大屏白板，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "会议投影大屏白板",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-projector-screen_0",
+              "type": "内联库模型节点",
+              "children": [
+                {
+                  "name": "SM_int_int-projector-screen_0_primitive0",
+                  "type": "内联库高性能模型"
+                },
+                {
+                  "name": "SM_int_int-projector-screen_0_primitive1",
+                  "type": "内联库高性能模型"
+                }
+              ]
+            },
+            {
+              "name": "SM_int_int-projector-screen_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "projector_screen_frame",
+          "gltfMaterialName": "projector_screen_frame",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-projector-screen_0_primitive0",
+            "SM_int_int-projector-screen_1"
+          ]
+        },
+        {
+          "name": "projector_screen",
+          "gltfMaterialName": "projector_screen",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-projector-screen_0_primitive1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "会议投影大屏白板",
+        "int-projector-screen"
+      ]
+    },
+    {
+      "id": "int-water-dispenser",
+      "name": "立式直饮水机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-water-dispenser.webp",
+      "glbUrl": "glb/interior-kit/int-water-dispenser.glb",
+      "approxSizeMeters": [
+        0.42,
+        1.22,
+        0.42
+      ],
+      "description": "模型套件 · 室内家具（立式直饮水机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "立式直饮水机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-water-dispenser_body_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-water-dispenser_carboy_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-water-dispenser_white",
+          "gltfMaterialName": "MAT_int_int-water-dispenser_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-water-dispenser_body_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-water-dispenser_jug",
+          "gltfMaterialName": "MAT_int_int-water-dispenser_jug",
+          "albedoColor": "#38bdf8",
+          "metallic": 0.12,
+          "roughness": 0.07,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.58,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_int_int-water-dispenser_carboy_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "立式直饮水机",
+        "int-water-dispenser"
+      ]
+    },
+    {
+      "id": "int-copier-mfp",
+      "name": "商用高速复合一体机",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-copier-mfp.webp",
+      "glbUrl": "glb/interior-kit/int-copier-mfp.glb",
+      "approxSizeMeters": [
+        0.72,
+        1.15,
+        0.68
+      ],
+      "description": "模型套件 · 室内家具（商用高速复合一体机，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "商用高速复合一体机",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-copier-mfp_base_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-copier-mfp_panel_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-copier-mfp_scanner_top_2",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-copier-mfp_white",
+          "gltfMaterialName": "MAT_int_int-copier-mfp_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-copier-mfp_base_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-copier-mfp_dark_m",
+          "gltfMaterialName": "MAT_int_int-copier-mfp_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-copier-mfp_panel_3",
+            "SM_int_int-copier-mfp_scanner_top_2"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "商用高速复合一体机",
+        "int-copier-mfp"
+      ]
+    },
+    {
+      "id": "int-vanity-bath",
+      "name": "卫生间洗手台镜柜",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-vanity-bath.webp",
+      "glbUrl": "glb/interior-kit/int-vanity-bath.glb",
+      "approxSizeMeters": [
+        1.2,
+        1.9,
+        0.55
+      ],
+      "description": "模型套件 · 室内家具（卫生间洗手台镜柜，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "卫生间洗手台镜柜",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-vanity-bath_back_wall_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-vanity-bath_basin_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-vanity-bath_cab_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-vanity-bath_counter_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-vanity-bath_mirror_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-vanity-bath_marble",
+          "gltfMaterialName": "MAT_int_int-vanity-bath_marble",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-vanity-bath_back_wall_3",
+            "SM_int_int-vanity-bath_counter_2"
+          ]
+        },
+        {
+          "name": "MAT_int_int-vanity-bath_white",
+          "gltfMaterialName": "MAT_int_int-vanity-bath_white",
+          "albedoColor": "#f1f5f9",
+          "metallic": 0.12,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_int_int-vanity-bath_basin_4"
+          ]
+        },
+        {
+          "name": "MAT_int_int-vanity-bath_oak",
+          "gltfMaterialName": "MAT_int_int-vanity-bath_oak",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "meshNames": [
+            "SM_int_int-vanity-bath_cab_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-vanity-bath_bmir",
+          "gltfMaterialName": "MAT_int_int-vanity-bath_bmir",
+          "albedoColor": "#e2e8f0",
+          "metallic": 0.96,
+          "roughness": 0.06,
+          "meshNames": [
+            "SM_int_int-vanity-bath_mirror_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "卫生间洗手台镜柜",
+        "int-vanity-bath"
+      ]
+    },
+    {
+      "id": "int-waiting-bench",
+      "name": "大厅三人联排候诊椅",
+      "tertiaryTag": "",
+      "premium": true,
+      "thumb": "thumbs/interior-kit/int-waiting-bench.webp",
+      "glbUrl": "glb/interior-kit/int-waiting-bench.glb",
+      "approxSizeMeters": [
+        1.9,
+        0.82,
+        0.65
+      ],
+      "description": "模型套件 · 室内家具（大厅三人联排候诊椅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "大厅三人联排候诊椅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_int_int-waiting-bench_arm_+0.82_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_arm_-0.82_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_beam_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_leg_+0.82_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_leg_-0.82_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_pad_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_pad_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_pad_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_shell_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_shell_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_int_int-waiting-bench_shell_2_10",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_int_int-waiting-bench_chr",
+          "gltfMaterialName": "MAT_int_int-waiting-bench_chr",
+          "albedoColor": "#e2e8f0",
+          "metallic": 0.95,
+          "roughness": 0.14,
+          "meshNames": [
+            "SM_int_int-waiting-bench_arm_+0.82_5",
+            "SM_int_int-waiting-bench_arm_-0.82_3",
+            "SM_int_int-waiting-bench_leg_+0.82_4",
+            "SM_int_int-waiting-bench_leg_-0.82_2",
+            "SM_int_int-waiting-bench_shell_0_6",
+            "SM_int_int-waiting-bench_shell_1_8",
+            "SM_int_int-waiting-bench_shell_2_10"
+          ]
+        },
+        {
+          "name": "MAT_int_int-waiting-bench_dark_m",
+          "gltfMaterialName": "MAT_int_int-waiting-bench_dark_m",
+          "albedoColor": "#27303d",
+          "metallic": 0.82,
+          "roughness": 0.34,
+          "meshNames": [
+            "SM_int_int-waiting-bench_beam_1"
+          ]
+        },
+        {
+          "name": "MAT_int_int-waiting-bench_fabric",
+          "gltfMaterialName": "MAT_int_int-waiting-bench_fabric",
+          "albedoColor": "#64748b",
+          "metallic": 0.0,
+          "roughness": 0.86,
+          "meshNames": [
+            "SM_int_int-waiting-bench_pad_0_7",
+            "SM_int_int-waiting-bench_pad_1_9",
+            "SM_int_int-waiting-bench_pad_2_11"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "模型套件",
+        "室内家具",
+        "大厅三人联排候诊椅",
+        "int-waiting-bench"
+      ]
+    }
+  ]
+}

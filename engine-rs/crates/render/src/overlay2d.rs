@@ -508,13 +508,38 @@ pub fn paint_surface_2d(
         }
         if w > 0 && h > 0 && rgba.len() == (w as usize) * (h as usize) * 4 {
             let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-            let handle = ctx.load_texture(key.clone(), image, TextureOptions::LINEAR);
+            let tex_options = if key.starts_with("map2d:") && !key.starts_with("map2d:icon:") {
+                TextureOptions {
+                    magnification: egui::TextureFilter::Linear,
+                    minification: egui::TextureFilter::Linear,
+                    wrap_mode: egui::TextureWrapMode::ClampToEdge,
+                    mipmap_mode: Some(egui::TextureFilter::Linear),
+                }
+            } else {
+                TextureOptions::LINEAR
+            };
+            let handle = ctx.load_texture(key.clone(), image, tex_options);
             let tex_id = handle.id();
             state
                 .textures
                 .insert(key.clone(), (tex_id, [w as f32, h as f32]));
             state.owned_egui_textures.insert(key, handle);
         }
+    }
+    if state.has_world_relief_layer()
+        && !state
+            .textures
+            .contains_key(digitaltwin_media::world_relief::WORLD_CLOUD_ATLAS_KEY)
+    {
+        let (w, h, rgba) = digitaltwin_media::world_relief::generate_world_cloud_atlas_rgba();
+        let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let key = digitaltwin_media::world_relief::WORLD_CLOUD_ATLAS_KEY.to_owned();
+        let handle = ctx.load_texture(key.clone(), image, TextureOptions::LINEAR);
+        let tex_id = handle.id();
+        state
+            .textures
+            .insert(key.clone(), (tex_id, [w as f32, h as f32]));
+        state.owned_egui_textures.insert(key, handle);
     }
     let mut input = egui::RawInput {
         screen_rect: Some(rect),
@@ -530,11 +555,14 @@ pub fn paint_surface_2d(
     let pointer = state.pointer_pos2();
     let press = state.chart_pointer_press();
     let clicked = std::mem::take(&mut state.clicked_this_frame);
+    let double_clicked = std::mem::take(&mut state.map2d_double_clicked_this_frame);
     let elapsed_sec = ((now_ms - state.started_at_ms) / 1000.0).max(0.0);
     let hud_3d = state.hud_3d_state();
     let mut widget_events = Vec::new();
 
     ctx.begin_pass(input);
+    #[cfg(feature = "map2d")]
+    state.map2d.begin_frame();
     let transform = {
         let mut render_data = RenderContextData {
             charts: &state.charts,
@@ -549,12 +577,16 @@ pub fn paint_surface_2d(
             pointer,
             editor_hovered_layer: state.overlay.hovered_id.as_deref(),
             clicked,
+            double_clicked,
+            map2d_editing_layer_id: state.map2d_editing_layer_id.as_deref(),
             elapsed_sec,
             unix_time_sec,
             projected_3d_boxes,
             projected_3d_gizmo,
             hud_3d,
             widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: Some(&mut state.map2d),
         };
         draw_document(ctx, &state.doc, rect, &state.overlay, &mut render_data)
     };
@@ -576,10 +608,37 @@ pub fn paint_surface_2d(
     }
 
     let output = ctx.end_pass();
+    #[cfg(feature = "map2d")]
+    state.map2d.end_frame();
 
     state.last_transform = transform;
-    state.dirty_draw = false;
+    #[cfg(feature = "map2d")]
+    {
+        state.dirty_draw =
+            state.map2d.has_active_animation() || state.has_active_world_relief_animation();
+        for evicted_key in state.map2d.drain_evicted_tile_keys() {
+            state.pending_images.remove(&evicted_key);
+            state.textures.remove(&evicted_key);
+            state.owned_egui_textures.remove(&evicted_key);
+        }
+    }
+    #[cfg(not(feature = "map2d"))]
+    {
+        state.dirty_draw = state.has_active_world_relief_animation();
+    }
     state.chart_hit_synced_pos = state.pointer_pos;
+    #[cfg(feature = "map2d")]
+    for map_ev in state.map2d.drain_events() {
+        if let Some(json_val) = map_ev.to_json() {
+            state
+                .outgoing_events
+                .push(digitaltwin_protocol::CanvasEvent::WidgetInteraction {
+                    layer_id: map_ev.layer_id().to_owned(),
+                    kind: "map2d".to_owned(),
+                    value: json_val,
+                });
+        }
+    }
     if !widget_events.is_empty() {
         state.push_widget_feedback(widget_events);
     }
@@ -3815,12 +3874,16 @@ fn paint_plotting_2d_overlays_and_triggers(
                     pointer,
                     editor_hovered_layer: editor_hovered_layer_owned.as_deref(),
                     clicked,
+                    double_clicked: false,
+                    map2d_editing_layer_id: None,
                     elapsed_sec,
                     unix_time_sec,
                     projected_3d_boxes: &[],
                     projected_3d_gizmo: None,
                     hud_3d: None,
                     widget_events,
+                    #[cfg(feature = "map2d")]
+                    map2d: Some(&mut state.map2d),
                 };
                 draw_layer_widget(
                     &popup_painter,
@@ -5136,6 +5199,139 @@ mod tests {
             count_golden_lines(&mut state, 1016.0),
             4,
             "selected water-producer must draw 4 golden edges for its XZ rectangle"
+        );
+    }
+
+    #[test]
+    fn world_relief_animation_drives_dirty_draw_only_while_visible_and_playing() {
+        let mut bg_layer = LayerNode {
+            id: "wr-bg-1".to_owned(),
+            name: "背景".to_owned(),
+            category: digitaltwin_scene::WidgetCategory::Media,
+            preset_id: Some("media-video".to_owned()),
+            center: [0.0, 0.0, 0.0],
+            size: [2560.0, 1.0, 1080.0],
+            color: [0.1, 0.14, 0.2],
+            hidden: false,
+            locked: false,
+            group_id: None,
+            parent_id: None,
+            style: digitaltwin_scene::WidgetStyle::default(),
+            widget_config: digitaltwin_scene::WidgetConfig::default(),
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-wr".to_owned(),
+                name: "看板 1".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![bg_layer.clone()],
+                twin_scene_doc: None,
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        state.media.insert(
+            "wr-bg-1".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Video,
+                src_urls: vec!["resources/深色世界地图.w.dv".to_owned()],
+                autoplay: true,
+                loop_playback: true,
+                playback_rate: 1.0,
+                ..digitaltwin_media::Media::default()
+            },
+        );
+        let mut cam2d = Camera::default();
+        let mut egui_ctx = EguiContext::default();
+        let mut egui_out = EguiFullOutput::default();
+
+        paint_surface_2d(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            1000.0,
+            1_764_200_000.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_out,
+        );
+        if let Some(mut out) = egui_out.0.take() {
+            out.textures_delta.clear();
+        }
+        assert!(
+            state
+                .textures
+                .contains_key(digitaltwin_media::world_relief::WORLD_CLOUD_ATLAS_KEY),
+            "cloud atlas must be lazily loaded when a world relief layer is present"
+        );
+        assert!(
+            state.dirty_draw,
+            "playing world relief layer must keep dirty_draw true for continuous animation"
+        );
+
+        // Pausing via autoplay=false must stop continuous redraws (zero idle spin).
+        state.media.get_mut("wr-bg-1").unwrap().autoplay = false;
+        paint_surface_2d(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            1016.0,
+            1_764_200_000.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_out,
+        );
+        if let Some(mut out) = egui_out.0.take() {
+            out.textures_delta.clear();
+        }
+        assert!(
+            !state.dirty_draw,
+            "paused world relief layer must not spin idle redraws"
+        );
+
+        // Re-enable autoplay, then hide the layer: must also stop spinning.
+        state.media.get_mut("wr-bg-1").unwrap().autoplay = true;
+        bg_layer.hidden = true;
+        state.doc.active_board.layers[0] = bg_layer;
+        paint_surface_2d(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            1032.0,
+            1_764_200_000.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_out,
+        );
+        if let Some(mut out) = egui_out.0.take() {
+            out.textures_delta.clear();
+        }
+        assert!(
+            !state.dirty_draw,
+            "hidden world relief layer must not spin idle redraws"
         );
     }
 }

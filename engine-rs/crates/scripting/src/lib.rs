@@ -1444,4 +1444,149 @@ mod tests {
             "44544c4201006400000000008f00000009000000000000000200000070310700000023666632643264020000007431040000005370696e020000006231020000006b31030000003935430700000023666634643466030000000b000000000100000002000000000020400000c03f0c000000000300000000070400000000000040000000000d00000000050000000600000007000000080000000100008041"
         );
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_mlua_runs_shanhaibi_extension_runtime_parity() {
+        let handle = ScriptRuntimeHandle::spawn_native(SandboxPolicy::default()).unwrap();
+        handle
+            .try_send(ScriptInput::LoadScripts {
+                scripts: vec![
+                    LuaScriptSource {
+                        id: "ext-native".to_owned(),
+                        name: "原生扩展".to_owned(),
+                        target_node_id: Some("node-1".to_owned()),
+                        enabled: true,
+                        code: r#"
+                            return Extension.define({
+                                _v = 12,
+                                rate = Decimal.default(3.5),
+                                cfg = File.default({ content = '{"count":42}' }),
+                                get_double = function(self) return self._v * 2 end,
+                                set_double = function(self, n) self._v = n // 2 end,
+                                mounted = function(self)
+                                    local p = Paths.join("series", 0, { "name" })
+                                    local data = self.cfg:read_as_json():await()
+                                    self.double = 20
+                                    console.log(
+                                        "native_ok:"
+                                            .. table.concat(p, ".")
+                                            .. "|" .. self.element
+                                            .. "|" .. self.rate
+                                            .. "|" .. tostring(self.double)
+                                            .. "|" .. tostring(data.count)
+                                    )
+                                end,
+                            })
+                        "#
+                        .to_owned(),
+                    },
+                    LuaScriptSource {
+                        id: "ext-off".to_owned(),
+                        name: "禁用扩展".to_owned(),
+                        target_node_id: Some("node-1".to_owned()),
+                        enabled: true,
+                        code: r#"
+                            return Extension.define({
+                                opacity = Decimal.default(72),
+                                mounted = function(self) console.log("off:mounted:" .. tostring(self.opacity.value)) end,
+                                on_enable = function(self) console.log("off:enable") end,
+                                on_property_changed = function(self, name) console.log("off:prop:" .. tostring(name)) end,
+                            })
+                        "#
+                        .to_owned(),
+                    },
+                ],
+            })
+            .unwrap();
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: None,
+                event_name: "__shb_state_sync__".to_owned(),
+                payload_json: r#"{"replaceNodes":true,"project":{"id":"p1","name":"原生项目"},"nodes":{"node-1":{"id":"node-1","name":"主泵房"}}}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: Some("node-1".to_owned()),
+                event_name: "__shb_state_sync__".to_owned(),
+                payload_json: r#"{"scriptId":"ext-native","elementId":"node-1","enabled":true}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: Some("node-1".to_owned()),
+                event_name: "__shb_state_sync__".to_owned(),
+                payload_json: r#"{"scriptId":"ext-off","elementId":"node-1","enabled":false}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: None,
+                event_name: "__shb_lifecycle__".to_owned(),
+                payload_json: r#"{"phase":"mounted"}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: None,
+                event_name: "__shb_prop_changed__".to_owned(),
+                payload_json: r#"{"scriptId":"ext-off","name":"opacity","value":33}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::TickBatch(TickBatchSnapshot {
+                tick_seq: 1,
+                dt_sec: 0.1,
+                elapsed_sec: 0.1,
+                nodes: Vec::new(),
+                telemetry: Vec::new(),
+                events: Vec::new(),
+            }))
+            .unwrap();
+
+        let cmds = wait_for_batch_complete(&handle, 1);
+        assert!(
+            !cmds.iter().any(|c| matches!(c, ScriptCommand::ScriptError { .. })),
+            "native Extension runtime produced errors: {cmds:?}"
+        );
+        assert!(
+            cmds.iter().any(|c| matches!(
+                c,
+                ScriptCommand::Log { message, .. }
+                    if message == "native_ok:series.0.name|主泵房|3.5|20|42"
+            )),
+            "expected native Extension parity log, got: {cmds:?}"
+        );
+        assert!(
+            !cmds
+                .iter()
+                .any(|c| matches!(c, ScriptCommand::Log { message, .. } if message.starts_with("off:"))),
+            "disabled Extension must not mount on native mlua: {cmds:?}"
+        );
+
+        handle
+            .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
+                target_node_id: None,
+                event_name: "__shb_set_enabled__".to_owned(),
+                payload_json: r#"{"scriptId":"ext-off","enabled":true}"#.to_owned(),
+            }))
+            .unwrap();
+        handle
+            .try_send(ScriptInput::TickBatch(TickBatchSnapshot {
+                tick_seq: 2,
+                dt_sec: 0.1,
+                elapsed_sec: 0.2,
+                nodes: Vec::new(),
+                telemetry: Vec::new(),
+                events: Vec::new(),
+            }))
+            .unwrap();
+        let cmds2 = wait_for_batch_complete(&handle, 2);
+        assert!(
+            cmds2.iter().any(|c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:mounted:33"))
+                && cmds2.iter().any(|c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:enable")),
+            "enabling deferred native Extension must run mounted (with stored prop 33) + on_enable: {cmds2:?}"
+        );
+    }
 }

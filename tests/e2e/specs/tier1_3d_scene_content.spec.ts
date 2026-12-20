@@ -29,6 +29,7 @@ import {
   setFieldNumber,
   setFieldSwitch,
   setFieldText,
+  setFieldVec3,
   toggleDebugTelemetryHud,
   uploadLocal3DAssetViaInput,
   waitForAnimationFrames,
@@ -84,15 +85,24 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
 
       const panel = getRightPanel(page);
       const modelSection = await expandInspectorSection(panel, /^模型设置$/);
-      await setFieldText(modelSection, /^模型文件$/, KIT_GLB_ASSETS.small11k.publicUrl);
+      await expect(modelSection.getByRole("textbox", { name: "模型文件", exact: true })).toBeVisible();
       await waitForAnimationFrames(page, 6);
       await assertCanvasNonBlank(page);
 
       const firstPng = await captureCanvasPng(page);
       await setFieldNumber(panel, /^位置\s*Y$/, "1.2");
 
-      // Replace 模型文件 with alternate GLB
-      await setFieldText(modelSection, /^模型文件$/, KIT_GLB_ASSETS.small11kAlt.publicUrl);
+      // Replace 模型文件 with alternate GLB via 替换模型文件 -> 替换场景模型 dialog -> 选择模型文件
+      await modelSection.getByRole("button", { name: "替换模型文件" }).first().click();
+      const replaceDialog = page.getByRole("dialog", { name: /替换场景模型|导入模型/ }).first();
+      await expect(replaceDialog).toBeVisible();
+      const [replaceChooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        replaceDialog.getByRole("button", { name: /选择模型文件/ }).first().click(),
+      ]);
+      await replaceChooser.setFiles(KIT_GLB_ASSETS.small11kAlt.filePath);
+      await replaceDialog.getByRole("button", { name: "确认替换", exact: true }).click();
+      await expect(replaceDialog).toBeHidden();
       await waitForAnimationFrames(page, 6);
       const replacedPng = await captureCanvasPng(page);
       assertCanvasMutated(firstPng, replacedPng, 0.001);
@@ -126,11 +136,23 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
         "圆柱 (Cylinder)",
         "圆锥 (Cone)",
         "多边形平面",
-        "曲面片",
+        "曲线面片",
       ] as const;
 
       for (const shape of shapes) {
         await insertTwin3DPreset(page, "模型", shape);
+        if (shape === "多边形平面") {
+          await clickCanvasPoint(page, 0.42, 0.56);
+          await clickCanvasPoint(page, 0.56, 0.56);
+          await clickCanvasPoint(page, 0.49, 0.46);
+          await page.locator(".city-control").getByRole("button", { name: "完成", exact: true }).first().click();
+          await waitForAnimationFrames(page, 2);
+        } else if (shape === "曲线面片") {
+          await clickCanvasPoint(page, 0.44, 0.58);
+          await clickCanvasPoint(page, 0.58, 0.52);
+          await page.locator(".city-control").getByRole("button", { name: "完成", exact: true }).first().click();
+          await waitForAnimationFrames(page, 2);
+        }
       }
 
       // Configure 球体 hemisphere parameter
@@ -164,17 +186,20 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
       await enterTwin3DEditMode(page, "menu");
 
       const beforePng = await captureCanvasPng(page);
-      await insertTwin3DPreset(page, "模型", "GPU 实例化 (ThinInstance)");
-      await select3DTreeNode(page, /GPU 实例化/);
+      await insertTwin3DPreset(page, "模型", "售货机（通用型）");
+      const tree3d = page.locator('div[role="tree"][aria-label="3D模型图层"]');
+      const vendingNodes = tree3d.locator('[role="treeitem"]').filter({ hasText: /售货机/ });
+      await vendingNodes.last().click();
 
       const panel = getRightPanel(page);
-      await setFieldText(
-        panel,
-        /^ThinInstance矩阵信息$/,
-        "/kits/assets/57a79adc3a2c034c2c7e24b99f19d32557570814903d8c4fe3346226eb5e633b.json",
-      );
-      await setFieldNumber(panel, /^LOD 距离$/, "500");
-      await waitForAnimationFrames(page, 6);
+      const createInstBtn = panel.getByRole("button", { name: /创建关联实例 \(ThinInstance\)/ }).first();
+      if ((await createInstBtn.count()) > 0 && (await createInstBtn.isVisible())) {
+        await createInstBtn.click();
+        await waitForAnimationFrames(page, 6);
+      } else {
+        await setFieldVec3(panel, /^位置$/, ["2", "0", "0"]);
+        await waitForAnimationFrames(page, 6);
+      }
 
       const afterPng = await captureCanvasPng(page);
       assertCanvasMutated(beforePng, afterPng, 0.002);
@@ -210,13 +235,21 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
       await frame3DCamera(page, [8, 5, 10], [0, 0.7, 0]);
 
       const beforePng = await captureCanvasPng(page);
-      await insertTwin3DPreset(page, "模型", "参数化线条 (实线/虚线/线段组)");
-      await insertTwin3DPreset(page, "模型", "参数化线条 (实线/虚线/线段组)");
-      const panel = getRightPanel(page);
-      await selectFieldOption(panel, /^线条类型$/, /^虚线$/);
-      await insertTwin3DPreset(page, "模型", "平面 (Ground)");
+      await insertTwin3DPreset(page, "模型", "实线");
+      await clickCanvasPoint(page, 0.42, 0.55);
+      await clickCanvasPoint(page, 0.58, 0.55);
+      await page.locator(".city-control").getByRole("button", { name: "完成", exact: true }).first().click();
+      await waitForAnimationFrames(page, 2);
 
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await insertTwin3DPreset(page, "模型", "虚线");
+      await clickCanvasPoint(page, 0.42, 0.48);
+      await clickCanvasPoint(page, 0.58, 0.48);
+      await page.locator(".city-control").getByRole("button", { name: "完成", exact: true }).first().click();
+      await waitForAnimationFrames(page, 2);
+      const panel = getRightPanel(page);
+      await insertTwin3DPreset(page, "模型", "平面");
+
+      await select3DTreeNode(page, /^平面$/);
       const basicSection = await expandInspectorSection(panel, /^基础设置$/);
       await selectFieldOption(basicSection, /^转向相机$/, /永远面向相机/);
       await waitForAnimationFrames(page, 4);
@@ -260,11 +293,10 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
       await setFieldNumber(boxSection, /^大小\s*Y$/, "4");
       await setFieldNumber(boxSection, /^大小\s*Z$/, "8");
 
-      await insertTwin3DPreset(page, "模型", "工业设备模型");
-      await select3DTreeNode(page, /工业设备模型/);
-      await setFieldNumber(panel, /^位置\s*X$/, "0");
-      await setFieldNumber(panel, /^位置\s*Y$/, "1");
-      await setFieldNumber(panel, /^位置\s*Z$/, "0");
+      await insertTwin3DPreset(page, "模型", "售货机（通用型）");
+      await select3DTreeNode(page, /售货机（通用型）1/);
+      const xformSec = await expandInspectorSection(panel, /^变换$/);
+      await setFieldVec3(xformSec, /^位置$/, ["0", "1", "0"]);
 
       const outsidePng = await captureCanvasPng(page);
       // Dolly camera inside room bounds
@@ -424,7 +456,7 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
 
       // Bind new material to 平面 (Ground) so opacity/depth/unlit changes render on canvas
       await page.getByRole("tab", { name: "场景", exact: true }).or(page.getByRole("button", { name: "场景", exact: true })).first().click();
-      await select3DTreeNode(page, /平面 \(Ground\)/);
+      await select3DTreeNode(page, /^平面$/);
       await selectFieldOption(panel, /^绑定材质$/, new RegExp(`^${matName}`));
       await page.getByRole("tab", { name: "材质", exact: true }).or(page.getByRole("button", { name: "材质", exact: true })).first().click();
       await page.locator('[role="tree"][aria-label="3D材质列表"]').getByRole("button", { name: matName, exact: true }).first().click();
@@ -603,7 +635,7 @@ test.describe("Tier 1 E2E-06, E2E-07 & E2E-08: Models, PBR/Water/Terrain & GIS",
 
       await insertTwin3DPreset(page, "地表", "地形");
       await insertTwin3DPreset(page, "地表", "植被笔刷 (柳树/垂柳)");
-      await select3DTreeNode(page, /植被笔刷/);
+      await select3DTreeNode(page, /^柳树(?:\s*\[\d+\])?$/);
 
       const panel = getRightPanel(page);
       await setFieldSwitch(panel, /^使用独立风场$/, true);

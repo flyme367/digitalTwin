@@ -121,8 +121,8 @@
   "statesOptions": {},
   "widgets": [
     {
-      "uid": "ftt8j1mhtzdz",
-      "name": "按钮3",
+      "uid": "a9qd1t6ls2mq",
+      "name": "按钮1",
       "options": {
         "background-fill-type": "stretch",
         "adaptive-view": false,
@@ -132,209 +132,54 @@
       "statesOptions": {},
       "widgets": [
         {
-          "uid": "ekt3xhujs6ng",
-          "name": "基础折线面积图2",
+          "uid": "o5p6dgnd6nm7",
+          "name": "基础多行文本",
           "options": {
-            "background-fill-type": "stretch",
-            "series-color-cluster": {
-              "indexes": [
-                "idx-p2asd9wy5549",
-                "idx-ywihbzc4tbg2",
-                "idx-yo90el1lcpgt"
-              ],
-              "idx-ywihbzc4tbg2": {
-                "series-color": {
-                  "angle": "90",
-                  "colors": [
-                    {
-                      "color": "rgb(16, 135, 228)",
-                      "position": 31.5
-                    },
-                    {
-                      "color": "rgb(71, 197, 238)",
-                      "position": 100
-                    }
-                  ]
-                },
-                "area-color": {
-                  "angle": "180",
-                  "colors": [
-                    {
-                      "color": "rgba(16, 135, 228, 0.5)",
-                      "position": 0
-                    },
-                    {
-                      "color": "rgba(71, 197, 238, 0)",
-                      "position": 100
-                    }
-                  ]
-                }
-              },
-              "idx-p2asd9wy5549": {
-                "series-color": {
-                  "angle": "0",
-                  "colors": [
-                    {
-                      "color": "rgb(180, 203, 235)",
-                      "position": 55.5
-                    }
-                  ]
-                },
-                "area-color": {
-                  "angle": "180",
-                  "colors": [
-                    {
-                      "color": "rgba(180, 203, 235, 0.5)",
-                      "position": 0
-                    },
-                    {
-                      "color": "rgba(180, 203, 235, 0)",
-                      "position": 100
-                    }
-                  ]
-                }
-              },
-              "idx-yo90el1lcpgt": {
-                "series-color": "#5d7092",
-                "area-color": "#5d709233"
-              }
-            },
-            "interacts": {
-              "4accd90c": {
-                "trigger": {
-                  "name": "appear",
-                  "options": {}
-                },
-                "interacts": [
-                  {
-                    "alias": "入场",
-                    "trigger": {
-                      "name": "appear",
-                      "options": {}
-                    },
-                    "action": {
-                      "name": "appear",
-                      "options": {
-                        "duration": 1000,
-                        "start": "meanwhile",
-                        "delay": 0,
-                        "appear-add": "no-stack"
-                      }
-                    }
-                  }
-                ]
-              },
-              "4133b172": {
-                "trigger": {
-                  "name": "disappear",
-                  "options": {}
-                },
-                "interacts": [
-                  {
-                    "alias": "离场",
-                    "trigger": {
-                      "name": "disappear",
-                      "options": {}
-                    },
-                    "action": {
-                      "name": "disappear",
-                      "options": {
-                        "duration": 1000,
-                        "start": "meanwhile",
-                        "delay": 0,
-                        "disappear-add": "no-stack"
-                      }
-                    }
-                  }
-                ]
-              },
-              "version": 4
-            },
             "size": [
-              460,
-              285
+              483,
+              171
             ],
-            "x-display": true,
-            "y-display": true,
-            "x-label": true,
-            "x-tickline": true,
-            "x-line": false,
-            "x-font": {
+            "font": {
               "family": "sans-serif",
-              "size": 12,
-              "color": "#A9B1C9FF",
-              "bold": false,
-              "italic": false,
-              "underline": false,
-              "line-through": false,
-              "deleteline": false
-            },
-            "x-tickline-color": "#444854FF",
-            "grid": true,
-            "grid-x-display": true,
-            "grid-y-display": false,
-            "grid-x-line-dotted-width": 3,
-            "grid-x-line-color": "#444854FF",
-            "axis-y": [
-              {
-                "uid": [
-                  "c_private",
-                  "t_private",
-                  "f_value1"
-                ],
-                "__opt_type": "field",
-                "summary": "sum"
-              },
-              {
-                "uid": [
-                  "c_private",
-                  "t_private",
-                  "f_value2"
-                ],
-                "__opt_type": "field",
-                "summary": "sum"
-              }
-            ],
-            "y-tickline": false,
-            "y-line": false,
-            "y-label-offset": 10,
-            "y-label": false,
-            "legend-font": {
-              "family": "",
-              "size": 12,
+              "size": 16,
               "color": "#A9B1C9FF",
               "bold": false,
               "italic": false,
               "underline": false,
               "line-through": false
             },
-            "legend-icon-size": 18,
-            "flow-light-cluster": {
-              "indexes": [
-                "idx-yn9p4i5q0oak",
-                "idx-c7i174d2itqv"
-              ]
-            },
+            "font-line-height": 31,
+            "font-spacing": 4,
+            "text": "该组件由多个分组面板组成，可实现手动或自动切换。\n删除某个按钮后，对应分组面板的内容也会被删除。\n双击组件进入编辑状态，可以删除该提示文本。\n\n更多设置请参考使用教程。 ",
             "position": [
-              20,
-              17
-            ]
+              17,
+              60
+            ],
+            "text-indent": 0
           },
-          "type": "widget.echarts.area",
+          "type": "widget.basic.paragraph",
           "statesOptions": {},
           "widgets": [],
           "pieces": [],
           "groupStatus": {
-            "series-color-group": {},
-            "x-display": {},
-            "grid": {},
-            "y-display": {},
-            "legend": {},
-            "label-group": {}
+            "basic": {
+              "fold": "unfold"
+            },
+            "font": {
+              "fold": "unfold"
+            }
           }
         }
       ],
-      "pieces": []
+      "pieces": [],
+      "groupStatus": {
+        "background": {
+          "fold": "unfold"
+        },
+        "border": {
+          "fold": "unfold"
+        }
+      }
     },
     {
       "uid": "pwuvlyfjjg1v",
@@ -615,8 +460,8 @@
       "pieces": []
     },
     {
-      "uid": "a9qd1t6ls2mq",
-      "name": "按钮1",
+      "uid": "ftt8j1mhtzdz",
+      "name": "按钮3",
       "options": {
         "background-fill-type": "stretch",
         "adaptive-view": false,
@@ -626,54 +471,209 @@
       "statesOptions": {},
       "widgets": [
         {
-          "uid": "o5p6dgnd6nm7",
-          "name": "基础多行文本",
+          "uid": "ekt3xhujs6ng",
+          "name": "基础折线面积图2",
           "options": {
+            "background-fill-type": "stretch",
+            "series-color-cluster": {
+              "indexes": [
+                "idx-p2asd9wy5549",
+                "idx-ywihbzc4tbg2",
+                "idx-yo90el1lcpgt"
+              ],
+              "idx-ywihbzc4tbg2": {
+                "series-color": {
+                  "angle": "90",
+                  "colors": [
+                    {
+                      "color": "rgb(16, 135, 228)",
+                      "position": 31.5
+                    },
+                    {
+                      "color": "rgb(71, 197, 238)",
+                      "position": 100
+                    }
+                  ]
+                },
+                "area-color": {
+                  "angle": "180",
+                  "colors": [
+                    {
+                      "color": "rgba(16, 135, 228, 0.5)",
+                      "position": 0
+                    },
+                    {
+                      "color": "rgba(71, 197, 238, 0)",
+                      "position": 100
+                    }
+                  ]
+                }
+              },
+              "idx-p2asd9wy5549": {
+                "series-color": {
+                  "angle": "0",
+                  "colors": [
+                    {
+                      "color": "rgb(180, 203, 235)",
+                      "position": 55.5
+                    }
+                  ]
+                },
+                "area-color": {
+                  "angle": "180",
+                  "colors": [
+                    {
+                      "color": "rgba(180, 203, 235, 0.5)",
+                      "position": 0
+                    },
+                    {
+                      "color": "rgba(180, 203, 235, 0)",
+                      "position": 100
+                    }
+                  ]
+                }
+              },
+              "idx-yo90el1lcpgt": {
+                "series-color": "#5d7092",
+                "area-color": "#5d709233"
+              }
+            },
+            "interacts": {
+              "4accd90c": {
+                "trigger": {
+                  "name": "appear",
+                  "options": {}
+                },
+                "interacts": [
+                  {
+                    "alias": "入场",
+                    "trigger": {
+                      "name": "appear",
+                      "options": {}
+                    },
+                    "action": {
+                      "name": "appear",
+                      "options": {
+                        "duration": 1000,
+                        "start": "meanwhile",
+                        "delay": 0,
+                        "appear-add": "no-stack"
+                      }
+                    }
+                  }
+                ]
+              },
+              "4133b172": {
+                "trigger": {
+                  "name": "disappear",
+                  "options": {}
+                },
+                "interacts": [
+                  {
+                    "alias": "离场",
+                    "trigger": {
+                      "name": "disappear",
+                      "options": {}
+                    },
+                    "action": {
+                      "name": "disappear",
+                      "options": {
+                        "duration": 1000,
+                        "start": "meanwhile",
+                        "delay": 0,
+                        "disappear-add": "no-stack"
+                      }
+                    }
+                  }
+                ]
+              },
+              "version": 4
+            },
             "size": [
-              483,
-              171
+              460,
+              285
             ],
-            "font": {
+            "x-display": true,
+            "y-display": true,
+            "x-label": true,
+            "x-tickline": true,
+            "x-line": false,
+            "x-font": {
               "family": "sans-serif",
-              "size": 16,
+              "size": 12,
+              "color": "#A9B1C9FF",
+              "bold": false,
+              "italic": false,
+              "underline": false,
+              "line-through": false,
+              "deleteline": false
+            },
+            "x-tickline-color": "#444854FF",
+            "grid": true,
+            "grid-x-display": true,
+            "grid-y-display": false,
+            "grid-x-line-dotted-width": 3,
+            "grid-x-line-color": "#444854FF",
+            "axis-y": [
+              {
+                "uid": [
+                  "c_private",
+                  "t_private",
+                  "f_value1"
+                ],
+                "__opt_type": "field",
+                "summary": "sum"
+              },
+              {
+                "uid": [
+                  "c_private",
+                  "t_private",
+                  "f_value2"
+                ],
+                "__opt_type": "field",
+                "summary": "sum"
+              }
+            ],
+            "y-tickline": false,
+            "y-line": false,
+            "y-label-offset": 10,
+            "y-label": false,
+            "legend-font": {
+              "family": "",
+              "size": 12,
               "color": "#A9B1C9FF",
               "bold": false,
               "italic": false,
               "underline": false,
               "line-through": false
             },
-            "font-line-height": 31,
-            "font-spacing": 4,
-            "text": "该组件由多个分组面板组成，可实现手动或自动切换。\n删除某个按钮后，对应分组面板的内容也会被删除。\n双击组件进入编辑状态，可以删除该提示文本。\n\n更多设置请参考使用教程。 ",
+            "legend-icon-size": 18,
+            "flow-light-cluster": {
+              "indexes": [
+                "idx-yn9p4i5q0oak",
+                "idx-c7i174d2itqv"
+              ]
+            },
             "position": [
-              17,
-              60
-            ],
-            "text-indent": 0
+              20,
+              17
+            ]
           },
-          "type": "widget.basic.paragraph",
+          "type": "widget.echarts.area",
           "statesOptions": {},
           "widgets": [],
           "pieces": [],
           "groupStatus": {
-            "basic": {
-              "fold": "unfold"
-            },
-            "font": {
-              "fold": "unfold"
-            }
+            "series-color-group": {},
+            "x-display": {},
+            "grid": {},
+            "y-display": {},
+            "legend": {},
+            "label-group": {}
           }
         }
       ],
-      "pieces": [],
-      "groupStatus": {
-        "background": {
-          "fold": "unfold"
-        },
-        "border": {
-          "fold": "unfold"
-        }
-      }
+      "pieces": []
     }
   ],
   "pieces": [],

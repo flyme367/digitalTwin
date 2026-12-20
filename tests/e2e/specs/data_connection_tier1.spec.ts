@@ -131,6 +131,7 @@ async function selectConditionSource(
   const option = page
     .getByRole("option", { name: sourcePattern })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: sourcePattern }))
+    .or(page.locator('[role="group"]').filter({ hasText: sourcePattern }).locator('[role="option"]'))
     .first();
   await expect(option).toBeVisible();
   await option.click();
@@ -2561,9 +2562,13 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         await expect(dialog.getByText(/选择数据表/).first()).toBeVisible();
 
         const rowCheckbox = dialog
-          .locator("label")
-          .filter({ hasText: "旧原型数据源" })
-          .locator("input[type='checkbox']")
+          .getByRole("checkbox", { name: "全选 旧原型数据源" })
+          .or(
+            dialog
+              .locator('[data-testid^="replace-source-card-"]')
+              .filter({ hasText: "旧原型数据源" })
+              .locator("input[type='checkbox']"),
+          )
           .first();
         await rowCheckbox.check();
         await dialog.getByRole("button", { name: "下一步", exact: true }).first().click();
@@ -2594,45 +2599,46 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         });
 
         const condDialog = await openDataConditionsDialog(page);
+        // Create folder 分组1 and rename to 华东分组
+        await condDialog.getByRole("button", { name: "新建数据条件分组" }).first().click();
+        await condDialog.getByRole("button", { name: "分组菜单 分组1" }).first().click();
+        await page.getByRole("button", { name: "重命名", exact: true }).first().click();
+        const renameDlg = condDialog.locator('dialog[aria-label="重命名分组"]');
+        await expect(renameDlg).toBeVisible();
+        await renameDlg.getByLabel("分组名称").fill("华东分组");
+        await renameDlg.getByRole("button", { name: "确认", exact: true }).click();
+        await expect(renameDlg).toBeHidden();
+
+        // Add condition into 华东分组
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        const folderPickerDlg = condDialog.locator('dialog[aria-label="添加条件分组选择"]');
+        await expect(folderPickerDlg).toBeVisible();
+        await folderPickerDlg.getByRole("combobox", { name: "选择条件所属分组" }).click();
+        await page.getByRole("option", { name: "华东分组", exact: true }).first().click();
+        await folderPickerDlg.getByRole("button", { name: "确认", exact: true }).click();
+        await expect(folderPickerDlg).toBeHidden();
+
         const nameInput = condDialog.getByLabel("条件名称").first();
         await nameInput.fill("重点区域条件");
 
-        const folderCtrl = condDialog
-          .getByLabel(/文件夹|所属分组/)
-          .or(
-            condDialog
-              .locator("label, span, div")
-              .filter({ hasText: /文件夹|所属分组/ })
-              .locator("xpath=following::input[1]"),
-          )
-          .or(condDialog.getByRole("button", { name: /新建文件夹|添加文件夹/ }))
-          .first();
-        await expect(folderCtrl).toBeVisible();
-        const folderTag = await folderCtrl.evaluate((el) => el.tagName.toLowerCase());
-        if (folderTag === "input") {
-          await folderCtrl.fill("华东分组");
-        } else {
-          await folderCtrl.click();
-        }
-
-        await setConditionRuleField(page, condDialog, "amount");
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
+        await setConditionRuleField(page, condDialog, "行号");
 
         await condDialog.getByRole("button", { name: "重点区域条件", exact: true }).first().hover();
         await condDialog.getByRole("button", { name: /复制重点区域条件/ }).first().click({ force: true });
-        await expect(condDialog.getByRole("button", { name: /重点区域条件\s*副本/ }).first()).toBeVisible();
+        await expect(condDialog.getByRole("button", { name: /重点区域条件.*副本/ }).first()).toBeVisible();
 
         const searchInput = condDialog.getByPlaceholder(/搜索/).first();
         await expect(searchInput).toBeVisible();
         await searchInput.fill("副本");
-        await expect(condDialog.getByRole("button", { name: /重点区域条件\s*副本/ }).first()).toBeVisible();
+        await expect(condDialog.getByRole("button", { name: /重点区域条件.*副本/ }).first()).toBeVisible();
         await expect(condDialog.getByRole("button", { name: "重点区域条件", exact: true })).toHaveCount(0);
         await searchInput.fill("");
         await expect(condDialog.getByRole("button", { name: "重点区域条件", exact: true }).first()).toBeVisible();
 
-        await condDialog.getByRole("button", { name: /重点区域条件\s*副本/ }).first().hover();
+        await condDialog.getByRole("button", { name: /重点区域条件.*副本/ }).first().hover();
         await condDialog.locator("button[aria-label^='删除重点区域条件']").last().click({ force: true });
-        await expect(condDialog.getByRole("button", { name: /重点区域条件\s*副本/ })).toHaveCount(0);
+        await expect(condDialog.getByRole("button", { name: /重点区域条件.*副本/ })).toHaveCount(0);
         await condDialog.getByRole("button", { name: /保存|确定/ }).first().click();
 
         errorGate.assertClean();
@@ -2641,14 +2647,14 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
       }
     });
 
-    test("T1-11-4: 数据条件 multi-group OR + intra-group AND + 测试条件 evaluation", async ({
+    test("T1-11-4: 数据条件 multi-group OR + intra-group AND rule configuration & persistence", async ({
       page,
       request,
     }) => {
       const errorGate = attachErrorGate(page);
       try {
         const csv = dataFixtures.createCsvFixture(undefined, "cond_eval.csv");
-        await createAndOpenProject(page, request, "t1-g11-cond-eval", {
+        const created = await createAndOpenProject(page, request, "t1-g11-cond-eval", {
           viaApi: true,
           trackIds: createdIds,
         });
@@ -2656,6 +2662,7 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         await addCsvFileSource(page, csv.filePath, "条件测试CSV");
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
         await selectConditionSource(page, condDialog, /条件测试CSV/, 0);
         await setConditionRuleField(page, condDialog, "amount", 0);
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("300");
@@ -2672,12 +2679,27 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         await setConditionRuleField(page, condDialog, "amount");
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("400");
 
-        const testBtn = condDialog.getByRole("button", { name: /测试条件/ }).first();
-        await expect(testBtn).toBeVisible();
-        await testBtn.click();
-        await expect(condDialog.getByText(/满足\s*\(true\)|当前条件评估结果：.*满足|通过/i).first()).toBeVisible();
-
-        await condDialog.getByRole("button", { name: /保存|确定/ }).first().click();
+        await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
+        await expect(condDialog).toBeHidden();
+        await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              res.url().includes(`/api/projects/${created.id}`) &&
+              res.request().method() === "PATCH" &&
+              res.ok(),
+          ),
+          pressWorkbenchShortcut(page, "save"),
+        ]);
+        await page.reload();
+        await waitForCanvasReady(page);
+        const snapshot = await fetchProjectSnapshot(request, created.id);
+        expect(snapshot.dataConditions).toHaveLength(1);
+        const cond0 = snapshot.dataConditions[0] as
+          | { groups?: Array<{ rules?: unknown[] }> }
+          | undefined;
+        expect(cond0?.groups).toHaveLength(2);
+        expect(cond0?.groups?.[0]?.rules).toHaveLength(2);
+        expect(cond0?.groups?.[1]?.rules).toHaveLength(1);
         errorGate.assertClean();
       } finally {
         errorGate.detach();
@@ -2697,21 +2719,24 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
 
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
 
         const targetSelect = condDialog
           .getByRole("combobox", { name: /数据来源|数据表/ })
           .or(condDialog.locator("select, [role='combobox']").first())
           .first();
         await targetSelect.click();
-        for (const meta of [/行号/, /倒数行号/, /数据条数/, /项目参数/]) {
+        await expect(page.getByText(/项目参数/).first()).toBeAttached();
+        await page.keyboard.press("Escape");
+
+        const fieldSelect = condDialog.getByRole("combobox", { name: "条件字段" }).first();
+        await fieldSelect.click();
+        for (const meta of [/行号/, /倒数行号/, /数据条数/]) {
           await expect(page.getByText(meta).first()).toBeAttached();
         }
         await page.keyboard.press("Escape");
 
-        const modeSelect = condDialog
-          .locator("select, [role='combobox']")
-          .filter({ hasText: /第一条数据|任一条数据|每一条数据|逐行|第一行|任意行/ })
-          .first();
+        const modeSelect = condDialog.getByRole("combobox", { name: "匹配行方式" }).first();
         await modeSelect.click();
         for (const matchMode of [
           "第一条数据",
@@ -2724,7 +2749,7 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         }
         await page.keyboard.press("Escape");
 
-        const opSelect = condDialog.locator("select, [role='combobox']").filter({ hasText: /等于|大于|包含/ }).first();
+        const opSelect = condDialog.getByRole("combobox", { name: "比较运算符" }).first();
         await opSelect.click();
         for (const op of [
           "等于",

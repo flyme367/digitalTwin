@@ -424,7 +424,7 @@ function SelectRow({
   return (
     <PropertyRow label={label}>
       <Select value={value} disabled={disabled} onValueChange={onValueChange}>
-        <SelectTrigger size="sm" className="h-6 flex-1 rounded-[2px] px-1.5 text-xs">
+        <SelectTrigger size="sm" aria-label={label} className="h-6 flex-1 rounded-[2px] px-1.5 text-xs">
           <SelectValue placeholder={activeLabel}>{activeLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -1325,7 +1325,7 @@ function WorldOriginSection({
             disabled={disabled}
             onValueChange={(v) => onPatchProps({ "origin-current": Number(v) })}
           >
-            <SelectTrigger size="sm" className="h-6 flex-1 rounded-[2px] px-1.5 text-xs">
+            <SelectTrigger size="sm" aria-label="当前原点" className="h-6 flex-1 rounded-[2px] px-1.5 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1585,6 +1585,7 @@ export function PlottingNodeInspector({
               <PropertyRow label="立体高度">
                 <ValidatedNumberInput
                   id="mil-solid-h"
+                  ariaLabel="立体高度"
                   value={solidHeight}
                   min={0}
                   max={5000}
@@ -2374,6 +2375,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="文字大小">
               <ValidatedNumberInput
                 id="mk-txt-sz"
+                ariaLabel="文字大小"
                 value={readNum(props["mark-text-font-size"], 14)}
                 min={8}
                 max={96}
@@ -2507,6 +2509,7 @@ export function PlottingNodeInspector({
                 <PropertyRow label="轮播间隔">
                   <ValidatedNumberInput
                     id="mk-carousel-sec"
+                    ariaLabel="轮播间隔"
                     value={readNum(props.carouselIntervalSec ?? props["carousel-duration"], 3)}
                     min={0.25}
                     max={3600}
@@ -2567,30 +2570,42 @@ export function PlottingNodeInspector({
           }}
         >
           <FieldGroup className="gap-1.5 px-2.5 py-2">
-            <Textarea
-              aria-label="坐标数据"
-              rows={3}
-              disabled={disabled}
-              placeholder="m-1, 站点A, 10, 0, -5"
-              className="min-h-[60px] rounded-[2px] font-mono text-[11px]"
-              value={csvDrafts[`${node.id}:marker`] ?? formatMarkerCsv(props.items)}
-              onChange={(e) =>
-                setCsvDrafts((prev) => ({ ...prev, [`${node.id}:marker`]: e.target.value }))
-              }
-            />
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={disabled}
-              className="h-6 w-full rounded-[2px] text-[11px]"
-              onClick={() => {
-                const text = csvDrafts[`${node.id}:marker`] ?? formatMarkerCsv(props.items)
-                patchProps({ items: parseMarkerCsv(text) })
-              }}
-            >
-              应用坐标数据
-            </Button>
+            {(() => {
+              const markerCsvText = csvDrafts[`${node.id}:marker`] ?? formatMarkerCsv(props.items)
+              const hasFullWidthComma = /[，、]/.test(markerCsvText)
+              return (
+                <>
+                  <Textarea
+                    aria-label="坐标数据"
+                    rows={3}
+                    disabled={disabled}
+                    placeholder="m-1, 站点A, 10, 0, -5"
+                    className="min-h-[60px] rounded-[2px] font-mono text-[11px]"
+                    value={markerCsvText}
+                    onChange={(e) =>
+                      setCsvDrafts((prev) => ({ ...prev, [`${node.id}:marker`]: e.target.value }))
+                    }
+                  />
+                  {hasFullWidthComma && (
+                    <p role="alert" className="text-[11px] text-destructive">
+                      请使用英文逗号分隔坐标数据（当前包含全角逗号）
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={disabled || hasFullWidthComma}
+                    className="h-6 w-full rounded-[2px] text-[11px]"
+                    onClick={() => {
+                      patchProps({ items: parseMarkerCsv(markerCsvText) })
+                    }}
+                  >
+                    应用坐标数据
+                  </Button>
+                </>
+              )
+            })()}
           </FieldGroup>
         </InspectorSection>
       </div>
@@ -2641,6 +2656,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="飞线粗细">
               <ValidatedNumberInput
                 id="fly-size"
+                ariaLabel="飞线粗细"
                 value={readNum(props.thickness ?? props["flyline-size"], 0.25)}
                 min={0.01}
                 max={20}
@@ -2767,6 +2783,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="围栏高度">
               <ValidatedNumberInput
                 id="fence-h"
+                ariaLabel="围栏高度"
                 value={readNum(props.height ?? props["fence-height"], 4)}
                 min={0.1}
                 max={500}
@@ -2899,6 +2916,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="管道半径">
               <ValidatedNumberInput
                 id="tube-rad"
+                ariaLabel="管道半径"
                 value={readNum(props.radius ?? props["tube-radius"], 0.35)}
                 min={0.01}
                 max={100}
@@ -3060,6 +3078,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="流光速度">
               <ValidatedNumberInput
                 id="lt-spd"
+                ariaLabel="流光速度"
                 value={readNum(props.speed ?? props["light-speed"], 20)}
                 min={0}
                 max={200}
@@ -3155,6 +3174,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="多边形厚度">
               <ValidatedNumberInput
                 id="poly-thick"
+                ariaLabel="多边形厚度"
                 value={readNum(props.thickness ?? props["polygon-thickness"], 0.2)}
                 min={0}
                 max={500}
@@ -3579,6 +3599,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="最大高度">
               <ValidatedNumberInput
                 id="hm-maxh"
+                ariaLabel="最大高度"
                 value={readNum(props.maxHeight ?? props["heatmap-max-height"], 10)}
                 min={0.1}
                 max={500}
@@ -3608,6 +3629,7 @@ export function PlottingNodeInspector({
             <PropertyRow label="最大热度阈值">
               <ValidatedNumberInput
                 id="hm-maxthresh"
+                ariaLabel="最大热度阈值"
                 value={readNum(props.maxThreshold, 100)}
                 min={0.1}
                 max={100000}
@@ -3653,6 +3675,7 @@ export function PlottingNodeInspector({
                 <PropertyRow label="柱体粗细">
                   <ValidatedNumberInput
                     id="hm-barsize"
+                    ariaLabel="柱体粗细"
                     value={readNum(props.barSize ?? props["heatmap-bar-size"], 1)}
                     min={0.1}
                     max={50}
@@ -3936,6 +3959,7 @@ export function PlottingNodeInspector({
           <PropertyRow label="视角 (FOV)">
             <ValidatedNumberInput
               id="vf-fov"
+              ariaLabel="视角 (FOV)"
               value={readNum(props.fov, 45)}
               min={1}
               max={165}
@@ -3975,6 +3999,7 @@ export function PlottingNodeInspector({
           <PropertyRow label="深度偏差">
             <ValidatedNumberInput
               id="vf-bias"
+              ariaLabel="深度偏差"
               value={readNum(props.depthBias ?? props.zBias, 0.002)}
               min={0}
               max={10}

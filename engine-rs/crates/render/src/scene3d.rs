@@ -3355,6 +3355,11 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
                 state.doc.mode == RenderMode::Editor,
             );
             reg.set_slot_transform_targets(slot, state.live_transform_targets());
+            if let Some(twin_doc) = board_3d.twin_scene_doc.as_ref() {
+                reg.set_gis_layer_config(slot, crate::gis::GisLayerConfig::from_twin_doc(twin_doc));
+            } else {
+                reg.clear_gis_layer_config(slot);
+            }
 
             let mut frame_promoted_ids: HashSet<String> = HashSet::new();
             if board_3d.twin_scene_doc.is_some()
@@ -3497,6 +3502,7 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
         } else {
             reg.clear_slot_interaction(slot);
             reg.clear_slot_transform_targets(slot);
+            reg.clear_gis_layer_config(slot);
             HashSet::new()
         }
     } else {
@@ -4124,6 +4130,58 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
         && let Some(next_cache) = resolved_next_cache.as_ref()
         && let Some(reg) = reg_buf.as_deref_mut()
         && let Some(next_tfs) = try_in_place_particle_update(IncrementalLeafContext {
+            slot,
+            board_3d,
+            is_night,
+            light3d_active,
+            plot_scale,
+            weather_mods,
+            is_editor_mode: state.doc.mode == RenderMode::Editor,
+            sel_ids,
+            hovered_id,
+            prev_cache,
+            next_cache,
+            commands: &mut *commands,
+            meshes: &mut *meshes,
+            materials: &mut *materials,
+            local_cloud_materials: &mut *local_cloud_materials,
+            existing,
+            binary_hub,
+            registry: reg,
+            fx_diagnostics: fx_diagnostics.as_deref_mut(),
+            static_batches: None,
+            marker_batches: None,
+        })
+    {
+        rev_keys.insert(slot, current_key);
+        rev_tfs.insert(slot, next_tfs);
+        if let Some(cache) = resolved_next_cache {
+            rev_caches.insert(slot, cache);
+        }
+        slot_live.last_applied_patch_seq = state.live_node_patch_seq();
+        return;
+    }
+
+    if was_vis_ids.is_empty()
+        && let Some(prev) = prev_key.as_ref()
+        && prev.active
+        && current_key.active
+        && prev.show_grid == current_key.show_grid
+        && prev.grid_size_bits == current_key.grid_size_bits
+        && prev.grid_step_bits == current_key.grid_step_bits
+        && prev.plot_scale_bits == current_key.plot_scale_bits
+        && prev.is_night == current_key.is_night
+        && prev.light3d_active == current_key.light3d_active
+        && prev.wetness_q == current_key.wetness_q
+        && prev.snow_q == current_key.snow_q
+        && prev.twin_id == current_key.twin_id
+        && (prev.material_asset_fingerprint == current_key.material_asset_fingerprint
+            || prev.binary_hub_generation == current_key.binary_hub_generation)
+        && let Some((_, board_3d, _, _, sel_ids, hovered_id)) = &active_3d
+        && let Some(prev_cache) = rev_caches.get(&slot)
+        && let Some(next_cache) = resolved_next_cache.as_ref()
+        && let Some(reg) = reg_buf.as_deref_mut()
+        && let Some(next_tfs) = try_in_place_path_animation_update(IncrementalLeafContext {
             slot,
             board_3d,
             is_night,
@@ -5266,10 +5324,12 @@ fn node_references_changed_material<'a>(
             return Some(mid.as_str());
         }
     }
-    if let Some(TwinPropValue::StrList(list)) = node.extra_props.get("strokeMaterialIds") {
-        for mid in list {
-            if changed_materials.contains(mid.as_str()) {
-                return Some(mid.as_str());
+    for key in ["strokeMaterialIds", "boundMaterialIds"] {
+        if let Some(TwinPropValue::StrList(list)) = node.extra_props.get(key) {
+            for mid in list {
+                if changed_materials.contains(mid.as_str()) {
+                    return Some(mid.as_str());
+                }
             }
         }
     }
@@ -5943,6 +6003,11 @@ fn try_in_place_scene_lights_and_ao_update(
                     affected_ao_ids.insert(candidate.id.as_str());
                 }
             }
+        } else if crate::gis::is_gis_layer_folder_node(node) {
+            // `GIS层` (`地图滤镜`, `显示线框`, `地球颜色`, `估算法向`, `启用阴影`, `启用分割线`)
+            // is synchronized live via `NodeVisualRegistry::gis_layer_config`, so keep sibling
+            // terrain/imagery entities alive without despawn flicker when `group-gis` already exists.
+            affected_folder_ids.insert(cid);
         } else {
             return None;
         }
@@ -6678,6 +6743,146 @@ fn try_in_place_particle_update(
             fx_diagnostics: fx_diagnostics.as_deref_mut(),
         };
         if !crate::fx::particles::queue_particle_in_place_update(entities, &mut spawn_ctx) {
+            return None;
+        }
+    }
+
+    Some(next_tfs)
+}
+
+/// Zero-flicker in-place updater when only `PathAnimation` nodes changed without structural
+/// additions/removals. Preserves all scene GLBs and live runner progress across speed, trail,
+/// waypoint, offset, and walk-blending edits.
+#[allow(clippy::too_many_lines)]
+fn try_in_place_path_animation_update(
+    ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, '_>,
+) -> Option<HashMap<String, (Transform, Transform)>> {
+    let twin_doc = ctx.board_3d.twin_scene_doc.as_ref()?;
+    if ctx.prev_cache.layers_header_fp != ctx.next_cache.layers_header_fp
+        || ctx.prev_cache.doc_header_fp != ctx.next_cache.doc_header_fp
+        || ctx.prev_cache.material_fps != ctx.next_cache.material_fps
+        || ctx.prev_cache.ordered_node_ids != ctx.next_cache.ordered_node_ids
+        || ctx.next_cache.node_visual_fps.len() != twin_doc.nodes.len()
+    {
+        return None;
+    }
+
+    let mut node_by_id: HashMap<&str, &TwinSceneNode> =
+        HashMap::with_capacity(twin_doc.nodes.len());
+    let mut changed_ids: Vec<&str> = Vec::new();
+    for node in &twin_doc.nodes {
+        if node.id.is_empty() || node_by_id.insert(node.id.as_str(), node).is_some() {
+            return None;
+        }
+        if ctx.prev_cache.node_visual_fps.get(&node.id)
+            != ctx.next_cache.node_visual_fps.get(&node.id)
+        {
+            changed_ids.push(node.id.as_str());
+        }
+    }
+    if changed_ids.is_empty() || changed_ids.len() > 64 {
+        return None;
+    }
+
+    let mut updates_meta: Vec<(&TwinSceneNode, Entity)> = Vec::with_capacity(changed_ids.len());
+    for &cid in &changed_ids {
+        if ctx.prev_cache.node_parent_ids.get(cid) != ctx.next_cache.node_parent_ids.get(cid) {
+            return None;
+        }
+        let &node = node_by_id.get(cid)?;
+        if node.kind != TwinNodeKind::PathAnimation
+            || !matches!(&node.payload, Some(TwinNodePayload::PathAnimation { .. }))
+        {
+            return None;
+        }
+        let ancestor_suppressed = node
+            .parent_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|pid| !pid.is_empty() && *pid != node.id.as_str())
+            .is_some_and(|pid| {
+                is_node_or_ancestor_suppressed(
+                    pid,
+                    &node_by_id,
+                    ctx.is_night,
+                    &twin_doc.scene_settings.world_origin,
+                )
+            });
+        if should_cull_node_for_light3d(ctx.light3d_active, node.kind)
+            || ancestor_suppressed
+            || !matches_city_origin(node, &twin_doc.scene_settings.world_origin)
+        {
+            return None;
+        }
+        let rec = ctx.registry.get(ctx.slot, cid)?;
+        let root = rec.root_entity.filter(|&e| ctx.existing.get(e).is_ok())?;
+        if rec.child_entities.len() < 2
+            || rec
+                .child_entities
+                .iter()
+                .any(|&ce| ctx.existing.get(ce).is_err())
+        {
+            return None;
+        }
+        updates_meta.push((node, root));
+    }
+
+    let next_tfs = compute_slot_root_transforms(ctx.board_3d, ctx.is_night, ctx.light3d_active);
+    let material_map: HashMap<&str, &TwinMaterialDef> = twin_doc
+        .materials
+        .iter()
+        .map(|m| (m.id.as_str(), m))
+        .collect();
+    let render_layer = RenderLayers::layer(ctx.slot);
+    let IncrementalLeafContext {
+        slot,
+        is_night,
+        plot_scale,
+        weather_mods,
+        sel_ids,
+        hovered_id,
+        commands,
+        meshes,
+        materials,
+        binary_hub,
+        registry,
+        mut fx_diagnostics,
+        ..
+    } = ctx;
+
+    for (node, root_entity) in updates_meta {
+        let (local_transform, world_transform) = next_tfs
+            .get(node.id.as_str())
+            .copied()
+            .unwrap_or((Transform::IDENTITY, Transform::IDENTITY));
+        let selected = sel_ids.iter().any(|id| id == &node.id);
+        let hovered = !selected && hovered_id.as_deref() == Some(node.id.as_str());
+        let mut spawn_ctx = NodeSpawnContext {
+            slot,
+            render_layer: render_layer.clone(),
+            twin_doc,
+            material_map: &material_map,
+            node,
+            local_transform,
+            world_transform,
+            parent_entity: None,
+            is_night,
+            plot_scale,
+            weather_mods,
+            selected,
+            hovered,
+            commands,
+            meshes,
+            materials,
+            binary_hub,
+            visual_registry: registry,
+            fx_diagnostics: fx_diagnostics.as_deref_mut(),
+        };
+        if !crate::fx::path_anim::queue_path_animation_in_place_update(
+            root_entity,
+            &mut spawn_ctx,
+            Some(&next_tfs),
+        ) {
             return None;
         }
     }
@@ -15125,5 +15330,186 @@ mod tests {
             "ancestor group opacity 0.5 * child 0.8 = 0.4, got {}",
             ext_mat.base.base_color.alpha()
         );
+    }
+
+    #[test]
+    fn in_place_path_animation_sync_preserves_vehicle_and_runner_entities_without_respawn() {
+        use crate::fx::PathAnimationRunner;
+        use digitaltwin_scene::{
+            BoardLayerStack, BoardSettings, CameraPose, CanvasDocument, RenderMode, SceneView,
+            TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPathTrailKind,
+            TwinSceneDocument, TwinSceneNode, ZoomMode,
+        };
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin));
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.init_asset::<LocalizedCloudMaterial>();
+        app.init_asset::<Image>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<SceneRuntimeClock>();
+        app.init_resource::<Light3dRuntimeState>();
+        app.init_resource::<BinaryAssetHub>();
+
+        let mk_doc = |speed: f32, show_trail: bool, trail_size: f32| -> CanvasDocument {
+            let car = TwinSceneNode {
+                id: "car-1".to_owned(),
+                name: "黑色轿车1".to_owned(),
+                kind: TwinNodeKind::GltfModel,
+                visible: true,
+                children: vec!["path-1".to_owned()],
+                payload: Some(TwinNodePayload::GltfModel {
+                    model_url: "/kits/modellib/glb/vehicles/sedan-black.glb".to_owned(),
+                    show_sub_elements: true,
+                    clipping_enabled: false,
+                    clipping_normal: [0.0, 1.0, 0.0],
+                    clipping_distance: 0.0,
+                    animation_clips: Vec::new(),
+                    active_clip: None,
+                }),
+                ..TwinSceneNode::default()
+            };
+            let path = TwinSceneNode {
+                id: "path-1".to_owned(),
+                name: "路径动画1".to_owned(),
+                parent_id: Some("car-1".to_owned()),
+                kind: TwinNodeKind::PathAnimation,
+                visible: true,
+                payload: Some(TwinNodePayload::PathAnimation {
+                    target_node_id: "car-1".to_owned(),
+                    waypoints: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 0.0, 10.0]],
+                    trail_kind: TwinPathTrailKind::Pipe,
+                    trail_size,
+                    passed_texture_url: None,
+                    unpassed_texture_url: None,
+                    playing: true,
+                    loop_anim: true,
+                    speed,
+                    start_frame: 0.0,
+                    end_frame: 600.0,
+                    ext: Box::new(TwinPathAnimationExt {
+                        show_trail,
+                        ..TwinPathAnimationExt::default()
+                    }),
+                }),
+                ..TwinSceneNode::default()
+            };
+            CanvasDocument {
+                mode: RenderMode::Editor,
+                active_board: BoardLayerStack {
+                    id: "b-path-inplace".to_owned(),
+                    name: "Path In-Place".to_owned(),
+                    view: SceneView::Scene,
+                    camera: CameraPose::default(),
+                    settings: BoardSettings::default(),
+                    layers: Vec::new(),
+                    twin_scene_doc: Some(TwinSceneDocument {
+                        nodes: vec![car, path],
+                        ..TwinSceneDocument::default()
+                    }),
+                },
+                foreboard: None,
+                backboard: None,
+                transition: None,
+                active_role: digitaltwin_scene::ActiveRole::Board,
+                selected_ids: Vec::new(),
+                show_grid: false,
+                show_rulers: false,
+                zoom: ZoomMode::Fit,
+                pan_offset: [0.0, 0.0],
+            }
+        };
+
+        let mut state = TwinSurfaceState::new(
+            mk_doc(2.0, false, 1.0),
+            HashMap::new(),
+            HashMap::new(),
+            0.0,
+        );
+        let mut revisions = SyncedRevisions::default();
+        let run_sync = |app: &mut App, st: &TwinSurfaceState, revs: &mut SyncedRevisions| {
+            let st_ptr = st as *const TwinSurfaceState as usize;
+            let revs_ptr = revs as *mut SyncedRevisions as usize;
+            app.world_mut()
+                .run_system_once(
+                    move |mut commands: Commands,
+                          mut meshes: ResMut<Assets<Mesh>>,
+                          mut materials: ResMut<Assets<StandardMaterial>>,
+                          mut clouds: ResMut<Assets<LocalizedCloudMaterial>>,
+                          mut registry: ResMut<NodeVisualRegistry>,
+                          clock: Res<SceneRuntimeClock>,
+                          light3d: Res<Light3dRuntimeState>,
+                          hub: Res<BinaryAssetHub>,
+                          existing: Query<(Entity, &TwinSceneEntity)>| {
+                        let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
+                        let mut cam_xf = Transform::default();
+                        let mut cam = Camera::default();
+                        sync_slot_3d_with_context(Scene3dSyncContext {
+                            slot: 0,
+                            state: st_ref,
+                            window_logical_size: Vec2::new(800.0, 600.0),
+                            window_phys_size: UVec2::new(800, 600),
+                            scale_factor: 1.0,
+                            clock: &clock,
+                            light3d: &light3d,
+                            weather_mods: SlotSurfaceModifiers::default(),
+                            revisions: revs_mut,
+                            commands: &mut commands,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            local_cloud_materials: &mut clouds,
+                            existing: &existing,
+                            binary_hub: Some(&hub),
+                            visual_registry: Some(&mut registry),
+                            fx_diagnostics: None,
+                            cam_transform: &mut cam_xf,
+                            cam_component: &mut cam,
+                        });
+                    },
+                )
+                .expect("run sync");
+            app.update();
+        };
+
+        run_sync(&mut app, &state, &mut revisions);
+        let (car_e, runner_e) = {
+            let reg = app.world().resource::<NodeVisualRegistry>();
+            (
+                reg.get(0, "car-1").and_then(|r| r.root_entity).expect("car entity"),
+                reg.get(0, "path-1").and_then(|r| r.root_entity).expect("runner entity"),
+            )
+        };
+        app.world_mut()
+            .entity_mut(runner_e)
+            .get_mut::<PathAnimationRunner>()
+            .expect("runner")
+            .progress = 0.42;
+
+        // Edit path speed, enable trail, and widen trail -> MUST update in-place with ZERO respawn!
+        state.update_document(
+            mk_doc(5.5, true, 1.8),
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+            HashMap::new(),
+        );
+        run_sync(&mut app, &state, &mut revisions);
+
+        let (car_e_after, runner_e_after) = {
+            let reg = app.world().resource::<NodeVisualRegistry>();
+            (
+                reg.get(0, "car-1").and_then(|r| r.root_entity).expect("car entity"),
+                reg.get(0, "path-1").and_then(|r| r.root_entity).expect("runner entity"),
+            )
+        };
+        assert_eq!(car_e_after, car_e, "vehicle GltfModel entity must NOT respawn/flicker");
+        assert_eq!(runner_e_after, runner_e, "PathAnimationRunner entity must update in-place");
+        let runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
+        assert!((runner.progress - 0.42).abs() < 1e-4, "live progress must be preserved");
+        assert_eq!(runner.speed, 5.5);
+        assert!(runner.show_trail);
+        assert_eq!(runner.trail_size, 1.8);
     }
 }

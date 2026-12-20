@@ -651,10 +651,10 @@ describe("山海鲸 1:1 右侧状态菜单与多子窗口深度复刻", () => {
       await projectInteractionsApi.get(pid)
       await projectInteractionsApi.commit(pid, { scope: "board", interactions: [] })
       await behaviorFilesApi.list(pid)
-      await behaviorFilesApi.create(pid, { relativePath: "code/sample.js" })
-      await behaviorFilesApi.read(pid, "code/sample.js")
-      await behaviorFilesApi.upsert(pid, "code/sample.js", { content: "export default class {}" })
-      await behaviorFilesApi.remove(pid, "code/sample.js", "rev-next")
+      await behaviorFilesApi.create(pid, { relativePath: "code/sample.lua" })
+      await behaviorFilesApi.read(pid, "code/sample.lua")
+      await behaviorFilesApi.upsert(pid, "code/sample.lua", { content: "local M = {}\nreturn M" })
+      await behaviorFilesApi.remove(pid, "code/sample.lua", "rev-next")
 
       assert.equal(calls.length, 18)
       assert.ok(calls[0]!.url.includes(`/api/projects/${pid}/data-conditions?`))
@@ -673,7 +673,7 @@ describe("山海鲸 1:1 右侧状态菜单与多子窗口深度复刻", () => {
       assert.equal(calls[12]!.method, "PUT")
       assert.equal(calls[13]!.url, `/api/projects/${pid}/behavior-files`)
       assert.equal(calls[14]!.method, "POST")
-      assert.equal(calls[15]!.url, `/api/projects/${pid}/behavior-files/code/sample.js`)
+      assert.equal(calls[15]!.url, `/api/projects/${pid}/behavior-files/code/sample.lua`)
       assert.equal(calls[16]!.method, "PUT")
       assert.equal(calls[17]!.method, "DELETE")
     } finally {

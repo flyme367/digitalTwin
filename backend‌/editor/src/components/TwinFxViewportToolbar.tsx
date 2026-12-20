@@ -43,6 +43,9 @@ export interface TwinFxViewportToolbarProps {
   selectedTwinTarget: TwinSelectedTarget
   pathAuthoring: PathAuthoringState | null
   onChangePathAuthoring: (next: PathAuthoringState | null) => void
+  onCancelPathAuthoring?: () => void
+  onCommitPathAuthoring?: () => void
+  onDraftUpdatePathOffset?: (nodeId: string, nextOffset: TwinVector3) => void
   particleAuthoring?: ParticleAuthoringState | null
   onChangeParticleAuthoring?: (next: ParticleAuthoringState | null) => void
   onUpdateTwinScene?: (updater: (prev: TwinSceneDocument) => TwinSceneDocument, label?: string) => void
@@ -134,6 +137,9 @@ export function TwinFxViewportToolbar({
   selectedTwinTarget,
   pathAuthoring,
   onChangePathAuthoring,
+  onCancelPathAuthoring,
+  onCommitPathAuthoring,
+  onDraftUpdatePathOffset,
   particleAuthoring = null,
   onChangeParticleAuthoring,
   onUpdateTwinScene,
@@ -211,18 +217,34 @@ export function TwinFxViewportToolbar({
       if (!Number.isFinite(value) || pathAuthoring.kind !== "node") return
       const nextOffset: TwinVector3 = [offset[0], offset[1], offset[2]]
       nextOffset[axisIdx] = value
-      onUpdateTwinScene?.(
-        (prev) => patchNodeProps(prev, pathAuthoring.id, { offset: nextOffset }),
-        "调整路径偏移",
-      )
+      if (onDraftUpdatePathOffset) {
+        onDraftUpdatePathOffset(pathAuthoring.id, nextOffset)
+      } else {
+        onUpdateTwinScene?.(
+          (prev) => patchNodeProps(prev, pathAuthoring.id, { offset: nextOffset }),
+          "调整路径偏移",
+        )
+      }
     }
 
     const handleCancel = () => {
+      if (onCancelPathAuthoring) {
+        onCancelPathAuthoring()
+        return
+      }
       if (pathAuthoring.initialWaypoints || pathAuthoring.initialOffset) {
         onUpdateTwinScene?.(
           (prev) => restorePathAuthoringBaseline(prev, pathAuthoring),
           "取消路径编辑",
         )
+      }
+      onChangePathAuthoring(null)
+    }
+
+    const handleFinish = () => {
+      if (onCommitPathAuthoring) {
+        onCommitPathAuthoring()
+        return
       }
       onChangePathAuthoring(null)
     }
@@ -262,7 +284,7 @@ export function TwinFxViewportToolbar({
           data-testid="fx-path-edit-finish"
           title="完成绘制 (右键)"
           aria-label="完成绘制 (右键)"
-          onClick={() => onChangePathAuthoring(null)}
+          onClick={handleFinish}
           className={SHB_FX_BTN}
         >
           <ShbFinishIcon className="size-[12px]" />
@@ -309,24 +331,24 @@ export function TwinFxViewportToolbar({
     const patrolCamId =
       typeof activeNode.props?.cameraId === "string" ? activeNode.props.cameraId : ""
     const playing = Boolean(
-      activeNode.props?.playAnimation ??
+      activeNode.props?.playing ??
+        activeNode.props?.playAnimation ??
         activeNode.props?.["play-animation"] ??
-        activeNode.props?.playing ??
         !isWalkPatrol,
     )
     const loopAnim = Boolean(
-      activeNode.props?.animationLoop ??
+      activeNode.props?.loopAnim ??
+        activeNode.props?.animationLoop ??
         activeNode.props?.["animation-loop"] ??
-        activeNode.props?.loopAnim ??
         !isWalkPatrol,
     )
     const speed =
-      typeof activeNode.props?.animationSpeed === "number"
-        ? activeNode.props.animationSpeed
-        : typeof activeNode.props?.["animation-speed"] === "number"
-          ? activeNode.props["animation-speed"]
-          : typeof activeNode.props?.speed === "number"
-            ? activeNode.props.speed
+      typeof activeNode.props?.speed === "number"
+        ? activeNode.props.speed
+        : typeof activeNode.props?.animationSpeed === "number"
+          ? activeNode.props.animationSpeed
+          : typeof activeNode.props?.["animation-speed"] === "number"
+            ? activeNode.props["animation-speed"]
             : 1
     const hasExplicitProgress = typeof activeNode.props?.previewProgress === "number"
     const previewPct = hasExplicitProgress

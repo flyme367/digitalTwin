@@ -30,7 +30,8 @@ enum EventKind : ubyte {
   PlottingDiagnostic = 25,
   FxDiagnostic = 26,
   CameraFocusNearVertical = 27,
-  CameraFocusFarVertical = 28
+  CameraFocusFarVertical = 28,
+  AssetLoadProgress = 29
 }
 
 enum PlottingDiagnosticKind : ubyte {
@@ -138,6 +139,10 @@ table CanvasEventSnapshot {
   rotation_euler:EventVec3;
   prev_distance_m:float = 0;
   has_prev_distance:bool = false;
+  assets_loading:uint = 0;
+  assets_loaded:uint = 0;
+  assets_failed:uint = 0;
+  assets_revision:ulong = 0;
 }
 
 root_type CanvasEventSnapshot;

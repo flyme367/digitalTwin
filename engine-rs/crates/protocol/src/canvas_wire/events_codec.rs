@@ -360,6 +360,13 @@ pub enum CanvasEvent {
         distance_m: f32,
         prev_distance_m: Option<f32>,
     },
+    /// Aggregated binary asset decode progress emitted when hub revision or pending queue changes.
+    AssetLoadProgress {
+        loading: u32,
+        loaded: u32,
+        failed: u32,
+        revision: u64,
+    },
 }
 
 fn opt_non_empty(s: Option<&str>) -> Option<String> {
@@ -756,6 +763,18 @@ pub fn encode_canvas_event(event: &CanvasEvent) -> Vec<u8> {
                 args.prev_distance_m = prev;
             }
         }
+        CanvasEvent::AssetLoadProgress {
+            loading,
+            loaded,
+            failed,
+            revision,
+        } => {
+            args.kind = evt_wire::EventKind::AssetLoadProgress;
+            args.assets_loading = *loading;
+            args.assets_loaded = *loaded;
+            args.assets_failed = *failed;
+            args.assets_revision = *revision;
+        }
     }
 
     let root = evt_wire::CanvasEventSnapshot::create(&mut fbb, &args);
@@ -979,6 +998,12 @@ pub fn decode_canvas_event(bytes: &[u8]) -> Result<CanvasEvent, ProtocolError> {
             camera_id: snap.camera_id().unwrap_or_default().to_owned(),
             distance_m: snap.distance_m(),
             prev_distance_m: snap.has_prev_distance().then(|| snap.prev_distance_m()),
+        }),
+        evt_wire::EventKind::AssetLoadProgress => Ok(CanvasEvent::AssetLoadProgress {
+            loading: snap.assets_loading(),
+            loaded: snap.assets_loaded(),
+            failed: snap.assets_failed(),
+            revision: snap.assets_revision(),
         }),
         other => Err(ProtocolError::Validation(format!(
             "unrecognized DTEV event kind {}",

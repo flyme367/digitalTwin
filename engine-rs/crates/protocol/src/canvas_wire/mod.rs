@@ -2199,7 +2199,7 @@ mod tests {
                 target_node_id: Some("node-1".to_owned()),
                 name: "Spin".to_owned(),
                 enabled: false,
-                code: "node.rotationY += dt;".to_owned(),
+                code: "function on_tick(s) end".to_owned(),
             }],
             mercator_clamped: false,
         };
@@ -3023,6 +3023,12 @@ mod tests {
                 camera_id: "cam-main".to_owned(),
                 distance_m: 28.0,
                 prev_distance_m: None,
+            },
+            CanvasEvent::AssetLoadProgress {
+                loading: 3,
+                loaded: 5,
+                failed: 1,
+                revision: 9,
             },
         ];
 

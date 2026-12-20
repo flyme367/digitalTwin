@@ -4,14 +4,17 @@ import { ByteBuffer } from "flatbuffers"
 import { ChartSnapshot } from "@/charts/protocol/chart"
 import { encodeChartSnapshot } from "@/charts/wire"
 import { filterComponentPresets } from "@/components/ComponentRail"
-import { buildSampleCodeSnippets } from "@/components/inspector/OptionRoleMenu"
+import { buildLuaSampleCodeSnippets } from "@/components/inspector/OptionRoleMenu"
 import { kitSections } from "@/components/inspector/chartKitSections"
 import {
   createShanhaibiBoardScriptRegistry,
   createShanhaibiIframeHandle,
-  hydrateExtensionClassInstance,
   isShanhaibiIframeHandle,
 } from "@/lib/cesiumCompatBridge"
+import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
+import { LUA_INTERNAL_RPC_EVENT } from "@/lib/luaScriptHost"
+import { LuaScriptSandboxEngine } from "@/lib/luaScriptSandbox"
+import type { LuaScriptCommand } from "@/lib/luaScriptWire"
 import { handleShanhaibiInboundPostMessage } from "@/lib/shanhaibiIframeBridge"
 import {
   createDefaultTwinSceneSettings,
@@ -20,7 +23,7 @@ import {
 import { chartCatalog, chartPaletteNode } from "@/vendor/data-wind/data/chartCatalog"
 
 describe("WhaleTwin Phase 5 Polish, iframe/postMessage Integration & 3D Charts Parity", () => {
-  it("supports official ShanHaiBi iframe handle (this.iframe.onMessage / postMessage) and external window.postMessage script & setOption protocols", () => {
+  it("supports official ShanHaiBi iframe handle (self.iframe:on_message / post_message) and external window.postMessage script & setOption protocols", async () => {
     const vars: Record<string, string> = { area: "A区" }
     let twinScene: TwinSceneDocumentFields = {
       schemaVersion: 2,
@@ -71,22 +74,16 @@ describe("WhaleTwin Phase 5 Polish, iframe/postMessage Integration & 3D Charts P
       onWithdrawSelection: () => {},
     })
 
-    // 1. Verify `this.iframe.onMessage` & `this.iframe.postMessage` (`lreauo3ern9bk88p`)
+    // 1. Verify `createShanhaibiIframeHandle` + Lua `self.iframe:on_message` & `self.iframe:post_message`
     const outboundIframeMsgs: Array<{ data: unknown; targetOrigin: string }> = []
     const iframeHandle = createShanhaibiIframeHandle(null, {
       onOutboundPostMessage: (data, targetOrigin) => {
         outboundIframeMsgs.push({ data, targetOrigin })
       },
     })
-    const extInst: Record<string, unknown> = {}
-    hydrateExtensionClassInstance(extInst, {
-      element: registry.getElementForLayer("bar3d-layer-1"),
-      project: registry.project,
-      iframe: iframeHandle,
-    })
-    assert.equal(isShanhaibiIframeHandle(extInst.iframe), true)
+    assert.equal(isShanhaibiIframeHandle(iframeHandle), true)
     const receivedFromChildIframe: unknown[] = []
-    const unsubIframe = (extInst.iframe as typeof iframeHandle).onMessage((ev) => {
+    const unsubIframe = iframeHandle.onMessage((ev) => {
       receivedFromChildIframe.push(ev.data)
     })
     iframeHandle.dispatchMessage({
@@ -95,9 +92,104 @@ describe("WhaleTwin Phase 5 Polish, iframe/postMessage Integration & 3D Charts P
       source: null,
     })
     assert.deepEqual(receivedFromChildIframe, [{ msg: "子页面发来的告警" }])
-    ;(extInst.iframe as typeof iframeHandle).postMessage({ msg: "点击了红按钮" }, "*")
+    iframeHandle.postMessage({ msg: "点击了红按钮" }, "*")
     assert.deepEqual(outboundIframeMsgs, [{ data: { msg: "点击了红按钮" }, targetOrigin: "*" }])
     unsubIframe()
+
+    // Also verify Lua 5.4 `self.iframe:on_message` / `self.iframe:post_message`
+    const luaOutbound: Array<{ data: unknown; origin: string }> = []
+    const luaReceived: unknown[] = []
+    const engine = await LuaScriptSandboxEngine.create()
+    try {
+      let bridge: LuaExtensionBridge
+      const pendingEvs: Array<{ targetNodeId?: string; eventName: string; payloadJson: string }> = []
+      let draining = false
+      const drain = (cmds: LuaScriptCommand[]) => {
+        for (const cmd of cmds) {
+          if (cmd.kind === "emitEvent") {
+            if (cmd.eventName === LUA_INTERNAL_RPC_EVENT) {
+              bridge.handleRpc({
+                scriptId: cmd.scriptId,
+                targetNodeId: cmd.targetNodeId ?? "",
+                payloadJson: cmd.payloadJson,
+              })
+            } else {
+              try {
+                luaReceived.push(JSON.parse(cmd.payloadJson))
+              } catch {
+                luaReceived.push(cmd.payloadJson)
+              }
+            }
+          }
+        }
+      }
+      bridge = new LuaExtensionBridge(
+        wrapLuaWorkerHostDispatch({
+          dispatchEvent(ev) {
+            pendingEvs.push({
+              ...(ev.targetNodeId !== undefined ? { targetNodeId: ev.targetNodeId } : {}),
+              eventName: ev.eventName,
+              payloadJson: ev.payloadJson ?? "{}",
+            })
+            if (draining) return
+            draining = true
+            try {
+              while (pendingEvs.length > 0) {
+                drain(engine.handleInput({ kind: "dispatchEvent", event: pendingEvs.shift()! }))
+              }
+            } finally {
+              draining = false
+            }
+          },
+        }),
+        {
+          getProjectSnapshot: () => ({ id: "b1", name: "Proj", title: "Proj", currentBoardId: "b1", variables: {} }),
+          getSceneNodesSnapshot: () => ({
+            "bar3d-layer-1": { id: "bar3d-layer-1", key: "bar3d-layer-1", name: "Bar3D", type: "chart", visible: true, childIds: [], options: {} },
+          }),
+          readLayerOption: () => undefined,
+          writeLayerOption: () => {},
+          applyLinkage: () => {},
+          withdrawLinkage: () => {},
+          readData: () => [],
+          getIframeElement: () => ({
+            contentWindow: {
+              postMessage: (data: unknown, origin: string) => luaOutbound.push({ data, origin }),
+            },
+          }) as unknown as HTMLIFrameElement,
+        },
+      )
+      engine.handleInput({
+        kind: "loadScripts",
+        scripts: [
+          {
+            id: "iframe-lua",
+            name: "IframeLua",
+            targetNodeId: "bar3d-layer-1",
+            enabled: true,
+            code: `
+local Ext = {}
+function Ext:mounted()
+  self.iframe:on_message(function(ev)
+    twin.emit_event("iframe_got", ev.data)
+    self.iframe:post_message({ msg = "Lua回执" }, "*")
+  end)
+end
+return Ext
+`.trim(),
+          },
+        ],
+      })
+      bridge.syncAll({
+        "iframe-lua": { scriptId: "iframe-lua", name: "IframeLua", isExtension: true, enabled: true, elementId: "bar3d-layer-1", layerId: "bar3d-layer-1" },
+      })
+      bridge.startLifecycle(["iframe-lua"])
+      bridge.notifyIframeMessage("bar3d-layer-1", { msg: "来自子页面" }, "https://child.example.com")
+      assert.deepEqual(luaReceived, [{ msg: "来自子页面" }])
+      assert.deepEqual(luaOutbound, [{ data: { msg: "Lua回执" }, origin: "*" }])
+    } finally {
+      engine.close()
+    }
 
     // 2. Verify external parent webpage -> `this.element.addEventListener("message", ...)` + 1-arg `source.postMessage("Got it")` (`oymtalfycysxrbdn` §1)
     const sceneElem = registry.resolveElementByUidPath(["board-0", "twin-layer-1", "scene"])
@@ -151,9 +243,10 @@ describe("WhaleTwin Phase 5 Polish, iframe/postMessage Integration & 3D Charts P
     assert.equal(directRes.handled, true)
     assert.equal(twinScene.sceneSettings?.dayNight?.hour, 6)
 
-    // Verify OptionRoleMenu snippet compatibility (`optionPaths` key)
-    const snippet = buildSampleCodeSnippets(["barWidth"], 24, ["bar3d-layer-1"])
-    assert.ok(snippet.postMessageCode.includes("action: 'setOption'"))
+    // Verify OptionRoleMenu Lua snippet compatibility
+    const snippet = buildLuaSampleCodeSnippets(["barWidth"], 24, ["bar3d-layer-1"])
+    assert.ok(snippet.setOptionCode.includes('{ "barWidth" }'))
+    assert.ok(snippet.setOptionCode.includes("24"))
     handleShanhaibiInboundPostMessage(
       {
         data: {

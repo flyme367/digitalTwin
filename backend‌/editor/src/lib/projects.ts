@@ -6,11 +6,181 @@ import {
   DTPC_CONTENT_TYPE,
   decodeAssetUpload,
   decodeDtpcErrorMessage,
+  decodeMultipartUploadInitResp,
+  decodeMultipartUploadPartResp,
+  decodeMultipartUploadStatusResp,
   decodeProjectDetail,
+  decodeProjectHistoryList,
   decodeProjectList,
   decodeTemplateCatalog,
+  encodeMultipartUploadCompleteReq,
+  encodeMultipartUploadInitReq,
   encodeProjectUpsert,
+  type AssetUploadWireResult,
+  type ProjectHistoryVersionItem,
 } from "@/lib/projectCatalogWire"
+
+export const MULTIPART_UPLOAD_THRESHOLD_BYTES = 24 * 1024 * 1024
+export const RESUMABLE_UPLOADS_STORAGE_KEY = "dt:multipart-uploads:v1"
+const DEFAULT_MULTIPART_CHUNK_BYTES = 8 * 1024 * 1024
+const RESUMABLE_ENTRY_MAX_AGE_MS = 3600 * 1000
+
+export type ResumableUploadEntry = {
+  fingerprint: string
+  uploadId: string
+  filename: string
+  totalBytes: number
+  chunkBytes: number
+  partCount: number
+  updatedAt: number
+}
+
+export type AssetUploadProgress = {
+  loadedBytes: number
+  totalBytes: number
+  percent: number
+  partNumber?: number
+  partCount?: number
+  multipart: boolean
+  resumed?: boolean
+  skippedParts?: number
+}
+
+export type AssetUploadOptions = {
+  onProgress?: (progress: AssetUploadProgress) => void
+  signal?: AbortSignal
+  forceMultipart?: boolean
+  chunkBytes?: number
+  fingerprint?: string
+}
+
+class HttpRequestError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function isNonResumableError(err: unknown): boolean {
+  return (
+    err instanceof HttpRequestError &&
+    err.status >= 400 &&
+    err.status < 500 &&
+    err.status !== 408 &&
+    err.status !== 429
+  )
+}
+
+function safeUploadStorage(): Storage | null {
+  if (typeof window === "undefined") return null
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function readResumableMap(): Record<string, ResumableUploadEntry> {
+  const storage = safeUploadStorage()
+  if (!storage) return {}
+  try {
+    const raw = storage.getItem(RESUMABLE_UPLOADS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const now = Date.now()
+    const out: Record<string, ResumableUploadEntry> = {}
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!v || typeof v !== "object") continue
+      const entry = v as Partial<ResumableUploadEntry>
+      if (
+        typeof entry.uploadId === "string" &&
+        typeof entry.fingerprint === "string" &&
+        typeof entry.totalBytes === "number" &&
+        typeof entry.updatedAt === "number" &&
+        now - entry.updatedAt <= RESUMABLE_ENTRY_MAX_AGE_MS
+      ) {
+        out[k] = entry as ResumableUploadEntry
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function writeResumableMap(map: Record<string, ResumableUploadEntry>): void {
+  const storage = safeUploadStorage()
+  if (!storage) return
+  try {
+    if (Object.keys(map).length === 0) {
+      storage.removeItem(RESUMABLE_UPLOADS_STORAGE_KEY)
+    } else {
+      storage.setItem(RESUMABLE_UPLOADS_STORAGE_KEY, JSON.stringify(map))
+    }
+  } catch {
+    // Ignore storage quota failures; uploads still proceed without resume persistence.
+  }
+}
+
+export function buildUploadFingerprint(
+  blob: Blob,
+  filename?: string,
+  explicitFingerprint?: string,
+): string {
+  if (explicitFingerprint?.trim()) return explicitFingerprint.trim()
+  const safeName = (filename || (blob as Partial<File>).name || "blob").trim()
+  const lastModified = typeof (blob as Partial<File>).lastModified === "number"
+    ? (blob as Partial<File>).lastModified
+    : 0
+  return `${safeName}::${blob.size}::${lastModified}::${blob.type || ""}`
+}
+
+export function loadResumableUploadEntry(fingerprint: string): ResumableUploadEntry | null {
+  const map = readResumableMap()
+  return map[fingerprint] ?? null
+}
+
+export function saveResumableUploadEntry(entry: ResumableUploadEntry): void {
+  const map = readResumableMap()
+  map[entry.fingerprint] = { ...entry, updatedAt: Date.now() }
+  writeResumableMap(map)
+}
+
+export function clearResumableUploadEntry(fingerprint: string): void {
+  const map = readResumableMap()
+  if (!(fingerprint in map)) return
+  delete map[fingerprint]
+  writeResumableMap(map)
+}
+
+export function listResumableUploads(): ResumableUploadEntry[] {
+  return Object.values(readResumableMap()).sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export function clearAllResumableUploads(): void {
+  const storage = safeUploadStorage()
+  if (!storage) return
+  storage.removeItem(RESUMABLE_UPLOADS_STORAGE_KEY)
+}
+
+async function computeBlobSha256Hex(blob: Blob): Promise<string | undefined> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle || typeof blob.arrayBuffer !== "function") return undefined
+  try {
+    const buf = await blob.arrayBuffer()
+    const digest = await subtle.digest("SHA-256", buf)
+    const bytes = new Uint8Array(digest)
+    let hex = ""
+    for (let i = 0; i < bytes.length; i += 1) {
+      hex += bytes[i]!.toString(16).padStart(2, "0")
+    }
+    return hex
+  } catch {
+    return undefined
+  }
+}
 import { compilePublishedProject, compilePublishedProjectBytes } from "@/lib/publishedProject"
 import type { TwinNodeKind, TwinSceneDocumentFields } from "@/lib/twinSceneTypes"
 
@@ -93,6 +263,8 @@ export type Project = {
   createdAt: string
   updatedAt: string
   deletedAt?: string | null
+  pinnedAt?: string | null
+  coverUrl?: string | null
   publishedSlug: string | null
 }
 
@@ -113,7 +285,10 @@ export type ProjectTemplate = {
   dtpjByteLength?: number
 }
 
-type ProjectEdit = Partial<Pick<Project, "name" | "folderId" | "tags">>
+type ProjectEdit = Partial<Pick<Project, "name" | "folderId" | "tags">> & {
+  pinned?: boolean
+  coverUrl?: string | null
+}
 type ProjectCreate = Pick<Project, "name" | "folderId"> & (
   | { kind: "folder" }
   | { kind: "project"; templateId: string }
@@ -148,14 +323,16 @@ async function requestBinary(
   })
 
   if (!response.ok) {
-    if (response.status === 413) throw new Error("提交的数据超过服务器限制。")
+    if (response.status === 413) {
+      throw new HttpRequestError(413, "提交的数据超过服务器限制。")
+    }
     const respType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim()
     if (respType === DTPC_CONTENT_TYPE) {
       const msg = decodeDtpcErrorMessage(await response.arrayBuffer())
-      throw new Error(msg ?? `请求失败（${response.status}）`)
+      throw new HttpRequestError(response.status, msg ?? `请求失败（${response.status}）`)
     }
     const text = await response.text().catch(() => "")
-    throw new Error(text.trim() || `请求失败（${response.status}）`)
+    throw new HttpRequestError(response.status, text.trim() || `请求失败（${response.status}）`)
   }
 
   return response.status === 204 ? new ArrayBuffer(0) : response.arrayBuffer()
@@ -206,6 +383,7 @@ export const projectsApi = {
       scene?: Scene | null
       boards?: ProjectBoard[]
       expectedRevision?: string | null
+      historySnapshotUrl?: string | null
     },
   ) => {
     const dtpjSnapshot =
@@ -234,23 +412,190 @@ export const projectsApi = {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.folderId !== undefined ? { folderId: input.folderId } : {}),
         ...(input.tags !== undefined ? { tags: input.tags } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.coverUrl !== undefined ? { coverUrl: input.coverUrl } : {}),
         ...(input.expectedRevision !== undefined ? { expectedRevision: input.expectedRevision } : {}),
         ...(dtpjSnapshot ? { dtpjSnapshot } : {}),
         ...(input.scene === null ? { clearScene: true } : {}),
+        ...(input.historySnapshotUrl !== undefined
+          ? { historySnapshotUrl: input.historySnapshotUrl }
+          : {}),
       }),
     ).then((buf) => normalizeProject(decodeProjectDetail(buf)))
   },
-  uploadAsset: (blob: Blob, filename?: string) =>
-    requestBinary(
-      "/api/project-assets",
-      "POST",
-      blob,
-      undefined,
-      filename ? { "X-Asset-Filename": filename } : undefined,
-    ).then((buf) => {
+  uploadAsset: async (
+    blob: Blob,
+    filename?: string,
+    options?: AssetUploadOptions,
+  ): Promise<AssetUploadWireResult> => {
+    const totalBytes = blob.size
+    if (totalBytes <= MULTIPART_UPLOAD_THRESHOLD_BYTES && !options?.forceMultipart) {
+      const buf = await requestBinary(
+        "/api/project-assets",
+        "POST",
+        blob,
+        options?.signal,
+        filename ? { "X-Asset-Filename": filename } : undefined,
+      )
       const uploaded = decodeAssetUpload(buf)
-      return { url: uploaded.url }
-    }),
+      options?.onProgress?.({
+        loadedBytes: totalBytes,
+        totalBytes,
+        percent: 100,
+        multipart: false,
+      })
+      return uploaded
+    }
+
+    const fingerprint = buildUploadFingerprint(blob, filename, options?.fingerprint)
+    const desiredChunkBytes = options?.chunkBytes ?? DEFAULT_MULTIPART_CHUNK_BYTES
+    let uploadId = ""
+    let chunkSize = desiredChunkBytes
+    let uploadedPartNumbers = new Set<number>()
+    let resumed = false
+
+    const existing = loadResumableUploadEntry(fingerprint)
+    if (existing) {
+      try {
+        const statusBuf = await requestBinary(
+          `/api/project-assets/uploads/${encodeURIComponent(existing.uploadId)}`,
+          "GET",
+          undefined,
+          options?.signal,
+        )
+        const status = decodeMultipartUploadStatusResp(statusBuf)
+        if (status.totalBytes === totalBytes && status.uploadId) {
+          uploadId = status.uploadId
+          chunkSize = Math.max(256 * 1024, status.chunkBytes || existing.chunkBytes || desiredChunkBytes)
+          uploadedPartNumbers = new Set(status.uploadedPartNumbers)
+          resumed = uploadedPartNumbers.size > 0
+        } else {
+          clearResumableUploadEntry(fingerprint)
+        }
+      } catch {
+        clearResumableUploadEntry(fingerprint)
+      }
+    }
+
+    if (!uploadId) {
+      const initBuf = await requestBinary(
+        "/api/project-assets/uploads",
+        "POST",
+        encodeMultipartUploadInitReq({
+          filename,
+          mimeType: blob.type || undefined,
+          totalBytes,
+          chunkBytes: desiredChunkBytes,
+        }),
+        options?.signal,
+      )
+      const init = decodeMultipartUploadInitResp(initBuf)
+      uploadId = init.uploadId
+      chunkSize = Math.max(256 * 1024, init.chunkBytes || desiredChunkBytes)
+      uploadedPartNumbers = new Set<number>()
+    }
+
+    const partCount = Math.max(1, Math.ceil(totalBytes / chunkSize))
+    saveResumableUploadEntry({
+      fingerprint,
+      uploadId,
+      filename: filename || (blob as Partial<File>).name || "asset",
+      totalBytes,
+      chunkBytes: chunkSize,
+      partCount,
+      updatedAt: Date.now(),
+    })
+
+    let loadedBytes = 0
+    for (let p = 1; p <= partCount; p += 1) {
+      if (uploadedPartNumbers.has(p)) {
+        const start = (p - 1) * chunkSize
+        const end = Math.min(totalBytes, start + chunkSize)
+        loadedBytes += Math.max(0, end - start)
+      }
+    }
+    const skippedParts = uploadedPartNumbers.size
+    if (resumed) {
+      options?.onProgress?.({
+        loadedBytes,
+        totalBytes,
+        percent: Math.min(99, Math.round((loadedBytes / Math.max(1, totalBytes)) * 100)),
+        partNumber: skippedParts,
+        partCount,
+        multipart: true,
+        resumed: true,
+        skippedParts,
+      })
+    }
+
+    try {
+      for (let partNumber = 1; partNumber <= partCount; partNumber += 1) {
+        if (uploadedPartNumbers.has(partNumber)) {
+          continue
+        }
+        const start = (partNumber - 1) * chunkSize
+        const end = Math.min(totalBytes, start + chunkSize)
+        const chunk = blob.slice(start, end, blob.type || "application/octet-stream")
+        const partBuf = await requestBinary(
+          `/api/project-assets/uploads/${encodeURIComponent(uploadId)}/parts/${partNumber}`,
+          "PUT",
+          chunk,
+          options?.signal,
+        )
+        decodeMultipartUploadPartResp(partBuf)
+        uploadedPartNumbers.add(partNumber)
+        loadedBytes += Math.max(0, end - start)
+        saveResumableUploadEntry({
+          fingerprint,
+          uploadId,
+          filename: filename || (blob as Partial<File>).name || "asset",
+          totalBytes,
+          chunkBytes: chunkSize,
+          partCount,
+          updatedAt: Date.now(),
+        })
+        options?.onProgress?.({
+          loadedBytes: Math.min(totalBytes, loadedBytes),
+          totalBytes,
+          percent: Math.min(99, Math.round((Math.min(totalBytes, loadedBytes) / Math.max(1, totalBytes)) * 100)),
+          partNumber,
+          partCount,
+          multipart: true,
+          resumed,
+          skippedParts,
+        })
+      }
+      const expectedSha256 =
+        totalBytes <= 160 * 1024 * 1024 ? await computeBlobSha256Hex(blob) : undefined
+      const completeBuf = await requestBinary(
+        `/api/project-assets/uploads/${encodeURIComponent(uploadId)}/complete`,
+        "POST",
+        encodeMultipartUploadCompleteReq({ expectedSha256, partCount }),
+        options?.signal,
+      )
+      const uploaded = decodeAssetUpload(completeBuf)
+      clearResumableUploadEntry(fingerprint)
+      options?.onProgress?.({
+        loadedBytes: totalBytes,
+        totalBytes,
+        percent: 100,
+        partNumber: partCount,
+        partCount,
+        multipart: true,
+        resumed,
+        skippedParts,
+      })
+      return uploaded
+    } catch (err) {
+      if (isNonResumableError(err)) {
+        clearResumableUploadEntry(fingerprint)
+        void fetch(`/api/project-assets/uploads/${encodeURIComponent(uploadId)}`, {
+          method: "DELETE",
+        }).catch(() => undefined)
+      }
+      throw err
+    }
+  },
   remove: (id: string) =>
     requestBinary(projectEndpoint(id), "DELETE").then(() => undefined),
   duplicate: (id: string) =>
@@ -261,10 +606,28 @@ export const projectsApi = {
     requestBinary(`${projectEndpoint(id)}/publish`, "POST", snapshot, undefined, {
       "X-Expected-Published-Hash": expectedHash ?? "none",
     }).then((buf) => normalizeProject(decodeProjectDetail(buf))),
+  listHistory: (id: string, signal?: AbortSignal): Promise<ProjectHistoryVersionItem[]> =>
+    requestBinary(`${projectEndpoint(id)}/history`, "GET", undefined, signal).then((buf) =>
+      decodeProjectHistoryList(buf),
+    ),
+  getHistoryVersion: (id: string, versionId: string, signal?: AbortSignal) =>
+    requestBinary(
+      `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}`,
+      "GET",
+      undefined,
+      signal,
+    ).then((buf) => normalizeProject(decodeProjectDetail(buf))),
+  restoreHistoryVersion: (id: string, versionId: string) =>
+    requestBinary(
+      `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}/restore`,
+      "POST",
+    ).then((buf) => normalizeProject(decodeProjectDetail(buf))),
 }
 
 export function publishedUrl(slug: string) {
-  return new URL(`/publish/?project=${encodeURIComponent(slug)}`, window.location.origin).toString()
+  const path = `/publish/?project=${encodeURIComponent(slug)}`
+  if (typeof window === "undefined" || !window.location?.origin) return path
+  return new URL(path, window.location.origin).toString()
 }
 
 export function editorUrl(id: string) {

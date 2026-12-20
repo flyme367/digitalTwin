@@ -1,0 +1,5693 @@
+{
+  "category": "植被",
+  "subGroup": "模型库",
+  "slug": "vegetation",
+  "tertiaryTags": [
+    "全部",
+    "推荐",
+    "风格化",
+    "乔木",
+    "草本植物",
+    "灌木",
+    "水生植物",
+    "鸟瞰树"
+  ],
+  "items": [
+    {
+      "id": "aerial-arbor",
+      "name": "鸟瞰乔木",
+      "tertiaryTag": "鸟瞰树",
+      "premium": true,
+      "thumb": "thumbs/vegetation/aerial-arbor.webp",
+      "glbUrl": "glb/vegetation/aerial-arbor.glb",
+      "approxSizeMeters": [
+        2.4,
+        4.6,
+        2.4
+      ],
+      "description": "模型库 · 植被（鸟瞰乔木，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰乔木",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-arbor_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-arbor_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-arbor_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_branches",
+          "gltfMaterialName": "tree_small_02_branches",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-arbor_branch"
+          ]
+        },
+        {
+          "name": "tree_small_02_leaves",
+          "gltfMaterialName": "tree_small_02_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-arbor_leaf"
+          ]
+        },
+        {
+          "name": "tree_small_02_trunk",
+          "gltfMaterialName": "tree_small_02_trunk",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-arbor_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰乔木",
+        "aerial-arbor"
+      ]
+    },
+    {
+      "id": "aerial-round-crown",
+      "name": "鸟瞰圆冠树",
+      "tertiaryTag": "鸟瞰树",
+      "premium": true,
+      "thumb": "thumbs/vegetation/aerial-round-crown.webp",
+      "glbUrl": "glb/vegetation/aerial-round-crown.glb",
+      "approxSizeMeters": [
+        2.4,
+        4.2,
+        2.4
+      ],
+      "description": "模型库 · 植被（鸟瞰圆冠树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰圆冠树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-round-crown_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-round-crown_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-round-crown_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "jacaranda_tree_branches",
+          "gltfMaterialName": "jacaranda_tree_branches",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-round-crown_branch"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_leaves",
+          "gltfMaterialName": "jacaranda_tree_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-round-crown_leaf"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_trunk",
+          "gltfMaterialName": "jacaranda_tree_trunk",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-round-crown_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰圆冠树",
+        "aerial-round-crown"
+      ]
+    },
+    {
+      "id": "aerial-autumn-tree",
+      "name": "鸟瞰秋叶树",
+      "tertiaryTag": "鸟瞰树",
+      "premium": true,
+      "thumb": "thumbs/vegetation/aerial-autumn-tree.webp",
+      "glbUrl": "glb/vegetation/aerial-autumn-tree.glb",
+      "approxSizeMeters": [
+        2.3,
+        4.5,
+        2.3
+      ],
+      "description": "模型库 · 植被（鸟瞰秋叶树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰秋叶树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-autumn-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-autumn-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-autumn-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_branches.001",
+          "gltfMaterialName": "tree_small_02_branches.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-autumn-tree_branch"
+          ]
+        },
+        {
+          "name": "tree_small_02_leaves.001",
+          "gltfMaterialName": "tree_small_02_leaves.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-autumn-tree_leaf"
+          ]
+        },
+        {
+          "name": "tree_small_02_trunk.001",
+          "gltfMaterialName": "tree_small_02_trunk.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-autumn-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰秋叶树",
+        "aerial-autumn-tree"
+      ]
+    },
+    {
+      "id": "aerial-bush-cluster",
+      "name": "鸟瞰灌木丛",
+      "tertiaryTag": "鸟瞰树",
+      "premium": true,
+      "thumb": "thumbs/vegetation/aerial-bush-cluster.webp",
+      "glbUrl": "glb/vegetation/aerial-bush-cluster.glb",
+      "approxSizeMeters": [
+        2.2,
+        1.1,
+        2.0
+      ],
+      "description": "模型库 · 植被（鸟瞰灌木丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰灌木丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-bush-cluster",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "shrub_sorrel_01",
+          "gltfMaterialName": "shrub_sorrel_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-bush-cluster"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰灌木丛",
+        "aerial-bush-cluster"
+      ]
+    },
+    {
+      "id": "camphor-tree",
+      "name": "香樟树",
+      "tertiaryTag": "推荐",
+      "premium": true,
+      "thumb": "thumbs/vegetation/camphor-tree.webp",
+      "glbUrl": "glb/vegetation/camphor-tree.glb",
+      "approxSizeMeters": [
+        3.0,
+        5.2,
+        3.0
+      ],
+      "description": "模型库 · 植被（香樟树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "香樟树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_camphor-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_camphor-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_camphor-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "jacaranda_tree_branches.001",
+          "gltfMaterialName": "jacaranda_tree_branches.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_camphor-tree_branch"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_leaves.001",
+          "gltfMaterialName": "jacaranda_tree_leaves.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_camphor-tree_leaf"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_trunk.001",
+          "gltfMaterialName": "jacaranda_tree_trunk.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_camphor-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "推荐",
+        "香樟树",
+        "camphor-tree"
+      ]
+    },
+    {
+      "id": "ginkgo-tree",
+      "name": "银杏树",
+      "tertiaryTag": "推荐",
+      "premium": true,
+      "thumb": "thumbs/vegetation/ginkgo-tree.webp",
+      "glbUrl": "glb/vegetation/ginkgo-tree.glb",
+      "approxSizeMeters": [
+        2.6,
+        5.2,
+        2.6
+      ],
+      "description": "模型库 · 植被（银杏树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "银杏树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_ginkgo-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_ginkgo-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_ginkgo-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_01_branches",
+          "gltfMaterialName": "island_tree_01_branches",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_ginkgo-tree_branch"
+          ]
+        },
+        {
+          "name": "island_tree_01_leaves",
+          "gltfMaterialName": "island_tree_01_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_ginkgo-tree_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_01",
+          "gltfMaterialName": "island_tree_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_ginkgo-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "推荐",
+        "银杏树",
+        "ginkgo-tree"
+      ]
+    },
+    {
+      "id": "cherry-blossom",
+      "name": "樱花树",
+      "tertiaryTag": "推荐",
+      "premium": true,
+      "thumb": "thumbs/vegetation/cherry-blossom.webp",
+      "glbUrl": "glb/vegetation/cherry-blossom.glb",
+      "approxSizeMeters": [
+        2.6,
+        4.5,
+        2.6
+      ],
+      "description": "模型库 · 植被（樱花树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "樱花树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_cherry-blossom_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_cherry-blossom_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_cherry-blossom_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_01_branches.001",
+          "gltfMaterialName": "island_tree_01_branches.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_cherry-blossom_branch"
+          ]
+        },
+        {
+          "name": "island_tree_01_leaves.001",
+          "gltfMaterialName": "island_tree_01_leaves.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_cherry-blossom_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_01.001",
+          "gltfMaterialName": "island_tree_01.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_cherry-blossom_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "推荐",
+        "樱花树",
+        "cherry-blossom"
+      ]
+    },
+    {
+      "id": "plane-tree",
+      "name": "法桐树",
+      "tertiaryTag": "推荐",
+      "premium": true,
+      "thumb": "thumbs/vegetation/plane-tree.webp",
+      "glbUrl": "glb/vegetation/plane-tree.glb",
+      "approxSizeMeters": [
+        2.8,
+        5.2,
+        2.8
+      ],
+      "description": "模型库 · 植被（法桐树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "法桐树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_plane-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_plane-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_plane-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "jacaranda_tree_branches.002",
+          "gltfMaterialName": "jacaranda_tree_branches.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_plane-tree_branch"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_leaves.002",
+          "gltfMaterialName": "jacaranda_tree_leaves.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_plane-tree_leaf"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_trunk.002",
+          "gltfMaterialName": "jacaranda_tree_trunk.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_plane-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "推荐",
+        "法桐树",
+        "plane-tree"
+      ]
+    },
+    {
+      "id": "red-maple-autumn",
+      "name": "红枫（秋）",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/red-maple-autumn.webp",
+      "glbUrl": "glb/vegetation/red-maple-autumn.glb",
+      "approxSizeMeters": [
+        2.4,
+        4.5,
+        2.4
+      ],
+      "description": "模型库 · 植被（红枫（秋），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "红枫（秋）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_red-maple-autumn_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_red-maple-autumn_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_red-maple-autumn_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_branches.002",
+          "gltfMaterialName": "tree_small_02_branches.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_red-maple-autumn_branch"
+          ]
+        },
+        {
+          "name": "tree_small_02_leaves.002",
+          "gltfMaterialName": "tree_small_02_leaves.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_red-maple-autumn_leaf"
+          ]
+        },
+        {
+          "name": "tree_small_02_trunk.002",
+          "gltfMaterialName": "tree_small_02_trunk.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_red-maple-autumn_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "红枫（秋）",
+        "red-maple-autumn"
+      ]
+    },
+    {
+      "id": "golden-ginkgo-stylized",
+      "name": "金叶银杏",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/golden-ginkgo-stylized.webp",
+      "glbUrl": "glb/vegetation/golden-ginkgo-stylized.glb",
+      "approxSizeMeters": [
+        2.2,
+        4.5,
+        2.2
+      ],
+      "description": "模型库 · 植被（金叶银杏，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "金叶银杏",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_golden-ginkgo-stylized_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_golden-ginkgo-stylized_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_golden-ginkgo-stylized_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_02_branches",
+          "gltfMaterialName": "island_tree_02_branches",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_golden-ginkgo-stylized_branch"
+          ]
+        },
+        {
+          "name": "island_tree_02_leaves",
+          "gltfMaterialName": "island_tree_02_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_golden-ginkgo-stylized_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_02",
+          "gltfMaterialName": "island_tree_02",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_golden-ginkgo-stylized_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "金叶银杏",
+        "golden-ginkgo-stylized"
+      ]
+    },
+    {
+      "id": "pink-sakura-stylized",
+      "name": "粉樱花树",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/pink-sakura-stylized.webp",
+      "glbUrl": "glb/vegetation/pink-sakura-stylized.glb",
+      "approxSizeMeters": [
+        2.4,
+        4.2,
+        2.4
+      ],
+      "description": "模型库 · 植被（粉樱花树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "粉樱花树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_pink-sakura-stylized_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_pink-sakura-stylized_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_pink-sakura-stylized_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_branches.003",
+          "gltfMaterialName": "tree_small_02_branches.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_pink-sakura-stylized_branch"
+          ]
+        },
+        {
+          "name": "tree_small_02_leaves.003",
+          "gltfMaterialName": "tree_small_02_leaves.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_pink-sakura-stylized_leaf"
+          ]
+        },
+        {
+          "name": "tree_small_02_trunk.003",
+          "gltfMaterialName": "tree_small_02_trunk.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_pink-sakura-stylized_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "粉樱花树",
+        "pink-sakura-stylized"
+      ]
+    },
+    {
+      "id": "stylized-cedar",
+      "name": "风格化雪松",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/stylized-cedar.webp",
+      "glbUrl": "glb/vegetation/stylized-cedar.glb",
+      "approxSizeMeters": [
+        2.4,
+        5.2,
+        2.4
+      ],
+      "description": "模型库 · 植被（风格化雪松，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "风格化雪松",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_stylized-cedar_b_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_0_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_4_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_1_5_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_1_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_2_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_3_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_4_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_2_5_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_3_0_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_3_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_3_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_3_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_3_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_4_0_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_4_1_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_4_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_4_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_4_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_5_0_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_5_1_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_5_2_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_b_5_3_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_canopy_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_stylized-cedar_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_stylized-cedar_bark",
+          "gltfMaterialName": "MAT_veg_stylized-cedar_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_stylized-cedar_b_0_0_2",
+            "SM_veg_stylized-cedar_b_0_1_3",
+            "SM_veg_stylized-cedar_b_0_2_4",
+            "SM_veg_stylized-cedar_b_0_3_5",
+            "SM_veg_stylized-cedar_b_0_4_6",
+            "SM_veg_stylized-cedar_b_0_5_7",
+            "SM_veg_stylized-cedar_b_0_6_8",
+            "SM_veg_stylized-cedar_b_1_0_9",
+            "SM_veg_stylized-cedar_b_1_1_10",
+            "SM_veg_stylized-cedar_b_1_2_11",
+            "SM_veg_stylized-cedar_b_1_3_12",
+            "SM_veg_stylized-cedar_b_1_4_13",
+            "SM_veg_stylized-cedar_b_1_5_14",
+            "SM_veg_stylized-cedar_b_2_0_15",
+            "SM_veg_stylized-cedar_b_2_1_16",
+            "SM_veg_stylized-cedar_b_2_2_17",
+            "SM_veg_stylized-cedar_b_2_3_18",
+            "SM_veg_stylized-cedar_b_2_4_19",
+            "SM_veg_stylized-cedar_b_2_5_20",
+            "SM_veg_stylized-cedar_b_3_0_21",
+            "SM_veg_stylized-cedar_b_3_1_22",
+            "SM_veg_stylized-cedar_b_3_2_23",
+            "SM_veg_stylized-cedar_b_3_3_24",
+            "SM_veg_stylized-cedar_b_3_4_25",
+            "SM_veg_stylized-cedar_b_4_0_26",
+            "SM_veg_stylized-cedar_b_4_1_27",
+            "SM_veg_stylized-cedar_b_4_2_28",
+            "SM_veg_stylized-cedar_b_4_3_29",
+            "SM_veg_stylized-cedar_b_4_4_30",
+            "SM_veg_stylized-cedar_b_5_0_31",
+            "SM_veg_stylized-cedar_b_5_1_32",
+            "SM_veg_stylized-cedar_b_5_2_33",
+            "SM_veg_stylized-cedar_b_5_3_34",
+            "SM_veg_stylized-cedar_trunk_1"
+          ]
+        },
+        {
+          "name": "MAT_veg_stylized-cedar_needles",
+          "gltfMaterialName": "MAT_veg_stylized-cedar_needles",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_stylized-cedar_canopy_35"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "风格化雪松",
+        "stylized-cedar"
+      ]
+    },
+    {
+      "id": "lowpoly-pine",
+      "name": "低模松树",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/lowpoly-pine.webp",
+      "glbUrl": "glb/vegetation/lowpoly-pine.glb",
+      "approxSizeMeters": [
+        2.2,
+        4.8,
+        2.2
+      ],
+      "description": "模型库 · 植被（低模松树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "低模松树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_0_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_1_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_4_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_1_5_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_0_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_1_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_2_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_3_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_4_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_2_5_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_0_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_1_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_4_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_3_5_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_4_0_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_4_1_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_4_2_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_4_3_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_4_4_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_5_0_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_5_1_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_5_2_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_5_3_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_5_4_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_6_0_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_6_1_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_6_2_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_6_3_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_6_4_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_7_0_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_7_1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_7_2_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_b_7_3_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_canopy_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lowpoly-pine_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_lowpoly-pine_bark",
+          "gltfMaterialName": "MAT_veg_lowpoly-pine_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_lowpoly-pine_b_0_0_2",
+            "SM_veg_lowpoly-pine_b_0_1_3",
+            "SM_veg_lowpoly-pine_b_0_2_4",
+            "SM_veg_lowpoly-pine_b_0_3_5",
+            "SM_veg_lowpoly-pine_b_0_4_6",
+            "SM_veg_lowpoly-pine_b_0_5_7",
+            "SM_veg_lowpoly-pine_b_0_6_8",
+            "SM_veg_lowpoly-pine_b_1_0_9",
+            "SM_veg_lowpoly-pine_b_1_1_10",
+            "SM_veg_lowpoly-pine_b_1_2_11",
+            "SM_veg_lowpoly-pine_b_1_3_12",
+            "SM_veg_lowpoly-pine_b_1_4_13",
+            "SM_veg_lowpoly-pine_b_1_5_14",
+            "SM_veg_lowpoly-pine_b_2_0_15",
+            "SM_veg_lowpoly-pine_b_2_1_16",
+            "SM_veg_lowpoly-pine_b_2_2_17",
+            "SM_veg_lowpoly-pine_b_2_3_18",
+            "SM_veg_lowpoly-pine_b_2_4_19",
+            "SM_veg_lowpoly-pine_b_2_5_20",
+            "SM_veg_lowpoly-pine_b_3_0_21",
+            "SM_veg_lowpoly-pine_b_3_1_22",
+            "SM_veg_lowpoly-pine_b_3_2_23",
+            "SM_veg_lowpoly-pine_b_3_3_24",
+            "SM_veg_lowpoly-pine_b_3_4_25",
+            "SM_veg_lowpoly-pine_b_3_5_26",
+            "SM_veg_lowpoly-pine_b_4_0_27",
+            "SM_veg_lowpoly-pine_b_4_1_28",
+            "SM_veg_lowpoly-pine_b_4_2_29",
+            "SM_veg_lowpoly-pine_b_4_3_30",
+            "SM_veg_lowpoly-pine_b_4_4_31",
+            "SM_veg_lowpoly-pine_b_5_0_32",
+            "SM_veg_lowpoly-pine_b_5_1_33",
+            "SM_veg_lowpoly-pine_b_5_2_34",
+            "SM_veg_lowpoly-pine_b_5_3_35",
+            "SM_veg_lowpoly-pine_b_5_4_36",
+            "SM_veg_lowpoly-pine_b_6_0_37",
+            "SM_veg_lowpoly-pine_b_6_1_38",
+            "SM_veg_lowpoly-pine_b_6_2_39",
+            "SM_veg_lowpoly-pine_b_6_3_40",
+            "SM_veg_lowpoly-pine_b_6_4_41",
+            "SM_veg_lowpoly-pine_b_7_0_42",
+            "SM_veg_lowpoly-pine_b_7_1_43",
+            "SM_veg_lowpoly-pine_b_7_2_44",
+            "SM_veg_lowpoly-pine_b_7_3_45",
+            "SM_veg_lowpoly-pine_trunk_1"
+          ]
+        },
+        {
+          "name": "MAT_veg_lowpoly-pine_needles",
+          "gltfMaterialName": "MAT_veg_lowpoly-pine_needles",
+          "albedoColor": "#2c6438",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_lowpoly-pine_canopy_46"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "低模松树",
+        "lowpoly-pine"
+      ]
+    },
+    {
+      "id": "jacaranda-blue",
+      "name": "梦幻蓝花楹",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/jacaranda-blue.webp",
+      "glbUrl": "glb/vegetation/jacaranda-blue.glb",
+      "approxSizeMeters": [
+        2.5,
+        4.6,
+        2.5
+      ],
+      "description": "模型库 · 植被（梦幻蓝花楹，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "梦幻蓝花楹",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_jacaranda-blue_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_jacaranda-blue_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_jacaranda-blue_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "jacaranda_tree_branches.003",
+          "gltfMaterialName": "jacaranda_tree_branches.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_jacaranda-blue_branch"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_leaves.003",
+          "gltfMaterialName": "jacaranda_tree_leaves.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_jacaranda-blue_leaf"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_trunk.003",
+          "gltfMaterialName": "jacaranda_tree_trunk.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_jacaranda-blue_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "梦幻蓝花楹",
+        "jacaranda-blue"
+      ]
+    },
+    {
+      "id": "cedar-tree",
+      "name": "雪松",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/cedar-tree.webp",
+      "glbUrl": "glb/vegetation/cedar-tree.glb",
+      "approxSizeMeters": [
+        2.8,
+        5.9,
+        2.8
+      ],
+      "description": "模型库 · 植被（雪松，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "雪松",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_cedar-tree_b_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_0_7_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_1_6_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_4_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_5_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_2_6_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_3_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_4_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_3_5_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_0_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_1_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_2_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_3_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_4_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_4_5_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_5_0_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_5_1_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_5_2_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_5_3_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_b_5_4_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_canopy_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cedar-tree_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_cedar-tree_bark",
+          "gltfMaterialName": "MAT_veg_cedar-tree_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_cedar-tree_b_0_0_2",
+            "SM_veg_cedar-tree_b_0_1_3",
+            "SM_veg_cedar-tree_b_0_2_4",
+            "SM_veg_cedar-tree_b_0_3_5",
+            "SM_veg_cedar-tree_b_0_4_6",
+            "SM_veg_cedar-tree_b_0_5_7",
+            "SM_veg_cedar-tree_b_0_6_8",
+            "SM_veg_cedar-tree_b_0_7_9",
+            "SM_veg_cedar-tree_b_1_0_10",
+            "SM_veg_cedar-tree_b_1_1_11",
+            "SM_veg_cedar-tree_b_1_2_12",
+            "SM_veg_cedar-tree_b_1_3_13",
+            "SM_veg_cedar-tree_b_1_4_14",
+            "SM_veg_cedar-tree_b_1_5_15",
+            "SM_veg_cedar-tree_b_1_6_16",
+            "SM_veg_cedar-tree_b_2_0_17",
+            "SM_veg_cedar-tree_b_2_1_18",
+            "SM_veg_cedar-tree_b_2_2_19",
+            "SM_veg_cedar-tree_b_2_3_20",
+            "SM_veg_cedar-tree_b_2_4_21",
+            "SM_veg_cedar-tree_b_2_5_22",
+            "SM_veg_cedar-tree_b_2_6_23",
+            "SM_veg_cedar-tree_b_3_0_24",
+            "SM_veg_cedar-tree_b_3_1_25",
+            "SM_veg_cedar-tree_b_3_2_26",
+            "SM_veg_cedar-tree_b_3_3_27",
+            "SM_veg_cedar-tree_b_3_4_28",
+            "SM_veg_cedar-tree_b_3_5_29",
+            "SM_veg_cedar-tree_b_4_0_30",
+            "SM_veg_cedar-tree_b_4_1_31",
+            "SM_veg_cedar-tree_b_4_2_32",
+            "SM_veg_cedar-tree_b_4_3_33",
+            "SM_veg_cedar-tree_b_4_4_34",
+            "SM_veg_cedar-tree_b_4_5_35",
+            "SM_veg_cedar-tree_b_5_0_36",
+            "SM_veg_cedar-tree_b_5_1_37",
+            "SM_veg_cedar-tree_b_5_2_38",
+            "SM_veg_cedar-tree_b_5_3_39",
+            "SM_veg_cedar-tree_b_5_4_40",
+            "SM_veg_cedar-tree_trunk_1"
+          ]
+        },
+        {
+          "name": "MAT_veg_cedar-tree_needles",
+          "gltfMaterialName": "MAT_veg_cedar-tree_needles",
+          "albedoColor": "#2a5c32",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_cedar-tree_canopy_41"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "雪松",
+        "cedar-tree"
+      ]
+    },
+    {
+      "id": "birch-tree",
+      "name": "白桦树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/birch-tree.webp",
+      "glbUrl": "glb/vegetation/birch-tree.glb",
+      "approxSizeMeters": [
+        2.0,
+        5.4,
+        2.0
+      ],
+      "description": "模型库 · 植被（白桦树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "白桦树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_birch-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_birch-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_birch-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "tree_small_02_branches.004",
+          "gltfMaterialName": "tree_small_02_branches.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_birch-tree_branch"
+          ]
+        },
+        {
+          "name": "tree_small_02_leaves.004",
+          "gltfMaterialName": "tree_small_02_leaves.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_birch-tree_leaf"
+          ]
+        },
+        {
+          "name": "tree_small_02_trunk.004",
+          "gltfMaterialName": "tree_small_02_trunk.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_birch-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "白桦树",
+        "birch-tree"
+      ]
+    },
+    {
+      "id": "poplar-tree",
+      "name": "杨树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/poplar-tree.webp",
+      "glbUrl": "glb/vegetation/poplar-tree.glb",
+      "approxSizeMeters": [
+        1.8,
+        5.8,
+        1.8
+      ],
+      "description": "模型库 · 植被（杨树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "杨树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_poplar-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_poplar-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "searsia_lucida_leaves",
+          "gltfMaterialName": "searsia_lucida_leaves",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_poplar-tree_leaf"
+          ]
+        },
+        {
+          "name": "searsia_lucida",
+          "gltfMaterialName": "searsia_lucida",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_poplar-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "杨树",
+        "poplar-tree"
+      ]
+    },
+    {
+      "id": "sycamore-tree",
+      "name": "梧桐树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/sycamore-tree.webp",
+      "glbUrl": "glb/vegetation/sycamore-tree.glb",
+      "approxSizeMeters": [
+        2.8,
+        5.3,
+        2.8
+      ],
+      "description": "模型库 · 植被（梧桐树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "梧桐树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_sycamore-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sycamore-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_sycamore-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "jacaranda_tree_branches.004",
+          "gltfMaterialName": "jacaranda_tree_branches.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sycamore-tree_branch"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_leaves.004",
+          "gltfMaterialName": "jacaranda_tree_leaves.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sycamore-tree_leaf"
+          ]
+        },
+        {
+          "name": "jacaranda_tree_trunk.004",
+          "gltfMaterialName": "jacaranda_tree_trunk.004",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_sycamore-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "梧桐树",
+        "sycamore-tree"
+      ]
+    },
+    {
+      "id": "banyan-tree",
+      "name": "榕树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/banyan-tree.webp",
+      "glbUrl": "glb/vegetation/banyan-tree.glb",
+      "approxSizeMeters": [
+        3.6,
+        4.2,
+        3.4
+      ],
+      "description": "模型库 · 植被（榕树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "榕树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_banyan-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_banyan-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_banyan-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_02_branches.001",
+          "gltfMaterialName": "island_tree_02_branches.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_banyan-tree_branch"
+          ]
+        },
+        {
+          "name": "island_tree_02_leaves.001",
+          "gltfMaterialName": "island_tree_02_leaves.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_banyan-tree_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_02.001",
+          "gltfMaterialName": "island_tree_02.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_banyan-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "榕树",
+        "banyan-tree"
+      ]
+    },
+    {
+      "id": "coconut-palm",
+      "name": "椰子树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/coconut-palm.webp",
+      "glbUrl": "glb/vegetation/coconut-palm.glb",
+      "approxSizeMeters": [
+        2.8,
+        4.6,
+        2.8
+      ],
+      "description": "模型库 · 植被（椰子树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "椰子树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_coconut-palm_nut_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_nut_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_nut_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_nut_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_nut_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_nut_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_palm_leaflets_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_palm_trunk_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_4_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_5_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_6_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_7_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_8_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_9_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_10_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_11_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_12_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_13_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_coconut-palm_rachis_14_22",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_coconut-palm_coconut",
+          "gltfMaterialName": "MAT_veg_coconut-palm_coconut",
+          "albedoColor": "#684324",
+          "metallic": 0.0,
+          "roughness": 0.72,
+          "meshNames": [
+            "SM_veg_coconut-palm_nut_0_2",
+            "SM_veg_coconut-palm_nut_1_3",
+            "SM_veg_coconut-palm_nut_2_4",
+            "SM_veg_coconut-palm_nut_3_5",
+            "SM_veg_coconut-palm_nut_4_6",
+            "SM_veg_coconut-palm_nut_5_7"
+          ]
+        },
+        {
+          "name": "MAT_veg_coconut-palm_fronds",
+          "gltfMaterialName": "MAT_veg_coconut-palm_fronds",
+          "albedoColor": "#386e28",
+          "metallic": 0.0,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_veg_coconut-palm_palm_leaflets_23"
+          ]
+        },
+        {
+          "name": "MAT_veg_coconut-palm_bark",
+          "gltfMaterialName": "MAT_veg_coconut-palm_bark",
+          "albedoColor": "#967a5c",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_veg_coconut-palm_palm_trunk_1"
+          ]
+        },
+        {
+          "name": "MAT_veg_coconut-palm_rachis",
+          "gltfMaterialName": "MAT_veg_coconut-palm_rachis",
+          "albedoColor": "#6b8434",
+          "metallic": 0.0,
+          "roughness": 0.55,
+          "meshNames": [
+            "SM_veg_coconut-palm_rachis_0_8",
+            "SM_veg_coconut-palm_rachis_1_9",
+            "SM_veg_coconut-palm_rachis_2_10",
+            "SM_veg_coconut-palm_rachis_3_11",
+            "SM_veg_coconut-palm_rachis_4_12",
+            "SM_veg_coconut-palm_rachis_5_13",
+            "SM_veg_coconut-palm_rachis_6_14",
+            "SM_veg_coconut-palm_rachis_7_15",
+            "SM_veg_coconut-palm_rachis_8_16",
+            "SM_veg_coconut-palm_rachis_9_17",
+            "SM_veg_coconut-palm_rachis_10_18",
+            "SM_veg_coconut-palm_rachis_11_19",
+            "SM_veg_coconut-palm_rachis_12_20",
+            "SM_veg_coconut-palm_rachis_13_21",
+            "SM_veg_coconut-palm_rachis_14_22"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "椰子树",
+        "coconut-palm"
+      ]
+    },
+    {
+      "id": "palm-tree",
+      "name": "棕榈树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/palm-tree.webp",
+      "glbUrl": "glb/vegetation/palm-tree.glb",
+      "approxSizeMeters": [
+        2.6,
+        4.4,
+        2.6
+      ],
+      "description": "模型库 · 植被（棕榈树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "棕榈树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_palm-tree_nut_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_nut_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_nut_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_nut_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_nut_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_nut_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_palm_leaflets_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_palm_trunk_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_4_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_5_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_6_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_7_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_8_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_9_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_10_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_11_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_12_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_13_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_palm-tree_rachis_14_22",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_palm-tree_coconut",
+          "gltfMaterialName": "MAT_veg_palm-tree_coconut",
+          "albedoColor": "#684324",
+          "metallic": 0.0,
+          "roughness": 0.72,
+          "meshNames": [
+            "SM_veg_palm-tree_nut_0_2",
+            "SM_veg_palm-tree_nut_1_3",
+            "SM_veg_palm-tree_nut_2_4",
+            "SM_veg_palm-tree_nut_3_5",
+            "SM_veg_palm-tree_nut_4_6",
+            "SM_veg_palm-tree_nut_5_7"
+          ]
+        },
+        {
+          "name": "MAT_veg_palm-tree_fronds",
+          "gltfMaterialName": "MAT_veg_palm-tree_fronds",
+          "albedoColor": "#386e28",
+          "metallic": 0.0,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_veg_palm-tree_palm_leaflets_23"
+          ]
+        },
+        {
+          "name": "MAT_veg_palm-tree_bark",
+          "gltfMaterialName": "MAT_veg_palm-tree_bark",
+          "albedoColor": "#967a5c",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_veg_palm-tree_palm_trunk_1"
+          ]
+        },
+        {
+          "name": "MAT_veg_palm-tree_rachis",
+          "gltfMaterialName": "MAT_veg_palm-tree_rachis",
+          "albedoColor": "#6b8434",
+          "metallic": 0.0,
+          "roughness": 0.55,
+          "meshNames": [
+            "SM_veg_palm-tree_rachis_0_8",
+            "SM_veg_palm-tree_rachis_1_9",
+            "SM_veg_palm-tree_rachis_2_10",
+            "SM_veg_palm-tree_rachis_3_11",
+            "SM_veg_palm-tree_rachis_4_12",
+            "SM_veg_palm-tree_rachis_5_13",
+            "SM_veg_palm-tree_rachis_6_14",
+            "SM_veg_palm-tree_rachis_7_15",
+            "SM_veg_palm-tree_rachis_8_16",
+            "SM_veg_palm-tree_rachis_9_17",
+            "SM_veg_palm-tree_rachis_10_18",
+            "SM_veg_palm-tree_rachis_11_19",
+            "SM_veg_palm-tree_rachis_12_20",
+            "SM_veg_palm-tree_rachis_13_21",
+            "SM_veg_palm-tree_rachis_14_22"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "棕榈树",
+        "palm-tree"
+      ]
+    },
+    {
+      "id": "cypress-tree",
+      "name": "柏树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/cypress-tree.webp",
+      "glbUrl": "glb/vegetation/cypress-tree.glb",
+      "approxSizeMeters": [
+        1.5,
+        5.0,
+        1.5
+      ],
+      "description": "模型库 · 植被（柏树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "柏树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_cypress-tree_canopy_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cypress-tree_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_cypress-tree_needles",
+          "gltfMaterialName": "MAT_veg_cypress-tree_needles",
+          "albedoColor": "#2e5c34",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_cypress-tree_canopy_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_cypress-tree_bark",
+          "gltfMaterialName": "MAT_veg_cypress-tree_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_cypress-tree_trunk_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "柏树",
+        "cypress-tree"
+      ]
+    },
+    {
+      "id": "juniper-tree",
+      "name": "圆柏",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/juniper-tree.webp",
+      "glbUrl": "glb/vegetation/juniper-tree.glb",
+      "approxSizeMeters": [
+        1.7,
+        4.8,
+        1.7
+      ],
+      "description": "模型库 · 植被（圆柏，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "圆柏",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_juniper-tree_canopy_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_juniper-tree_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_juniper-tree_needles",
+          "gltfMaterialName": "MAT_veg_juniper-tree_needles",
+          "albedoColor": "#2e5c34",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_juniper-tree_canopy_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_juniper-tree_bark",
+          "gltfMaterialName": "MAT_veg_juniper-tree_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_juniper-tree_trunk_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "圆柏",
+        "juniper-tree"
+      ]
+    },
+    {
+      "id": "metasequoia",
+      "name": "水杉",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/metasequoia.webp",
+      "glbUrl": "glb/vegetation/metasequoia.glb",
+      "approxSizeMeters": [
+        2.4,
+        5.6,
+        2.4
+      ],
+      "description": "模型库 · 植被（水杉，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "水杉",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_metasequoia_canopy_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_metasequoia_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_metasequoia_needles",
+          "gltfMaterialName": "MAT_veg_metasequoia_needles",
+          "albedoColor": "#9c5a2c",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_metasequoia_canopy_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_metasequoia_bark",
+          "gltfMaterialName": "MAT_veg_metasequoia_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_metasequoia_trunk_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "水杉",
+        "metasequoia"
+      ]
+    },
+    {
+      "id": "banana-plant",
+      "name": "芭蕉树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/banana-plant.webp",
+      "glbUrl": "glb/vegetation/banana-plant.glb",
+      "approxSizeMeters": [
+        2.6,
+        2.4,
+        2.6
+      ],
+      "description": "模型库 · 植被（芭蕉树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "芭蕉树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_0_6_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_1_6_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_3_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_4_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_5_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_banana_leaf_2_6_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_stem_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_banana-plant_stem_2_17",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_banana-plant_fronds",
+          "gltfMaterialName": "MAT_veg_banana-plant_fronds",
+          "albedoColor": "#46802e",
+          "metallic": 0.0,
+          "roughness": 0.44,
+          "meshNames": [
+            "SM_veg_banana-plant_banana_leaf_0_0_2",
+            "SM_veg_banana-plant_banana_leaf_0_1_3",
+            "SM_veg_banana-plant_banana_leaf_0_2_4",
+            "SM_veg_banana-plant_banana_leaf_0_3_5",
+            "SM_veg_banana-plant_banana_leaf_0_4_6",
+            "SM_veg_banana-plant_banana_leaf_0_5_7",
+            "SM_veg_banana-plant_banana_leaf_0_6_8",
+            "SM_veg_banana-plant_banana_leaf_1_0_10",
+            "SM_veg_banana-plant_banana_leaf_1_1_11",
+            "SM_veg_banana-plant_banana_leaf_1_2_12",
+            "SM_veg_banana-plant_banana_leaf_1_3_13",
+            "SM_veg_banana-plant_banana_leaf_1_4_14",
+            "SM_veg_banana-plant_banana_leaf_1_5_15",
+            "SM_veg_banana-plant_banana_leaf_1_6_16",
+            "SM_veg_banana-plant_banana_leaf_2_0_18",
+            "SM_veg_banana-plant_banana_leaf_2_1_19",
+            "SM_veg_banana-plant_banana_leaf_2_2_20",
+            "SM_veg_banana-plant_banana_leaf_2_3_21",
+            "SM_veg_banana-plant_banana_leaf_2_4_22",
+            "SM_veg_banana-plant_banana_leaf_2_5_23",
+            "SM_veg_banana-plant_banana_leaf_2_6_24"
+          ]
+        },
+        {
+          "name": "MAT_veg_banana-plant_bark",
+          "gltfMaterialName": "MAT_veg_banana-plant_bark",
+          "albedoColor": "#547834",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_veg_banana-plant_stem_0_1",
+            "SM_veg_banana-plant_stem_1_9",
+            "SM_veg_banana-plant_stem_2_17"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "芭蕉树",
+        "banana-plant"
+      ]
+    },
+    {
+      "id": "bamboo-dense",
+      "name": "竹林（密）",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/bamboo-dense.webp",
+      "glbUrl": "glb/vegetation/bamboo-dense.glb",
+      "approxSizeMeters": [
+        2.2,
+        5.8,
+        2.2
+      ],
+      "description": "模型库 · 植被（竹林（密），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "竹林（密）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_bamboo-dense_bamboo_leaves_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_6_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_7_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_8_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_9_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_10_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_11_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo-dense_culm_12_13",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_bamboo-dense_leaf",
+          "gltfMaterialName": "MAT_veg_bamboo-dense_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_bamboo-dense_bamboo_leaves_14"
+          ]
+        },
+        {
+          "name": "MAT_veg_bamboo-dense_culm",
+          "gltfMaterialName": "MAT_veg_bamboo-dense_culm",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "meshNames": [
+            "SM_veg_bamboo-dense_culm_0_1",
+            "SM_veg_bamboo-dense_culm_1_2",
+            "SM_veg_bamboo-dense_culm_2_3",
+            "SM_veg_bamboo-dense_culm_3_4",
+            "SM_veg_bamboo-dense_culm_4_5",
+            "SM_veg_bamboo-dense_culm_5_6",
+            "SM_veg_bamboo-dense_culm_6_7",
+            "SM_veg_bamboo-dense_culm_7_8",
+            "SM_veg_bamboo-dense_culm_8_9",
+            "SM_veg_bamboo-dense_culm_9_10",
+            "SM_veg_bamboo-dense_culm_10_11",
+            "SM_veg_bamboo-dense_culm_11_12",
+            "SM_veg_bamboo-dense_culm_12_13"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "竹林（密）",
+        "bamboo-dense"
+      ]
+    },
+    {
+      "id": "shrub-long",
+      "name": "灌木（长）",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/shrub-long.webp",
+      "glbUrl": "glb/vegetation/shrub-long.glb",
+      "approxSizeMeters": [
+        2.8,
+        1.0,
+        1.2
+      ],
+      "description": "模型库 · 植被（灌木（长），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "灌木（长）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_shrub-long_shrub_foliage_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-long_stem_6_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_shrub-long_leaf",
+          "gltfMaterialName": "MAT_veg_shrub-long_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_shrub-long_shrub_foliage_8"
+          ]
+        },
+        {
+          "name": "MAT_veg_shrub-long_stem",
+          "gltfMaterialName": "MAT_veg_shrub-long_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_shrub-long_stem_0_1",
+            "SM_veg_shrub-long_stem_1_2",
+            "SM_veg_shrub-long_stem_2_3",
+            "SM_veg_shrub-long_stem_3_4",
+            "SM_veg_shrub-long_stem_4_5",
+            "SM_veg_shrub-long_stem_5_6",
+            "SM_veg_shrub-long_stem_6_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "灌木（长）",
+        "shrub-long"
+      ]
+    },
+    {
+      "id": "boxwood-sphere",
+      "name": "球形冬青",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/boxwood-sphere.webp",
+      "glbUrl": "glb/vegetation/boxwood-sphere.glb",
+      "approxSizeMeters": [
+        1.4,
+        1.6,
+        1.4
+      ],
+      "description": "模型库 · 植被（球形冬青，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "球形冬青",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_boxwood-sphere_shrub_foliage_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_boxwood-sphere_stem_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_boxwood-sphere_leaf",
+          "gltfMaterialName": "MAT_veg_boxwood-sphere_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_boxwood-sphere_shrub_foliage_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_boxwood-sphere_stem",
+          "gltfMaterialName": "MAT_veg_boxwood-sphere_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_boxwood-sphere_stem_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "球形冬青",
+        "boxwood-sphere"
+      ]
+    },
+    {
+      "id": "photinia-red",
+      "name": "红叶石楠",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/photinia-red.webp",
+      "glbUrl": "glb/vegetation/photinia-red.glb",
+      "approxSizeMeters": [
+        1.6,
+        1.2,
+        1.5
+      ],
+      "description": "模型库 · 植被（红叶石楠，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "红叶石楠",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_photinia-red_shrub_foliage_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_photinia-red_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_photinia-red_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_photinia-red_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_photinia-red_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_photinia-red_stem_4_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_photinia-red_leaf",
+          "gltfMaterialName": "MAT_veg_photinia-red_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_photinia-red_shrub_foliage_6"
+          ]
+        },
+        {
+          "name": "MAT_veg_photinia-red_stem",
+          "gltfMaterialName": "MAT_veg_photinia-red_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_photinia-red_stem_0_1",
+            "SM_veg_photinia-red_stem_1_2",
+            "SM_veg_photinia-red_stem_2_3",
+            "SM_veg_photinia-red_stem_3_4",
+            "SM_veg_photinia-red_stem_4_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "红叶石楠",
+        "photinia-red"
+      ]
+    },
+    {
+      "id": "azalea-bush",
+      "name": "杜鹃花丛",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/azalea-bush.webp",
+      "glbUrl": "glb/vegetation/azalea-bush.glb",
+      "approxSizeMeters": [
+        1.7,
+        1.0,
+        1.6
+      ],
+      "description": "模型库 · 植被（杜鹃花丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "杜鹃花丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_azalea-bush_shrub_foliage_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_azalea-bush_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_azalea-bush_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_azalea-bush_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_azalea-bush_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_azalea-bush_stem_4_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_azalea-bush_leaf",
+          "gltfMaterialName": "MAT_veg_azalea-bush_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_azalea-bush_shrub_foliage_6"
+          ]
+        },
+        {
+          "name": "MAT_veg_azalea-bush_stem",
+          "gltfMaterialName": "MAT_veg_azalea-bush_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_azalea-bush_stem_0_1",
+            "SM_veg_azalea-bush_stem_1_2",
+            "SM_veg_azalea-bush_stem_2_3",
+            "SM_veg_azalea-bush_stem_3_4",
+            "SM_veg_azalea-bush_stem_4_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "杜鹃花丛",
+        "azalea-bush"
+      ]
+    },
+    {
+      "id": "rose-hedge",
+      "name": "月季花篱",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/rose-hedge.webp",
+      "glbUrl": "glb/vegetation/rose-hedge.glb",
+      "approxSizeMeters": [
+        2.2,
+        1.0,
+        0.8
+      ],
+      "description": "模型库 · 植被（月季花篱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "月季花篱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_rose-hedge_shrub_foliage_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_rose-hedge_stem_6_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_rose-hedge_leaf",
+          "gltfMaterialName": "MAT_veg_rose-hedge_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_rose-hedge_shrub_foliage_8"
+          ]
+        },
+        {
+          "name": "MAT_veg_rose-hedge_stem",
+          "gltfMaterialName": "MAT_veg_rose-hedge_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_rose-hedge_stem_0_1",
+            "SM_veg_rose-hedge_stem_1_2",
+            "SM_veg_rose-hedge_stem_2_3",
+            "SM_veg_rose-hedge_stem_3_4",
+            "SM_veg_rose-hedge_stem_4_5",
+            "SM_veg_rose-hedge_stem_5_6",
+            "SM_veg_rose-hedge_stem_6_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "月季花篱",
+        "rose-hedge"
+      ]
+    },
+    {
+      "id": "evergreen-hedge",
+      "name": "常青绿篱",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/evergreen-hedge.webp",
+      "glbUrl": "glb/vegetation/evergreen-hedge.glb",
+      "approxSizeMeters": [
+        2.6,
+        1.1,
+        0.8
+      ],
+      "description": "模型库 · 植被（常青绿篱，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "常青绿篱",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_evergreen-hedge_shrub_foliage_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_evergreen-hedge_stem_6_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_evergreen-hedge_leaf",
+          "gltfMaterialName": "MAT_veg_evergreen-hedge_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_evergreen-hedge_shrub_foliage_8"
+          ]
+        },
+        {
+          "name": "MAT_veg_evergreen-hedge_stem",
+          "gltfMaterialName": "MAT_veg_evergreen-hedge_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_evergreen-hedge_stem_0_1",
+            "SM_veg_evergreen-hedge_stem_1_2",
+            "SM_veg_evergreen-hedge_stem_2_3",
+            "SM_veg_evergreen-hedge_stem_3_4",
+            "SM_veg_evergreen-hedge_stem_4_5",
+            "SM_veg_evergreen-hedge_stem_5_6",
+            "SM_veg_evergreen-hedge_stem_6_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "常青绿篱",
+        "evergreen-hedge"
+      ]
+    },
+    {
+      "id": "wild-grass",
+      "name": "野草丛",
+      "tertiaryTag": "草本植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/wild-grass.webp",
+      "glbUrl": "glb/vegetation/wild-grass.glb",
+      "approxSizeMeters": [
+        0.8,
+        0.7,
+        0.8
+      ],
+      "description": "模型库 · 植被（野草丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "野草丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_wild-grass",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "grass_medium_01",
+          "gltfMaterialName": "grass_medium_01",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_wild-grass"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "草本植物",
+        "野草丛",
+        "wild-grass"
+      ]
+    },
+    {
+      "id": "foxtail-grass",
+      "name": "狗尾草",
+      "tertiaryTag": "草本植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/foxtail-grass.webp",
+      "glbUrl": "glb/vegetation/foxtail-grass.glb",
+      "approxSizeMeters": [
+        0.7,
+        1.2,
+        0.7
+      ],
+      "description": "模型库 · 植被（狗尾草，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "狗尾草",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_foxtail-grass",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "grass_medium_01.001",
+          "gltfMaterialName": "grass_medium_01.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_foxtail-grass"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "草本植物",
+        "狗尾草",
+        "foxtail-grass"
+      ]
+    },
+    {
+      "id": "lavender-clump",
+      "name": "薰衣草丛",
+      "tertiaryTag": "草本植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/lavender-clump.webp",
+      "glbUrl": "glb/vegetation/lavender-clump.glb",
+      "approxSizeMeters": [
+        1.2,
+        0.8,
+        1.2
+      ],
+      "description": "模型库 · 植被（薰衣草丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "薰衣草丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_lavender-clump_flower_spikes_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lavender-clump_grass_blades_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_lavender-clump_flower_heads",
+          "gltfMaterialName": "MAT_veg_lavender-clump_flower_heads",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_lavender-clump_flower_spikes_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_lavender-clump_blade",
+          "gltfMaterialName": "MAT_veg_lavender-clump_blade",
+          "albedoColor": "#4f7256",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "meshNames": [
+            "SM_veg_lavender-clump_grass_blades_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "草本植物",
+        "薰衣草丛",
+        "lavender-clump"
+      ]
+    },
+    {
+      "id": "sun-herb",
+      "name": "向日花草",
+      "tertiaryTag": "草本植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/sun-herb.webp",
+      "glbUrl": "glb/vegetation/sun-herb.glb",
+      "approxSizeMeters": [
+        1.2,
+        0.7,
+        1.2
+      ],
+      "description": "模型库 · 植被（向日花草，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "向日花草",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_sun-herb_flower_spikes_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_sun-herb_grass_blades_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_sun-herb_flower_heads",
+          "gltfMaterialName": "MAT_veg_sun-herb_flower_heads",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.52,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_sun-herb_flower_spikes_2"
+          ]
+        },
+        {
+          "name": "MAT_veg_sun-herb_blade",
+          "gltfMaterialName": "MAT_veg_sun-herb_blade",
+          "albedoColor": "#3b7a2c",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "meshNames": [
+            "SM_veg_sun-herb_grass_blades_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "草本植物",
+        "向日花草",
+        "sun-herb"
+      ]
+    },
+    {
+      "id": "lotus-lily",
+      "name": "荷花睡莲",
+      "tertiaryTag": "水生植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/lotus-lily.webp",
+      "glbUrl": "glb/vegetation/lotus-lily.glb",
+      "approxSizeMeters": [
+        1.6,
+        0.4,
+        1.5
+      ],
+      "description": "模型库 · 植被（荷花睡莲，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "荷花睡莲",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_lotus-lily_lcore_0_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lcore_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lcore_2_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lilypad_6_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_0_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_1_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_2_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_5_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_6_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_0_7_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_1_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_2_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_3_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_4_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_0_1_5_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_0_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_1_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_2_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_3_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_4_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_5_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_6_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_0_7_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_0_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_1_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_2_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_3_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_4_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_1_1_5_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_0_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_2_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_3_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_4_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_5_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_6_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_0_7_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_0_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_1_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_2_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_3_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_4_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lpet_2_1_5_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lstem_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lstem_1_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_lotus-lily_lstem_2_40",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_lotus-lily_center",
+          "gltfMaterialName": "MAT_veg_lotus-lily_center",
+          "albedoColor": "#f2c94c",
+          "metallic": 0.12,
+          "roughness": 0.65,
+          "meshNames": [
+            "SM_veg_lotus-lily_lcore_0_9",
+            "SM_veg_lotus-lily_lcore_1_25",
+            "SM_veg_lotus-lily_lcore_2_41"
+          ]
+        },
+        {
+          "name": "MAT_veg_lotus-lily_pad",
+          "gltfMaterialName": "MAT_veg_lotus-lily_pad",
+          "albedoColor": "#2d6e32",
+          "metallic": 0.0,
+          "roughness": 0.42,
+          "meshNames": [
+            "SM_veg_lotus-lily_lilypad_0_1",
+            "SM_veg_lotus-lily_lilypad_1_2",
+            "SM_veg_lotus-lily_lilypad_2_3",
+            "SM_veg_lotus-lily_lilypad_3_4",
+            "SM_veg_lotus-lily_lilypad_4_5",
+            "SM_veg_lotus-lily_lilypad_5_6",
+            "SM_veg_lotus-lily_lilypad_6_7"
+          ]
+        },
+        {
+          "name": "MAT_veg_lotus-lily_petal",
+          "gltfMaterialName": "MAT_veg_lotus-lily_petal",
+          "albedoColor": "#f5a8c4",
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "meshNames": [
+            "SM_veg_lotus-lily_lpet_0_0_0_10",
+            "SM_veg_lotus-lily_lpet_0_0_1_11",
+            "SM_veg_lotus-lily_lpet_0_0_2_12",
+            "SM_veg_lotus-lily_lpet_0_0_3_13",
+            "SM_veg_lotus-lily_lpet_0_0_4_14",
+            "SM_veg_lotus-lily_lpet_0_0_5_15",
+            "SM_veg_lotus-lily_lpet_0_0_6_16",
+            "SM_veg_lotus-lily_lpet_0_0_7_17",
+            "SM_veg_lotus-lily_lpet_0_1_0_18",
+            "SM_veg_lotus-lily_lpet_0_1_1_19",
+            "SM_veg_lotus-lily_lpet_0_1_2_20",
+            "SM_veg_lotus-lily_lpet_0_1_3_21",
+            "SM_veg_lotus-lily_lpet_0_1_4_22",
+            "SM_veg_lotus-lily_lpet_0_1_5_23",
+            "SM_veg_lotus-lily_lpet_1_0_0_26",
+            "SM_veg_lotus-lily_lpet_1_0_1_27",
+            "SM_veg_lotus-lily_lpet_1_0_2_28",
+            "SM_veg_lotus-lily_lpet_1_0_3_29",
+            "SM_veg_lotus-lily_lpet_1_0_4_30",
+            "SM_veg_lotus-lily_lpet_1_0_5_31",
+            "SM_veg_lotus-lily_lpet_1_0_6_32",
+            "SM_veg_lotus-lily_lpet_1_0_7_33",
+            "SM_veg_lotus-lily_lpet_1_1_0_34",
+            "SM_veg_lotus-lily_lpet_1_1_1_35",
+            "SM_veg_lotus-lily_lpet_1_1_2_36",
+            "SM_veg_lotus-lily_lpet_1_1_3_37",
+            "SM_veg_lotus-lily_lpet_1_1_4_38",
+            "SM_veg_lotus-lily_lpet_1_1_5_39",
+            "SM_veg_lotus-lily_lpet_2_0_0_42",
+            "SM_veg_lotus-lily_lpet_2_0_1_43",
+            "SM_veg_lotus-lily_lpet_2_0_2_44",
+            "SM_veg_lotus-lily_lpet_2_0_3_45",
+            "SM_veg_lotus-lily_lpet_2_0_4_46",
+            "SM_veg_lotus-lily_lpet_2_0_5_47",
+            "SM_veg_lotus-lily_lpet_2_0_6_48",
+            "SM_veg_lotus-lily_lpet_2_0_7_49",
+            "SM_veg_lotus-lily_lpet_2_1_0_50",
+            "SM_veg_lotus-lily_lpet_2_1_1_51",
+            "SM_veg_lotus-lily_lpet_2_1_2_52",
+            "SM_veg_lotus-lily_lpet_2_1_3_53",
+            "SM_veg_lotus-lily_lpet_2_1_4_54",
+            "SM_veg_lotus-lily_lpet_2_1_5_55"
+          ]
+        },
+        {
+          "name": "MAT_veg_lotus-lily_stem",
+          "gltfMaterialName": "MAT_veg_lotus-lily_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.55,
+          "meshNames": [
+            "SM_veg_lotus-lily_lstem_0_8",
+            "SM_veg_lotus-lily_lstem_1_24",
+            "SM_veg_lotus-lily_lstem_2_40"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "水生植物",
+        "荷花睡莲",
+        "lotus-lily"
+      ]
+    },
+    {
+      "id": "cattail-reed",
+      "name": "香蒲水草",
+      "tertiaryTag": "水生植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/cattail-reed.webp",
+      "glbUrl": "glb/vegetation/cattail-reed.glb",
+      "approxSizeMeters": [
+        0.8,
+        1.7,
+        0.8
+      ],
+      "description": "模型库 · 植被（香蒲水草，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "香蒲水草",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_cattail-reed_head_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_4_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_6_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_8_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_10_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_12_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_14_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_head_16_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_5_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_6_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_7_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_8_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_9_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_10_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_11_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_12_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_13_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_14_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_15_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_16_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_cattail-reed_stalk_17_27",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_cattail-reed_head",
+          "gltfMaterialName": "MAT_veg_cattail-reed_head",
+          "albedoColor": "#4a2b16",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_cattail-reed_head_0_2",
+            "SM_veg_cattail-reed_head_2_5",
+            "SM_veg_cattail-reed_head_4_8",
+            "SM_veg_cattail-reed_head_6_11",
+            "SM_veg_cattail-reed_head_8_14",
+            "SM_veg_cattail-reed_head_10_17",
+            "SM_veg_cattail-reed_head_12_20",
+            "SM_veg_cattail-reed_head_14_23",
+            "SM_veg_cattail-reed_head_16_26"
+          ]
+        },
+        {
+          "name": "MAT_veg_cattail-reed_stalk",
+          "gltfMaterialName": "MAT_veg_cattail-reed_stalk",
+          "albedoColor": "#4b7b34",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_veg_cattail-reed_stalk_0_1",
+            "SM_veg_cattail-reed_stalk_1_3",
+            "SM_veg_cattail-reed_stalk_2_4",
+            "SM_veg_cattail-reed_stalk_3_6",
+            "SM_veg_cattail-reed_stalk_4_7",
+            "SM_veg_cattail-reed_stalk_5_9",
+            "SM_veg_cattail-reed_stalk_6_10",
+            "SM_veg_cattail-reed_stalk_7_12",
+            "SM_veg_cattail-reed_stalk_8_13",
+            "SM_veg_cattail-reed_stalk_9_15",
+            "SM_veg_cattail-reed_stalk_10_16",
+            "SM_veg_cattail-reed_stalk_11_18",
+            "SM_veg_cattail-reed_stalk_12_19",
+            "SM_veg_cattail-reed_stalk_13_21",
+            "SM_veg_cattail-reed_stalk_14_22",
+            "SM_veg_cattail-reed_stalk_15_24",
+            "SM_veg_cattail-reed_stalk_16_25",
+            "SM_veg_cattail-reed_stalk_17_27"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "水生植物",
+        "香蒲水草",
+        "cattail-reed"
+      ]
+    },
+    {
+      "id": "water-rush",
+      "name": "水葱丛",
+      "tertiaryTag": "水生植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/water-rush.webp",
+      "glbUrl": "glb/vegetation/water-rush.glb",
+      "approxSizeMeters": [
+        0.8,
+        1.5,
+        0.8
+      ],
+      "description": "模型库 · 植被（水葱丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "水葱丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_water-rush_head_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_4_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_6_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_8_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_10_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_12_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_14_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_head_16_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_5_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_6_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_7_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_8_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_9_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_10_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_11_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_12_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_13_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_14_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_15_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_16_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_water-rush_stalk_17_27",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_water-rush_head",
+          "gltfMaterialName": "MAT_veg_water-rush_head",
+          "albedoColor": "#b8c76b",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_water-rush_head_0_2",
+            "SM_veg_water-rush_head_2_5",
+            "SM_veg_water-rush_head_4_8",
+            "SM_veg_water-rush_head_6_11",
+            "SM_veg_water-rush_head_8_14",
+            "SM_veg_water-rush_head_10_17",
+            "SM_veg_water-rush_head_12_20",
+            "SM_veg_water-rush_head_14_23",
+            "SM_veg_water-rush_head_16_26"
+          ]
+        },
+        {
+          "name": "MAT_veg_water-rush_stalk",
+          "gltfMaterialName": "MAT_veg_water-rush_stalk",
+          "albedoColor": "#4b7b34",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_veg_water-rush_stalk_0_1",
+            "SM_veg_water-rush_stalk_1_3",
+            "SM_veg_water-rush_stalk_2_4",
+            "SM_veg_water-rush_stalk_3_6",
+            "SM_veg_water-rush_stalk_4_7",
+            "SM_veg_water-rush_stalk_5_9",
+            "SM_veg_water-rush_stalk_6_10",
+            "SM_veg_water-rush_stalk_7_12",
+            "SM_veg_water-rush_stalk_8_13",
+            "SM_veg_water-rush_stalk_9_15",
+            "SM_veg_water-rush_stalk_10_16",
+            "SM_veg_water-rush_stalk_11_18",
+            "SM_veg_water-rush_stalk_12_19",
+            "SM_veg_water-rush_stalk_13_21",
+            "SM_veg_water-rush_stalk_14_22",
+            "SM_veg_water-rush_stalk_15_24",
+            "SM_veg_water-rush_stalk_16_25",
+            "SM_veg_water-rush_stalk_17_27"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "水生植物",
+        "水葱丛",
+        "water-rush"
+      ]
+    },
+    {
+      "id": "aerial-pine",
+      "name": "鸟瞰松",
+      "tertiaryTag": "鸟瞰树",
+      "premium": false,
+      "thumb": "thumbs/vegetation/aerial-pine.webp",
+      "glbUrl": "glb/vegetation/aerial-pine.glb",
+      "approxSizeMeters": [
+        1.5,
+        2.8,
+        1.5
+      ],
+      "description": "模型库 · 植被（鸟瞰松，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰松",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_aerial-pine_canopy_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_1_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_1_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_1_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_1_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_1_4_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_2_0_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_2_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_2_2_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_2_3_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_3_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_3_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_3_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_4_0_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_4_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_jp_4_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_aerial-pine_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_aerial-pine_needles",
+          "gltfMaterialName": "MAT_veg_aerial-pine_needles",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_aerial-pine_canopy_23"
+          ]
+        },
+        {
+          "name": "MAT_veg_aerial-pine_bark",
+          "gltfMaterialName": "MAT_veg_aerial-pine_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_aerial-pine_jp_0_0_2",
+            "SM_veg_aerial-pine_jp_0_1_3",
+            "SM_veg_aerial-pine_jp_0_2_4",
+            "SM_veg_aerial-pine_jp_0_3_5",
+            "SM_veg_aerial-pine_jp_0_4_6",
+            "SM_veg_aerial-pine_jp_0_5_7",
+            "SM_veg_aerial-pine_jp_1_0_8",
+            "SM_veg_aerial-pine_jp_1_1_9",
+            "SM_veg_aerial-pine_jp_1_2_10",
+            "SM_veg_aerial-pine_jp_1_3_11",
+            "SM_veg_aerial-pine_jp_1_4_12",
+            "SM_veg_aerial-pine_jp_2_0_13",
+            "SM_veg_aerial-pine_jp_2_1_14",
+            "SM_veg_aerial-pine_jp_2_2_15",
+            "SM_veg_aerial-pine_jp_2_3_16",
+            "SM_veg_aerial-pine_jp_3_0_17",
+            "SM_veg_aerial-pine_jp_3_1_18",
+            "SM_veg_aerial-pine_jp_3_2_19",
+            "SM_veg_aerial-pine_jp_4_0_20",
+            "SM_veg_aerial-pine_jp_4_1_21",
+            "SM_veg_aerial-pine_jp_4_2_22",
+            "SM_veg_aerial-pine_trunk_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰松",
+        "aerial-pine"
+      ]
+    },
+    {
+      "id": "aerial-tree",
+      "name": "鸟瞰树",
+      "tertiaryTag": "鸟瞰树",
+      "premium": false,
+      "thumb": "thumbs/vegetation/aerial-tree.webp",
+      "glbUrl": "glb/vegetation/aerial-tree.glb",
+      "approxSizeMeters": [
+        1.6,
+        2.6,
+        1.6
+      ],
+      "description": "模型库 · 植被（鸟瞰树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-tree_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-tree_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-tree_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_02_branches.002",
+          "gltfMaterialName": "island_tree_02_branches.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree_branch"
+          ]
+        },
+        {
+          "name": "island_tree_02_leaves.002",
+          "gltfMaterialName": "island_tree_02_leaves.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_02.002",
+          "gltfMaterialName": "island_tree_02.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰树",
+        "aerial-tree"
+      ]
+    },
+    {
+      "id": "aerial-tree-short",
+      "name": "鸟瞰树矮",
+      "tertiaryTag": "鸟瞰树",
+      "premium": false,
+      "thumb": "thumbs/vegetation/aerial-tree-short.webp",
+      "glbUrl": "glb/vegetation/aerial-tree-short.glb",
+      "approxSizeMeters": [
+        1.5,
+        1.8,
+        1.5
+      ],
+      "description": "模型库 · 植被（鸟瞰树矮，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "鸟瞰树矮",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_aerial-tree-short_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-tree-short_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_aerial-tree-short_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_01_branches.002",
+          "gltfMaterialName": "island_tree_01_branches.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree-short_branch"
+          ]
+        },
+        {
+          "name": "island_tree_01_leaves.002",
+          "gltfMaterialName": "island_tree_01_leaves.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree-short_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_01.002",
+          "gltfMaterialName": "island_tree_01.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_aerial-tree-short_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "鸟瞰树",
+        "鸟瞰树矮",
+        "aerial-tree-short"
+      ]
+    },
+    {
+      "id": "osmanthus",
+      "name": "桂树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/osmanthus.webp",
+      "glbUrl": "glb/vegetation/osmanthus.glb",
+      "approxSizeMeters": [
+        1.5,
+        2.5,
+        1.5
+      ],
+      "description": "模型库 · 植被（桂树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "桂树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_osmanthus_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_osmanthus_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "searsia_lucida_leaves.001",
+          "gltfMaterialName": "searsia_lucida_leaves.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_osmanthus_leaf"
+          ]
+        },
+        {
+          "name": "searsia_lucida.001",
+          "gltfMaterialName": "searsia_lucida.001",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_osmanthus_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "桂树",
+        "osmanthus"
+      ]
+    },
+    {
+      "id": "maple",
+      "name": "枫树",
+      "tertiaryTag": "风格化",
+      "premium": true,
+      "thumb": "thumbs/vegetation/maple.webp",
+      "glbUrl": "glb/vegetation/maple.glb",
+      "approxSizeMeters": [
+        1.7,
+        2.8,
+        1.7
+      ],
+      "description": "模型库 · 植被（枫树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "枫树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_maple_branch",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_maple_leaf",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_maple_solid",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "island_tree_01_branches.003",
+          "gltfMaterialName": "island_tree_01_branches.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "ior": 1.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_maple_branch"
+          ]
+        },
+        {
+          "name": "island_tree_01_leaves.003",
+          "gltfMaterialName": "island_tree_01_leaves.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_maple_leaf"
+          ]
+        },
+        {
+          "name": "island_tree_01.003",
+          "gltfMaterialName": "island_tree_01.003",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_maple_solid"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "风格化",
+        "枫树",
+        "maple"
+      ]
+    },
+    {
+      "id": "pine",
+      "name": "松树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/pine.webp",
+      "glbUrl": "glb/vegetation/pine.glb",
+      "approxSizeMeters": [
+        1.8,
+        3.6,
+        1.8
+      ],
+      "description": "模型库 · 植被（松树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "松树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_pine_canopy_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_4_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_0_5_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_1_0_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_1_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_1_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_1_3_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_1_4_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_2_0_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_2_1_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_2_2_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_2_3_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_3_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_3_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_3_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_4_0_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_4_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_jp_4_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_pine_trunk_1",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_pine_needles",
+          "gltfMaterialName": "MAT_veg_pine_needles",
+          "albedoColor": "#3d7636",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_pine_canopy_23"
+          ]
+        },
+        {
+          "name": "MAT_veg_pine_bark",
+          "gltfMaterialName": "MAT_veg_pine_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_pine_jp_0_0_2",
+            "SM_veg_pine_jp_0_1_3",
+            "SM_veg_pine_jp_0_2_4",
+            "SM_veg_pine_jp_0_3_5",
+            "SM_veg_pine_jp_0_4_6",
+            "SM_veg_pine_jp_0_5_7",
+            "SM_veg_pine_jp_1_0_8",
+            "SM_veg_pine_jp_1_1_9",
+            "SM_veg_pine_jp_1_2_10",
+            "SM_veg_pine_jp_1_3_11",
+            "SM_veg_pine_jp_1_4_12",
+            "SM_veg_pine_jp_2_0_13",
+            "SM_veg_pine_jp_2_1_14",
+            "SM_veg_pine_jp_2_2_15",
+            "SM_veg_pine_jp_2_3_16",
+            "SM_veg_pine_jp_3_0_17",
+            "SM_veg_pine_jp_3_1_18",
+            "SM_veg_pine_jp_3_2_19",
+            "SM_veg_pine_jp_4_0_20",
+            "SM_veg_pine_jp_4_1_21",
+            "SM_veg_pine_jp_4_2_22",
+            "SM_veg_pine_trunk_1"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "松树",
+        "pine"
+      ]
+    },
+    {
+      "id": "bamboo",
+      "name": "竹林（常规）",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/bamboo.webp",
+      "glbUrl": "glb/vegetation/bamboo.glb",
+      "approxSizeMeters": [
+        1.4,
+        4.2,
+        1.4
+      ],
+      "description": "模型库 · 植被（竹林（常规），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "竹林（常规）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_bamboo_bamboo_leaves_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_4_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_5_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_bamboo_culm_6_7",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_bamboo_leaf",
+          "gltfMaterialName": "MAT_veg_bamboo_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.48,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_bamboo_bamboo_leaves_8"
+          ]
+        },
+        {
+          "name": "MAT_veg_bamboo_culm",
+          "gltfMaterialName": "MAT_veg_bamboo_culm",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.4,
+          "meshNames": [
+            "SM_veg_bamboo_culm_0_1",
+            "SM_veg_bamboo_culm_1_2",
+            "SM_veg_bamboo_culm_2_3",
+            "SM_veg_bamboo_culm_3_4",
+            "SM_veg_bamboo_culm_4_5",
+            "SM_veg_bamboo_culm_5_6",
+            "SM_veg_bamboo_culm_6_7"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "竹林（常规）",
+        "bamboo"
+      ]
+    },
+    {
+      "id": "shrub-short",
+      "name": "灌木（短）",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/shrub-short.webp",
+      "glbUrl": "glb/vegetation/shrub-short.glb",
+      "approxSizeMeters": [
+        1.3,
+        0.9,
+        1.3
+      ],
+      "description": "模型库 · 植被（灌木（短），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "灌木（短）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_shrub-short_shrub_foliage_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-short_stem_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-short_stem_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-short_stem_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-short_stem_3_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_shrub-short_stem_4_5",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_shrub-short_leaf",
+          "gltfMaterialName": "MAT_veg_shrub-short_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_shrub-short_shrub_foliage_6"
+          ]
+        },
+        {
+          "name": "MAT_veg_shrub-short_stem",
+          "gltfMaterialName": "MAT_veg_shrub-short_stem",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_shrub-short_stem_0_1",
+            "SM_veg_shrub-short_stem_1_2",
+            "SM_veg_shrub-short_stem_2_3",
+            "SM_veg_shrub-short_stem_3_4",
+            "SM_veg_shrub-short_stem_4_5"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "灌木（短）",
+        "shrub-short"
+      ]
+    },
+    {
+      "id": "grass-tuft",
+      "name": "草丛",
+      "tertiaryTag": "草本植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/grass-tuft.webp",
+      "glbUrl": "glb/vegetation/grass-tuft.glb",
+      "approxSizeMeters": [
+        1.1,
+        0.6,
+        1.1
+      ],
+      "description": "模型库 · 植被（草丛，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "草丛",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_grass-tuft",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "grass_medium_01.002",
+          "gltfMaterialName": "grass_medium_01.002",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.24,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_grass-tuft"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "草本植物",
+        "草丛",
+        "grass-tuft"
+      ]
+    },
+    {
+      "id": "reed",
+      "name": "芦苇",
+      "tertiaryTag": "水生植物",
+      "premium": true,
+      "thumb": "thumbs/vegetation/reed.webp",
+      "glbUrl": "glb/vegetation/reed.glb",
+      "approxSizeMeters": [
+        1.0,
+        1.5,
+        1.0
+      ],
+      "description": "模型库 · 植被（芦苇，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "芦苇",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_reed_head_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_2_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_4_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_6_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_8_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_10_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_12_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_14_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_head_16_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_0_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_3_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_4_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_5_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_6_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_7_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_8_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_9_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_10_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_11_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_12_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_13_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_14_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_15_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_16_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_reed_stalk_17_27",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_reed_head",
+          "gltfMaterialName": "MAT_veg_reed_head",
+          "albedoColor": "#d9cca4",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_reed_head_0_2",
+            "SM_veg_reed_head_2_5",
+            "SM_veg_reed_head_4_8",
+            "SM_veg_reed_head_6_11",
+            "SM_veg_reed_head_8_14",
+            "SM_veg_reed_head_10_17",
+            "SM_veg_reed_head_12_20",
+            "SM_veg_reed_head_14_23",
+            "SM_veg_reed_head_16_26"
+          ]
+        },
+        {
+          "name": "MAT_veg_reed_stalk",
+          "gltfMaterialName": "MAT_veg_reed_stalk",
+          "albedoColor": "#8a8f52",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_veg_reed_stalk_0_1",
+            "SM_veg_reed_stalk_1_3",
+            "SM_veg_reed_stalk_2_4",
+            "SM_veg_reed_stalk_3_6",
+            "SM_veg_reed_stalk_4_7",
+            "SM_veg_reed_stalk_5_9",
+            "SM_veg_reed_stalk_6_10",
+            "SM_veg_reed_stalk_7_12",
+            "SM_veg_reed_stalk_8_13",
+            "SM_veg_reed_stalk_9_15",
+            "SM_veg_reed_stalk_10_16",
+            "SM_veg_reed_stalk_11_18",
+            "SM_veg_reed_stalk_12_19",
+            "SM_veg_reed_stalk_13_21",
+            "SM_veg_reed_stalk_14_22",
+            "SM_veg_reed_stalk_15_24",
+            "SM_veg_reed_stalk_16_25",
+            "SM_veg_reed_stalk_17_27"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "水生植物",
+        "芦苇",
+        "reed"
+      ]
+    },
+    {
+      "id": "willow",
+      "name": "柳树",
+      "tertiaryTag": "乔木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/willow.webp",
+      "glbUrl": "glb/vegetation/willow.glb",
+      "approxSizeMeters": [
+        1.6,
+        2.8,
+        1.6
+      ],
+      "description": "模型库 · 植被（柳树，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "柳树",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_willow_bough_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_5_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_6_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_bough_7_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_leader_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_root_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_root_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_root_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_root_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_trunk_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_5_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_6_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_twig_7_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_willow_willow_drapes_23",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_willow_bark",
+          "gltfMaterialName": "MAT_veg_willow_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_willow_bough_0_6",
+            "SM_veg_willow_bough_1_8",
+            "SM_veg_willow_bough_2_10",
+            "SM_veg_willow_bough_3_12",
+            "SM_veg_willow_bough_4_14",
+            "SM_veg_willow_bough_5_16",
+            "SM_veg_willow_bough_6_18",
+            "SM_veg_willow_bough_7_20",
+            "SM_veg_willow_leader_22",
+            "SM_veg_willow_root_0_2",
+            "SM_veg_willow_root_1_3",
+            "SM_veg_willow_root_2_4",
+            "SM_veg_willow_root_3_5",
+            "SM_veg_willow_trunk_1",
+            "SM_veg_willow_twig_0_7",
+            "SM_veg_willow_twig_1_9",
+            "SM_veg_willow_twig_2_11",
+            "SM_veg_willow_twig_3_13",
+            "SM_veg_willow_twig_4_15",
+            "SM_veg_willow_twig_5_17",
+            "SM_veg_willow_twig_6_19",
+            "SM_veg_willow_twig_7_21"
+          ]
+        },
+        {
+          "name": "MAT_veg_willow_leaf",
+          "gltfMaterialName": "MAT_veg_willow_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_willow_willow_drapes_23"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "乔木",
+        "柳树",
+        "willow"
+      ]
+    },
+    {
+      "id": "weeping-willow",
+      "name": "垂柳",
+      "tertiaryTag": "推荐",
+      "premium": true,
+      "thumb": "thumbs/vegetation/weeping-willow.webp",
+      "glbUrl": "glb/vegetation/weeping-willow.glb",
+      "approxSizeMeters": [
+        1.8,
+        3.0,
+        1.8
+      ],
+      "description": "模型库 · 植被（垂柳，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "垂柳",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veg_weeping-willow_bough_0_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_1_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_2_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_3_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_4_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_5_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_6_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_bough_7_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_leader_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_root_0_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_root_1_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_root_2_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_root_3_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_trunk_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_0_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_1_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_2_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_3_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_4_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_5_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_6_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_twig_7_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veg_weeping-willow_willow_drapes_23",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veg_weeping-willow_bark",
+          "gltfMaterialName": "MAT_veg_weeping-willow_bark",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.88,
+          "meshNames": [
+            "SM_veg_weeping-willow_bough_0_6",
+            "SM_veg_weeping-willow_bough_1_8",
+            "SM_veg_weeping-willow_bough_2_10",
+            "SM_veg_weeping-willow_bough_3_12",
+            "SM_veg_weeping-willow_bough_4_14",
+            "SM_veg_weeping-willow_bough_5_16",
+            "SM_veg_weeping-willow_bough_6_18",
+            "SM_veg_weeping-willow_bough_7_20",
+            "SM_veg_weeping-willow_leader_22",
+            "SM_veg_weeping-willow_root_0_2",
+            "SM_veg_weeping-willow_root_1_3",
+            "SM_veg_weeping-willow_root_2_4",
+            "SM_veg_weeping-willow_root_3_5",
+            "SM_veg_weeping-willow_trunk_1",
+            "SM_veg_weeping-willow_twig_0_7",
+            "SM_veg_weeping-willow_twig_1_9",
+            "SM_veg_weeping-willow_twig_2_11",
+            "SM_veg_weeping-willow_twig_3_13",
+            "SM_veg_weeping-willow_twig_4_15",
+            "SM_veg_weeping-willow_twig_5_17",
+            "SM_veg_weeping-willow_twig_6_19",
+            "SM_veg_weeping-willow_twig_7_21"
+          ]
+        },
+        {
+          "name": "MAT_veg_weeping-willow_leaf",
+          "gltfMaterialName": "MAT_veg_weeping-willow_leaf",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "transparencyMode": "alphaTest",
+          "alphaCutoff": 0.45,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veg_weeping-willow_willow_drapes_23"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "推荐",
+        "垂柳",
+        "weeping-willow"
+      ]
+    },
+    {
+      "id": "flowerbed",
+      "name": "花池（道路）",
+      "tertiaryTag": "灌木",
+      "premium": true,
+      "thumb": "thumbs/vegetation/flowerbed.webp",
+      "glbUrl": "glb/vegetation/flowerbed.glb",
+      "approxSizeMeters": [
+        1.8,
+        0.7,
+        1.2
+      ],
+      "description": "模型库 · 植被（花池（道路），Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "花池（道路）",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_flowerbed",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "planter_box_02",
+          "gltfMaterialName": "planter_box_02",
+          "albedoColor": "#ffffff",
+          "metallic": 1.0,
+          "roughness": 1.0,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_flowerbed"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "植被",
+        "灌木",
+        "花池（道路）",
+        "flowerbed"
+      ]
+    }
+  ]
+}

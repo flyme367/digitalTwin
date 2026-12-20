@@ -618,6 +618,7 @@ pub struct NodeVisualRegistry {
     entity_to_node: HashMap<Entity, (usize, String)>,
     slot_cameras: HashMap<usize, (Option<String>, Vec<TwinCameraDef>)>,
     slot_interactions: HashMap<usize, SlotInteractionSnapshot>,
+    slot_gis_configs: HashMap<usize, crate::gis::GisLayerConfig>,
     slot_transform_targets: HashMap<usize, HashMap<String, NodeTransformTarget>>,
     live_node_poses: HashMap<(usize, String), ([f32; 3], f32)>,
     live_camera_poses: HashMap<(usize, String), ([f32; 3], [f32; 3])>,
@@ -908,6 +909,24 @@ impl NodeVisualRegistry {
     /// Clears the live interaction snapshot when `slot` has no active 3D view.
     pub fn clear_slot_interaction(&mut self, slot: usize) {
         self.slot_interactions.remove(&slot);
+    }
+
+    /// Synchronizes the live 3D `GIS层` configuration (`地图滤镜`, `地球颜色`, `显示线框`, etc.) for `slot`.
+    pub fn set_gis_layer_config(&mut self, slot: usize, config: crate::gis::GisLayerConfig) {
+        if self.slot_gis_configs.get(&slot) != Some(&config) {
+            self.slot_gis_configs.insert(slot, config);
+        }
+    }
+
+    /// Returns the live 3D `GIS层` configuration for `slot` (defaults when absent).
+    #[must_use]
+    pub fn gis_layer_config(&self, slot: usize) -> crate::gis::GisLayerConfig {
+        self.slot_gis_configs.get(&slot).copied().unwrap_or_default()
+    }
+
+    /// Clears the live 3D `GIS层` configuration when `slot` has no active 3D view or closes.
+    pub fn clear_gis_layer_config(&mut self, slot: usize) {
+        self.slot_gis_configs.remove(&slot);
     }
 
     /// Returns `true` when `slot` has at least one active selected or hovered target.

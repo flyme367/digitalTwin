@@ -1,0 +1,983 @@
+{
+  "category": "AI建模",
+  "subGroup": "基础模型",
+  "slug": "ai-samples",
+  "tertiaryTags": [],
+  "items": [
+    {
+      "id": "cat",
+      "name": "猫咪",
+      "tertiaryTag": "",
+      "premium": false,
+      "thumb": "thumbs/ai-samples/cat.webp",
+      "glbUrl": "glb/ai-samples/cat.glb",
+      "approxSizeMeters": [
+        0.8,
+        0.9,
+        1.1
+      ],
+      "description": "基础模型 · AI建模（猫咪，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "猫咪",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_Cat_Body",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_Cat_EyeL",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_Cat_EyeR",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_Cat_Nose",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_cat_tabby",
+          "gltfMaterialName": "MAT_cat_tabby",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.76,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_Cat_Body"
+          ]
+        },
+        {
+          "name": "MAT_cat_eye",
+          "gltfMaterialName": "MAT_cat_eye",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_Cat_EyeL",
+            "SM_Cat_EyeR"
+          ]
+        },
+        {
+          "name": "MAT_cat_nose",
+          "gltfMaterialName": "MAT_cat_nose",
+          "albedoColor": "#d47d78",
+          "metallic": 0.0,
+          "roughness": 0.32,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_Cat_Nose"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "AI建模",
+        "猫咪",
+        "cat"
+      ]
+    },
+    {
+      "id": "bus",
+      "name": "公交车",
+      "tertiaryTag": "",
+      "premium": false,
+      "thumb": "thumbs/ai-samples/bus.webp",
+      "glbUrl": "glb/ai-samples/bus.glb",
+      "approxSizeMeters": [
+        2.2,
+        2.7,
+        6.4
+      ],
+      "description": "基础模型 · AI建模（公交车，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "公交车",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_veh_bus_ac_pod_69",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_bus_glazing_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_cabin_core_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_dest_led_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_dframe_+0.25_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_dframe_-2.87_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_door_+0.25_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_door_-2.87_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_f_bumper_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_f_grille_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_fog_+1_55",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_fog_-1_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_hl_+1_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_hl_-1_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_lower_hull_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_marm_+1_57",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_marm_-1_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_metro_stripe_70",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_mhead_+1_58",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_mhead_-1_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_r_vent_71",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_rear_bulkhead_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_roof_crown_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_0_+0.7_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_0_-0.7_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_1_+0.7_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_1_-0.7_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_2_+0.7_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_2_-0.7_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_3_+0.7_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_3_-0.7_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_4_+0.7_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_4_-0.7_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_5_+0.7_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_seat_5_-0.7_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_tl_+1_56",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_tl_-1_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_+2.4_disc_68",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_+2.4_rim_66",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_+2.4_spokes_67",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_+2.4_tire_65",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_-2.4_disc_63",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_-2.4_rim_61",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_-2.4_spokes_62",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_+1_-2.4_tire_60",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_+2.4_disc_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_+2.4_rim_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_+2.4_spokes_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_+2.4_tire_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_-2.4_disc_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_-2.4_rim_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_-2.4_spokes_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wh_-1_-2.4_tire_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wiper_+0.42_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wiper_-0.42_37",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_0_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_1_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_2_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_3_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_4_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_+1_5_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_0_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_1_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_2_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_3_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_4_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wpil_-1_5_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wwell_+1_+2.4_64",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wwell_+1_-2.4_59",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wwell_-1_+2.4_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_veh_bus_wwell_-1_-2.4_44",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_veh_bus_ac",
+          "gltfMaterialName": "MAT_veh_bus_ac",
+          "albedoColor": "#dbe4ee",
+          "metallic": 0.12,
+          "roughness": 0.35,
+          "meshNames": [
+            "SM_veh_bus_ac_pod_69",
+            "SM_veh_bus_metro_stripe_70"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_glass",
+          "gltfMaterialName": "MAT_veh_bus_glass",
+          "albedoColor": "#335c7e",
+          "metallic": 0.32,
+          "roughness": 0.05,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.66,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veh_bus_bus_glazing_15",
+            "SM_veh_bus_door_+0.25_32",
+            "SM_veh_bus_door_-2.87_30"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_int_seat",
+          "gltfMaterialName": "MAT_veh_bus_int_seat",
+          "albedoColor": "#1c2430",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_veh_bus_cabin_core_2"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_dest",
+          "gltfMaterialName": "MAT_veh_bus_dest",
+          "albedoColor": "#fbbf24",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffc225",
+          "emissiveIntensity": 2.701,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veh_bus_dest_led_36"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_trim",
+          "gltfMaterialName": "MAT_veh_bus_trim",
+          "albedoColor": "#181e27",
+          "metallic": 0.14,
+          "roughness": 0.52,
+          "meshNames": [
+            "SM_veh_bus_dframe_+0.25_33",
+            "SM_veh_bus_dframe_-2.87_31",
+            "SM_veh_bus_f_bumper_34",
+            "SM_veh_bus_f_grille_35",
+            "SM_veh_bus_marm_+1_57",
+            "SM_veh_bus_marm_-1_42",
+            "SM_veh_bus_mhead_+1_58",
+            "SM_veh_bus_mhead_-1_43",
+            "SM_veh_bus_r_vent_71",
+            "SM_veh_bus_wiper_+0.42_38",
+            "SM_veh_bus_wiper_-0.42_37",
+            "SM_veh_bus_wpil_+1_0_19",
+            "SM_veh_bus_wpil_+1_1_21",
+            "SM_veh_bus_wpil_+1_2_23",
+            "SM_veh_bus_wpil_+1_3_25",
+            "SM_veh_bus_wpil_+1_4_27",
+            "SM_veh_bus_wpil_+1_5_29",
+            "SM_veh_bus_wpil_-1_0_18",
+            "SM_veh_bus_wpil_-1_1_20",
+            "SM_veh_bus_wpil_-1_2_22",
+            "SM_veh_bus_wpil_-1_3_24",
+            "SM_veh_bus_wpil_-1_4_26",
+            "SM_veh_bus_wpil_-1_5_28",
+            "SM_veh_bus_wwell_+1_+2.4_64",
+            "SM_veh_bus_wwell_+1_-2.4_59",
+            "SM_veh_bus_wwell_-1_+2.4_49",
+            "SM_veh_bus_wwell_-1_-2.4_44"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_headlight",
+          "gltfMaterialName": "MAT_veh_bus_headlight",
+          "albedoColor": "#f8fafc",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#fbfdff",
+          "emissiveIntensity": 3.31,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veh_bus_fog_+1_55",
+            "SM_veh_bus_fog_-1_40",
+            "SM_veh_bus_hl_+1_54",
+            "SM_veh_bus_hl_-1_39"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_paint",
+          "gltfMaterialName": "MAT_veh_bus_paint",
+          "albedoColor": "#1d5fbf",
+          "metallic": 0.3,
+          "roughness": 0.18,
+          "meshNames": [
+            "SM_veh_bus_lower_hull_1",
+            "SM_veh_bus_rear_bulkhead_17",
+            "SM_veh_bus_roof_crown_16"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_seat_b",
+          "gltfMaterialName": "MAT_veh_bus_seat_b",
+          "albedoColor": "#3b5a7c",
+          "metallic": 0.0,
+          "roughness": 1.0,
+          "meshNames": [
+            "SM_veh_bus_seat_0_+0.7_4",
+            "SM_veh_bus_seat_0_-0.7_3",
+            "SM_veh_bus_seat_1_+0.7_6",
+            "SM_veh_bus_seat_1_-0.7_5",
+            "SM_veh_bus_seat_2_+0.7_8",
+            "SM_veh_bus_seat_2_-0.7_7",
+            "SM_veh_bus_seat_3_+0.7_10",
+            "SM_veh_bus_seat_3_-0.7_9",
+            "SM_veh_bus_seat_4_+0.7_12",
+            "SM_veh_bus_seat_4_-0.7_11",
+            "SM_veh_bus_seat_5_+0.7_14",
+            "SM_veh_bus_seat_5_-0.7_13"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_taillight",
+          "gltfMaterialName": "MAT_veh_bus_taillight",
+          "albedoColor": "#ef4444",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ff4949",
+          "emissiveIntensity": 2.762,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_veh_bus_tl_+1_56",
+            "SM_veh_bus_tl_-1_41"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_brake",
+          "gltfMaterialName": "MAT_veh_bus_brake",
+          "albedoColor": "#cbd5e1",
+          "metallic": 0.9,
+          "roughness": 0.22,
+          "meshNames": [
+            "SM_veh_bus_wh_+1_+2.4_disc_68",
+            "SM_veh_bus_wh_+1_-2.4_disc_63",
+            "SM_veh_bus_wh_-1_+2.4_disc_53",
+            "SM_veh_bus_wh_-1_-2.4_disc_48"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_chrome",
+          "gltfMaterialName": "MAT_veh_bus_chrome",
+          "albedoColor": "#e6edf5",
+          "metallic": 0.96,
+          "roughness": 0.1,
+          "meshNames": [
+            "SM_veh_bus_wh_+1_+2.4_rim_66",
+            "SM_veh_bus_wh_+1_+2.4_spokes_67",
+            "SM_veh_bus_wh_+1_-2.4_rim_61",
+            "SM_veh_bus_wh_+1_-2.4_spokes_62",
+            "SM_veh_bus_wh_-1_+2.4_rim_51",
+            "SM_veh_bus_wh_-1_+2.4_spokes_52",
+            "SM_veh_bus_wh_-1_-2.4_rim_46",
+            "SM_veh_bus_wh_-1_-2.4_spokes_47"
+          ]
+        },
+        {
+          "name": "MAT_veh_bus_tire",
+          "gltfMaterialName": "MAT_veh_bus_tire",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.84,
+          "meshNames": [
+            "SM_veh_bus_wh_+1_+2.4_tire_65",
+            "SM_veh_bus_wh_+1_-2.4_tire_60",
+            "SM_veh_bus_wh_-1_+2.4_tire_50",
+            "SM_veh_bus_wh_-1_-2.4_tire_45"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "AI建模",
+        "公交车",
+        "bus"
+      ]
+    },
+    {
+      "id": "villa",
+      "name": "别墅",
+      "tertiaryTag": "",
+      "premium": false,
+      "thumb": "thumbs/ai-samples/villa.webp",
+      "glbUrl": "glb/ai-samples/villa.glb",
+      "approxSizeMeters": [
+        5.0,
+        4.7,
+        4.2
+      ],
+      "description": "基础模型 · AI建模（别墅，Blender 5.3.1 HD PBR多部件纹理GLB）",
+      "layerTree": [
+        {
+          "name": "别墅",
+          "type": "库模型",
+          "children": [
+            {
+              "name": "SM_bld_villa_balc_col_10",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_balc_gf_11",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_balc_gl_13",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_balc_rf_12",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_balc_rl_14",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_balc_slab_9",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_chimney_54",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_door_canopy_51",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_door_fr_49",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_entry_door_50",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_ground_fl_6",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_0_17",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_1_18",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_2_19",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_3_20",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_4_21",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_5_22",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_louver_6_23",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_lrail_2.21_15",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_lrail_3.53_16",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_mono_roof_53",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_perg_0_24",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_perg_1_25",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_perg_2_26",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_perg_3_27",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_perg_4_28",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_plinth_1",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_pool_curb_4",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_pool_water_5",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_slab_band_8",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_soffit_wood_52",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_steps_1_2",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_steps_2_3",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_upper_fl_7",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_gf_31",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_gf_fr_29",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_gf_in_30",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_gf_m_+0.28_33",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_gf_m_-0.28_32",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sr_41",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sr_fr_39",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sr_in_40",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sr_m_+0.28_43",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sr_m_-0.28_42",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sur_46",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sur_fr_44",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sur_in_45",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sur_m_+0.28_48",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_sur_m_-0.28_47",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_uf_36",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_uf_fr_34",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_uf_in_35",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_uf_m_+0.28_38",
+              "type": "内联库高性能模型"
+            },
+            {
+              "name": "SM_bld_villa_win_uf_m_-0.28_37",
+              "type": "内联库高性能模型"
+            }
+          ]
+        }
+      ],
+      "materials": [
+        {
+          "name": "MAT_bld_villa_trim",
+          "gltfMaterialName": "MAT_bld_villa_trim",
+          "albedoColor": "#2c3540",
+          "metallic": 0.82,
+          "roughness": 0.3,
+          "meshNames": [
+            "SM_bld_villa_balc_col_10",
+            "SM_bld_villa_balc_rf_12",
+            "SM_bld_villa_balc_rl_14",
+            "SM_bld_villa_door_canopy_51",
+            "SM_bld_villa_door_fr_49",
+            "SM_bld_villa_lrail_2.21_15",
+            "SM_bld_villa_lrail_3.53_16",
+            "SM_bld_villa_mono_roof_53",
+            "SM_bld_villa_win_gf_fr_29",
+            "SM_bld_villa_win_gf_m_+0.28_33",
+            "SM_bld_villa_win_gf_m_-0.28_32",
+            "SM_bld_villa_win_sr_fr_39",
+            "SM_bld_villa_win_sr_m_+0.28_43",
+            "SM_bld_villa_win_sr_m_-0.28_42",
+            "SM_bld_villa_win_sur_fr_44",
+            "SM_bld_villa_win_sur_m_+0.28_48",
+            "SM_bld_villa_win_sur_m_-0.28_47",
+            "SM_bld_villa_win_uf_fr_34",
+            "SM_bld_villa_win_uf_m_+0.28_38",
+            "SM_bld_villa_win_uf_m_-0.28_37"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_glass",
+          "gltfMaterialName": "MAT_bld_villa_glass",
+          "albedoColor": "#1c3c56",
+          "metallic": 0.28,
+          "roughness": 0.04,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.76,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_bld_villa_balc_gf_11",
+            "SM_bld_villa_balc_gl_13",
+            "SM_bld_villa_win_gf_31",
+            "SM_bld_villa_win_sr_41",
+            "SM_bld_villa_win_sur_46",
+            "SM_bld_villa_win_uf_36"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_fascia",
+          "gltfMaterialName": "MAT_bld_villa_fascia",
+          "albedoColor": "#f6f2eb",
+          "metallic": 0.0,
+          "roughness": 0.58,
+          "meshNames": [
+            "SM_bld_villa_balc_slab_9",
+            "SM_bld_villa_slab_band_8",
+            "SM_bld_villa_steps_1_2",
+            "SM_bld_villa_steps_2_3"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_stone",
+          "gltfMaterialName": "MAT_bld_villa_stone",
+          "albedoColor": "#7c848f",
+          "metallic": 0.0,
+          "roughness": 0.82,
+          "meshNames": [
+            "SM_bld_villa_chimney_54",
+            "SM_bld_villa_plinth_1",
+            "SM_bld_villa_pool_curb_4"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_wood",
+          "gltfMaterialName": "MAT_bld_villa_wood",
+          "albedoColor": "#ffffff",
+          "metallic": 0.0,
+          "roughness": 0.56,
+          "meshNames": [
+            "SM_bld_villa_entry_door_50",
+            "SM_bld_villa_louver_0_17",
+            "SM_bld_villa_louver_1_18",
+            "SM_bld_villa_louver_2_19",
+            "SM_bld_villa_louver_3_20",
+            "SM_bld_villa_louver_4_21",
+            "SM_bld_villa_louver_5_22",
+            "SM_bld_villa_louver_6_23",
+            "SM_bld_villa_perg_0_24",
+            "SM_bld_villa_perg_1_25",
+            "SM_bld_villa_perg_2_26",
+            "SM_bld_villa_perg_3_27",
+            "SM_bld_villa_perg_4_28",
+            "SM_bld_villa_soffit_wood_52"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_trav",
+          "gltfMaterialName": "MAT_bld_villa_trav",
+          "albedoColor": "#d8cab6",
+          "metallic": 0.0,
+          "roughness": 0.68,
+          "meshNames": [
+            "SM_bld_villa_ground_fl_6"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_pool_w",
+          "gltfMaterialName": "MAT_bld_villa_pool_w",
+          "albedoColor": "#207a9e",
+          "metallic": 0.12,
+          "roughness": 0.04,
+          "transparencyMode": "alphaBlend",
+          "alpha": 0.78,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_bld_villa_pool_water_5"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_wall",
+          "gltfMaterialName": "MAT_bld_villa_wall",
+          "albedoColor": "#f3ede3",
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "meshNames": [
+            "SM_bld_villa_upper_fl_7"
+          ]
+        },
+        {
+          "name": "MAT_bld_villa_warm_int",
+          "gltfMaterialName": "MAT_bld_villa_warm_int",
+          "albedoColor": "#ffdfa8",
+          "metallic": 0.0,
+          "roughness": 0.2,
+          "emissiveColor": "#ffdfa8",
+          "emissiveIntensity": 1.15,
+          "doubleSided": true,
+          "meshNames": [
+            "SM_bld_villa_win_gf_in_30",
+            "SM_bld_villa_win_sr_in_40",
+            "SM_bld_villa_win_sur_in_45",
+            "SM_bld_villa_win_uf_in_35"
+          ]
+        }
+      ],
+      "visualEffects": [],
+      "tags": [
+        "AI建模",
+        "别墅",
+        "villa"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -53,7 +54,8 @@ export interface MockServerHandle {
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept, X-Requested-With, X-Custom-Header",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, Accept, X-Requested-With, X-Custom-Header, X-Webhook-Secret, X-Hub-Signature-256",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -1182,6 +1184,222 @@ export async function startMockServer(): Promise<MockServerHandle> {
         return;
       }
 
+      if (pathname === "/api/mock/clickhouse" && (method === "GET" || method === "POST")) {
+        const authHeader =
+          typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+        if (authHeader.startsWith("Basic ")) {
+          const decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf8");
+          const sep = decoded.indexOf(":");
+          const user = sep >= 0 ? decoded.slice(0, sep) : decoded;
+          const pass = sep >= 0 ? decoded.slice(sep + 1) : "";
+          if (user === "invalid" || pass === "wrong") {
+            sendJson(res, 401, {
+              exception: "Code: 516. DB::Exception: default: Authentication failed (E2E mock ClickHouse)",
+            });
+            return;
+          }
+        }
+
+        const rawSql = (method === "POST" ? bodyBuf.toString("utf8") : (query.query ?? "")).trim();
+        const formatMatch = rawSql.match(/\bFORMAT\s+(JSONEachRow|JSONCompact|JSON)\s*;?\s*$/i);
+        const requestedFormat = (formatMatch?.[1] ?? "JSONCompact").toUpperCase();
+        const cleanSql = rawSql.replace(/\bFORMAT\s+[A-Za-z0-9_]+\s*;?\s*$/i, "").trim();
+
+        let meta: Array<{ name: string; type: string }>;
+        let compactRows: Array<Array<string | number>>;
+
+        if (/^\s*SHOW\s+DATABASES\b/i.test(cleanSql)) {
+          meta = [{ name: "name", type: "String" }];
+          compactRows = [["default"], ["telemetry"]];
+        } else if (/system\.tables/i.test(cleanSql) && /\bengine\b/i.test(cleanSql)) {
+          meta = [
+            { name: "name", type: "String" },
+            { name: "engine", type: "String" },
+          ];
+          compactRows = [
+            ["events", "MergeTree"],
+            ["metrics", "MergeTree"],
+            ["v_summary", "View"],
+          ];
+        } else if (/system\.tables/i.test(cleanSql) || /^\s*SHOW\s+TABLES\b/i.test(cleanSql)) {
+          meta = [{ name: "name", type: "String" }];
+          compactRows = [["events"], ["metrics"], ["v_summary"]];
+        } else if (/^\s*SELECT\s+1\b/i.test(cleanSql)) {
+          meta = [{ name: "1", type: "UInt8" }];
+          compactRows = [[1]];
+        } else if (/\bFROM\s+`?(?:[A-Za-z0-9_]+`?\.)?`?metrics`?/i.test(cleanSql)) {
+          meta = [
+            { name: "metric", type: "String" },
+            { name: "val", type: "Float64" },
+            { name: "unit", type: "String" },
+          ];
+          compactRows = [
+            ["cpu_usage", 42.5, "%"],
+            ["mem_usage", 68.2, "%"],
+          ];
+        } else {
+          meta = [
+            { name: "id", type: "UInt32" },
+            { name: "region", type: "String" },
+            { name: "value", type: "Float64" },
+            { name: "status", type: "String" },
+          ];
+          compactRows = [
+            [1, "华东", 420.5, "normal"],
+            [2, "华南", 290.75, "warning"],
+            [3, "华北", 360.0, "normal"],
+          ];
+        }
+
+        const objectRows = compactRows.map((vals) => {
+          const obj: Record<string, string | number> = {};
+          meta.forEach((col, idx) => {
+            obj[col.name] = vals[idx] ?? "";
+          });
+          return obj;
+        });
+
+        if (requestedFormat === "JSONEACHROW") {
+          sendText(
+            res,
+            200,
+            "application/x-ndjson; charset=utf-8",
+            objectRows.map((row) => JSON.stringify(row)).join("\n") + "\n",
+          );
+          return;
+        }
+
+        if (requestedFormat === "JSON") {
+          sendJson(res, 200, {
+            meta,
+            data: objectRows,
+            rows: objectRows.length,
+          });
+          return;
+        }
+
+        sendJson(res, 200, {
+          meta,
+          data: compactRows,
+          rows: compactRows.length,
+        });
+        return;
+      }
+
+      if (
+        (pathname === "/api/mock/tdengine/rest/sql" ||
+          pathname.startsWith("/api/mock/tdengine/rest/sql/")) &&
+        method === "POST"
+      ) {
+        const authHeader =
+          typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+        if (authHeader.startsWith("Taosd ")) {
+          const token = authHeader.slice(6).trim();
+          if (!token || token === "invalid") {
+            sendJson(res, 401, { code: 401, desc: "Invalid TDengine Taosd token (E2E mock)" });
+            return;
+          }
+        } else if (authHeader.startsWith("Basic ")) {
+          const decoded = Buffer.from(authHeader.slice(6).trim(), "base64").toString("utf8");
+          const sep = decoded.indexOf(":");
+          const user = sep >= 0 ? decoded.slice(0, sep) : decoded;
+          const pass = sep >= 0 ? decoded.slice(sep + 1) : "";
+          if (user === "invalid" || pass === "wrong") {
+            sendJson(res, 401, { code: 401, desc: "Invalid TDengine credentials (E2E mock)" });
+            return;
+          }
+        }
+
+        const sqlText = bodyBuf.toString("utf8").trim();
+        let columnMeta: Array<[string, string, number]>;
+        let rows: Array<Array<string | number>>;
+
+        if (/^\s*SHOW\s+DATABASES\b/i.test(sqlText)) {
+          columnMeta = [["name", "VARCHAR", 64]];
+          rows = [["power"], ["telemetry"]];
+        } else if (/^\s*SHOW\s+(?:S?TABLES)\b/i.test(sqlText)) {
+          columnMeta = [["table_name", "VARCHAR", 64]];
+          rows = [["meters"], ["sensors"]];
+        } else if (/^\s*SELECT\s+1\b/i.test(sqlText)) {
+          columnMeta = [["1", "INT", 4]];
+          rows = [[1]];
+        } else {
+          columnMeta = [
+            ["ts", "TIMESTAMP", 8],
+            ["device", "VARCHAR", 32],
+            ["current", "FLOAT", 4],
+            ["voltage", "INT", 4],
+          ];
+          rows = [
+            ["2026-12-18 10:00:00.000", "meter-01", 12.5, 220],
+            ["2026-12-18 10:01:00.000", "meter-02", 14.2, 221],
+          ];
+        }
+
+        sendJson(res, 200, {
+          code: 0,
+          column_meta: columnMeta,
+          data: rows,
+          rows: rows.length,
+        });
+        return;
+      }
+
+      if (pathname === "/api/mock/webhook/verified" && method === "POST") {
+        const expectedSecret = query.secret ?? "e2e-webhook-secret";
+        const providedSecret =
+          typeof req.headers["x-webhook-secret"] === "string"
+            ? req.headers["x-webhook-secret"].trim()
+            : "";
+        const providedSig =
+          typeof req.headers["x-hub-signature-256"] === "string"
+            ? req.headers["x-hub-signature-256"].trim()
+            : "";
+        const expectedHmac = `sha256=${crypto
+          .createHmac("sha256", expectedSecret)
+          .update(bodyBuf)
+          .digest("hex")}`;
+
+        const secretMatches = providedSecret === expectedSecret;
+        const sigMatches =
+          providedSig.length === expectedHmac.length &&
+          crypto.timingSafeEqual(Buffer.from(providedSig), Buffer.from(expectedHmac));
+
+        if (!secretMatches && !sigMatches) {
+          sendJson(res, 401, {
+            ok: false,
+            error: "Unauthorized: invalid x-webhook-secret or x-hub-signature-256",
+          });
+          return;
+        }
+
+        let fields: MockKeyValueInput[] = [];
+        try {
+          const parsedJson = JSON.parse(bodyBuf.toString("utf8")) as unknown;
+          if (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson)) {
+            fields = Object.entries(parsedJson as Record<string, unknown>).map(([key, v]) => ({
+              key,
+              value: typeof v === "string" ? v : JSON.stringify(v ?? null),
+            }));
+          }
+        } catch {
+          // keep empty fields for non-JSON payloads
+        }
+
+        webhookEvents.push({
+          receivedAtMs: Date.now(),
+          headers: { ...req.headers },
+          fields,
+          rawBytes: [...bodyBuf],
+        });
+        sendJson(res, 200, {
+          ok: true,
+          verified: true,
+          count: webhookEvents.length,
+        });
+        return;
+      }
+
       sendFlatBuffers(
         res,
         404,
@@ -1347,6 +1565,7 @@ export async function startMockServer(): Promise<MockServerHandle> {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       server.off("error", reject);
+      server.unref();
       resolve();
     });
   });
@@ -1397,19 +1616,27 @@ export async function startMockServer(): Promise<MockServerHandle> {
       }
       jsonPullClients.clear();
 
-      await new Promise<void>((resolve) => {
-        wss.close(() => resolve());
-      });
-      await new Promise<void>((resolve) => {
-        wssJsonPush.close(() => resolve());
-      });
-      await new Promise<void>((resolve) => {
-        wssJsonPull.close(() => resolve());
-      });
-      await new Promise<void>((resolve) => {
-        server.closeAllConnections?.();
-        server.close(() => resolve());
-      });
+      await Promise.race([
+        Promise.all([
+          new Promise<void>((resolve) => {
+            wss.close(() => resolve());
+          }),
+          new Promise<void>((resolve) => {
+            wssJsonPush.close(() => resolve());
+          }),
+          new Promise<void>((resolve) => {
+            wssJsonPull.close(() => resolve());
+          }),
+          new Promise<void>((resolve) => {
+            server.closeAllConnections?.();
+            server.close(() => resolve());
+          }),
+        ]),
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 2_000);
+          t.unref();
+        }),
+      ]);
     },
   };
 }

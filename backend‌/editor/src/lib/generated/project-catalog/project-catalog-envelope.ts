@@ -8,16 +8,31 @@ import * as flatbuffers from 'flatbuffers';
 import { AssetFolderDetailMsg } from './asset-folder-detail-msg.js';
 import { AssetFolderListMsg } from './asset-folder-list-msg.js';
 import { AssetFolderUpsertMsg } from './asset-folder-upsert-msg.js';
+import { AssetGcReqMsg } from './asset-gc-req-msg.js';
+import { AssetGcRespMsg } from './asset-gc-resp-msg.js';
+import { AssetReferencesRespMsg } from './asset-references-resp-msg.js';
 import { AssetTemplateDetailMsg } from './asset-template-detail-msg.js';
 import { AssetTemplateListMsg } from './asset-template-list-msg.js';
 import { AssetTemplateUpsertMsg } from './asset-template-upsert-msg.js';
+import { AssetTrashActionReqMsg } from './asset-trash-action-req-msg.js';
+import { AssetTrashListMsg } from './asset-trash-list-msg.js';
 import { AssetUploadMsg } from './asset-upload-msg.js';
+import { AssetVersionListMsg } from './asset-version-list-msg.js';
+import { AuthLoginReqMsg } from './auth-login-req-msg.js';
+import { AuthRegisterReqMsg } from './auth-register-req-msg.js';
+import { AuthSessionRespMsg } from './auth-session-resp-msg.js';
 import { CatalogMessageKind } from './catalog-message-kind.js';
 import { CloudSessionReqMsg } from './cloud-session-req-msg.js';
 import { CloudSessionRespMsg } from './cloud-session-resp-msg.js';
+import { MultipartUploadCompleteReqMsg } from './multipart-upload-complete-req-msg.js';
+import { MultipartUploadInitReqMsg } from './multipart-upload-init-req-msg.js';
+import { MultipartUploadInitRespMsg } from './multipart-upload-init-resp-msg.js';
+import { MultipartUploadPartRespMsg } from './multipart-upload-part-resp-msg.js';
+import { MultipartUploadStatusRespMsg } from './multipart-upload-status-resp-msg.js';
 import { ProjectDetailMsg } from './project-detail-msg.js';
 import { ProjectExportReqMsg } from './project-export-req-msg.js';
 import { ProjectExportRespMsg } from './project-export-resp-msg.js';
+import { ProjectHistoryListMsg } from './project-history-list-msg.js';
 import { ProjectImportReqMsg } from './project-import-req-msg.js';
 import { ProjectListMsg } from './project-list-msg.js';
 import { ProjectTemplateCatalogMsg } from './project-template-catalog-msg.js';
@@ -144,8 +159,83 @@ projectExportResp(obj?:ProjectExportRespMsg):ProjectExportRespMsg|null {
   return offset ? (obj || new ProjectExportRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
+assetTrashList(obj?:AssetTrashListMsg):AssetTrashListMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 42);
+  return offset ? (obj || new AssetTrashListMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+assetTrashActionReq(obj?:AssetTrashActionReqMsg):AssetTrashActionReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 44);
+  return offset ? (obj || new AssetTrashActionReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+multipartUploadInitReq(obj?:MultipartUploadInitReqMsg):MultipartUploadInitReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? (obj || new MultipartUploadInitReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+multipartUploadInitResp(obj?:MultipartUploadInitRespMsg):MultipartUploadInitRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? (obj || new MultipartUploadInitRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+multipartUploadPartResp(obj?:MultipartUploadPartRespMsg):MultipartUploadPartRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? (obj || new MultipartUploadPartRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+multipartUploadCompleteReq(obj?:MultipartUploadCompleteReqMsg):MultipartUploadCompleteReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 52);
+  return offset ? (obj || new MultipartUploadCompleteReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+assetGcReq(obj?:AssetGcReqMsg):AssetGcReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 54);
+  return offset ? (obj || new AssetGcReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+assetGcResp(obj?:AssetGcRespMsg):AssetGcRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 56);
+  return offset ? (obj || new AssetGcRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+authRegisterReq(obj?:AuthRegisterReqMsg):AuthRegisterReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 58);
+  return offset ? (obj || new AuthRegisterReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+authLoginReq(obj?:AuthLoginReqMsg):AuthLoginReqMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 60);
+  return offset ? (obj || new AuthLoginReqMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+authSessionResp(obj?:AuthSessionRespMsg):AuthSessionRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 62);
+  return offset ? (obj || new AuthSessionRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+assetReferencesResp(obj?:AssetReferencesRespMsg):AssetReferencesRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 64);
+  return offset ? (obj || new AssetReferencesRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+multipartUploadStatusResp(obj?:MultipartUploadStatusRespMsg):MultipartUploadStatusRespMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 66);
+  return offset ? (obj || new MultipartUploadStatusRespMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+assetVersionList(obj?:AssetVersionListMsg):AssetVersionListMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 68);
+  return offset ? (obj || new AssetVersionListMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+projectHistoryList(obj?:ProjectHistoryListMsg):ProjectHistoryListMsg|null {
+  const offset = this.bb!.__offset(this.bb_pos, 70);
+  return offset ? (obj || new ProjectHistoryListMsg()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
 static startProjectCatalogEnvelope(builder:flatbuffers.Builder) {
-  builder.startObject(19);
+  builder.startObject(34);
 }
 
 static addKind(builder:flatbuffers.Builder, kind:CatalogMessageKind) {
@@ -222,6 +312,66 @@ static addProjectExportReq(builder:flatbuffers.Builder, projectExportReqOffset:f
 
 static addProjectExportResp(builder:flatbuffers.Builder, projectExportRespOffset:flatbuffers.Offset) {
   builder.addFieldOffset(18, projectExportRespOffset, 0);
+}
+
+static addAssetTrashList(builder:flatbuffers.Builder, assetTrashListOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(19, assetTrashListOffset, 0);
+}
+
+static addAssetTrashActionReq(builder:flatbuffers.Builder, assetTrashActionReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(20, assetTrashActionReqOffset, 0);
+}
+
+static addMultipartUploadInitReq(builder:flatbuffers.Builder, multipartUploadInitReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(21, multipartUploadInitReqOffset, 0);
+}
+
+static addMultipartUploadInitResp(builder:flatbuffers.Builder, multipartUploadInitRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(22, multipartUploadInitRespOffset, 0);
+}
+
+static addMultipartUploadPartResp(builder:flatbuffers.Builder, multipartUploadPartRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(23, multipartUploadPartRespOffset, 0);
+}
+
+static addMultipartUploadCompleteReq(builder:flatbuffers.Builder, multipartUploadCompleteReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(24, multipartUploadCompleteReqOffset, 0);
+}
+
+static addAssetGcReq(builder:flatbuffers.Builder, assetGcReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(25, assetGcReqOffset, 0);
+}
+
+static addAssetGcResp(builder:flatbuffers.Builder, assetGcRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(26, assetGcRespOffset, 0);
+}
+
+static addAuthRegisterReq(builder:flatbuffers.Builder, authRegisterReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(27, authRegisterReqOffset, 0);
+}
+
+static addAuthLoginReq(builder:flatbuffers.Builder, authLoginReqOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(28, authLoginReqOffset, 0);
+}
+
+static addAuthSessionResp(builder:flatbuffers.Builder, authSessionRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(29, authSessionRespOffset, 0);
+}
+
+static addAssetReferencesResp(builder:flatbuffers.Builder, assetReferencesRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(30, assetReferencesRespOffset, 0);
+}
+
+static addMultipartUploadStatusResp(builder:flatbuffers.Builder, multipartUploadStatusRespOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(31, multipartUploadStatusRespOffset, 0);
+}
+
+static addAssetVersionList(builder:flatbuffers.Builder, assetVersionListOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(32, assetVersionListOffset, 0);
+}
+
+static addProjectHistoryList(builder:flatbuffers.Builder, projectHistoryListOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(33, projectHistoryListOffset, 0);
 }
 
 static endProjectCatalogEnvelope(builder:flatbuffers.Builder):flatbuffers.Offset {

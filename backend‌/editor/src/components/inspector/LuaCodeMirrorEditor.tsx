@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type CSSProperties } from "react"
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
 import {
@@ -43,99 +43,143 @@ const luaHighlightStyle = HighlightStyle.define([
   { tag: tags.standard(tags.variableName), color: "#67e8f9" },
 ])
 
-const luaEditorTheme = EditorView.theme(
-  {
-    "&": {
-      backgroundColor: "var(--background, #131415)",
-      color: "var(--foreground, #ffffff)",
-      fontSize: "11px",
-      lineHeight: "1.45",
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-      borderRadius: "2px",
-      border: "1px solid var(--input, #545556)",
-      overflow: "hidden",
+const luaLightHighlightStyle = HighlightStyle.define([
+  { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword], color: "#7c3aed", fontWeight: "600" },
+  { tag: [tags.definitionKeyword, tags.moduleKeyword], color: "#6d28d9" },
+  { tag: [tags.string, tags.special(tags.string)], color: "#15803d" },
+  { tag: [tags.number, tags.integer, tags.float, tags.bool, tags.null], color: "#b45309" },
+  { tag: [tags.comment, tags.lineComment, tags.blockComment], color: "#64748b", fontStyle: "italic" },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "#0284c7" },
+  { tag: [tags.variableName, tags.propertyName], color: "#0f172a" },
+  { tag: [tags.operator, tags.punctuation], color: "#475569" },
+  { tag: [tags.bracket, tags.paren, tags.brace], color: "#334155" },
+  { tag: tags.standard(tags.variableName), color: "#0e7490" },
+])
+
+function buildLuaEditorTheme(mode: "dark" | "light") {
+  const isLight = mode === "light"
+  return EditorView.theme(
+    {
+      "&": {
+        backgroundColor: isLight ? "#f8fafc" : "var(--background, #131415)",
+        color: isLight ? "#0f172a" : "var(--foreground, #ffffff)",
+        fontSize: "var(--lua-cm-font-size, 11px)",
+        lineHeight: "var(--lua-cm-line-height, 1.45)",
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+        borderRadius: "2px",
+        border: isLight ? "1px solid #cbd5e1" : "1px solid var(--input, #545556)",
+        overflow: "hidden",
+      },
+      "&.cm-focused": {
+        outline: "none",
+        borderColor: "var(--ring, #0089ff)",
+      },
+      ".cm-scroller": {
+        minHeight: "var(--lua-cm-min-height, 112px)",
+        maxHeight: "var(--lua-cm-max-height, 300px)",
+        overflow: "auto",
+        fontFamily: "inherit",
+      },
+      ".cm-content": {
+        padding: "6px 8px",
+        caretColor: isLight ? "#0284c7" : "#38bdf8",
+      },
+      ".cm-gutters": {
+        backgroundColor: isLight ? "#f1f5f9" : "rgba(15, 23, 42, 0.55)",
+        color: isLight ? "#64748b" : "#64748b",
+        borderRight: isLight ? "1px solid #e2e8f0" : "1px solid rgba(148, 163, 184, 0.16)",
+        fontSize: "10px",
+        userSelect: "none",
+      },
+      ".cm-activeLineGutter": {
+        backgroundColor: isLight ? "rgba(2, 132, 199, 0.10)" : "rgba(56, 189, 248, 0.12)",
+        color: isLight ? "#0f172a" : "#94a3b8",
+      },
+      ".cm-activeLine": {
+        backgroundColor: isLight ? "rgba(2, 132, 199, 0.06)" : "rgba(56, 189, 248, 0.06)",
+      },
+      ".cm-selectionBackground, ::selection": {
+        backgroundColor: isLight
+          ? "rgba(2, 132, 199, 0.22) !important"
+          : "rgba(56, 189, 248, 0.25) !important",
+      },
+      ".cm-tooltip": {
+        backgroundColor: isLight ? "#ffffff" : "#0f172a",
+        color: isLight ? "#0f172a" : "#e2e8f0",
+        border: isLight ? "1px solid #cbd5e1" : "1px solid rgba(148, 163, 184, 0.28)",
+        borderRadius: "3px",
+        fontSize: "11px",
+      },
+      ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+        backgroundColor: isLight ? "rgba(2, 132, 199, 0.16)" : "rgba(14, 165, 233, 0.28)",
+        color: isLight ? "#0f172a" : "#f8fafc",
+      },
+      ".cm-lintRange-error": {
+        backgroundImage: "none",
+        textDecoration: "underline wavy #ef4444",
+      },
     },
-    "&.cm-focused": {
-      outline: "none",
-      borderColor: "var(--ring, #0089ff)",
-    },
-    ".cm-scroller": {
-      minHeight: "112px",
-      maxHeight: "300px",
-      overflow: "auto",
-      fontFamily: "inherit",
-    },
-    ".cm-content": {
-      padding: "4px 6px",
-      caretColor: "#38bdf8",
-    },
-    ".cm-gutters": {
-      backgroundColor: "rgba(15, 23, 42, 0.55)",
-      color: "#64748b",
-      borderRight: "1px solid rgba(148, 163, 184, 0.16)",
-      fontSize: "10px",
-      userSelect: "none",
-    },
-    ".cm-activeLineGutter": {
-      backgroundColor: "rgba(56, 189, 248, 0.12)",
-      color: "#94a3b8",
-    },
-    ".cm-activeLine": {
-      backgroundColor: "rgba(56, 189, 248, 0.06)",
-    },
-    ".cm-selectionBackground, ::selection": {
-      backgroundColor: "rgba(56, 189, 248, 0.25) !important",
-    },
-    ".cm-tooltip": {
-      backgroundColor: "#0f172a",
-      color: "#e2e8f0",
-      border: "1px solid rgba(148, 163, 184, 0.28)",
-      borderRadius: "3px",
-      fontSize: "11px",
-    },
-    ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-      backgroundColor: "rgba(14, 165, 233, 0.28)",
-      color: "#f8fafc",
-    },
-    ".cm-lintRange-error": {
-      backgroundImage: "none",
-      textDecoration: "underline wavy #f87171",
-    },
-  },
-  { dark: true },
-)
+    { dark: !isLight },
+  )
+}
+
+const luaDarkTheme = buildLuaEditorTheme("dark")
+const luaLightTheme = buildLuaEditorTheme("light")
+
+export interface LuaCodeMirrorEditorHandle {
+  insertText: (text: string) => void
+  focus: () => void
+}
 
 export interface LuaCodeMirrorEditorProps {
   value: string
   disabled?: boolean
   sceneNodeIds?: readonly string[]
   placeholder?: string
+  className?: string
+  minHeight?: string
+  maxHeight?: string
+  fillHeight?: boolean
+  themeMode?: "dark" | "light"
+  fontSize?: number
   onChange: (nextCode: string) => void
   onBlur?: (latestCode: string) => void
+  onEditorReady?: (api: LuaCodeMirrorEditorHandle | null) => void
 }
 
 export function LuaCodeMirrorEditor({
   value,
   disabled = false,
   sceneNodeIds,
-  placeholder = "-- 标准 Lua 5.4 脚本 (输入 twin. 查看指令补全)",
+  placeholder = "-- 标准 Lua 5.4 脚本 (输入 twin. 或 self. 查看补全)",
+  className,
+  minHeight,
+  maxHeight,
+  fillHeight = false,
+  themeMode = "dark",
+  fontSize,
   onChange,
   onBlur,
+  onEditorReady,
 }: LuaCodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
   const onBlurRef = useRef(onBlur)
+  const onEditorReadyRef = useRef(onEditorReady)
   const sceneNodeIdsRef = useRef<readonly string[]>(sceneNodeIds ?? [])
   const latestValueRef = useRef(value)
   const readOnlyCompartment = useMemo(() => new Compartment(), [])
   const editableCompartment = useMemo(() => new Compartment(), [])
+  const themeCompartment = useMemo(() => new Compartment(), [])
+  const highlightCompartment = useMemo(() => new Compartment(), [])
 
   useEffect(() => {
     onChangeRef.current = onChange
     onBlurRef.current = onBlur
+    onEditorReadyRef.current = onEditorReady
     sceneNodeIdsRef.current = sceneNodeIds ?? []
-  }, [onChange, onBlur, sceneNodeIds])
+  }, [onBlur, onChange, onEditorReady, sceneNodeIds])
 
   useEffect(() => {
     const parent = hostRef.current
@@ -186,8 +230,10 @@ export function LuaCodeMirrorEditor({
         bracketMatching(),
         EditorView.lineWrapping,
         luaLanguage,
-        syntaxHighlighting(luaHighlightStyle),
-        luaEditorTheme,
+        highlightCompartment.of(
+          syntaxHighlighting(themeMode === "light" ? luaLightHighlightStyle : luaHighlightStyle),
+        ),
+        themeCompartment.of(themeMode === "light" ? luaLightTheme : luaDarkTheme),
         cmPlaceholder(placeholder),
         autocompletion({
           override: [completionSource],
@@ -224,8 +270,22 @@ export function LuaCodeMirrorEditor({
 
     const view = new EditorView({ state, parent })
     viewRef.current = view
+    onEditorReadyRef.current?.({
+      insertText(text: string) {
+        const sel = view.state.selection.main
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: text },
+          selection: { anchor: sel.from + text.length },
+        })
+        view.focus()
+      },
+      focus() {
+        view.focus()
+      },
+    })
 
     return () => {
+      onEditorReadyRef.current?.(null)
       if (viewRef.current === view) {
         viewRef.current = null
       }
@@ -233,7 +293,7 @@ export function LuaCodeMirrorEditor({
     }
     // Mount once per script instance; prop updates flow through dedicated effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editableCompartment, placeholder, readOnlyCompartment])
+  }, [editableCompartment, highlightCompartment, placeholder, readOnlyCompartment, themeCompartment])
 
   // Sync external value changes (e.g. template switch, undo, DB reload, or textarea bridge) into CM6.
   useEffect(() => {
@@ -260,12 +320,43 @@ export function LuaCodeMirrorEditor({
     })
   }, [disabled, editableCompartment, readOnlyCompartment])
 
+  // Sync themeMode dynamically without losing undo history or cursor position.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({
+      effects: [
+        themeCompartment.reconfigure(themeMode === "light" ? luaLightTheme : luaDarkTheme),
+        highlightCompartment.reconfigure(
+          syntaxHighlighting(themeMode === "light" ? luaLightHighlightStyle : luaHighlightStyle),
+        ),
+      ],
+    })
+  }, [highlightCompartment, themeCompartment, themeMode])
+
+  const editorVars: CSSProperties = {
+    ...(fillHeight
+      ? ({ "--lua-cm-min-height": "0px", "--lua-cm-max-height": "none" } as CSSProperties)
+      : {}),
+    ...(minHeight ? ({ "--lua-cm-min-height": minHeight } as CSSProperties) : {}),
+    ...(maxHeight ? ({ "--lua-cm-max-height": maxHeight } as CSSProperties) : {}),
+    ...(fontSize ? ({ "--lua-cm-font-size": `${fontSize}px`, "--lua-cm-line-height": "1.5" } as CSSProperties) : {}),
+  }
+
   return (
     <div
       data-testid="lua-codemirror-editor"
-      className={`relative w-full ${disabled ? "opacity-60" : ""}`}
+      style={Object.keys(editorVars).length > 0 ? editorVars : undefined}
+      className={`relative w-full ${
+        fillHeight
+          ? "flex min-h-0 flex-1 flex-col [&_.cm-editor]:flex [&_.cm-editor]:h-full [&_.cm-editor]:min-h-0 [&_.cm-editor]:flex-col [&_.cm-scroller]:min-h-0 [&_.cm-scroller]:flex-1"
+          : ""
+      } ${disabled ? "opacity-60" : ""}${className ? ` ${className}` : ""}`}
     >
-      <div ref={hostRef} className="w-full" />
+      <div
+        ref={hostRef}
+        className={fillHeight ? "min-h-0 w-full flex-1 overflow-hidden" : "w-full"}
+      />
       {/* Synced textarea mirror preserves form & automated E2E selector parity without interfering with CodeMirror 6 focus/UX */}
       <textarea
         value={value}

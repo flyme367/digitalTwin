@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,33 +13,53 @@ import {
 } from "react"
 import {
   AlertTriangle,
-  AlignHorizontalJustifyCenter,
-  AlignVerticalJustifyCenter,
   ArrowDown,
   ArrowDownToLine,
   ArrowLeft,
   ArrowUp,
   ArrowUpToLine,
+  BarChart3,
   Box,
   ChevronRight,
-  Clipboard,
   Copy,
+  CopyPlus,
   Cpu,
   Eye,
   EyeOff,
-  FolderPlus,
-  FolderX,
+  Image,
+  Layers,
+  LayoutTemplate,
   Lock,
   LockOpen,
-  LogIn,
-  Maximize,
-  Palette,
+  MapPin,
+  Network,
+  Pencil,
+  RectangleHorizontal,
+  RotateCw,
   Ruler,
+  Sliders,
   Sparkles,
+  SquarePen,
   Trash2,
+  Type,
+  Ungroup,
   Upload,
   X,
+  type LucideIcon,
 } from "lucide-react"
+import {
+  ShanhaibiCirclePlusIcon,
+  ShanhaibiCopyDocumentIcon,
+  ShanhaibiMoveWidgetIcon,
+  ShanhaibiPlayArrowIcon,
+  ShanhaibiSelectCheckIcon,
+} from "@/components/BoardIcons"
+import { RenameDialog } from "@/components/RenameDialog"
+import {
+  WidgetActionDialogs,
+  type BoardTransferDialogState,
+  type GroupMergeDialogState,
+} from "@/components/contextMenu/WidgetActionDialogs"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -55,15 +77,37 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Kbd } from "@/components/ui/kbd"
 import {
   ContextMenu,
-  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuPortal,
   ContextMenuSeparator,
-  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { boardHeight, boardPixelsPerUnit, boardWidth } from "@/lib/boardGeometry"
+import {
+  collectCanvasHitLayerGroups,
+  defaultCopyWidgetName,
+  expandBoardContextToggleIds,
+  formatWidgetBatchLabel,
+  hitTestCanvasContextLayer,
+  isToggleBlockedByExternalAncestor,
+  resolveBoardLayerGroupMenuState,
+  type BoardContextRole,
+  type CanvasSelectLayerBoard,
+  type CanvasSelectLayerGroup,
+  type CanvasSelectLayerNode,
+} from "@/lib/canvasContextMenu"
+import { listBoardLayerGroups } from "@/lib/layerGroups"
+import {
+  collectLayerDescendants,
+  isBoardGroupPanel,
+  resolveLayerEffectiveStates,
+  resolveLayerParents,
+} from "@/lib/layerHierarchy"
 import {
   evaluateLight3dPolicy,
   probeRuntimeCapabilities,
@@ -85,6 +129,7 @@ import {
   isWhaleTwinLayer,
   type AlignmentAction,
   type BoardSettings,
+  type ComponentCategoryId,
   type EditableBoard,
   type EditableLayer,
   type EditableScene,
@@ -92,7 +137,20 @@ import {
   type LayerOrderAction,
   type WidgetConfig,
 } from "@/lib/editorTypes"
-import { WhaleMap2dViewportOverlay } from "@/components/WhaleMap2dViewportOverlay"
+import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
+import { isWhaleMap2dTilePreset } from "@/lib/whaleMap2dRuntime"
+import type { WhaleMap2dDraftPoint } from "@/components/WhaleMap2dViewportOverlay"
+
+const WhaleMap2dEditHud = lazy(() =>
+  import("@/components/WhaleMap2dEditHud").then((m) => ({
+    default: m.WhaleMap2dEditHud,
+  })),
+)
+const WhaleMap2dViewportOverlay = lazy(() =>
+  import("@/components/WhaleMap2dViewportOverlay").then((m) => ({
+    default: m.WhaleMap2dViewportOverlay,
+  })),
+)
 import type { Scene, Vector } from "@/lib/projects"
 import {
   TwinCanvasHost,
@@ -144,7 +202,11 @@ import {
 } from "@/lib/twinModelAuthoring"
 import { resolveNodeModelRoleDefinition } from "@/lib/twinModelRoleRegistry"
 import { TwinPlottingViewportToolbar } from "@/components/TwinPlottingViewportToolbar"
-import { computeSnap, type GuideLines } from "@/lib/canvasGuides"
+import {
+  computeSmartAlignmentGuides,
+  type GuideLines,
+  type SmartGuideResult,
+} from "@/lib/canvasGuides"
 import { parseTwin3dFxActionTarget, type Twin3dFxAction } from "@/lib/layerInteractions"
 import type { TwinSelectedTarget } from "@/lib/editorTypes"
 import {
@@ -273,7 +335,7 @@ export type EditorViewportProps = {
   onCopy?: () => void
   onPaste?: () => void
   onGroupSelection?: () => void
-  onUngroupSelection?: () => void
+  onUngroupSelection?: (ids?: string[]) => void
   onLayerOrder?: (action: LayerOrderAction) => void
   onAlign?: (action: AlignmentAction) => void
   onToggleLock?: () => void
@@ -329,6 +391,9 @@ export type EditorViewportProps = {
   ) => number | null
   pathAuthoring?: PathAuthoringState | null
   onUpdatePathAuthoring?: (next: PathAuthoringState | null) => void
+  onCancelPathAuthoring?: () => void
+  onCommitPathAuthoring?: () => void
+  onDraftUpdatePathOffset?: (nodeId: string, nextOffset: Vector) => void
   onPathPointPick?: (worldPos: Vector) => void
   particleAuthoring?: ParticleAuthoringState | null
   onUpdateParticleAuthoring?: (next: ParticleAuthoringState | null) => void
@@ -409,6 +474,29 @@ export type EditorViewportProps = {
   onRefreshData?: (sourceId?: string) => void
   onNavigateBoard?: (boardId: string) => void
   onPatchMapWidgetConfig?: (layerId: string, widgetConfig: WidgetConfig) => void
+  editingMap2dId?: string | null
+  activeMap2dPlotTool?: WhaleMap2dPlotTool
+  map2dDraftPoints?: readonly WhaleMap2dDraftPoint[]
+  onAddMap2dDraftPoint?: (pt: WhaleMap2dDraftPoint) => void
+  onFinishMap2dDraft?: () => void
+  onUndoMap2dDraft?: () => void
+  onCancelMap2dDraft?: () => void
+  onCommitMap2dMultiVertex?: (
+    layerId: string,
+    tool: WhaleMap2dPlotTool,
+    points: Array<[number, number]>,
+  ) => void
+  onEnterMap2dEdit?: (layerId: string) => void
+  onExitMap2dEdit?: () => void
+  onSelectMap2dPlotTool?: (tool: WhaleMap2dPlotTool) => void
+  onSelectMap2dRegion?: (
+    layerId: string,
+    adcode: string,
+    name: string,
+    pos?: readonly [number, number],
+  ) => void
+  onMap2dEvent?: (layerId: string, payload: Record<string, unknown>) => void
+  onOpenMap2dImageryImport?: () => void
   onTwin3dFxAction?: (
     action: Twin3dFxAction,
     rule: { target?: string; actionPayload?: string },
@@ -458,6 +546,56 @@ export type EditorViewportProps = {
     targetSize: Vector
     targetRotation?: number
   }) => void
+  /** Passive pointer/click notification on 2D layers (e.g. edit-mode Extension runtime). */
+  onWidgetPointerEvent?: (event: {
+    kind: "layer-click" | "layer-mouseenter" | "layer-mouseleave"
+    layerId: string
+    value?: string
+  }) => void
+  projectName?: string
+  atCapacity?: boolean
+  moveTargetBoards?: Array<{ id: string; name: string }>
+  copyTargetBoards?: Array<{ id: string; name: string }>
+  selectLayerBoards?: CanvasSelectLayerBoard[]
+  onReloadLayer?: (id: string) => void
+  onRenameLayer?: (id: string, name: string) => void
+  onRemoveMany?: (ids: string[]) => void
+  onBatchUpdateLayers?: (
+    updates: { id: string; patch: Partial<Pick<EditableLayer, "name" | "locked" | "hidden" | "widgetConfig">> }[],
+    label?: string,
+  ) => void
+  onReorderLayer?: (id: string, target: number) => void
+  onMoveLayersToBoard?: (ids: string[], targetBoardId: string, name?: string) => void
+  onCopyLayersToBoard?: (ids: string[], targetBoardId: string, name?: string) => void
+  onDuplicateLayer?: (id: string) => void
+  onCopyLayerInteraction?: (id: string) => void
+  onCopyLayerStyle?: (id: string) => void
+  onSaveToAssetLibrary?: (id: string) => void
+  onWrapInGroup?: (ids: string[]) => string | void
+  onMoveToGroup?: (ids: string[], groupId: string, groupName: string) => void
+  onSelectBoardLayer?: (role: BoardContextRole, boardId: string, layerId: string) => void
+}
+
+const VIEWPORT_LAYER_CATEGORY_ICONS: Record<Exclude<ComponentCategoryId, "all">, LucideIcon> = {
+  chart: BarChart3,
+  text: Type,
+  media: Image,
+  control: Sliders,
+  map: MapPin,
+  "3d": Box,
+  topology: Network,
+  suite: LayoutTemplate,
+}
+
+function getViewportLayerIcon(layer: EditableLayer): LucideIcon {
+  if (layer.category && layer.category !== "all") {
+    return VIEWPORT_LAYER_CATEGORY_ICONS[layer.category]
+  }
+  return RectangleHorizontal
+}
+
+function resolveViewportLayerName(layer: EditableLayer, index: number): string {
+  return layer.name?.trim() || `图层 ${index + 1}`
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -469,9 +607,15 @@ function roundToBoardPixel(value: number): number {
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-  const tag = target.tagName
+  const element =
+    target instanceof HTMLElement
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null
+  if (!element) return false
+  if (element.isContentEditable) return true
+  const tag = element.tagName
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
 }
 
@@ -2162,24 +2306,15 @@ export function EditorViewport(props: EditorViewportProps) {
   onZoomChange,
   onFitPercentChange,
   onToggleRulers,
-  onToggleGuidesVisible,
-  onToggleGuidesLocked,
   onCustomGuidesChange,
-  canPaste = false,
   canGroup = false,
   canUngroup = false,
-  onCopy,
-  onPaste,
   onGroupSelection,
   onUngroupSelection,
   onLayerOrder,
-  onAlign,
   onToggleLock,
   onToggleHidden,
   onDelete,
-  onFit,
-  onToggleGrid,
-  onOpenBackgroundSettings,
   isTwinEditMode = false,
   componentDrawerOpen = false,
   suppressLight3dPrompt = false,
@@ -2208,6 +2343,9 @@ export function EditorViewport(props: EditorViewportProps) {
   onPlottingMidpointInsert,
   pathAuthoring = null,
   onUpdatePathAuthoring,
+  onCancelPathAuthoring,
+  onCommitPathAuthoring,
+  onDraftUpdatePathOffset,
   onPathPointPick,
   particleAuthoring = null,
   onUpdateParticleAuthoring,
@@ -2243,6 +2381,20 @@ export function EditorViewport(props: EditorViewportProps) {
   onRefreshData,
   onNavigateBoard,
   onPatchMapWidgetConfig,
+  editingMap2dId = null,
+  activeMap2dPlotTool = "select",
+  map2dDraftPoints = [],
+  onAddMap2dDraftPoint,
+  onFinishMap2dDraft,
+  onUndoMap2dDraft,
+  onCancelMap2dDraft,
+  onCommitMap2dMultiVertex,
+  onEnterMap2dEdit,
+  onExitMap2dEdit,
+  onSelectMap2dPlotTool,
+  onSelectMap2dRegion,
+  onMap2dEvent,
+  onOpenMap2dImageryImport,
   onDrillUpMap3d,
   modelTransformGizmoMode = "translate",
   onModelTransformGizmoModeChange,
@@ -2265,6 +2417,26 @@ export function EditorViewport(props: EditorViewportProps) {
   draggingPresetPreview = null,
   onDropModelFiles,
   onAltCloneLayer,
+  onWidgetPointerEvent,
+  projectName,
+  atCapacity = false,
+  moveTargetBoards = [],
+  copyTargetBoards = [],
+  selectLayerBoards,
+  onReloadLayer,
+  onRenameLayer,
+  onRemoveMany,
+  onBatchUpdateLayers,
+  onReorderLayer,
+  onMoveLayersToBoard,
+  onCopyLayersToBoard,
+  onDuplicateLayer,
+  onCopyLayerInteraction,
+  onCopyLayerStyle,
+  onSaveToAssetLibrary,
+  onWrapInGroup,
+  onMoveToGroup,
+  onSelectBoardLayer,
   } = props
   const openPopups3dRef = useRef<Map<string, boolean>>(new Map())
   const activePopupMarkers3dRef = useRef<Map<string, string>>(new Map())
@@ -2442,6 +2614,13 @@ export function EditorViewport(props: EditorViewportProps) {
   const [light3dPromptDismissed, setLight3dPromptDismissed] = useState(false)
   const [light3dUserChoice, setLight3dUserChoice] = useState<boolean | undefined>(undefined)
   const [contextLayerId, setContextLayerId] = useState<string | null>(null)
+  const [contextMenuSnapshot, setContextMenuSnapshot] = useState<{
+    layerId: string
+    selectLayerGroups: CanvasSelectLayerGroup[]
+  } | null>(null)
+  const [renamingLayer, setRenamingLayer] = useState<{ id: string; name: string } | null>(null)
+  const [transferBoardDialog, setTransferBoardDialog] = useState<BoardTransferDialogState | null>(null)
+  const [moveGroupDialog, setMoveGroupDialog] = useState<GroupMergeDialogState | null>(null)
   const [viewportMetrics, setViewportMetrics] = useState<ViewportMetrics>(() => ({
     originX: 24,
     originY: 24,
@@ -2452,7 +2631,7 @@ export function EditorViewport(props: EditorViewportProps) {
     zoomIsFit: true,
   }))
   // 山海鲸式拖动辅助线：预览期吸附线（看板 px），提交时应用吸附位置
-  const [dragGuides, setDragGuides] = useState<GuideLines>({ vertical: [], horizontal: [] })
+  const [dragGuides, setDragGuides] = useState<SmartGuideResult | null>(null)
   const dragSnapRef = useRef<{ center: Vector; x: boolean; y: boolean } | null>(null)
   // 山海鲸式自定义辅助线（支持 BoardSettings 持久化受控，也保留本地兜底；支持标尺拖出、右键编辑/删除/清空、Ctrl+; 显隐、Ctrl+Alt+; 锁定）
   const [customGuidesByBoard, setCustomGuidesByBoard] = useState<Record<string, GuideLines>>({})
@@ -2492,8 +2671,8 @@ export function EditorViewport(props: EditorViewportProps) {
     center: Vector
     size: Vector
   }) {
-    if (!board || !guidesVisible) {
-      setDragGuides({ vertical: [], horizontal: [] })
+    if (!board || !guidesVisible || hostRef.current?.supportsNative2dGuides()) {
+      setDragGuides(null)
       dragSnapRef.current = null
       return
     }
@@ -2502,30 +2681,30 @@ export function EditorViewport(props: EditorViewportProps) {
     const others = scene.cuboids.filter(
       (candidate) => candidate.id !== event.id && !candidate.hidden
     )
-    const snap = computeSnap(
+    const snap = computeSmartAlignmentGuides(
       event.center,
       event.size,
       others,
       threshold,
-      customGuides,
-      { widthPx, heightPx }
+      {
+        extraGuides: customGuides,
+        boardSizePx: { widthPx, heightPx },
+        mode: "move",
+      }
     )
     dragSnapRef.current = {
       center: snap.snappedCenter,
       x: snap.snappedX,
       y: snap.snappedY,
     }
-    setDragGuides((previous) =>
-      previous.vertical.length === snap.guides.vertical.length &&
-      previous.horizontal.length === snap.guides.horizontal.length &&
-      previous.vertical.every((v, index) => v === snap.guides.vertical[index]) &&
-      previous.horizontal.every((v, index) => v === snap.guides.horizontal[index])
-        ? previous
-        : snap.guides
-    )
+    setDragGuides(snap)
   }
 
   const board = scene.view === "board"
+  useEffect(() => {
+    if (!board) return
+    hostRef.current?.set2dGuides(guidesVisible, customGuides.vertical, customGuides.horizontal)
+  }, [board, customGuides, guidesVisible, hostStatus.ready])
   const has3dContent = !board || scene.cuboids.some((l) => isWhaleTwinLayer(l) || Boolean(l.twinScene))
   const light3dSettings = useMemo(() => {
     if (scene.sceneSettings?.light3d) return scene.sceneSettings.light3d
@@ -2925,6 +3104,7 @@ export function EditorViewport(props: EditorViewportProps) {
     onControlPopup,
     onSwitchState,
     onToggleLayerVisibility,
+    onMap2dEvent,
     onLayerSelected3d,
     boundRowsByNode,
     conditionContext,
@@ -2936,6 +3116,7 @@ export function EditorViewport(props: EditorViewportProps) {
     onRefreshData,
     onNavigateBoard,
     onAltCloneLayer,
+    onWidgetPointerEvent,
   })
   const setCanvasElement = useCallback(
     (node: HTMLCanvasElement | null) => {
@@ -2993,9 +3174,9 @@ export function EditorViewport(props: EditorViewportProps) {
       onSelect, onSelectIds, onMoveLayer, onMultiMoveLayers, onResizeLayer,
       onLiveTransform, onSnapPreview: handleSnapPreview, onCameraChange, onEmbeddedCameraChange,
       onTelemetry, onZoomChange, onFitPercentChange, onChartElementClick, onChartElementCancel, onChartLayerClick,
-      onControlPopup, onSwitchState, onToggleLayerVisibility, onLayerSelected3d,
+      onControlPopup, onSwitchState, onToggleLayerVisibility, onMap2dEvent, onLayerSelected3d,
       boundRowsByNode, conditionContext, onSwitchCamera, onMarkerAction, onPlottingDiagnostic,
-      onFxDiagnostic, onUpdateParam, onRefreshData, onNavigateBoard, onAltCloneLayer,
+      onFxDiagnostic, onUpdateParam, onRefreshData, onNavigateBoard, onAltCloneLayer, onWidgetPointerEvent,
     }
     initialDocRef.current = documentInput
     setCanvasElementRef.current = setCanvasElement
@@ -3098,7 +3279,7 @@ export function EditorViewport(props: EditorViewportProps) {
           break
         case "layerTransformCommitted": {
           cb.onLiveTransform?.(null)
-          setDragGuides({ vertical: [], horizontal: [] })
+          setDragGuides(null)
           const snap = dragSnapRef.current
           dragSnapRef.current = null
           pendingAltPressRef.current = false
@@ -3135,7 +3316,7 @@ export function EditorViewport(props: EditorViewportProps) {
         }
         case "multiMoveCommitted":
           cb.onLiveTransform?.(null)
-          setDragGuides({ vertical: [], horizontal: [] })
+          setDragGuides(null)
           dragSnapRef.current = null
           if (cb.onMultiMoveLayers) {
             cb.onMultiMoveLayers(event.moves, event.label)
@@ -3192,7 +3373,9 @@ export function EditorViewport(props: EditorViewportProps) {
           break
         }
         case "contextMenu":
-          setContextLayerId(event.layerId)
+          if (!cb.board || cb.previewActive) {
+            setContextLayerId(event.layerId)
+          }
           break
         case "telemetry": {
           const nextTelemetry: EngineTelemetry = {
@@ -3229,8 +3412,37 @@ export function EditorViewport(props: EditorViewportProps) {
           break
         }
         case "widgetInteraction":
+          if (
+            event.kind === "layer-click" ||
+            event.kind === "layer-mouseenter" ||
+            event.kind === "layer-mouseleave"
+          ) {
+            cb.onWidgetPointerEvent?.({
+              kind: event.kind,
+              layerId: event.layerId,
+              value: event.value,
+            })
+          }
           if (event.kind === "layer-click") {
             cb.onChartLayerClick?.({ layerId: event.layerId, value: event.value })
+          }
+          if (event.kind === "map2d") {
+            if (cb.previewActive) break
+            try {
+              const parsed = JSON.parse(event.value) as Record<string, unknown>
+              if (
+                (parsed.event === "markerClicked" ||
+                  parsed.event === "elementClicked" ||
+                  parsed.event === "regionSelected") &&
+                typeof parsed.popupLayerId === "string" &&
+                parsed.popupLayerId.trim()
+              ) {
+                cb.onToggleLayerVisibility?.(parsed.popupLayerId.trim(), false)
+              }
+              cb.onMap2dEvent?.(event.layerId, parsed)
+            } catch {
+              // ignore malformed map2d event payload
+            }
           }
           if (event.kind === "shallowWaterUpdate") {
             const updateCount = Math.max(0, Math.trunc(Number(event.value) || 0))
@@ -3985,13 +4197,17 @@ export function EditorViewport(props: EditorViewportProps) {
         onUpdateParticleAuthoring?.(null)
       }
       if (!previewActive && event.code === "Escape" && pathAuthoring) {
-        if (pathAuthoring.initialWaypoints || pathAuthoring.initialOffset) {
-          onUpdateTwinScene?.(
-            (prev) => restorePathAuthoringBaseline(prev, pathAuthoring),
-            "取消路径编辑",
-          )
+        if (onCancelPathAuthoring) {
+          onCancelPathAuthoring()
+        } else {
+          if (pathAuthoring.initialWaypoints || pathAuthoring.initialOffset) {
+            onUpdateTwinScene?.(
+              (prev) => restorePathAuthoringBaseline(prev, pathAuthoring),
+              "取消路径编辑",
+            )
+          }
+          onUpdatePathAuthoring?.(null)
         }
-        onUpdatePathAuthoring?.(null)
       }
       if (!previewActive && event.code === "Escape" && document.pointerLockElement) {
         document.exitPointerLock?.()
@@ -4019,6 +4235,7 @@ export function EditorViewport(props: EditorViewportProps) {
   }, [
     activeMaterialPaint,
     disabled,
+    onCancelPathAuthoring,
     onExitMaterialPaint,
     onUpdateParticleAuthoring,
     onUpdatePathAuthoring,
@@ -4273,19 +4490,6 @@ export function EditorViewport(props: EditorViewportProps) {
     commitCustomGuides(() => ({ vertical: [], horizontal: [] }), "清空辅助线")
   }, [commitCustomGuides, disabled, guidesLocked])
 
-  const addCenterCustomGuides = useCallback(() => {
-    if (guidesLocked || disabled || !guidesVisible) return
-    const cx = Math.round(widthPx / 2)
-    const cy = Math.round(heightPx / 2)
-    commitCustomGuides(
-      (current) => ({
-        vertical: current.vertical.includes(cx) ? current.vertical : [...current.vertical, cx],
-        horizontal: current.horizontal.includes(cy) ? current.horizontal : [...current.horizontal, cy],
-      }),
-      "添加中心参考线"
-    )
-  }, [commitCustomGuides, disabled, guidesLocked, guidesVisible, heightPx, widthPx])
-
   const openGuideContextEditor = useCallback(
     (axis: "vertical" | "horizontal", index: number, px: number, event: React.MouseEvent) => {
       if (guidesLocked || disabled || previewActive) return
@@ -4369,6 +4573,7 @@ export function EditorViewport(props: EditorViewportProps) {
     const el = stageRef.current
     if (!el || (board && !previewActive)) return
     const suppressContextMenu = (event: MouseEvent) => {
+      if (isEditableTarget(event.target)) return
       event.preventDefault()
     }
     el.addEventListener("contextmenu", suppressContextMenu)
@@ -5319,6 +5524,30 @@ export function EditorViewport(props: EditorViewportProps) {
         true,
       )
     }
+    if (board && !previewActive && !editingMap2dId && !spacePressed && event.button === 2) {
+      const vp = hostRef.current?.getLatestViewport() ?? viewportMetrics
+      const stageWidth = size.width || stageRef.current?.clientWidth || 0
+      const stageHeight = size.height || stageRef.current?.clientHeight || 0
+      const contextHitId = hitTestCanvasContextLayer({
+        layers: scene.cuboids,
+        selectedIds: effectiveSelectedIds,
+        hoveredLayerId: lastHoveredWhaleIdRef.current,
+        localX: x,
+        localY: y,
+        widthPx,
+        heightPx,
+        viewportMetrics: vp,
+        stageWidth,
+        stageHeight,
+        isWhaleTwin: isWhaleTwinLayer,
+      })
+      if (contextHitId) {
+        // Let `onContextMenuCapture` own 2D right-click selection synchronously so `surface.rs`
+        // (which skips locked layers in `hit_test_editor_2d_layers`) cannot emit a stale empty
+        // `SelectionChanged([])` that wipes out selection of a locked layer or multi-selection.
+        return
+      }
+    }
     hostRef.current?.pointerDown(
       x,
       y,
@@ -5811,7 +6040,11 @@ export function EditorViewport(props: EditorViewportProps) {
       event.button === 2 &&
       !rightMovedRef.current
     ) {
-      onUpdatePathAuthoring?.(null)
+      if (onCommitPathAuthoring) {
+        onCommitPathAuthoring()
+      } else {
+        onUpdatePathAuthoring?.(null)
+      }
     }
     if (
       !board &&
@@ -5891,6 +6124,56 @@ export function EditorViewport(props: EditorViewportProps) {
       })
       if (activeLayer) {
         onEnterTwin3D(activeLayer.id)
+        return
+      }
+    }
+    if (board && editingMap2dId) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const vx = event.clientX - rect.left
+      const vy = event.clientY - rect.top
+      const vp = hostRef.current?.getLatestViewport() ?? viewportMetrics
+      const boardX = (vx - vp.originX) / Math.max(1e-5, vp.scaleX)
+      const boardY = (vy - vp.originY) / Math.max(1e-5, vp.scaleY)
+      const editLayer = scene.cuboids.find((layer) => layer.id === editingMap2dId)
+      let insideEditLayer = false
+      if (editLayer) {
+        const lx = editLayer.center[0] * boardPixelsPerUnit + widthPx * 0.5
+        const ly = editLayer.center[2] * boardPixelsPerUnit + heightPx * 0.5
+        const hw = Math.abs(editLayer.size[0]) * 0.5 * boardPixelsPerUnit
+        const hh = Math.abs(editLayer.size[2]) * 0.5 * boardPixelsPerUnit
+        insideEditLayer =
+          boardX >= lx - hw && boardX <= lx + hw && boardY >= ly - hh && boardY <= ly + hh
+      }
+      if (!insideEditLayer) {
+        onExitMap2dEdit?.()
+      }
+      // Inside the editing map, leave double-click to WASM province drill-down instead of re-entering edit mode.
+      return
+    }
+    if (board && onEnterMap2dEdit) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const vx = event.clientX - rect.left
+      const vy = event.clientY - rect.top
+      const vp = hostRef.current?.getLatestViewport() ?? viewportMetrics
+      const boardX = (vx - vp.originX) / Math.max(1e-5, vp.scaleX)
+      const boardY = (vy - vp.originY) / Math.max(1e-5, vp.scaleY)
+      const hitMap = [...scene.cuboids].reverse().find((layer) => {
+        if (
+          layer.category !== "map" ||
+          !isWhaleMap2dTilePreset(layer.presetId) ||
+          layer.hidden ||
+          layer.locked
+        ) {
+          return false
+        }
+        const lx = layer.center[0] * boardPixelsPerUnit + widthPx * 0.5
+        const ly = layer.center[2] * boardPixelsPerUnit + heightPx * 0.5
+        const hw = Math.abs(layer.size[0]) * 0.5 * boardPixelsPerUnit
+        const hh = Math.abs(layer.size[2]) * 0.5 * boardPixelsPerUnit
+        return boardX >= lx - hw && boardX <= lx + hw && boardY >= ly - hh && boardY <= ly + hh
+      })
+      if (hitMap) {
+        onEnterMap2dEdit(hitMap.id)
         return
       }
     }
@@ -6077,14 +6360,11 @@ export function EditorViewport(props: EditorViewportProps) {
     }
   }
 
-  const contextLayer =
-    (contextLayerId
-      ? scene.cuboids.find((layer) => layer.id === contextLayerId)
-      : undefined) ??
-    (effectiveSelectedIds[0]
-      ? scene.cuboids.find((layer) => layer.id === effectiveSelectedIds[0])
-      : undefined) ??
-    (selectedIndex !== undefined ? scene.cuboids[selectedIndex] : undefined)
+  const resolvedContextLayerId = contextMenuSnapshot?.layerId ?? contextLayerId
+  const contextLayerIndex = resolvedContextLayerId
+    ? scene.cuboids.findIndex((layer) => layer.id === resolvedContextLayerId)
+    : -1
+  const contextLayer = contextLayerIndex >= 0 ? scene.cuboids[contextLayerIndex] : undefined
 
   const showRulers = board && rulers
   const primarySelectedLayer = effectiveSelectedIds[0]
@@ -6224,7 +6504,14 @@ export function EditorViewport(props: EditorViewportProps) {
         </>
       )}
 
-      <ContextMenu>
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (!open) {
+            setContextMenuSnapshot(null)
+            setContextLayerId(null)
+          }
+        }}
+      >
         <ContextMenuTrigger asChild disabled={!board || previewActive}>
           <section
             ref={stageRef}
@@ -6232,6 +6519,96 @@ export function EditorViewport(props: EditorViewportProps) {
             data-plotting-cursor={stageCursor.plottingCursorKind}
             data-model-placement-cursor={stageCursor.modelPlacementCursor}
             style={stageCursor.cursorStyle ? { cursor: stageCursor.cursorStyle } : undefined}
+            onContextMenuCapture={(event) => {
+              if (!board || previewActive) return
+              if (editingMap2dId) {
+                // In 鲸地图 edit mode, right-click belongs to WASM `右键返回` — suppress board widget context menu.
+                event.preventDefault()
+                event.stopPropagation()
+                setContextMenuSnapshot(null)
+                setContextLayerId(null)
+                return
+              }
+              const targetElement =
+                event.target instanceof Element
+                  ? event.target
+                  : event.target instanceof Node
+                    ? event.target.parentElement
+                    : null
+              if (
+                (targetElement && stageRef.current && !stageRef.current.contains(targetElement)) ||
+                isEditableTarget(event.target) ||
+                targetElement?.closest("[data-popup-open],.twin-popup")
+              ) {
+                // Stop React propagation so Radix ContextMenuTrigger never opens or cancels the native menu
+                // on editable inputs, 3D popups/overlays, or portaled dialogs nested inside the stage subtree.
+                event.stopPropagation()
+                setContextMenuSnapshot(null)
+                setContextLayerId(null)
+                return
+              }
+              if (disabled) {
+                event.preventDefault()
+                event.stopPropagation()
+                setContextMenuSnapshot(null)
+                setContextLayerId(null)
+                return
+              }
+              if (targetElement?.closest("[data-guide-line],[data-guide-editor]")) {
+                return
+              }
+              setActiveGuideEditor(null)
+              const stage = stageRef.current
+              if (!stage) return
+              const rect = stage.getBoundingClientRect()
+              const localX = event.clientX - rect.left
+              const localY = event.clientY - rect.top
+              const vp = hostRef.current?.getLatestViewport() ?? viewportMetrics
+              const hitId = hitTestCanvasContextLayer({
+                layers: scene.cuboids,
+                selectedIds: effectiveSelectedIds,
+                hoveredLayerId: lastHoveredWhaleIdRef.current,
+                localX,
+                localY,
+                widthPx,
+                heightPx,
+                viewportMetrics: vp,
+                stageWidth: rect.width,
+                stageHeight: rect.height,
+                isWhaleTwin: isWhaleTwinLayer,
+              })
+              if (!hitId) {
+                // ShanHaiBi 4.7.14 only displays WidgetContextMenu when right-clicking a widget.
+                event.preventDefault()
+                event.stopPropagation()
+                setContextMenuSnapshot(null)
+                setContextLayerId(null)
+                return
+              }
+              if (!effectiveSelectedIds.includes(hitId)) {
+                onSelect?.(hitId)
+              }
+              const currentRole: BoardContextRole =
+                activeRole === "fore" || activeRole === "back" ? activeRole : "board"
+              const boardsForSelect: CanvasSelectLayerBoard[] =
+                selectLayerBoards && selectLayerBoards.length > 0
+                  ? selectLayerBoards
+                  : [{ role: currentRole, id: boardId, name: boardName, layers: scene.cuboids }]
+              const selectLayerGroups = collectCanvasHitLayerGroups({
+                boards: boardsForSelect,
+                activeRole: currentRole,
+                activeBoardId: boardId,
+                activeLayerId: hitId,
+                localX,
+                localY,
+                widthPx,
+                heightPx,
+                viewportMetrics: vp,
+                resolveName: resolveViewportLayerName,
+              })
+              setContextMenuSnapshot({ layerId: hitId, selectLayerGroups })
+              setContextLayerId(hitId)
+            }}
             className={cn(
               "overflow-hidden bg-[#131415] outline-none select-none",
               previewActive ? "fixed inset-0 z-[70]" : "relative min-h-0 min-w-0",
@@ -6314,6 +6691,7 @@ export function EditorViewport(props: EditorViewportProps) {
                     return (
                       <div
                         key={`custom-v-${idx}`}
+                        data-guide-line="vertical"
                         className={cn(
                           "absolute top-0 h-full w-2 -translate-x-1/2",
                           guidesLocked ? "pointer-events-none" : "pointer-events-auto cursor-ew-resize"
@@ -6328,8 +6706,10 @@ export function EditorViewport(props: EditorViewportProps) {
                           className={cn(
                             "mx-auto h-full w-px",
                             guidesLocked
-                              ? "border-l border-dashed border-amber-400/80"
-                              : "bg-cyan-400/85"
+                              ? "bg-[#fe4066]"
+                              : isActive
+                                ? "bg-[#faa861]"
+                                : "bg-[#4f81ff]"
                           )}
                         />
                       </div>
@@ -6342,6 +6722,7 @@ export function EditorViewport(props: EditorViewportProps) {
                     return (
                       <div
                         key={`custom-h-${idx}`}
+                        data-guide-line="horizontal"
                         className={cn(
                           "absolute left-0 h-2 w-full -translate-y-1/2",
                           guidesLocked ? "pointer-events-none" : "pointer-events-auto cursor-ns-resize"
@@ -6356,8 +6737,10 @@ export function EditorViewport(props: EditorViewportProps) {
                           className={cn(
                             "my-auto w-full h-px",
                             guidesLocked
-                              ? "border-t border-dashed border-amber-400/80"
-                              : "bg-cyan-400/85"
+                              ? "bg-[#fe4066]"
+                              : isActive
+                                ? "bg-[#faa861]"
+                                : "bg-[#4f81ff]"
                           )}
                         />
                       </div>
@@ -6366,19 +6749,19 @@ export function EditorViewport(props: EditorViewportProps) {
                   {draggingGuide && draggingGuide.index === null && draggingGuide.insideStage && (
                     draggingGuide.axis === "vertical" ? (
                       <div
-                        className="absolute top-0 h-full w-px bg-cyan-400"
+                        className="absolute top-0 h-full w-px bg-[#faa861]"
                         style={{ left: viewportMetrics.originX + draggingGuide.px * viewportMetrics.scaleX }}
                       >
-                        <span className="absolute top-2 left-1.5 rounded bg-card/90 px-1 py-0.5 text-[10px] text-cyan-300 tabular-nums shadow">
+                        <span className="absolute top-2 left-1.5 rounded bg-card/90 px-1 py-0.5 text-[10px] text-[#faa861] tabular-nums shadow">
                           X: {draggingGuide.px}px
                         </span>
                       </div>
                     ) : (
                       <div
-                        className="absolute left-0 h-px w-full bg-cyan-400"
+                        className="absolute left-0 h-px w-full bg-[#faa861]"
                         style={{ top: viewportMetrics.originY + draggingGuide.px * viewportMetrics.scaleY }}
                       >
-                        <span className="absolute top-1.5 left-2 rounded bg-card/90 px-1 py-0.5 text-[10px] text-cyan-300 tabular-nums shadow">
+                        <span className="absolute top-1.5 left-2 rounded bg-card/90 px-1 py-0.5 text-[10px] text-[#faa861] tabular-nums shadow">
                           Y: {draggingGuide.px}px
                         </span>
                       </div>
@@ -6389,11 +6772,14 @@ export function EditorViewport(props: EditorViewportProps) {
 
             {board && guidesVisible && !previewActive && !guidesLocked && activeGuideEditor && (
               <div
+                data-guide-editor="true"
                 className="pointer-events-auto absolute z-30 flex w-44 flex-col gap-1.5 rounded border border-border bg-popover p-2 text-xs text-popover-foreground shadow-lg"
                 style={{ left: activeGuideEditor.left, top: activeGuideEditor.top }}
                 onPointerDown={(event) => event.stopPropagation()}
                 onContextMenu={(event) => {
-                  event.preventDefault()
+                  if (!isEditableTarget(event.target)) {
+                    event.preventDefault()
+                  }
                   event.stopPropagation()
                 }}
               >
@@ -6458,37 +6844,184 @@ export function EditorViewport(props: EditorViewportProps) {
               </div>
             )}
 
-            {board && guidesVisible && !previewActive && (dragGuides.vertical.length > 0 || dragGuides.horizontal.length > 0) && (
-              <div className="pointer-events-none absolute inset-0 z-10">
-                {dragGuides.vertical.map((px) => (
-                  <div
-                    key={`v-${px}`}
-                    className="absolute top-0 h-full w-px bg-primary"
-                    style={{ left: viewportMetrics.originX + px * viewportMetrics.scaleX }}
-                  />
-                ))}
-                {dragGuides.horizontal.map((px) => (
-                  <div
-                    key={`h-${px}`}
-                    className="absolute left-0 w-full h-px bg-primary"
-                    style={{ top: viewportMetrics.originY + px * viewportMetrics.scaleY }}
-                  />
-                ))}
+            {board && guidesVisible && !previewActive && dragGuides && (
+              <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+                {dragGuides.guides.map((guide, idx) =>
+                  guide.axis === "vertical" ? (
+                    <div
+                      key={`smart-v-${idx}`}
+                      className="absolute w-0 border-l border-[#ff0000]"
+                      style={{
+                        left: viewportMetrics.originX + guide.pos * viewportMetrics.scaleX,
+                        top: viewportMetrics.originY + guide.start * viewportMetrics.scaleY,
+                        height: Math.max(0, (guide.end - guide.start) * viewportMetrics.scaleY),
+                      }}
+                    />
+                  ) : (
+                    <div
+                      key={`smart-h-${idx}`}
+                      className="absolute h-0 border-t border-[#ff0000]"
+                      style={{
+                        left: viewportMetrics.originX + guide.start * viewportMetrics.scaleX,
+                        top: viewportMetrics.originY + guide.pos * viewportMetrics.scaleY,
+                        width: Math.max(0, (guide.end - guide.start) * viewportMetrics.scaleX),
+                      }}
+                    />
+                  )
+                )}
+                {dragGuides.distanceLines.map((dist, idx) => {
+                  const spanPx = Math.abs(dist.end - dist.start)
+                  if (spanPx < 1) return null
+                  const label = String(Math.round(spanPx))
+                  if (dist.axis === "vertical") {
+                    const left = viewportMetrics.originX + dist.start * viewportMetrics.scaleX
+                    const top = viewportMetrics.originY + dist.perp * viewportMetrics.scaleY
+                    const width = spanPx * viewportMetrics.scaleX
+                    return (
+                      <div
+                        key={`dist-h-${idx}`}
+                        className="absolute h-0 border-t border-dashed border-[#adadad]"
+                        style={{ left, top, width }}
+                      >
+                        <div className="absolute left-1/2 -top-1 inline-flex h-[14px] -translate-x-1/2 -translate-y-full items-center rounded-[7px] bg-[#fb7055] px-[5px] text-[10.5px] leading-[14px] text-white tabular-nums">
+                          {label}
+                        </div>
+                      </div>
+                    )
+                  }
+                  const left = viewportMetrics.originX + dist.perp * viewportMetrics.scaleX
+                  const top = viewportMetrics.originY + dist.start * viewportMetrics.scaleY
+                  const height = spanPx * viewportMetrics.scaleY
+                  return (
+                    <div
+                      key={`dist-v-${idx}`}
+                      className="absolute w-0 border-l border-dashed border-[#adadad]"
+                      style={{ left, top, height }}
+                    >
+                      <div className="absolute top-1/2 -left-1 inline-flex h-[14px] -translate-x-full -translate-y-1/2 items-center rounded-[7px] bg-[#fb7055] px-[5px] text-[10.5px] leading-[14px] text-white tabular-nums">
+                        {label}
+                      </div>
+                    </div>
+                  )
+                })}
+                {(() => {
+                  const bottomPx = dragGuides.rectPx.y + dragGuides.rectPx.h
+                  const hasCloseBottomDist = dragGuides.distanceLines.some(
+                    (dist) =>
+                      dist.axis === "horizontal" &&
+                      Math.abs(dist.start - bottomPx) <= 2 &&
+                      Math.abs(dist.end - dist.start) * viewportMetrics.scaleY < 28
+                  )
+                  return (
+                    <div
+                      className="absolute inline-flex h-6 -translate-x-1/2 items-center rounded-[3px] bg-[#fb7055] px-1.5 text-xs leading-6 text-white tabular-nums"
+                      style={{
+                        left:
+                          viewportMetrics.originX +
+                          (dragGuides.rectPx.x + dragGuides.rectPx.w * 0.5) * viewportMetrics.scaleX,
+                        top:
+                          viewportMetrics.originY +
+                          bottomPx * viewportMetrics.scaleY +
+                          (hasCloseBottomDist ? 29 : 5),
+                      }}
+                    >
+                      {dragGuides.label}
+                    </div>
+                  )
+                })()}
               </div>
             )}
 
             {board &&
               scene.cuboids.some((l) => l.category === "map" && !l.hidden) && (
-                <WhaleMap2dViewportOverlay
-                  mapLayerRects={scene.cuboids
-                    .filter((l) => l.category === "map" && !l.hidden)
-                    .map((layer) => ({
-                      layer,
-                      ...layerViewportRect2d(layer, widthPx, heightPx, viewportMetrics),
-                    }))}
-                  onPatchMapWidgetConfig={onPatchMapWidgetConfig}
-                />
+                <Suspense fallback={null}>
+                  <WhaleMap2dViewportOverlay
+                    mapLayerRects={scene.cuboids
+                      .filter((l) => l.category === "map" && !l.hidden)
+                      .map((layer) => ({
+                        layer,
+                        ...layerViewportRect2d(layer, widthPx, heightPx, viewportMetrics),
+                      }))}
+                    editingMap2dId={editingMap2dId}
+                    activePlotTool={activeMap2dPlotTool}
+                    draftPoints={map2dDraftPoints}
+                    onAddDraftPoint={onAddMap2dDraftPoint}
+                    onCommitMultiVertex={onCommitMap2dMultiVertex}
+                    unprojectScreen={(layerId, localX, localY, width, height) =>
+                      hostRef.current?.map2dUnproject(layerId, localX, localY, width, height) ?? null
+                    }
+                    getCameraJson={(layerId) => hostRef.current?.map2dGetCameraJson(layerId)}
+                    onPatchMapWidgetConfig={onPatchMapWidgetConfig}
+                  />
+                </Suspense>
               )}
+
+            {board &&
+              editingMap2dId &&
+              (() => {
+                const editLayer = scene.cuboids.find(
+                  (l) =>
+                    l.id === editingMap2dId &&
+                    l.category === "map" &&
+                    isWhaleMap2dTilePreset(l.presetId),
+                )
+                if (!editLayer) return null
+                let activeAdcode = "100000"
+                let activeAdcodeName: string | undefined
+                let isDefaultImagery = true
+                try {
+                  const raw = editLayer.widgetConfig?.content
+                  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+                    const obj = JSON.parse(raw) as {
+                      __whaleMap2d?: {
+                        activeAdcode?: string
+                        activeAdcodeName?: string
+                        imageryProtocol?: string
+                      }
+                    }
+                    if (typeof obj.__whaleMap2d?.activeAdcode === "string" && obj.__whaleMap2d.activeAdcode) {
+                      activeAdcode = obj.__whaleMap2d.activeAdcode
+                    }
+                    if (
+                      typeof obj.__whaleMap2d?.activeAdcodeName === "string" &&
+                      obj.__whaleMap2d.activeAdcodeName.trim()
+                    ) {
+                      activeAdcodeName = obj.__whaleMap2d.activeAdcodeName.trim()
+                    }
+                    if (
+                      typeof obj.__whaleMap2d?.imageryProtocol === "string" &&
+                      obj.__whaleMap2d.imageryProtocol !== "default"
+                    ) {
+                      isDefaultImagery = false
+                    }
+                  }
+                } catch {
+                  // ignore malformed JSON
+                }
+                const editMapRect = layerViewportRect2d(editLayer, widthPx, heightPx, viewportMetrics)
+                return (
+                  <Suspense fallback={null}>
+                    <WhaleMap2dEditHud
+                      layerName={editLayer.name ?? "电子地图"}
+                      activeAdcode={activeAdcode}
+                      activeAdcodeName={activeAdcodeName}
+                      activeTool={activeMap2dPlotTool}
+                      mapViewportRect={editMapRect}
+                      showTestUrlNotice={isDefaultImagery}
+                      draftVertexCount={map2dDraftPoints.length}
+                      onFinishDraft={onFinishMap2dDraft}
+                      onUndoDraft={onUndoMap2dDraft}
+                      onCancelDraft={onCancelMap2dDraft}
+                      onSelectTool={(tool) => onSelectMap2dPlotTool?.(tool)}
+                      onSelectRegion={(adcode, name, pos) =>
+                        onSelectMap2dRegion?.(editLayer.id, adcode, name, pos)
+                      }
+                      onExitEdit={() => onExitMap2dEdit?.()}
+                      onOpenImageryImport={onOpenMap2dImageryImport}
+                    />
+                  </Suspense>
+                )
+              })()}
 
             {Object.values(openPopups3d).length > 0 && (
               <div className="pointer-events-none absolute top-12 left-4 z-25 flex flex-col gap-2">
@@ -6773,6 +7306,9 @@ export function EditorViewport(props: EditorViewportProps) {
                       selectedTwinTarget={selectedTwinTarget ?? null}
                       pathAuthoring={pathAuthoring}
                       onChangePathAuthoring={(next) => onUpdatePathAuthoring?.(next)}
+                      onCancelPathAuthoring={onCancelPathAuthoring}
+                      onCommitPathAuthoring={onCommitPathAuthoring}
+                      onDraftUpdatePathOffset={onDraftUpdatePathOffset}
                       particleAuthoring={particleAuthoring}
                       onChangeParticleAuthoring={(next) => onUpdateParticleAuthoring?.(next)}
                       onUpdateTwinScene={onUpdateTwinScene}
@@ -9096,6 +9632,7 @@ export function EditorViewport(props: EditorViewportProps) {
               <CanvasLoadingOverlay
                 deferBootForPrompt={deferBootForPrompt}
                 stage={hostStatus.stage}
+                assetProgress={hostStatus.assetProgress}
                 isBoard={board}
                 backendHint={
                   hostStatus.backend ??
@@ -9107,6 +9644,20 @@ export function EditorViewport(props: EditorViewportProps) {
                 }
               />
             )}
+
+            {hostStatus.ready &&
+              !hostStatus.error &&
+              hostStatus.assetProgress &&
+              hostStatus.assetProgress.total > 0 &&
+              !hostStatus.allAssetsReady && (
+                <div
+                  data-testid="viewport-asset-progress"
+                  className="pointer-events-none absolute bottom-3 left-3 z-25 rounded-md border border-border/60 bg-card/90 px-2.5 py-1.5 text-xs text-muted-foreground tabular-nums shadow-sm backdrop-blur-sm"
+                >
+                  正在加载场景资源 {hostStatus.assetProgress.settled}/{hostStatus.assetProgress.total} ·{" "}
+                  {hostStatus.assetProgress.percent}%
+                </div>
+              )}
 
             {hostStatus.error && (
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
@@ -9396,223 +9947,532 @@ export function EditorViewport(props: EditorViewportProps) {
           </section>
         </ContextMenuTrigger>
 
-        <ContextMenuContent>
-          {previewActive ? null : contextLayer ? (
-            <>
-              {board && isWhaleTwinLayer(contextLayer) && onEnterTwin3D && (
-                <>
-                  <ContextMenuGroup>
-                    <ContextMenuItem
-                      disabled={disabled}
-                      onSelect={() => onEnterTwin3D(contextLayer.id)}
-                    >
-                      <LogIn />
-                      进入3D编辑
-                    </ContextMenuItem>
-                  </ContextMenuGroup>
-                  <ContextMenuSeparator />
-                </>
-              )}
-              <ContextMenuGroup>
-                <ContextMenuItem disabled={disabled || !onCopy} onSelect={() => onCopy?.()}>
-                  <Copy />
-                  复制
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !canPaste || !onPaste}
-                  onSelect={() => onPaste?.()}
-                >
-                  <Clipboard />
-                  粘贴
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              {(canGroup || canUngroup) && (
-                <>
-                  <ContextMenuGroup>
-                    {canGroup && (
+        <ContextMenuContent className="shb-context-menu" backdrop={board && Boolean(contextLayer)}>
+          {previewActive || !contextLayer
+            ? null
+            : (() => {
+                const effectiveStates = resolveLayerEffectiveStates(scene.cuboids)
+                const parents = resolveLayerParents(scene.cuboids)
+                const effectiveHidden =
+                  effectiveStates.get(contextLayer.id)?.hidden ?? Boolean(contextLayer.hidden)
+                const effectiveLocked =
+                  effectiveStates.get(contextLayer.id)?.locked ?? Boolean(contextLayer.locked)
+                const selectedSet = new Set(effectiveSelectedIds)
+                const existingBoardGroups = listBoardLayerGroups(scene.cuboids)
+                const layerById = new Map(scene.cuboids.map((item) => [item.id, item]))
+                const nodeById = new Map(
+                  scene.cuboids.map((item) => [
+                    item.id,
+                    {
+                      layer: item,
+                      descendants: collectLayerDescendants(scene.cuboids, item.id)
+                        .map((id) => layerById.get(id))
+                        .filter((found): found is EditableLayer => Boolean(found)),
+                    },
+                  ]),
+                )
+                const groupMenu = resolveBoardLayerGroupMenuState({
+                  layer: contextLayer,
+                  selectedSet,
+                  existingBoardGroups,
+                  nodeById,
+                  effectiveStates,
+                  board,
+                  moveTargetBoards,
+                  canGroup,
+                  hasGroupSelection: Boolean(onGroupSelection),
+                  hasMoveToGroup: Boolean(onMoveToGroup),
+                  hasMoveLayersToBoard: Boolean(onMoveLayersToBoard),
+                })
+                const targetIds = groupMenu.targetIds
+                const isMulti = targetIds.length > 1
+                const lockBlockedByAncestor =
+                  board &&
+                  effectiveLocked &&
+                  isToggleBlockedByExternalAncestor(
+                    targetIds,
+                    "locked",
+                    effectiveStates,
+                    parents,
+                    layerById,
+                  )
+                const hideBlockedByAncestor =
+                  board &&
+                  effectiveHidden &&
+                  isToggleBlockedByExternalAncestor(
+                    targetIds,
+                    "hidden",
+                    effectiveStates,
+                    parents,
+                    layerById,
+                  )
+                const contextLayerName = resolveViewportLayerName(contextLayer, contextLayerIndex)
+                const batchLabel = formatWidgetBatchLabel(
+                  scene.cuboids,
+                  targetIds,
+                  contextLayerName,
+                  resolveViewportLayerName,
+                )
+                const isTop = contextLayerIndex === scene.cuboids.length - 1
+                const isBottom = contextLayerIndex === 0
+                const useCopyDialog =
+                  board && Boolean(onCopyLayersToBoard) && copyTargetBoards.length > 0
+                const enterTwin =
+                  board && !isTwinEditMode && isWhaleTwinLayer(contextLayer) && onEnterTwin3D
+                    ? () => onEnterTwin3D(contextLayer.id)
+                    : undefined
+                const selectGroups = contextMenuSnapshot?.selectLayerGroups ?? []
+                const currentRole: BoardContextRole =
+                  activeRole === "fore" || activeRole === "back" ? activeRole : "board"
+                const ActiveLayerIcon = getViewportLayerIcon(contextLayer)
+
+                const toggleMenuHidden = () => {
+                  if (onBatchUpdateLayers) {
+                    const nextHidden = !effectiveHidden
+                    onBatchUpdateLayers(
+                      expandBoardContextToggleIds(targetIds, nodeById, board).map((id) => ({
+                        id,
+                        patch: { hidden: nextHidden },
+                      })),
+                      nextHidden ? "隐藏所选组件" : "显示所选组件",
+                    )
+                    return
+                  }
+                  onToggleHidden?.()
+                }
+                const toggleMenuLock = () => {
+                  if (onBatchUpdateLayers) {
+                    const nextLocked = !effectiveLocked
+                    onBatchUpdateLayers(
+                      expandBoardContextToggleIds(targetIds, nodeById, board).map((id) => ({
+                        id,
+                        patch: { locked: nextLocked },
+                      })),
+                      nextLocked ? "锁定所选组件" : "解锁所选组件",
+                    )
+                    return
+                  }
+                  onToggleLock?.()
+                }
+                const reorderContextLayer = (action: LayerOrderAction, targetIndex: number) => {
+                  if (onReorderLayer) {
+                    onReorderLayer(contextLayer.id, targetIndex)
+                    return
+                  }
+                  onLayerOrder?.(action)
+                }
+                const selectHitNode = (
+                  role: BoardContextRole,
+                  targetBoardId: string,
+                  targetLayerId: string,
+                ) => {
+                  if (onSelectBoardLayer && (role !== currentRole || targetBoardId !== boardId)) {
+                    onSelectBoardLayer(role, targetBoardId, targetLayerId)
+                    return
+                  }
+                  onSelect?.(targetLayerId)
+                }
+                const renderSelectNodes = (
+                  role: BoardContextRole,
+                  targetBoardId: string,
+                  nodes: CanvasSelectLayerNode[],
+                  depth: number,
+                ) =>
+                  nodes.map((node) => {
+                    const NodeIcon = getViewportLayerIcon(node.layer)
+                    return (
+                      <div key={`${role}-${targetBoardId}-${node.layer.id}`}>
+                        <ContextMenuItem
+                          style={{ paddingLeft: 10 + depth * 12 }}
+                          onSelect={() => selectHitNode(role, targetBoardId, node.layer.id)}
+                        >
+                          <span className="shb-select-layer-icon" aria-hidden="true">
+                            <NodeIcon className="size-3" />
+                          </span>
+                          <span className="truncate">{node.name}</span>
+                        </ContextMenuItem>
+                        {node.children.length > 0 &&
+                          renderSelectNodes(role, targetBoardId, node.children, depth + 1)}
+                      </div>
+                    )
+                  })
+
+                if (board && effectiveLocked) {
+                  return (
+                    <ContextMenuGroup>
                       <ContextMenuItem
-                        disabled={disabled || !onGroupSelection}
-                        onSelect={() => onGroupSelection?.()}
+                        disabled={
+                          disabled || hideBlockedByAncestor || (!onBatchUpdateLayers && !onToggleHidden)
+                        }
+                        onSelect={toggleMenuHidden}
                       >
-                        <FolderPlus />
+                        {effectiveHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                        {effectiveHidden ? "显示" : "隐藏"}
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={
+                          disabled || lockBlockedByAncestor || (!onBatchUpdateLayers && !onToggleLock)
+                        }
+                        onSelect={toggleMenuLock}
+                      >
+                        <LockOpen aria-hidden="true" />
+                        解锁
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                  )
+                }
+
+                return (
+                  <>
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        disabled={disabled || !onReloadLayer}
+                        onSelect={() => onReloadLayer?.(contextLayer.id)}
+                      >
+                        <RotateCw aria-hidden="true" />
+                        重新加载
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                    {enterTwin && (
+                      <>
+                        <ContextMenuSeparator />
+                        <ContextMenuGroup>
+                          <ContextMenuItem disabled={disabled} onSelect={enterTwin}>
+                            <SquarePen aria-hidden="true" />
+                            进入编辑
+                          </ContextMenuItem>
+                        </ContextMenuGroup>
+                      </>
+                    )}
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        disabled={disabled || Boolean(contextLayer.locked) || !onRenameLayer}
+                        onSelect={() =>
+                          setRenamingLayer({ id: contextLayer.id, name: contextLayerName })
+                        }
+                      >
+                        <Pencil aria-hidden="true" />
+                        重命名
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || Boolean(contextLayer.locked) || (!onRemoveMany && !onDelete)}
+                        onSelect={() => {
+                          if (onRemoveMany) {
+                            onRemoveMany(targetIds)
+                            return
+                          }
+                          onDelete?.()
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        删除
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        disabled={
+                          disabled || hideBlockedByAncestor || (!onBatchUpdateLayers && !onToggleHidden)
+                        }
+                        onSelect={toggleMenuHidden}
+                      >
+                        {effectiveHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                        {effectiveHidden ? "显示" : "隐藏"}
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={
+                          disabled || lockBlockedByAncestor || (!onBatchUpdateLayers && !onToggleLock)
+                        }
+                        onSelect={toggleMenuLock}
+                      >
+                        {effectiveLocked ? (
+                          <LockOpen aria-hidden="true" />
+                        ) : (
+                          <Lock aria-hidden="true" />
+                        )}
+                        {effectiveLocked ? "解锁" : "锁定"}
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        disabled={disabled || !groupMenu.canMoveToBoard}
+                        onSelect={() =>
+                          setTransferBoardDialog({
+                            mode: "move",
+                            ids: targetIds,
+                            sourceName: batchLabel,
+                            name: batchLabel,
+                            targetId: "",
+                          })
+                        }
+                      >
+                        <ShanhaibiMoveWidgetIcon />
+                        移动组件
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || (!useCopyDialog && (atCapacity || !onDuplicateLayer))}
+                        onSelect={() => {
+                          if (useCopyDialog) {
+                            setTransferBoardDialog({
+                              mode: "copy",
+                              ids: targetIds,
+                              sourceName: batchLabel,
+                              name: isMulti ? batchLabel : defaultCopyWidgetName(contextLayerName),
+                              targetId: boardId || copyTargetBoards[0]?.id || "",
+                            })
+                            return
+                          }
+                          onDuplicateLayer?.(contextLayer.id)
+                        }}
+                      >
+                        <CopyPlus aria-hidden="true" />
+                        复制组件
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || !onCopyLayerInteraction}
+                        onSelect={() => onCopyLayerInteraction?.(contextLayer.id)}
+                      >
+                        <Copy aria-hidden="true" />
+                        复制交互
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || !onCopyLayerStyle}
+                        onSelect={() => onCopyLayerStyle?.(contextLayer.id)}
+                      >
+                        <ShanhaibiCopyDocumentIcon />
+                        复制样式
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        aria-label="添加到资产库 (保存到资产库)"
+                        disabled={disabled || !onSaveToAssetLibrary}
+                        onSelect={() => {
+                          if (!onSaveToAssetLibrary) return
+                          for (const id of targetIds) {
+                            onSaveToAssetLibrary(id)
+                          }
+                        }}
+                      >
+                        <span className="shb-menu-icon" aria-hidden="true">
+                          <ShanhaibiCirclePlusIcon className="size-[14px]" />
+                        </span>
+                        添加到资产库
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuItem
+                        disabled={disabled || Boolean(contextLayer.locked) || !onWrapInGroup}
+                        onSelect={() => onWrapInGroup?.(targetIds)}
+                      >
+                        <Layers aria-hidden="true" />
+                        成组
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || !groupMenu.canMoveToGroup}
+                        onSelect={() =>
+                          setMoveGroupDialog({
+                            action: "move",
+                            ids: targetIds,
+                            sourceName: batchLabel,
+                            groups: groupMenu.candidateGroups,
+                            targetId: groupMenu.candidateGroups[0]?.id ?? "",
+                          })
+                        }
+                      >
+                        <Layers aria-hidden="true" />
+                        移入到分组
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={disabled || !groupMenu.canMergeToGroup}
+                        onSelect={() => {
+                          if (!board) {
+                            onGroupSelection?.()
+                            return
+                          }
+                          setMoveGroupDialog({
+                            action: "merge",
+                            ids: targetIds,
+                            sourceName: batchLabel,
+                            groups: groupMenu.candidateGroups,
+                            targetId: groupMenu.candidateGroups[0]?.id ?? "",
+                          })
+                        }}
+                      >
+                        <Layers aria-hidden="true" />
                         合并到分组
                       </ContextMenuItem>
-                    )}
-                    {canUngroup && (
                       <ContextMenuItem
-                        disabled={disabled || !onUngroupSelection}
-                        onSelect={() => onUngroupSelection?.()}
+                        disabled={
+                          disabled ||
+                          Boolean(contextLayer.locked) ||
+                          !(
+                            Boolean(contextLayer.groupId) ||
+                            isBoardGroupPanel(contextLayer) ||
+                            (selectedSet.has(contextLayer.id) && canUngroup)
+                          ) ||
+                          !onUngroupSelection
+                        }
+                        onSelect={() => onUngroupSelection?.(targetIds)}
                       >
-                        <FolderX />
+                        <Ungroup aria-hidden="true" />
                         取消分组
                       </ContextMenuItem>
-                    )}
-                  </ContextMenuGroup>
-                  <ContextMenuSeparator />
-                </>
-              )}
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  disabled={disabled || !onLayerOrder || Boolean(contextLayer.locked)}
-                  onSelect={() => onLayerOrder?.("top")}
-                >
-                  <ArrowUpToLine />
-                  置于顶层
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !onLayerOrder || Boolean(contextLayer.locked)}
-                  onSelect={() => onLayerOrder?.("up")}
-                >
-                  <ArrowUp />
-                  上移一层
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !onLayerOrder || Boolean(contextLayer.locked)}
-                  onSelect={() => onLayerOrder?.("down")}
-                >
-                  <ArrowDown />
-                  下移一层
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !onLayerOrder || Boolean(contextLayer.locked)}
-                  onSelect={() => onLayerOrder?.("bottom")}
-                >
-                  <ArrowDownToLine />
-                  置于底层
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  disabled={disabled || !onAlign || Boolean(contextLayer.locked)}
-                  onSelect={() => onAlign?.("center-h")}
-                >
-                  <AlignHorizontalJustifyCenter />
-                  水平居中
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !onAlign || Boolean(contextLayer.locked)}
-                  onSelect={() => onAlign?.("center-v")}
-                >
-                  <AlignVerticalJustifyCenter />
-                  垂直居中
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  disabled={disabled || !onToggleHidden}
-                  onSelect={() => onToggleHidden?.()}
-                >
-                  {contextLayer.hidden ? <Eye /> : <EyeOff />}
-                  {contextLayer.hidden ? "显示" : "隐藏"}
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={disabled || !onToggleLock}
-                  onSelect={() => onToggleLock?.()}
-                >
-                  {contextLayer.locked ? <LockOpen /> : <Lock />}
-                  {contextLayer.locked ? "解锁" : "锁定"}
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  variant="destructive"
-                  disabled={disabled || !onDelete || Boolean(contextLayer.locked)}
-                  onSelect={() => onDelete?.()}
-                >
-                  <Trash2 />
-                  删除
-                </ContextMenuItem>
-              </ContextMenuGroup>
-            </>
-          ) : (
-            <>
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  disabled={disabled || !canPaste || !onPaste}
-                  onSelect={() => onPaste?.()}
-                >
-                  <Clipboard />
-                  粘贴
-                </ContextMenuItem>
-                <ContextMenuItem onSelect={() => (onFit ? onFit() : onZoomChange("fit"))}>
-                  <Maximize />
-                  最佳显示比例
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuCheckboxItem
-                  checked={grid}
-                  disabled={!onToggleGrid}
-                  onCheckedChange={() => onToggleGrid?.()}
-                >
-                  显示网格
-                </ContextMenuCheckboxItem>
-                <ContextMenuCheckboxItem
-                  checked={rulers}
-                  disabled={!onToggleRulers}
-                  onCheckedChange={() => onToggleRulers?.()}
-                >
-                  显示标尺
-                </ContextMenuCheckboxItem>
-                <ContextMenuCheckboxItem
-                  checked={guidesVisible}
-                  disabled={!onToggleGuidesVisible}
-                  onCheckedChange={() => onToggleGuidesVisible?.()}
-                >
-                  显示辅助线
-                  <ContextMenuShortcut>Ctrl+;</ContextMenuShortcut>
-                </ContextMenuCheckboxItem>
-                <ContextMenuCheckboxItem
-                  checked={guidesLocked}
-                  disabled={!onToggleGuidesLocked}
-                  onCheckedChange={() => onToggleGuidesLocked?.()}
-                >
-                  锁定辅助线
-                  <ContextMenuShortcut>Ctrl+Alt+;</ContextMenuShortcut>
-                </ContextMenuCheckboxItem>
-                <ContextMenuItem
-                  disabled={disabled || guidesLocked || !guidesVisible}
-                  onSelect={addCenterCustomGuides}
-                >
-                  添加中心参考线
-                </ContextMenuItem>
-                <ContextMenuItem
-                  disabled={
-                    disabled ||
-                    guidesLocked ||
-                    (customGuides.vertical.length === 0 && customGuides.horizontal.length === 0)
-                  }
-                  onSelect={clearAllCustomGuides}
-                >
-                  清空辅助线
-                </ContextMenuItem>
-              </ContextMenuGroup>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuItem
-                  disabled={!onOpenBackgroundSettings}
-                  onSelect={() => onOpenBackgroundSettings?.()}
-                >
-                  <Palette />
-                  背景设置
-                </ContextMenuItem>
-              </ContextMenuGroup>
-            </>
-          )}
+                    </ContextMenuGroup>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      {selectGroups.length > 0 && (
+                        <ContextMenuSub>
+                          <ContextMenuSubTrigger hideIndicator>
+                            <Layers aria-hidden="true" />
+                            <span>选择图层</span>
+                            <span className="shb-select-layer-arrow" aria-hidden="true">
+                              <ShanhaibiPlayArrowIcon />
+                            </span>
+                          </ContextMenuSubTrigger>
+                          <ContextMenuPortal>
+                            <ContextMenuSubContent
+                              className="shb-context-menu-sub"
+                              sideOffset={0}
+                              alignOffset={-3}
+                            >
+                              <ContextMenuItem
+                                style={{ paddingLeft: 10 }}
+                                onSelect={() => selectHitNode(currentRole, boardId, contextLayer.id)}
+                              >
+                                <span className="shb-select-layer-check" aria-hidden="true">
+                                  <ShanhaibiSelectCheckIcon />
+                                </span>
+                                <span className="shb-select-layer-icon" aria-hidden="true">
+                                  <ActiveLayerIcon className="size-3" />
+                                </span>
+                                <span className="truncate">{contextLayerName}</span>
+                              </ContextMenuItem>
+                              {selectGroups.map((group) => {
+                                const crumbLabel = group.crumbs.join(" > ")
+                                return (
+                                  <div key={`${group.role}-${group.boardId}`} className="w-full">
+                                    <div className="shb-select-layer-label" title={crumbLabel}>
+                                      {crumbLabel}
+                                    </div>
+                                    {renderSelectNodes(group.role, group.boardId, group.children, 0)}
+                                  </div>
+                                )
+                              })}
+                            </ContextMenuSubContent>
+                          </ContextMenuPortal>
+                        </ContextMenuSub>
+                      )}
+                      <ContextMenuItem
+                        disabled={
+                          disabled ||
+                          isMulti ||
+                          isTop ||
+                          Boolean(contextLayer.locked) ||
+                          (!onReorderLayer && !onLayerOrder)
+                        }
+                        onSelect={() => reorderContextLayer("top", scene.cuboids.length - 1)}
+                      >
+                        <ArrowUpToLine aria-hidden="true" />
+                        置于顶层
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={
+                          disabled ||
+                          isMulti ||
+                          isBottom ||
+                          Boolean(contextLayer.locked) ||
+                          (!onReorderLayer && !onLayerOrder)
+                        }
+                        onSelect={() => reorderContextLayer("bottom", 0)}
+                      >
+                        <ArrowDownToLine aria-hidden="true" />
+                        置于底层
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={
+                          disabled ||
+                          isMulti ||
+                          isTop ||
+                          Boolean(contextLayer.locked) ||
+                          (!onReorderLayer && !onLayerOrder)
+                        }
+                        onSelect={() => reorderContextLayer("up", contextLayerIndex + 1)}
+                      >
+                        <ArrowUp aria-hidden="true" />
+                        上移一层
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={
+                          disabled ||
+                          isMulti ||
+                          isBottom ||
+                          Boolean(contextLayer.locked) ||
+                          (!onReorderLayer && !onLayerOrder)
+                        }
+                        onSelect={() => reorderContextLayer("down", contextLayerIndex - 1)}
+                      >
+                        <ArrowDown aria-hidden="true" />
+                        下移一层
+                      </ContextMenuItem>
+                    </ContextMenuGroup>
+                  </>
+                )
+              })()}
         </ContextMenuContent>
       </ContextMenu>
 
+      <WidgetActionDialogs
+        projectName={projectName}
+        boardName={boardName}
+        moveTargetBoards={moveTargetBoards}
+        copyTargetBoards={copyTargetBoards}
+        transferDialog={transferBoardDialog}
+        onTransferDialogChange={setTransferBoardDialog}
+        onConfirmMoveToBoard={(ids, targetBoardId, nextName) => {
+          onMoveLayersToBoard?.(ids, targetBoardId, nextName)
+        }}
+        onConfirmCopyToBoard={(ids, targetBoardId, nextName) => {
+          onCopyLayersToBoard?.(ids, targetBoardId, nextName)
+        }}
+        groupDialog={moveGroupDialog}
+        onGroupDialogChange={setMoveGroupDialog}
+        onConfirmMoveToGroup={(action, ids, groupId, groupName) => {
+          onMoveToGroup?.(ids, groupId, groupName)
+          if (action === "merge") onSelect?.(groupId)
+        }}
+      />
+
+      {renamingLayer && (
+        <RenameDialog
+          subject="图层"
+          currentName={renamingLayer.name}
+          onClose={() => setRenamingLayer(null)}
+          onRename={(nextName) => {
+            onRenameLayer?.(renamingLayer.id, nextName)
+          }}
+        />
+      )}
+
       {(() => {
+        const selectedIsWhaleMap2d = Boolean(
+          primarySelectedLayer &&
+            primarySelectedLayer.category === "map" &&
+            isWhaleMap2dTilePreset(primarySelectedLayer.presetId),
+        )
         const hintWhaleLayer =
-          board && !isTwinEditMode
-            ? selectedIsWhaleTwin && primarySelectedLayer
-              ? primarySelectedLayer
-              : scene.cuboids.find((l) => !l.hidden && isWhaleTwinLayer(l))
+          board && !isTwinEditMode && !editingMap2dId
+            ? primarySelectedLayer
+              ? selectedIsWhaleTwin || selectedIsWhaleMap2d
+                ? primarySelectedLayer
+                : undefined
+              : scene.cuboids.find(
+                  (l) =>
+                    !l.hidden &&
+                    (isWhaleTwinLayer(l) ||
+                      (l.category === "map" && isWhaleMap2dTilePreset(l.presetId))),
+                )
             : undefined
         if (!board || previewActive || !hintWhaleLayer || twinHintHidden || twinHintNeverShow) {
           return null

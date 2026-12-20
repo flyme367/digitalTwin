@@ -244,14 +244,29 @@ export function chartExample(variant: unknown): Example | undefined {
 export const gradientStackScript = {
   id: "gradient-stack-demo",
   name: "渐变面积设置示例",
-  fileName: "code/EchartsDemo1.js",
+  fileName: "code/EchartsDemo1.lua",
   enabled: true,
-  code: `function onEvent(payload, event, dw) {
-  const { targetId } = payload;
-  if (targetId) {
-    dw.setOption(targetId, "chart.smooth", dw.settings.smooth === true);
-    dw.setOption(targetId, "chart.fillOpacity", dw.settings.opacity);
-  }
-}`,
+  code: `-- @lang: lua54
+-- @hook: mounted
+-- @settings: {"smooth":true,"opacity":72}
+local EchartsDemo1 = {
+  smooth = true,
+  opacity = Decimal.default(72, { min = 0, max = 100, step = 1, label = "填充透明度" }),
+}
+
+function EchartsDemo1:mounted()
+  self.element:set_option("chart.smooth", self.smooth == true)
+  self.element:set_option("chart.fillOpacity", self.opacity.value)
+end
+
+function EchartsDemo1:on_property_changed(name)
+  if name == "smooth" then
+    self.element:set_option("chart.smooth", self.smooth == true)
+  elseif name == "opacity" then
+    self.element:set_option("chart.fillOpacity", self.opacity.value)
+  end
+end
+
+return EchartsDemo1`,
   settingsJson: JSON.stringify({ smooth: true, opacity: 72 }, null, 2),
 };

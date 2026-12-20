@@ -2611,15 +2611,6 @@ const MAX_PARAMS: usize = 200;
 const MAX_INTERACTIONS: usize = 200;
 const MAX_BEHAVIOR_FILES: usize = 100;
 const MAX_BEHAVIOR_CONTENT_BYTES: usize = 256 * 1024;
-const DEFAULT_BEHAVIOR_TEMPLATE: &str = r#"// 二次开发行为脚本（参考山海鲸文档：https://www.shanhaibi.com/docs/v1/tx9rigt2ff6e0m1h/）
-export default class SampleBehavior extends Extension {
-  ready() {
-    // 读取项目参数：this.project.getVariable("key")
-    // 更新项目参数：this.project.setVariable("key", "value")
-    // 触发交互事件：this.element.emit("customEvent", { ok: true })
-  }
-}
-"#;
 const DEFAULT_LUA_BEHAVIOR_TEMPLATE: &str = r#"-- @lang: lua54
 -- 标准 Lua 5.4 跨端沙箱脚本（Web: Wasmoon Web Worker | Native: mlua Lua 5.4）
 function on_init(ctx)
@@ -2847,14 +2838,10 @@ fn normalize_behavior_path(raw: &str) -> Result<String, ApiError> {
         }
     }
     let lower = stripped.to_ascii_lowercase();
-    let matched_ext = [".js", ".ts", ".mjs", ".lua"]
-        .into_iter()
-        .find(|ext| lower.ends_with(ext));
-    let Some(ext) = matched_ext else {
-        return Err(ApiError::Invalid(
-            "行为脚本仅支持 .js / .ts / .mjs / .lua 文件",
-        ));
-    };
+    let ext = ".lua";
+    if !lower.ends_with(ext) {
+        return Err(ApiError::Invalid("行为脚本仅支持 .lua 文件"));
+    }
     let file_name = stripped.rsplit('/').next().unwrap_or(stripped);
     let stem = &file_name[..file_name.len().saturating_sub(ext.len())];
     if stem.trim().is_empty() {
@@ -2863,12 +2850,8 @@ fn normalize_behavior_path(raw: &str) -> Result<String, ApiError> {
     Ok(stripped.to_owned())
 }
 
-fn default_behavior_template_for_path(relative_path: &str) -> &'static str {
-    if relative_path.to_ascii_lowercase().ends_with(".lua") {
-        DEFAULT_LUA_BEHAVIOR_TEMPLATE
-    } else {
-        DEFAULT_BEHAVIOR_TEMPLATE
-    }
+fn default_behavior_template_for_path(_relative_path: &str) -> &'static str {
+    DEFAULT_LUA_BEHAVIOR_TEMPLATE
 }
 
 fn now_unix_millis() -> u64 {
@@ -3145,10 +3128,10 @@ pub(crate) async fn create_behavior_file(
                     let used: HashSet<&str> =
                         files.iter().map(|f| f.relative_path.as_str()).collect();
                     let mut n = 1_usize;
-                    let mut candidate = "code/sample.js".to_owned();
+                    let mut candidate = "code/sample.lua".to_owned();
                     while used.contains(candidate.as_str()) {
                         n += 1;
-                        candidate = format!("code/sample{n}.js");
+                        candidate = format!("code/sample{n}.lua");
                     }
                     candidate
                 }
@@ -3698,18 +3681,6 @@ mod tests {
         );
 
         assert_eq!(
-            super::normalize_behavior_path("/code/sample.js").expect("valid js path"),
-            "code/sample.js"
-        );
-        assert_eq!(
-            super::normalize_behavior_path("/code/sample.ts").expect("valid ts path"),
-            "code/sample.ts"
-        );
-        assert_eq!(
-            super::normalize_behavior_path("code/sample.mjs").expect("valid mjs path"),
-            "code/sample.mjs"
-        );
-        assert_eq!(
             super::normalize_behavior_path("/code/pump_monitor.lua").expect("valid lua path"),
             "code/pump_monitor.lua"
         );
@@ -3722,14 +3693,14 @@ mod tests {
             super::normalize_behavior_path("alarm.lua").expect("valid root-level lua path"),
             "alarm.lua"
         );
+        assert!(super::normalize_behavior_path("/code/sample.js").is_err());
+        assert!(super::normalize_behavior_path("/code/sample.ts").is_err());
+        assert!(super::normalize_behavior_path("code/sample.mjs").is_err());
         assert!(super::normalize_behavior_path(".lua").is_err());
         assert!(super::normalize_behavior_path("code/.lua").is_err());
-        assert!(super::normalize_behavior_path("code/.js").is_err());
         assert!(super::normalize_behavior_path("code/ .lua").is_err());
-        assert!(super::normalize_behavior_path("code/   .js").is_err());
         assert!(super::normalize_behavior_path("code/  /pump.lua").is_err());
         assert!(super::normalize_behavior_path("code/pump.lua/").is_err());
-        assert!(super::normalize_behavior_path("../etc/passwd.js").is_err());
         assert!(super::normalize_behavior_path("../etc/passwd.lua").is_err());
         assert!(super::normalize_behavior_path("code/__proto__/x.lua").is_err());
         assert!(super::normalize_behavior_path("code/dialect.luau").is_err());
@@ -3740,10 +3711,6 @@ mod tests {
         assert!(lua_tpl.contains("type(temp) == \"number\""));
         assert!(
             super::default_behavior_template_for_path("code/PUMP.LUA").contains("function on_tick")
-        );
-        assert!(
-            super::default_behavior_template_for_path("code/sample.js")
-                .contains("export default class")
         );
 
         // Verify .lua behavior files roundtrip cleanly through canonical DTPJ FlatBuffers snapshots.

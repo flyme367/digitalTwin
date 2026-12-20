@@ -1,5 +1,11 @@
 export const MAX_ASSET_UPLOAD_BYTES = 30 * 1024 * 1024
+export const MAX_MULTIPART_ASSET_UPLOAD_BYTES = 512 * 1024 * 1024
 export const RECOMMENDED_MAX_TEXTURE_PX = 1024
+
+export type AssetValidationOptions = {
+  maxBytes?: number
+  allowMultipart?: boolean
+}
 
 export const SUPPORTED_3D_ASSET_ACCEPT =
   ".glb,.gltf,.obj,.obj3,.stl,.ply,.splat,.hdr,.ktx2,.dds,.3dl,.cube,.geojson,.json,.fbx,.rvt,.osgb,.glbx,.gltfx,.dta"
@@ -132,6 +138,23 @@ function isExecutableOrScript(bytes: Uint8Array): boolean {
 export function validateAssetFileInput(
   file: { name: string; size: number },
   bytes: Uint8Array,
+  options?: AssetValidationOptions,
+): AssetValidationResult {
+  const res = validateAssetFileInputInner(file, bytes, options)
+  const byteSize = Math.max(file.size, bytes.byteLength)
+  if (res.ok && options?.allowMultipart && byteSize > MAX_ASSET_UPLOAD_BYTES) {
+    return {
+      ...res,
+      warnings: [...res.warnings, "文件超过 30 MB，将自动使用分片上传"],
+    }
+  }
+  return res
+}
+
+function validateAssetFileInputInner(
+  file: { name: string; size: number },
+  bytes: Uint8Array,
+  options?: AssetValidationOptions,
 ): AssetValidationResult {
   const byteSize = Math.max(file.size, bytes.byteLength)
   if (byteSize === 0 || bytes.byteLength === 0) {
@@ -144,13 +167,21 @@ export function validateAssetFileInput(
     }
   }
 
-  if (byteSize > MAX_ASSET_UPLOAD_BYTES) {
+  const effectiveLimit = options?.allowMultipart
+    ? (options.maxBytes ?? MAX_MULTIPART_ASSET_UPLOAD_BYTES)
+    : (options?.maxBytes ?? MAX_ASSET_UPLOAD_BYTES)
+
+  if (byteSize > effectiveLimit) {
+    const limitMb = Math.round(effectiveLimit / (1024 * 1024))
     return {
       ok: false,
       format: "oversized",
       mimeType: "application/octet-stream",
       warnings: [],
-      error: "文件体积超过 30 MB 限制；大型模型请放置于 /kits/assets/ 静态资源目录通过流式加载。",
+      error:
+        effectiveLimit <= MAX_ASSET_UPLOAD_BYTES
+          ? "文件体积超过 30 MB 限制；大型模型请放置于 /kits/assets/ 静态资源目录通过流式加载。"
+          : `文件体积超过 ${limitMb} MB 分片上传上限；大型模型请放置于 /kits/assets/ 静态资源目录通过流式加载。`,
     }
   }
 

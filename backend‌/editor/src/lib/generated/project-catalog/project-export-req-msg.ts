@@ -35,8 +35,23 @@ convertDynamicToStatic():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+dtpjSnapshot(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.readUint8(this.bb!.__vector(this.bb_pos + offset) + index) : 0;
+}
+
+dtpjSnapshotLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+dtpjSnapshotArray():Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? new Uint8Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
 static startProjectExportReqMsg(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(3);
 }
 
 static addProjectId(builder:flatbuffers.Builder, projectIdOffset:flatbuffers.Offset) {
@@ -47,15 +62,32 @@ static addConvertDynamicToStatic(builder:flatbuffers.Builder, convertDynamicToSt
   builder.addFieldInt8(1, +convertDynamicToStatic, +false);
 }
 
+static addDtpjSnapshot(builder:flatbuffers.Builder, dtpjSnapshotOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(2, dtpjSnapshotOffset, 0);
+}
+
+static createDtpjSnapshotVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset {
+  builder.startVector(1, data.length, 1);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt8(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startDtpjSnapshotVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(1, numElems, 1);
+}
+
 static endProjectExportReqMsg(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createProjectExportReqMsg(builder:flatbuffers.Builder, projectIdOffset:flatbuffers.Offset, convertDynamicToStatic:boolean):flatbuffers.Offset {
+static createProjectExportReqMsg(builder:flatbuffers.Builder, projectIdOffset:flatbuffers.Offset, convertDynamicToStatic:boolean, dtpjSnapshotOffset:flatbuffers.Offset):flatbuffers.Offset {
   ProjectExportReqMsg.startProjectExportReqMsg(builder);
   ProjectExportReqMsg.addProjectId(builder, projectIdOffset);
   ProjectExportReqMsg.addConvertDynamicToStatic(builder, convertDynamicToStatic);
+  ProjectExportReqMsg.addDtpjSnapshot(builder, dtpjSnapshotOffset);
   return ProjectExportReqMsg.endProjectExportReqMsg(builder);
 }
 }

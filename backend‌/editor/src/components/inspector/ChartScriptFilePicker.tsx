@@ -1,38 +1,41 @@
 import { useEffect, useRef, useState } from "react"
-import { RefreshCw, X } from "lucide-react"
+import { FilePlus2, RefreshCw, SquarePen, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { behaviorFilesApi, type BehaviorFileItem } from "@/lib/api"
-import { parseTwinExtensionLanguage } from "@/lib/cesiumCompatBridge"
 import type { DevScriptEntry } from "@/lib/editorTypes"
 
 export function attachChartScriptFile(script: DevScriptEntry, file: BehaviorFileItem): DevScriptEntry {
-  const isLuaFile = /\.lua$/i.test(file.relativePath.trim())
-  const inferredLang = isLuaFile
-    ? "lua54"
-    : parseTwinExtensionLanguage({ code: file.content })
-  const { language: _prevLanguage, ...rest } = script
-  void _prevLanguage
   return {
-    ...rest,
+    ...script,
     fileName: file.relativePath,
     code: file.content,
-    ...(inferredLang === "lua54" ? { language: "lua54" as const } : {}),
   }
 }
 
 export function ChartScriptFilePicker({
-  projectId, script, disabled, onChange, onSeedFile,
+  projectId,
+  script,
+  disabled,
+  onChange,
+  onSeedFile,
+  onCreateFile,
+  onEditCode,
+  onReloadScript,
 }: {
   projectId?: string
   script: DevScriptEntry
   disabled: boolean
   onChange: (next: DevScriptEntry) => void
   onSeedFile?: (relativePath: string, content: string) => void
+  onCreateFile?: (ext: "lua") => void | Promise<void>
+  onEditCode?: () => void
+  onReloadScript?: () => void
 }) {
+  const effectiveExt = "lua" as const
   const [refresh, setRefresh] = useState(0)
   const fetchKey = projectId ? `${projectId}:${refresh}` : null
   const [loadState, setLoadState] = useState<{
@@ -62,7 +65,7 @@ export function ChartScriptFilePicker({
       let nextFiles = result.files
       if (
         latest.id === "gradient-stack-demo"
-        && latest.fileName === "code/EchartsDemo1.js"
+        && latest.fileName === "code/EchartsDemo1.lua"
         && latest.code.trim().length > 0
         && !result.files.some((item) => item.relativePath === latest.fileName)
         && !seededRef.current.has(seedKey)
@@ -133,20 +136,59 @@ export function ChartScriptFilePicker({
             disabled={disabled}
             aria-label="清除代码文件"
             onClick={() => {
-              const { language: _prevLanguage, ...rest } = script
-              void _prevLanguage
-              onChange({ ...rest, fileName: "", code: "" })
+              onChange({ ...script, fileName: "", code: "" })
             }}
           >
             <X aria-hidden="true" />
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" size="icon-xs" disabled={disabled || !projectId || loading} aria-label="刷新代码文件列表" onClick={() => {
-          pendingRefresh.current = projectId && current ? { projectId, id: script.id, path: current, code: script.code } : null
-          setRefresh((value) => value + 1)
-        }}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={disabled || loading || (!projectId && !onReloadScript)}
+          aria-label="刷新代码文件列表"
+          title="刷新并重载代码"
+          onClick={() => {
+            if (projectId) {
+              pendingRefresh.current = current ? { projectId, id: script.id, path: current, code: script.code } : null
+              setRefresh((value) => value + 1)
+            }
+            onReloadScript?.()
+          }}
+        >
           <RefreshCw aria-hidden="true" />
         </Button>
+        {onCreateFile ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={disabled}
+            aria-label="新建代码文件"
+            title="新建代码文件"
+            onClick={() => {
+              void Promise.resolve(onCreateFile(effectiveExt)).then(() => {
+                if (projectId) setRefresh((value) => value + 1)
+              })
+            }}
+          >
+            <FilePlus2 aria-hidden="true" />
+          </Button>
+        ) : null}
+        {onEditCode ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            disabled={disabled}
+            aria-label="编辑代码"
+            title="编辑代码"
+            onClick={onEditCode}
+          >
+            <SquarePen aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
       {error ? <p role="alert" className="text-[11px] text-destructive">{error}</p> : null}
     </div>

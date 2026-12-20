@@ -58,7 +58,7 @@
       "angle": "0",
       "colors": [
         {
-          "color": "rgb(30, 126, 252)",
+          "color": "rgba(30, 126, 252, 0.22)",
           "position": 1
         }
       ]

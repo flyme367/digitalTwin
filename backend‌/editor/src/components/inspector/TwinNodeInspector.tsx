@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
@@ -756,6 +757,12 @@ function pieceSchemaCnLabel(schemaType: string): string {
       return "地形"
     case "terrain-material-layer":
       return "地形材质层"
+    case "gis-layer":
+      return "GIS层"
+    case "gis-imagery":
+      return "GIS影像"
+    case "gis-terrain":
+      return "GIS地形"
     default:
       return schemaType
   }
@@ -5592,17 +5599,45 @@ export function applyNodeSchemaOptionPatch(
       next.props!.provider = asStr(value) ?? "urlTemplate"
       break
     case "urlTemplate":
+    case "url-template":
     case "url":
     case "imageAddress":
     case "image-address": {
       const url = typeof value === "string" ? value : ""
       next.props!.urlTemplate = url
+      if (node.kind === "gisTerrain") {
+        next.props!["url-template"] = url
+        next.props!.url = url
+        break
+      }
       const isTileTemplate =
         /\{(?:z|x|y|reverseY|quadkey|bbox|s|TileMatrix|TileCol|TileRow)\}/i.test(url)
       if (!isTileTemplate) {
         next.props!.url = url
-      } else if ("url" in next.props!) {
-        delete next.props!.url
+        next.props!.imageAddress = url
+      } else {
+        if ("url" in next.props!) delete next.props!.url
+        if ("imageAddress" in next.props!) delete next.props!.imageAddress
+      }
+      break
+    }
+    case "flattenPolygons": {
+      const enabled = Boolean(value)
+      next.props!.flattenPolygons = enabled
+      if (!enabled && Array.isArray(next.props!.flattenZones)) {
+        next.props!.flattenZones = (next.props!.flattenZones as Array<{ id?: string }>).filter(
+          (z) => z?.id !== "auto-flatten-pad",
+        )
+      }
+      break
+    }
+    case "flattenHeight": {
+      const h = asNum(value, 0)
+      next.props!.flattenHeight = h
+      if (Array.isArray(next.props!.flattenZones)) {
+        next.props!.flattenZones = (
+          next.props!.flattenZones as Array<Record<string, unknown>>
+        ).map((z) => (z?.id === "auto-flatten-pad" ? { ...z, heightOffset: h } : z))
       }
       break
     }
@@ -8895,12 +8930,15 @@ export function TwinNodeInspector({
 
   const attachedFxChildren = (scene.nodes ?? []).filter(
     (n) =>
-      n.parentId === matchedNode?.id &&
-      (n.kind === "pathAnimation" ||
-        n.kind === "layerAnimation" ||
-        n.kind === "explodeAnimation" ||
-        n.props?.kitPieceType === "physics-constraint" ||
-        n.props?.kitPieceType === "animation"),
+      (n.parentId === matchedNode?.id &&
+        (n.kind === "pathAnimation" ||
+          n.kind === "layerAnimation" ||
+          n.kind === "explodeAnimation" ||
+          n.props?.kitPieceType === "physics-constraint" ||
+          n.props?.kitPieceType === "animation")) ||
+      (matchedNode &&
+        n.kind === "pathAnimation" &&
+        (n.props?.targetNodeId === matchedNode.id || n.props?.["target-id"] === matchedNode.id)),
   )
 
   if (isPlottingNode(syntheticNode)) {
@@ -9021,6 +9059,195 @@ export function TwinNodeInspector({
           <div className="px-2.5 py-2 text-[11px] text-muted-foreground">
             功能区域子组件组容器，用于统一管理 AO 区域等功能体积节点。
           </div>
+        </InspectorSection>
+      </div>
+    )
+  }
+
+  if (
+    syntheticNode.kind === "transformGroup" &&
+    (syntheticNode.props?.folderRole === "gis" || syntheticNode.id === "group-gis")
+  ) {
+    const gisProps = syntheticNode.props ?? {}
+    const readBool = (k: string, fallback = false) =>
+      typeof gisProps[k] === "boolean" ? (gisProps[k] as boolean) : fallback
+    const readStr = (k: string, fallback = "") =>
+      typeof gisProps[k] === "string" ? (gisProps[k] as string) : fallback
+    const readNum = (k: string, fallback: number) =>
+      typeof gisProps[k] === "number" && Number.isFinite(gisProps[k] as number)
+        ? (gisProps[k] as number)
+        : fallback
+    return (
+      <div className="flex w-full min-w-0 flex-col gap-px bg-background">
+        <div className="element-info flex flex-col gap-1 border-b border-border bg-background px-3 py-2.5">
+          <span
+            className="min-w-0 truncate text-[13px] font-medium text-foreground"
+            title={displayName}
+          >
+            {displayName}
+          </span>
+          <span className="text-[11px] leading-4 text-muted-foreground">
+            GIS层 | v4.7.14
+          </span>
+        </div>
+
+        <InspectorSection
+          title="基础设置"
+          open={openSections["gis-folder-basic"] ?? true}
+          onOpenChange={(o) => setSectionOpen("gis-folder-basic", o)}
+        >
+          <FieldGroup className="gap-1.5 px-2.5 py-2">
+            <PropertyRow label="是否显示" disabled={disabled}>
+              <Switch
+                size="sm"
+                checked={syntheticNode.visible !== false}
+                disabled={disabled}
+                aria-label="显示GIS层"
+                onCheckedChange={(visible) => {
+                  onUpdateScene((prev) => ({
+                    ...prev,
+                    nodes: (prev.nodes ?? []).map((n) =>
+                      n.id === syntheticNode.id ? { ...n, visible } : n,
+                    ),
+                  }))
+                }}
+              />
+            </PropertyRow>
+            <ColorPickerRow
+              id="gis-folder-globe-color"
+              label="地球颜色"
+              value={readStr("globeColor", "#0b1628")}
+              fallbackHex="#0b1628"
+              disabled={disabled}
+              onChange={(globeColor) => commitPropsPatch({ globeColor })}
+            />
+          </FieldGroup>
+        </InspectorSection>
+
+        <InspectorSection
+          title="全局Token"
+          open={openSections["gis-folder-token"] ?? true}
+          onOpenChange={(o) => setSectionOpen("gis-folder-token", o)}
+        >
+          <FieldGroup className="gap-1.5 px-2.5 py-2">
+            <PropertyRow label="Cesium Token" disabled={disabled}>
+              <Input
+                value={readStr("cesiumToken", "")}
+                placeholder="输入 Cesium Ion Token"
+                disabled={disabled}
+                aria-label="Cesium Token"
+                className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 font-mono text-[10px]"
+                onChange={(e) => commitPropsPatch({ cesiumToken: e.target.value })}
+              />
+            </PropertyRow>
+            <PropertyRow label="ArcGIS Token" disabled={disabled}>
+              <Input
+                value={readStr("arcgisToken", "")}
+                placeholder="输入 ArcGIS API Token"
+                disabled={disabled}
+                aria-label="ArcGIS Token"
+                className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 font-mono text-[10px]"
+                onChange={(e) => commitPropsPatch({ arcgisToken: e.target.value })}
+              />
+            </PropertyRow>
+          </FieldGroup>
+        </InspectorSection>
+
+        <InspectorSection
+          title="Cesium 设置"
+          open={openSections["gis-folder-cesium"] ?? true}
+          onOpenChange={(o) => setSectionOpen("gis-folder-cesium", o)}
+        >
+          <FieldGroup className="gap-1.5 px-2.5 py-2">
+            {(
+              [
+                ["地形产生遮挡", "depthTestAgainstTerrain"],
+                ["启用阴影", "shadows"],
+                ["估算法向", "enableLighting"],
+                ["显示线框", "wireframe"],
+                ["infoBox", "infoBox"],
+                ["selectionIndicator", "selectionIndicator"],
+                ["启用分割线", "splitEnabled"],
+                ["坐标转换兼容", "coordCompat"],
+              ] as const
+            ).map(([label, key]) => (
+              <PropertyRow key={key} label={label} disabled={disabled}>
+                <Switch
+                  size="sm"
+                  checked={readBool(key, false)}
+                  disabled={disabled}
+                  aria-label={`GIS层 ${label}`}
+                  onCheckedChange={(v) => commitPropsPatch({ [key]: v })}
+                />
+              </PropertyRow>
+            ))}
+          </FieldGroup>
+        </InspectorSection>
+
+        <InspectorSection
+          title="地图滤镜"
+          open={openSections["gis-folder-filter"] ?? false}
+          onOpenChange={(o) => setSectionOpen("gis-folder-filter", o)}
+        >
+          <FieldGroup className="gap-1.5 px-2.5 py-2">
+            <PropertyRow label="使用滤镜" disabled={disabled}>
+              <Switch
+                size="sm"
+                checked={readBool("useFilter", false)}
+                disabled={disabled}
+                aria-label="GIS层使用滤镜"
+                onCheckedChange={(useFilter) => commitPropsPatch({ useFilter })}
+              />
+            </PropertyRow>
+            {(
+              [
+                ["灰度", "filterGrayscale", 0, 0, 100, "%"],
+                ["反转", "filterInvert", 0, 0, 100, "%"],
+                ["深褐色", "filterSepia", 0, 0, 100, "%"],
+                ["色相旋转", "filterHueRotate", 0, 0, 360, "°"],
+                ["饱和度", "filterSaturate", 100, 0, 300, "%"],
+                ["线性乘法", "filterBrightness", 100, 0, 300, "%"],
+                ["对比度", "filterContrast", 100, 0, 300, "%"],
+              ] as const
+            ).map(([label, key, defVal, minV, maxV, unit]) => {
+              const rawVal = readNum(key, defVal)
+              const val =
+                key === "filterHueRotate" ? (((rawVal % 360) + 360) % 360) : rawVal
+              const filterCtrlDisabled = disabled || !readBool("useFilter", false)
+              return (
+                <PropertyRow key={key} label={label} disabled={filterCtrlDisabled}>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <Slider
+                      min={minV}
+                      max={maxV}
+                      step={1}
+                      disabled={filterCtrlDisabled}
+                      value={[val]}
+                      onValueChange={([v]) => commitPropsPatch({ [key]: v ?? val })}
+                      className="min-w-0 flex-1"
+                    />
+                    <Input
+                      type="number"
+                      min={minV}
+                      max={maxV}
+                      step={1}
+                      value={val}
+                      disabled={filterCtrlDisabled}
+                      aria-label={`GIS层滤镜 ${label}`}
+                      className="h-5 w-14 shrink-0 rounded-[2px] px-1 text-right text-[11px]"
+                      onChange={(e) => {
+                        const n = Number(e.target.value)
+                        if (Number.isFinite(n)) {
+                          commitPropsPatch({ [key]: Math.max(minV, Math.min(maxV, n)) })
+                        }
+                      }}
+                    />
+                    <span className="w-4 shrink-0 text-[10px] text-muted-foreground">{unit}</span>
+                  </div>
+                </PropertyRow>
+              )
+            })}
+          </FieldGroup>
         </InspectorSection>
       </div>
     )

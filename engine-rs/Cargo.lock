@@ -2453,6 +2453,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "digitaltwin-map2d"
+version = "0.1.0"
+dependencies = [
+ "digitaltwin-map2d-gis-worker",
+ "digitaltwin-scene",
+ "earcutr",
+ "egui",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "digitaltwin-map2d-gis-worker"
+version = "0.1.0"
+dependencies = [
+ "earcutr",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "digitaltwin-media"
 version = "0.1.0"
 dependencies = [
@@ -2509,6 +2533,7 @@ dependencies = [
  "digitaltwin-charts",
  "digitaltwin-controls",
  "digitaltwin-kits",
+ "digitaltwin-map2d",
  "digitaltwin-media",
  "digitaltwin-protocol",
  "digitaltwin-scene",
@@ -2547,6 +2572,7 @@ dependencies = [
  "digitaltwin-charts",
  "digitaltwin-controls",
  "digitaltwin-kits",
+ "digitaltwin-map2d",
  "digitaltwin-media",
  "digitaltwin-protocol",
  "digitaltwin-render",
@@ -2555,6 +2581,7 @@ dependencies = [
  "digitaltwin-widgets",
  "egui",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2569,6 +2596,7 @@ dependencies = [
  "digitaltwin-charts",
  "digitaltwin-controls",
  "digitaltwin-kits",
+ "digitaltwin-map2d",
  "digitaltwin-media",
  "digitaltwin-protocol",
  "digitaltwin-scene",

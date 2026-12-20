@@ -205,42 +205,45 @@ test.describe("Tier 5: Adversarial White-Box Hardening Regressions (GAP-01..GAP-
       await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
       await fillFieldByLabel(condDialog, /条件名称/, "多分组校验条件");
 
+      // Empty condition shows 请先添加条件
+      await expect(condDialog.getByText("请先添加条件").first()).toBeVisible();
+
       // Populate Group 1 validly
-      await selectDropdownByLabel(page, condDialog, /数据来源/, /指标API/);
-      const fieldInput = condDialog.locator('input[aria-label="条件字段"]').first();
-      await fieldInput.fill("category");
-      const valInput = condDialog.locator('input[aria-label="条件阈值"]').first();
-      await valInput.fill("A");
+      await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "数据来源" }).first().click();
+      await page
+        .getByRole("option", { name: /指标API/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /指标API/ }).locator('[role="option"]'))
+        .first()
+        .click();
+      await condDialog.getByRole("combobox", { name: "条件字段" }).first().click();
+      await page.getByRole("option", { name: "category", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "比较运算符" }).first().click();
+      await page.getByRole("option", { name: "等于", exact: true }).first().click();
+      await condDialog.locator('input[aria-label="条件阈值"]').first().fill("A");
 
-      // Add Group 2 and clear its field to blank ("   ") to test incomplete secondary OR group validation
+      // Add Group 2 (或者) then delete its rule -> empty group is pruned automatically
       await condDialog.getByRole("button", { name: /新建分组/ }).first().click();
-      await expect(condDialog.getByText("条件组 2")).toBeVisible();
-      await condDialog.locator('input[aria-label="条件字段"]').last().fill("   ");
-
-      // 1) Testing with blank field in Group 2 must fail with 请先添加条件
-      await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-      await expect(condDialog.getByText("请先添加条件")).toBeVisible();
-
-      // 2) Saving with blank field in Group 2 must block and keep modal open
-      await condDialog.getByRole("button", { name: /保存条件/ }).last().click();
-      await expect(condDialog).toBeVisible();
-      await expect(condDialog.getByText("请先添加条件")).toBeVisible();
-
-      // 3) Deleting the rule from Group 2 (rules: []) must STILL block saving
-      const removeRuleBtns = condDialog.locator('button[aria-label*="删除规则"]');
+      await expect(condDialog.getByText("或者").first()).toBeVisible();
+      const removeRuleBtns = condDialog.locator('button[aria-label^="删除规则"]');
       await removeRuleBtns.last().click();
-      await expect(condDialog.getByText(/暂无规则/)).toBeVisible();
-      await condDialog.getByRole("button", { name: /保存条件/ }).last().click();
-      await expect(condDialog).toBeVisible();
-      await expect(condDialog.getByText("请先添加条件")).toBeVisible();
+      await expect(condDialog.getByText("或者")).toHaveCount(0);
 
-      // 4) Adding a valid rule in Group 2 unblocks testing and saving
-      await condDialog.getByRole("button", { name: /新建条件/ }).last().click();
-      await condDialog.locator('input[aria-label="条件字段"]').last().fill("category");
+      // Re-add Group 2 with valid rule and save cleanly
+      await condDialog.getByRole("button", { name: /新建分组/ }).first().click();
+      await expect(condDialog.getByText("或者").first()).toBeVisible();
+      await condDialog.getByRole("combobox", { name: "数据来源" }).last().click();
+      await page
+        .getByRole("option", { name: /指标API/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /指标API/ }).locator('[role="option"]'))
+        .first()
+        .click();
+      await condDialog.getByRole("combobox", { name: "条件字段" }).last().click();
+      await page.getByRole("option", { name: "category", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "比较运算符" }).last().click();
+      await page.getByRole("option", { name: "等于", exact: true }).first().click();
       await condDialog.locator('input[aria-label="条件阈值"]').last().fill("B");
-      await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-      await expect(condDialog.getByText(/当前条件评估结果/)).toBeVisible();
-      await condDialog.getByRole("button", { name: /保存条件/ }).last().click();
+      await condDialog.getByRole("button", { name: /保存条件|确认/ }).last().click();
       await expect(condDialog).toBeHidden();
 
       errorGate.assertClean();
@@ -1021,10 +1024,19 @@ test.describe("Tier 5: Adversarial White-Box Hardening Regressions (GAP-01..GAP-
       const condDialog = await openDataConditionsDialog(page);
       await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
       await fillFieldByLabel(condDialog, /条件名称/, "SQL源引用条件");
-      await selectDropdownByLabel(page, condDialog, /数据来源/, /MySQL_SQL_Probe/);
-      await condDialog.locator('input[aria-label="条件字段"]').first().fill("region");
+      await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "数据来源" }).first().click();
+      await page
+        .getByRole("option", { name: /MySQL_SQL_Probe/ })
+        .or(page.locator('[role="group"]').filter({ hasText: /MySQL_SQL_Probe/ }).locator('[role="option"]'))
+        .first()
+        .click();
+      await condDialog.getByRole("combobox", { name: "条件字段" }).first().click();
+      await page.getByRole("option", { name: "region", exact: true }).first().click();
+      await condDialog.getByRole("combobox", { name: "比较运算符" }).first().click();
+      await page.getByRole("option", { name: "等于", exact: true }).first().click();
       await condDialog.locator('input[aria-label="条件阈值"]').first().fill("华东");
-      await condDialog.getByRole("button", { name: /保存条件/ }).last().click();
+      await condDialog.getByRole("button", { name: /保存条件|确认/ }).last().click();
       await expect(condDialog).toBeHidden();
 
       // 2. Edit SQL to SELECT category, amount WITHOUT clicking 预览, click 确定 directly
@@ -1050,18 +1062,23 @@ test.describe("Tier 5: Adversarial White-Box Hardening Regressions (GAP-01..GAP-
       // Verify 替换数据源 after unpreviewed SQL edit lists category & amount, NOT id/region
       await editDialog1.getByRole("button", { name: /替换数据源/ }).first().click();
       const replaceCheckbox1 = editDialog1
-        .locator("label")
-        .filter({ hasText: "MySQL_SQL_Probe" })
-        .locator('input[type="checkbox"]')
+        .getByRole("checkbox", { name: "全选 MySQL_SQL_Probe" })
+        .or(
+          editDialog1
+            .locator('[data-testid^="replace-source-card-"]')
+            .filter({ hasText: "MySQL_SQL_Probe" })
+            .locator('input[type="checkbox"]'),
+        )
         .first();
       await replaceCheckbox1.check();
       await editDialog1.getByRole("button", { name: "下一步", exact: true }).first().click();
       const mapDialog1 = getSubDialog(page, /设置数据字段映射/);
       await expect(mapDialog1).toBeVisible();
-      await expect(mapDialog1.locator("td").filter({ hasText: /^category$/ }).first()).toBeVisible();
-      await expect(mapDialog1.locator("td").filter({ hasText: /^amount$/ }).first()).toBeVisible();
-      await expect(mapDialog1.locator("td").filter({ hasText: /^id$/ })).toHaveCount(0);
-      await expect(mapDialog1.locator("td").filter({ hasText: /^region$/ })).toHaveCount(0);
+      await selectDropdownByLabel(page, mapDialog1, /目标数据表/, /Target_API/);
+      await expect(mapDialog1.locator("tbody tr td:first-child").getByText("category", { exact: true }).first()).toBeVisible();
+      await expect(mapDialog1.locator("tbody tr td:first-child").getByText("amount", { exact: true }).first()).toBeVisible();
+      await expect(mapDialog1.locator("tbody tr td:first-child").getByText("id", { exact: true })).toHaveCount(0);
+      await expect(mapDialog1.locator("tbody tr td:first-child").getByText("region", { exact: true })).toHaveCount(0);
       await mapDialog1.getByRole("button", { name: /^取消$/ }).first().click();
       await expect(mapDialog1).toBeHidden();
 
@@ -1080,18 +1097,23 @@ test.describe("Tier 5: Adversarial White-Box Hardening Regressions (GAP-01..GAP-
 
       await editDialog1.getByRole("button", { name: /替换数据源/ }).first().click();
       const replaceCheckbox2 = editDialog1
-        .locator("label")
-        .filter({ hasText: "MySQL_SQL_Probe" })
-        .locator('input[type="checkbox"]')
+        .getByRole("checkbox", { name: "全选 MySQL_SQL_Probe" })
+        .or(
+          editDialog1
+            .locator('[data-testid^="replace-source-card-"]')
+            .filter({ hasText: "MySQL_SQL_Probe" })
+            .locator('input[type="checkbox"]'),
+        )
         .first();
       await replaceCheckbox2.check();
       await editDialog1.getByRole("button", { name: "下一步", exact: true }).first().click();
       const mapDialog2 = getSubDialog(page, /设置数据字段映射/);
       await expect(mapDialog2).toBeVisible();
-      await expect(mapDialog2.locator("td").filter({ hasText: /^region$/ }).first()).toBeVisible();
-      await expect(mapDialog2.locator("td").filter({ hasText: /^orders$/ }).first()).toBeVisible();
-      await expect(mapDialog2.locator("td").filter({ hasText: /^category$/ })).toHaveCount(0);
-      await expect(mapDialog2.locator("td").filter({ hasText: /^amount$/ })).toHaveCount(0);
+      await selectDropdownByLabel(page, mapDialog2, /目标数据表/, /Target_API/);
+      await expect(mapDialog2.locator("tbody tr td:first-child").getByText("region", { exact: true }).first()).toBeVisible();
+      await expect(mapDialog2.locator("tbody tr td:first-child").getByText("orders", { exact: true }).first()).toBeVisible();
+      await expect(mapDialog2.locator("tbody tr td:first-child").getByText("category", { exact: true })).toHaveCount(0);
+      await expect(mapDialog2.locator("tbody tr td:first-child").getByText("amount", { exact: true })).toHaveCount(0);
       await mapDialog2.getByRole("button", { name: /^取消$/ }).first().click();
       await expect(mapDialog2).toBeHidden();
       await commitMainDataDialog(editDialog1);

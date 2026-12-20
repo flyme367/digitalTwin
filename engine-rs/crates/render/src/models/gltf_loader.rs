@@ -17,8 +17,8 @@ use bevy::{
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };
 use digitaltwin_scene::{
-    TwinFaceCameraMode, TwinNodePayload, TwinPropValue, TwinSceneDocument, TwinSceneNode,
-    twin_v2::TwinMaterialKind,
+    TwinFaceCameraMode, TwinMaterialDef, TwinNodePayload, TwinPropValue, TwinSceneDocument,
+    TwinSceneNode, twin_v2::TwinMaterialKind,
 };
 
 use crate::{
@@ -712,6 +712,30 @@ pub fn spawn_gltf_model_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             pbr_ext_upgrade: child_pbr_upgrade,
         };
         if has_multi_bound_mats {
+            let per_mat_specific: Vec<Vec<&str>> = bound_mat_ids
+                .iter()
+                .map(|mat_id| {
+                    ctx.material_map
+                        .get(*mat_id)
+                        .copied()
+                        .map(extract_specific_gltf_mesh_names)
+                        .unwrap_or_default()
+                })
+                .collect();
+            let mut specific_name_counts: HashMap<&str, usize> = HashMap::new();
+            for names in &per_mat_specific {
+                for name in names {
+                    *specific_name_counts.entry(*name).or_insert(0) += 1;
+                }
+            }
+            let any_unique_single_leaf_keys = inline_leaf_count == 1
+                && per_mat_specific.iter().any(|names| {
+                    names
+                        .iter()
+                        .any(|n| specific_name_counts.get(n).copied().unwrap_or(0) == 1)
+                });
+            let prim_prefix = format!("{mesh_key}_primitive");
+
             for (fallback_idx, mat_id) in bound_mat_ids.iter().enumerate() {
                 let mut prim_node = child.clone();
                 prim_node.opacity = 1.0;
@@ -733,25 +757,58 @@ pub fn spawn_gltf_model_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                     }
                     u.extension.uniforms.decal_meta.x = if receive_decals { 1.0 } else { 0.0 };
                 }
-                let prim_idx = ctx
-                    .material_map
-                    .get(*mat_id)
-                    .and_then(|m| match m.extra_props.get("gltfMaterialIndex") {
-                        Some(TwinPropValue::Int(i)) if *i >= 0 => usize::try_from(*i).ok(),
-                        Some(TwinPropValue::Float(f)) if f.is_finite() && *f >= 0.0 => {
-                            Some(*f as usize)
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or(fallback_idx);
                 let mut prim_entry = entry.clone();
                 prim_entry.override_material = Some(prim_handle);
                 prim_entry.pbr_ext_upgrade = prim_upgrade;
-                sub_mesh_overrides.insert(
-                    format!("{mesh_key}_primitive{prim_idx}"),
-                    prim_entry.clone(),
-                );
-                sub_mesh_overrides.insert(format!("__prim_idx:{prim_idx}"), prim_entry);
+
+                let local_prim_keys: Vec<&str> = per_mat_specific[fallback_idx]
+                    .iter()
+                    .copied()
+                    .filter(|name| name.starts_with(&prim_prefix))
+                    .collect();
+                if !local_prim_keys.is_empty() {
+                    // Explicit per-primitive routing from `extractGlbPbrMaterials` (e.g.
+                    // `男学生_head_primitive0..4`): bind only this leaf's local primitive keys
+                    // without leaking global `gltfMaterialIndex` or `__prim_idx:*` across siblings.
+                    for key in local_prim_keys {
+                        sub_mesh_overrides.insert((*key).to_owned(), prim_entry.clone());
+                    }
+                } else if any_unique_single_leaf_keys {
+                    // Single fallback leaf wrapping a multi-mesh GLB (e.g. `救护车_主体网格`):
+                    // route each material by its exact non-colliding `gltfMeshNames` instead of
+                    // matching traversal `mesh_index` via `__prim_idx:*`.
+                    for key in &per_mat_specific[fallback_idx] {
+                        if specific_name_counts.get(key).copied().unwrap_or(0) == 1 {
+                            sub_mesh_overrides
+                                .entry((*key).to_owned())
+                                .or_insert_with(|| prim_entry.clone());
+                        }
+                    }
+                } else if inline_leaf_count == 1 {
+                    // Single-leaf multi-primitive fallback with no `gltfMeshNames` (e.g. rocks).
+                    let prim_idx = ctx
+                        .material_map
+                        .get(*mat_id)
+                        .and_then(|m| match m.extra_props.get("gltfMaterialIndex") {
+                            Some(TwinPropValue::Int(i)) if *i >= 0 => usize::try_from(*i).ok(),
+                            Some(TwinPropValue::Float(f)) if f.is_finite() && *f >= 0.0 => {
+                                Some(*f as usize)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or(fallback_idx);
+                    sub_mesh_overrides.insert(
+                        format!("{mesh_key}_primitive{prim_idx}"),
+                        prim_entry.clone(),
+                    );
+                    sub_mesh_overrides.insert(format!("__prim_idx:{prim_idx}"), prim_entry);
+                } else {
+                    // Multi-leaf fallback without `gltfMeshNames`: use local primitive index only.
+                    sub_mesh_overrides.insert(
+                        format!("{mesh_key}_primitive{fallback_idx}"),
+                        prim_entry,
+                    );
+                }
             }
         }
         sub_mesh_overrides.insert(mesh_key.to_owned(), entry.clone());
@@ -783,14 +840,7 @@ pub fn spawn_gltf_model_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             let Some(mat_def) = ctx.material_map.get(*mat_id) else {
                 continue;
             };
-            let mesh_names: Vec<&str> = match mat_def.extra_props.get("gltfMeshNames") {
-                Some(TwinPropValue::StrList(list)) => list
-                    .iter()
-                    .map(|s| s.trim())
-                    .filter(|s| !s.is_empty())
-                    .collect(),
-                _ => Vec::new(),
-            };
+            let mesh_names = extract_specific_gltf_mesh_names(mat_def);
             if mesh_names.is_empty() {
                 continue;
             }
@@ -939,6 +989,30 @@ fn mark_pending_gltf_failed(
             reason,
         );
     }
+}
+
+/// Extracts `gltfMeshNames` from a material definition, filtering out bare parent mesh aliases
+/// `M` whenever the same material already targets explicit `M_primitive*` entries.
+fn extract_specific_gltf_mesh_names(mat_def: &TwinMaterialDef) -> Vec<&str> {
+    let raw_names: Vec<&str> = match mat_def.extra_props.get("gltfMeshNames") {
+        Some(TwinPropValue::StrList(list)) => list
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    };
+    raw_names
+        .iter()
+        .copied()
+        .filter(|name| {
+            if name.contains("_primitive") {
+                return true;
+            }
+            let prefix = format!("{name}_primitive");
+            !raw_names.iter().any(|other| other.starts_with(&prefix))
+        })
+        .collect()
 }
 
 /// Polls pending `GltfModel` entities against [`BinaryAssetHub`], [`AssetServer`], and [`ModelsMeshCache`].
@@ -5322,5 +5396,555 @@ mod tests {
         }
         assert_eq!(antenna_no_cull, Some(true));
         assert_eq!(shed_no_cull, Some(false));
+    }
+
+    #[test]
+    fn multi_leaf_multi_material_character_binds_exact_primitives_without_global_prim_idx_leak() {
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::world_serialization::{WorldAsset, WorldSerializationPlugin};
+        use digitaltwin_scene::{
+            TwinMaterialDef, TwinNodeKind, TwinNodePayload, TwinPbrMaterialConfig,
+            twin_v2::TwinMaterialKind,
+        };
+
+        let make_mat = |id: &str, name: &str, hex: &str, idx: i64, mesh_names: &[&str]| {
+            let mut m = TwinMaterialDef {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                kind: TwinMaterialKind::Pbr,
+                pbr: Some(TwinPbrMaterialConfig {
+                    albedo_color: hex.to_owned(),
+                    metallic: 0.0,
+                    roughness: 0.6,
+                    ..TwinPbrMaterialConfig::default()
+                }),
+                ..TwinMaterialDef::default()
+            };
+            m.extra_props
+                .insert("gltfMaterialIndex".to_owned(), TwinPropValue::Int(idx));
+            m.extra_props.insert(
+                "gltfMeshNames".to_owned(),
+                TwinPropValue::StrList(mesh_names.iter().map(|s| (*s).to_owned()).collect()),
+            );
+            m
+        };
+
+        // Mirrors operator.glb / male-student.glb global material indices & multi-primitive meshes:
+        // head has local primitives 0=skin (mat 1), 1=eye (mat 4);
+        // leg_l has local primitives 0=navy_pants (mat 8), 1=boot_tan (mat 10);
+        // torso has vest_orange (mat 11) which previously leaked into `__prim_idx:11` and turned legs orange.
+        let mat_navy = make_mat(
+            "mat-navy",
+            "navy",
+            "#1c2c4a",
+            0,
+            &["操作员_arm_l_primitive0", "操作员_arm_l"],
+        );
+        let mat_skin = make_mat(
+            "mat-skin",
+            "skin",
+            "#e8b89a",
+            1,
+            &[
+                "操作员_arm_l_primitive1",
+                "操作员_arm_l",
+                "操作员_head_primitive0",
+                "操作员_head",
+            ],
+        );
+        let mat_eye = make_mat(
+            "mat-eye",
+            "eye",
+            "#111111",
+            4,
+            &["操作员_head_primitive1", "操作员_head"],
+        );
+        let mat_pants = make_mat(
+            "mat-pants",
+            "navy_pants",
+            "#1b2a44",
+            8,
+            &[
+                "操作员_leg_l_primitive0",
+                "操作员_leg_l",
+                "操作员_torso_primitive0",
+                "操作员_torso",
+            ],
+        );
+        let mat_boot = make_mat(
+            "mat-boot",
+            "boot_tan",
+            "#8c542c",
+            10,
+            &["操作员_leg_l_primitive1", "操作员_leg_l"],
+        );
+        let mat_vest = make_mat(
+            "mat-vest",
+            "vest_orange",
+            "#f05a10",
+            11,
+            &["操作员_torso_primitive1", "操作员_torso"],
+        );
+
+        let mut piece = TwinSceneNode {
+            id: "op-piece".to_owned(),
+            name: "操作员1".to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: "/kits/modellib/glb/people-animals/operator.glb".to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        piece.extra_props.insert(
+            "kitPieceType".to_owned(),
+            TwinPropValue::Str("model-piece-v2".to_owned()),
+        );
+
+        let make_leaf = |id: &str, name: &str, primary: &str, bound: &[&str]| {
+            let mut n = TwinSceneNode {
+                id: id.to_owned(),
+                parent_id: Some("op-piece".to_owned()),
+                name: name.to_owned(),
+                kind: TwinNodeKind::TransformGroup,
+                visible: true,
+                material_id: Some(primary.to_owned()),
+                ..TwinSceneNode::default()
+            };
+            n.extra_props.insert(
+                "kitPieceType".to_owned(),
+                TwinPropValue::Str("inline-library-mesh".to_owned()),
+            );
+            n.extra_props.insert(
+                "gltfMeshName".to_owned(),
+                TwinPropValue::Str(name.to_owned()),
+            );
+            n.extra_props.insert(
+                "boundMaterialIds".to_owned(),
+                TwinPropValue::StrList(bound.iter().map(|s| (*s).to_owned()).collect()),
+            );
+            n
+        };
+
+        let leaf_arm = make_leaf("op-arm-l", "操作员_arm_l", "mat-navy", &["mat-navy", "mat-skin"]);
+        let leaf_head = make_leaf("op-head", "操作员_head", "mat-skin", &["mat-skin", "mat-eye"]);
+        let leaf_leg = make_leaf("op-leg-l", "操作员_leg_l", "mat-pants", &["mat-pants", "mat-boot"]);
+        let leaf_torso = make_leaf("op-torso", "操作员_torso", "mat-pants", &["mat-pants", "mat-vest"]);
+
+        let doc = TwinSceneDocument {
+            nodes: vec![piece.clone(), leaf_arm, leaf_head, leaf_leg, leaf_torso],
+            materials: vec![mat_navy, mat_skin, mat_eye, mat_pants, mat_boot, mat_vest],
+            ..TwinSceneDocument::default()
+        };
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            TransformPlugin,
+            WorldSerializationPlugin,
+        ));
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.register_type::<Mesh3d>();
+        app.register_type::<MeshMaterial3d<StandardMaterial>>();
+        app.register_type::<GltfMeshName>();
+        app.register_type::<Name>();
+        app.register_type::<ChildOf>();
+        app.register_type::<Children>();
+        app.register_type::<Transform>();
+        app.register_type::<GlobalTransform>();
+        app.register_type::<TransformTreeChanged>();
+        app.register_type::<Visibility>();
+        app.register_type::<InheritedVisibility>();
+        app.register_type::<ViewVisibility>();
+        app.register_type::<bevy::camera::visibility::VisibilityClass>();
+        app.add_observer(on_gltf_world_instance_ready);
+
+        let piece_clone = piece.clone();
+        let doc_clone = doc.clone();
+        let root_ent = app
+            .world_mut()
+            .run_system_once(
+                move |mut commands: Commands,
+                      mut meshes: ResMut<Assets<Mesh>>,
+                      mut materials: ResMut<Assets<StandardMaterial>>| {
+                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                        .materials
+                        .iter()
+                        .map(|m| (m.id.as_str(), m))
+                        .collect();
+                    let mut vis_reg = NodeVisualRegistry::default();
+                    super::spawn_gltf_model_node(&mut super::NodeSpawnContext {
+                        slot: 0,
+                        render_layer: RenderLayers::layer(0),
+                        node: &piece_clone,
+                        twin_doc: &doc_clone,
+                        material_map: &mat_map,
+                        parent_entity: None,
+                        local_transform: Transform::IDENTITY,
+                        world_transform: Transform::IDENTITY,
+                        is_night: false,
+                        plot_scale: 1.0,
+                        weather_mods: Default::default(),
+                        selected: false,
+                        hovered: false,
+                        commands: &mut commands,
+                        meshes: &mut meshes,
+                        materials: &mut materials,
+                        binary_hub: None,
+                        visual_registry: &mut vis_reg,
+                        fx_diagnostics: None,
+                    });
+                    vis_reg
+                        .get(0, &piece_clone.id)
+                        .and_then(|r| r.root_entity)
+                        .expect("spawned operator root")
+                },
+            )
+            .expect("spawn operator");
+
+        let pending = app
+            .world()
+            .entity(root_ent)
+            .get::<PendingGltfModel>()
+            .expect("PendingGltfModel");
+        assert!(
+            !pending
+                .sub_mesh_overrides
+                .keys()
+                .any(|k| k.starts_with("__prim_idx:")),
+            "multi-leaf character must never leak global __prim_idx overrides: {:?}",
+            pending.sub_mesh_overrides.keys().collect::<Vec<_>>()
+        );
+
+        let dummy_mesh = app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(Mesh::from(Cuboid::new(1.0, 1.0, 1.0)));
+        let orig_mat = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+
+        let mut sub_world = World::new();
+        let spawn_part = |w: &mut World, part_name: &str, prim_labels: &[&str]| {
+            let parent = w
+                .spawn((
+                    Name::new(part_name.to_owned()),
+                    Transform::IDENTITY,
+                    Visibility::Inherited,
+                ))
+                .id();
+            for label in prim_labels {
+                w.spawn((
+                    Name::new((*label).to_owned()),
+                    GltfMeshName(part_name.to_owned()),
+                    Mesh3d(dummy_mesh.clone()),
+                    MeshMaterial3d(orig_mat.clone()),
+                    Transform::IDENTITY,
+                    Visibility::Inherited,
+                    ChildOf(parent),
+                ));
+            }
+        };
+        // Spawn arm (2 prims -> idx 0,1), extra dummy meshes to push head/leg indices, then head & leg & torso.
+        spawn_part(&mut sub_world, "操作员_arm_l", &["arm_sleeve", "arm_hand"]);
+        spawn_part(&mut sub_world, "操作员_head", &["head_skin", "head_eye"]);
+        spawn_part(&mut sub_world, "操作员_leg_l", &["leg_pants", "leg_boot"]);
+        spawn_part(&mut sub_world, "操作员_torso", &["torso_pants", "torso_vest"]);
+
+        let world_asset_h = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(sub_world));
+        app.world_mut()
+            .entity_mut(root_ent)
+            .insert(WorldAssetRoot(world_asset_h));
+        app.update();
+        app.update();
+        app.update();
+
+        let world = app.world_mut();
+        let pairs: Vec<(String, Handle<StandardMaterial>)> = world
+            .query::<(&Name, &MeshMaterial3d<StandardMaterial>)>()
+            .iter(world)
+            .map(|(n, h)| (n.as_str().to_owned(), h.0.clone()))
+            .collect();
+        let mats = app.world().resource::<Assets<StandardMaterial>>();
+        let color_of = |label: &str| {
+            let h = pairs
+                .iter()
+                .find(|(n, _)| n == label)
+                .map(|(_, h)| h)
+                .expect("primitive spawned");
+            mats.get(h).expect("mat exists").base_color.to_srgba()
+        };
+        let face = color_of("head_skin");
+        let eye = color_of("head_eye");
+        let leg = color_of("leg_pants");
+        let vest = color_of("torso_vest");
+        assert!(
+            face.red > 0.80 && face.green > 0.65 && face.blue > 0.50,
+            "head_skin must stay peach skin (#e8b89a), got {:?}",
+            face
+        );
+        assert!(
+            eye.red < 0.15 && eye.green < 0.15 && eye.blue < 0.15,
+            "head_eye must stay dark eye (#111111), got {:?}",
+            eye
+        );
+        assert!(
+            leg.blue > leg.red && leg.red < 0.25,
+            "leg_pants must stay dark navy (#1b2a44), NOT vest orange, got {:?}",
+            leg
+        );
+        assert!(
+            vest.red > 0.85 && vest.green < 0.45 && vest.blue < 0.15,
+            "torso_vest must stay hi-vis orange (#f05a10), got {:?}",
+            vest
+        );
+    }
+
+    #[test]
+    fn single_fallback_leaf_multi_mesh_vehicle_routes_by_gltf_mesh_names_not_mesh_index() {
+        use bevy::ecs::system::RunSystemOnce;
+        use bevy::world_serialization::{WorldAsset, WorldSerializationPlugin};
+        use digitaltwin_scene::{
+            TwinMaterialDef, TwinNodeKind, TwinNodePayload, TwinPbrMaterialConfig,
+            twin_v2::TwinMaterialKind,
+        };
+
+        let make_mat = |id: &str, name: &str, hex: &str, idx: i64, mesh_names: &[&str]| {
+            let mut m = TwinMaterialDef {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                kind: TwinMaterialKind::Pbr,
+                pbr: Some(TwinPbrMaterialConfig {
+                    albedo_color: hex.to_owned(),
+                    metallic: 0.0,
+                    roughness: 0.4,
+                    ..TwinPbrMaterialConfig::default()
+                }),
+                ..TwinMaterialDef::default()
+            };
+            m.extra_props
+                .insert("gltfMaterialIndex".to_owned(), TwinPropValue::Int(idx));
+            m.extra_props.insert(
+                "gltfMeshNames".to_owned(),
+                TwinPropValue::StrList(mesh_names.iter().map(|s| (*s).to_owned()).collect()),
+            );
+            m
+        };
+
+        // Mirrors 3d-lib-ambulance fallback leaf (`救护车_主体网格`) where traversal mesh_index
+        // does NOT match gltfMaterialIndex: cross_h is mesh[1] (should be red), f_bump is mesh[2]
+        // (should be dark trim, NOT blue lightbar at material[2]!).
+        let mat_red = make_mat("mat-red", "amb_red", "#cc1818", 0, &["SM_cross_h"]);
+        let mat_trim = make_mat("mat-trim", "trim", "#1e2228", 1, &["SM_f_bump"]);
+        let mat_blue = make_mat("mat-blue", "amb_lbb", "#1050f5", 2, &["SM_lightbar_b"]);
+
+        let mut piece = TwinSceneNode {
+            id: "amb-piece".to_owned(),
+            name: "救护车1".to_owned(),
+            kind: TwinNodeKind::GltfModel,
+            visible: true,
+            payload: Some(TwinNodePayload::GltfModel {
+                model_url: "/kits/modellib/glb/vehicles/ambulance.glb".to_owned(),
+                show_sub_elements: true,
+                clipping_enabled: false,
+                clipping_normal: [0.0, 1.0, 0.0],
+                clipping_distance: 0.0,
+                animation_clips: Vec::new(),
+                active_clip: None,
+            }),
+            ..TwinSceneNode::default()
+        };
+        piece.extra_props.insert(
+            "kitPieceType".to_owned(),
+            TwinPropValue::Str("model-piece-v2".to_owned()),
+        );
+
+        let mut fallback_leaf = TwinSceneNode {
+            id: "amb-fallback-leaf".to_owned(),
+            parent_id: Some("amb-piece".to_owned()),
+            name: "救护车_主体网格".to_owned(),
+            kind: TwinNodeKind::TransformGroup,
+            visible: true,
+            ..TwinSceneNode::default()
+        };
+        fallback_leaf.extra_props.insert(
+            "kitPieceType".to_owned(),
+            TwinPropValue::Str("inline-library-mesh".to_owned()),
+        );
+        fallback_leaf.extra_props.insert(
+            "boundMaterialIds".to_owned(),
+            TwinPropValue::StrList(vec![
+                "mat-red".to_owned(),
+                "mat-trim".to_owned(),
+                "mat-blue".to_owned(),
+            ]),
+        );
+
+        let doc = TwinSceneDocument {
+            nodes: vec![piece.clone(), fallback_leaf],
+            materials: vec![mat_red, mat_trim, mat_blue],
+            ..TwinSceneDocument::default()
+        };
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            TransformPlugin,
+            WorldSerializationPlugin,
+        ));
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.register_type::<Mesh3d>();
+        app.register_type::<MeshMaterial3d<StandardMaterial>>();
+        app.register_type::<GltfMeshName>();
+        app.register_type::<Name>();
+        app.register_type::<ChildOf>();
+        app.register_type::<Children>();
+        app.register_type::<Transform>();
+        app.register_type::<GlobalTransform>();
+        app.register_type::<TransformTreeChanged>();
+        app.register_type::<Visibility>();
+        app.register_type::<InheritedVisibility>();
+        app.register_type::<ViewVisibility>();
+        app.register_type::<bevy::camera::visibility::VisibilityClass>();
+        app.add_observer(on_gltf_world_instance_ready);
+
+        let piece_clone = piece.clone();
+        let doc_clone = doc.clone();
+        let root_ent = app
+            .world_mut()
+            .run_system_once(
+                move |mut commands: Commands,
+                      mut meshes: ResMut<Assets<Mesh>>,
+                      mut materials: ResMut<Assets<StandardMaterial>>| {
+                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                        .materials
+                        .iter()
+                        .map(|m| (m.id.as_str(), m))
+                        .collect();
+                    let mut vis_reg = NodeVisualRegistry::default();
+                    super::spawn_gltf_model_node(&mut super::NodeSpawnContext {
+                        slot: 0,
+                        render_layer: RenderLayers::layer(0),
+                        node: &piece_clone,
+                        twin_doc: &doc_clone,
+                        material_map: &mat_map,
+                        parent_entity: None,
+                        local_transform: Transform::IDENTITY,
+                        world_transform: Transform::IDENTITY,
+                        is_night: false,
+                        plot_scale: 1.0,
+                        weather_mods: Default::default(),
+                        selected: false,
+                        hovered: false,
+                        commands: &mut commands,
+                        meshes: &mut meshes,
+                        materials: &mut materials,
+                        binary_hub: None,
+                        visual_registry: &mut vis_reg,
+                        fx_diagnostics: None,
+                    });
+                    vis_reg
+                        .get(0, &piece_clone.id)
+                        .and_then(|r| r.root_entity)
+                        .expect("spawned ambulance root")
+                },
+            )
+            .expect("spawn ambulance");
+
+        let dummy_mesh = app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(Mesh::from(Cuboid::new(1.0, 1.0, 1.0)));
+        let orig_mat = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+
+        let mut sub_world = World::new();
+        // Deliberately order meshes so traversal index != material index:
+        // mesh_index 0 = SM_lightbar_b (mat 2), mesh_index 1 = SM_cross_h (mat 0), mesh_index 2 = SM_f_bump (mat 1).
+        for (node_name, prim_name) in [
+            ("SM_lightbar_b", "prim_lightbar"),
+            ("SM_cross_h", "prim_cross"),
+            ("SM_f_bump", "prim_bumper"),
+        ] {
+            let parent = sub_world
+                .spawn((
+                    Name::new(node_name.to_owned()),
+                    Transform::IDENTITY,
+                    Visibility::Inherited,
+                ))
+                .id();
+            sub_world.spawn((
+                Name::new(prim_name.to_owned()),
+                GltfMeshName(format!("{node_name}.001")),
+                Mesh3d(dummy_mesh.clone()),
+                MeshMaterial3d(orig_mat.clone()),
+                Transform::IDENTITY,
+                Visibility::Inherited,
+                ChildOf(parent),
+            ));
+        }
+
+        let world_asset_h = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(sub_world));
+        app.world_mut()
+            .entity_mut(root_ent)
+            .insert(WorldAssetRoot(world_asset_h));
+        app.update();
+        app.update();
+        app.update();
+
+        let world = app.world_mut();
+        let pairs: Vec<(String, Handle<StandardMaterial>)> = world
+            .query::<(&Name, &MeshMaterial3d<StandardMaterial>)>()
+            .iter(world)
+            .map(|(n, h)| (n.as_str().to_owned(), h.0.clone()))
+            .collect();
+        let mats = app.world().resource::<Assets<StandardMaterial>>();
+        let color_of = |label: &str| {
+            let h = pairs
+                .iter()
+                .find(|(n, _)| n == label)
+                .map(|(_, h)| h)
+                .expect("mesh spawned");
+            mats.get(h).expect("mat exists").base_color.to_srgba()
+        };
+        let bumper = color_of("prim_bumper");
+        let cross = color_of("prim_cross");
+        let lightbar = color_of("prim_lightbar");
+        assert!(
+            bumper.red < 0.20 && bumper.green < 0.22 && bumper.blue < 0.25,
+            "front bumper must stay dark trim (#1e2228), NOT blue lightbar, got {:?}",
+            bumper
+        );
+        assert!(
+            cross.red > 0.70 && cross.green < 0.20 && cross.blue < 0.20,
+            "side red cross must stay bright red (#cc1818), got {:?}",
+            cross
+        );
+        assert!(
+            lightbar.blue > 0.85 && lightbar.red < 0.20,
+            "blue lightbar must stay bright blue (#1050f5), got {:?}",
+            lightbar
+        );
     }
 }

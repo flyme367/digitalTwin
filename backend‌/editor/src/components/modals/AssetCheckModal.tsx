@@ -1,18 +1,34 @@
-import { useMemo, useState } from "react"
-import { AlertTriangle, CheckCircle2, Crosshair, RefreshCw, XCircle } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
+import { ArrowDown, ArrowUp, Loader2, X } from "lucide-react"
+import {
+  OpResourceLocateIcon,
+  OpResourceReplaceIcon,
+} from "@/components/OperationMenuIcons"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  IMAGE_REPLACE_ACCEPT,
+  VIDEO_REPLACE_ACCEPT,
+  collectProjectResources,
+  extractResourceDisplayName,
+  formatResourceBytes,
+  formatResourceResolution,
+  formatVideoBitRate,
+  probeProjectResourceMetadata,
+  sortProjectResources,
+  type ProjectResourceEntry,
+  type ProjectResourceSortOrder,
+  type ProjectResourceSortProp,
+  type ProjectResourceTab,
+} from "@/lib/projectResourceCheck"
 import { collectKitTextureUrls } from "@/kits/runtime"
 import type { DataSourceDef } from "@/lib/api"
 import { isWhaleTwinPreset, type EditableBoard, type EditableLayer } from "@/lib/editorTypes"
@@ -605,142 +621,349 @@ export type AssetCheckModalProps = {
   backboard?: EditableBoard | null
   dataSources?: DataSourceDef[]
   onJumpToLayer: (boardId: string, role: AssetBoardRole, layerId?: string) => void
+  onReplaceAsset?: (
+    entry: ProjectResourceEntry,
+    file: File,
+  ) => Promise<string | null | undefined> | string | null | undefined
 }
 
-export function AssetCheckModal({
-  open,
+function nextSortState(
+  currentProp: ProjectResourceSortProp,
+  currentOrder: ProjectResourceSortOrder,
+  clickedProp: ProjectResourceSortProp,
+): { prop: ProjectResourceSortProp; order: ProjectResourceSortOrder } {
+  if (currentProp !== clickedProp) {
+    return { prop: clickedProp, order: "descending" }
+  }
+  if (currentOrder === "descending") return { prop: clickedProp, order: "ascending" }
+  if (currentOrder === "ascending") return { prop: clickedProp, order: null }
+  return { prop: clickedProp, order: "descending" }
+}
+
+function SortCaret({ active, order }: { active: boolean; order: ProjectResourceSortOrder }) {
+  return (
+    <span className="ml-1 inline-flex flex-col leading-none">
+      <ArrowUp
+        aria-hidden="true"
+        className={cn(
+          "size-2.5 -mb-0.5",
+          active && order === "ascending" ? "text-foreground" : "text-muted-foreground/45",
+        )}
+      />
+      <ArrowDown
+        aria-hidden="true"
+        className={cn(
+          "size-2.5 -mt-0.5",
+          active && order === "descending" ? "text-foreground" : "text-muted-foreground/45",
+        )}
+      />
+    </span>
+  )
+}
+
+export function AssetCheckModal(props: AssetCheckModalProps) {
+  const { open, onOpenChange } = props
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[408px] max-h-[82dvh] w-[764px] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[764px]"
+      >
+        <DialogHeader className="relative flex shrink-0 flex-row items-center justify-between border-b border-border px-5 py-3 pr-11">
+          <DialogTitle className="text-sm font-medium">项目素材</DialogTitle>
+          <DialogDescription className="sr-only">
+            项目素材检查：查看、定位并替换项目中的图片、视频和鲸孪生素材。
+          </DialogDescription>
+          <DialogClose asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="关闭"
+              className="absolute top-2 right-3 text-muted-foreground hover:text-foreground"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </DialogClose>
+        </DialogHeader>
+        {open ? <AssetCheckModalBody {...props} /> : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AssetCheckModalBody({
   onOpenChange,
   boards,
   foreboard = null,
   backboard = null,
-  dataSources = [],
   onJumpToLayer,
+  onReplaceAsset,
 }: AssetCheckModalProps) {
-  const [filter, setFilter] = useState<"all" | "error" | "warn">("all")
-  const [scanTick, setScanTick] = useState(0)
+  const baseEntries = useMemo(
+    () => collectProjectResources(boards, foreboard, backboard),
+    [boards, foreboard, backboard],
+  )
+  const [activeTab, setActiveTab] = useState<ProjectResourceTab>("image")
+  const [loading, setLoading] = useState(() => baseEntries.length > 0)
+  const [resources, setResources] = useState<ProjectResourceEntry[]>(() => baseEntries)
+  const [sortState, setSortState] = useState<{
+    prop: ProjectResourceSortProp
+    order: ProjectResourceSortOrder
+  }>({ prop: "resolution", order: "descending" })
+  const [replaceTarget, setReplaceTarget] = useState<ProjectResourceEntry | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const issues = useMemo(() => {
-    void scanTick
-    return scanProjectAssets(boards, foreboard, backboard, dataSources)
-  }, [boards, foreboard, backboard, dataSources, scanTick])
+  useEffect(() => {
+    if (baseEntries.length === 0) return
+    const controller = new AbortController()
+    void Promise.all(
+      baseEntries.map(async (entry) => {
+        const meta = await probeProjectResourceMetadata(entry, controller.signal)
+        return { ...entry, ...meta }
+      }),
+    ).then((enriched) => {
+      if (controller.signal.aborted) return
+      setResources(enriched)
+      setLoading(false)
+    })
 
-  const errorCount = issues.filter((i) => i.severity === "error").length
-  const warnCount = issues.filter((i) => i.severity === "warn").length
-  const visibleIssues = issues.filter((i) => filter === "all" || i.severity === filter)
+    return () => {
+      controller.abort()
+    }
+  }, [baseEntries])
+
+  const tabRows = useMemo(() => {
+    const filtered = resources.filter((item) => item.tab === activeTab)
+    return sortProjectResources(filtered, sortState.prop, sortState.order)
+  }, [resources, activeTab, sortState])
+
+  const handleSortClick = (prop: ProjectResourceSortProp) => {
+    setSortState((prev) => nextSortState(prev.prop, prev.order, prop))
+  }
+
+  const handleReplaceClick = (entry: ProjectResourceEntry) => {
+    setReplaceTarget(entry)
+    const input = fileInputRef.current
+    if (input) {
+      input.accept = entry.tab === "video" ? VIDEO_REPLACE_ACCEPT : IMAGE_REPLACE_ACCEPT
+      input.value = ""
+      input.click()
+    }
+  }
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    const target = replaceTarget
+    setReplaceTarget(null)
+    if (!file || !target || !onReplaceAsset) return
+    setLoading(true)
+    try {
+      const nextUrl = await onReplaceAsset(target, file)
+      if (!nextUrl) return
+      const nextEntry: ProjectResourceEntry = {
+        ...target,
+        resourceUrl: nextUrl,
+        resourceName: extractResourceDisplayName(file.name, target.resourceName),
+      }
+      const meta = await probeProjectResourceMetadata(nextEntry)
+      setResources((prev) =>
+        prev.map((row) => (row.id === target.id ? { ...nextEntry, ...meta } : row)),
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const renderTable = (tab: ProjectResourceTab) => {
+    const showBitRate = tab === "video"
+    const showOperations = tab !== "twin"
+    const rows = tab === activeTab ? tabRows : resources.filter((item) => item.tab === tab)
+    return (
+      <div className="relative h-[284px] overflow-auto rounded-[2px] bg-background/60 p-2">
+        <table className="w-full table-fixed border-separate border-spacing-y-1.5 text-left text-xs select-none">
+          <colgroup>
+            <col className="w-[18%]" />
+            <col className="w-[18%]" />
+            <col className={showBitRate ? "w-[18%]" : showOperations ? "w-[22%]" : "w-[28%]"} />
+            <col className={showBitRate ? "w-[13%]" : showOperations ? "w-[16%]" : "w-[18%]"} />
+            <col className={showBitRate ? "w-[12%]" : showOperations ? "w-[16%]" : "w-[18%]"} />
+            {showBitRate && <col className="w-[12%]" />}
+            {showOperations && <col className="w-[64px]" />}
+          </colgroup>
+          <thead className="sticky top-0 z-10 bg-background/95 text-foreground">
+            <tr>
+              <th className="border-b border-border/80 pr-4 pb-2 font-normal">看板</th>
+              <th className="border-b border-border/80 pr-4 pb-2 font-normal">组件</th>
+              <th className="border-b border-border/80 pr-4 pb-2 font-normal">素材</th>
+              <th className="border-b border-border/80 pr-4 pb-2 font-normal">
+                <button
+                  type="button"
+                  onClick={() => handleSortClick("resolution")}
+                  className="inline-flex cursor-pointer items-center hover:text-foreground"
+                >
+                  分辨率
+                  <SortCaret active={sortState.prop === "resolution"} order={sortState.order} />
+                </button>
+              </th>
+              <th className="border-b border-border/80 pr-4 pb-2 font-normal">
+                <button
+                  type="button"
+                  onClick={() => handleSortClick("resourceSize")}
+                  className="inline-flex cursor-pointer items-center hover:text-foreground"
+                >
+                  大小
+                  <SortCaret active={sortState.prop === "resourceSize"} order={sortState.order} />
+                </button>
+              </th>
+              {showBitRate && (
+                <th className="border-b border-border/80 pr-4 pb-2 font-normal">
+                  <button
+                    type="button"
+                    onClick={() => handleSortClick("bitRate")}
+                    className="inline-flex cursor-pointer items-center hover:text-foreground"
+                  >
+                    码率
+                    <SortCaret active={sortState.prop === "bitRate"} order={sortState.order} />
+                  </button>
+                </th>
+              )}
+              {showOperations && (
+                <th className="border-b border-border/80 pb-2 font-normal">操作</th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={showBitRate ? 7 : showOperations ? 6 : 5}
+                  className="py-20 text-center text-xs text-muted-foreground"
+                >
+                  暂无数据
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => (
+                <tr key={row.id} className="text-muted-foreground hover:bg-secondary/60">
+                  <td className="truncate pr-4 leading-6" title={row.boardName}>
+                    {row.boardName}
+                  </td>
+                  <td className="truncate pr-4 leading-6" title={row.widgetName}>
+                    {row.widgetName}
+                  </td>
+                  <td className="truncate pr-4 leading-6" title={row.resourceName}>
+                    {row.resourceName}
+                  </td>
+                  <td
+                    className="truncate pr-4 leading-6 tabular-nums"
+                    title={formatResourceResolution(row.resolution)}
+                  >
+                    {formatResourceResolution(row.resolution)}
+                  </td>
+                  <td
+                    className="truncate pr-4 leading-6 tabular-nums"
+                    title={formatResourceBytes(row.resourceSize)}
+                  >
+                    {formatResourceBytes(row.resourceSize)}
+                  </td>
+                  {showBitRate && (
+                    <td
+                      className="truncate pr-4 leading-6 tabular-nums"
+                      title={formatVideoBitRate(row.bitRate)}
+                    >
+                      {formatVideoBitRate(row.bitRate)}
+                    </td>
+                  )}
+                  {showOperations && (
+                    <td className="leading-6">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          title="定位"
+                          aria-label={`定位 ${row.resourceName}`}
+                          className="cursor-pointer text-muted-foreground hover:text-foreground"
+                          onClick={() => {
+                            onJumpToLayer(row.boardId, row.role, row.layerId)
+                            onOpenChange(false)
+                          }}
+                        >
+                          <OpResourceLocateIcon />
+                        </button>
+                        <button
+                          type="button"
+                          title="替换"
+                          aria-label={`替换 ${row.resourceName}`}
+                          disabled={!onReplaceAsset}
+                          className="cursor-pointer text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => handleReplaceClick(row)}
+                        >
+                          <OpResourceReplaceIcon />
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+        {loading && (
+          <div
+            aria-label="加载中"
+            className="absolute inset-0 flex items-center justify-center bg-background/60"
+          >
+            <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[82dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px]">
-        <DialogHeader className="shrink-0 gap-1 border-b border-border px-5 py-3.5 pr-11">
-          <DialogTitle className="text-sm font-semibold">项目素材检查</DialogTitle>
-          <DialogDescription className="text-xs">
-            检查所有看板中的媒体链接、图表数据集、3D场景完整性及内联资源体积。
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === "image" || value === "video" || value === "twin") {
+              setActiveTab(value)
+            }
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-2"
+        >
+          <TabsList className="h-[26px] w-fit rounded-[2px] border border-border bg-transparent p-0">
+            <TabsTrigger value="image" className="h-[24px] rounded-[2px] px-3 text-xs font-normal">
+              图片
+            </TabsTrigger>
+            <TabsTrigger value="video" className="h-[24px] rounded-[2px] px-3 text-xs font-normal">
+              视频
+            </TabsTrigger>
+            <TabsTrigger value="twin" className="h-[24px] rounded-[2px] px-3 text-xs font-normal">
+              鲸孪生
+            </TabsTrigger>
+          </TabsList>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background/50 px-4 py-2.5">
-          <div className="flex items-center gap-2 text-xs">
-            <Badge variant={errorCount > 0 ? "destructive" : "secondary"} className="tabular-nums">
-              异常 {errorCount}
-            </Badge>
-            <Badge variant="secondary" className="tabular-nums">
-              警告 {warnCount}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-2">
-            <ToggleGroup
-              type="single"
-              size="sm"
-              value={filter}
-              onValueChange={(v) => {
-                if (v === "all" || v === "error" || v === "warn") setFilter(v)
-              }}
-            >
-              <ToggleGroupItem value="all" className="h-6 px-2 text-[11px]">
-                全部 ({issues.length})
-              </ToggleGroupItem>
-              <ToggleGroupItem value="error" className="h-6 px-2 text-[11px]">
-                异常 ({errorCount})
-              </ToggleGroupItem>
-              <ToggleGroupItem value="warn" className="h-6 px-2 text-[11px]">
-                警告 ({warnCount})
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => setScanTick((t) => t + 1)}
-            >
-              <RefreshCw className="size-3" />
-              重新检查
-            </Button>
-          </div>
-        </div>
+          <TabsContent value="image" className="mt-0 min-h-0 flex-1">
+            {renderTable("image")}
+          </TabsContent>
+          <TabsContent value="video" className="mt-0 min-h-0 flex-1">
+            {renderTable("video")}
+          </TabsContent>
+          <TabsContent value="twin" className="mt-0 min-h-0 flex-1">
+            {renderTable("twin")}
+          </TabsContent>
+        </Tabs>
+      </div>
 
-        <ScrollArea className="max-h-[400px] min-h-[220px] flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block [&_[data-slot=scroll-area-viewport]>div]:w-full">
-          {visibleIssues.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
-              <CheckCircle2 className="size-8 text-emerald-500" aria-hidden="true" />
-              <span>
-                {issues.length === 0 ? "所有看板与组件素材检查通过，未发现异常。" : "当前筛选条件下无匹配条目。"}
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-col divide-y divide-border/60 p-2">
-              {visibleIssues.map((issue) => (
-                <div
-                  key={issue.id}
-                  className="flex items-center justify-between gap-3 rounded-[3px] px-2.5 py-2 text-xs hover:bg-secondary/40"
-                >
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {issue.severity === "error" ? (
-                      <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-                    ) : (
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                          {issue.category}
-                        </Badge>
-                        <span className="font-medium text-foreground">{issue.boardName}</span>
-                        {issue.layerName && (
-                          <span className="truncate text-muted-foreground">· {issue.layerName}</span>
-                        )}
-                      </div>
-                      <p className={cn("mt-0.5 text-[11px]", issue.severity === "error" ? "text-destructive" : "text-muted-foreground")}>
-                        {issue.message}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="shrink-0 text-primary hover:text-primary"
-                    onClick={() => {
-                      onJumpToLayer(issue.boardId, issue.role, issue.layerId)
-                      onOpenChange(false)
-                    }}
-                  >
-                    <Crosshair className="size-3.5" />
-                    定位
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-
-        <DialogFooter className="m-0 mx-0 mb-0 shrink-0 rounded-none border-t border-border bg-muted/50 px-5 py-3">
-          <DialogClose asChild>
-            <Button type="button" variant="outline" size="sm">
-              关闭
-            </Button>
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <input
+        ref={fileInputRef}
+        type="file"
+        tabIndex={-1}
+        className="hidden"
+        onChange={(e) => void handleFileChange(e)}
+      />
+    </>
   )
 }

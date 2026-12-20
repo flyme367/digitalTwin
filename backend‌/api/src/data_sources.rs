@@ -1245,6 +1245,134 @@ pub(crate) async fn replace_project_data_source_bindings(
     }))
 }
 
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplaceApiDomainRequest {
+    #[serde(default)]
+    pub(crate) expected_revision: Option<String>,
+    #[serde(default)]
+    pub(crate) old_domain: String,
+    #[serde(default)]
+    pub(crate) new_domain: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplaceApiDomainResponse {
+    pub(crate) ok: bool,
+    pub(crate) message: String,
+    pub(crate) project_id: String,
+    pub(crate) draft_revision: String,
+    pub(crate) replaced_count: usize,
+    pub(crate) matched_source_ids: Vec<String>,
+    pub(crate) data_sources: Vec<Value>,
+}
+
+const DOMAIN_CONFIG_URL_KEYS: [&str; 5] = ["url", "endpoint", "baseUrl", "bridgeUrl", "wsUrl"];
+
+fn replace_domain_in_map(map: &mut Map<String, Value>, old_domain: &str, new_domain: &str) -> usize {
+    let mut count = 0_usize;
+    if let Some(Value::String(ep)) = map.get_mut("endpoint")
+        && ep.contains(old_domain)
+    {
+        *ep = ep.replace(old_domain, new_domain);
+        count += 1;
+    }
+    if let Some(Value::Object(cfg)) = map.get_mut("config") {
+        for key in DOMAIN_CONFIG_URL_KEYS {
+            if let Some(Value::String(val)) = cfg.get_mut(key)
+                && val.contains(old_domain)
+            {
+                *val = val.replace(old_domain, new_domain);
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+pub(crate) fn replace_api_domain_in_sources(
+    sources: &mut [Value],
+    old_domain: &str,
+    new_domain: &str,
+) -> (usize, Vec<String>) {
+    let mut total_replaced = 0_usize;
+    let mut matched_ids = Vec::new();
+    for entry in sources.iter_mut() {
+        let Some(obj) = entry.as_object_mut() else {
+            continue;
+        };
+        let mut hits = replace_domain_in_map(obj, old_domain, new_domain);
+        if let Some(Value::Object(backup)) = obj.get_mut("_dynamicSourceBackup") {
+            hits += replace_domain_in_map(backup, old_domain, new_domain);
+        }
+        if hits > 0 {
+            total_replaced += hits;
+            if let Some(id) = obj.get("id").and_then(Value::as_str) {
+                let id_str = id.to_owned();
+                if !matched_ids.contains(&id_str) {
+                    matched_ids.push(id_str);
+                }
+            }
+        }
+    }
+    (total_replaced, matched_ids)
+}
+
+/// `POST /api/projects/{id}/data-sources/replace-api-domain`
+pub(crate) async fn replace_api_domain(
+    State(state): State<AppState>,
+    Path(project_id): Path<String>,
+    Json(req): Json<ReplaceApiDomainRequest>,
+) -> Result<Json<ReplaceApiDomainResponse>, ApiError> {
+    let old_domain = req.old_domain.trim();
+    let new_domain = req.new_domain.trim();
+    if old_domain.is_empty() || old_domain.chars().any(char::is_control) {
+        return Err(ApiError::Invalid("请输入有效的原 API 域名"));
+    }
+    if new_domain.is_empty() || new_domain.chars().any(char::is_control) {
+        return Err(ApiError::Invalid("请输入有效的新 API 域名"));
+    }
+    if old_domain == new_domain {
+        return Err(ApiError::Invalid("新域名不能与原域名相同"));
+    }
+    let old_owned = old_domain.to_owned();
+    let new_owned = new_domain.to_owned();
+
+    let (canonical_id, next_rev, (replaced_count, matched_source_ids, data_sources)) =
+        projects::update_project_dtpj_runtime_atomic(
+            &state,
+            &project_id,
+            req.expected_revision.as_deref(),
+            move |_boards, runtimes| {
+                let home = ensure_home_scene_obj(runtimes);
+                let mut sources = read_data_sources_from_home(home);
+                let (replaced, matched) =
+                    replace_api_domain_in_sources(&mut sources, &old_owned, &new_owned);
+                if replaced > 0 {
+                    write_data_sources_to_home(home, &sources)?;
+                }
+                Ok((replaced, matched, sources))
+            },
+        )
+        .await?;
+
+    let message = if replaced_count > 0 {
+        format!("已替换 {replaced_count} 处域名引用（涉及 {} 个数据源）", matched_source_ids.len())
+    } else {
+        "未匹配到包含原域名的数据源".to_owned()
+    };
+    Ok(Json(ReplaceApiDomainResponse {
+        ok: true,
+        message,
+        project_id: canonical_id,
+        draft_revision: next_rev,
+        replaced_count,
+        matched_source_ids,
+        data_sources,
+    }))
+}
+
 /// `GET /api/projects/{id}/data-sources/{source_id}/download`
 pub(crate) async fn download_data_source_file(
     State(state): State<AppState>,
@@ -1537,5 +1665,73 @@ mod tests {
         assert!(ctype.contains("application/json"));
         let parsed: Value = serde_json::from_slice(&bytes).expect("valid json");
         assert_eq!(parsed, json!([]));
+    }
+
+    #[test]
+    fn replace_api_domain_updates_endpoints_config_and_dynamic_backup() {
+        let mut sources = vec![
+            json!({
+                "id": "ds-api-1",
+                "name": "主接口",
+                "endpoint": "https://old.example.com/v1/metrics",
+                "config": {
+                    "url": "https://old.example.com/v1/metrics",
+                    "baseUrl": "https://old.example.com",
+                    "bridgeUrl": "https://other.example.com/bridge",
+                    "wsUrl": "wss://old.example.com/ws"
+                }
+            }),
+            json!({
+                "id": "ds-static-backup",
+                "name": "快照接口",
+                "dataCategory": "static",
+                "endpoint": "",
+                "_dynamicSourceBackup": {
+                    "endpoint": "https://old.example.com/v2/list",
+                    "config": {
+                        "endpoint": "https://old.example.com/v2/list"
+                    }
+                }
+            }),
+            json!({
+                "id": "ds-untouched",
+                "name": "无关接口",
+                "endpoint": "https://unrelated.example.org/data"
+            }),
+        ];
+
+        let (count, matched) = super::replace_api_domain_in_sources(
+            &mut sources,
+            "https://old.example.com",
+            "https://new.example.com",
+        );
+        // Matches: endpoint, config.url, config.baseUrl, _dynamicSourceBackup.endpoint,
+        // _dynamicSourceBackup.config.endpoint (wss:// scheme intentionally does not match https://).
+        assert_eq!(count, 5);
+        assert_eq!(matched, vec!["ds-api-1", "ds-static-backup"]);
+        assert_eq!(
+            sources[0]["config"]["wsUrl"],
+            json!("wss://old.example.com/ws")
+        );
+        assert_eq!(
+            sources[0]["endpoint"],
+            json!("https://new.example.com/v1/metrics")
+        );
+        assert_eq!(
+            sources[0]["config"]["baseUrl"],
+            json!("https://new.example.com")
+        );
+        assert_eq!(
+            sources[0]["config"]["bridgeUrl"],
+            json!("https://other.example.com/bridge")
+        );
+        assert_eq!(
+            sources[1]["_dynamicSourceBackup"]["config"]["endpoint"],
+            json!("https://new.example.com/v2/list")
+        );
+        assert_eq!(
+            sources[2]["endpoint"],
+            json!("https://unrelated.example.org/data")
+        );
     }
 }

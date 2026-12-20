@@ -128,6 +128,8 @@ export interface PathAuthoringState {
   id: string
   waypoints: TwinVector3[]
   closed?: boolean
+  /** True when entered directly from adding a brand-new `路径动画` (Cancel deletes draft cleanly). */
+  isNewDraft?: boolean
   initialWaypoints?: TwinVector3[]
   initialOffset?: TwinVector3
   initialTotalFrames?: number
@@ -290,6 +292,11 @@ const NON_KC_PIECES = new Set([
   "plotting",
   "terrain-material-layer",
   "pbr-material-proxy",
+  "model-manager-v2",
+  "piece-group",
+  "inline-library-mesh",
+  "inline-primitive-leaf",
+  "model-path",
 ])
 
 const NON_T8_PIECES = new Set([
@@ -1130,7 +1137,9 @@ function resolveSelectedParentNode(
 ): TwinSceneNode | undefined {
   const nodes = scene.nodes ?? []
   if (selectedTwinTarget?.kind === "node") {
-    return nodes.find((n) => n.id === selectedTwinTarget.id)
+    return nodes.find(
+      (n) => n.id === selectedTwinTarget.id || n.props?.sourceLayerId === selectedTwinTarget.id,
+    )
   }
   const cuboidId =
     selectedTwinTarget?.kind === "cuboid"
@@ -1140,6 +1149,92 @@ function resolveSelectedParentNode(
         : undefined
   if (!cuboidId) return undefined
   return nodes.find((n) => n.id === cuboidId || n.props?.sourceLayerId === cuboidId)
+}
+
+/**
+ * Resolves library model containers (`model-manager-v2`) or internal sub-nodes (`piece-group`,
+ * `inline-library-mesh`, `inline-primitive-leaf`, child `animation` clips) to their owning movable
+ * `model-piece-v2` / `gltfModel` instance so vehicles and characters always bind cleanly to
+ * `特效 > 路径动画` regardless of which node in the library subtree was selected or dropped onto.
+ */
+export function resolvePathAnimationTargetNode(
+  node: TwinSceneNode | undefined,
+  allNodes: readonly TwinSceneNode[],
+): TwinSceneNode | undefined {
+  if (!node) return undefined
+  const kpt = typeof node.props?.kitPieceType === "string" ? node.props.kitPieceType : ""
+  if (kpt === "model-manager-v2") {
+    for (const cid of node.children ?? []) {
+      const child = allNodes.find(
+        (n) => n.id === cid && n.props?.kitPieceType === "model-piece-v2",
+      )
+      if (child) return child
+    }
+    const fallbackPiece = allNodes.find(
+      (n) => n.parentId === node.id && n.props?.kitPieceType === "model-piece-v2",
+    )
+    return fallbackPiece ?? node
+  }
+  if (
+    kpt === "piece-group" ||
+    kpt === "inline-library-mesh" ||
+    kpt === "inline-primitive-leaf" ||
+    kpt === "animation"
+  ) {
+    const gltfRootId = typeof node.props?.gltfRootId === "string" ? node.props.gltfRootId : ""
+    if (gltfRootId) {
+      const rootNode = allNodes.find((n) => n.id === gltfRootId)
+      if (rootNode) return rootNode
+    }
+    let cursor: TwinSceneNode | undefined = node
+    for (let depth = 0; depth < 8 && cursor?.parentId; depth += 1) {
+      const parent = allNodes.find((n) => n.id === cursor!.parentId)
+      if (!parent || isFolderGroupNode(parent)) break
+      const pkpt = typeof parent.props?.kitPieceType === "string" ? parent.props.kitPieceType : ""
+      if (pkpt === "model-piece-v2" || parent.kind === "gltfModel") {
+        return parent
+      }
+      cursor = parent
+    }
+  }
+  return node
+}
+
+export interface DetectedWalkAnimationClips {
+  isWalkCapable: boolean
+  idleNode?: TwinSceneNode
+  walkNode?: TwinSceneNode
+  runNode?: TwinSceneNode
+}
+
+/**
+ * Inspects a target 3D node's direct `animation` clip children (`idle`, `walk`, `run`) to
+ * determine whether `特效 > 路径动画` should upgrade to `walk-animation` with auto-bound blending.
+ */
+export function detectWalkAnimationClips(
+  targetNode: TwinSceneNode,
+  allNodes: readonly TwinSceneNode[],
+): DetectedWalkAnimationClips {
+  const animChildren = allNodes.filter(
+    (n) => n.parentId === targetNode.id && n.props?.kitPieceType === "animation",
+  )
+  const clipLabel = (n: TwinSceneNode): string => {
+    const raw =
+      (typeof n.props?.["animation-name"] === "string" && n.props["animation-name"]) ||
+      (typeof n.props?.activeClip === "string" && n.props.activeClip) ||
+      n.name
+    return raw.trim().toLowerCase()
+  }
+  const pickClip = (token: string): TwinSceneNode | undefined =>
+    animChildren.find((n) => clipLabel(n) === token) ??
+    animChildren.find((n) => clipLabel(n).includes(token))
+
+  const idleNode = pickClip("idle")
+  const walkNode = pickClip("walk")
+  const runNode = pickClip("run")
+  const isWalkCapable =
+    targetNode.props?.pathAnimationType === "walk" || Boolean(walkNode)
+  return { isWalkCapable, idleNode, walkNode, runNode }
 }
 
 function isFolderGroupNode(node: TwinSceneNode | undefined): boolean {
@@ -2006,8 +2101,21 @@ export function canDeleteTwinNode(
   if (!isDeletableSceneFolder && (BLOCKED_FX_PARENT_IDS.has(node.id) || isFolderGroupNode(node))) {
     return false
   }
-  if (pathAuthoring && pathAuthoring.kind === "node" && pathAuthoring.id === node.id) {
-    return false
+  if (pathAuthoring && pathAuthoring.kind === "node") {
+    if (pathAuthoring.id === node.id) {
+      return false
+    }
+    if (allNodes) {
+      let curPid = allNodes.find((n) => n.id === pathAuthoring.id)?.parentId
+      const seen = new Set<string>([pathAuthoring.id])
+      for (let depth = 0; depth < 12 && curPid && !seen.has(curPid); depth += 1) {
+        if (curPid === node.id) {
+          return false
+        }
+        seen.add(curPid)
+        curPid = allNodes.find((n) => n.id === curPid)?.parentId
+      }
+    }
   }
   if (surfaceAuthoring?.nodeId && surfaceAuthoring.nodeId === node.id) {
     return false
@@ -2767,6 +2875,7 @@ export function buildTwinFxOrSceneCreationResult(params: {
               id: childId,
               waypoints: defaultWaypoints,
               closed: false,
+              isNewDraft: true,
               initialWaypoints: defaultWaypoints.map((p) => [...p] as TwinVector3),
               initialOffset: [0, 0, 0],
               ...capturePathAnimationFrameBaseline(camPathNode.props),
@@ -2863,29 +2972,34 @@ export function buildTwinFxOrSceneCreationResult(params: {
   const parentPos = parentNode.position ?? center
 
   if (isPathAnim) {
-    if (!isNodeKc(parentNode, currentNodes)) {
+    const effectiveParent = resolvePathAnimationTargetNode(parentNode, currentNodes)
+    if (!effectiveParent || !isNodeKc(effectiveParent, currentNodes)) {
       return { ok: false, error: "当前物体无法添加路径动画！" }
     }
-    const isWalkCapable =
-      parentNode.props?.pathAnimationType === "walk" ||
-      currentNodes.some(
-        (n) =>
-          n.parentId === parentNode.id &&
-          n.props?.kitPieceType === "animation" &&
-          n.name.toLowerCase().includes("walk"),
-      )
+    const effectiveParentPos = effectiveParent.position ?? parentPos
+    const walkClips = detectWalkAnimationClips(effectiveParent, currentNodes)
+    const isWalkCapable = walkClips.isWalkCapable
+    const autoBlend =
+      isWalkCapable && Boolean(walkClips.idleNode || walkClips.walkNode || walkClips.runNode)
+    const idleId = walkClips.idleNode?.id ?? "none"
+    const walkId = walkClips.walkNode?.id ?? "none"
+    const runId = walkClips.runNode?.id ?? "none"
     const nodeName = dedupeIndexedPrefixName("路径动画", existingAllNames)
     const defaultWaypoints: TwinVector3[] = interactiveClick
-      ? [[parentPos[0], parentPos[1], parentPos[2]]]
+      ? [[effectiveParentPos[0], effectiveParentPos[1], effectiveParentPos[2]]]
       : [
-          [parentPos[0] - 2, parentPos[1], parentPos[2] - 2],
-          [parentPos[0], parentPos[1], parentPos[2] + 2],
-          [parentPos[0] + 2, parentPos[1], parentPos[2] - 2],
+          [effectiveParentPos[0], effectiveParentPos[1], effectiveParentPos[2]],
+          [effectiveParentPos[0] + 4, effectiveParentPos[1], effectiveParentPos[2] + 3],
+          [effectiveParentPos[0] + 8, effectiveParentPos[1], effectiveParentPos[2]],
         ]
+    const frameSync =
+      defaultWaypoints.length >= 2
+        ? syncPathAnimationFramesOnWaypointsChange(preset.nodeProps, defaultWaypoints)
+        : {}
     const childNode: TwinSceneNode = {
       id: childId,
       name: nodeName,
-      parentId: parentNode.id,
+      parentId: effectiveParent.id,
       kind: "pathAnimation",
       visible: true,
       selectable: true,
@@ -2897,6 +3011,27 @@ export function buildTwinFxOrSceneCreationResult(params: {
         ...preset.nodeProps,
         kitPieceType: isWalkCapable ? "walk-animation" : "path-animation-v2",
         isWalkAnimation: isWalkCapable,
+        ...(isWalkCapable
+          ? {
+              enableAnimationBlending: autoBlend,
+              "enable-animation-blending": autoBlend,
+              idleAnimationId: idleId,
+              idleAnimation: idleId,
+              "idle-animation": idleId,
+              walkAnimationId: walkId,
+              walkAnimation: walkId,
+              "walk-animation": walkId,
+              runAnimationId: runId,
+              runAnimation: runId,
+              "run-animation": runId,
+              walkSwitchSpeed: 1,
+              walkSpeedThreshold: 1,
+              "animation-speed-to-switch-walk": 1,
+              runSwitchSpeed: 3,
+              runSpeedThreshold: 3,
+              "animation-speed-to-switch-run": 3,
+            }
+          : {}),
         useNodeRotation: false,
         "use-node-rotation": false,
         upDownAngle: preset.nodeProps?.upDownAngle ?? 0,
@@ -2912,16 +3047,17 @@ export function buildTwinFxOrSceneCreationResult(params: {
           preset.nodeProps?.passedTextureUrl ?? "/kits/effects/textures/pass-travel.webp",
         "passed-texture":
           preset.nodeProps?.["passed-texture"] ?? "/kits/effects/textures/pass-travel.webp",
-        targetNodeId: parentNode.id,
-        "target-id": parentNode.id,
+        targetNodeId: effectiveParent.id,
+        "target-id": effectiveParent.id,
         waypoints: defaultWaypoints,
+        ...frameSync,
       },
     }
     return {
       ok: true,
       nextScene: {
         ...scene,
-        nodes: appendChildNodeToParent(currentNodes, parentNode.id, childNode),
+        nodes: appendChildNodeToParent(currentNodes, effectiveParent.id, childNode),
       },
       selectedTwinTarget: { kind: "node", id: childId },
       selectedLayerIds: [],
@@ -2932,6 +3068,7 @@ export function buildTwinFxOrSceneCreationResult(params: {
               id: childId,
               waypoints: defaultWaypoints,
               closed: false,
+              isNewDraft: true,
               initialWaypoints: defaultWaypoints.map((p) => [...p] as TwinVector3),
               initialOffset: [0, 0, 0],
               ...capturePathAnimationFrameBaseline(childNode.props),

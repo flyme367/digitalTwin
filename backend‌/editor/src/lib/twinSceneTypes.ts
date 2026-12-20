@@ -24,7 +24,6 @@ export type TwinWeatherKind = "none" | "rain" | "snow"
 export type TwinCameraKind = "arcRotate" | "follow" | "walk" | "fps" | "thirdPerson" | "cesium"
 export type TwinMaterialKind = "pbr" | "water" | "aoRegion"
 export type TwinDataBindingMode = "space" | "lonLatAlt"
-export type DevScriptLanguage = "js" | "lua54"
 export type DevScriptHook =
   | "mounted"
   | "ready"
@@ -796,7 +795,6 @@ export type TwinExtensionScript = {
   id: string
   targetNodeId?: string
   name: string
-  language?: DevScriptLanguage
   hook?: DevScriptHook
   enabled: boolean
   code: string

@@ -117,8 +117,25 @@ dtpjSummaryArray():Uint8Array|null {
   return offset ? new Uint8Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
 }
 
+deletedAtMs():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
+pinnedAtMs():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
+coverUrl():string|null
+coverUrl(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+coverUrl(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startProjectRecordMeta(builder:flatbuffers.Builder) {
-  builder.startObject(12);
+  builder.startObject(15);
 }
 
 static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
@@ -193,6 +210,18 @@ static startDtpjSummaryVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(1, numElems, 1);
 }
 
+static addDeletedAtMs(builder:flatbuffers.Builder, deletedAtMs:bigint) {
+  builder.addFieldInt64(12, deletedAtMs, BigInt('0'));
+}
+
+static addPinnedAtMs(builder:flatbuffers.Builder, pinnedAtMs:bigint) {
+  builder.addFieldInt64(13, pinnedAtMs, BigInt('0'));
+}
+
+static addCoverUrl(builder:flatbuffers.Builder, coverUrlOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(14, coverUrlOffset, 0);
+}
+
 static endProjectRecordMeta(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   builder.requiredField(offset, 4) // id
@@ -200,7 +229,7 @@ static endProjectRecordMeta(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, folderIdOffset:flatbuffers.Offset, tagsOffset:flatbuffers.Offset, templateIdOffset:flatbuffers.Offset, draftRevisionOffset:flatbuffers.Offset, publishedSlugOffset:flatbuffers.Offset, publishedHashOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, dtpjSummaryOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, kind:ProjectEntryKind, folderIdOffset:flatbuffers.Offset, tagsOffset:flatbuffers.Offset, templateIdOffset:flatbuffers.Offset, draftRevisionOffset:flatbuffers.Offset, publishedSlugOffset:flatbuffers.Offset, publishedHashOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, dtpjSummaryOffset:flatbuffers.Offset, deletedAtMs:bigint, pinnedAtMs:bigint, coverUrlOffset:flatbuffers.Offset):flatbuffers.Offset {
   ProjectRecordMeta.startProjectRecordMeta(builder);
   ProjectRecordMeta.addId(builder, idOffset);
   ProjectRecordMeta.addName(builder, nameOffset);
@@ -214,6 +243,9 @@ static createProjectRecordMeta(builder:flatbuffers.Builder, idOffset:flatbuffers
   ProjectRecordMeta.addCreatedAtMs(builder, createdAtMs);
   ProjectRecordMeta.addUpdatedAtMs(builder, updatedAtMs);
   ProjectRecordMeta.addDtpjSummary(builder, dtpjSummaryOffset);
+  ProjectRecordMeta.addDeletedAtMs(builder, deletedAtMs);
+  ProjectRecordMeta.addPinnedAtMs(builder, pinnedAtMs);
+  ProjectRecordMeta.addCoverUrl(builder, coverUrlOffset);
   return ProjectRecordMeta.endProjectRecordMeta(builder);
 }
 
@@ -230,7 +262,10 @@ unpack(): ProjectRecordMetaT {
     this.publishedHash(),
     this.createdAtMs(),
     this.updatedAtMs(),
-    this.bb!.createScalarList<number>(this.dtpjSummary.bind(this), this.dtpjSummaryLength())
+    this.bb!.createScalarList<number>(this.dtpjSummary.bind(this), this.dtpjSummaryLength()),
+    this.deletedAtMs(),
+    this.pinnedAtMs(),
+    this.coverUrl()
   );
 }
 
@@ -248,6 +283,9 @@ unpackTo(_o: ProjectRecordMetaT): void {
   _o.createdAtMs = this.createdAtMs();
   _o.updatedAtMs = this.updatedAtMs();
   _o.dtpjSummary = this.bb!.createScalarList<number>(this.dtpjSummary.bind(this), this.dtpjSummaryLength());
+  _o.deletedAtMs = this.deletedAtMs();
+  _o.pinnedAtMs = this.pinnedAtMs();
+  _o.coverUrl = this.coverUrl();
 }
 }
 
@@ -264,7 +302,10 @@ constructor(
   public publishedHash: string|Uint8Array|null = null,
   public createdAtMs: bigint = BigInt('0'),
   public updatedAtMs: bigint = BigInt('0'),
-  public dtpjSummary: (number)[] = []
+  public dtpjSummary: (number)[] = [],
+  public deletedAtMs: bigint = BigInt('0'),
+  public pinnedAtMs: bigint = BigInt('0'),
+  public coverUrl: string|Uint8Array|null = null
 ){}
 
 
@@ -278,6 +319,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const publishedSlug = (this.publishedSlug !== null ? builder.createString(this.publishedSlug!) : 0);
   const publishedHash = (this.publishedHash !== null ? builder.createString(this.publishedHash!) : 0);
   const dtpjSummary = ProjectRecordMeta.createDtpjSummaryVector(builder, this.dtpjSummary);
+  const coverUrl = (this.coverUrl !== null ? builder.createString(this.coverUrl!) : 0);
 
   return ProjectRecordMeta.createProjectRecordMeta(builder,
     id,
@@ -291,7 +333,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     publishedHash,
     this.createdAtMs,
     this.updatedAtMs,
-    dtpjSummary
+    dtpjSummary,
+    this.deletedAtMs,
+    this.pinnedAtMs,
+    coverUrl
   );
 }
 }

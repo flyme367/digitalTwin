@@ -98,8 +98,7 @@ const KIND_META: Record<
     title: "导入 GIS 影像服务",
     defaultName: "自定义影像图层",
     presetId: "3d-gis-url-template",
-    urlPlaceholder:
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    urlPlaceholder: "/api/map2d/tile/satellite/{z}/{x}/{y}",
     accept: ".png,.jpg,.jpeg,.webp",
   },
   terrain: {

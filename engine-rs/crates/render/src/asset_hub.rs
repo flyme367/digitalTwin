@@ -1423,6 +1423,9 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
         }
     }
 
+    let gis_layer_cfg = crate::gis::GisLayerConfig::from_twin_doc(doc);
+    let gis_layer_needs_cpu = !gis_layer_cfg.filter.is_identity();
+
     for node in &doc.nodes {
         if let Some(payload) = &node.payload {
             match payload {
@@ -1451,10 +1454,12 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                 }
                 TwinNodePayload::GisImagery {
                     url_template,
+                    opacity,
                     brightness,
                     contrast,
                     hue,
                     saturation,
+                    is_test_imagery,
                     ..
                 } => {
                     let b = if brightness.is_finite() {
@@ -1477,7 +1482,15 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                     } else {
                         1.0
                     };
-                    let non_identity = (b - 1.0).abs() >= 1e-3
+                    let op = if opacity.is_finite() {
+                        (*opacity * node.opacity).clamp(0.0, 1.0)
+                    } else {
+                        1.0
+                    };
+                    let non_identity = gis_layer_needs_cpu
+                        || *is_test_imagery
+                        || op < 0.99
+                        || (b - 1.0).abs() >= 1e-3
                         || (c - 1.0).abs() >= 1e-3
                         || h.abs() >= 1e-2
                         || (s - 1.0).abs() >= 1e-3;
@@ -1628,6 +1641,30 @@ enum PendingMemEviction {
     Image(AssetId<Image>),
 }
 
+/// Asynchronous decode lifecycle state for a key registered in [`BinaryAssetHub`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetDecodeState {
+    Loading,
+    Loaded,
+    Failed,
+}
+
+/// Snapshot summary of key decode progress tracked by [`BinaryAssetHub`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AssetDecodeSummary {
+    pub loading: u32,
+    pub loaded: u32,
+    pub failed: u32,
+    pub total: u32,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone)]
+enum AsyncDecodeHandles {
+    Gltf(AssetId<Gltf>),
+    Images(Vec<AssetId<Image>>),
+}
+
 /// Central resource coordinating in-memory `mem://` assets, Bevy asset handles, and raw subsystem blobs.
 #[derive(Resource, Default)]
 pub struct BinaryAssetHub {
@@ -1655,6 +1692,9 @@ pub struct BinaryAssetHub {
     json_blobs: HashMap<String, Arc<Vec<u8>>>,
     tiles3d_blobs: HashMap<String, Arc<Vec<u8>>>,
     failed_keys: HashSet<String>,
+    key_decode_states: HashMap<String, AssetDecodeState>,
+    active_async_keys: HashMap<String, AsyncDecodeHandles>,
+    decode_revision: u64,
 }
 
 impl BinaryAssetHub {
@@ -2064,7 +2104,9 @@ impl BinaryAssetHub {
         }
         for key in unsupported_keys {
             pending.remove(&key);
-            self.failed_keys.insert(key);
+            self.failed_keys.insert(key.clone());
+            self.active_async_keys.remove(&key);
+            self.set_key_decode_state(key, AssetDecodeState::Failed);
         }
 
         // Stage external `.bin` sidecars and textures into `mem_dir` before dispatching
@@ -2121,7 +2163,13 @@ impl BinaryAssetHub {
                         );
                         self.pending_mem_evictions
                             .insert(rel_path, PendingMemEviction::Gltf(handle.id()));
+                        self.active_async_keys
+                            .insert(key.clone(), AsyncDecodeHandles::Gltf(handle.id()));
+                        self.set_key_decode_state(key.clone(), AssetDecodeState::Loading);
                         self.gltf_handles.insert(key, handle);
+                    } else {
+                        self.active_async_keys.remove(&key);
+                        self.set_key_decode_state(key, AssetDecodeState::Loaded);
                     }
                 }
                 BinaryAssetCategory::TextureImage => {
@@ -2208,6 +2256,7 @@ impl BinaryAssetHub {
                         self.rgba_revisions.remove(&key);
                     }
                     if let Some(server) = asset_server {
+                        let mut spawned_ids = Vec::with_capacity(2);
                         if needs_srgb {
                             let srgb: Handle<Image> = server
                                 .load_builder()
@@ -2220,6 +2269,7 @@ impl BinaryAssetHub {
                                         ));
                                 })
                                 .load(mem_uri);
+                            spawned_ids.push(srgb.id());
                             self.pending_mem_evictions
                                 .insert(rel_path, PendingMemEviction::Image(srgb.id()));
                             self.image_handles_srgb.insert(key.clone(), srgb);
@@ -2236,21 +2286,39 @@ impl BinaryAssetHub {
                                         ));
                                 })
                                 .load(linear_mem_uri);
+                            spawned_ids.push(linear.id());
                             self.pending_mem_evictions
                                 .insert(linear_rel_path, PendingMemEviction::Image(linear.id()));
-                            self.image_handles_linear.insert(key, linear);
+                            self.image_handles_linear.insert(key.clone(), linear);
                         }
+                        if spawned_ids.is_empty() {
+                            self.active_async_keys.remove(&key);
+                            self.set_key_decode_state(key, AssetDecodeState::Loaded);
+                        } else {
+                            self.active_async_keys
+                                .insert(key.clone(), AsyncDecodeHandles::Images(spawned_ids));
+                            self.set_key_decode_state(key, AssetDecodeState::Loading);
+                        }
+                    } else {
+                        self.active_async_keys.remove(&key);
+                        self.set_key_decode_state(key, AssetDecodeState::Loaded);
                     }
                 }
                 BinaryAssetCategory::GeometryBlob => {
                     self.geometry_blob_lens.insert(key.clone(), bytes.len());
-                    self.geometry_blobs.insert(key, Arc::new(bytes));
+                    self.geometry_blobs.insert(key.clone(), Arc::new(bytes));
+                    self.active_async_keys.remove(&key);
+                    self.set_key_decode_state(key, AssetDecodeState::Loaded);
                 }
                 BinaryAssetCategory::JsonOrGeoJson => {
-                    self.json_blobs.insert(key, Arc::new(bytes));
+                    self.json_blobs.insert(key.clone(), Arc::new(bytes));
+                    self.active_async_keys.remove(&key);
+                    self.set_key_decode_state(key, AssetDecodeState::Loaded);
                 }
                 BinaryAssetCategory::Tiles3dPayload => {
-                    self.tiles3d_blobs.insert(key, Arc::new(bytes));
+                    self.tiles3d_blobs.insert(key.clone(), Arc::new(bytes));
+                    self.active_async_keys.remove(&key);
+                    self.set_key_decode_state(key, AssetDecodeState::Loaded);
                 }
                 BinaryAssetCategory::Lut
                 | BinaryAssetCategory::Hdr
@@ -2398,8 +2466,58 @@ impl BinaryAssetHub {
     }
 
     /// Evicts raw bytes from `mem_dir` for `Gltf` and `Image` assets that have finished loading
-    /// (or failed) in `asset_server`, while preserving handles and `mem_asset_lens` metadata.
+    /// (or failed) in `asset_server`, and updates tracked async decode states in O(1) when idle.
     pub fn evict_loaded_mem_assets(&mut self, asset_server: &AssetServer) -> usize {
+        if !self.active_async_keys.is_empty() {
+            let mut settled: Vec<(String, AssetDecodeState)> = Vec::new();
+            for (key, handles) in &self.active_async_keys {
+                let next_state = match handles {
+                    AsyncDecodeHandles::Gltf(id) => {
+                        if matches!(asset_server.get_load_state(*id), Some(LoadState::Failed(_)))
+                            || matches!(
+                                asset_server.get_recursive_dependency_load_state(*id),
+                                Some(RecursiveDependencyLoadState::Failed(_))
+                            )
+                        {
+                            Some(AssetDecodeState::Failed)
+                        } else if matches!(
+                            asset_server.get_recursive_dependency_load_state(*id),
+                            Some(RecursiveDependencyLoadState::Loaded)
+                        ) {
+                            Some(AssetDecodeState::Loaded)
+                        } else {
+                            None
+                        }
+                    }
+                    AsyncDecodeHandles::Images(ids) => {
+                        if ids.iter().any(|id| {
+                            matches!(asset_server.get_load_state(*id), Some(LoadState::Failed(_)))
+                        }) {
+                            Some(AssetDecodeState::Failed)
+                        } else if ids.iter().all(|id| {
+                            matches!(asset_server.get_load_state(*id), Some(LoadState::Loaded))
+                        }) {
+                            Some(AssetDecodeState::Loaded)
+                        } else {
+                            None
+                        }
+                    }
+                };
+                if let Some(state) = next_state {
+                    settled.push((key.clone(), state));
+                }
+            }
+            for (key, state) in settled {
+                self.active_async_keys.remove(&key);
+                if state == AssetDecodeState::Failed {
+                    self.failed_keys.insert(key.clone());
+                } else {
+                    self.failed_keys.remove(&key);
+                }
+                self.set_key_decode_state(key, state);
+            }
+        }
+
         if self.pending_mem_evictions.is_empty() {
             return 0;
         }
@@ -2486,9 +2604,59 @@ impl BinaryAssetHub {
         self.failed_keys.contains(key)
     }
 
+    fn set_key_decode_state(&mut self, key: String, state: AssetDecodeState) {
+        if self.key_decode_states.get(&key) != Some(&state) {
+            self.key_decode_states.insert(key, state);
+            self.decode_revision = self.decode_revision.wrapping_add(1);
+        }
+    }
+
+    /// Marks `key` as loaded (used for synchronous external registries such as LUT / HDR loaders).
+    pub fn mark_loaded(&mut self, key: &str) {
+        self.active_async_keys.remove(key);
+        self.failed_keys.remove(key);
+        self.set_key_decode_state(key.to_owned(), AssetDecodeState::Loaded);
+    }
+
     /// Marks `key` as failed so sibling consumers fail fast after a corrupt raw blob is evicted.
     pub fn mark_failed(&mut self, key: &str) {
+        self.active_async_keys.remove(key);
         self.failed_keys.insert(key.to_owned());
+        self.set_key_decode_state(key.to_owned(), AssetDecodeState::Failed);
+    }
+
+    /// Returns the tracked decode lifecycle state for `key`, if known.
+    #[must_use]
+    pub fn key_decode_state(&self, key: &str) -> Option<AssetDecodeState> {
+        self.key_decode_states.get(key).copied()
+    }
+
+    /// Returns the map of tracked key decode states.
+    #[must_use]
+    pub fn key_decode_states(&self) -> &HashMap<String, AssetDecodeState> {
+        &self.key_decode_states
+    }
+
+    /// Summarizes tracked decode counts and revision for host progress reporting.
+    #[must_use]
+    pub fn decode_summary(&self) -> AssetDecodeSummary {
+        let mut loading = 0_u32;
+        let mut loaded = 0_u32;
+        let mut failed = 0_u32;
+        for state in self.key_decode_states.values() {
+            match state {
+                AssetDecodeState::Loading => loading = loading.saturating_add(1),
+                AssetDecodeState::Loaded => loaded = loaded.saturating_add(1),
+                AssetDecodeState::Failed => failed = failed.saturating_add(1),
+            }
+        }
+        AssetDecodeSummary {
+            loading,
+            loaded,
+            failed,
+            total: loading.saturating_add(loaded).saturating_add(failed),
+            revision: self.decode_revision,
+        }
     }
 }
 
@@ -5185,5 +5353,82 @@ mod tests {
         assert!(!is_image_eligible_for_mip_chain(&extracted));
         assert!(!ensure_image_mip_chain_and_anisotropy(&mut extracted, 8));
         assert!(!is_image_eligible_for_mip_chain(&pot));
+    }
+
+    #[test]
+    fn binary_asset_hub_tracks_decode_states_and_idle_eviction() {
+        let mut hub = BinaryAssetHub::default();
+        let mut images = Assets::<Image>::default();
+        let mut pending = HashMap::from([
+            (
+                "/api/project-assets/mesh.obj".to_owned(),
+                ("text/plain".to_owned(), b"v 0 0 0\n".to_vec()),
+            ),
+            (
+                "/api/project-assets/model.glb".to_owned(),
+                ("model/gltf-binary".to_owned(), b"glTF".to_vec()),
+            ),
+            (
+                "/api/project-assets/data.geojson".to_owned(),
+                ("application/geo+json".to_owned(), b"{}".to_vec()),
+            ),
+            (
+                "/api/project-assets/bad.unknown".to_owned(),
+                ("application/x-unknown".to_owned(), b"???".to_vec()),
+            ),
+        ]);
+
+        hub.ingest_pending_assets(&mut pending, &HashMap::new(), None, &mut images);
+
+        assert_eq!(
+            hub.key_decode_state("/api/project-assets/mesh.obj"),
+            Some(AssetDecodeState::Loaded)
+        );
+        assert_eq!(
+            hub.key_decode_state("/api/project-assets/model.glb"),
+            Some(AssetDecodeState::Loaded)
+        );
+        assert_eq!(
+            hub.key_decode_state("/api/project-assets/data.geojson"),
+            Some(AssetDecodeState::Loaded)
+        );
+        assert_eq!(
+            hub.key_decode_state("/api/project-assets/bad.unknown"),
+            Some(AssetDecodeState::Failed)
+        );
+        assert!(hub.is_failed("/api/project-assets/bad.unknown"));
+
+        let summary = hub.decode_summary();
+        assert_eq!(summary.loading, 0);
+        assert_eq!(summary.loaded, 3);
+        assert_eq!(summary.failed, 1);
+        assert_eq!(summary.total, 4);
+        let rev_after_ingest = summary.revision;
+        assert!(rev_after_ingest > 0);
+
+        // Idempotent mark_loaded / mark_failed do not bump revision.
+        hub.mark_loaded("/api/project-assets/mesh.obj");
+        hub.mark_failed("/api/project-assets/bad.unknown");
+        assert_eq!(hub.decode_summary().revision, rev_after_ingest);
+
+        // Transitioning Loaded -> Failed bumps revision and updates failed_keys.
+        hub.mark_failed("/api/project-assets/mesh.obj");
+        assert!(hub.is_failed("/api/project-assets/mesh.obj"));
+        assert_eq!(hub.decode_summary().loaded, 2);
+        assert_eq!(hub.decode_summary().failed, 2);
+        assert_eq!(hub.decode_summary().revision, rev_after_ingest + 1);
+
+        // Idle evict_loaded_mem_assets is a zero-work no-op.
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin {
+                meta_check: bevy::asset::AssetMetaCheck::Never,
+                ..default()
+            },
+        ));
+        let asset_server = app.world().resource::<AssetServer>().clone();
+        assert_eq!(hub.evict_loaded_mem_assets(&asset_server), 0);
+        assert_eq!(hub.decode_summary().revision, rev_after_ingest + 1);
     }
 }

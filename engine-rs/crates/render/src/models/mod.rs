@@ -426,6 +426,15 @@ pub struct ModelsPlugin;
 impl Plugin for ModelsPlugin {
     fn build(&self, app: &mut App) {
         if app.world().contains_resource::<AssetServer>() {
+            if app
+                .world()
+                .contains_resource::<Messages<AssetEvent<Image>>>()
+            {
+                app.add_systems(
+                    PostUpdate,
+                    prepare_embedded_gltf_images.after(bevy::asset::AssetEventSystems),
+                );
+            }
             // `init_asset` replaces the asset storage and its handle allocator. The
             // default Bevy plugins already register these types, so reinitializing
             // them would invalidate handles created during renderer startup.
@@ -488,6 +497,44 @@ impl Plugin for ModelsPlugin {
                     sync_gltf_world_bounds.after(TransformSystems::Propagate),
                 ),
             );
+    }
+}
+
+fn is_embedded_gltf_texture(path: &bevy::asset::AssetPath<'_>) -> bool {
+    path.source().as_str() == Some("mem")
+        && matches!(
+            path.path().extension().and_then(|ext| ext.to_str()),
+            Some("glb" | "gltf")
+        )
+        && path
+            .label()
+            .and_then(|label| label.strip_prefix("Texture"))
+            .is_some_and(|index| index.parse::<usize>().is_ok())
+}
+
+// Embedded textures can reach GPU extraction a frame before their model instance
+// is ready. At that point RENDER_WORLD images no longer have CPU pixels. Process
+// the original image event so the first upload already includes the mip chain.
+fn prepare_embedded_gltf_images(
+    mut events: MessageReader<AssetEvent<Image>>,
+    server: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for event in events.read() {
+        let (AssetEvent::Added { id } | AssetEvent::Modified { id }) = *event else {
+            continue;
+        };
+        let Some(path) = server.get_path(id) else {
+            continue;
+        };
+        if !is_embedded_gltf_texture(&path) {
+            continue;
+        }
+        // The pending Added/Modified event covers this mutation. A second
+        // Modified event would re-upload an image whose data was just consumed.
+        if let Some(image) = images.get_mut_untracked(id) {
+            crate::asset_hub::ensure_image_mip_chain_and_anisotropy(image, 8);
+        }
     }
 }
 
@@ -1170,6 +1217,28 @@ mod tests {
             world.entity(leaf_e).get::<Transform>().expect("tf").scale,
             Vec3::new(2.0, 3.0, 4.0)
         );
+    }
+
+    #[test]
+    fn mip_preparation_only_targets_embedded_model_textures() {
+        use bevy::{asset::AssetPath, gltf::GltfAssetLabel};
+
+        for path in ["mem://models/plant.glb", "mem://models/plant.gltf"] {
+            let texture = GltfAssetLabel::Texture(12).from_asset(path);
+            assert!(super::is_embedded_gltf_texture(&texture));
+        }
+        for path in [
+            "mem://models/plant.glb#Material1",
+            "mem://models/plant.glb#TextureData",
+            "mem://models/plant.png#Texture2",
+            "mem://models/plant.png",
+            "other://plant.glb#Texture0",
+        ] {
+            assert!(
+                !super::is_embedded_gltf_texture(&AssetPath::parse(path)),
+                "{path}"
+            );
+        }
     }
 
     #[test]

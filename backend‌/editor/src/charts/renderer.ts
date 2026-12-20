@@ -1,4 +1,4 @@
-import fontUrl from "@/vendor/data-wind/fonts/NotoSansSC-Regular.otf?url"
+import fontUrl from "@/vendor/data-wind/fonts/NotoSansSC-Subset.otf?url"
 import { syncCanvasImages } from "@/lib/canvasImages"
 import { encodeChartSnapshot, type ChartInput } from "./wire"
 

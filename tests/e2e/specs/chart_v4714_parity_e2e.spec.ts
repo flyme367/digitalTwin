@@ -462,7 +462,7 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
 
       await waitForCanvasReady(page);
 
-      // 1. Add Echarts二开基础示例 (深色 -> 其他) and verify code/EchartsDemo1.js default association
+      // 1. Add Echarts二开基础示例 (深色 -> 其他) and verify code/EchartsDemo1.lua default association
       await selectChartCategory(page, "其他");
       await addChartByName(page, "Echarts二开基础示例");
       await waitForAnimationFrames(page, 4);
@@ -516,7 +516,7 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
 
       await selectLayer("Echarts二开基础示例");
       await rightPanel.getByRole("tab", { name: "代码", exact: true }).click();
-      await expect(rightPanel).toContainText("code/EchartsDemo1.js");
+      await expect(rightPanel).toContainText("code/EchartsDemo1.lua");
 
       // 2. Switch catalog theme to 浅色 and add light-theme 3D translucent pie, column, and 2D pie
       await selectThemeTab(page, "浅色");

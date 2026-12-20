@@ -4,6 +4,8 @@ members = [
     "crates/charts",
     "crates/controls",
     "crates/kits",
+    "crates/map2d",
+    "crates/map2d-gis-worker",
     "crates/media",
     "crates/model-import-wasm",
     "crates/player",
@@ -69,6 +71,8 @@ digitaltwin-protocol = { path = "crates/protocol" }
 digitaltwin-charts = { path = "crates/charts", default-features = false }
 digitaltwin-controls = { path = "crates/controls" }
 digitaltwin-kits = { path = "crates/kits" }
+digitaltwin-map2d = { path = "crates/map2d" }
+digitaltwin-map2d-gis-worker = { path = "crates/map2d-gis-worker", default-features = false }
 digitaltwin-media = { path = "crates/media" }
 digitaltwin-widgets = { path = "crates/widgets" }
 digitaltwin-render = { path = "crates/render" }

@@ -10,6 +10,7 @@ export type EditorClipboardPayload = {
   mode: "2d" | "3d"
   layers: EditableLayer[]
   sourceProjectId?: string
+  copiedAt?: number
   referencedDataSources?: DataSourceDef[]
   hasDataFieldOrConditionRefs?: boolean
 }
@@ -365,6 +366,8 @@ export function cloneLayersForPaste(
     boardWidth: number
     boardHeight: number
     maxLayers: number
+    offset?: number
+    clampToBoard?: boolean
     defaultLabel: string
     generateId: () => string
     uniqueName: (existing: EditableLayer[], base: string) => string
@@ -407,7 +410,8 @@ export function cloneLayersForPaste(
     }
   }
 
-  const offset = options.isBoard ? 0.35 : 0.75
+  const offset = options.offset ?? (options.isBoard ? 0.35 : 0.75)
+  const shouldClamp = options.isBoard && (options.clampToBoard ?? offset !== 0)
   const runningLayers = existingLayers.slice()
   const pastedLayers: EditableLayer[] = []
 
@@ -430,13 +434,15 @@ export function cloneLayersForPaste(
       groupId: remappedOuter ? remappedOuter.id : undefined,
       groupName: remappedOuter ? remappedOuter.name : undefined,
       ...(remappedStack && remappedStack.length > 0 ? { groupStack: remappedStack } : { groupStack: undefined }),
-      center: options.isBoard
+      center: shouldClamp
         ? [
             clampVal(src.center[0] + offset, -options.boardWidth / 2, options.boardWidth / 2),
             src.center[1],
             clampVal(src.center[2] + offset, -options.boardHeight / 2, options.boardHeight / 2),
           ]
-        : [src.center[0] + offset, src.center[1], src.center[2] + offset],
+        : offset === 0
+          ? [src.center[0], src.center[1], src.center[2]]
+          : [src.center[0] + offset, src.center[1], src.center[2] + offset],
       size: [...src.size],
       color: [...src.color],
       locked: false,
@@ -479,6 +485,7 @@ export function readPersistedClipboard(
           ),
       ),
       ...(typeof parsed.sourceProjectId === "string" ? { sourceProjectId: parsed.sourceProjectId } : {}),
+      ...(typeof parsed.copiedAt === "number" && Number.isFinite(parsed.copiedAt) ? { copiedAt: parsed.copiedAt } : {}),
       ...(Array.isArray(parsed.referencedDataSources)
         ? { referencedDataSources: parsed.referencedDataSources }
         : {}),
@@ -502,40 +509,126 @@ export function collectClipboardDataDependencies(
   hasDataFieldOrConditionRefs: boolean
 } {
   const sourceIds = new Set<string>()
+  const sourceTokens = new Set<string>()
   let hasDataFieldOrConditionRefs = false
+
+  const recordSource = (raw: unknown) => {
+    if (typeof raw !== "string") return
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    sourceIds.add(trimmed)
+    hasDataFieldOrConditionRefs = true
+  }
+
+  const recordFieldBindingRef = (raw: unknown) => {
+    if (typeof raw !== "string") return
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    hasDataFieldOrConditionRefs = true
+    const sep = trimmed.indexOf("::")
+    if (sep > 0) {
+      sourceTokens.add(trimmed.slice(0, sep).trim())
+    }
+    const pipe = trimmed.indexOf("|")
+    if (pipe > 0) {
+      sourceTokens.add(trimmed.slice(0, pipe).trim())
+    }
+  }
 
   for (const layer of layers) {
     const chartData = (layer.chart?.data ?? undefined) as Record<string, unknown> | undefined
-    const chartDsId = typeof chartData?.dataSourceId === "string" ? chartData.dataSourceId.trim() : ""
-    if (chartDsId) {
-      sourceIds.add(chartDsId)
-      hasDataFieldOrConditionRefs = true
-    }
-    if (chartData?.tBarFields || chartData?.chartFields || chartData?.slotBindings) {
+    recordSource(chartData?.publicSourceId)
+    recordSource(chartData?.dataSourceId)
+    if (chartData?.tBarFields || chartData?.chartFields || chartData?.slotBindings || chartData?.fieldBindings) {
       hasDataFieldOrConditionRefs = true
     }
     const chartFilter = (chartData?.dataFilter ?? undefined) as Record<string, unknown> | undefined
     if (chartFilter?.conditionId || chartFilter?.directSourceId) {
       hasDataFieldOrConditionRefs = true
-      if (typeof chartFilter.directSourceId === "string" && chartFilter.directSourceId.trim()) {
-        sourceIds.add(chartFilter.directSourceId.trim())
+      recordSource(chartFilter.directSourceId)
+    }
+    if (Array.isArray(chartData?.colorConditions)) {
+      for (const item of chartData.colorConditions) {
+        if (item && typeof item === "object") {
+          const condId = (item as Record<string, unknown>).conditionId
+          if (typeof condId === "string" && condId.trim()) {
+            hasDataFieldOrConditionRefs = true
+          }
+        }
       }
+    }
+    if (chartData?.propertyConditionStyles && typeof chartData.propertyConditionStyles === "object") {
+      const pcs = chartData.propertyConditionStyles as Record<string, unknown>
+      if (Object.keys(pcs).length > 0) {
+        hasDataFieldOrConditionRefs = true
+      }
+    }
+
+    // Kits: publicSourceId & __dt_public_source_id (both kit.options and kit.source.options)
+    const kitRec = layer.kit as Record<string, unknown> | undefined
+    recordSource(kitRec?.publicSourceId)
+    const kitDirectOpts = kitRec?.options as Record<string, unknown> | undefined
+    recordSource(kitDirectOpts?.__dt_public_source_id)
+    const kitSourceOpts = layer.kit?.source?.options as Record<string, unknown> | undefined
+    recordSource(kitSourceOpts?.__dt_public_source_id)
+    if (
+      (typeof kitSourceOpts?.["filter-condition-select"] === "string"
+        && kitSourceOpts["filter-condition-select"].trim())
+      || (Array.isArray(kitSourceOpts?.["related-fields"])
+        && (kitSourceOpts["related-fields"] as unknown[]).length > 0)
+    ) {
+      hasDataFieldOrConditionRefs = true
     }
     const kitData = layer.kit?.source?.data as Record<string, unknown> | undefined
     const tableSourceMap = kitData?.tableSourceMap as Record<string, string> | undefined
     if (tableSourceMap) {
       for (const sid of Object.values(tableSourceMap)) {
-        if (typeof sid === "string" && sid.trim()) {
-          sourceIds.add(sid.trim())
+        recordSource(sid)
+      }
+    }
+
+    // 3D WhaleTwin data bindings
+    const twinBindings = layer.twinScene?.dataBindings
+    if (Array.isArray(twinBindings)) {
+      for (const binding of twinBindings) {
+        if (!binding || typeof binding !== "object") continue
+        const bRec = binding as unknown as Record<string, unknown>
+        recordSource(bRec.sourceId)
+        if (
+          typeof bRec.dataFilterConditionId === "string"
+          && bRec.dataFilterConditionId.trim()
+        ) {
           hasDataFieldOrConditionRefs = true
+        }
+        if (Array.isArray(bRec.fieldMappings)) {
+          for (const fm of bRec.fieldMappings) {
+            if (fm && typeof fm === "object" && (fm as Record<string, unknown>).styleConditionId) {
+              hasDataFieldOrConditionRefs = true
+            }
+          }
         }
       }
     }
+
+    // 2D Map / Native widget bindings
+    const wcRec = layer.widgetConfig as Record<string, unknown> | undefined
+    const whaleMapCfg = wcRec?.whaleMap2d as Record<string, unknown> | undefined
+    const mapBindings = whaleMapCfg?.dataBindings as Record<string, unknown> | undefined
+    if (mapBindings && typeof mapBindings === "object") {
+      for (const val of Object.values(mapBindings)) {
+        recordFieldBindingRef(val)
+      }
+    }
+    const legacyMapBinding = wcRec?.map2dDataBinding as Record<string, unknown> | undefined
+    recordSource(legacyMapBinding?.sourceId)
+    const legacyPointsBinding = wcRec?.map2dPointsBinding as Record<string, unknown> | undefined
+    recordSource(legacyPointsBinding?.sourceId)
+
     const roles = layer.widgetConfig?.optionRoleMeta
     if (roles?.relatedFields && Object.keys(roles.relatedFields).length > 0) {
       hasDataFieldOrConditionRefs = true
       for (const entry of Object.values(roles.relatedFields)) {
-        if (entry?.boundSourceId) sourceIds.add(entry.boundSourceId)
+        recordSource(entry?.boundSourceId)
       }
     }
     if (roles?.conditionStyles && Object.keys(roles.conditionStyles).length > 0) {
@@ -543,9 +636,7 @@ export function collectClipboardDataDependencies(
     }
     if (layer.widgetConfig?.dataFilterConditionId || layer.widgetConfig?.dataFilterTableId) {
       hasDataFieldOrConditionRefs = true
-      if (layer.widgetConfig.dataFilterTableId) {
-        sourceIds.add(layer.widgetConfig.dataFilterTableId)
-      }
+      recordSource(layer.widgetConfig.dataFilterTableId)
     }
     if (layer.interactions?.some((rule) => Boolean(rule.dataConditionId))) {
       hasDataFieldOrConditionRefs = true
@@ -553,7 +644,11 @@ export function collectClipboardDataDependencies(
   }
 
   const referencedDataSources = dataSources
-    .filter((ds) => sourceIds.has(ds.id))
+    .filter((ds) => {
+      if (sourceIds.has(ds.id)) return true
+      if (sourceTokens.has(ds.id) || sourceTokens.has(ds.name)) return true
+      return ds.tables?.some((t) => sourceTokens.has(t.id) || sourceTokens.has(t.name)) ?? false
+    })
     .map((ds) => structuredClone(ds))
 
   return {
@@ -583,6 +678,67 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
         conditionId: undefined,
       }
     }
+    if (Array.isArray(chartData.colorConditions)) {
+      chartData.colorConditions = chartData.colorConditions.filter((item) => {
+        if (!item || typeof item !== "object") return false
+        const rec = item as Record<string, unknown>
+        return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
+      })
+    }
+    if (chartData.propertyConditionStyles && typeof chartData.propertyConditionStyles === "object") {
+      const pcs = chartData.propertyConditionStyles as Record<string, unknown>
+      const cleanedPcs: Record<string, unknown> = {}
+      for (const [key, val] of Object.entries(pcs)) {
+        if (Array.isArray(val)) {
+          const surviving = val.filter((b) => {
+            if (!b || typeof b !== "object") return false
+            const rec = b as Record<string, unknown>
+            return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
+          })
+          if (surviving.length > 0) cleanedPcs[key] = surviving
+        } else if (val && typeof val === "object") {
+          const entry = val as Record<string, unknown>
+          if (Array.isArray(entry.branches)) {
+            const surviving = entry.branches.filter((b) => {
+              if (!b || typeof b !== "object") return false
+              const rec = b as Record<string, unknown>
+              return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
+            })
+            if (surviving.length > 0) cleanedPcs[key] = { ...entry, branches: surviving }
+          } else {
+            cleanedPcs[key] = val
+          }
+        }
+      }
+      chartData.propertyConditionStyles = cleanedPcs
+    }
+  }
+  if (next.kit?.source?.options && typeof next.kit.source.options === "object") {
+    const kOpts = next.kit.source.options as Record<string, unknown>
+    if (kOpts["filter-condition-select"]) {
+      delete kOpts["filter-condition-select"]
+      if (kOpts["filter-condition"] === "data-condition") {
+        kOpts["filter-condition"] = "no-condition"
+      }
+    }
+  }
+  if (Array.isArray(next.twinScene?.dataBindings)) {
+    next.twinScene.dataBindings = next.twinScene.dataBindings.map((binding) => {
+      if (!binding || typeof binding !== "object") return binding
+      const bRec = { ...(binding as unknown as Record<string, unknown>) }
+      if ("dataFilterConditionId" in bRec) {
+        delete bRec.dataFilterConditionId
+      }
+      if (Array.isArray(bRec.fieldMappings)) {
+        bRec.fieldMappings = bRec.fieldMappings.map((fm) => {
+          if (!fm || typeof fm !== "object") return fm
+          const nextFm = { ...(fm as Record<string, unknown>) }
+          delete nextFm.styleConditionId
+          return nextFm
+        })
+      }
+      return bRec as typeof binding
+    })
   }
   if (next.widgetConfig?.dataFilterConditionId) {
     next.widgetConfig = {

@@ -4128,10 +4128,13 @@ mod tests {
         .expect("redis conn");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_proxy_short_store")).expect("s3");
+        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql,
             redis,
             storage,
+            multipart,
+            auth: crate::auth::AuthConfig::for_test(),
             templates: Arc::from(Vec::new()),
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),

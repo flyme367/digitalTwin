@@ -116,7 +116,7 @@ test.describe("Tier 1: Workspace, Shell, Catalog & Toolbar (F01–F07)", () => {
       await expect(newProjectBtn).toBeVisible();
       await newProjectBtn.click();
 
-      const dialog = page.getByRole("dialog", { name: "新建项目" });
+      const dialog = page.getByRole("dialog", { name: /创建新的项目|新建项目/ });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText(/空白项目|blank/i).first()).toBeVisible();
 
@@ -191,9 +191,10 @@ test.describe("Tier 1: Workspace, Shell, Catalog & Toolbar (F01–F07)", () => {
       await clickMenuAction(page, /另存为/);
       const saveAsDialog = page.getByRole("dialog").filter({ hasText: /另存为/ }).first();
       await expect(saveAsDialog).toBeVisible();
+      await saveAsDialog.getByRole("button", { name: "保存为工作台副本", exact: true }).first().click();
       const saveAsInput = saveAsDialog.getByRole("textbox").first();
       await saveAsInput.fill(copyName);
-      await saveAsDialog.getByRole("button", { name: /确认另存为|确定|保存|创建/ }).first().click();
+      await saveAsDialog.getByRole("button", { name: "确认另存为", exact: true }).first().click();
 
       await expect
         .poll(async () => {
@@ -1365,9 +1366,15 @@ test.describe("Tier 1: Workspace, Shell, Catalog & Toolbar (F01–F07)", () => {
       const filterBtn = layerAside.getByRole("button", { name: /筛选|过滤/ }).first();
       await expect(filterBtn).toBeVisible();
       await filterBtn.click();
-      await layerAside.getByRole("radio", { name: "已隐藏" }).or(layerAside.getByText("已隐藏", { exact: true })).first().click();
+      const searchInput = layerAside
+        .getByRole("searchbox")
+        .or(layerAside.getByRole("textbox"))
+        .first();
+      await expect(searchInput).toBeVisible();
+      await searchInput.fill("折线");
       await expect(layerTree.getByText("基础折线图").first()).toBeVisible();
-      await layerAside.getByRole("radio", { name: "全部" }).or(layerAside.getByText("全部", { exact: true })).first().click();
+      await expect(layerTree.getByText("基础分组柱状图2")).toHaveCount(0);
+      await searchInput.fill("");
       await expect(layerTree.getByText("基础分组柱状图2").first()).toBeVisible();
 
       errorGate.assertClean();

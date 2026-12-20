@@ -2,6 +2,10 @@
 
 import math
 
+# Wide enough to retain coverage at the far side of the 720p overview.
+LANE_WIDTH = 0.195
+STALL_WIDTH = 0.19
+
 
 class Strips:
     def __init__(self):
@@ -27,24 +31,24 @@ class Strips:
         def point(i):
             return (start[0] + dx * i / count, start[1] + dy * i / count)
         for i in range(count):
-            self.line(point(i + 0.24), point(i + 0.76), 0.143)
+            self.line(point(i + 0.24), point(i + 0.76), LANE_WIDTH)
 
     def parking(self, x, y, count, step=2.34, depth=-4.3, vertical=False):
         def point(i, offset):
             if vertical:
                 return (x + offset, y + i * step)
             return (x + i * step, y + offset)
-        self.line(point(0, depth), point(count, depth), 0.168)
-        self.line(point(0, 0), point(count, 0), 0.168)
+        self.line(point(0, depth), point(count, depth), STALL_WIDTH)
+        self.line(point(0, 0), point(count, 0), STALL_WIDTH)
         for i in range(count + 1):
-            self.line(point(i, 0), point(i, depth), 0.168)
+            self.line(point(i, 0), point(i, depth), STALL_WIDTH)
 
 
 def road_paint():
     lines, kerbs, dots = Strips(), Strips(), Strips()
     # Inner loop, centred at (2, 0), following the two animated trucking lanes.
     for hx, hy, radius, strokes, width in (
-        (35.0, 33.0, 6.5, lines, 0.143),
+        (35.0, 33.0, 6.5, lines, LANE_WIDTH),
         (39.5, 37.5, 9.0, kerbs, 0.145),
         (30.5, 28.5, 4.0, kerbs, 0.13),
     ):
@@ -94,7 +98,8 @@ def road_paint():
                 if offset or 2 <= i % 8 < 6:
                     a, b = i * math.pi / 48, (i + 1) * math.pi / 48
                     strokes.line((cx + sign * r * math.cos(a), 60 + r * math.sin(a)),
-                                 (cx + sign * r * math.cos(b), 60 + r * math.sin(b)), 0.15)
+                                 (cx + sign * r * math.cos(b), 60 + r * math.sin(b)),
+                                 0.16 if offset else LANE_WIDTH)
     lines.parking(-6.5, -24.56, 5, step=2.25)
     lines.parking(16, -24.56, 5, step=2.25)
     lines.parking(-21, 24.36, 8, depth=4.0)

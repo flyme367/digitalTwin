@@ -39,7 +39,9 @@ function readGlb(filename: string) {
     }[];
     meshes: { primitives: { material: number }[] }[];
     textures: { source: number }[];
-    nodes: { name: string }[];
+    nodes: { name: string; mesh?: number; translation?: number[] }[];
+    scene: number;
+    scenes: { nodes: number[] }[];
     animations: { name: string; channels: { target: { node: number; path: string } }[] }[];
   };
   const bin = data.subarray(end + 8);
@@ -80,7 +82,7 @@ test("factory GLBs embed the graded UV1 deck and a single synchronized gate clip
   }
 });
 
-test("ground materials limit grazing sunlight while roofs retain their reflections", () => {
+test("roads stay rough while polished factory pads and roofs use stable reflections", () => {
   const { json, textureBytes } = readGlb("factory_dark.glb");
   const ground = json.materials.find((m) => m.name === "ground_mat")!.pbrMetallicRoughness;
   // glTF uses linear G for roughness. Check the actual embedded road map,
@@ -89,15 +91,30 @@ test("ground materials limit grazing sunlight while roofs retain their reflectio
   let roughnessMin = 255;
   for (let i = 1; i < map.data.length; i += 4) roughnessMin = Math.min(roughnessMin, map.data[i]!);
   expect((roughnessMin / 255) * (ground.roughnessFactor ?? 1)).toBeGreaterThan(0.4);
-  const roof = json.materials.find((m) => m.name === "roof_mirror")!.pbrMetallicRoughness;
-  expect(roof.roughnessFactor).toBeLessThan(0.1);
+  for (const name of ["roof_mirror", "deck_top_dark", "pad_steel"]) {
+    const material = json.materials.find((m) => m.name === name)!.pbrMetallicRoughness;
+    // ssr_override.wesl uses a fixed mirror ray at or below this threshold.
+    expect(material.roughnessFactor, name).toBeLessThanOrEqual(0.02);
+  }
   const tank = readGlb("tank_farm.glb").json;
   const floor = tank.materials.find((m) => m.name === "tf_ground")!.pbrMetallicRoughness;
   expect(floor.roughnessFactor).toBeGreaterThan(0.45);
-  // Keep the mesh targets of all three live liquid shader bindings unbatched.
-  expect(tank.nodes.map((n) => n.name)).toEqual(expect.arrayContaining([
-    "front_cyl_1", "front_cyl_3", "mid_sphere_2",
-  ]));
+  // Liquid overrides cascade to children. The pressure wall must be an
+  // independent opaque node at the same origin to write depth for the fog.
+  const roots = tank.scenes[tank.scene]!.nodes.map((id) => tank.nodes[id]!);
+  for (const [outer, inside] of [
+    ["front_cyl_1", "lining_blue"],
+    ["front_cyl_3", "lining_amber"],
+    ["mid_sphere_2", "lining_sphere"],
+  ]) {
+    const shell = roots.find((n) => n.name === outer);
+    const wall = roots.find((n) => n.name === inside);
+    expect(shell?.mesh, outer).toBeDefined();
+    expect(wall?.mesh, inside).toBeDefined();
+    expect(wall!.translation).toEqual(shell!.translation);
+    const material = tank.meshes[wall!.mesh!]!.primitives[0]!.material;
+    expect(tank.materials[material]!.name).toBe("tf_pressure_wall");
+  }
 });
 
 const BOARDS = [
@@ -106,6 +123,34 @@ const BOARDS = [
   { label: "暗色纯净", file: "live_dark_clean.png" },
   { label: "储罐区详情", file: "live_tank_farm.png" },
 ] as const;
+
+// Measure the full-resolution frame. Thumbnail averaging hides the tower
+// lattice and a hazy mountain backdrop can still have a high mean luminance.
+function assertFactoryDetail(png: Buffer): void {
+  const { data, width, height } = PNG.sync.read(png);
+  const sample = (x0: number, y0: number, x1: number, y1: number) => {
+    let sum = 0, squared = 0, blue = 0, amber = 0, count = 0;
+    for (let y = Math.floor(height * y0); y < Math.floor(height * y1); y++) {
+      for (let x = Math.floor(width * x0); x < Math.floor(width * x1); x++) {
+        const i = (y * width + x) * 4;
+        const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
+        const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        sum += luma;
+        squared += luma * luma;
+        if (b - r > 130) blue++;
+        if (r - b > 130) amber++;
+        count++;
+      }
+    }
+    const contrast = Math.sqrt(Math.max(0, squared / count - (sum / count) ** 2));
+    return { contrast, blue: blue / count, amber: amber / count };
+  };
+  const ridge = sample(0.24, 0.08, 0.32, 0.21);
+  const towers = sample(0.45, 0.303, 0.64, 0.51);
+  expect(ridge.contrast, "ridge and wind turbine must remain distinct").toBeGreaterThan(13);
+  expect(towers.blue, "blue tower washed out").toBeGreaterThan(0.11);
+  expect(towers.amber, "amber tower washed out").toBeGreaterThan(0.12);
+}
 
 interface PngStats {
   meanLuma: number;
@@ -604,6 +649,10 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
           });
           const sphereStats = await measurePngStats(page, spherePngA);
           expect(sphereStats.hash).not.toBe(statsByLabel.get("储罐区详情")!.hash);
+          // At this angle the horizon is behind the upper hemisphere. An
+          // absent opaque backing makes the rear silos appear as grey holes.
+          const crown = await samplePngRegionRgb(page, spherePngA, 578, 218, 124, 44);
+          expect(crown.r - crown.b, "hot vessel crown must remain orange above the liquid").toBeGreaterThan(60);
           const sphereSky = await samplePngRegionRgb(page, spherePngA, 320, 145, 40, 16);
           const sphereFar = await samplePngRegionRgb(page, spherePngA, 320, 198, 40, 16);
           const sphereHorizonDelta = Math.max(
@@ -762,7 +811,7 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
       ).toBeLessThan(12.0);
 
       // Real mouse click on front-left orange tank drills down into 储罐区详情.
-      await page.mouse.click(462, 486);
+      await page.mouse.click(455, 516);
       await waitForBoardLabel(page, "储罐区详情", 12_000);
       await page.waitForTimeout(2_000);
 
@@ -831,6 +880,7 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
 
     // Regression guard: `暗色全景` and `储罐区详情` must display distinct top-right KPI values.
     const darkPng = pngByLabel.get("暗色全景")!;
+    assertFactoryDetail(darkPng);
     const tankPng = pngByLabel.get("储罐区详情")!;
     const kpiDiffDarkVsTank = await regionMeanAbsDiff(page, darkPng, tankPng, 1026, 68, 202, 58);
     expect(
@@ -884,6 +934,7 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
         fullPage: false,
       });
       const gl2DarkStats = await measurePngStats(gl2Page, gl2DarkPng);
+      assertFactoryDetail(gl2DarkPng);
       // Regression guard for WebGL2 `external_textures.rs` `ImageBitmap::close()` race:
       // `hud_dark_bar.png` (bottom-left stepped amber histogram) must actually paint warm bars on WebGL2.
       const gl2BarRgb = await samplePngRegionRgb(gl2Page, gl2DarkPng, 24, 535, 110, 50);

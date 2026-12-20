@@ -56,8 +56,20 @@ updatedAtMs():bigint {
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
+deletedAtMs():bigint {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
+}
+
+ownerScope():string|null
+ownerScope(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+ownerScope(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startAssetFolderItem(builder:flatbuffers.Builder) {
-  builder.startObject(5);
+  builder.startObject(7);
 }
 
 static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
@@ -80,6 +92,14 @@ static addUpdatedAtMs(builder:flatbuffers.Builder, updatedAtMs:bigint) {
   builder.addFieldInt64(4, updatedAtMs, BigInt('0'));
 }
 
+static addDeletedAtMs(builder:flatbuffers.Builder, deletedAtMs:bigint) {
+  builder.addFieldInt64(5, deletedAtMs, BigInt('0'));
+}
+
+static addOwnerScope(builder:flatbuffers.Builder, ownerScopeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(6, ownerScopeOffset, 0);
+}
+
 static endAssetFolderItem(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   builder.requiredField(offset, 4) // id
@@ -87,13 +107,15 @@ static endAssetFolderItem(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createAssetFolderItem(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, parentIdOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint):flatbuffers.Offset {
+static createAssetFolderItem(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, parentIdOffset:flatbuffers.Offset, createdAtMs:bigint, updatedAtMs:bigint, deletedAtMs:bigint, ownerScopeOffset:flatbuffers.Offset):flatbuffers.Offset {
   AssetFolderItem.startAssetFolderItem(builder);
   AssetFolderItem.addId(builder, idOffset);
   AssetFolderItem.addName(builder, nameOffset);
   AssetFolderItem.addParentId(builder, parentIdOffset);
   AssetFolderItem.addCreatedAtMs(builder, createdAtMs);
   AssetFolderItem.addUpdatedAtMs(builder, updatedAtMs);
+  AssetFolderItem.addDeletedAtMs(builder, deletedAtMs);
+  AssetFolderItem.addOwnerScope(builder, ownerScopeOffset);
   return AssetFolderItem.endAssetFolderItem(builder);
 }
 
@@ -103,7 +125,9 @@ unpack(): AssetFolderItemT {
     this.name(),
     this.parentId(),
     this.createdAtMs(),
-    this.updatedAtMs()
+    this.updatedAtMs(),
+    this.deletedAtMs(),
+    this.ownerScope()
   );
 }
 
@@ -114,6 +138,8 @@ unpackTo(_o: AssetFolderItemT): void {
   _o.parentId = this.parentId();
   _o.createdAtMs = this.createdAtMs();
   _o.updatedAtMs = this.updatedAtMs();
+  _o.deletedAtMs = this.deletedAtMs();
+  _o.ownerScope = this.ownerScope();
 }
 }
 
@@ -123,7 +149,9 @@ constructor(
   public name: string|Uint8Array|null = null,
   public parentId: string|Uint8Array|null = null,
   public createdAtMs: bigint = BigInt('0'),
-  public updatedAtMs: bigint = BigInt('0')
+  public updatedAtMs: bigint = BigInt('0'),
+  public deletedAtMs: bigint = BigInt('0'),
+  public ownerScope: string|Uint8Array|null = null
 ){}
 
 
@@ -131,13 +159,16 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const id = (this.id !== null ? builder.createString(this.id!) : 0);
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
   const parentId = (this.parentId !== null ? builder.createString(this.parentId!) : 0);
+  const ownerScope = (this.ownerScope !== null ? builder.createString(this.ownerScope!) : 0);
 
   return AssetFolderItem.createAssetFolderItem(builder,
     id,
     name,
     parentId,
     this.createdAtMs,
-    this.updatedAtMs
+    this.updatedAtMs,
+    this.deletedAtMs,
+    ownerScope
   );
 }
 }

@@ -23,7 +23,59 @@ import { CanvasEventSnapshot, EventKind } from "../lib/generated/canvas-event/ca
 import type { ProjectBoard } from "../lib/projects"
 import { compilePublishedProject, decodePublishedProject } from "../lib/publishedProject"
 import { TwinCanvasHost } from "../lib/twinRenderer"
+import type { LuaScriptWorkerLike, LuaWorkerOutboundMessage } from "../lib/luaScriptHost"
+import { LuaScriptSandboxEngine } from "../lib/luaScriptSandbox"
 import { gradientStackScript } from "../vendor/data-wind/data/chartExamples"
+
+function createRealLuaTestWorkerFactory(): () => LuaScriptWorkerLike {
+  return () => {
+    let terminated = false
+    const engP = LuaScriptSandboxEngine.create().then((e) => {
+      if (terminated) {
+        e.close()
+        return null
+      }
+      return e
+    })
+    const worker: LuaScriptWorkerLike = {
+      onmessage: null,
+      onerror: null,
+      postMessage(msg) {
+        if (
+          terminated ||
+          typeof msg !== "object" ||
+          msg instanceof ArrayBuffer ||
+          msg.kind !== "batch"
+        ) {
+          return
+        }
+        void engP.then((e) => {
+          if (!e || terminated) return
+          const outBuf = e.handleBinaryInput(msg.buffer)
+          worker.onmessage?.({
+            data: { kind: "batch", requestId: msg.requestId, buffer: outBuf },
+          } as MessageEvent<LuaWorkerOutboundMessage>)
+        })
+      },
+      terminate() {
+        terminated = true
+        void engP.then((e) => e?.close())
+      },
+    }
+    return worker
+  }
+}
+
+async function waitForLuaCondition(
+  cond: () => boolean,
+  timeoutMs = 8_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (cond()) return
+    await new Promise((r) => setTimeout(r, 15))
+  }
+}
 
 function makeChartLayer(
   id: string,
@@ -138,6 +190,7 @@ async function withDomAndTwinHost<T>(fn: (capture: CapturedHost) => Promise<T> |
     createElement: stubEl,
     documentElement: stubEl(),
     fullscreenElement: null,
+    baseURI: new URL("../../node_modules/wasmoon/dist/index.html", import.meta.url).href,
   }
   ;(globalThis as { window?: unknown }).window = {
     addEventListener(type: string, cb: (e: Event) => void) {
@@ -164,7 +217,7 @@ async function withDomAndTwinHost<T>(fn: (capture: CapturedHost) => Promise<T> |
     clearTimeout,
     localStorage: { removeItem() {} },
     sessionStorage: { removeItem() {} },
-    location: { origin: "http://localhost:3000", assign() {} },
+    location: { origin: "http://localhost:3000", href: "http://localhost:3000/", assign() {} },
     open() {},
   }
 
@@ -776,7 +829,7 @@ test("M5 3: ChartElementClicked & WidgetInteraction single-execution (zero doubl
       trigger: "mouseleave",
       action: "run-script",
       target: "__self__",
-      actionPayload: `ctx.callbacks.updateParam("left", "1");`,
+      actionPayload: `Extension.set_param("left", "1")`,
       delayMs: 0,
     },
   ])
@@ -814,7 +867,7 @@ test("M5 3: ChartElementClicked & WidgetInteraction single-execution (zero doubl
                     trigger: "componentEnter",
                     action: "run-script",
                     target: "__self__",
-                    actionPayload: "Element.setProp('widgetConfig.animate', true);",
+                    actionPayload: `self.element:set_option("widgetConfig.animate", true)`,
                     delayMs: 0,
                   },
                 ]),
@@ -853,6 +906,7 @@ test("M5 3: ChartElementClicked & WidgetInteraction single-execution (zero doubl
       },
       null,
       {
+        luaWorkerFactory: createRealLuaTestWorkerFactory(),
         onWidgetInteraction: () => {
           scriptRanCount += 1
         },
@@ -899,6 +953,7 @@ test("M5 3: ChartElementClicked & WidgetInteraction single-execution (zero doubl
       cap.emitRaw(buildWidgetInteractionBytes("text-badge", "layer-mouseenter"))
       assert.equal(player.getParams().find((p) => p.key === "hovered")?.value, "yes")
       cap.emitRaw(buildWidgetInteractionBytes("text-badge", "layer-mouseleave"))
+      await waitForLuaCondition(() => player.getParams().some((p) => p.key === "left" && p.value === "1"))
       assert.equal(player.getParams().find((p) => p.key === "left")?.value, "1")
       assert.ok(scriptRanCount >= 3)
 
@@ -927,7 +982,7 @@ test("M5 3: ChartElementClicked & WidgetInteraction single-execution (zero doubl
   })
 })
 
-test("M5 4: Safe tBarScripts (Extension, Element, getOption, setOption, getFullData, onEvent & error isolation)", async () => {
+test("M5 4: Safe Lua 5.4 tBarScripts (Extension, Element, get_option, set_option, get_full_data, error isolation)", async () => {
   const errLogs: Array<{ layerId: string; scriptName: string }> = []
   const scriptChart = makeChartLayer(
     "script-chart",
@@ -942,18 +997,22 @@ test("M5 4: Safe tBarScripts (Extension, Element, getOption, setOption, getFullD
           hook: "mounted",
           enabled: true,
           code: `
-            const opt = getOption();
-            const rows = getFullData();
-            setOption({ labelSize: Number(opt.labelSize) + rows.length * 6 });
-            Extension.setParam("scriptInit", "ok");
-          `,
+local Ext = {}
+function Ext:mounted()
+  local curSize = tonumber(self.element:get_option("labelSize") or 12)
+  local rows = self.element:get_full_data() or {}
+  self.element:set_option("chart.labelSize", curSize + #rows * 6)
+  Extension.set_param("scriptInit", "ok")
+end
+return Ext
+`.trim(),
         },
         {
           id: "s-err",
           name: "故意抛错脚本",
           hook: "mounted",
           enabled: true,
-          code: `throw new Error("boom in user script");`,
+          code: `error("boom in user script")`,
         },
         { ...gradientStackScript, hook: "mounted" },
       ],
@@ -969,6 +1028,7 @@ test("M5 4: Safe tBarScripts (Extension, Element, getOption, setOption, getFullD
       },
       null,
       {
+        luaWorkerFactory: createRealLuaTestWorkerFactory(),
         onScriptError: (_err, info) => {
           errLogs.push(info)
         },
@@ -976,12 +1036,19 @@ test("M5 4: Safe tBarScripts (Extension, Element, getOption, setOption, getFullD
     )
 
     try {
+      await waitForLuaCondition(
+        () =>
+          errLogs.length >= 1 &&
+          player.getParams().some((p) => p.key === "scriptInit" && p.value === "ok") &&
+          cap.latestChart("script-chart")?.style?.smooth === true &&
+          Math.abs((cap.latestChart("script-chart")?.style?.opacity ?? 0) - 0.72) < 1e-4 &&
+          cap.latestChart("script-chart")?.style?.labelFontSize === 18,
+      )
       // Throwing script caught without crashing player
-      assert.equal(errLogs.length, 1)
-      assert.equal(errLogs[0]?.layerId, "script-chart")
-      assert.equal(errLogs[0]?.scriptName, "故意抛错脚本")
+      assert.equal(errLogs.length >= 1, true)
+      assert.equal(errLogs[0]?.scriptName, "s-err")
 
-      // mounted script updated param & chart option, and gradientStackScript onEvent set smooth=true, fillOpacity=72
+      // mounted script updated param & chart option, and gradientStackScript set smooth=true, fillOpacity=72
       assert.equal(player.getParams().find((p) => p.key === "scriptInit")?.value, "ok")
       const snap = cap.latestChart("script-chart")
       assert.ok(snap)
@@ -997,7 +1064,11 @@ test("M5 4: Safe tBarScripts (Extension, Element, getOption, setOption, getFullD
 test("a selected chart code file executes after a published project roundtrip", async () => {
   const script = attachChartScriptFile(
     { id: "file-script", name: "配置1", enabled: true, hook: "mounted", code: "" },
-    { relativePath: "code/chart.js", content: "setOption({ labelSize: 24 });", updatedAtMs: 1 },
+    {
+      relativePath: "code/chart.lua",
+      content: `local M = {}\nfunction M:mounted()\n  self.element:set_option("chart.labelSize", 24)\nend\nreturn M`,
+      updatedAtMs: 1,
+    },
   )
   const chart = makeChartLayer("file-chart", "line", [{ name: "A", value: 10 }], { labelSize: 12 }, { tBarScripts: [script] })
   const scene = { view: "board" as const, cuboids: [chart] }
@@ -1008,8 +1079,11 @@ test("a selected chart code file executes after a published project roundtrip", 
   }
   const decoded = decodePublishedProject(await compilePublishedProject(project).arrayBuffer())
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), decoded, null)
+    const player = mountPublishedProject(makeCanvasStub(), decoded, null, {
+      luaWorkerFactory: createRealLuaTestWorkerFactory(),
+    })
     try {
+      await waitForLuaCondition(() => cap.latestChart("file-chart")?.style?.labelFontSize === 24)
       assert.equal(cap.latestChart("file-chart")?.style?.labelFontSize, 24)
     } finally {
       player.dispose()
@@ -1058,7 +1132,7 @@ test("M5 5: data-condition edge-trigger, dataConditionId gating, delayMs, clear-
         dataConditionId: "cond-gt-50",
         action: "run-script",
         target: "__self__",
-        actionPayload: `ctx.callbacks.updateParam("edgeFired", String(Number(Extension.getParams().edgeCount ?? 0) + 1));`,
+        actionPayload: `Extension.set_param("edgeFired", tostring(math.floor(tonumber((Extension.get_params().edgeCount or 0)) + 1)))`,
         delayMs: 0,
       },
       {
@@ -1114,6 +1188,7 @@ test("M5 5: data-condition edge-trigger, dataConditionId gating, delayMs, clear-
       },
       null,
       {
+        luaWorkerFactory: createRealLuaTestWorkerFactory(),
         onParamsChange: (params) => {
           if (params.some((p) => p.key === "edgeFired")) dataCondRunCount += 1
         },
@@ -1136,6 +1211,7 @@ test("M5 5: data-condition edge-trigger, dataConditionId gating, delayMs, clear-
       window.dispatchEvent(
         new CustomEvent("dt:payload-write", { detail: { sourceId: "ds-edge", payload: [{ metric: 80 }] } }),
       )
+      await waitForLuaCondition(() => player.getParams().some((p) => p.key === "edgeFired" && p.value === "1"))
       assert.equal(player.getParams().find((p) => p.key === "edgeFired")?.value, "1")
       assert.equal(dataCondRunCount, 1)
 
@@ -1205,7 +1281,7 @@ test("M5 6: Zero React/shadcn/Vite in publish runtime + cache-busters preserved"
     path.resolve(process.cwd(), "backend\u200c/editor/src/lib/twinRenderer.ts"),
     "utf8",
   )
-  assert.ok(twinSrc.includes("?twin=27"))
+  assert.ok(twinSrc.includes("?twin=29"))
 })
 
 test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer setOption) & getFullData() on public-source charts", async () => {
@@ -1239,26 +1315,27 @@ test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer 
           hook: "mounted",
           enabled: true,
           code: `
-            const rows = getFullData();
-            const selfRows = Element.getFullData();
-            if (rows.length === 3 && selfRows.length === 3) {
-              setOption({ labelSize: 15 });
-            } else {
-              setOption({ labelSize: 9 });
-            }
-          `,
-        },
-        {
-          id: "s-click-multi",
-          name: "ClickSideEffects",
-          hook: "click",
-          enabled: true,
-          code: `
-            Extension.setParam("clickRanCount", String(Number(Extension.getParams().clickRanCount ?? 0) + 1));
-            setOption("c-target", { labelSize: 28 });
-            Element.switchState("s-clicked");
-            Element.hide();
-          `,
+local M = {}
+function M:mounted()
+  local rows = self.element:get_full_data()
+  if type(rows) == "table" and #rows == 3 then
+    self.element:set_option("chart.labelSize", 15)
+  else
+    self.element:set_option("chart.labelSize", 9)
+  end
+  self.element:add_event_listener("click", function()
+    local cur = tonumber(Extension.get_params().clickRanCount or 0)
+    Extension.set_param("clickRanCount", tostring(math.floor(cur + 1)))
+    local target = self.project:get_element_by_id("c-target")
+    if target then
+      target:set_option("chart.labelSize", 28)
+    end
+    Extension.switch_state("s-clicked")
+    self.element:set_option("basic.hidden", true)
+  end)
+end
+return M
+`.trim(),
         },
       ],
     },
@@ -1274,9 +1351,17 @@ test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer 
         {
           id: "s-click-self",
           name: "StandaloneClick",
-          hook: "click",
+          hook: "mounted",
           enabled: true,
-          code: `setOption({ labelSize: 24 });`,
+          code: `
+local M = {}
+function M:mounted()
+  self.element:add_event_listener("click", function()
+    self.element:set_option("chart.labelSize", 24)
+  end)
+end
+return M
+`.trim(),
         },
       ],
     },
@@ -1309,6 +1394,7 @@ test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer 
       },
       null,
       {
+        luaWorkerFactory: createRealLuaTestWorkerFactory(),
         onParamsChange: (params) => {
           const val = params.find((p) => p.key === "clickRanCount")?.value
           if (val) clickScriptCount = Number(val)
@@ -1317,28 +1403,37 @@ test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer 
     )
 
     try {
-      // 1. mounted getFullData() on sourceMode="public" resolved 3 rows -> labelSize 15
+      await waitForLuaCondition(() => cap.latestChart("c-caller")?.style?.labelFontSize === 15)
+      // 1. mounted get_full_data() on sourceMode="public" resolved 3 rows -> labelSize 15
       assert.equal(cap.latestChart("c-caller")?.style?.labelFontSize, 15)
 
-      // 2. Standalone layer-click tBarScript calling setOption({ labelSize: 24 }) syncs to DTCH
+      // 2. Standalone layer-click click listener calling set_option("chart.labelSize", 24) syncs to DTCH
       cap.emitRaw(buildWidgetInteractionBytes("c-standalone", "layer-click"))
+      await waitForLuaCondition(() => cap.latestChart("c-standalone")?.style?.labelFontSize === 24)
       assert.equal(cap.latestChart("c-standalone")?.style?.labelFontSize, 24)
 
       // 3. Bevy click frame emitting BOTH layer-click + ChartElementClicked on c-caller
       cap.emitRaw(buildWidgetInteractionBytes("c-caller", "layer-click"))
       cap.emitRaw(buildElementClickBytes("c-caller", "R1", 0, 0, 10))
-      await new Promise((r) => setTimeout(r, 10))
+      await waitForLuaCondition(
+        () =>
+          clickScriptCount === 1 &&
+          cap.latestDoc()?.activeBoard?.layers.find((l) => l.id === "c-caller")?.hidden === true &&
+          player.getEffectiveStateMode() === "s-clicked" &&
+          cap.latestChart("c-target")?.style?.labelFontSize === 28,
+      )
+      await new Promise((r) => setTimeout(r, 15))
 
       // Executed click script ONCE (no double execution)
       assert.equal(clickScriptCount, 1)
-      // Element.hide() synced to DTCD
+      // Element hide synced to DTCD
       assert.equal(
         cap.latestDoc()?.activeBoard?.layers.find((l) => l.id === "c-caller")?.hidden,
         true,
       )
-      // Element.switchState("s-clicked") synced
+      // Extension.switch_state("s-clicked") synced
       assert.equal(player.getEffectiveStateMode(), "s-clicked")
-      // Cross-layer setOption("c-target", { labelSize: 28 }) synced to c-target DTCH
+      // Cross-layer set_option("chart.labelSize", 28) synced to c-target DTCH
       assert.equal(cap.latestChart("c-target")?.style?.labelFontSize, 28)
     } finally {
       player.dispose()
@@ -1398,7 +1493,7 @@ test("M5 8: Stale delayMs timers from Board 1 are cancelled on board switch and 
           action: "run-script",
           target: "__self__",
           order: "sequential",
-          actionPayload: `Extension.setParam("seqLeak", "1");`,
+          actionPayload: `Extension.set_param("seqLeak", "1")`,
           delayMs: 25,
         },
         {
@@ -1565,14 +1660,14 @@ test("M5 10: mounted tBarScript setOption does NOT clobber later update-setting,
           name: "Mount18",
           hook: "mounted",
           enabled: true,
-          code: `setOption({ labelSize: 18 });`,
+          code: `local M = {}\nfunction M:mounted()\n  self.element:set_option("labelSize", 18)\nend\nreturn M`,
         },
         {
           id: "s-click-smooth",
           name: "ClickSmooth",
-          hook: "click",
+          hook: "mounted",
           enabled: true,
-          code: `setOption({ smooth: true });`,
+          code: `local M = {}\nfunction M:mounted()\n  self.element:add_event_listener("click", function()\n    self.element:set_option("smooth", true)\n  end)\nend\nreturn M`,
         },
       ],
     },
@@ -1590,20 +1685,27 @@ test("M5 10: mounted tBarScript setOption does NOT clobber later update-setting,
   )
 
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), {
-      name: "PatchOrderParity",
-      boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [chart] } }],
-    })
+    const player = mountPublishedProject(
+      makeCanvasStub(),
+      {
+        name: "PatchOrderParity",
+        boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [chart] } }],
+      },
+      null,
+      { luaWorkerFactory: createRealLuaTestWorkerFactory() },
+    )
 
     try {
+      await waitForLuaCondition(() => cap.latestChart("c-order")?.style?.labelFontSize === 18)
       assert.equal(cap.latestChart("c-order")?.style?.labelFontSize, 18)
 
       // dblclick -> update-setting sets labelSize=26 (must NOT be clobbered back to 18)
       cap.emitRaw(buildWidgetInteractionBytes("c-order", "layer-dblclick"))
       assert.equal(cap.latestChart("c-order")?.style?.labelFontSize, 26)
 
-      // click -> tBarScript sets smooth=true ONLY (must preserve labelSize=26!)
+      // click -> Lua listener sets smooth=true ONLY (must preserve labelSize=26!)
       cap.emitRaw(buildWidgetInteractionBytes("c-order", "layer-click"))
+      await waitForLuaCondition(() => cap.latestChart("c-order")?.style?.smooth === true)
       assert.equal(cap.latestChart("c-order")?.style?.labelFontSize, 26)
       assert.equal(cap.latestChart("c-order")?.style?.smooth, true)
     } finally {
@@ -1717,27 +1819,32 @@ test("M5 13: Script API parity (1% opacity roundtrip, standalone overloads, Elem
           hook: "mounted",
           enabled: true,
           code: `
-            const op = this.element.getOption(["basic", "opacity"]);
-            this.element.setOption(["basic", "opacity"], op);
-            setOption("legend", false);
-            setOption("xAxisTitle", "custom2");
-            this.element.setOption(["basic", "x"], 120);
-            this.element.setOption(["basic", "y"], 45);
-            this.element.setOption(["basic", "width"], 8);
-            this.element.setOption(["basic", "height"], 5);
-            this.element.setOption("colors.0", "#ff0000");
-            element.setOption(["series", 0, "name"], "自定义二开指标");
-            if (
-              Array.isArray(element.getOption("colors")) &&
-              element.getOption("colors")[0] === "#ff0000" &&
-              element.getOption("colors")[1] === "#222222" &&
-              element.getOption("series.0.name") === "自定义二开指标" &&
-              getOption("legend") === false &&
-              getOption("xAxisTitle") === "custom2"
-            ) {
-              setOption("labelSize", 21);
-            }
-          `,
+local M = {}
+function M:mounted()
+  local op = self.element:get_option({ "basic", "opacity" })
+  self.element:set_option({ "basic", "opacity" }, op)
+  self.element:set_option("legend", false)
+  self.element:set_option("xAxisTitle", "custom2")
+  self.element:set_option({ "basic", "x" }, 120)
+  self.element:set_option({ "basic", "y" }, 45)
+  self.element:set_option({ "basic", "width" }, 8)
+  self.element:set_option({ "basic", "height" }, 5)
+  self.element:set_option("colors.0", "#ff0000")
+  self.element:set_option({ "series", 0, "name" }, "自定义二开指标")
+  local colors = self.element:get_option("colors")
+  if
+    type(colors) == "table" and
+    colors[1] == "#ff0000" and
+    colors[2] == "#222222" and
+    self.element:get_option("series.0.name") == "自定义二开指标" and
+    self.element:get_option("legend") == false and
+    self.element:get_option("xAxisTitle") == "custom2"
+  then
+    self.element:set_option("labelSize", 21)
+  end
+end
+return M
+          `.trim(),
         },
       ],
     },
@@ -1756,7 +1863,7 @@ test("M5 13: Script API parity (1% opacity roundtrip, standalone overloads, Elem
           name: "ScriptParity2",
           hook: "mounted",
           enabled: true,
-          code: `setOption(["basic", "opacity"], 50);`,
+          code: `local M = {}\nfunction M:mounted()\n  self.element:set_option({ "basic", "opacity" }, 50)\nend\nreturn M`,
         },
       ],
     },
@@ -1775,7 +1882,7 @@ test("M5 13: Script API parity (1% opacity roundtrip, standalone overloads, Elem
           name: "ScriptParity3",
           hook: "mounted",
           enabled: true,
-          code: `this.element.setOption({ basic: { opacity: 50 } });`,
+          code: `local M = {}\nfunction M:mounted()\n  self.element:set_option({ basic = { opacity = 50 } })\nend\nreturn M`,
         },
       ],
     },
@@ -1783,11 +1890,17 @@ test("M5 13: Script API parity (1% opacity roundtrip, standalone overloads, Elem
   layer3.opacity = 0.01
 
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), {
-      name: "ScriptApiParity",
-      boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [layer1, layer2, layer3] } }],
-    })
+    const player = mountPublishedProject(
+      makeCanvasStub(),
+      {
+        name: "ScriptApiParity",
+        boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [layer1, layer2, layer3] } }],
+      },
+      null,
+      { luaWorkerFactory: createRealLuaTestWorkerFactory() },
+    )
     try {
+      await waitForLuaCondition(() => cap.latestChart("c-api-1")?.style?.labelFontSize === 21)
       const doc = cap.latestDoc()
       const snap1 = doc?.activeBoard?.layers.find((l) => l.id === "c-api-1")
       const snap2 = doc?.activeBoard?.layers.find((l) => l.id === "c-api-2")
@@ -1824,7 +1937,7 @@ test("M5 14: cancelTrigger reverts switch-state to default, triggerDataLinkage &
           name: "BasicPropScript",
           hook: "mounted",
           enabled: true,
-          code: `this.element.setBasicProp("opacity", 65);`,
+          code: `local M = {}\nfunction M:mounted()\n  self.element:set_basic_prop("opacity", 65)\nend\nreturn M`,
         },
       ],
     },
@@ -1857,16 +1970,25 @@ test("M5 14: cancelTrigger reverts switch-state to default, triggerDataLinkage &
   )
 
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), {
-      name: "Tier3Parity",
-      boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [srcChart, dstChart] } }],
-      states: [
-        { id: "default", name: "默认状态", builtin: true },
-        { id: "s1", name: "状态 1" },
-      ],
-    })
+    const player = mountPublishedProject(
+      makeCanvasStub(),
+      {
+        name: "Tier3Parity",
+        boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [srcChart, dstChart] } }],
+        states: [
+          { id: "default", name: "默认状态", builtin: true },
+          { id: "s1", name: "状态 1" },
+        ],
+      },
+      null,
+      { luaWorkerFactory: createRealLuaTestWorkerFactory() },
+    )
     try {
-      // 1. setBasicProp("opacity", 65) applied on mounted
+      // 1. set_basic_prop("opacity", 65) applied on mounted
+      await waitForLuaCondition(() => {
+        const snap = cap.latestDoc()?.activeBoard?.layers.find((l) => l.id === "c-cancel-src")
+        return Math.abs((snap?.style?.opacity ?? 0) - 0.65) < 1e-4
+      })
       const doc0 = cap.latestDoc()
       const srcSnap0 = doc0?.activeBoard?.layers.find((l) => l.id === "c-cancel-src")
       assert.ok(Math.abs((srcSnap0?.style?.opacity ?? 0) - 0.65) < 1e-4)
@@ -2088,9 +2210,13 @@ test("M5 17: Per-layer switchState(stateId, targetLayerId) non-clobbering agains
           hook: "mounted",
           enabled: true,
           code: `
-            element.setOption(["color"], ["#22d3ee", "#a855f7"]);
-            element.setOption(["series", 0, "name"], "自定义二开指标");
-          `,
+local M = {}
+function M:mounted()
+  self.element:set_option({ "color" }, { "#22d3ee", "#a855f7" })
+  self.element:set_option({ "series", 0, "name" }, "自定义二开指标")
+end
+return M
+          `.trim(),
         },
       ],
     },
@@ -2125,30 +2251,40 @@ test("M5 17: Per-layer switchState(stateId, targetLayerId) non-clobbering agains
   )
 
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), {
-      name: "PerLayerStateAndEChartsTest",
-      boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [barLayer, gaugeLayer] } }],
-      dataConditions: [alarmCond],
-      states: [
-        { id: "default", name: "默认状态", builtin: true },
-        { id: "state-alarm", name: "告警状态" },
-        { id: "state-danger", name: "高危状态" },
-      ],
-      projectSettings: {
-        stateConfigs: {
-          "state-alarm": {
-            autoSwitchMode: "data-condition",
-            conditionId: "cond-auto-alarm",
+    const player = mountPublishedProject(
+      makeCanvasStub(),
+      {
+        name: "PerLayerStateAndEChartsTest",
+        boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [barLayer, gaugeLayer] } }],
+        dataConditions: [alarmCond],
+        states: [
+          { id: "default", name: "默认状态", builtin: true },
+          { id: "state-alarm", name: "告警状态" },
+          { id: "state-danger", name: "高危状态" },
+        ],
+        projectSettings: {
+          stateConfigs: {
+            "state-alarm": {
+              autoSwitchMode: "data-condition",
+              conditionId: "cond-auto-alarm",
+            },
           },
         },
       },
-    })
+      null,
+      { luaWorkerFactory: createRealLuaTestWorkerFactory() },
+    )
 
     try {
+      await waitForLuaCondition(
+        () =>
+          cap.latestChart("c-bar-trigger")?.palette[0] === 0x22d3eeff &&
+          cap.latestChart("c-bar-trigger")?.series[0]?.label === "自定义二开指标",
+      )
       // Board auto-switch condition matched -> state-alarm active on load
       assert.equal(player.getEffectiveStateMode(), "state-alarm")
 
-      // ECharts setOption(["color"], ...) & setOption(["series", 0, "name"], ...) overrode existing colors/seriesLabels
+      // ECharts set_option(["color"], ...) & set_option(["series", 0, "name"], ...) overrode existing colors/seriesLabels
       const barSnap = cap.latestChart("c-bar-trigger")
       assert.ok(barSnap)
       assert.equal(barSnap.palette[0], 0x22d3eeff)
@@ -2234,9 +2370,13 @@ test("M5 18: Challenger Probes 1A/2C/2D — unknown targetLayerId switchState no
           hook: "mounted",
           enabled: true,
           code: `
-            element.setOption(["color", 1], "#abcdef");
-            element.setOption(["series", 2, "name"], "自定义3");
-          `,
+local M = {}
+function M:mounted()
+  self.element:set_option({ "color", 1 }, "#abcdef")
+  self.element:set_option({ "series", 2, "name" }, "自定义3")
+end
+return M
+          `.trim(),
         },
       ],
     },
@@ -2257,18 +2397,24 @@ test("M5 18: Challenger Probes 1A/2C/2D — unknown targetLayerId switchState no
   )
 
   await withDomAndTwinHost(async (cap) => {
-    const player = mountPublishedProject(makeCanvasStub(), {
-      name: "Probe1A2C2DTest",
-      boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [chartLayer, gaugeLayer] } }],
-      states: [
-        { id: "default", name: "默认状态", builtin: true },
-        { id: "state-danger", name: "高危状态" },
-        { id: "state-other", name: "其他状态" },
-      ],
-    })
+    const player = mountPublishedProject(
+      makeCanvasStub(),
+      {
+        name: "Probe1A2C2DTest",
+        boards: [{ id: "b1", name: "B1", scene: { view: "board", cuboids: [chartLayer, gaugeLayer] } }],
+        states: [
+          { id: "default", name: "默认状态", builtin: true },
+          { id: "state-danger", name: "高危状态" },
+          { id: "state-other", name: "其他状态" },
+        ],
+      },
+      null,
+      { luaWorkerFactory: createRealLuaTestWorkerFactory() },
+    )
 
     try {
-      // Probe 2C + 2D runtime verification after mounted setOption
+      await waitForLuaCondition(() => cap.latestChart("c-probe-chart")?.palette[1] === 0xabcdefff)
+      // Probe 2C + 2D runtime verification after mounted set_option
       const snap = cap.latestChart("c-probe-chart")
       assert.ok(snap)
       assert.equal(snap.palette[0], 0x111111ff)

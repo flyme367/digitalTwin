@@ -23,6 +23,7 @@
     "src/media/protocol/**",
     "src/lib/generated/**",
     "src/vendor/wasm-pic/**",
-    "src/vendor/wasm-model/**"
+    "src/vendor/wasm-model/**",
+    "src/vendor/wasm-map2d-gis/**"
   ]
 }

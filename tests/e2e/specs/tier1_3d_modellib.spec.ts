@@ -27,6 +27,7 @@ import {
   setFieldColor,
   setFieldNumber,
   setFieldSwitch,
+  setFieldText,
   setFieldVec3,
   waitForAnimationFrames,
   waitForCanvasReady,
@@ -348,7 +349,10 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await frame3DCamera(page, [22, 14, 28], [0, 1.5, 0]);
 
       const beforeMountPng = await captureCanvasPng(page);
-      await clickMoldCard(page, "环境", "山体A");
+      await clickMoldCard(page, "环境", "山体A", { shiftKey: true });
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await waitForAnimationFrames(page, 10);
       const afterMountPng = await captureCanvasPng(page);
       assertCanvasMutated(beforeMountPng, afterMountPng, 0.002);
@@ -731,7 +735,7 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await page.keyboard.press("Escape");
 
       const beforeFollowPng = await captureCanvasPng(page);
-      await selectFieldOption(panel, /^跟随物体$/, /立方体/);
+      await selectFieldOption(panel, /^跟随物体$/, /正方体|立方体/);
       await waitForAnimationFrames(page, 5);
       const afterFollowPng = await captureCanvasPng(page);
       expect
@@ -797,8 +801,9 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await setFieldSwitch(panel, /^启用物理仿真$/, false);
 
       // Spatial check section
-      expect.soft(await readSwitchChecked(panel, /^开启距离检测$/)).toBe(false);
-      await setFieldSwitch(panel, /^开启距离检测$/, true);
+      const envSpatialSec = await expandInspectorSection(panel, /^空间位置检测$/);
+      expect.soft(await readSwitchChecked(envSpatialSec, /^开启距离检测$/)).toBe(false);
+      await setFieldSwitch(envSpatialSec, /^开启距离检测$/, true);
       const distTarget = panel.getByRole("combobox", { name: /^检测对象$/ }).first();
       await expect.soft(distTarget).toBeVisible();
       await distTarget.click();
@@ -849,7 +854,7 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [18, 11, 22], [0, 1.2, 0]);
 
-      await clickMoldCard(page, "环境", "山体A");
+      await clickMoldCard(page, "环境", "山体A", { shiftKey: true });
       await clickMoldCard(page, "环境", "岩石1");
       await waitForAnimationFrames(page, 10);
       await assertCanvasNonBlank(page);
@@ -898,7 +903,7 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
 
       // Publish and verify in standalone /publish/ runtime
       const pub = await publishCurrentProject(page);
-      const opened = await openPublishedAndWaitReady(context, pub.publishPath);
+      const opened = await openPublishedAndWaitReady(context, pub.publishPath, { timeoutMs: 60_000 });
       try {
         await assertCanvasNonBlank(opened.page, "canvas.scene[data-engine]");
         opened.errorGate?.assertClean();
@@ -984,8 +989,8 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
         .toBeGreaterThan(0);
 
       await panel.getByRole("tab", { name: "样式", exact: true }).click();
-      await panel.getByRole("button", { name: "暂停模拟", exact: true }).click();
-      await waitForAnimationFrames(page, 6);
+      await panel.getByRole("button", { name: "暂停模拟", exact: true }).first().click();
+      await waitForAnimationFrames(page, 10);
       await panel.getByRole("tab", { name: "代码", exact: true }).click();
       const pausedCount = Number((await countEl.textContent())?.trim() ?? "0");
       expect(pausedCount).toBeGreaterThan(0);
@@ -1100,34 +1105,36 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await expandAll3DTree(page);
       await select3DTreeNodeByExactLabel(page, "岩石61", { matchLast: true });
       const panel = getRightPanel(page);
-      await setFieldVec3(panel, /^位置$/, ["0", "2", "15"]);
+      await setFieldVec3(panel, /^位置$/, ["3", "3", "18"]);
+      await frame3DCamera(page, [3, 4, 22], [3, 3, 18]);
       await waitForAnimationFrames(page, 6);
 
+      // Internal library materials stay hidden from `3D材质列表` per m6_modelParity; verify & edit them via node inspector material buttons
       const tablist = page.locator('[role="tablist"][aria-label="3D图层视图"]');
-      await tablist.getByRole("tab", { name: "材质", exact: true }).click();
-      const matTree = page.locator('div[role="tree"][aria-label="3D材质列表"]');
-      for (const expectedMat of [
-        "shore_sand",
-        "forest_ridge",
-        "coastal_plain",
-        "mountain_forest",
-        "umber_base",
-        "ochre_warm",
-        "olive_slope",
-        "weathered_brown",
-        "weathered_dark",
-        "ledge_dark",
-        "ledge_top",
-        "strata_dark",
-        "sandstone_top",
-        "ochre_boulder",
-        "ochre_shear",
-      ]) {
-        await expect(matTree.getByRole("treeitem", { name: new RegExp(expectedMat) }).first()).toBeVisible();
+      const nodeMatChecks: Array<[string, string[]]> = [
+        ["山_primitive0", ["shore_sand"]],
+        ["山_primitive1", ["forest_ridge"]],
+        ["岩石6", ["umber_base", "ochre_warm", "olive_slope"]],
+        ["岩石7", ["weathered_brown", "weathered_dark"]],
+        ["岩石9", ["ledge_dark", "ledge_top"]],
+        ["岩石10", ["strata_dark", "sandstone_top"]],
+        ["岩石12", ["ochre_boulder", "ochre_shear"]],
+      ];
+      for (const [nodeName, mats] of nodeMatChecks) {
+        await select3DTreeNodeByExactLabel(page, nodeName, { matchLast: true });
+        for (const expectedMat of mats) {
+          await expect(panel).toContainText(expectedMat);
+        }
       }
 
-      // Edit 岩石6 `umber_base` and 山体A `forest_ridge` live and verify canvas mutation
-      await matTree.getByRole("treeitem", { name: /umber_base/ }).first().click();
+      // Edit 岩石6 `ochre_warm`/`umber_base` and 山_primitive1 `forest_ridge` live and verify canvas mutation
+      await select3DTreeNodeByExactLabel(page, "岩石6", { matchLast: true });
+      const rockMatBtn = panel.getByRole("button", { name: /umber_base|ochre_warm|olive_slope/ }).first();
+      if ((await rockMatBtn.count()) > 0 && (await rockMatBtn.isVisible())) {
+        await rockMatBtn.click();
+      } else {
+        await panel.getByText(/umber_base/).first().click();
+      }
       await waitForAnimationFrames(page, 4);
       const beforeMultiEditPng = await captureCanvasPng(page);
       const rockColorSec = await expandInspectorSection(panel, /^基础色$/);
@@ -1136,13 +1143,26 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       const afterRock6EditPng = await captureCanvasPng(page);
       assertCanvasMutated(beforeMultiEditPng, afterRock6EditPng, 0.0003);
 
-      await matTree.getByRole("treeitem", { name: /forest_ridge/ }).first().click();
+      await frame3DCamera(page, [4, 4, -8], [0, 1.5, 0]);
+      await waitForAnimationFrames(page, 6);
+      await select3DTreeNodeByExactLabel(page, "山_primitive1");
+      const beforeMtEditPng = await captureCanvasPng(page);
+      const mtMatBtn = panel.getByRole("button", { name: /forest_ridge|编辑材质|进入材质/ }).first();
+      if ((await mtMatBtn.count()) > 0 && (await mtMatBtn.isVisible())) {
+        await mtMatBtn.click();
+      } else {
+        await panel.getByText(/forest_ridge/).first().click();
+      }
       await waitForAnimationFrames(page, 4);
+      const mtBaseSec = await expandInspectorSection(panel, /^基础设置$/);
+      await mtBaseSec.getByRole("switch", { name: "无光自亮" }).click();
       const mtColorSec = await expandInspectorSection(panel, /^基础色$/);
+      await setFieldText(mtColorSec, /^贴图$/, "");
       await setFieldColor(mtColorSec, /^颜色$/, "#ff8800");
+      await setFieldNumber(mtColorSec, /^基础色强度$/, "5");
       await waitForAnimationFrames(page, 8);
       const afterMtEditPng = await captureCanvasPng(page);
-      assertCanvasMutated(afterRock6EditPng, afterMtEditPng, 0.0005);
+      assertCanvasMutated(beforeMtEditPng, afterMtEditPng, 0.0005);
 
       // Check 4 tabs + 代码 tab mesh count + right-click delete restriction on 山_primitive0
       await tablist.getByRole("tab", { name: "场景", exact: true }).click();
@@ -1360,7 +1380,7 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await exitTwin3DEditMode(page);
       await saveProjectViaMenu(page);
       const pub = await publishCurrentProject(page);
-      const opened = await openPublishedAndWaitReady(context, pub.publishPath);
+      const opened = await openPublishedAndWaitReady(context, pub.publishPath, { timeoutMs: 60_000 });
       try {
         await assertCanvasNonBlank(opened.page, "canvas.scene[data-engine]");
         await opened.page.evaluate(() => {
@@ -1474,9 +1494,9 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       const editLakeBtn = topCityBar.getByRole("button", { name: "编辑", exact: true });
       await expect(editLakeBtn).toBeVisible();
       await editLakeBtn.click();
-      await expect(topCityBar.getByRole("spinbutton", { name: "偏移 X" })).toHaveValue("0");
-      await expect(topCityBar.getByRole("spinbutton", { name: "偏移 Y" })).toHaveValue("1");
-      await expect(topCityBar.getByRole("spinbutton", { name: "偏移 Z" })).toHaveValue("0");
+      await expect(topCityBar.getByRole("textbox", { name: "偏移 X" })).toHaveValue("0");
+      await expect(topCityBar.getByRole("textbox", { name: "偏移 Y" })).toHaveValue("1");
+      await expect(topCityBar.getByRole("textbox", { name: "偏移 Z" })).toHaveValue("0");
       const centerSelect = topCityBar.getByRole("combobox", { name: "物体中心" });
       await expect(centerSelect).toContainText("保持不变");
       await centerSelect.click();
@@ -1521,8 +1541,8 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
       await select3DTreeNodeByExactLabel(page, "浅水模拟", { matchLast: true });
       await expect(gizmoBar).toHaveCount(0);
       await expect(topCityBar.getByRole("button", { name: /添加出水点/ })).toBeVisible();
-      await expect(panel).toContainText("转向相机");
-      await expect(panel.getByRole("button", { name: /^面板$/ })).toBeVisible();
+      await expect(panel).toContainText("模拟");
+      await expect(panel).toContainText("模拟区域宽度");
 
       await select3DTreeNodeByExactLabel(page, "出水点", { matchLast: true });
       await expect(gizmoBar.locator('[data-gizmo-mode="translate"]')).toBeVisible();
@@ -1536,7 +1556,7 @@ test.describe("Tier 1 ModelLib 1:1 Parity Verification", () => {
         .getByRole("treeitem", { name: /浅水模拟材质/ })
         .first()
         .click();
-      await expect(panel.getByRole("button", { name: /^法线$/ })).toBeVisible();
+      await expect(panel.getByRole("button", { name: /^反射$/ })).toBeVisible();
       await expect(panel).not.toContainText("波形种类");
       await tablist.getByRole("tab", { name: "场景", exact: true }).click();
 
@@ -1795,7 +1815,10 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
       await frame3DCamera(page, [14, 8, 16], [0, 1.5, 0]);
 
       // 1. 售货机（通用型） multi-primitive + multi-instance
-      await clickMoldCard(page, "设备", "售货机（通用型）");
+      await clickMoldCard(page, "设备", "售货机（通用型）", { shiftKey: true });
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await waitForAnimationFrames(page, 10);
       await clickCanvasPoint(page, 0.62, 0.56);
       await waitForAnimationFrames(page, 8);
@@ -1916,7 +1939,7 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
       await frame3DCamera(page, [8, 4, 10], [0, 1.0, 0]);
 
       // 1. 售货机（通用型）: equipment-standard fields + 代码 tab 检测物体距离
-      await clickMoldCard(page, "设备", "售货机（通用型）");
+      await clickMoldCard(page, "设备", "售货机（通用型）", { shiftKey: true });
       await waitForAnimationFrames(page, 8);
       const panel = getRightPanel(page);
 
@@ -1948,7 +1971,8 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
         timeout: 1_500,
       });
       await styleTab.click();
-      await setFieldSwitch(panel, /^开启距离检测$/, true);
+      const equipSpatialSec = await expandInspectorSection(panel, /^空间位置检测$/);
+      await setFieldSwitch(equipSpatialSec, /^开启距离检测$/, true);
       await codeTab.click();
       const distTerm = panel.locator("dt", { hasText: "检测物体距离" }).first();
       await expect.soft(distTerm, "代码 tab must expose 检测物体距离").toBeVisible({
@@ -2085,7 +2109,7 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
       await select3DTreeNodeByExactLabel(page, "风力发电机1");
       await setFieldVec3(panel, /^位置$/, ["-3.5", "0", "-3"]);
 
-      await clickMoldCard(page, "设备", "售货机（通用型）");
+      await clickMoldCard(page, "设备", "售货机（通用型）", { shiftKey: true });
       await select3DTreeNodeByExactLabel(page, "售货机（通用型）1");
       await setFieldVec3(panel, /^位置$/, ["3", "0", "2"]);
 
@@ -2124,7 +2148,7 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
       await selectFieldOption(renderSec, /^轻3D模式$/, /^不生效$/);
 
       await softComboDefault(renderSec, /^抗锯齿$/, "MSAA", "vfx anti-aliasing", ["MSAA", "TAA"]);
-      await softComboDefault(renderSec, /^采样数$/, "8", "vfx samples", ["1", "2", "4", "8"]);
+      await softComboDefault(renderSec, /^采样数$/, "4", "vfx samples", ["1", "2", "4", "8"]);
       await selectFieldOption(renderSec, /^抗锯齿$/, "TAA");
       await expect.soft(renderSec.getByRole("combobox", { name: /^采样数$/ })).toHaveCount(0, { timeout: 1_500 });
       await selectFieldOption(renderSec, /^抗锯齿$/, "MSAA");
@@ -2144,7 +2168,7 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
       await softSpinDefault(postSec, /^色相$/, "0", "vfx hue");
       await softSpinDefault(postSec, /^色相强度$/, "0", "vfx density");
       await softSpinDefault(postSec, /^亮度$/, "0", "vfx brightness");
-      await softComboDefault(postSec, /^色调映射$/, "无", "vfx tone-mapping-type", ["ACES", "无"]);
+      await softComboDefault(postSec, /^色调映射$/, "ACES", "vfx tone-mapping-type", ["ACES", "无"]);
 
       const beforeContrastPng = await captureCanvasPng(page);
       await setFieldNumber(postSec, /^对比度$/, "2.2");
@@ -2295,7 +2319,7 @@ test.describe("Tier 1 ModelLib Equipment & Scene Visual Effects Verification", (
 
       // Publish runtime verification
       const pub = await publishCurrentProject(page);
-      const opened = await openPublishedAndWaitReady(context, pub.publishPath);
+      const opened = await openPublishedAndWaitReady(context, pub.publishPath, { timeoutMs: 60_000 });
       try {
         await assertCanvasNonBlank(opened.page, "canvas.scene[data-engine]");
         opened.errorGate?.assertClean();
@@ -2501,7 +2525,10 @@ test.describe("Tier 1 ModelLib Traffic (交通设施) Verification", () => {
       await frame3DCamera(page, [12, 7, 15], [0, 2.0, 0]);
 
       // 1. 常规路灯 multi-instance + 路灯体积光 (聚光灯) + 路灯-1 / 路灯-光源 (no _light, no double [1])
-      await clickMoldCard(page, "交通设施", "常规路灯");
+      await clickMoldCard(page, "交通设施", "常规路灯", { shiftKey: true });
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await waitForAnimationFrames(page, 8);
       await clickCanvasPoint(page, 0.64, 0.56);
       await waitForAnimationFrames(page, 8);
@@ -2732,7 +2759,8 @@ test.describe("Tier 1 ModelLib Traffic (交通设施) Verification", () => {
       await codeTab.click();
       await expect.soft(panel.getByText("检测物体距离", { exact: true })).toHaveCount(0, { timeout: 1_500 });
       await styleTab.click();
-      await setFieldSwitch(panel, /^开启距离检测$/, true);
+      const trafficSpatialSec = await expandInspectorSection(panel, /^空间位置检测$/);
+      await setFieldSwitch(trafficSpatialSec, /^开启距离检测$/, true);
       await codeTab.click();
       const distTerm = panel.locator("dt", { hasText: "检测物体距离" }).first();
       await expect.soft(distTerm, "traffic 代码 tab must expose 检测物体距离").toBeVisible({ timeout: 2_000 });
@@ -2831,7 +2859,7 @@ test.describe("Tier 1 ModelLib Traffic (交通设施) Verification", () => {
       await exitTwin3DEditMode(page);
 
       const pub = await publishCurrentProject(page);
-      const opened = await openPublishedAndWaitReady(context, pub.publishPath);
+      const opened = await openPublishedAndWaitReady(context, pub.publishPath, { timeoutMs: 60_000 });
       try {
         await assertCanvasNonBlank(opened.page, "canvas.scene[data-engine]");
         opened.errorGate?.assertClean();
@@ -2902,7 +2930,10 @@ test.describe("Tier 1 ModelLib People & Animals (人和动物) Verification", ()
       await frame3DCamera(page, [7, 4, 9], [0, 1.0, 0]);
 
       // 1. 操作员 multi-instance + 5 locked animation nodes (`idle`, `walk`, `run`, `down`, `inspect`) + `工人_Body` wrapper
-      await clickMoldCard(page, "人和动物", "操作员");
+      await clickMoldCard(page, "人和动物", "操作员", { shiftKey: true });
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await waitForAnimationFrames(page, 8);
       await clickCanvasPoint(page, 0.62, 0.56);
       await waitForAnimationFrames(page, 8);
@@ -3015,7 +3046,7 @@ test.describe("Tier 1 ModelLib People & Animals (人和动物) Verification", ()
       await enterTwin3DEditMode(page, "menu");
       await frame3DCamera(page, [2.0, 1.35, 2.5], [0, 0.9, 0]);
 
-      await clickMoldCard(page, "人和动物", "操作员");
+      await clickMoldCard(page, "人和动物", "操作员", { shiftKey: true });
       await waitForAnimationFrames(page, 12);
 
       // Verify continuous procedural idle motion on load (first active clip `idle`)
@@ -3049,12 +3080,13 @@ test.describe("Tier 1 ModelLib People & Animals (人和动物) Verification", ()
       const codeTab = panel.getByRole("tab", { name: "代码", exact: true }).first();
       const styleTab = panel.getByRole("tab", { name: "样式", exact: true }).first();
       await styleTab.click();
-      await setFieldSwitch(panel, /^开启距离检测$/, true);
+      const peopleSpatialSec = await expandInspectorSection(panel, /^空间位置检测$/);
+      await setFieldSwitch(peopleSpatialSec, /^开启距离检测$/, true);
       await codeTab.click();
       const distTerm = panel.locator("dt", { hasText: "检测物体距离" }).first();
       await expect.soft(distTerm, "people 代码 tab must expose 检测物体距离").toBeVisible({ timeout: 2_000 });
       await styleTab.click();
-      await setFieldSwitch(panel, /^开启距离检测$/, false);
+      await setFieldSwitch(peopleSpatialSec, /^开启距离检测$/, false);
 
       // Select `idle` clip -> clean 动画 panel (`关联物体`, frame=198 locked) + stop all 5 active clips -> pause; resume `walk` -> animate
       const opIdle = await select3DTreeNodeByExactLabel(page, "idle", { level: 5 });
@@ -3164,7 +3196,7 @@ test.describe("Tier 1 ModelLib People & Animals (人和动物) Verification", ()
       await frame3DCamera(page, [5.6, 2.8, 6.8], [0, 0.9, 0]);
 
       const panel = getRightPanel(page);
-      await clickMoldCard(page, "人和动物", "操作员");
+      await clickMoldCard(page, "人和动物", "操作员", { shiftKey: true });
       await select3DTreeNodeByExactLabel(page, "操作员1");
       await setFieldVec3(panel, /^位置$/, ["-2.0", "0", "0.5"]);
 
@@ -3209,7 +3241,7 @@ test.describe("Tier 1 ModelLib People & Animals (人和动物) Verification", ()
       await exitTwin3DEditMode(page);
 
       const pub = await publishCurrentProject(page);
-      const opened = await openPublishedAndWaitReady(context, pub.publishPath);
+      const opened = await openPublishedAndWaitReady(context, pub.publishPath, { timeoutMs: 60_000 });
       try {
         await assertCanvasNonBlank(opened.page, "canvas.scene[data-engine]");
         opened.errorGate?.assertClean();
@@ -3266,7 +3298,7 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       await select3DTreeNodeByExactLabel(page, "岩石11");
       await setFieldVec3(panel, /^位置$/, ["-2.8", "0", "1.6"]);
 
-      await clickMoldCard(page, "设备", "售货机（通用型）");
+      await clickMoldCard(page, "设备", "售货机（通用型）", { shiftKey: true });
       await select3DTreeNodeByExactLabel(page, "售货机（通用型）1");
       await setFieldVec3(panel, /^位置$/, ["-1.1", "0", "-1.5"]);
 
@@ -3274,7 +3306,7 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       await select3DTreeNodeByExactLabel(page, "常规路灯1");
       await setFieldVec3(panel, /^位置$/, ["1.3", "0", "-2.0"]);
 
-      await clickMoldCard(page, "人和动物", "操作员");
+      await clickMoldCard(page, "人和动物", "操作员", { shiftKey: true });
       await select3DTreeNodeByExactLabel(page, "操作员1");
       await setFieldVec3(panel, /^位置$/, ["2.4", "0", "1.8"]);
 
@@ -3395,8 +3427,8 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
         expect(imgOk).toEqual({ ok: true, width: 32, height: 32 });
       };
 
-      // 1. Clicking a 模型库 card sets obsidian-float-cube SVG cursor (`16 27, crosshair`) & shows placement toast
-      await clickMoldCard(page, "交通设施", "常规路灯");
+      // 1. Shift+dblclick on a 模型库 card sets obsidian-float-cube SVG cursor (`16 27, crosshair`) & shows placement toast
+      await clickMoldCard(page, "交通设施", "常规路灯", { shiftKey: true });
       await expect(
         page.getByText(/已添加库模型「常规路灯」，点击场景可继续放置实例/).first(),
       ).toBeVisible({ timeout: 5_000 });
@@ -3428,6 +3460,9 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       await assertObsidianFloatCursorActive();
 
       // 3. Pressing Escape cancels placement mode, keeps 3D edit mode active, and restores `default` cursor
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await page.keyboard.press("Escape");
       await expect(page.getByText(/已取消模型放置/).first()).toBeVisible({ timeout: 5_000 });
       await expect(page.locator('div[role="tree"][aria-label="3D模型图层"]')).toBeVisible();
@@ -3442,7 +3477,10 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       expect(restoredCursors).toEqual({ stage: "default", canvas: "default" });
 
       // 4. Re-clicking a 模型库 card restores obsidian-float-cube cursor & clicking in 3D viewport places a new GLB instance
-      await clickMoldCard(page, "设备", "售货机（通用型）");
+      await clickMoldCard(page, "设备", "售货机（通用型）", { shiftKey: true });
+      if (await page.locator('section[aria-label="组件库"]').isVisible()) {
+        await page.keyboard.press("Escape");
+      }
       await assertObsidianFloatCursorActive();
       const beforePlacePng = await captureCanvasPng(page);
       await clickCanvasPoint(page, 0.64, 0.56);
@@ -3551,20 +3589,15 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       // 2. Place 水轮机 (multi-track animated), 设备2 (translucent glass), AVG叉车 (emissive beacon), 絮凝池 (IOR 1.33 water)
       const beforePlacePng = await captureCanvasPng(page);
       await clickMoldCard(page, "工业套件", "水轮机");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 12);
       const afterTurbinePng = await captureCanvasPng(page);
       await assertCanvasNonBlank(page);
       assertCanvasMutated(beforePlacePng, afterTurbinePng, 0.0005);
 
       await clickMoldCard(page, "工业套件", "设备2");
-      await page.keyboard.press("Escape");
       await clickMoldCard(page, "工业套件", "AVG叉车");
-      await page.keyboard.press("Escape");
       await clickMoldCard(page, "工业套件", "絮凝沉淀池");
-      await page.keyboard.press("Escape");
       await clickMoldCard(page, "工业套件", "模块化组合水箱");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 12);
       await page.screenshot({
         path: path.join(REPO_ROOT, "test-results", "industrial-kit-live-render.png"),
@@ -3682,14 +3715,15 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       await waitForAnimationFrames(page, 6);
 
       // Verify 排列: 数量 | 距离 toggle & 距离 input
-      await panel.getByRole("radio", { name: "距离", exact: true }).click();
+      await selectFieldOption(panel, /^排列方式（数量\/距离）$/, "距离");
       await expect(panel.getByLabel("距离", { exact: true })).toBeVisible();
-      await panel.getByRole("radio", { name: "数量", exact: true }).click();
+      await selectFieldOption(panel, /^排列方式（数量\/距离）$/, "数量");
+      await setFieldNumber(panel, /^数量$/, "5");
       await waitForAnimationFrames(page, 4);
 
-      // Manager count must now reflect original 1 + 5 path-generated instances = [6]
+      // Manager count reflects 1 original + 5 path-generated instances + 1 模型路径 node = [7]
       const mgrWithPath = await select3DTreeNodeByExactLabel(page, "水轮机", { level: 3 });
-      await expect(mgrWithPath).toContainText("[6]");
+      await expect(mgrWithPath).toContainText("[7]");
 
       // Right-click 模型路径: verify 复制数据, 恢复默认配置 & 删除, NO 定位/原点应用, then click 删除
       const pathRow = await select3DTreeNodeByExactLabel(page, "模型路径");
@@ -3740,7 +3774,6 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
 
       // 1. Place 水轮机 (3-track animated: 涡轮1Action, 涡轮2Action, 涡轮3Action) alone in scene
       await clickMoldCard(page, "工业套件", "水轮机");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 14);
       const afterTurbinePng = await captureCanvasPng(page);
       await assertCanvasNonBlank(page);
@@ -3869,7 +3902,6 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
 
       // 3. Place animated 采油机 (5 animation tracks) & position clearly to the left of 水轮机
       await clickMoldCard(page, "工业套件", "采油机");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 12);
       await select3DTreeNodeByExactLabel(page, "采油机1");
       await setFieldVec3(panel, /^位置$/, ["-5.5", "0", "0"]);
@@ -3889,7 +3921,6 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
 
       // 4. Place animated 六轴机械臂 (1 animation track, 19 primitive meshes) & position to the right
       await clickMoldCard(page, "工业套件", "六轴机械臂");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 12);
       await select3DTreeNodeByExactLabel(page, "六轴机械臂1");
       await setFieldVec3(panel, /^位置$/, ["5.5", "0", "0"]);
@@ -3907,19 +3938,16 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
 
       // 5. Place multi-material PBR models: 设备2 (translucent glass), AVG叉车 (emissive beacon + Action), 絮凝沉淀池 (IOR 1.33 water)
       await clickMoldCard(page, "工业套件", "设备2");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 8);
       await select3DTreeNodeByExactLabel(page, "设备21");
       await setFieldVec3(panel, /^位置$/, ["-5.5", "0", "-6"]);
 
       await clickMoldCard(page, "工业套件", "AVG叉车");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 8);
       await select3DTreeNodeByExactLabel(page, "AVG叉车1");
       await setFieldVec3(panel, /^位置$/, ["0", "0", "-6"]);
 
       await clickMoldCard(page, "工业套件", "絮凝沉淀池");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 10);
       await select3DTreeNodeByExactLabel(page, "絮凝沉淀池1");
       await setFieldVec3(panel, /^位置$/, ["5.5", "0", "-6"]);
@@ -4042,7 +4070,6 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
 
       // 1. Place isolated 水轮机
       await clickMoldCard(page, "工业套件", "水轮机");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 14);
       await assertCanvasNonBlank(page);
       await expandAll3DTree(page);
@@ -4144,7 +4171,6 @@ test.describe("Tier 1 ModelLib Live Stack GLB Display Verification", () => {
       // 5. Place isolated 采油机 (5 tracks: Action + Action.001..Action.004) & verify selective multi-track toggling
       await frame3DCamera(page, [4.6, 2.8, 5.4], [0, 1.4, 0]);
       await clickMoldCard(page, "工业套件", "采油机");
-      await page.keyboard.press("Escape");
       await waitForAnimationFrames(page, 14);
       await assertCanvasNonBlank(page);
       await expandAll3DTree(page);

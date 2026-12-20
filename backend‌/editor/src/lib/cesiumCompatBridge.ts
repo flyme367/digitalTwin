@@ -1,10 +1,9 @@
 /**
- * Pure-TypeScript Cesium Local Compatibility Bridge & Extension Hook Utilities.
+ * Pure-TypeScript Cesium Local Compatibility Bridge & Lua 5.4 Extension Hook Utilities.
  *
  * ZERO React, DOM, or external CesiumJS CDN dependencies (publish-safe & SSR-safe).
  * Implements:
- * - E4 anti-pattern detection (`new Cesium.Viewer(`)
- * - `TwinExtensionScript` `// @hook: <hook>` pragma encode/decode (`DTCD`/`DTPJ` lossless roundtrip)
+ * - `TwinExtensionScript` `-- @hook: <hook>` / `-- @settings: {...}` pragma encode/decode (`DTCD`/`DTPJ` lossless roundtrip)
  * - `Element.getMountedInstance()` -> `{ Cesium, viewer }` mapped onto `TwinCanvasHost` & ENU
  */
 
@@ -17,11 +16,8 @@ export {
   Font,
   Paragraph,
   Paths,
-  SCRIPT_DESCRIPTOR_GLOBALS,
   Select,
   Vector,
-  applyExtensionPropertyChange,
-  createDualExtensionClass,
   createElementArrayConstructor,
   createShanhaibiBoardScriptRegistry,
   createShanhaibiFieldHandle,
@@ -31,13 +27,16 @@ export {
   ensureShanhaibiIframeHandle,
   extractExtensionCustomPropertyDefs,
   formatDatasetRows,
-  hydrateExtensionClassInstance,
   isShanhaibiCustomDescriptor,
   isShanhaibiIframeHandle,
+  normalizeBoundFieldList,
+  normalizeLinkageConditions,
   normalizeOptionPath,
+  type BoundFieldRef,
   type CustomPropDescriptorKind,
   type ElementTargetRef,
   type ExtractedCustomPropDef,
+  type LinkageConditionItem,
   type ReadDataOptions,
   type ScriptDataFormat,
   type ScriptOptionPath,
@@ -52,7 +51,6 @@ export {
 } from "@/lib/shanhaibiScriptRuntime"
 import type {
   DevScriptHook,
-  DevScriptLanguage,
   TwinCameraDef,
   TwinExtensionScript,
   TwinSceneDocumentFields,
@@ -60,9 +58,6 @@ import type {
   TwinSceneSettings,
   TwinVector3,
 } from "@/lib/twinSceneTypes"
-
-export const CESIUM_VIEWER_ANTI_PATTERN_WARNING =
-  "禁止直接调用 new Cesium.Viewer(...)，请使用 this.element.getMountedInstance() 获取内置 { Cesium, viewer } 实例"
 
 export const CESIUM_CAMERA_MAIN_GUARD_WARNING =
   "当前主相机不是 Cesium相机（请在「场景」设置中将主相机切换为「Cesium相机」后再调用 Cesium 相机 API）"
@@ -78,29 +73,21 @@ const VALID_DEV_SCRIPT_HOOKS = new Set<DevScriptHook>([
 ])
 
 const HOOK_PRAGMA_LINE_RE =
-  /^\s*(?:\/\/|--)\s*@hook:\s*(mounted|ready|update|destroy|dataChange|click|custom)\s*(?:\r?\n|$)/i
+  /^\s*--\s*@hook:\s*(mounted|ready|update|destroy|dataChange|click|custom)\s*(?:\r?\n|$)/i
 const HOOK_PRAGMA_GLOBAL_RE =
-  /^[ \t]*(?:\/\/|--)[ \t]*@hook:[ \t]*(mounted|ready|update|destroy|dataChange|click|custom)[ \t]*(?:\r?\n)?/gim
+  /^[ \t]*--[ \t]*@hook:[ \t]*(mounted|ready|update|destroy|dataChange|click|custom)[ \t]*(?:\r?\n)?/gim
 const LANG_PRAGMA_GLOBAL_RE =
-  /^[ \t]*(?:\/\/|--)[ \t]*@lang:[ \t]*(javascript|js|lua5\.4|lua54|lua)[ \t]*(?:\r?\n)?/gim
+  /^[ \t]*--[ \t]*@lang:[ \t]*(?:lua5\.4|lua54|lua)[ \t]*(?:\r?\n)?/gim
 const SETTINGS_PRAGMA_GLOBAL_RE =
-  /^[ \t]*(?:\/\/|--)[ \t]*@settings:[ \t]*(\{[^\r\n]*\})[ \t]*(?:\r?\n)?/gim
+  /^[ \t]*--[ \t]*@settings:[ \t]*(\{[^\r\n]*\})[ \t]*(?:\r?\n)?/gim
 const SETTINGS_PRAGMA_FIND_RE =
-  /^[ \t]*(?:\/\/|--)[ \t]*@settings:[ \t]*(\{[^\r\n]*\})[ \t]*$/im
-const CESIUM_VIEWER_NEW_RE = /\bnew\s+(?:(?:window|globalThis|self)\s*\.\s*)?Cesium\s*\.\s*Viewer\s*\(/
+  /^[ \t]*--[ \t]*@settings:[ \t]*(\{[^\r\n]*\})[ \t]*$/im
 const CESIUM_CAMERA_API_RE =
-  /\b(?:cesiumCamera|Cesium\s*\.\s*Camera|(?:viewer|scene)(?:\s*\?\.\s*|\s*\.\s*)(?:scene(?:\s*\?\.\s*|\s*\.\s*))?camera(?:\s*\?\.\s*|\s*\.\s*)(?:flyTo|setView|lookAt|move|zoom|twist|rotate)|viewer(?:\s*\?\.\s*|\s*\.\s*)flyTo)\b/
+  /\b(?:cesiumCamera|Cesium\s*\.\s*Camera|(?:viewer|scene)\s*\.\s*(?:scene\s*\.\s*)?camera\s*[:.]\s*(?:flyTo|fly_to|setView|set_view|lookAt|look_at|move|zoom|twist|rotate)|viewer\s*[:.]\s*(?:flyTo|fly_to|zoomTo|zoom_to))\b/
 
 /**
- * E4: Detect disallowed `new Cesium.Viewer(...)` instantiation in user extension scripts.
- */
-export function detectCesiumViewerAntiPattern(code: string | undefined | null): boolean {
-  if (typeof code !== "string" || !code) return false
-  return CESIUM_VIEWER_NEW_RE.test(code)
-}
-
-/**
- * Detect Cesium camera API usage (`cesiumCamera`, `viewer.camera.flyTo`, etc.) in extension scripts.
+ * Detect Cesium camera API usage (`cesiumCamera`, `viewer.camera.flyTo`, `viewer.camera:fly_to`, etc.)
+ * in Lua 5.4 extension scripts.
  */
 export function detectCesiumCameraApiCall(code: string | undefined | null): boolean {
   if (typeof code !== "string" || !code) return false
@@ -124,53 +111,8 @@ export function isSceneMainCameraCesium(
 }
 
 /**
- * Resolve the script language (`"js" | "lua54"`) from explicit `script.language`, leading
- * `-- @lang: lua54` / `// @lang: lua54` header pragma (matching Rust
- * `detect_extension_script_language`), or `.lua` `fileName`.
- */
-export function parseTwinExtensionLanguage(
-  script:
-    | Pick<TwinExtensionScript, "language" | "code">
-    | { language?: string; code?: string; fileName?: string },
-): DevScriptLanguage {
-  if (script.language === "lua54") return "lua54"
-  if (script.language === "js") return "js"
-  const rawCode = typeof script.code === "string" ? script.code.replace(/^\uFEFF/, "") : ""
-  const lines = rawCode.split(/\r?\n/, 12)
-  for (let i = 0; i < lines.length; i += 1) {
-    const trimmed = lines[i]!.trim()
-    if (!trimmed) continue
-    let rest: string
-    if (trimmed.startsWith("--")) {
-      rest = trimmed.slice(2).trim()
-    } else if (trimmed.startsWith("//")) {
-      rest = trimmed.slice(2).trim()
-    } else {
-      break
-    }
-    if (rest.slice(0, 6).toLowerCase() === "@lang:") {
-      const token = rest.slice(6).trim().toLowerCase()
-      if (token === "lua" || token === "lua54" || token === "lua5.4") {
-        return "lua54"
-      }
-      if (token === "js" || token === "javascript") {
-        return "js"
-      }
-    }
-  }
-  if (
-    "fileName" in script &&
-    typeof script.fileName === "string" &&
-    /\.lua$/i.test(script.fileName.trim())
-  ) {
-    return "lua54"
-  }
-  return "js"
-}
-
-/**
- * Remove leading `@lang:`, `@hook:`, and `@settings:` pragma comments (`//` or `--`) from
- * extension script code.
+ * Remove leading `-- @lang:`, `-- @hook:`, and `-- @settings:` pragma comments from
+ * Lua 5.4 extension script code.
  */
 export function stripTwinExtensionHookPragma(code: string): string {
   if (!code) return ""
@@ -183,7 +125,7 @@ export function stripTwinExtensionHookPragma(code: string): string {
 }
 
 /**
- * Extract `settingsJson` from an extension script object or its `// @settings: {...}` pragma.
+ * Extract `settingsJson` from an extension script object or its `-- @settings: {...}` pragma.
  */
 export function parseTwinExtensionSettingsJson(script: {
   settingsJson?: string
@@ -199,7 +141,7 @@ export function parseTwinExtensionSettingsJson(script: {
 
 /**
  * Resolve the effective `DevScriptHook` for a `TwinExtensionScript` from explicit `script.hook`
- * or `// @hook: <hook>` pragma in `script.code`, defaulting to `"mounted"`.
+ * or `-- @hook: <hook>` pragma in `script.code`, defaulting to `"mounted"`.
  */
 export function parseTwinExtensionHook(
   script: Pick<TwinExtensionScript, "hook" | "code"> | { hook?: string; code?: string },
@@ -213,7 +155,7 @@ export function parseTwinExtensionHook(
     return firstMatch[1] as DevScriptHook
   }
   const anyMatch =
-    /^[ \t]*(?:\/\/|--)[ \t]*@hook:[ \t]*(mounted|ready|update|destroy|dataChange|click|custom)\b/im.exec(
+    /^[ \t]*--[ \t]*@hook:[ \t]*(mounted|ready|update|destroy|dataChange|click|custom)\b/im.exec(
       code,
     )
   if (anyMatch?.[1] && VALID_DEV_SCRIPT_HOOKS.has(anyMatch[1] as DevScriptHook)) {
@@ -223,43 +165,34 @@ export function parseTwinExtensionHook(
 }
 
 /**
- * Persist a `DevScriptHook`, optional `language`, and optional `settingsJson` onto a
- * `TwinExtensionScript` using pragmas so it roundtrips losslessly through `DTCD` & `DTPJ`.
- *
- * - JavaScript scripts keep `// @hook: <hook>` + `// @settings: {...}`.
- * - Lua 5.4 scripts use valid Lua comments `-- @lang: lua54`, `-- @hook: <hook>`, and
- *   `-- @settings: {...}` so the persisted code is valid Lua 5.4 on both Web (Wasmoon) and
- *   Native (`mlua`).
+ * Persist a `DevScriptHook` and optional `settingsJson` onto a Lua 5.4 `TwinExtensionScript`
+ * using `-- @lang: lua54`, `-- @hook: <hook>`, and `-- @settings: {...}` comments so it
+ * roundtrips losslessly through `DTCD` & `DTPJ` on both Web (Wasmoon) and Native (`mlua`).
  */
 export function applyTwinExtensionHook<
   T extends {
-    language?: DevScriptLanguage
     hook?: DevScriptHook
     code: string
     settingsJson?: string
   },
 >(script: T, hook: DevScriptHook): T {
-  const effectiveLang = parseTwinExtensionLanguage(script)
   const effectiveSettings = parseTwinExtensionSettingsJson(script)
   const cleanCode = stripTwinExtensionHookPragma(script.code)
-  const prefix = effectiveLang === "lua54" ? "--" : "//"
   let settingsHeader = ""
   if (effectiveSettings) {
     try {
       const compact = JSON.stringify(JSON.parse(effectiveSettings))
       if (compact && compact !== "{}") {
-        settingsHeader = `${prefix} @settings: ${compact}\n`
+        settingsHeader = `-- @settings: ${compact}\n`
       }
     } catch {
       // ignore malformed settingsJson
     }
   }
-  const langHeader = effectiveLang === "lua54" ? `-- @lang: lua54\n` : ""
   return {
     ...script,
-    ...(effectiveLang === "lua54" ? { language: "lua54" as const } : {}),
     hook,
-    code: `${langHeader}${prefix} @hook: ${hook}\n${settingsHeader}${cleanCode}`,
+    code: `-- @lang: lua54\n-- @hook: ${hook}\n${settingsHeader}${cleanCode}`,
   }
 }
 
@@ -1101,666 +1034,18 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
   return { Cesium, viewer, cesiumCamera, flyTo }
 }
 
-export type ExtensionExecutionEnvelope = {
-  __dtExtEnv: true
-  defaultExport: unknown
-  result: unknown
-}
-
-function isIdentChar(ch: string): boolean {
-  return (
-    (ch >= "a" && ch <= "z") ||
-    (ch >= "A" && ch <= "Z") ||
-    (ch >= "0" && ch <= "9") ||
-    ch === "_" ||
-    ch === "$"
-  )
-}
-
-function skipWsAndComments(src: string, start: number): number {
-  let i = start
-  while (i < src.length) {
-    const ch = src[i]!
-    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
-      i += 1
-      continue
-    }
-    if (ch === "/" && src[i + 1] === "/") {
-      i += 2
-      while (i < src.length && src[i] !== "\n") i += 1
-      continue
-    }
-    if (ch === "/" && src[i + 1] === "*") {
-      i += 2
-      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i += 1
-      i += 2
-      continue
-    }
-    break
-  }
-  return i
-}
-
 /**
- * Transform ES module `export default` / `export <decl>` statements at top-level
- * so user extension scripts execute cleanly inside `new Function(...)`.
- */
-export function transformExtensionScriptCode(rawCode: string): {
-  code: string
-  hasDefaultExport: boolean
-  exportedClassNames?: string[]
-} {
-  if (typeof rawCode !== "string" || !rawCode) {
-    return { code: "", hasDefaultExport: false, exportedClassNames: [] }
-  }
-  let out = ""
-  let i = 0
-  let braceDepth = 0
-  let hasDefaultExport = false
-  const exportedClassNames: string[] = []
-  const tplBraceStack: number[] = []
-
-  while (i < rawCode.length) {
-    const ch = rawCode[i]!
-    const next = rawCode[i + 1]
-
-    // Single-line comment
-    if (ch === "/" && next === "/") {
-      const start = i
-      i += 2
-      while (i < rawCode.length && rawCode[i] !== "\n") i += 1
-      out += rawCode.slice(start, i)
-      continue
-    }
-    // Block comment
-    if (ch === "/" && next === "*") {
-      const start = i
-      i += 2
-      while (i < rawCode.length && !(rawCode[i] === "*" && rawCode[i + 1] === "/")) i += 1
-      if (i < rawCode.length) i += 2
-      out += rawCode.slice(start, i)
-      continue
-    }
-    // String literals
-    if (ch === "'" || ch === '"') {
-      const quote = ch
-      const start = i
-      i += 1
-      while (i < rawCode.length) {
-        const c = rawCode[i]!
-        if (c === "\\") {
-          i += 2
-          continue
-        }
-        i += 1
-        if (c === quote) break
-      }
-      out += rawCode.slice(start, i)
-      continue
-    }
-    // Template literal (tracks ${...} interpolation depth)
-    if (ch === "`") {
-      const start = i
-      i += 1
-      while (i < rawCode.length) {
-        const c = rawCode[i]!
-        if (c === "\\") {
-          i += 2
-          continue
-        }
-        if (c === "$" && rawCode[i + 1] === "{") {
-          i += 2
-          tplBraceStack.push(braceDepth)
-          braceDepth += 1
-          break
-        }
-        i += 1
-        if (c === "`") break
-      }
-      out += rawCode.slice(start, i)
-      continue
-    }
-
-    if (ch === "{") {
-      braceDepth += 1
-      out += ch
-      i += 1
-      continue
-    }
-    if (ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1)
-      out += ch
-      i += 1
-      if (tplBraceStack.length > 0 && tplBraceStack[tplBraceStack.length - 1] === braceDepth) {
-        tplBraceStack.pop()
-        const tplStart = i
-        while (i < rawCode.length) {
-          const c = rawCode[i]!
-          if (c === "\\") {
-            i += 2
-            continue
-          }
-          if (c === "$" && rawCode[i + 1] === "{") {
-            i += 2
-            tplBraceStack.push(braceDepth)
-            braceDepth += 1
-            break
-          }
-          i += 1
-          if (c === "`") break
-        }
-        out += rawCode.slice(tplStart, i)
-      }
-      continue
-    }
-
-    if (braceDepth === 0 && isIdentChar(ch)) {
-      const prevChar = i > 0 ? rawCode[i - 1]! : ""
-      if (!isIdentChar(prevChar) && prevChar !== ".") {
-        let end = i + 1
-        while (end < rawCode.length && isIdentChar(rawCode[end]!)) end += 1
-        const ident = rawCode.slice(i, end)
-        if (ident === "export") {
-          const afterWs = skipWsAndComments(rawCode, end)
-          if (rawCode.startsWith("default", afterWs) && !isIdentChar(rawCode[afterWs + 7] ?? "")) {
-            out += "var __defaultExport ="
-            i = afterWs + 7
-            hasDefaultExport = true
-            continue
-          }
-          const declMatch = /^(const|let|var|function|async|class)\b/.exec(rawCode.slice(afterWs))
-          if (declMatch) {
-            if (declMatch[1] === "class") {
-              const clsNameMatch = /^class\s+([A-Za-z0-9_$\u4e00-\u9fa5]+)/.exec(
-                rawCode.slice(afterWs),
-              )
-              if (clsNameMatch?.[1]) {
-                exportedClassNames.push(clsNameMatch[1])
-              }
-            }
-            i = afterWs
-            continue
-          }
-        }
-        out += ident
-        i = end
-        continue
-      }
-    }
-
-    out += ch
-    i += 1
-  }
-
-  return { code: out, hasDefaultExport, exportedClassNames }
-}
-
-/**
- * 提取山海鲸二次开发脚本中通过 `属性名 = Element.empty()` 声明的组件引用字段名（如 `选中传递组件`）。
- */
-export function extractElementEmptyFieldNames(rawCode: string | undefined | null): string[] {
-  if (typeof rawCode !== "string" || !rawCode.trim()) return []
-  const names: string[] = []
-  const seen = new Set<string>()
-  const regex = /([A-Za-z0-9_$\u4e00-\u9fa5]+)\s*=\s*Element\.empty\s*\(\s*\)/g
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(rawCode)) !== null) {
-    const fieldName = match[1]?.trim()
-    if (fieldName && !seen.has(fieldName)) {
-      seen.add(fieldName)
-      names.push(fieldName)
-    }
-  }
-  return names
-}
-
-export interface ShanhaibiElementEmptyHandle {
-  readonly __isElementEmptyHandle: true
-  targetLayerId?: string
-  bindTarget: (targetId: string | undefined) => void
-  applySelection: (selection: Record<string, unknown>) => void
-  withdrawSelection: () => void
-}
-
-export interface ShanhaibiElementRuntime {
-  empty: (explicitTargetId?: string) => ShanhaibiElementEmptyHandle
-  addEventListener: (eventName: string, listener: (payload?: unknown) => void) => void
-  removeEventListener: (eventName: string, listener: (payload?: unknown) => void) => void
-  dispatchEvent: (eventName: string, payload?: unknown) => number
-}
-
-/**
- * 创建山海鲸 1:1 二次开发 `Element` / `this.element` 运行时（支持 `Element.empty()`、`applySelection`、`withdrawSelection`、`addEventListener`）。
- */
-export function createShanhaibiElementRuntime(options: {
-  selfLayerId: string
-  defaultSelectionTargetId?: string
-  onApplySelection?: (
-    targetLayerId: string | undefined,
-    selection: Record<string, unknown>,
-    sourceLayerId: string,
-  ) => void
-  onWithdrawSelection?: (targetLayerId: string | undefined, sourceLayerId: string) => void
-}): ShanhaibiElementRuntime {
-  const listeners = new Map<string, Set<(payload?: unknown) => void>>()
-
-  return {
-    empty(explicitTargetId?: string): ShanhaibiElementEmptyHandle {
-      const handle: ShanhaibiElementEmptyHandle = {
-        __isElementEmptyHandle: true,
-        targetLayerId: explicitTargetId ?? options.defaultSelectionTargetId,
-        bindTarget(targetId: string | undefined) {
-          handle.targetLayerId = targetId ?? options.defaultSelectionTargetId
-        },
-        applySelection(selection: Record<string, unknown>) {
-          if (!selection || typeof selection !== "object") return
-          options.onApplySelection?.(handle.targetLayerId, selection, options.selfLayerId)
-        },
-        withdrawSelection() {
-          options.onWithdrawSelection?.(handle.targetLayerId, options.selfLayerId)
-        },
-      }
-      return handle
-    },
-    addEventListener(eventName: string, listener: (payload?: unknown) => void) {
-      if (!eventName || typeof listener !== "function") return
-      let set = listeners.get(eventName)
-      if (!set) {
-        set = new Set()
-        listeners.set(eventName, set)
-      }
-      set.add(listener)
-    },
-    removeEventListener(eventName: string, listener: (payload?: unknown) => void) {
-      listeners.get(eventName)?.delete(listener)
-    },
-    dispatchEvent(eventName: string, payload?: unknown): number {
-      const set = listeners.get(eventName)
-      if (!set || set.size === 0) return 0
-      let count = 0
-      for (const listener of Array.from(set)) {
-        listener(payload)
-        count += 1
-      }
-      return count
-    },
-  }
-}
-
-/**
- * Invoke the matching lifecycle method (`created`, `mounted`/`onMount`/`init`,
- * `ready`/`onReady`, `update`/`onUpdate`, `destroy`/`onDestroy`/`onUnmount`, `onEvent`)
- * on an exported extension object, class instance, or function.
- */
-export function invokeExtensionDefaultLifecycle(
-  exported: unknown,
-  hook: DevScriptHook,
-  args: {
-    ctx: unknown
-    payload?: unknown
-    event?: unknown
-    dw?: unknown
-    dtSec?: number
-    skipElementDispatch?: boolean
-  },
-): unknown {
-  if (typeof exported === "function") {
-    return (exported as (...a: unknown[]) => unknown)(args.ctx, args.payload, args.event, args.dw)
-  }
-  if (!exported || typeof exported !== "object") return undefined
-  const obj = exported as Record<string, unknown>
-
-  if (hook === "mounted") {
-    if (typeof obj.mounted === "function") {
-      return (obj.mounted as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.onMount === "function") {
-      return (obj.onMount as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.init === "function") {
-      return (obj.init as () => unknown).call(obj)
-    }
-  }
-  if (hook === "ready") {
-    if (typeof obj.ready === "function") {
-      return (obj.ready as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.onReady === "function") {
-      return (obj.onReady as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-  }
-  if (hook === "update") {
-    if (obj.enabled === false) return undefined
-    if (typeof obj.update === "function") {
-      return (obj.update as (...a: unknown[]) => unknown).call(
-        obj,
-        args.dtSec ?? 0.016,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.onUpdate === "function") {
-      return (obj.onUpdate as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-  }
-  if (hook === "dataChange") {
-    if (
-      !args.skipElementDispatch &&
-      obj.element &&
-      typeof (obj.element as { dispatchEvent?: unknown }).dispatchEvent === "function"
-    ) {
-      ;(obj.element as { dispatchEvent: (n: string, p?: unknown) => number }).dispatchEvent(
-        "data-changed",
-        args.payload ?? args.event,
-      )
-    }
-    if (typeof obj.onUpdate === "function") {
-      return (obj.onUpdate as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-  }
-  if (hook === "destroy") {
-    if (typeof obj.destroy === "function") {
-      return (obj.destroy as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.onDestroy === "function") {
-      return (obj.onDestroy as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-    if (typeof obj.onUnmount === "function") {
-      return (obj.onUnmount as (...a: unknown[]) => unknown).call(
-        obj,
-        args.ctx,
-        args.payload,
-        args.event,
-        args.dw,
-      )
-    }
-  }
-  if (hook === "click") {
-    if (
-      !args.skipElementDispatch &&
-      obj.element &&
-      typeof (obj.element as { dispatchEvent?: unknown }).dispatchEvent === "function"
-    ) {
-      ;(obj.element as { dispatchEvent: (n: string, p?: unknown) => number }).dispatchEvent(
-        "click",
-        args.payload ?? args.event,
-      )
-    }
-  }
-  if (
-    hook === "custom" &&
-    !args.skipElementDispatch &&
-    obj.element &&
-    typeof (obj.element as Record<string, unknown>).dispatchEvent === "function"
-  ) {
-    const evtRec =
-      args.event && typeof args.event === "object"
-        ? (args.event as Record<string, unknown>)
-        : args.payload && typeof args.payload === "object"
-          ? (args.payload as Record<string, unknown>)
-          : undefined
-    const eventName =
-      typeof evtRec?.eventName === "string"
-        ? evtRec.eventName
-        : typeof evtRec?.type === "string"
-          ? evtRec.type
-          : ""
-    if (eventName) {
-      ;(obj.element as { dispatchEvent: (n: string, p?: unknown) => number }).dispatchEvent(
-        eventName,
-        args.payload ?? args.event,
-      )
-    }
-  }
-  if (typeof obj.onEvent === "function") {
-    return (obj.onEvent as (...a: unknown[]) => unknown).call(
-      obj,
-      args.payload,
-      args.event,
-      args.dw,
-    )
-  }
-  return undefined
-}
-
-/**
- * Build a `new Function(...)` body that supports ES module `export default class extends Extension`,
- * `export default { ... }`, Shanhaibi ES `export class <Name>`, custom property descriptors
- * (`Decimal`, `Vector`, `Select`, `Color`, `Paragraph`, `Font`, `File`, `Field`, `ElementArray`,
- * `Paths`), and legacy `onEvent(...)` scripts.
- */
-export function buildExtensionFunctionBody(rawCode: string): {
-  body: string
-  hasDefaultExport: boolean
-} {
-  const { code, hasDefaultExport, exportedClassNames = [] } = transformExtensionScriptCode(rawCode)
-  const firstExportedClass = exportedClassNames[0]
-  const globalsHeader = `var __sg = (__dw && __dw.__scriptGlobals) || {};
-var Paths = __sg.Paths;
-var ElementArray = __sg.ElementArray;
-var Decimal = __sg.Decimal;
-var Vector = __sg.Vector;
-var Select = __sg.Select;
-var Color = __sg.Color;
-var Paragraph = __sg.Paragraph;
-var Font = __sg.Font;
-var File = __sg.File;
-var Field = __sg.Field;
-var project = __sg.project;
-var __defaultExport;`
-  const namedClassFallback = firstExportedClass
-    ? `if (__defaultExport === undefined && typeof ${firstExportedClass} === "function") { __defaultExport = ${firstExportedClass}; }`
-    : ""
-  const classInstantiation = `
-var __isExtClassCtor = function(fn) {
-  if (typeof fn !== "function") return false;
-  var p = fn.prototype;
-  if (p && (
-    (typeof Extension === "function" && p instanceof Extension) ||
-    typeof p.created === "function" ||
-    typeof p.mounted === "function" ||
-    typeof p.ready === "function" ||
-    typeof p.update === "function" ||
-    typeof p.destroy === "function" ||
-    typeof p.init === "function" ||
-    typeof p.onMount === "function" ||
-    typeof p.onEnable === "function" ||
-    typeof p.onDisable === "function" ||
-    typeof p.onPropertyChanged === "function"
-  )) return true;
-  return /^class\\b/.test(Function.prototype.toString.call(fn));
-};
-var __instantiatedClass = false;
-if (__isExtClassCtor(__defaultExport)) {
-  var __Ctor = __defaultExport;
-  var __clsInst = new __Ctor();
-  if (__clsInst && typeof __clsInst === "object") {
-    __instantiatedClass = true;
-    if (__dw && typeof __dw.__hydrateExtensionInstance === "function") {
-      __dw.__hydrateExtensionInstance(__clsInst);
-    } else {
-      if (!__clsInst.element) __clsInst.element = element;
-      if (!__clsInst.project && project) __clsInst.project = project;
-      var __scriptSettings = (dw && dw.settings && typeof dw.settings === "object") ? dw.settings : {};
-      var __instKeys = Object.keys(__clsInst);
-      for (var __ki = 0; __ki < __instKeys.length; __ki++) {
-        var __k = __instKeys[__ki];
-        var __v = __clsInst[__k];
-        if (__v && typeof __v === "object" && __v.__isElementEmptyHandle === true && typeof __scriptSettings[__k] === "string" && __scriptSettings[__k]) {
-          __v.bindTarget(__scriptSettings[__k]);
-        }
-      }
-    }
-    if (__hookName === "mounted" || !__hookName) {
-      if (typeof __clsInst.created === "function") __clsInst.created();
-      if (__clsInst.enabled !== false && typeof __clsInst.onEnable === "function") __clsInst.onEnable();
-      if (typeof __clsInst.mounted === "function") {
-        __clsInst.mounted(ctx, __payload, __event, __dw);
-      } else if (typeof __clsInst.onMount === "function") {
-        __clsInst.onMount(ctx, __payload, __event, __dw);
-      } else if (typeof __clsInst.init === "function") {
-        __clsInst.init();
-      }
-    }
-    __defaultExport = __clsInst;
-  }
-}`
-  const body = `${globalsHeader}\n${code}\n;${namedClassFallback}${classInstantiation}
-var __extResult;
-if (typeof __defaultExport === "function") {
-  __extResult = __defaultExport(ctx, __payload, __event, __dw);
-} else if (__defaultExport && typeof __defaultExport === "object") {
-  if (!__instantiatedClass && __hookName === "mounted") {
-    if (typeof __defaultExport.created === "function") __defaultExport.created();
-    if (typeof __defaultExport.mounted === "function") {
-      __extResult = __defaultExport.mounted(ctx, __payload, __event, __dw);
-    } else if (typeof __defaultExport.onMount === "function") {
-      __extResult = __defaultExport.onMount(ctx, __payload, __event, __dw);
-    } else if (typeof __defaultExport.init === "function") {
-      __extResult = __defaultExport.init();
-    }
-  } else if (__hookName === "ready") {
-    if (typeof __defaultExport.ready === "function") {
-      __extResult = __defaultExport.ready(ctx, __payload, __event, __dw);
-    } else if (typeof __defaultExport.onReady === "function") {
-      __extResult = __defaultExport.onReady(ctx, __payload, __event, __dw);
-    }
-  } else if (__hookName === "update") {
-    if (__defaultExport.enabled !== false) {
-      if (typeof __defaultExport.update === "function") {
-        __extResult = __defaultExport.update(0.016, ctx, __payload, __event, __dw);
-      } else if (typeof __defaultExport.onUpdate === "function") {
-        __extResult = __defaultExport.onUpdate(ctx, __payload, __event, __dw);
-      }
-    }
-  } else if (__hookName === "dataChange") {
-    if (__defaultExport.element && typeof __defaultExport.element.dispatchEvent === "function") {
-      __defaultExport.element.dispatchEvent("data-changed", __payload || __event);
-    }
-    if (typeof __defaultExport.onUpdate === "function") {
-      __extResult = __defaultExport.onUpdate(ctx, __payload, __event, __dw);
-    }
-  } else if (__hookName === "destroy") {
-    if (typeof __defaultExport.destroy === "function") {
-      __extResult = __defaultExport.destroy(ctx, __payload, __event, __dw);
-    } else if (typeof __defaultExport.onDestroy === "function") {
-      __extResult = __defaultExport.onDestroy(ctx, __payload, __event, __dw);
-    } else if (typeof __defaultExport.onUnmount === "function") {
-      __extResult = __defaultExport.onUnmount(ctx, __payload, __event, __dw);
-    }
-  } else if (__hookName === "click") {
-    if (__defaultExport.element && typeof __defaultExport.element.dispatchEvent === "function") {
-      __defaultExport.element.dispatchEvent("click", __payload || __event);
-    }
-    if (typeof __defaultExport.onEvent === "function") {
-      __extResult = __defaultExport.onEvent(__payload, __event, __dw);
-    }
-  } else if (__hookName === "custom" && __defaultExport.element && typeof __defaultExport.element.dispatchEvent === "function") {
-    var __evName = (__event && typeof __event === "object" && typeof __event.eventName === "string") ? __event.eventName : ((__payload && typeof __payload === "object" && typeof __payload.eventName === "string") ? __payload.eventName : "");
-    if (__evName) __extResult = __defaultExport.element.dispatchEvent(__evName, __payload);
-    if (typeof __defaultExport.onEvent === "function") {
-      __extResult = __defaultExport.onEvent(__payload, __event, __dw);
-    }
-  } else if (!__instantiatedClass && typeof __defaultExport.onEvent === "function") {
-    __extResult = __defaultExport.onEvent(__payload, __event, __dw);
-  }
-} else if (typeof onEvent === "function") {
-  __extResult = onEvent(__payload, __event, __dw);
-}
-return { __dtExtEnv: true, defaultExport: __defaultExport, result: __extResult };`
-  return { body, hasDefaultExport: hasDefaultExport || Boolean(firstExportedClass) }
-}
-
-/**
- * Validate user extension script syntax synchronously.
- * - JavaScript scripts are validated via `buildExtensionFunctionBody` + `new Function(...)`.
- * - Lua 5.4 scripts skip JS parsing and apply fast structural checks (full Lua 5.4 compiler
- *   validation runs asynchronously inside the Wasmoon Worker via `validateLua54SyntaxAsync`).
+ * Validate user Lua 5.4 extension script syntax synchronously (bytecode guard; full compiler
+ * validation runs asynchronously inside the Wasmoon Worker via `validateLua54SyntaxAsync`).
  */
 export function validateExtensionScriptSyntax(
   rawCode: string | undefined | null,
-  language?: DevScriptLanguage,
 ): string | null {
   if (typeof rawCode !== "string" || !rawCode.trim()) return null
-  const effectiveLang = language ?? parseTwinExtensionLanguage({ code: rawCode })
-  if (effectiveLang === "lua54") {
-    if (rawCode.charCodeAt(0) === 0x1b) {
-      return "sandbox: binary Lua bytecode is not permitted"
-    }
-    return null
+  if (rawCode.charCodeAt(0) === 0x1b) {
+    return "sandbox: binary Lua bytecode is not permitted"
   }
-  try {
-    const { body } = buildExtensionFunctionBody(rawCode)
-    new Function(
-      "getOption",
-      "setOption",
-      "getFullData",
-      "setBasicProp",
-      "Extension",
-      "Element",
-      "element",
-      "dw",
-      "ctx",
-      "__payload",
-      "__event",
-      "__dw",
-      "__hookName",
-      body,
-    )
-    return null
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err)
-  }
+  return null
 }
 
 export type ScriptOriginSuggestion = {
@@ -1818,12 +1103,783 @@ export function extractScriptOriginSuggestion(
   return null
 }
 
+export type OfficialDevScriptCategory = "入门基础" | "图表与数据" | "交互与网络" | "3D 孪生"
+
 export type OfficialDevScriptTemplate = {
   id: string
   name: string
-  language?: DevScriptLanguage
+  category?: OfficialDevScriptCategory
+  description?: string
   hook: DevScriptHook
   code: string
+}
+
+export type Lua54QuickSnippet = {
+  id: string
+  category: "自定义属性" | "事件与交互" | "数据与图表" | "网络与通信" | "3D 孪生"
+  label: string
+  description: string
+  code: string
+}
+
+export const LUA54_QUICK_SNIPPETS: readonly Lua54QuickSnippet[] = [
+  {
+    id: "prop-decimal",
+    category: "自定义属性",
+    label: "数值滑块 (Decimal)",
+    description: "在右侧属性面板生成带范围与单位的滑块输入框",
+    code: `speed = Decimal.default(10, { label = "速度", min = 0, max = 100, step = 1, unit = "%" }),`,
+  },
+  {
+    id: "prop-color",
+    category: "自定义属性",
+    label: "颜色选择 (Color)",
+    description: "生成调色板并在 on_property_changed 读取 self.accent.value",
+    code: `accent = Color.default("#38bdf8", { label = "主题色" }),`,
+  },
+  {
+    id: "prop-select",
+    category: "自定义属性",
+    label: "下拉选择 (Select)",
+    description: "生成单选/多选下拉配置项",
+    code: `mode = Select.default("bar", { label = "模式", options = { { label = "柱状图", value = "bar" }, { label = "折线图", value = "line" } } }),`,
+  },
+  {
+    id: "prop-element",
+    category: "自定义属性",
+    label: "组件引用 (Element)",
+    description: "在面板中挑选看板上的其他组件并跨组件控制",
+    code: `target = Element.empty({ label = "目标组件" }),`,
+  },
+  {
+    id: "prop-field",
+    category: "自定义属性",
+    label: "数据字段 (Field)",
+    description: "在「数据 -> 二次开发数据字段」中拖入并读取数据列",
+    code: `metric = Field.default({ label = "指标字段", minFields = 1, maxFields = 3 }),`,
+  },
+  {
+    id: "prop-file",
+    category: "自定义属性",
+    label: "文件资源 (File)",
+    description: "上传或填写文件 URL，支持 :read_as_text():await() / :read_as_json():await()",
+    code: `configFile = File.default("", { label = "配置文件", accept = ".json,.txt" }),`,
+  },
+  {
+    id: "event-click",
+    category: "事件与交互",
+    label: "监听点击事件 (click)",
+    description: "响应用户鼠标点击当前组件",
+    code: `self.element:add_event_listener("click", function(ev)
+  console.log("组件被点击:", self.element.name, ev)
+end)`,
+  },
+  {
+    id: "event-option-changed",
+    category: "事件与交互",
+    label: "监听配置项变更 (option-changed)",
+    description: "先 get_option 注册路径，再监听配置项实时变化",
+    code: `local cur = self.element:get_option("text")
+console.log("当前文本:", cur)
+self.element:add_event_listener("option-changed", function(ev)
+  if Paths.equals(ev.path, "text") then
+    console.log("文本已变更:", ev.oldValue, "->", ev.value)
+  end
+end)`,
+  },
+  {
+    id: "event-emit",
+    category: "事件与交互",
+    label: "派发自定义事件 (emit)",
+    description: "与右侧「交互 -> 接收到二次开发中的事件」双向联动",
+    code: `self.element:emit("my-custom-event", { status = "ok", ts = 1 })`,
+  },
+  {
+    id: "chart-echarts",
+    category: "数据与图表",
+    label: "ECharts 渲染 (set_option)",
+    description: "获取组件挂载的 ECharts 实例并设置 option",
+    code: `local echarts = self.element:get_mounted_instance()
+echarts:set_option({
+  tooltip = { trigger = "axis" },
+  xAxis = { type = "category", data = { "周一", "周二", "周三", "周四", "周五" } },
+  yAxis = { type = "value" },
+  series = { { name = "产量", type = "bar", data = { 120, 200, 150, 80, 170 } } },
+})`,
+  },
+  {
+    id: "data-read-field",
+    category: "数据与图表",
+    label: "读取数据字段 (read_data)",
+    description: "首次加载与数据刷新时自动触发回调",
+    code: `self.metric:read_data(function(rows)
+  console.log("读取到数据行:", #rows, rows)
+end, { dataFormat = "object", callbackOnDataChanged = true })`,
+  },
+  {
+    id: "data-linkage",
+    category: "数据与图表",
+    label: "触发数据联动 (apply_linkage)",
+    description: "按条件筛选关联图表或表格，再调用 withdraw_linkage 撤回",
+    code: `self.element:apply_linkage({ name = "地区", value = "华北" })`,
+  },
+  {
+    id: "net-fetch",
+    category: "网络与通信",
+    label: "请求外部接口 (fetch)",
+    description: "异步 GET/POST 请求（proxy = true 可绕过浏览器 CORS 跨域限制）",
+    code: `local res, err = fetch("https://httpbin.org/get", { proxy = true }):await()
+if err or not res or not res.ok then
+  console.error("请求失败:", err or (res and res.status))
+  return
+end
+console.log("接口返回:", res:json())`,
+  },
+  {
+    id: "net-iframe",
+    category: "网络与通信",
+    label: "iFrame 双向通信",
+    description: "监听嵌入网页 postMessage 并回发指令",
+    code: `self.iframe:on_message(function(ev)
+  console.log("收到 iframe 消息:", ev.data)
+  self.iframe:post_message({ ack = true, echo = ev.data }, "*")
+end)`,
+  },
+  {
+    id: "twin-highlight",
+    category: "3D 孪生",
+    label: "3D 节点高亮与标牌更新",
+    description: "通过 twin.* 零重建快路径高亮 3D 模型并刷新标牌",
+    code: `local nodeId = self.element.id
+twin.set_highlight(nodeId, "#ff4d4f", 2.0, 2.0)
+twin.set_badge_text(nodeId, "告警：温度偏高", { color = "#ff4d4f", font_size = 16 })`,
+  },
+]
+
+export function maskLuaCommentsAndStrings(src: string): string {
+  const out: string[] = []
+  let i = 0
+  const n = src.length
+  const pushBlank = (idx: number) => {
+    out[idx] = src[idx] === "\n" ? "\n" : " "
+  }
+  const matchLongBracketOpen = (pos: number): number => {
+    if (src[pos] !== "[") return -1
+    let eqs = 0
+    let j = pos + 1
+    while (j < n && src[j] === "=") {
+      eqs += 1
+      j += 1
+    }
+    return j < n && src[j] === "[" ? eqs : -1
+  }
+  const findLongBracketClose = (pos: number, eqs: number): number => {
+    const closeToken = `]${"=".repeat(eqs)}]`
+    const found = src.indexOf(closeToken, pos)
+    return found >= 0 ? found + closeToken.length : n
+  }
+
+  while (i < n) {
+    const ch = src[i]!
+    // Comments: `--[[ ... ]]` or `-- ...`
+    if (ch === "-" && src[i + 1] === "-") {
+      const longEqs = matchLongBracketOpen(i + 2)
+      if (longEqs >= 0) {
+        const end = findLongBracketClose(i + 4 + longEqs, longEqs)
+        while (i < end) {
+          pushBlank(i)
+          i += 1
+        }
+        continue
+      }
+      while (i < n && src[i] !== "\n") {
+        pushBlank(i)
+        i += 1
+      }
+      continue
+    }
+    // Quoted strings: "..." or '...'
+    if (ch === '"' || ch === "'") {
+      const quote = ch
+      pushBlank(i)
+      i += 1
+      while (i < n) {
+        if (src[i] === "\\") {
+          pushBlank(i)
+          i += 1
+          if (i < n) {
+            pushBlank(i)
+            i += 1
+          }
+          continue
+        }
+        const cur = src[i]!
+        pushBlank(i)
+        i += 1
+        if (cur === quote) break
+      }
+      continue
+    }
+    // Long bracket strings: [[...]] / [=[...]=]
+    const longEqs = matchLongBracketOpen(i)
+    if (longEqs >= 0) {
+      const end = findLongBracketClose(i + 2 + longEqs, longEqs)
+      while (i < end) {
+        pushBlank(i)
+        i += 1
+      }
+      continue
+    }
+    out[i] = ch
+    i += 1
+  }
+  return out.join("")
+}
+
+function findMatchingBraceInMasked(masked: string, openIdx: number): number {
+  let depth = 0
+  for (let i = openIdx; i < masked.length; i += 1) {
+    const ch = masked[i]
+    if (ch === "{") depth += 1
+    else if (ch === "}") {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+function computeLuaBlockDepth(maskedSlice: string): number {
+  const tokenRe = /\b(?:function|if|do|repeat|end|until)\b/g
+  let depth = 0
+  let m: RegExpExecArray | null
+  while ((m = tokenRe.exec(maskedSlice)) !== null) {
+    const word = m[0]
+    if (word === "end" || word === "until") {
+      depth -= 1
+    } else {
+      depth += 1
+    }
+  }
+  return depth
+}
+
+function prevNonWhitespaceChar(src: string, idx: number): string {
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const ch = src[i]!
+    if (ch !== " " && ch !== "\t" && ch !== "\r" && ch !== "\n") {
+      return ch
+    }
+  }
+  return ""
+}
+
+function getLineLeadingIndent(src: string, idx: number): string {
+  const lineStart = src.lastIndexOf("\n", Math.max(0, idx - 1)) + 1
+  const match = /^[ \t]*/.exec(src.slice(lineStart, idx))
+  return match?.[0] ?? ""
+}
+
+/**
+ * If `pos` is followed on the same line only by horizontal whitespace and/or a comment
+ * (`-- ...` or single-line `--[[ ... ]]`) right before a newline/EOF, advance past it so
+ * inline header comments stay attached to the opening `{` or `function ...()` line.
+ */
+function advancePastTrailingLineComment(src: string, pos: number): number {
+  const rest = src.slice(pos)
+  const m = /^[ \t]*--(?:\[(=*)\[[^\r\n]*?\]\1\][ \t]*|(?!\[=*\[)[^\r\n]*)(?=\r?\n|$)/.exec(rest)
+  return m ? pos + m[0].length : pos
+}
+
+function findLastTopLevelReturn(masked: string): {
+  index: number
+  endIndex: number
+  kind: "ident" | "extCall" | "table" | "other"
+  ident?: string
+  tableOpenIdx?: number
+  tableCloseIdx?: number
+} | null {
+  const retRe = /\breturn\b/g
+  let lastIdx = -1
+  let m: RegExpExecArray | null
+  while ((m = retRe.exec(masked)) !== null) {
+    // Skip `return` statements that appear inside `function ... end` / `if` / `do` / `repeat` blocks.
+    // Note: `for ... do ... end` and `while ... do ... end` are opened by `do` and closed by a single `end`.
+    if (computeLuaBlockDepth(masked.slice(0, m.index)) <= 0) {
+      lastIdx = m.index
+    }
+  }
+  if (lastIdx < 0) return null
+  const tail = masked.slice(lastIdx)
+  const extCallMatch = /^return\s+Extension\.(?:extend|define|create)\s*(?:\(\s*)?\{/.exec(tail)
+  if (extCallMatch) {
+    const openIdx = lastIdx + tail.indexOf("{")
+    const closeIdx = findMatchingBraceInMasked(masked, openIdx)
+    if (closeIdx > openIdx) {
+      return {
+        index: lastIdx,
+        endIndex: closeIdx + 1,
+        kind: "extCall",
+        tableOpenIdx: openIdx,
+        tableCloseIdx: closeIdx,
+      }
+    }
+  }
+  const tableMatch = /^return\s*\{/.exec(tail)
+  if (tableMatch) {
+    const openIdx = lastIdx + tail.indexOf("{")
+    const closeIdx = findMatchingBraceInMasked(masked, openIdx)
+    if (closeIdx > openIdx) {
+      return {
+        index: lastIdx,
+        endIndex: closeIdx + 1,
+        kind: "table",
+        tableOpenIdx: openIdx,
+        tableCloseIdx: closeIdx,
+      }
+    }
+  }
+  const trimmedTail = tail.trimEnd()
+  const extIdentMatch =
+    /^return\s+Extension\.(?:extend|define|create)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*;?\s*$/.exec(
+      trimmedTail,
+    )
+  if (extIdentMatch?.[1]) {
+    return {
+      index: lastIdx,
+      endIndex: lastIdx + extIdentMatch[0].length,
+      kind: "ident",
+      ident: extIdentMatch[1],
+    }
+  }
+  const identMatch = /^return\s+([A-Za-z_][A-Za-z0-9_]*)\s*;?\s*$/.exec(trimmedTail)
+  if (identMatch?.[1]) {
+    return {
+      index: lastIdx,
+      endIndex: lastIdx + identMatch[0].length,
+      kind: "ident",
+      ident: identMatch[1],
+    }
+  }
+  return { index: lastIdx, endIndex: masked.length, kind: "other" }
+}
+
+/**
+ * Returns true when `code` contains a top-level Lua `return` statement outside comments,
+ * strings, and nested `function`/`if`/`do`/`repeat` blocks.
+ */
+export function hasTopLevelLuaReturn(code: string): boolean {
+  if (typeof code !== "string" || !code.trim()) return false
+  return findLastTopLevelReturn(maskLuaCommentsAndStrings(code)) !== null
+}
+
+const LIFECYCLE_METHODS_PATTERN =
+  "(?:created|mounted|ready|update|destroy|on_enable|on_disable|on_property_changed|onEnable|onDisable|onPropertyChanged)"
+
+function inferModuleIdentWithoutReturn(masked: string): string | null {
+  const re = new RegExp(
+    `\\bfunction\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*[:.]\\s*${LIFECYCLE_METHODS_PATTERN}\\s*\\(|\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\.\\s*${LIFECYCLE_METHODS_PATTERN}\\s*=\\s*function\\s*\\(`,
+    "g",
+  )
+  let m: RegExpExecArray | null
+  while ((m = re.exec(masked)) !== null) {
+    if (computeLuaBlockDepth(masked.slice(0, m.index)) !== 0) continue
+    const prev = prevNonWhitespaceChar(masked, m.index)
+    if (prev === "." || prev === ":") continue
+    const ident = m[1] ?? m[2]
+    if (!ident) continue
+    const declRe = new RegExp(
+      `\\blocal\\s+${ident}\\s*=\\s*(?:Extension\\.(?:extend|define|create)\\s*(?:\\(\\s*)?)?\\{`,
+    )
+    if (declRe.test(masked)) {
+      return ident
+    }
+  }
+  return null
+}
+
+function findExportedExtensionTable(
+  masked: string,
+  topReturn: ReturnType<typeof findLastTopLevelReturn>,
+  moduleIdent: string | null,
+): { openIdx: number; closeIdx: number } | null {
+  if (
+    topReturn &&
+    (topReturn.kind === "extCall" || topReturn.kind === "table") &&
+    topReturn.tableOpenIdx !== undefined &&
+    topReturn.tableCloseIdx !== undefined
+  ) {
+    return { openIdx: topReturn.tableOpenIdx, closeIdx: topReturn.tableCloseIdx }
+  }
+  if (moduleIdent) {
+    const declRe = new RegExp(
+      `\\blocal\\s+${moduleIdent}\\s*=\\s*(?:Extension\\.(?:extend|define|create)\\s*(?:\\(\\s*)?)?\\{`,
+    )
+    const dm = declRe.exec(masked)
+    if (dm) {
+      const openIdx = masked.indexOf("{", dm.index)
+      const closeIdx = findMatchingBraceInMasked(masked, openIdx)
+      if (closeIdx > openIdx) return { openIdx, closeIdx }
+    }
+  }
+  const anyExt = /\bExtension\.(?:extend|define|create)\s*(?:\(\s*)?\{/.exec(masked)
+  if (anyExt) {
+    const openIdx = masked.indexOf("{", anyExt.index)
+    const closeIdx = findMatchingBraceInMasked(masked, openIdx)
+    if (closeIdx > openIdx) return { openIdx, closeIdx }
+  }
+  return null
+}
+
+type ExistingLifecycleMethodMatch = {
+  insertAt: number
+  params: string[]
+  isColon: boolean
+  headerIndent: string
+}
+
+function parseLuaParamList(rawParams: string): string[] {
+  return rawParams
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+}
+
+function findExistingLifecycleMethod(
+  src: string,
+  masked: string,
+  methodName: string,
+  topReturn: ReturnType<typeof findLastTopLevelReturn>,
+  moduleIdent: string | null,
+  exportedTable: { openIdx: number; closeIdx: number } | null,
+): ExistingLifecycleMethodMatch | null {
+  if (moduleIdent) {
+    const modMethodRe = new RegExp(
+      `\\bfunction\\s+${moduleIdent}\\s*([:.])\\s*${methodName}\\s*\\(([^)]*)\\)|\\b${moduleIdent}\\s*\\.\\s*${methodName}\\s*=\\s*function\\s*\\(([^)]*)\\)`,
+      "g",
+    )
+    let lastMatch: ExistingLifecycleMethodMatch | null = null
+    let m: RegExpExecArray | null
+    while ((m = modMethodRe.exec(masked)) !== null) {
+      if (computeLuaBlockDepth(masked.slice(0, m.index)) !== 0) continue
+      const prev = prevNonWhitespaceChar(masked, m.index)
+      if (prev === "." || prev === ":") continue
+      const isColon = m[1] === ":"
+      const rawParams = m[1] ? (m[2] ?? "") : (m[3] ?? "")
+      lastMatch = {
+        insertAt: m.index + m[0].length,
+        params: parseLuaParamList(rawParams),
+        isColon,
+        headerIndent: getLineLeadingIndent(src, m.index),
+      }
+    }
+    if (lastMatch) return lastMatch
+  }
+  if (exportedTable) {
+    const tableFieldRe = new RegExp(`\\b${methodName}\\s*=\\s*function\\s*\\(([^)]*)\\)`, "g")
+    const tableSlice = masked.slice(exportedTable.openIdx, exportedTable.closeIdx)
+    let lastFieldMatch: ExistingLifecycleMethodMatch | null = null
+    let m: RegExpExecArray | null
+    while ((m = tableFieldRe.exec(tableSlice)) !== null) {
+      const prefix = tableSlice.slice(0, m.index)
+      let braceDepth = 0
+      for (let i = 0; i < prefix.length; i += 1) {
+        const ch = prefix[i]
+        if (ch === "{") braceDepth += 1
+        else if (ch === "}") braceDepth -= 1
+      }
+      if (braceDepth !== 1) continue
+      // Reject nested assignments inside another table method body (e.g. `cb.ready = function()`).
+      if (computeLuaBlockDepth(prefix) !== 0) continue
+      const prev = prevNonWhitespaceChar(tableSlice, m.index)
+      if (prev !== "{" && prev !== "," && prev !== ";") continue
+      const absIdx = exportedTable.openIdx + m.index
+      lastFieldMatch = {
+        insertAt: absIdx + m[0].length,
+        params: parseLuaParamList(m[1] ?? ""),
+        isColon: false,
+        headerIndent: getLineLeadingIndent(src, absIdx),
+      }
+    }
+    if (lastFieldMatch) return lastFieldMatch
+  }
+  if (!topReturn && !moduleIdent) {
+    const anyRe = new RegExp(
+      `\\bfunction\\s+[A-Za-z_][A-Za-z0-9_]*\\s*([:.])\\s*${methodName}\\s*\\(([^)]*)\\)|\\b${methodName}\\s*=\\s*function\\s*\\(([^)]*)\\)`,
+      "g",
+    )
+    let lastAnyMatch: ExistingLifecycleMethodMatch | null = null
+    let m: RegExpExecArray | null
+    while ((m = anyRe.exec(masked)) !== null) {
+      if (computeLuaBlockDepth(masked.slice(0, m.index)) !== 0) continue
+      const prev = prevNonWhitespaceChar(masked, m.index)
+      if (prev === "." || prev === ":") continue
+      const isColon = m[1] === ":"
+      const rawParams = m[1] ? (m[2] ?? "") : (m[3] ?? "")
+      lastAnyMatch = {
+        insertAt: m.index + m[0].length,
+        params: parseLuaParamList(rawParams),
+        isColon,
+        headerIndent: getLineLeadingIndent(src, m.index),
+      }
+    }
+    if (lastAnyMatch) return lastAnyMatch
+  }
+  return null
+}
+
+function dedentLuaBlock(rawBody: string): string {
+  const lines = rawBody.replace(/^\r?\n/, "").replace(/\r?\n$/, "").split(/\r?\n/)
+  while (lines.length > 0 && !lines[0]!.trim()) lines.shift()
+  while (lines.length > 0 && !lines[lines.length - 1]!.trim()) lines.pop()
+  if (lines.length === 0) return ""
+  let minIndent = Number.POSITIVE_INFINITY
+  for (const line of lines) {
+    if (!line.trim()) continue
+    const indent = line.match(/^[ \t]*/)?.[0].length ?? 0
+    if (indent < minIndent) minIndent = indent
+  }
+  if (!Number.isFinite(minIndent) || minIndent <= 0) return lines.join("\n")
+  return lines.map((line) => (line.trim() ? line.slice(minIndent) : "")).join("\n")
+}
+
+function remapLifecycleBodyParams(
+  body: string,
+  snippetParams: readonly string[],
+  targetParams: readonly string[],
+  targetIsColon: boolean,
+): string {
+  if (!body) return body
+  const isIdent = (s: string | undefined): s is string =>
+    typeof s === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(s)
+  const snippetHasReceiver = snippetParams[0] === "self"
+  const snippetPositional = snippetHasReceiver ? snippetParams.slice(1) : [...snippetParams]
+  const targetReceiver = targetIsColon ? "self" : targetParams[0]
+  const targetPositional = targetIsColon ? [...targetParams] : targetParams.slice(1)
+
+  const renameMap = new Map<string, string>()
+  if (snippetHasReceiver && isIdent(targetReceiver) && targetReceiver !== "self") {
+    renameMap.set("self", targetReceiver)
+  }
+  for (let i = 0; i < snippetPositional.length; i += 1) {
+    const srcName = snippetPositional[i]
+    const dstName = targetPositional[i]
+    if (isIdent(srcName) && isIdent(dstName) && srcName !== dstName) {
+      renameMap.set(srcName, dstName)
+    }
+  }
+  if (renameMap.size === 0) return body
+
+  const maskedBody = maskLuaCommentsAndStrings(body)
+  const identRe = /[A-Za-z_][A-Za-z0-9_]*/g
+  let out = ""
+  let cursor = 0
+  let m: RegExpExecArray | null
+  while ((m = identRe.exec(maskedBody)) !== null) {
+    const token = m[0]
+    const replacement = renameMap.get(token)
+    if (!replacement) continue
+    const start = m.index
+    const end = start + token.length
+    const prev = prevNonWhitespaceChar(maskedBody, start)
+    if (prev === "." || prev === ":") continue
+    // Do not rename table-constructor field keys like `{ name = ... }`.
+    let j = end
+    while (j < maskedBody.length && (maskedBody[j] === " " || maskedBody[j] === "\t")) j += 1
+    if (maskedBody[j] === "=" && maskedBody[j + 1] !== "=") continue
+    out += body.slice(cursor, start) + replacement
+    cursor = end
+  }
+  return cursor === 0 ? body : out + body.slice(cursor)
+}
+
+function parseSingleLifecycleMethodEntry(cleanSnippet: string): {
+  methodName: string
+  rawParams: string
+  body: string
+} | null {
+  const m =
+    /^(created|mounted|ready|update|destroy|on_enable|on_disable|on_property_changed|onEnable|onDisable|onPropertyChanged)\s*=\s*function\s*\(([^)]*)\)([\s\S]*)\bend\s*,?$/.exec(
+      cleanSnippet,
+    )
+  if (!m?.[1]) return null
+  const rawBody = m[3] ?? ""
+  const maskedBody = maskLuaCommentsAndStrings(rawBody)
+  const tokenRe = /\b(?:function|if|do|repeat|end|until)\b/g
+  let depth = 0
+  let tok: RegExpExecArray | null
+  while ((tok = tokenRe.exec(maskedBody)) !== null) {
+    const word = tok[0]
+    if (word === "end" || word === "until") {
+      depth -= 1
+      if (depth < 0) return null
+    } else {
+      depth += 1
+    }
+  }
+  if (depth !== 0) return null
+  return {
+    methodName: m[1],
+    rawParams: (m[2] ?? "").trim(),
+    body: dedentLuaBlock(rawBody),
+  }
+}
+
+function insertIntoTableLiteral(
+  src: string,
+  span: { openIdx: number; closeIdx: number },
+  entryText: string,
+): string {
+  const rawInner = src.slice(span.openIdx + 1, span.closeIdx)
+  if (!rawInner.trim()) {
+    return `${src.slice(0, span.openIdx + 1)}\n  ${entryText}\n${src.slice(span.closeIdx)}`
+  }
+  const insertPos = Math.min(span.closeIdx, advancePastTrailingLineComment(src, span.openIdx + 1))
+  const afterOpen = src.slice(insertPos)
+  const needsSepNewline = !/^\r?\n/.test(afterOpen)
+  return `${src.slice(0, insertPos)}\n  ${entryText}${needsSepNewline ? "\n  " : ""}${afterOpen}`
+}
+
+/**
+ * Inserts a Lua 5.4 property descriptor or runtime statement snippet into an Extension script
+ * without corrupting `$` tokens, matching commented-out keywords, injecting into helper tables,
+ * or placing code after a top-level `return`.
+ */
+export function insertLuaSnippetSmart(
+  currentCode: string,
+  snippetCode: string,
+  kind: "property" | "statement",
+  commentLabel?: string,
+): string {
+  const cleanSnippet = snippetCode.trim()
+  if (!cleanSnippet) return currentCode
+
+  const trimmed = currentCode.trim()
+  if (!trimmed) {
+    if (kind === "property") {
+      const propLine = `${cleanSnippet.replace(/,\s*$/, "")},`.replace(/\n/g, "\n  ")
+      return `local Demo = {\n  ${propLine}\n}\n\nfunction Demo:mounted()\n  console.log("脚本已加载")\nend\n\nreturn Demo`
+    }
+    const body = commentLabel ? `-- ${commentLabel}\n${cleanSnippet}` : cleanSnippet
+    return `local Demo = {}\n\nfunction Demo:mounted()\n  ${body.replace(/\n/g, "\n  ")}\nend\n\nreturn Demo`
+  }
+
+  const masked = maskLuaCommentsAndStrings(currentCode)
+  const topReturn = findLastTopLevelReturn(masked)
+  const moduleIdent =
+    topReturn?.kind === "ident" && topReturn.ident
+      ? topReturn.ident
+      : !topReturn
+        ? inferModuleIdentWithoutReturn(masked)
+        : null
+  const exportedTable = findExportedExtensionTable(masked, topReturn, moduleIdent)
+
+  if (kind === "property") {
+    const lifecycleEntry = parseSingleLifecycleMethodEntry(cleanSnippet)
+    if (lifecycleEntry) {
+      const existingMethod = findExistingLifecycleMethod(
+        currentCode,
+        masked,
+        lifecycleEntry.methodName,
+        topReturn,
+        moduleIdent,
+        exportedTable,
+      )
+      if (existingMethod) {
+        if (!lifecycleEntry.body) return currentCode
+        const snippetParams = parseLuaParamList(lifecycleEntry.rawParams)
+        const mappedBody = remapLifecycleBodyParams(
+          lifecycleEntry.body,
+          snippetParams,
+          existingMethod.params,
+          existingMethod.isColon,
+        )
+        const bodyIndent = `${existingMethod.headerIndent}  `
+        const indentedBody = mappedBody.replace(/\n/g, `\n${bodyIndent}`)
+        const insertAt = advancePastTrailingLineComment(currentCode, existingMethod.insertAt)
+        const after = currentCode.slice(insertAt)
+        const needsTrailingNewline = !/^\r?\n/.test(after)
+        return `${currentCode.slice(0, insertAt)}\n${bodyIndent}${indentedBody}${needsTrailingNewline ? "\n" : ""}${after}`
+      }
+      if (moduleIdent) {
+        const paramList = parseLuaParamList(lifecycleEntry.rawParams)
+        const usesColon = paramList[0] === "self"
+        const header = usesColon
+          ? `function ${moduleIdent}:${lifecycleEntry.methodName}(${paramList.slice(1).join(", ")})`
+          : `function ${moduleIdent}.${lifecycleEntry.methodName}(${paramList.join(", ")})`
+        const methodBlock = lifecycleEntry.body
+          ? `${header}\n  ${lifecycleEntry.body.replace(/\n/g, "\n  ")}\nend`
+          : `${header}\nend`
+        if (topReturn) {
+          const before = currentCode.slice(0, topReturn.index)
+          const sep =
+            before.endsWith("\n\n") || !before.trim() ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+          return `${before}${sep}${methodBlock}\n\n${currentCode.slice(topReturn.index)}`
+        }
+        return `${currentCode.trimEnd()}\n\n${methodBlock}\n`
+      }
+    }
+
+    const propLine = `${cleanSnippet.replace(/,\s*$/, "")},`.replace(/\n/g, "\n  ")
+    if (exportedTable) {
+      return insertIntoTableLiteral(currentCode, exportedTable, propLine)
+    }
+    // Fallback for scripts without an Extension table: declare a local variable without trailing comma
+    const propDecl = `local ${cleanSnippet.replace(/,\s*$/, "")}`
+    if (topReturn) {
+      return `${currentCode.slice(0, topReturn.index)}${propDecl}\n\n${currentCode.slice(topReturn.index)}`
+    }
+    return `${propDecl}\n\n${currentCode}`
+  }
+
+  const stmtBlock = commentLabel ? `-- ${commentLabel}\n${cleanSnippet}` : cleanSnippet
+  const indented = stmtBlock.replace(/\n/g, "\n  ")
+
+  // 1. Insert into existing `mounted()` callback (matched on comment/string-masked source)
+  const mountedMatch = findExistingLifecycleMethod(
+    currentCode,
+    masked,
+    "mounted",
+    topReturn,
+    moduleIdent,
+    exportedTable,
+  )
+  if (mountedMatch) {
+    const bodyIndent = `${mountedMatch.headerIndent}  `
+    const bodyText = stmtBlock.replace(/\n/g, `\n${bodyIndent}`)
+    const insertAt = advancePastTrailingLineComment(currentCode, mountedMatch.insertAt)
+    const after = currentCode.slice(insertAt)
+    const needsTrailingNewline = !/^\r?\n/.test(after)
+    return `${currentCode.slice(0, insertAt)}\n${bodyIndent}${bodyText}${needsTrailingNewline ? "\n" : ""}${after}`
+  }
+
+  // 2. Synthesize `function <Module>:mounted()` right before `return <Module>` (or at end if missing `return`)
+  if (moduleIdent) {
+    const methodBlock = `function ${moduleIdent}:mounted()\n  ${indented}\nend`
+    if (topReturn) {
+      const before = currentCode.slice(0, topReturn.index)
+      const sep =
+        before.endsWith("\n\n") || !before.trim() ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+      return `${before}${sep}${methodBlock}\n\n${currentCode.slice(topReturn.index)}`
+    }
+    return `${currentCode.trimEnd()}\n\n${methodBlock}\n`
+  }
+
+  // 3. Synthesize `mounted = function(self) ... end,` inside returned `Extension.define({...})` or `return {...}`
+  if (exportedTable) {
+    const methodBody = stmtBlock.replace(/\n/g, "\n    ")
+    const entryText = `mounted = function(self)\n    ${methodBody}\n  end,`
+    return insertIntoTableLiteral(currentCode, exportedTable, entryText)
+  }
+
+  // 4. Insert before any other top-level `return` (never after `return`, which is a Lua syntax error)
+  if (topReturn) {
+    const before = currentCode.slice(0, topReturn.index)
+    const sep = before.endsWith("\n\n") || !before.trim() ? "" : before.endsWith("\n") ? "\n" : "\n\n"
+    return `${before}${sep}${stmtBlock}\n\n${currentCode.slice(topReturn.index)}`
+  }
+
+  return `${currentCode.trimEnd()}\n\n${stmtBlock}\n`
 }
 
 export const DEFAULT_LUA54_SCRIPT_TEMPLATE = `-- 标准 Lua 5.4 跨端沙箱脚本（Web: Wasmoon Web Worker | Native: mlua Lua 5.4）
@@ -1843,11 +1899,56 @@ function on_tick(snapshot, ctx)
   end
 end`
 
+export const DEFAULT_LUA54_EXTENSION_TEMPLATE = `-- 标准 Lua 5.4 跨端沙箱脚本（Extension 生命周期模板）
+-- 组件开发教程 https://www.shanhaibi.com/docs/v1/lpm4t547so6rp0vs/
+-- 更多设置项请看教程 https://www.shanhaibi.com/docs/v1/lsr5n1dmndqtxwgm/
+local Demo = {}
+
+--- 生命周期函数：组件开始载入
+function Demo:mounted()
+end
+
+--- 生命周期函数：当前二开所处看板加载完成
+function Demo:ready()
+end
+
+--- 生命周期函数：会在 ready() 后按帧间隔调用（启用开关开启时执行）
+function Demo:update(dt)
+end
+
+--- 生命周期函数：组件销毁时调用，一般在此处清空监听事件
+function Demo:destroy()
+end
+
+return Demo`
+
 export const OFFICIAL_LUA54_SCRIPT_TEMPLATES: readonly OfficialDevScriptTemplate[] = [
+  {
+    id: "lua54-cesium-camera-env",
+    name: "[Lua 5.4] Cesium 地理视口定位与光影桥接",
+    category: "3D 孪生",
+    description: "通过 get_mounted_instance() 调用 Cesium 视角飞行",
+    hook: "mounted",
+    code: `-- 标准 Lua 5.4：通过 get_mounted_instance() 获取 Cesium / viewer 兼容桥接（无外网 CDN 依赖）
+local CesiumSample = {}
+
+function CesiumSample:mounted()
+  local inst = self.element:get_mounted_instance()
+  if not inst or not inst.viewer then return end
+  local dest = inst.Cesium.Cartesian3.fromDegrees(116.3974, 39.9087, 350)
+  inst.viewer.camera:fly_to({
+    destination = dest,
+    duration = 1.2,
+  })
+end
+
+return CesiumSample`,
+  },
   {
     id: "lua54-iot-alarm-linkage",
     name: "[Lua 5.4] IoT 温度阈值告警与状态联动",
-    language: "lua54",
+    category: "3D 孪生",
+    description: "降频批处理 IoT 遥测并自动切换告警状态",
     hook: "update",
     code: `-- 标准 Lua 5.4：高频 IoT 数据降频批处理 + 阈值告警 + 状态切换
 local THRESHOLD <const> = 85.0
@@ -1876,7 +1977,8 @@ end`,
   {
     id: "lua54-batch-device-rotation",
     name: "[Lua 5.4] 批量设备旋转/位移巡检动画",
-    language: "lua54",
+    category: "3D 孪生",
+    description: "使用 twin.patch_node 驱动平滑设备旋转动画",
     hook: "update",
     code: `-- 标准 Lua 5.4：通过 patch_node 合并更新并走 Bevy O(K) 零重建快路径
 local SPEED_DEG_PER_SEC <const> = 45.0
@@ -1901,7 +2003,8 @@ end`,
   {
     id: "lua54-click-event-handler",
     name: "[Lua 5.4] 3D 节点点击事件与相机聚焦",
-    language: "lua54",
+    category: "3D 孪生",
+    description: "响应 3D 节点点击并飞向预设机位",
     hook: "click",
     code: `-- 标准 Lua 5.4：响应 3D 点击/自定义事件并异步发送视角切换指令
 function on_event(ev, ctx)
@@ -1915,121 +2018,305 @@ function on_event(ev, ctx)
   end
 end`,
   },
-]
-
-export const OFFICIAL_DEV_SCRIPT_TEMPLATES: readonly OfficialDevScriptTemplate[] = [
   {
-    id: "cesium-migration-3dtiles",
-    name: "CesiumJS迁移(ECEF+3DTiles)",
+    id: "lua54-ext-lifecycle",
+    name: "[Lua 5.4] Extension 生命周期",
+    category: "入门基础",
+    description: "created / mounted / ready / update / destroy 完整示例",
     hook: "mounted",
-    code: `export class CesiumDemo {
-  async mounted() {
-    const { Cesium, viewer } = this.element.getMountedInstance();
-    viewer.scene.camera.setView({
-      destination: new Cesium.Cartesian3(
-        4401744.644145314,
-        225051.41078911052,
-        4595420.374784433
-      ),
-      orientation: new Cesium.HeadingPitchRoll(
-        5.646733805039757,
-        -0.276607153839886,
-        6.281110875400085
-      ),
-    });
-    const tileset = await Cesium.Cesium3DTileset.fromIonAssetId(16421);
-    viewer.scene.primitives.add(tileset);
-  }
-  ready() {}
-  update() {}
-  destroy() {}
-}`,
+    code: `-- 标准 Lua 5.4：Extension 完整生命周期（created / mounted / ready / update / destroy）
+local ExtensionSample = {}
+
+function ExtensionSample:created()
+  self._ticks = 0
+  console.log("created: 不依赖宿主挂载的初始化")
+end
+
+function ExtensionSample:mounted()
+  console.log("mounted: 宿主组件挂载完成 ->", self.element.name)
+end
+
+function ExtensionSample:ready()
+  console.log("ready: 所有组件挂载完毕，所属项目 ->", self.project.name)
+end
+
+function ExtensionSample:update(dt)
+  self._ticks = (self._ticks or 0) + 1
+  if self._ticks == 1 then
+    console.log("update: 启用状态每帧运行 dt=" .. tostring(dt))
+  end
+end
+
+function ExtensionSample:on_enable()
+  console.log("on_enable: 脚本已启用")
+end
+
+function ExtensionSample:on_disable()
+  console.log("on_disable: 脚本已禁用")
+end
+
+function ExtensionSample:destroy()
+  self._ticks = 0
+  console.log("destroy: 清理内存资源")
+end
+
+return ExtensionSample`,
   },
   {
-    id: "cesium-origin-orbit",
-    name: "CesiumJS原点实体环绕",
+    id: "lua54-ext-custom-props",
+    name: "[Lua 5.4] 自定义属性面板与监听变动",
+    category: "入门基础",
+    description: "声明公开属性自动生成面板控件，并实时响应修改",
     hook: "mounted",
-    code: `export default class CesiumOrbitDemo {
-  async mounted() {
-    const { Cesium, viewer } = this.element.getMountedInstance();
-    const entity = viewer.entities.add({
-      position: Cesium.Cartesian3.fromDegrees(116.391935, 39.907123),
-      point: {
-        color: Cesium.Color.YELLOW,
-        pixelSize: 10,
+    code: `-- 标准 Lua 5.4：自定义属性面板（自动生成设置项）与 on_property_changed 实时监听
+local PropertySample = {
+  _secret = 1, -- 下划线开头为私有属性，不生成设置项
+  setting = Paragraph.default("山海鲸是一站式可视化平台", { rows = 2, label = "简介" }),
+  speed = Decimal.default(10, { min = -180, max = 180, type = "int", step = 1, unit = "度", label = "角度" }),
+  sizeMode = Select.default(2, {
+    label = "尺寸模式",
+    selectChoices = { { value = 2, label = "大" }, { value = 1, label = "小" } },
+  }),
+  accent = Color.default("#00FF00", { label = "主题色" }),
+}
+
+function PropertySample:mounted()
+  console.log("初始 setting 值:", self.setting.value)
+end
+
+function PropertySample:on_property_changed(property)
+  if property == "setting" then
+    console.log(self.setting.value)
+  elseif property == "speed" then
+    console.log("角度变更为:", self.speed.value)
+  elseif property == "accent" then
+    console.log("颜色变更为:", self.accent.value)
+  end
+end
+
+return PropertySample`,
+  },
+  {
+    id: "lua54-ext-events",
+    name: "[Lua 5.4] 监听鼠标事件并响应",
+    category: "入门基础",
+    description: "监听 click / mouseenter / mouseleave 并输出调试日志",
+    hook: "mounted",
+    code: `-- 标准 Lua 5.4：监听 click / mouseenter / mouseleave 鼠标事件
+local EventSample = {}
+
+function EventSample:mounted()
+  self.element:add_event_listener("click", function(ev)
+    console.log("按钮被点击", ev)
+  end)
+  self.element:add_event_listener("mouseenter", function()
+    console.log("鼠标移入组件")
+  end)
+  self.element:add_event_listener("mouseleave", function()
+    console.log("鼠标移出组件")
+  end)
+end
+
+return EventSample`,
+  },
+  {
+    id: "lua54-ext-echarts",
+    name: "[Lua 5.4] ECharts 组件从 0 开发",
+    category: "图表与数据",
+    description: "通过 get_mounted_instance():set_option 自定义 ECharts 图表",
+    hook: "mounted",
+    code: `-- 标准 Lua 5.4：通过 get_mounted_instance():set_option 从 0 构建 ECharts 图表
+local EchartsSample = {}
+
+function EchartsSample:mounted()
+  local echarts = self.element:get_mounted_instance()
+  local option = {
+    xAxis = {
+      type = "category",
+      boundaryGap = false,
+    },
+    yAxis = {
+      type = "value",
+      boundaryGap = { 0, "30%" },
+    },
+    visualMap = {
+      type = "piecewise",
+      show = false,
+      dimension = 0,
+      seriesIndex = 0,
+      pieces = {
+        { gt = 1, lt = 3, color = "rgba(0, 0, 180, 0.4)" },
+        { gt = 5, lt = 7, color = "rgba(0, 0, 180, 0.4)" },
       },
-    });
-    this.heading = 0;
-    const offset = new Cesium.HeadingPitchRange(
-      Cesium.Math.toRadians(this.heading),
-      -Cesium.Math.toRadians(45),
-      500
-    );
-    viewer.zoomTo(entity, offset);
-    this.viewer = viewer;
-    this.Cesium = Cesium;
-    this.entity = entity;
+    },
+    series = {
+      {
+        type = "line",
+        smooth = 0.6,
+        symbol = "none",
+        lineStyle = {
+          color = "#5470C6",
+          width = 5,
+        },
+        markLine = {
+          symbol = { "none", "none" },
+          label = { show = false },
+          data = { { xAxis = 1 }, { xAxis = 3 }, { xAxis = 5 }, { xAxis = 7 } },
+        },
+        areaStyle = {},
+        data = {
+          { "2019-10-10", 200 },
+          { "2019-10-11", 560 },
+          { "2019-10-12", 750 },
+          { "2019-10-13", 580 },
+          { "2019-10-14", 250 },
+          { "2019-10-15", 300 },
+          { "2019-10-16", 450 },
+          { "2019-10-17", 300 },
+          { "2019-10-18", 100 },
+        },
+      },
+    },
   }
-  update() {
-    if (!this.viewer || !this.Cesium || !this.entity) return;
-    this.heading += 0.03;
-    const offset = new this.Cesium.HeadingPitchRange(
-      this.Cesium.Math.toRadians(this.heading),
-      -this.Cesium.Math.toRadians(15),
-      500
-    );
-    this.viewer.zoomTo(this.entity, offset);
-  }
-}`,
+  echarts:set_option(option)
+end
+
+return EchartsSample`,
   },
   {
-    id: "twin3d-clone-remove",
-    name: "3D元素动态克隆与销毁",
+    id: "lua54-ext-data-linkage",
+    name: "[Lua 5.4] 数据读取、监听与筛选联动",
+    category: "图表与数据",
+    description: "绑定 Field 字段读取数据、监听变更并触发筛选联动",
     hook: "mounted",
-    code: `export class DynamicCloneDemo {
-  模板模型 = Element.empty({ label: "克隆源3D元素" });
-  克隆数量 = Decimal.default(3, { label: "克隆数量", min: 1, max: 20, step: 1 });
-  间距米 = Decimal.default(2.5, { label: "间距(m)", min: 0.5, max: 20, step: 0.5 });
+    code: `-- 标准 Lua 5.4：二开数据字段读取、option-changed/data-changed 监听与多条件联动
+local DataSample = {
+  setting = Field.default({ maxFields = 3, label = "分析字段" }),
+  _linkageApplied = false,
+}
 
-  async mounted() {
-    this._clones = [];
-    if (this.模板模型.isEmpty()) return;
-    const basePos = this.模板模型.getOption(["position"]) || [0, 0, 0];
-    for (let i = 0; i < this.克隆数量; i++) {
-      const cloned = await this.模板模型.clone(\`动态实例_\${i + 1}\`);
-      cloned.setOption(["position"], [
-        basePos[0] + (i + 1) * this.间距米,
-        basePos[1],
-        basePos[2],
-      ]);
-      this._clones.push(cloned);
-    }
-  }
+function DataSample:mounted()
+  self.setting:read_data(function(data)
+    console.log("data", data)
+  end, {
+    dataFormat = "object",
+    callbackOnDataChanged = true,
+  })
 
-  destroy() {
-    for (const item of this._clones || []) {
-      item.remove();
-    }
-    this._clones = [];
-  }
-}`,
+  -- 先 get_option 注册监听路径，再监听 option-changed
+  local _ = self.element:get_option({ "axis-fields" })
+  self.element:add_event_listener("option-changed", function(ev)
+    if Paths.equals(ev.paths, { "axis-fields" }) then
+      local data = self.element:read_data_async({ "axis-fields" }, { dataFormat = "object" }):await()
+      console.log("字段设置变化:", data)
+    end
+  end)
+
+  self.element:add_event_listener("click", function()
+    if not self._linkageApplied then
+      self.element:apply_linkage({ name = "地区", value = "华北" })
+    else
+      self.element:withdraw_linkage()
+    end
+    self._linkageApplied = not self._linkageApplied
+  end)
+end
+
+return DataSample`,
   },
   {
-    id: "iframe-postmessage-bridge",
-    name: "内外网页postMessage通信",
+    id: "lua54-ext-fetch-url",
+    name: "[Lua 5.4] 请求外部 URL (fetch)",
+    category: "交互与网络",
+    description: "点击组件异步请求 HTTP 接口并解析 JSON 响应",
     hook: "mounted",
-    code: `export class ExternalMessageBridge {
-  mounted() {
-    this.element.addEventListener("message", (ev) => {
-      const { data, source } = ev;
-      if (source) {
-        source.postMessage("Got it");
-      }
-      if (data && typeof data === "object" && typeof data.daytime === "number") {
-        this.element.setOption(["daytime"], data.daytime);
-      }
-    });
-  }
-}`,
+    code: `-- 标准 Lua 5.4：使用 fetch 异步请求外部 URL（GET / POST，自动拦截 CORS 错误提示）
+local FetchSample = {}
+
+function FetchSample:mounted()
+  self.element:add_event_listener("click", function()
+    local res, err = fetch("http://www.example.com/get"):await()
+    if err or not res or not res.ok then
+      console.error("请求失败（若为跨域请检查 Access-Control-Allow-Origin）:", err or (res and res.status))
+      return
+    end
+    local data = res:json()
+    console.log("GET 响应:", data)
+  end)
+end
+
+return FetchSample`,
+  },
+  {
+    id: "lua54-ext-iframe-bridge",
+    name: "[Lua 5.4] iFrame 嵌入双向通信",
+    category: "交互与网络",
+    description: "通过 self.iframe 与内嵌网页及大屏组件双向收发消息",
+    hook: "mounted",
+    code: `-- 标准 Lua 5.4：iFrame 组件与山海鲸按钮/多行文本双向通信
+local IframeBridgeSample = {
+  redButton = Element.empty({ label = "红按钮" }),
+  greenButton = Element.empty({ label = "绿按钮" }),
+  infoBox = Element.empty({ label = "消息输出框" }),
+}
+
+function IframeBridgeSample:mounted()
+  self.iframe:on_message(function(ev)
+    local msg = type(ev.data) == "table" and ev.data.msg or ev.data
+    if msg then
+      local line = "收到iframe发送的消息：" .. tostring(msg)
+      local text = self.infoBox:get_option("text")
+      self.infoBox:set_option("text", (text and text ~= "") and (text .. "\\n" .. line) or line)
+    end
+  end)
+
+  self.redButton:add_event_listener("click", function()
+    self.iframe:post_message({ msg = "点击了红按钮" }, "*")
+  end)
+
+  self.greenButton:add_event_listener("click", function()
+    self.iframe:post_message({ msg = "点击了绿按钮" }, "*")
+  end)
+end
+
+return IframeBridgeSample`,
+  },
+  {
+    id: "lua54-ext-advanced",
+    name: "[Lua 5.4] 进阶：父子节点/类间通信/3D克隆删除",
+    category: "交互与网络",
+    description: "父子节点遍历、跨组件脚本调用与动态 clone/remove",
+    hook: "mounted",
+    code: `-- 标准 Lua 5.4：进阶 API（get_children / get_parent / get_extension_instance / clone / remove）
+local AdvancedSample = {
+  targetEl = Element.empty({ label = "目标组件" }),
+  _clones = {},
+}
+
+function AdvancedSample:ready()
+  local children = self.element:get_children()
+  local parent = self.element:get_parent()
+  console.log("子节点数:", #children, "父组件:", parent.name)
+
+  if not self.targetEl:is_empty() then
+    local ext = self.targetEl:get_extension_instance()
+    if ext and type(ext.get_value) == "function" then
+      console.log("跨类调用结果:", ext.get_value())
+    end
+    local cloned = self.targetEl:clone("动态克隆实例"):await()
+    if cloned and not cloned:is_empty() then
+      table.insert(self._clones, cloned)
+    end
+  end
+end
+
+function AdvancedSample:destroy()
+  for _, c in ipairs(self._clones or {}) do
+    c:remove()
+  end
+  self._clones = {}
+end
+
+return AdvancedSample`,
   },
 ]

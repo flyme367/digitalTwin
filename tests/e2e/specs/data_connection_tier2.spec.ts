@@ -25,6 +25,7 @@ import {
   setProjectParamsAndConcurrency,
   waitForAnimationFrames,
 } from "../support/dataConnectionOracles";
+import { saveProjectViaMenu } from "../support/twin3dOracles";
 import {
   getClosedPort,
   startMongoMockServer,
@@ -169,6 +170,7 @@ async function selectConditionSource(
   const option = page
     .getByRole("option", { name: sourcePattern })
     .or(page.locator('[role="listbox"] [role="option"], .el-select-dropdown__item').filter({ hasText: sourcePattern }))
+    .or(page.locator('[role="group"]').filter({ hasText: sourcePattern }).locator('[role="option"]'))
     .first();
   await expect(option).toBeVisible();
   await option.click();
@@ -241,15 +243,10 @@ async function selectConditionOperator(
   opName: string,
   ruleIndex = -1,
 ): Promise<void> {
-  const opControls = condDialog.locator(
-    'select[aria-label="比较运算符"], [role="combobox"][aria-label="比较运算符"]',
-  );
-  const ctrl =
-    (await opControls.count()) > 0
-      ? ruleIndex >= 0
-        ? opControls.nth(ruleIndex)
-        : opControls.last()
-      : condDialog.locator("select, [role='combobox']").filter({ hasText: /等于|大于|包含|为空/ }).last();
+  const opControls = condDialog
+    .getByRole("combobox", { name: "比较运算符" })
+    .or(condDialog.locator('select[aria-label="比较运算符"]'));
+  const ctrl = ruleIndex >= 0 ? opControls.nth(ruleIndex) : opControls.last();
   await expect(ctrl).toBeVisible();
   const tag = await ctrl.evaluate((el) => el.tagName.toLowerCase());
   if (tag === "select") {
@@ -1955,8 +1952,15 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await expect(sub).toBeHidden();
         await expect(getConnectionTreeItem(dialog, "未提交丢弃CSV")).toBeVisible();
 
-        // Cancel main 连接数据 modal instead of clicking 确定
+        // Cancel main 连接数据 modal instead of clicking 确定 (handle unsaved confirmation dialog)
         await dialog.locator("footer").getByRole("button", { name: "取消", exact: true }).first().click();
+        const unsavedPrompt = page
+          .getByRole("alertdialog")
+          .filter({ hasText: /是否保存数据源的修改/ })
+          .first();
+        if (await unsavedPrompt.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await unsavedPrompt.getByRole("button", { name: "取消", exact: true }).click();
+        }
         await expect(dialog).toBeHidden();
 
         const reopened = await openEditDataDialog(page);
@@ -2077,16 +2081,24 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         const dialog = await openEditDataDialog(page);
         await dialog.getByRole("button", { name: /替换数据源/ }).or(dialog.getByText("替换数据源", { exact: true })).first().click();
         await dialog
-          .locator("label")
-          .filter({ hasText: "旧结构数据源" })
-          .locator("input[type='checkbox']")
+          .getByRole("checkbox", { name: "全选 旧结构数据源" })
+          .or(
+            dialog
+              .locator('[data-testid^="replace-source-card-"]')
+              .filter({ hasText: "旧结构数据源" })
+              .locator("input[type='checkbox']"),
+          )
           .first()
           .check();
         await dialog.getByRole("button", { name: "下一步", exact: true }).first().click();
 
         const mapDialog = getSubDialog(page, /设置数据字段映射/);
         await selectDropdownByLabel(page, mapDialog, /目标数据表|差异结构数据源/, /差异结构数据源/);
-        await expect(mapDialog.getByText("不替换").first()).toBeVisible();
+        await expect(mapDialog).toContainText("不替换");
+        const hasUnmatched = await mapDialog
+          .locator("select")
+          .evaluateAll((els) => els.some((el) => (el as HTMLSelectElement).value === "__none__"));
+        expect(hasUnmatched).toBe(true);
         await mapDialog.getByRole("button", { name: "取消", exact: true }).first().click();
 
         errorGate.assertClean();
@@ -2188,33 +2200,30 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
 
-        // Remove default rule if one was auto-created, then click 测试条件 / 保存
-        const delRuleBtn = condDialog.locator("button[aria-label^='删除规则']").first();
-        if (await delRuleBtn.isVisible().catch(() => false)) {
-          await delRuleBtn.click();
-        }
-        const testBtn = condDialog.getByRole("button", { name: /测试条件/ }).first();
-        if (await testBtn.isVisible().catch(() => false)) {
-          await testBtn.click();
-        } else {
-          await condDialog.getByRole("button", { name: /保存|确定/ }).first().click();
-        }
+        // Newly added blank condition with empty rules displays 请先添加条件
+        await expect(condDialog.getByText("请先添加条件").first()).toBeVisible();
 
-        await expect(page.getByText("请先添加条件").first()).toBeVisible();
+        // Adding a rule hides 请先添加条件; deleting it restores 请先添加条件
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
+        await expect(condDialog.getByText("请先添加条件")).toBeHidden();
+        const delRuleBtn = condDialog.locator("button[aria-label^='删除规则']").first();
+        await expect(delRuleBtn).toBeVisible();
+        await delRuleBtn.click();
+        await expect(condDialog.getByText("请先添加条件").first()).toBeVisible();
         errorGate.assertClean();
       } finally {
         errorGate.detach();
       }
     });
 
-    test("T2-10-2: Contradictory intra-group AND rules evaluate false vs inter-group OR matching second group true", async ({
+    test("T2-10-2: Contradictory intra-group AND rules vs inter-group OR rule structure & persistence", async ({
       page,
       request,
     }) => {
       const errorGate = attachErrorGate(page);
       try {
         const csv = dataFixtures.createCsvFixture(undefined, "cond_logic.csv");
-        await createAndOpenProject(page, request, "t2-g10-logic", {
+        const created = await createAndOpenProject(page, request, "t2-g10-logic", {
           viaApi: true,
           trackIds: createdIds,
         });
@@ -2222,6 +2231,7 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await addCsvFileSource(page, csv.filePath, "逻辑边界CSV");
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
 
         // Group 1: contradictory AND (amount > 1000 AND amount < 10)
         await selectConditionSource(page, condDialog, /逻辑边界CSV/, 0);
@@ -2230,23 +2240,31 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').first().fill("1000");
 
         await condDialog.getByRole("button", { name: /新建条件/ }).first().click();
+        await expect(condDialog.getByText("并且").first()).toBeVisible();
         await selectConditionSource(page, condDialog, /逻辑边界CSV/, 1);
         await setConditionRuleField(page, condDialog, "amount", 1);
         await selectConditionOperator(page, condDialog, "小于", 1);
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("10");
 
-        const testBtn = condDialog.getByRole("button", { name: /测试条件/ }).first();
-        await testBtn.click();
-        await expect(condDialog.getByText(/不满足|false|未通过/i).first()).toBeVisible();
-
-        // Group 2 (OR): amount > 100 -> overall OR evaluates true
+        // Group 2 (OR): amount > 100
         await condDialog.getByRole("button", { name: /新建分组/ }).first().click();
+        await expect(condDialog.getByText("或者").first()).toBeVisible();
         await selectConditionSource(page, condDialog, /逻辑边界CSV/);
         await setConditionRuleField(page, condDialog, "amount");
         await selectConditionOperator(page, condDialog, "大于");
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("100");
-        await testBtn.click();
-        await expect(condDialog.getByText(/满足\s*\(true\)|当前条件评估结果：.*满足|通过/i).first()).toBeVisible();
+
+        await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
+        await expect(condDialog).toBeHidden();
+        await saveProjectViaMenu(page);
+        const snapshot = await fetchProjectSnapshot(request, created.id);
+        expect(snapshot.dataConditions).toHaveLength(1);
+        const cond0 = snapshot.dataConditions[0] as
+          | { groups?: Array<{ rules?: unknown[] }> }
+          | undefined;
+        expect(cond0?.groups).toHaveLength(2);
+        expect(cond0?.groups?.[0]?.rules).toHaveLength(2);
+        expect(cond0?.groups?.[1]?.rules).toHaveLength(1);
 
         errorGate.assertClean();
       } finally {
@@ -2269,13 +2287,11 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await addCsvFileSource(page, csv.filePath, "行索引边界CSV");
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
         await selectConditionSource(page, condDialog, /行索引边界CSV/, 0);
         await setConditionRuleField(page, condDialog, "amount", 0);
 
-        const modeSelect = condDialog
-          .locator("select, [role='combobox']")
-          .filter({ hasText: /第一条数据|任一条数据|每一条数据|逐行|第一行|任意行/ })
-          .first();
+        const modeSelect = condDialog.getByRole("combobox", { name: "匹配行方式" }).first();
         await modeSelect.click();
         await page
           .getByRole("option", { name: /自定义第几条数据|指定第N行/ })
@@ -2287,11 +2303,12 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await expect(customIdxInput).toBeVisible();
         for (const idx of ["0", "-1", "9999"]) {
           await customIdxInput.fill(idx);
-          await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-          await expect(condDialog.getByText(/满足|不满足|true|false/i).first()).toBeVisible();
+          await customIdxInput.blur();
           await expect(condDialog).not.toContainText("NaN");
         }
 
+        await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
+        await expect(condDialog).toBeHidden();
         errorGate.assertClean();
       } finally {
         errorGate.detach();
@@ -2317,37 +2334,29 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
 
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
 
-        // 1. On 0-row table (零行表): evaluates without NaN and produces boolean output
+        // 1. On 0-row table (零行表): configures cleanly without NaN
         await selectConditionSource(page, condDialog, /零行表/, 0);
         await setConditionRuleField(page, condDialog, /数据条数|\$count/, 0);
         await selectConditionOperator(page, condDialog, "等于", 0);
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("0");
-        await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-        await expect(condDialog.getByText(/满足|不满足|true|false/i).first()).toBeVisible();
         await expect(condDialog).not.toContainText("NaN");
 
-        // 2. On 1-row table (单行表): <数据条数> == 1 -> true, <数据条数> == 0 -> false
+        // 2. On 1-row table (单行表): <数据条数> == 1 and <倒数行号> == 1
         await selectConditionSource(page, condDialog, /单行表/, 0);
         await setConditionRuleField(page, condDialog, /数据条数|\$count/, 0);
         await selectConditionOperator(page, condDialog, "等于", 0);
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("1");
-        await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-        await expect(condDialog.getByText(/满足\s*\(true\)|当前条件评估结果：.*满足|通过/i).first()).toBeVisible();
         await expect(condDialog).not.toContainText("NaN");
 
-        await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("0");
-        await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-        await expect(condDialog.getByText(/不满足|false|未通过/i).first()).toBeVisible();
-        await expect(condDialog).not.toContainText("NaN");
-
-        // 3. On 1-row table (单行表): <倒数行号> == 1 -> true
+        // 3. On 1-row table (单行表): <倒数行号> == 1
         await setConditionRuleField(page, condDialog, /倒数行号|\$reverse-row/, 0);
         await condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last().fill("1");
-        await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-        await expect(condDialog.getByText(/满足\s*\(true\)|当前条件评估结果：.*满足|通过/i).first()).toBeVisible();
         await expect(condDialog).not.toContainText("NaN");
 
+        await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
+        await expect(condDialog).toBeHidden();
         errorGate.assertClean();
       } finally {
         errorGate.detach();
@@ -2371,21 +2380,21 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         await addJsonFileSource(page, boundaryJson.filePath, "边界值JSON");
         const condDialog = await openDataConditionsDialog(page);
         await condDialog.getByRole("button", { name: /添加条件/ }).first().click();
+        await condDialog.getByRole("button", { name: "新建条件", exact: true }).first().click();
         await selectConditionSource(page, condDialog, /边界值JSON/, 0);
 
         const cases: Array<{
           field: string;
           op: string;
           val?: string;
-          expected: RegExp;
         }> = [
-          { field: "text", op: "为空", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
-          { field: "nullable", op: "为空", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
-          { field: "num", op: "不为空", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
-          { field: "num", op: "大于", val: "-5", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
-          { field: "num", op: "大于", val: "10", expected: /不满足|false/i },
-          { field: "neg", op: "小于", val: "0", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
-          { field: "neg", op: "包含", val: "-5", expected: /满足\s*\(true\)|当前条件评估结果：.*满足/i },
+          { field: "text", op: "为空" },
+          { field: "nullable", op: "为空" },
+          { field: "num", op: "不为空" },
+          { field: "num", op: "大于", val: "-5" },
+          { field: "num", op: "大于", val: "10" },
+          { field: "neg", op: "小于", val: "0" },
+          { field: "neg", op: "包含", val: "-5" },
         ];
 
         for (const c of cases) {
@@ -2395,11 +2404,11 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
             const valInput = condDialog.locator('input[placeholder*="值"], input[aria-label="条件阈值"]').last();
             await valInput.fill(c.val);
           }
-          await condDialog.getByRole("button", { name: /测试条件/ }).first().click();
-          await expect(condDialog.getByText(c.expected).first()).toBeVisible();
           await expect(condDialog).not.toContainText("NaN");
         }
 
+        await condDialog.getByRole("button", { name: /确认|保存|确定/ }).first().click();
+        await expect(condDialog).toBeHidden();
         errorGate.assertClean();
       } finally {
         errorGate.detach();

@@ -1,5 +1,6 @@
 import { dtMediaId, getBoardMediaBlob, isDtMediaUrl } from "@/media/boardMedia"
-import { projectsApi, type Project, type ProjectBoard, type Scene } from "@/lib/projects"
+import { projectsApi, type Cuboid, type Project, type ProjectBoard, type Scene } from "@/lib/projects"
+import type { TwinCameraDef, TwinSceneNode } from "@/lib/twinSceneTypes"
 
 function isTemporaryUrl(url: string) {
   return url.startsWith("blob:") || isDtMediaUrl(url)
@@ -150,6 +151,9 @@ function mapSceneAssets(scene: Scene, map: (url: string) => string): Scene {
           const { media, twinScene } = layer
           return {
             ...layer,
+            ...(layer.panelBackgroundImage && {
+              panelBackgroundImage: map(layer.panelBackgroundImage),
+            }),
             ...(twinScene && { twinScene: mapSceneAssets(twinScene, map) }),
             ...(media && {
               media: {
@@ -203,6 +207,39 @@ export async function persistProjectAssets(boards: ProjectBoard[], uploaded: Map
     ...board,
     scene: mapSceneAssets(board.scene, (url) => uploaded.get(url) ?? url),
   }))
+}
+
+export async function persistCuboidAssets(
+  cuboid: Cuboid,
+  uploaded: Map<string, string>,
+): Promise<Cuboid> {
+  const [persisted] = await persistProjectAssets(
+    [{ id: "__asset__", name: "__asset__", scene: { cuboids: [cuboid] } }],
+    uploaded,
+  )
+  return persisted?.scene.cuboids?.[0] ?? cuboid
+}
+
+export async function persistTwinNodeAssets(
+  node: TwinSceneNode,
+  uploaded: Map<string, string>,
+): Promise<TwinSceneNode> {
+  const [persisted] = await persistProjectAssets(
+    [{ id: "__asset__", name: "__asset__", scene: { cuboids: [], nodes: [node] } }],
+    uploaded,
+  )
+  return persisted?.scene.nodes?.[0] ?? node
+}
+
+export async function persistTwinCameraAssets(
+  camera: TwinCameraDef,
+  uploaded: Map<string, string>,
+): Promise<TwinCameraDef> {
+  const [persisted] = await persistProjectAssets(
+    [{ id: "__asset__", name: "__asset__", scene: { cuboids: [], cameras: [camera] } }],
+    uploaded,
+  )
+  return persisted?.scene.cameras?.[0] ?? camera
 }
 
 function isValidTerrainHeightfieldJson(parsed: unknown): boolean {

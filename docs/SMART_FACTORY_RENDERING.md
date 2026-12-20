@@ -4,6 +4,16 @@
 
 ## 看效果
 
+可以先看[35 秒实机演示](../backend%E2%80%8C/kits/smart-factory/v2/renders/smart-factory-1080p.mp4)。影片使用本机发布页的渲染结果，在镜头之间切换看板。按 1920 × 1080、每秒 30 帧、固定时间步长导出，无音轨。实际播放性能取决于设备、浏览器和画布尺寸。
+
+| 片中时间 | 画面与检查重点 |
+| --- | --- |
+| 0–5 秒 | 夜景全景，检查蓝橙双塔、烟雾、厂区层次和车辆动线 |
+| 5–11 秒 | 同构图切到白模，随后回到夜景推近发光管廊 |
+| 11–17.5 秒 | 储罐区，观察球罐上方的网格和前排两只立罐的液面 |
+| 17.5–27 秒 | 隐藏看板，低角度巡游至玻璃管廊和屋顶倒影 |
+| 27–35 秒 | 货车驶出、道闸落下，镜头回到工厂全景 |
+
 从项目目录可直接打开 1920 × 1080 的[夜景](../backend%E2%80%8C/kits/smart-factory/v2/renders/final-dark.png)、[白模日景](../backend%E2%80%8C/kits/smart-factory/v2/renders/final-day.png)、[纯净全景](../backend%E2%80%8C/kits/smart-factory/v2/renders/final-clean.png)和[储罐区](../backend%E2%80%8C/kits/smart-factory/v2/renders/final-tank.png)。截图来自 WebGPU 发布页。
 
 在暗色全景中，点左前方一蓝一橙两个小罐中的橙罐，可进入储罐区。右侧按键从上到下切换日夜、播放巡游、回到总览和显示或隐藏看板。在储罐区，主页键返回暗色工厂。要检查反光和遮挡，先切到暗色纯净模式，再播放巡游。浏览器底部的工具栏可以切换画板和全屏。
@@ -22,6 +32,10 @@
 | [gate_dark.blend](../backend%E2%80%8C/kits/smart-factory/v2/blend/gate_dark.blend)、[gate_day.blend](../backend%E2%80%8C/kits/smart-factory/v2/blend/gate_day.blend) | 道闸、坡道行驶姿态和车辆动画。24 帧/秒，第 0 至 288 帧构成 12 秒循环 |
 
 静态建筑在 `StaticBaked` 集合内仍可逐个选择。浏览器加载的工厂 GLB 会合并其中的网格。工厂源文件附有门岗动画、示例车辆和可点击储罐，网页中由独立节点加载这些部件。浏览器负责环路交通、粒子烟雾、管道流动、液位、告警浮动、镜头过渡及 HUD。直接在 Blender 渲染不会生成这些浏览器效果。核对最终画面请看发布页或 `renders/` 中的实机截图。
+
+### 修改储罐时保留液位
+
+浏览器按网格名给 `mid_sphere_2`、`front_cyl_1` 和 `front_cyl_3` 绑定液位。外壳下方的 `lining_sphere`、`lining_blue` 和 `lining_amber` 共用不透明材质 `tf_pressure_wall`，为雾效提供正确深度。在 Blender 工程中，内壁跟随外壳移动。导出网页 GLB 时要让内壁保持世界位置并与外壳同级，否则会继承透明材质，远处物体会在[球罐顶部](../backend%E2%80%8C/kits/smart-factory/v2/renders/final-tf-hot-sphere.png)形成灰色缺口。构建脚本会自动处理层级差异。
 
 **手动精修前请另存工作副本。** 构建脚本从参数化部件和 Python 场景描述重新生成同名文件。手改的 .blend 不会自动回写脚本。只改门岗时可以从单独的门岗工程导出动画。工厂整场导出时需要排除已由浏览器单独加载的车辆、门岗和橙罐，避免重影。移动建筑或改变光源后，地面原来的烘焙阴影仍会保留，需要重烘焙。
 
@@ -61,3 +75,15 @@ cd tests/e2e
 npm run typecheck
 E2E_BASE_URL=http://127.0.0.1:8080 npm test -- specs/smart_factory_baked_live.spec.ts --workers=1
 ```
+
+### 当前导出规格
+
+下表按每个 GLB 文件统计，独立加载的烟雾、车辆和界面另计。重新烘焙或改变场景结构后，数字可能变化。
+
+| 模型 | 三角面 | 节点 | 内嵌图像 | 文件大小 |
+| --- | ---: | ---: | ---: | ---: |
+| `factory_dark.glb` | 172,810 | 111 | 20 | 13.70 MiB |
+| `factory_day.glb` | 103,674 | 64 | 9 | 10.91 MiB |
+| `tank_farm.glb` | 108,822 | 34 | 9 | 9.81 MiB |
+| `gate_dark.glb` | 3,076 | 17 | 1 | 0.33 MiB |
+| `gate_day.glb` | 3,074 | 16 | 0 | 0.27 MiB |
