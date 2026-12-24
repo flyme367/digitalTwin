@@ -1,3 +1,0 @@
-s1 = tube([(-1.0, -0.5, 0.0), (-0.52, 0.12, 0.18)], r=0.06) | smooth(45) | mat("cyan", color=(0.35, 0.82, 0.98), metallic=0.1, roughness=0.35, emissive=(0.08, 0.28, 0.40))
-s2 = tube([(-0.25, 0.35, 0.30), (0.25, -0.12, 0.22)], r=0.06) | smooth(45) | mat("cyan", color=(0.35, 0.82, 0.98), metallic=0.1, roughness=0.35, emissive=(0.08, 0.28, 0.40))
-s3 = tube([(0.52, 0.10, 0.32), (1.0, 0.55, 0.48)], r=0.06) | smooth(45) | mat("cyan", color=(0.35, 0.82, 0.98), metallic=0.1, roughness=0.35, emissive=(0.08, 0.28, 0.40))

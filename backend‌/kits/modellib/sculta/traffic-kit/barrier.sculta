@@ -1,6 +1,0 @@
-foot1 = box(0.14, 0.56, 0.08) | align_z0(0) | move(-0.62, 0, 0) | mat("blk", color=(0.18, 0.20, 0.24), roughness=0.70)
-foot2 = box(0.14, 0.56, 0.08) | align_z0(0) | move(0.62, 0, 0) | mat("blk", color=(0.18, 0.20, 0.24), roughness=0.70)
-leg1 = box(0.08, 0.08, 0.92) | align_z0(0.08) | move(-0.62, 0, 0) | mat("steel", color=(0.68, 0.72, 0.76), metallic=0.7, roughness=0.36)
-leg2 = box(0.08, 0.08, 0.92) | align_z0(0.08) | move(0.62, 0, 0) | mat("steel", color=(0.68, 0.72, 0.76), metallic=0.7, roughness=0.36)
-rail1 = box(1.48, 0.10, 0.24) | align_z0(0.66) | mat("red_s", color=(0.88, 0.22, 0.18), roughness=0.40)
-rail2 = box(1.48, 0.10, 0.18) | align_z0(0.32) | mat("wht_s", color=(0.94, 0.95, 0.97), roughness=0.38)

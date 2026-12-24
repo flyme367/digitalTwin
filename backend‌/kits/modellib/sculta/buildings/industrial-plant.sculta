@@ -1,7 +1,0 @@
-slab = box(7.4, 5.4, 0.24) | align_z0(0) | mat("slab", color=(0.48, 0.50, 0.54), roughness=0.84)
-hall = box(6.4, 4.4, 3.0) | align_z0(0.24) | move(0.3, 0, 0) | mat("hall", color=(0.66, 0.70, 0.74), roughness=0.65)
-roof = box(6.6, 4.6, 0.24) | align_z0(3.24) | move(0.3, 0, 0) | mat("roof", color=(0.28, 0.38, 0.48), metallic=0.45, roughness=0.42)
-silo1 = cyl(0.85, 4.6, segs=18) | align_z0(0.24) | move(-2.4, -1.2, 0) | mat("silo", color=(0.74, 0.78, 0.82), metallic=0.62, roughness=0.34)
-silo2 = cyl(0.85, 4.0, segs=18) | align_z0(0.24) | move(-2.4, 1.0, 0) | mat("silo2", color=(0.70, 0.74, 0.78), metallic=0.62, roughness=0.34)
-stack = cyl(0.32, 5.6, segs=16) | align_z0(0.24) | move(2.6, -1.4, 0) | mat("stack", color=(0.56, 0.60, 0.64), metallic=0.4, roughness=0.5)
-band = cyl(0.35, 0.45, segs=16) | align_z0(5.0) | move(2.6, -1.4, 0) | mat("band", color=(0.78, 0.30, 0.22), roughness=0.45)

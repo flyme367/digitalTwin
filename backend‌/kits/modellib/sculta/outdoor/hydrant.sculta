@@ -1,5 +1,0 @@
-flange = cyl(0.24, 0.08, segs=16) | align_z0(0) | mat("red_cast", color=(0.84, 0.18, 0.18), metallic=0.35, roughness=0.40)
-body = cyl(0.16, 0.76, segs=18) | align_z0(0.08) | smooth(45) | mat("red_cast", color=(0.84, 0.18, 0.18), metallic=0.35, roughness=0.40)
-cap = sphere(0.17, segs=16, rings=10) | align_z0(0.76) | smooth(50) | mat("red_cast", color=(0.84, 0.18, 0.18), metallic=0.35, roughness=0.38)
-nozzle = cyl(0.08, 0.48, segs=14, axis=x) | move(0, 0, 0.62) | mat("brass", color=(0.86, 0.72, 0.26), metallic=0.80, roughness=0.28)
-nut = cyl(0.05, 0.10, segs=6) | align_z0(1.06) | mat("brass", color=(0.86, 0.72, 0.26), metallic=0.80, roughness=0.28)

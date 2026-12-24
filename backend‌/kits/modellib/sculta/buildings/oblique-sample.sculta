@@ -1,3 +1,0 @@
-b0 = box(5.0, 4.6, 0.28) | align_z0(0) | mat("terrain", color=(0.44, 0.48, 0.40), roughness=0.88)
-b1 = box(2.0, 1.6, 2.2) | align_z0(0.28) | move(-0.9, -0.4, 0) | mat("blk1", color=(0.72, 0.68, 0.62), roughness=0.78)
-b2 = box(1.8, 1.5, 1.6) | align_z0(0.28) | move(1.0, 0.8, 0) | mat("blk2", color=(0.64, 0.62, 0.58), roughness=0.80)

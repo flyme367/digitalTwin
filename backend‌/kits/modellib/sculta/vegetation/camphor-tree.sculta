@@ -1,8 +1,0 @@
-trunk = cone(0.34, 0.18, 2.2, segs=14) | align_z0(0) | smooth(40) | mat("bark", color=(0.34, 0.25, 0.18), roughness=0.90)
-b1 = cone(0.14, 0.06, 1.35, segs=10) | rot(30, 0, 25) | move(0.35, 0.22, 1.85) | smooth(35) | mat("bark", color=(0.34, 0.25, 0.18), roughness=0.90)
-b2 = cone(0.13, 0.06, 1.30, segs=10) | rot(-28, 22, 0) | move(-0.34, -0.18, 1.90) | smooth(35) | mat("bark", color=(0.34, 0.25, 0.18), roughness=0.90)
-c0 = sphere(1.62, segs=20, rings=12) | scale(1.22, 1.18, 0.78) | move(0, 0, 3.45) | smooth(50) | mat("cam1", color=(0.16, 0.44, 0.22), roughness=0.78)
-c1 = sphere(1.12, segs=16, rings=10) | scale(1.16, 1.06, 0.76) | move(1.08, 0.45, 3.05) | smooth(50) | mat("cam2", color=(0.20, 0.50, 0.25), roughness=0.76)
-c2 = sphere(1.08, segs=16, rings=10) | scale(1.06, 1.16, 0.76) | move(-1.02, 0.50, 3.15) | smooth(50) | mat("cam3", color=(0.14, 0.40, 0.20), roughness=0.80)
-c3 = sphere(0.98, segs=16, rings=10) | scale(1.14, 1.08, 0.72) | move(0.05, -0.95, 3.20) | smooth(50) | mat("cam4", color=(0.23, 0.54, 0.27), roughness=0.76)
-c4 = sphere(0.92, segs=14, rings=10) | scale(1.15, 1.12, 0.70) | move(0.0, 0.1, 4.35) | smooth(50) | mat("cam5", color=(0.26, 0.58, 0.29), roughness=0.74)

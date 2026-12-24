@@ -18,3 +18,29 @@ playwright-report/
 
 # Large synced binary assets (>100MB GitHub limit without LFS)
 /backend‌/kits/assets/
+
+# Tracked kit thumbnails, icons, templates, geo, and JSON manifests are kept;
+# heavy models, textures, renders, and demo binaries are excluded from git tracking.
+/backend‌/kits/modellib/glb/
+/backend‌/kits/modellib/sculta/
+/backend‌/kits/modellib/renders/
+/backend‌/kits/modellib/reference/**/*.png
+/backend‌/kits/map3d/textures/
+/backend‌/kits/smart-factory/**
+!/backend‌/kits/smart-factory/**/
+!/backend‌/kits/smart-factory/**/*.json
+/backend‌/kits/gas-station-demo/**
+!/backend‌/kits/gas-station-demo/**/
+!/backend‌/kits/gas-station-demo/**/*.json
+!/backend‌/kits/gas-station-demo/**/*.html
+/backend‌/kits/materials/textures/
+/backend‌/kits/whaletwin/assets/**
+!/backend‌/kits/whaletwin/assets/**/
+!/backend‌/kits/whaletwin/assets/**/*.json
+/backend‌/kits/plotting/models/
+/backend‌/kits/plotting/textures/
+/backend‌/kits/effects/textures/
+/backend‌/kits/station-authoring/**
+!/backend‌/kits/station-authoring/**/
+!/backend‌/kits/station-authoring/**/*.webp
+!/backend‌/kits/station-authoring/**/*.json

@@ -1,2 +1,0 @@
-stems = [cyl(0.02, 0.82, segs=8) | align_z0(0) | move(0.24 * cos(2*pi*i/6), 0.24 * sin(2*pi*i/6), 0) for i in range(6)] | mat("w_stem", color=(0.76, 0.64, 0.24), roughness=0.80)
-ears = [cone(0.06, 0.015, 0.30, segs=8) | align_z0(0.76) | move(0.24 * cos(2*pi*i/6), 0.24 * sin(2*pi*i/6), 0) for i in range(6)] | mat("w_ear", color=(0.92, 0.76, 0.26), roughness=0.76)

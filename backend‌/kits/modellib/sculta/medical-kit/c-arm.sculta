@@ -1,5 +1,0 @@
-base = box(0.86, 1.24, 0.24) | bevel("all", 0.04, segs=2) | align_z0(0.08) | mat("med_wht", color=(0.90, 0.92, 0.95), roughness=0.30)
-col = box(0.32, 0.36, 1.05) | align_z0(0.32) | move(0, -0.34, 0) | mat("med_wht", color=(0.90, 0.92, 0.95), roughness=0.30)
-c_arc = arc_tube(center=(0, 0.22, 1.25), rx=0.68, rz=0.68, start=-115, end=115, r=0.085) | rot(0, 0, 90) | mat("med_blue", color=(0.24, 0.56, 0.86), metallic=0.35, roughness=0.30)
-det = cyl(0.24, 0.22, segs=20) | move(0, 0.22, 1.88) | mat("med_grey", color=(0.76, 0.80, 0.84), roughness=0.34)
-src = cyl(0.18, 0.26, segs=18) | move(0, 0.22, 0.62) | mat("med_grey", color=(0.72, 0.76, 0.82), roughness=0.36)

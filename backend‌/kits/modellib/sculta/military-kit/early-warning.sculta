@@ -1,7 +1,0 @@
-fuselage = cyl(0.24, 3.45, segs=18, axis=y) | move(0, 0, 0.52) | smooth(45) | mat("af_grey", color=(0.64, 0.68, 0.74), metallic=0.35, roughness=0.38)
-nose = cone(0.24, 0.03, 0.62, segs=16) | rot(-90, 0, 0) | move(0, 1.72, 0.52) | smooth(45) | mat("af_grey", color=(0.64, 0.68, 0.74), metallic=0.35, roughness=0.38)
-wing = box(3.60, 0.58, 0.08) | move(0, 0.15, 0.54) | mat("af_grey", color=(0.62, 0.66, 0.72), metallic=0.35, roughness=0.40)
-tail_h = box(1.25, 0.34, 0.06) | move(0, -1.52, 0.62) | mat("af_grey", color=(0.62, 0.66, 0.72), metallic=0.35, roughness=0.40)
-tail_v = box(0.07, 0.48, 0.68) | align_z0(0.62) | move(0, -1.52, 0) | mat("af_grey", color=(0.58, 0.62, 0.68), metallic=0.35, roughness=0.40)
-strut = cyl(0.06, 0.42, segs=10) | align_z0(0.72) | move(0, -0.25, 0) | mat("steel", color=(0.40, 0.44, 0.50), metallic=0.6, roughness=0.42)
-radome = cyl(0.58, 0.14, segs=24) | align_z0(1.10) | move(0, -0.25, 0) | smooth(45) | mat("radome", color=(0.86, 0.88, 0.92), roughness=0.34)

@@ -1,3 +1,0 @@
-shaft = cyl(0.025, 1.25, segs=12) | align_z0(0.10) | mat("metal", color=(0.72, 0.76, 0.82), metallic=0.85, roughness=0.24)
-handle = arc_tube(center=(0.08, 0, 0.12), rx=0.08, rz=0.10, start=-180, end=0, r=0.028) | mat("wood", color=(0.46, 0.28, 0.16), roughness=0.60)
-canopy = cone(0.92, 0.04, 0.42, segs=12) | align_z0(0.96) | smooth(30) | mat("canopy", color=(0.18, 0.52, 0.88), roughness=0.48)

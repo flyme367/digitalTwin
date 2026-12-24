@@ -1,2 +1,0 @@
-base = box(5.4, 5.4, 0.35) | align_z0(0) | mat("ground", color=(0.32, 0.38, 0.44), roughness=0.82)
-grid = box(4.6, 4.6, 0.08) | align_z0(0.35) | mat("pad", color=(0.42, 0.48, 0.54), roughness=0.76)

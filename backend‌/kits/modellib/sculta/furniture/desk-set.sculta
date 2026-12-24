@@ -1,7 +1,0 @@
-dtop = box(1.15, 0.65, 0.05) | align_z0(0.74) | move(0, 0.16, 0) | mat("birch", color=(0.78, 0.62, 0.42), roughness=0.56)
-dl1 = box(0.05, 0.56, 0.74) | align_z0(0) | move(-0.52, 0.16, 0) | mat("metal", color=(0.30, 0.34, 0.38), metallic=0.65, roughness=0.38)
-dl2 = box(0.05, 0.56, 0.74) | align_z0(0) | move(0.52, 0.16, 0) | mat("metal", color=(0.30, 0.34, 0.38), metallic=0.65, roughness=0.38)
-cseat = box(0.46, 0.44, 0.05) | align_z0(0.44) | move(0, -0.34, 0) | mat("birch", color=(0.78, 0.62, 0.42), roughness=0.56)
-cback = box(0.46, 0.05, 0.38) | align_z0(0.48) | move(0, -0.54, 0) | mat("birch", color=(0.78, 0.62, 0.42), roughness=0.56)
-cl1 = cyl(0.025, 0.44, segs=10) | align_z0(0) | move(-0.18, -0.34, 0) | mat("metal", color=(0.30, 0.34, 0.38), metallic=0.65, roughness=0.38)
-cl2 = cyl(0.025, 0.44, segs=10) | align_z0(0) | move(0.18, -0.34, 0) | mat("metal", color=(0.30, 0.34, 0.38), metallic=0.65, roughness=0.38)

@@ -1,4 +1,0 @@
-s1 = cyl(0.025, 0.95, segs=8) | align_z0(0) | rot(10, 0, 0) | move(-0.12, 0.05, 0) | mat("fg_stem", color=(0.34, 0.58, 0.22), roughness=0.82)
-s2 = cyl(0.025, 1.05, segs=8) | align_z0(0) | rot(-8, 10, 0) | move(0.12, -0.06, 0) | mat("fg_stem", color=(0.36, 0.60, 0.24), roughness=0.82)
-h1 = cone(0.075, 0.02, 0.34, segs=10) | rot(16, 0, 0) | move(-0.12, 0.14, 0.92) | smooth(40) | mat("fg_head", color=(0.76, 0.72, 0.42), roughness=0.86)
-h2 = cone(0.08, 0.02, 0.38, segs=10) | rot(-12, 12, 0) | move(0.18, -0.10, 1.02) | smooth(40) | mat("fg_head", color=(0.80, 0.76, 0.46), roughness=0.85)

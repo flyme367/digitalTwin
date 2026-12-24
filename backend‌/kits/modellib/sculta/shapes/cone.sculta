@@ -1,1 +1,0 @@
-cone_body = cone(0.66, 0.015, 1.45, segs=40) | align_z0(0) | smooth(45) | mat("clay", color=(0.86, 0.88, 0.91), metallic=0.02, roughness=0.55)

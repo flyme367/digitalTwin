@@ -1,6 +1,0 @@
-chassis = box(2.2, 6.6, 0.72) | align_z0(0.48) | mat("olive", color=(0.32, 0.38, 0.24), roughness=0.72)
-cab = box(2.1, 1.75, 1.15) | align_z0(1.18) | move(0, 2.35, 0) | mat("olive", color=(0.32, 0.38, 0.24), roughness=0.72)
-tube1 = cyl(0.32, 4.6, segs=16, axis=y) | rot(18, 0, 0) | move(-0.44, -0.45, 2.05) | mat("olive_d", color=(0.26, 0.32, 0.20), roughness=0.68)
-tube2 = cyl(0.32, 4.6, segs=16, axis=y) | rot(18, 0, 0) | move(0.44, -0.45, 2.05) | mat("olive_d", color=(0.26, 0.32, 0.20), roughness=0.68)
-wl = [cyl(0.46, 0.34, segs=16, axis=x) | move(-1.06, -2.2 + i * 1.46, 0.46) for i in range(4)] | mat("tire", color=(0.12, 0.13, 0.14), roughness=0.88)
-wr = [cyl(0.46, 0.34, segs=16, axis=x) | move(1.06, -2.2 + i * 1.46, 0.46) for i in range(4)] | mat("tire", color=(0.12, 0.13, 0.14), roughness=0.88)

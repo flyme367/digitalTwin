@@ -1,5 +1,0 @@
-base = box(2.26, 0.94, 0.26) | align_z0(0.10) | mat("fabric", color=(0.42, 0.48, 0.56), roughness=0.86)
-cush = box(1.94, 0.78, 0.20) | bevel("top_rim", 0.05, segs=2) | align_z0(0.34) | move(0, 0.06, 0) | mat("fabric_l", color=(0.50, 0.56, 0.64), roughness=0.84)
-back = box(2.26, 0.24, 0.64) | bevel("top_rim", 0.06, segs=2) | align_z0(0.32) | move(0, -0.35, 0) | mat("fabric", color=(0.42, 0.48, 0.56), roughness=0.86)
-arm1 = box(0.22, 0.92, 0.46) | bevel("top_rim", 0.04, segs=2) | align_z0(0.26) | move(-1.02, 0, 0) | mat("fabric", color=(0.42, 0.48, 0.56), roughness=0.86)
-arm2 = box(0.22, 0.92, 0.46) | bevel("top_rim", 0.04, segs=2) | align_z0(0.26) | move(1.02, 0, 0) | mat("fabric", color=(0.42, 0.48, 0.56), roughness=0.86)

@@ -1,7 +1,0 @@
-body = box(1.80, 4.30, 0.62) | bevel("top_rim", 0.08, segs=2) | align_z0(0.32) | mat("paint_wht", color=(0.90, 0.92, 0.94), metallic=0.35, roughness=0.26)
-cabin = box(1.50, 2.10, 0.56) | bevel("top_rim", 0.12, segs=2) | align_z0(0.92) | move(0, -0.10, 0) | mat("glass", color=(0.18, 0.28, 0.38), metallic=0.5, roughness=0.14)
-roof = box(1.42, 1.62, 0.08) | align_z0(1.46) | move(0, -0.12, 0) | mat("paint_wht", color=(0.90, 0.92, 0.94), metallic=0.35, roughness=0.26)
-w1 = cyl(0.32, 0.24, segs=18, axis=x) | move(-0.86, 1.32, 0.32) | mat("tire", color=(0.14, 0.15, 0.17), roughness=0.84)
-w2 = cyl(0.32, 0.24, segs=18, axis=x) | move(0.86, 1.32, 0.32) | mat("tire", color=(0.14, 0.15, 0.17), roughness=0.84)
-w3 = cyl(0.32, 0.24, segs=18, axis=x) | move(-0.86, -1.32, 0.32) | mat("tire", color=(0.14, 0.15, 0.17), roughness=0.84)
-w4 = cyl(0.32, 0.24, segs=18, axis=x) | move(0.86, -1.32, 0.32) | mat("tire", color=(0.14, 0.15, 0.17), roughness=0.84)

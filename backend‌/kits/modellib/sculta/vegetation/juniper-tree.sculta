@@ -1,3 +1,0 @@
-trunk = cyl(0.16, 0.7, segs=10) | align_z0(0) | mat("bark", color=(0.36, 0.25, 0.16), roughness=0.90)
-b1 = sphere(0.88, segs=16, rings=10) | scale(1.0, 1.0, 1.25) | move(0, 0, 1.55) | smooth(45) | mat("jun1", color=(0.14, 0.40, 0.22), roughness=0.82)
-b2 = cone(0.82, 0.08, 2.45, segs=14) | move(0, 0, 2.40) | smooth(40) | mat("jun2", color=(0.18, 0.45, 0.25), roughness=0.80)

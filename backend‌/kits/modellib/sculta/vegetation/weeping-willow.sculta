@@ -1,8 +1,0 @@
-trunk = cone(0.26, 0.14, 2.1, segs=12) | align_z0(0) | smooth(40) | mat("bark", color=(0.38, 0.27, 0.17), roughness=0.88)
-b1 = cone(0.11, 0.05, 1.1, segs=8) | rot(26, 0, 20) | move(0.28, 0.16, 1.75) | smooth(35) | mat("bark", color=(0.38, 0.27, 0.17), roughness=0.88)
-b2 = cone(0.10, 0.05, 1.0, segs=8) | rot(-24, 18, 0) | move(-0.26, -0.15, 1.80) | smooth(35) | mat("bark", color=(0.38, 0.27, 0.17), roughness=0.88)
-c0 = sphere(1.38, segs=18, rings=12) | scale(1.12, 1.08, 0.88) | move(0.0, 0.0, 3.25) | smooth(50) | mat("leaf_base", color=(0.20, 0.48, 0.22), roughness=0.82)
-c1 = sphere(1.02, segs=16, rings=10) | scale(1.05, 0.96, 0.85) | move(0.88, 0.42, 2.90) | smooth(50) | mat("leaf_mid", color=(0.24, 0.54, 0.24), roughness=0.80)
-c2 = sphere(0.98, segs=16, rings=10) | scale(0.98, 1.08, 0.86) | move(-0.82, 0.48, 3.05) | smooth(50) | mat("leaf_mid", color=(0.22, 0.51, 0.23), roughness=0.80)
-c3 = sphere(0.92, segs=16, rings=10) | scale(1.04, 1.02, 0.82) | move(-0.22, -0.88, 2.95) | smooth(50) | mat("leaf_dark", color=(0.17, 0.44, 0.19), roughness=0.84)
-c4 = sphere(0.86, segs=16, rings=10) | scale(1.08, 1.02, 0.78) | move(0.18, 0.12, 4.18) | smooth(50) | mat("leaf_top", color=(0.28, 0.59, 0.26), roughness=0.78)

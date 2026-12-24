@@ -1,5 +1,0 @@
-plinth = box(0.96, 0.86, 0.12) | align_z0(0) | mat("blk", color=(0.18, 0.20, 0.24), metallic=0.6, roughness=0.44)
-body = box(0.94, 0.84, 2.04) | bevel("all", 0.015, segs=1) | align_z0(0.12) | mat("abb_wht", color=(0.82, 0.85, 0.88), metallic=0.35, roughness=0.36)
-stripe = box(0.95, 0.04, 0.14) | align_z0(1.94) | move(0, -0.42, 0) | mat("abb_red", color=(0.88, 0.16, 0.18), roughness=0.32)
-hmi = box(0.36, 0.05, 0.28) | align_z0(1.48) | move(-0.14, -0.43, 0) | mat("hmi", color=(0.14, 0.48, 0.82), emissive=(0.06, 0.28, 0.56), roughness=0.18)
-grille = box(0.68, 0.04, 0.48) | align_z0(0.34) | move(0, -0.42, 0) | mat("vent", color=(0.24, 0.28, 0.32), metallic=0.6, roughness=0.46)

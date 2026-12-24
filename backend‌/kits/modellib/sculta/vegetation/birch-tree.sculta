@@ -1,6 +1,0 @@
-trunk = cone(0.18, 0.09, 3.5, segs=12) | align_z0(0) | smooth(40) | mat("birch_bark", color=(0.88, 0.87, 0.84), roughness=0.82)
-ring1 = cyl(0.165, 0.14, segs=12) | move(0, 0, 0.8) | mat("birch_band", color=(0.20, 0.19, 0.18), roughness=0.90)
-ring2 = cyl(0.145, 0.12, segs=12) | move(0, 0, 1.7) | mat("birch_band", color=(0.20, 0.19, 0.18), roughness=0.90)
-c0 = sphere(1.12, segs=16, rings=10) | scale(1.05, 1.05, 1.18) | move(0, 0, 3.8) | smooth(50) | mat("bl1", color=(0.38, 0.66, 0.24), roughness=0.78)
-c1 = sphere(0.84, segs=14, rings=10) | move(0.62, 0.30, 3.35) | smooth(50) | mat("bl2", color=(0.46, 0.72, 0.26), roughness=0.76)
-c2 = sphere(0.78, segs=14, rings=10) | move(-0.56, -0.34, 4.45) | smooth(50) | mat("bl3", color=(0.52, 0.76, 0.28), roughness=0.74)

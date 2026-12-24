@@ -1,6 +1,0 @@
-frame = box(1.92, 2.20, 0.32) | align_z0(0.08) | mat("wood", color=(0.56, 0.40, 0.26), roughness=0.62)
-head = box(1.94, 0.14, 1.08) | bevel("top_rim", 0.04, segs=2) | align_z0(0.08) | move(0, -1.04, 0) | mat("wood", color=(0.56, 0.40, 0.26), roughness=0.62)
-mattress = box(1.80, 2.04, 0.24) | bevel("top_rim", 0.05, segs=2) | align_z0(0.38) | mat("linen", color=(0.92, 0.93, 0.95), roughness=0.80)
-blanket = box(1.84, 1.38, 0.10) | bevel("top_rim", 0.03, segs=2) | align_z0(0.58) | move(0, 0.34, 0) | mat("duvet", color=(0.36, 0.48, 0.64), roughness=0.84)
-p1 = box(0.68, 0.42, 0.14) | bevel("all", 0.05, segs=2) | align_z0(0.62) | move(-0.44, -0.68, 0) | mat("pillow", color=(0.96, 0.96, 0.98), roughness=0.82)
-p2 = box(0.68, 0.42, 0.14) | bevel("all", 0.05, segs=2) | align_z0(0.62) | move(0.44, -0.68, 0) | mat("pillow", color=(0.96, 0.96, 0.98), roughness=0.82)

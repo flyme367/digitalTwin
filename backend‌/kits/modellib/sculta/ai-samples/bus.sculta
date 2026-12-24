@@ -1,7 +1,0 @@
-body = box(2.2, 6.4, 2.05) | bevel("top_rim", 0.14, segs=2) | align_z0(0.42) | mat("bus_blue", color=(0.20, 0.58, 0.88), metallic=0.3, roughness=0.32)
-roof_ac = box(1.25, 2.4, 0.22) | align_z0(2.47) | mat("wht", color=(0.90, 0.92, 0.95), roughness=0.40)
-glass = box(2.24, 5.5, 0.72) | align_z0(1.44) | mat("glass", color=(0.14, 0.24, 0.34), metallic=0.55, roughness=0.14)
-w1 = cyl(0.42, 0.30, segs=18, axis=x) | move(-1.02, 2.0, 0.42) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
-w2 = cyl(0.42, 0.30, segs=18, axis=x) | move(1.02, 2.0, 0.42) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
-w3 = cyl(0.42, 0.30, segs=18, axis=x) | move(-1.02, -2.0, 0.42) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)
-w4 = cyl(0.42, 0.30, segs=18, axis=x) | move(1.02, -2.0, 0.42) | mat("tire", color=(0.12, 0.13, 0.15), roughness=0.86)

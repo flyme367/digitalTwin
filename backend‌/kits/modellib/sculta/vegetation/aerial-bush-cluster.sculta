@@ -1,4 +1,0 @@
-m1 = sphere(0.85, segs=16, rings=10) | scale(1.35, 1.15, 0.55) | align_z0(0) | smooth(50) | mat("b1", color=(0.19, 0.47, 0.21), roughness=0.84)
-m2 = sphere(0.68, segs=14, rings=10) | scale(1.25, 1.20, 0.54) | align_z0(0) | move(0.85, 0.38, 0) | smooth(50) | mat("b2", color=(0.24, 0.54, 0.24), roughness=0.82)
-m3 = sphere(0.64, segs=14, rings=10) | scale(1.20, 1.25, 0.52) | align_z0(0) | move(-0.78, 0.44, 0) | smooth(50) | mat("b3", color=(0.16, 0.42, 0.18), roughness=0.85)
-m4 = sphere(0.62, segs=14, rings=10) | scale(1.25, 1.10, 0.55) | align_z0(0) | move(0.15, -0.72, 0) | smooth(50) | mat("b4", color=(0.28, 0.58, 0.26), roughness=0.80)

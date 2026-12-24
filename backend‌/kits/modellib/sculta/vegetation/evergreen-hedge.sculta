@@ -1,1 +1,0 @@
-hedge = box(2.6, 0.78, 1.05) | bevel("all", 0.14, segs=2) | align_z0(0) | mat("ev_hedge", color=(0.16, 0.46, 0.22), roughness=0.82)

@@ -1,5 +1,0 @@
-trunk = cone(0.30, 0.16, 2.6, segs=14) | align_z0(0) | smooth(40) | mat("pl_bark", color=(0.56, 0.52, 0.44), roughness=0.86)
-c0 = sphere(1.50, segs=18, rings=12) | scale(1.18, 1.16, 0.82) | move(0, 0, 3.75) | smooth(50) | mat("pl1", color=(0.28, 0.56, 0.24), roughness=0.80)
-c1 = sphere(1.05, segs=16, rings=10) | move(0.98, 0.40, 3.45) | smooth(50) | mat("pl2", color=(0.34, 0.60, 0.26), roughness=0.78)
-c2 = sphere(1.02, segs=16, rings=10) | move(-0.92, 0.44, 3.55) | smooth(50) | mat("pl3", color=(0.24, 0.50, 0.21), roughness=0.82)
-c3 = sphere(0.92, segs=14, rings=10) | move(0.05, -0.82, 4.30) | smooth(50) | mat("pl4", color=(0.38, 0.64, 0.28), roughness=0.78)

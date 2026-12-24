@@ -1,7 +1,0 @@
-post = cyl(0.07, 1.55, segs=14) | align_z0(0) | mat("orange_metal", color=(0.94, 0.50, 0.16), metallic=0.45, roughness=0.34)
-base = cyl(0.24, 0.08, segs=16) | align_z0(0) | mat("steel_dk", color=(0.24, 0.28, 0.34), metallic=0.65, roughness=0.42)
-bar = cyl(0.04, 1.10, segs=12, axis=x) | move(0, 0, 1.48) | mat("blue_metal", color=(0.20, 0.52, 0.88), metallic=0.45, roughness=0.32)
-arm1 = cyl(0.035, 1.15, segs=10) | move(-0.42, 0, 0.90) | mat("blue_metal", color=(0.20, 0.52, 0.88), metallic=0.45, roughness=0.34)
-arm2 = cyl(0.035, 1.15, segs=10) | move(0.42, 0, 0.90) | mat("blue_metal", color=(0.20, 0.52, 0.88), metallic=0.45, roughness=0.34)
-ped1 = box(0.24, 0.36, 0.06) | move(-0.42, 0, 0.32) | mat("rubber", color=(0.20, 0.22, 0.24), roughness=0.80)
-ped2 = box(0.24, 0.36, 0.06) | move(0.42, 0, 0.32) | mat("rubber", color=(0.20, 0.22, 0.24), roughness=0.80)

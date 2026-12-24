@@ -1,3 +1,0 @@
-base = box(3.4, 3.0, 1.25) | bevel("top_rim", 0.18, segs=1) | align_z0(0) | mat("conc", color=(0.50, 0.52, 0.48), roughness=0.88)
-roof = box(3.65, 3.25, 0.34) | bevel("all", 0.06, segs=1) | align_z0(1.22) | mat("conc_d", color=(0.44, 0.46, 0.42), roughness=0.90)
-slit = box(1.95, 0.22, 0.28) | align_z0(0.84) | move(0, -1.44, 0) | mat("dark", color=(0.08, 0.09, 0.10), roughness=0.90)

@@ -1,5 +1,0 @@
-trunk = cone(0.28, 0.10, 3.2, segs=12) | align_z0(0) | smooth(40) | mat("bark", color=(0.34, 0.22, 0.14), roughness=0.90)
-p1 = cone(1.65, 0.55, 1.55, segs=16) | move(0.0, 0.0, 2.10) | smooth(35) | mat("pine_a", color=(0.12, 0.33, 0.17), roughness=0.84)
-p2 = cone(1.38, 0.42, 1.50, segs=16) | rot(0, 0, 22) | move(0.0, 0.0, 3.20) | smooth(35) | mat("pine_b", color=(0.15, 0.39, 0.20), roughness=0.82)
-p3 = cone(1.05, 0.28, 1.40, segs=16) | rot(0, 0, 44) | move(0.0, 0.0, 4.25) | smooth(35) | mat("pine_c", color=(0.18, 0.45, 0.23), roughness=0.80)
-p4 = cone(0.66, 0.04, 1.25, segs=14) | move(0.0, 0.0, 5.20) | smooth(35) | mat("pine_d", color=(0.22, 0.50, 0.26), roughness=0.78)

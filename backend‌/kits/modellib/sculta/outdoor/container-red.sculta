@@ -1,4 +1,0 @@
-box_main = box(1.52, 3.10, 1.42) | bevel("all", 0.03, segs=1) | align_z0(0) | mat("cont_r", color=(0.76, 0.22, 0.20), metallic=0.35, roughness=0.50)
-r1 = box(1.56, 0.14, 1.24) | align_z0(0.09) | move(0, -1.0, 0) | mat("cont_r2", color=(0.68, 0.18, 0.16), metallic=0.35, roughness=0.54)
-r2 = box(1.56, 0.14, 1.24) | align_z0(0.09) | move(0, 0.0, 0) | mat("cont_r2", color=(0.68, 0.18, 0.16), metallic=0.35, roughness=0.54)
-r3 = box(1.56, 0.14, 1.24) | align_z0(0.09) | move(0, 1.0, 0) | mat("cont_r2", color=(0.68, 0.18, 0.16), metallic=0.35, roughness=0.54)

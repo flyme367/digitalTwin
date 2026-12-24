@@ -1,2 +1,0 @@
-stem = cyl(0.08, 0.35, segs=10) | align_z0(0) | mat("bark", color=(0.36, 0.25, 0.16), roughness=0.88)
-ball = sphere(0.72, segs=22, rings=14) | align_z0(0.18) | smooth(55) | mat("boxwood", color=(0.20, 0.54, 0.22), roughness=0.78)

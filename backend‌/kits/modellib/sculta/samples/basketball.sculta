@@ -1,3 +1,0 @@
-ball = sphere(0.45, segs=26, rings=18) | align_z0(0) | smooth(55) | mat("bball", color=(0.86, 0.40, 0.14), roughness=0.68)
-seam1 = torus(0.452, 0.012, segs=28, rings=8) | move(0, 0, 0.45) | mat("seam", color=(0.14, 0.12, 0.12), roughness=0.74)
-seam2 = torus(0.452, 0.012, segs=28, rings=8) | rot(90, 0, 0) | move(0, 0, 0.45) | mat("seam", color=(0.14, 0.12, 0.12), roughness=0.74)

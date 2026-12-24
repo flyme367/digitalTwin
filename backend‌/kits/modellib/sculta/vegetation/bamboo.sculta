@@ -1,7 +1,0 @@
-s1 = cyl(0.075, 4.8, segs=10) | align_z0(0) | move(-0.35, -0.22, 0) | smooth(40) | mat("culm", color=(0.34, 0.58, 0.24), roughness=0.58)
-s2 = cyl(0.070, 5.3, segs=10) | align_z0(0) | rot(3, -2, 0) | move(0.28, 0.18, 0) | smooth(40) | mat("culm", color=(0.36, 0.62, 0.26), roughness=0.56)
-s3 = cyl(0.065, 4.4, segs=10) | align_z0(0) | rot(-3, 4, 0) | move(-0.08, 0.42, 0) | smooth(40) | mat("culm", color=(0.30, 0.54, 0.22), roughness=0.60)
-s4 = cyl(0.062, 4.1, segs=10) | align_z0(0) | rot(2, 3, 0) | move(0.45, -0.34, 0) | smooth(40) | mat("culm", color=(0.33, 0.57, 0.23), roughness=0.58)
-c1 = sphere(0.92, segs=14, rings=10) | scale(1.25, 1.05, 0.62) | move(-0.28, -0.12, 4.35) | smooth(50) | mat("bleaf1", color=(0.24, 0.56, 0.22), roughness=0.78)
-c2 = sphere(0.98, segs=14, rings=10) | scale(1.18, 1.18, 0.60) | move(0.30, 0.22, 4.88) | smooth(50) | mat("bleaf2", color=(0.29, 0.62, 0.26), roughness=0.76)
-c3 = sphere(0.76, segs=12, rings=8) | scale(1.20, 0.95, 0.58) | move(0.10, 0.35, 3.72) | smooth(50) | mat("bleaf3", color=(0.21, 0.51, 0.20), roughness=0.80)

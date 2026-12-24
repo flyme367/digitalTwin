@@ -1,5 +1,0 @@
-hull = box(2.15, 4.85, 0.95) | bevel("top_rim", 0.16, segs=1) | align_z0(0.48) | mat("olive", color=(0.34, 0.40, 0.26), roughness=0.70)
-turret = cyl(0.68, 0.48, segs=8) | align_z0(1.42) | move(0, 0.18, 0) | mat("olive_d", color=(0.28, 0.34, 0.22), roughness=0.68)
-barrel = cyl(0.06, 1.95, segs=12, axis=y) | move(0, 1.48, 1.66) | mat("gunmetal", color=(0.20, 0.22, 0.24), metallic=0.75, roughness=0.38)
-wl = [cyl(0.46, 0.34, segs=16, axis=x) | move(-1.02, -1.55 + i * 1.55, 0.46) for i in range(3)] | mat("tire", color=(0.12, 0.13, 0.14), roughness=0.88)
-wr = [cyl(0.46, 0.34, segs=16, axis=x) | move(1.02, -1.55 + i * 1.55, 0.46) for i in range(3)] | mat("tire", color=(0.12, 0.13, 0.14), roughness=0.88)

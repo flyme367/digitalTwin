@@ -1,8 +1,0 @@
-base = cyl(1.75, 0.24, segs=6) | align_z0(0) | mat("stone", color=(0.68, 0.66, 0.62), roughness=0.80)
-p1 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(1.32, 0, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-p2 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(-1.32, 0, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-p3 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(0.66, 1.14, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-p4 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(-0.66, 1.14, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-p5 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(0.66, -1.14, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-p6 = cyl(0.09, 2.2, segs=12) | align_z0(0.24) | move(-0.66, -1.14, 0) | mat("wood_r", color=(0.56, 0.26, 0.18), roughness=0.72)
-roof = cone(2.05, 0.12, 1.15, segs=6) | align_z0(2.40) | mat("tile", color=(0.28, 0.34, 0.42), roughness=0.62)
