@@ -53,6 +53,7 @@ import {
   persistCuboidAssets,
   persistTwinNodeAssets,
 } from "@/lib/projectAssets"
+import { formatAssetProgressBytes } from "@/lib/loaderLocale"
 import {
   decodeAssetGcResp,
   decodeAssetReferencesResp,
@@ -62,6 +63,7 @@ import {
   decodeMultipartUploadInitResp,
   decodeMultipartUploadPartResp,
   decodeMultipartUploadStatusResp,
+  decodeProjectListAsync,
   encodeAssetGcReq,
   encodeAssetTemplateUpsert,
   encodeAssetTrashActionReq,
@@ -79,7 +81,13 @@ import {
   saveResumableUploadEntry,
   type AssetUploadProgress,
 } from "@/lib/projects"
-import { computeBatchAssetProgress, type TwinAssetFetchEntry } from "@/lib/twinRenderer"
+import {
+  TwinCanvasHost,
+  computeBatchAssetProgress,
+  readResponseBytesBounded,
+  type TwinAssetFetchEntry,
+  type TwinHostStatus,
+} from "@/lib/twinRenderer"
 import type { Cuboid } from "@/lib/projects"
 import type { TwinSceneNode } from "@/lib/twinSceneTypes"
 
@@ -532,6 +540,198 @@ describe("Asset system upgrade", () => {
       assert.equal(settled.settled, 3)
       assert.equal(settled.percent, 100)
       assert.equal(settled.allReady, true)
+    })
+
+    it("does not fabricate bytesTotal when Content-Length is unknown or mixed", () => {
+      const unknownOnly = new Map<string, TwinAssetFetchEntry>([
+        ["stream-a.glb", { state: "fetching", bytesLoaded: 512 * 1024, bytesTotal: 0 }],
+        ["stream-b.glb", { state: "registered", bytesLoaded: 1024 * 1024 }],
+      ])
+      const resUnknown = computeBatchAssetProgress(
+        ["stream-a.glb", "stream-b.glb"],
+        unknownOnly,
+        () => 1,
+      )
+      assert.equal(resUnknown.bytesLoaded, 1536 * 1024)
+      assert.equal(resUnknown.bytesTotal, 0)
+
+      const mixed = new Map<string, TwinAssetFetchEntry>([
+        ["known.glb", { state: "registered", bytesLoaded: 100, bytesTotal: 100 }],
+        ["unknown.glb", { state: "fetching", bytesLoaded: 500, bytesTotal: 0 }],
+      ])
+      const resMixed = computeBatchAssetProgress(["known.glb", "unknown.glb"], mixed, () => 2)
+      assert.equal(resMixed.bytesLoaded, 600)
+      assert.equal(resMixed.bytesTotal, 0)
+
+      const knownPlusEmptyFail = new Map<string, TwinAssetFetchEntry>([
+        ["ok.glb", { state: "registered", bytesLoaded: 1024, bytesTotal: 1024 }],
+        ["missing.glb", { state: "fetch_failed", bytesLoaded: 0, bytesTotal: 0 }],
+      ])
+      const resKnownFail = computeBatchAssetProgress(
+        ["ok.glb", "missing.glb"],
+        knownPlusEmptyFail,
+        () => 2,
+      )
+      assert.equal(resKnownFail.bytesLoaded, 1024)
+      assert.equal(resKnownFail.bytesTotal, 1024)
+
+      const knownPlusPartialFail = new Map<string, TwinAssetFetchEntry>([
+        ["ok.glb", { state: "registered", bytesLoaded: 100, bytesTotal: 100 }],
+        ["aborted.glb", { state: "fetch_failed", bytesLoaded: 256, bytesTotal: 0 }],
+      ])
+      const resPartialFail = computeBatchAssetProgress(
+        ["ok.glb", "aborted.glb"],
+        knownPlusPartialFail,
+        () => 2,
+      )
+      assert.equal(resPartialFail.bytesLoaded, 356)
+      assert.equal(resPartialFail.bytesTotal, 0)
+
+      const loaderUnknown = renderToStaticMarkup(
+        React.createElement(CanvasLoadingOverlay, {
+          locale: "zh",
+          stage: "downloading",
+          assetProgress: {
+            total: 2,
+            fetched: 1,
+            decoded: 0,
+            failed: 0,
+            loading: 2,
+            settled: 0,
+            percent: 40,
+            allReady: false,
+            bytesLoaded: 2 * 1024 * 1024,
+            bytesTotal: 0,
+          },
+        }),
+      )
+      assert.ok(loaderUnknown.includes("40% (0/2) · 2.0 MiB"))
+      assert.equal(loaderUnknown.includes("2.0/2.0 MiB"), false)
+
+      // Compressed Content-Length smaller than decoded bytes must fall back to unknown total.
+      const compressed = new Map<string, TwinAssetFetchEntry>([
+        ["gz.glb", { state: "fetching", bytesLoaded: 12 * 1024 * 1024, bytesTotal: 4 * 1024 * 1024 }],
+      ])
+      const resCompressed = computeBatchAssetProgress(["gz.glb"], compressed, () => 0)
+      assert.equal(resCompressed.bytesLoaded, 12 * 1024 * 1024)
+      assert.equal(resCompressed.bytesTotal, 0)
+
+      // NaN / Infinity / negative byte values must never poison totals or percent.
+      const badNums = new Map<string, TwinAssetFetchEntry>([
+        ["nan.glb", { state: "fetching", bytesLoaded: Number.NaN, bytesTotal: Number.POSITIVE_INFINITY }],
+        ["neg.glb", { state: "fetching", bytesLoaded: -10, bytesTotal: -5 }],
+      ])
+      const resBadNums = computeBatchAssetProgress(["nan.glb", "neg.glb"], badNums, () => 0)
+      assert.equal(resBadNums.bytesLoaded, 0)
+      assert.equal(resBadNums.bytesTotal, 0)
+      assert.equal(Number.isFinite(resBadNums.percent), true)
+
+      assert.equal(formatAssetProgressBytes(0, 0), "")
+      assert.equal(formatAssetProgressBytes(32 * 1024, 0), " · <0.1 MiB")
+      assert.equal(formatAssetProgressBytes(512, 1024), " · <0.1 MiB")
+      assert.equal(formatAssetProgressBytes(0, 1024), "")
+      assert.equal(formatAssetProgressBytes(2 * 1024 * 1024, 0), " · 2.0 MiB")
+      assert.equal(formatAssetProgressBytes(1024 * 1024, 2 * 1024 * 1024), " · 1.0/2.0 MiB")
+      assert.equal(formatAssetProgressBytes(12 * 1024 * 1024, 4 * 1024 * 1024), " · 12.0 MiB")
+      assert.equal(formatAssetProgressBytes(Number.NaN, 1024), "")
+
+      const loaderTiny = renderToStaticMarkup(
+        React.createElement(CanvasLoadingOverlay, {
+          locale: "zh",
+          stage: "downloading",
+          assetProgress: {
+            total: 1,
+            fetched: 0,
+            decoded: 0,
+            failed: 0,
+            loading: 1,
+            settled: 0,
+            percent: 15,
+            allReady: false,
+            bytesLoaded: 32 * 1024,
+            bytesTotal: 0,
+          },
+        }),
+      )
+      assert.ok(loaderTiny.includes("15% (0/1) · &lt;0.1 MiB"))
+    })
+
+    it("emits live byte updates for unknown Content-Length and records exact final bytes on registration", async () => {
+      // Fallback arrayBuffer path with compressed Content-Length reports decoded length as total.
+      const fakeBytes = new Uint8Array(256).fill(7)
+      let reportedLoaded = 0
+      let reportedTotal = 0
+      const fakeResp = {
+        headers: new Headers({ "content-length": "64" }),
+        body: null,
+        arrayBuffer: async () => fakeBytes.slice().buffer,
+      } as unknown as Response
+      const read = await readResponseBytesBounded(fakeResp, 1024, (loaded, total) => {
+        reportedLoaded = loaded
+        reportedTotal = total
+      })
+      assert.equal(read?.byteLength, 256)
+      assert.equal(reportedLoaded, 256)
+      assert.equal(reportedTotal, 256)
+
+      // Host recomputeAssetProgress must emit on 0.1 MiB steps when percent stays pinned at 15%
+      // and when bytesTotal switches between known and unknown.
+      const statuses: TwinHostStatus[] = []
+      const host = Object.create(TwinCanvasHost.prototype) as {
+        disposed: boolean
+        onStatus: (s: TwinHostStatus) => void
+        instance: { binary_asset_decode_state: () => number }
+        suppressInitialAssetStatus: boolean
+        activeAssetBatchKeys: string[]
+        assetBatchEpoch: number
+        assetBatchReadyEmittedEpoch: number
+        assetFetchStates: Map<string, TwinAssetFetchEntry>
+        allAssetReadyWaiters: Array<(ok: boolean) => void>
+        recomputeAssetProgress: (forceEmit?: boolean) => void
+      }
+      host.disposed = false
+      host.onStatus = (s) => statuses.push(s)
+      host.instance = { binary_asset_decode_state: () => 0 }
+      host.suppressInitialAssetStatus = false
+      host.activeAssetBatchKeys = ["stream.glb", "known.glb"]
+      host.assetBatchEpoch = 1
+      host.assetBatchReadyEmittedEpoch = 0
+      host.assetFetchStates = new Map()
+      host.allAssetReadyWaiters = []
+      host.assetFetchStates.set("known.glb", {
+        state: "fetching",
+        bytesLoaded: 512 * 1024,
+        bytesTotal: 1024 * 1024,
+      })
+      host.assetFetchStates.set("stream.glb", {
+        state: "fetching",
+        bytesLoaded: 64 * 1024,
+        bytesTotal: 0,
+      })
+      host.recomputeAssetProgress()
+      const initialCount = statuses.length
+      assert.equal(statuses.at(-1)?.assetProgress?.bytesTotal, 0)
+
+      host.assetFetchStates.set("stream.glb", {
+        state: "fetching",
+        bytesLoaded: 512 * 1024,
+        bytesTotal: 0,
+      })
+      host.recomputeAssetProgress()
+      assert.ok(statuses.length > initialCount, "expected status emit as unknown-length bytes grew")
+      assert.equal(statuses.at(-1)?.assetProgress?.bytesLoaded, 1024 * 1024)
+      assert.equal(statuses.at(-1)?.assetProgress?.bytesTotal, 0)
+
+      // Once the streamed asset finishes with its exact final length, known total recovers.
+      host.assetFetchStates.set("stream.glb", {
+        state: "registered",
+        bytesLoaded: 512 * 1024,
+        bytesTotal: 512 * 1024,
+      })
+      host.recomputeAssetProgress()
+      assert.equal(statuses.at(-1)?.assetProgress?.bytesTotal, 1536 * 1024)
+
+      await assert.rejects(() => decodeProjectListAsync(new ArrayBuffer(4)))
     })
   })
 

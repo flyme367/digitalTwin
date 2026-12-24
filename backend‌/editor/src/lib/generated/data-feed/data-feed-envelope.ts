@@ -5,6 +5,9 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { ColumnarTableFrame, ColumnarTableFrameT } from './columnar-table-frame.js';
+import { ControlActionAck, ControlActionAckT } from './control-action-ack.js';
+import { ControlActionRequest, ControlActionRequestT } from './control-action-request.js';
 import { DataFeedKind } from './data-feed-kind.js';
 import { DataParseRequestMsg, DataParseRequestMsgT } from './data-parse-request-msg.js';
 import { DataParseResponseMsg, DataParseResponseMsgT } from './data-parse-response-msg.js';
@@ -15,6 +18,15 @@ import { DbConnectRequest, DbConnectRequestT } from './db-connect-request.js';
 import { DbConnectResponse, DbConnectResponseT } from './db-connect-response.js';
 import { DbQueryRequest, DbQueryRequestT } from './db-query-request.js';
 import { DbQueryResponse, DbQueryResponseT } from './db-query-response.js';
+import { PublicationSyncNotice, PublicationSyncNoticeT } from './publication-sync-notice.js';
+import { RealtimeHeartbeat, RealtimeHeartbeatT } from './realtime-heartbeat.js';
+import { RealtimeHello, RealtimeHelloT } from './realtime-hello.js';
+import { RealtimeSubscribe, RealtimeSubscribeT } from './realtime-subscribe.js';
+import { RealtimeUnsubscribe, RealtimeUnsubscribeT } from './realtime-unsubscribe.js';
+import { RealtimeWelcome, RealtimeWelcomeT } from './realtime-welcome.js';
+import { RemoteRoomFrame, RemoteRoomFrameT } from './remote-room-frame.js';
+import { SymbolDictionaryFrame, SymbolDictionaryFrameT } from './symbol-dictionary-frame.js';
+import { TwinTelemetryFrame, TwinTelemetryFrameT } from './twin-telemetry-frame.js';
 import { WebhookPollRequest, WebhookPollRequestT } from './webhook-poll-request.js';
 import { WebhookPollResponse, WebhookPollResponseT } from './webhook-poll-response.js';
 
@@ -108,8 +120,68 @@ webhookPollResponse(obj?:WebhookPollResponse):WebhookPollResponse|null {
   return offset ? (obj || new WebhookPollResponse()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
+realtimeHello(obj?:RealtimeHello):RealtimeHello|null {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? (obj || new RealtimeHello()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+realtimeWelcome(obj?:RealtimeWelcome):RealtimeWelcome|null {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? (obj || new RealtimeWelcome()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+realtimeSubscribe(obj?:RealtimeSubscribe):RealtimeSubscribe|null {
+  const offset = this.bb!.__offset(this.bb_pos, 34);
+  return offset ? (obj || new RealtimeSubscribe()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+realtimeUnsubscribe(obj?:RealtimeUnsubscribe):RealtimeUnsubscribe|null {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? (obj || new RealtimeUnsubscribe()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+realtimeHeartbeat(obj?:RealtimeHeartbeat):RealtimeHeartbeat|null {
+  const offset = this.bb!.__offset(this.bb_pos, 38);
+  return offset ? (obj || new RealtimeHeartbeat()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+columnarTable(obj?:ColumnarTableFrame):ColumnarTableFrame|null {
+  const offset = this.bb!.__offset(this.bb_pos, 40);
+  return offset ? (obj || new ColumnarTableFrame()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+symbolDictionary(obj?:SymbolDictionaryFrame):SymbolDictionaryFrame|null {
+  const offset = this.bb!.__offset(this.bb_pos, 42);
+  return offset ? (obj || new SymbolDictionaryFrame()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+twinTelemetry(obj?:TwinTelemetryFrame):TwinTelemetryFrame|null {
+  const offset = this.bb!.__offset(this.bb_pos, 44);
+  return offset ? (obj || new TwinTelemetryFrame()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+publicationSync(obj?:PublicationSyncNotice):PublicationSyncNotice|null {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? (obj || new PublicationSyncNotice()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+controlActionRequest(obj?:ControlActionRequest):ControlActionRequest|null {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? (obj || new ControlActionRequest()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+controlActionAck(obj?:ControlActionAck):ControlActionAck|null {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? (obj || new ControlActionAck()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
+remoteRoom(obj?:RemoteRoomFrame):RemoteRoomFrame|null {
+  const offset = this.bb!.__offset(this.bb_pos, 52);
+  return offset ? (obj || new RemoteRoomFrame()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
 static startDataFeedEnvelope(builder:flatbuffers.Builder) {
-  builder.startObject(13);
+  builder.startObject(25);
 }
 
 static addKind(builder:flatbuffers.Builder, kind:DataFeedKind) {
@@ -164,6 +236,54 @@ static addWebhookPollResponse(builder:flatbuffers.Builder, webhookPollResponseOf
   builder.addFieldOffset(12, webhookPollResponseOffset, 0);
 }
 
+static addRealtimeHello(builder:flatbuffers.Builder, realtimeHelloOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(13, realtimeHelloOffset, 0);
+}
+
+static addRealtimeWelcome(builder:flatbuffers.Builder, realtimeWelcomeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(14, realtimeWelcomeOffset, 0);
+}
+
+static addRealtimeSubscribe(builder:flatbuffers.Builder, realtimeSubscribeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(15, realtimeSubscribeOffset, 0);
+}
+
+static addRealtimeUnsubscribe(builder:flatbuffers.Builder, realtimeUnsubscribeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(16, realtimeUnsubscribeOffset, 0);
+}
+
+static addRealtimeHeartbeat(builder:flatbuffers.Builder, realtimeHeartbeatOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(17, realtimeHeartbeatOffset, 0);
+}
+
+static addColumnarTable(builder:flatbuffers.Builder, columnarTableOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(18, columnarTableOffset, 0);
+}
+
+static addSymbolDictionary(builder:flatbuffers.Builder, symbolDictionaryOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(19, symbolDictionaryOffset, 0);
+}
+
+static addTwinTelemetry(builder:flatbuffers.Builder, twinTelemetryOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(20, twinTelemetryOffset, 0);
+}
+
+static addPublicationSync(builder:flatbuffers.Builder, publicationSyncOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(21, publicationSyncOffset, 0);
+}
+
+static addControlActionRequest(builder:flatbuffers.Builder, controlActionRequestOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(22, controlActionRequestOffset, 0);
+}
+
+static addControlActionAck(builder:flatbuffers.Builder, controlActionAckOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(23, controlActionAckOffset, 0);
+}
+
+static addRemoteRoom(builder:flatbuffers.Builder, remoteRoomOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(24, remoteRoomOffset, 0);
+}
+
 static endDataFeedEnvelope(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -192,7 +312,19 @@ unpack(): DataFeedEnvelopeT {
     (this.dbQueryRequest() !== null ? this.dbQueryRequest()!.unpack() : null),
     (this.dbQueryResponse() !== null ? this.dbQueryResponse()!.unpack() : null),
     (this.webhookPollRequest() !== null ? this.webhookPollRequest()!.unpack() : null),
-    (this.webhookPollResponse() !== null ? this.webhookPollResponse()!.unpack() : null)
+    (this.webhookPollResponse() !== null ? this.webhookPollResponse()!.unpack() : null),
+    (this.realtimeHello() !== null ? this.realtimeHello()!.unpack() : null),
+    (this.realtimeWelcome() !== null ? this.realtimeWelcome()!.unpack() : null),
+    (this.realtimeSubscribe() !== null ? this.realtimeSubscribe()!.unpack() : null),
+    (this.realtimeUnsubscribe() !== null ? this.realtimeUnsubscribe()!.unpack() : null),
+    (this.realtimeHeartbeat() !== null ? this.realtimeHeartbeat()!.unpack() : null),
+    (this.columnarTable() !== null ? this.columnarTable()!.unpack() : null),
+    (this.symbolDictionary() !== null ? this.symbolDictionary()!.unpack() : null),
+    (this.twinTelemetry() !== null ? this.twinTelemetry()!.unpack() : null),
+    (this.publicationSync() !== null ? this.publicationSync()!.unpack() : null),
+    (this.controlActionRequest() !== null ? this.controlActionRequest()!.unpack() : null),
+    (this.controlActionAck() !== null ? this.controlActionAck()!.unpack() : null),
+    (this.remoteRoom() !== null ? this.remoteRoom()!.unpack() : null)
   );
 }
 
@@ -211,6 +343,18 @@ unpackTo(_o: DataFeedEnvelopeT): void {
   _o.dbQueryResponse = (this.dbQueryResponse() !== null ? this.dbQueryResponse()!.unpack() : null);
   _o.webhookPollRequest = (this.webhookPollRequest() !== null ? this.webhookPollRequest()!.unpack() : null);
   _o.webhookPollResponse = (this.webhookPollResponse() !== null ? this.webhookPollResponse()!.unpack() : null);
+  _o.realtimeHello = (this.realtimeHello() !== null ? this.realtimeHello()!.unpack() : null);
+  _o.realtimeWelcome = (this.realtimeWelcome() !== null ? this.realtimeWelcome()!.unpack() : null);
+  _o.realtimeSubscribe = (this.realtimeSubscribe() !== null ? this.realtimeSubscribe()!.unpack() : null);
+  _o.realtimeUnsubscribe = (this.realtimeUnsubscribe() !== null ? this.realtimeUnsubscribe()!.unpack() : null);
+  _o.realtimeHeartbeat = (this.realtimeHeartbeat() !== null ? this.realtimeHeartbeat()!.unpack() : null);
+  _o.columnarTable = (this.columnarTable() !== null ? this.columnarTable()!.unpack() : null);
+  _o.symbolDictionary = (this.symbolDictionary() !== null ? this.symbolDictionary()!.unpack() : null);
+  _o.twinTelemetry = (this.twinTelemetry() !== null ? this.twinTelemetry()!.unpack() : null);
+  _o.publicationSync = (this.publicationSync() !== null ? this.publicationSync()!.unpack() : null);
+  _o.controlActionRequest = (this.controlActionRequest() !== null ? this.controlActionRequest()!.unpack() : null);
+  _o.controlActionAck = (this.controlActionAck() !== null ? this.controlActionAck()!.unpack() : null);
+  _o.remoteRoom = (this.remoteRoom() !== null ? this.remoteRoom()!.unpack() : null);
 }
 }
 
@@ -228,7 +372,19 @@ constructor(
   public dbQueryRequest: DbQueryRequestT|null = null,
   public dbQueryResponse: DbQueryResponseT|null = null,
   public webhookPollRequest: WebhookPollRequestT|null = null,
-  public webhookPollResponse: WebhookPollResponseT|null = null
+  public webhookPollResponse: WebhookPollResponseT|null = null,
+  public realtimeHello: RealtimeHelloT|null = null,
+  public realtimeWelcome: RealtimeWelcomeT|null = null,
+  public realtimeSubscribe: RealtimeSubscribeT|null = null,
+  public realtimeUnsubscribe: RealtimeUnsubscribeT|null = null,
+  public realtimeHeartbeat: RealtimeHeartbeatT|null = null,
+  public columnarTable: ColumnarTableFrameT|null = null,
+  public symbolDictionary: SymbolDictionaryFrameT|null = null,
+  public twinTelemetry: TwinTelemetryFrameT|null = null,
+  public publicationSync: PublicationSyncNoticeT|null = null,
+  public controlActionRequest: ControlActionRequestT|null = null,
+  public controlActionAck: ControlActionAckT|null = null,
+  public remoteRoom: RemoteRoomFrameT|null = null
 ){}
 
 
@@ -245,6 +401,18 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const dbQueryResponse = (this.dbQueryResponse !== null ? this.dbQueryResponse!.pack(builder) : 0);
   const webhookPollRequest = (this.webhookPollRequest !== null ? this.webhookPollRequest!.pack(builder) : 0);
   const webhookPollResponse = (this.webhookPollResponse !== null ? this.webhookPollResponse!.pack(builder) : 0);
+  const realtimeHello = (this.realtimeHello !== null ? this.realtimeHello!.pack(builder) : 0);
+  const realtimeWelcome = (this.realtimeWelcome !== null ? this.realtimeWelcome!.pack(builder) : 0);
+  const realtimeSubscribe = (this.realtimeSubscribe !== null ? this.realtimeSubscribe!.pack(builder) : 0);
+  const realtimeUnsubscribe = (this.realtimeUnsubscribe !== null ? this.realtimeUnsubscribe!.pack(builder) : 0);
+  const realtimeHeartbeat = (this.realtimeHeartbeat !== null ? this.realtimeHeartbeat!.pack(builder) : 0);
+  const columnarTable = (this.columnarTable !== null ? this.columnarTable!.pack(builder) : 0);
+  const symbolDictionary = (this.symbolDictionary !== null ? this.symbolDictionary!.pack(builder) : 0);
+  const twinTelemetry = (this.twinTelemetry !== null ? this.twinTelemetry!.pack(builder) : 0);
+  const publicationSync = (this.publicationSync !== null ? this.publicationSync!.pack(builder) : 0);
+  const controlActionRequest = (this.controlActionRequest !== null ? this.controlActionRequest!.pack(builder) : 0);
+  const controlActionAck = (this.controlActionAck !== null ? this.controlActionAck!.pack(builder) : 0);
+  const remoteRoom = (this.remoteRoom !== null ? this.remoteRoom!.pack(builder) : 0);
 
   DataFeedEnvelope.startDataFeedEnvelope(builder);
   DataFeedEnvelope.addKind(builder, this.kind);
@@ -260,6 +428,18 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   DataFeedEnvelope.addDbQueryResponse(builder, dbQueryResponse);
   DataFeedEnvelope.addWebhookPollRequest(builder, webhookPollRequest);
   DataFeedEnvelope.addWebhookPollResponse(builder, webhookPollResponse);
+  DataFeedEnvelope.addRealtimeHello(builder, realtimeHello);
+  DataFeedEnvelope.addRealtimeWelcome(builder, realtimeWelcome);
+  DataFeedEnvelope.addRealtimeSubscribe(builder, realtimeSubscribe);
+  DataFeedEnvelope.addRealtimeUnsubscribe(builder, realtimeUnsubscribe);
+  DataFeedEnvelope.addRealtimeHeartbeat(builder, realtimeHeartbeat);
+  DataFeedEnvelope.addColumnarTable(builder, columnarTable);
+  DataFeedEnvelope.addSymbolDictionary(builder, symbolDictionary);
+  DataFeedEnvelope.addTwinTelemetry(builder, twinTelemetry);
+  DataFeedEnvelope.addPublicationSync(builder, publicationSync);
+  DataFeedEnvelope.addControlActionRequest(builder, controlActionRequest);
+  DataFeedEnvelope.addControlActionAck(builder, controlActionAck);
+  DataFeedEnvelope.addRemoteRoom(builder, remoteRoom);
 
   return DataFeedEnvelope.endDataFeedEnvelope(builder);
 }

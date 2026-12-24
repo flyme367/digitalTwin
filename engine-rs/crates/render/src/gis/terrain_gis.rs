@@ -51,6 +51,8 @@ pub struct PendingGisTerrain {
     pub preset_id: Option<String>,
     /// Optional heightmap URL resolved via [`BinaryAssetHub`].
     pub heightmap_url: Option<String>,
+    /// Optional Terrain-RGB / Terrarium encoding used to decode RGB DEM tiles (`DEF-TWIN-04`).
+    pub terrain_encoding: Option<TerrainRgbEncoding>,
     /// Optional resolved heightmap `Handle<Image>`.
     pub heightmap_handle: Option<Handle<Image>>,
     /// Default terrain `StandardMaterial` handle (present when no explicit custom `material_id` was bound), eligible for `GisImagery` draping.
@@ -213,6 +215,59 @@ pub fn build_gis_terrain_mesh(
     )
 }
 
+/// Terrain-RGB elevation encoding format supported by Mapbox and AWS Terrarium tiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerrainRgbEncoding {
+    /// Mapbox Terrain-RGB: `height = -10000 + ((R * 65536 + G * 256 + B) * 0.1)`.
+    Mapbox,
+    /// Mapzen / AWS Terrarium: `height = (R * 256 + G + B / 256) - 32768`.
+    Terrarium,
+}
+
+/// Detects Mapbox Terrain-RGB or AWS Terrarium DEM encoding from node props or URL (`DEF-TWIN-04`).
+#[must_use]
+pub fn detect_terrain_rgb_encoding(
+    node: Option<&TwinSceneNode>,
+    url: Option<&str>,
+) -> Option<TerrainRgbEncoding> {
+    if let Some(n) = node {
+        for key in ["terrainEncoding", "terrain-encoding", "demEncoding", "encoding"] {
+            if let Some(TwinPropValue::Str(raw)) = n.extra_props.get(key) {
+                let norm = raw.trim().to_ascii_lowercase();
+                if norm.contains("terrarium") || norm.contains("aws") || norm.contains("mapzen") {
+                    return Some(TerrainRgbEncoding::Terrarium);
+                }
+                if norm.contains("mapbox") || norm.contains("terrain-rgb") || norm == "rgb" {
+                    return Some(TerrainRgbEncoding::Mapbox);
+                }
+            }
+        }
+    }
+    if let Some(u) = url {
+        let lower = u.trim().to_ascii_lowercase();
+        if lower.contains("terrarium") || lower.contains("elevation-tiles-prod") {
+            return Some(TerrainRgbEncoding::Terrarium);
+        }
+        if lower.contains("terrain-rgb") || lower.contains("terrainrgb") {
+            return Some(TerrainRgbEncoding::Mapbox);
+        }
+    }
+    None
+}
+
+/// Decodes a single Terrain-RGB texel `(r, g, b)` into elevation in meters.
+#[must_use]
+pub fn decode_terrain_rgb_height(encoding: TerrainRgbEncoding, r: u8, g: u8, b: u8) -> f32 {
+    let rf = f64::from(r);
+    let gf = f64::from(g);
+    let bf = f64::from(b);
+    let meters = match encoding {
+        TerrainRgbEncoding::Mapbox => -10_000.0 + ((rf * 65_536.0 + gf * 256.0 + bf) * 0.1),
+        TerrainRgbEncoding::Terrarium => (rf * 256.0 + gf + bf / 256.0) - 32_768.0,
+    };
+    meters as f32
+}
+
 /// Regional variant of [`build_gis_terrain_mesh`] honoring preset-specific DEM morphology.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -313,6 +368,7 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned);
+    let terrain_encoding = detect_terrain_rgb_encoding(Some(ctx.node), normalized_url.as_deref());
     let heightmap_handle = normalized_url
         .as_deref()
         .and_then(|u| ctx.binary_hub.and_then(|hub| hub.resolve_image(u, true)));
@@ -424,6 +480,7 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             provider,
             preset_id,
             heightmap_url: normalized_url,
+            terrain_encoding,
             heightmap_handle,
             default_material,
             width,
@@ -614,7 +671,21 @@ pub fn poll_pending_gis_terrain(mut params: GisTerrainPollParams<'_, '_>) {
                 t.stage() != TerrainBuildStage::HeightmapDisplaced || t.generation() != req_gen
             });
             if needs_heightmap_task {
-                let Some(snapshot) = TerrainHeightmapSnapshot::from_image(image) else {
+                let decoded_pair = if let Some(enc) = pending.terrain_encoding {
+                    TerrainHeightmapSnapshot::from_terrain_rgb_image(image, enc).map(
+                        |(snap, range_m)| {
+                            let eff_scale = if pending.height_scale > 0.0 {
+                                range_m.min(pending.height_scale.max(range_m * 0.25))
+                            } else {
+                                range_m
+                            };
+                            (snap, eff_scale.clamp(1.0, 4_000.0))
+                        },
+                    )
+                } else {
+                    TerrainHeightmapSnapshot::from_image(image).map(|s| (s, pending.height_scale))
+                };
+                let Some((snapshot, effective_height_scale)) = decoded_pair else {
                     continue;
                 };
                 let spec = TerrainMeshBuildSpec::new_gis_terrain(
@@ -622,7 +693,7 @@ pub fn poll_pending_gis_terrain(mut params: GisTerrainPollParams<'_, '_>) {
                     pending.depth,
                     target_subs,
                     MAX_GIS_TERRAIN_SUBDIVISIONS,
-                    pending.height_scale,
+                    effective_height_scale,
                     Some(snapshot),
                     pending.provider,
                     pending.preset_id.as_deref(),
@@ -928,7 +999,7 @@ mod tests {
 
     #[test]
     fn gis_terrain_async_preview_upgrades_regional_preset_and_late_heightmap() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{
             asset::{RenderAssetUsages, io::memory::Dir},
@@ -1191,7 +1262,7 @@ mod tests {
 
     #[test]
     fn poll_pending_gis_terrain_skips_entities_despawned_in_same_update() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -1293,5 +1364,33 @@ mod tests {
         // Must not panic when despawn runs in Update before `poll_pending_gis_terrain` applies its commands.
         app.update();
         assert!(app.world().get_entity(entity).is_err());
+    }
+
+    #[test]
+    fn decode_terrain_rgb_height_matches_mapbox_and_terrarium_specs() {
+        let mapbox_zero =
+            super::decode_terrain_rgb_height(super::TerrainRgbEncoding::Mapbox, 1, 134, 160);
+        assert!(
+            mapbox_zero.abs() < 0.05,
+            "Mapbox (1,134,160) should decode to 0m, got {mapbox_zero}"
+        );
+        let mapbox_100 =
+            super::decode_terrain_rgb_height(super::TerrainRgbEncoding::Mapbox, 1, 138, 136);
+        assert!(
+            (mapbox_100 - 100.0).abs() < 0.1,
+            "Mapbox (1,138,136) should decode to ~100m, got {mapbox_100}"
+        );
+        let terrarium_zero =
+            super::decode_terrain_rgb_height(super::TerrainRgbEncoding::Terrarium, 128, 0, 0);
+        assert!(
+            terrarium_zero.abs() < 0.05,
+            "Terrarium (128,0,0) should decode to 0m, got {terrarium_zero}"
+        );
+        let terrarium_256 =
+            super::decode_terrain_rgb_height(super::TerrainRgbEncoding::Terrarium, 129, 0, 0);
+        assert!(
+            (terrarium_256 - 256.0).abs() < 0.05,
+            "Terrarium (129,0,0) should decode to 256m, got {terrarium_256}"
+        );
     }
 }

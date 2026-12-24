@@ -16,6 +16,7 @@ export type Map2dWasmBridge = {
   map2d_register_geo_binary?(scopeOrAdcode: string, bytes: Uint8Array): number
   map2d_mark_geo_failed?(scopeOrAdcode: string): void
   map2d_register_tile_rgba?(cacheKey: string, width: number, height: number, rgba: Uint8Array): void
+  map2d_register_mvt_tile?(cacheKey: string, bytes: Uint8Array): number
   map2d_register_tile_rgba_pregraded?(
     cacheKey: string,
     width: number,
@@ -52,6 +53,33 @@ const MAX_GEO_BINARY_CACHE_ENTRIES = 24
 const MAX_GEO_BINARY_CACHE_BYTES = 32 * 1024 * 1024
 const MAX_GEO_JSON_CACHE_ENTRIES = 16
 const MAX_GEO_JSON_CACHE_BYTES = 16 * 1024 * 1024
+
+function pathLooksLikeMvt(rawUrl: string): boolean {
+  const clean = rawUrl.split(/[?#]/)[0]?.toLowerCase() ?? ""
+  return clean.endsWith(".pbf") || clean.endsWith(".mvt")
+}
+
+export function isMvtTileResponse(fetchUrl: string, contentType: string): boolean {
+  const ct = contentType.toLowerCase()
+  if (
+    ct.includes("mapbox-vector-tile") ||
+    ct.includes("application/x-protobuf") ||
+    ct.includes("application/protobuf")
+  ) {
+    return true
+  }
+  if (pathLooksLikeMvt(fetchUrl)) return true
+  const qIdx = fetchUrl.indexOf("?")
+  if (qIdx >= 0) {
+    const query = fetchUrl.slice(qIdx + 1).split("#")[0] ?? ""
+    const params = new URLSearchParams(query)
+    const proxied = params.get("url")
+    if (proxied && pathLooksLikeMvt(proxied)) {
+      return true
+    }
+  }
+  return false
+}
 
 const GEO_CACHE = new Map<string, string>()
 const GEO_BINARY_CACHE = new Map<string, Uint8Array>()
@@ -186,13 +214,16 @@ export class Map2dAssetPump {
         const rawGeo = bridge.map2d_drain_geo_requests()
         if (rawGeo && rawGeo !== "[]") {
           const scopes = JSON.parse(rawGeo) as string[]
-          for (const scope of scopes) {
-            if (typeof scope === "string" && scope.trim()) {
-              const trimmed = scope.trim()
-              const key = trimmed.startsWith("url:") ? trimmed : trimmed.toLowerCase()
-              this.ensureGeoScope(key)
+            for (const scope of scopes) {
+              if (typeof scope === "string" && scope.trim()) {
+                const trimmed = scope.trim()
+                const forceRefresh = trimmed.startsWith("refresh:")
+                const rawScope = forceRefresh ? trimmed.slice("refresh:".length).trim() : trimmed
+                if (!rawScope) continue
+                const key = rawScope.startsWith("url:") ? rawScope : rawScope.toLowerCase()
+                this.ensureGeoScope(key, forceRefresh)
+              }
             }
-          }
         }
       } catch {
         // ignore transient JSON parse failure
@@ -220,12 +251,17 @@ export class Map2dAssetPump {
     }
   }
 
-  private ensureGeoScope(scope: string): void {
+  private ensureGeoScope(scope: string, forceRefresh = false): void {
     if (this.inFlightGeo.has(scope)) return
     const bridge = this.getBridge()
     if (!bridge || (!bridge.map2d_register_geo_binary && !bridge.map2d_register_geojson)) return
 
-    if (bridge.map2d_register_geo_binary) {
+    if (forceRefresh) {
+      deleteBoundedGeoJsonCache(scope)
+      deleteBoundedGeoBinaryCache(scope)
+    }
+
+    if (!forceRefresh && bridge.map2d_register_geo_binary) {
       const cachedBin = getBoundedGeoBinaryCache(scope)
       if (cachedBin) {
         try {
@@ -237,7 +273,7 @@ export class Map2dAssetPump {
       }
     }
 
-    const cached = getBoundedGeoJsonCache(scope)
+    const cached = forceRefresh ? undefined : getBoundedGeoJsonCache(scope)
     if (cached) {
       if (bridge.map2d_register_geo_binary) {
         this.inFlightGeo.add(scope)
@@ -275,6 +311,7 @@ export class Map2dAssetPump {
     }
     void fetch(fetchUrl, {
       credentials: "same-origin",
+      ...(forceRefresh ? { cache: "no-store" as const } : {}),
     })
       .then(async (resp) => {
         if (this.disposed) return
@@ -363,6 +400,22 @@ export class Map2dAssetPump {
       if (this.disposed) return
       if (!resp.ok) {
         fail()
+        return
+      }
+      const contentType = resp.headers.get("content-type") ?? ""
+      if (isMvtTileResponse(fetchUrl, contentType)) {
+        const bytes = new Uint8Array(await resp.arrayBuffer())
+        if (this.disposed) return
+        if (bytes.byteLength === 0) {
+          fail()
+          return
+        }
+        const bridge = this.getBridge()
+        if (bridge?.map2d_register_mvt_tile) {
+          bridge.map2d_register_mvt_tile(req.key, bytes)
+        } else {
+          fail()
+        }
         return
       }
       const blob = await resp.blob()

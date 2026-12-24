@@ -65,6 +65,7 @@ export type DataProxyResponse = {
   bodyText?: string
   bodyBytes?: Uint8Array
   parsedTable?: ParsedTable
+  parsedTables?: ParsedTable[]
   elapsedMs: number
 }
 
@@ -931,7 +932,10 @@ function isValidDataProxyResponseAt(
   if (bodyValueSub.present && validateDataValueAt(bytes, bb, bodyValueSub.subPos, depth, state) === null) {
     return false
   }
-  return true
+  return (
+    validateTableVectorDepthAt(bytes, bb, tablePos, 18, depth, 0, state, validateParsedTableAt) !==
+    null
+  )
 }
 
 function isValidDataParseResponseAt(
@@ -1097,6 +1101,10 @@ export function encodeDataProxyResponse(resp: DataProxyResponse): Uint8Array {
   const bodyBytes = resp.bodyBytes ? Array.from(resp.bodyBytes) : []
   const bodyValue = resp.bodyJson !== undefined ? encodeDataValueT(resp.bodyJson) : null
   const table = resp.parsedTable ? encodeParsedTableT(resp.parsedTable) : null
+  const tables =
+    resp.parsedTables && resp.parsedTables.length > 0
+      ? resp.parsedTables.map((t) => encodeParsedTableT(t))
+      : []
   const msg = new DataProxyResponseMsgT(
     resp.status,
     headers,
@@ -1105,6 +1113,7 @@ export function encodeDataProxyResponse(resp: DataProxyResponse): Uint8Array {
     table,
     BigInt(Math.max(0, Math.trunc(resp.elapsedMs ?? 0))),
     bodyValue,
+    tables,
   )
   const env = new DataFeedEnvelopeT(DataFeedKind.ProxyResponse, null, msg)
   const builder = new Builder(512)
@@ -1154,6 +1163,11 @@ function decodeDataProxyResponseWithContext(
   const rawBodyVal = msg.bodyValue()
   const bodyJson = rawBodyVal ? decodeDataValueInner(rawBodyVal, depth, budget) : undefined
   const parsedTable = decodeParsedTable(msg.parsedTable(), depth, budget)
+  const parsedTables: ParsedTable[] = []
+  for (let i = 0; i < msg.parsedTablesLength(); i += 1) {
+    const tbl = decodeParsedTable(msg.parsedTables(i), depth, budget)
+    if (tbl) parsedTables.push(tbl)
+  }
   return {
     status: msg.status(),
     headers,
@@ -1161,6 +1175,7 @@ function decodeDataProxyResponseWithContext(
     ...(bodyText !== undefined ? { bodyText } : {}),
     ...(bodyJson !== undefined ? { bodyJson } : {}),
     ...(parsedTable ? { parsedTable } : {}),
+    ...(parsedTables.length > 0 ? { parsedTables } : {}),
     elapsedMs: Number(msg.elapsedMs()),
   }
 }
@@ -1330,6 +1345,9 @@ export function decodeDataFeedPayload(
       let data: unknown
       if (resp.bodyJson !== undefined) {
         data = resp.bodyJson
+      } else if (resp.parsedTables && resp.parsedTables.length > 0) {
+        const primary = resp.parsedTable ?? resp.parsedTables[0]
+        data = { ...primary, tables: resp.parsedTables }
       } else if (resp.parsedTable !== undefined) {
         data = resp.parsedTable
       } else if (resp.bodyText !== undefined) {

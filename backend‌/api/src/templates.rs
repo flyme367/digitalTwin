@@ -3219,17 +3219,28 @@ fn make_2d_board_template(
     }
 }
 
-fn make_expanded_twin_template(
-    id: &str,
+struct ExpandedTwinMeta<'a> {
+    id: &'a str,
     category: TemplateCategoryKind,
-    preset_id: &str,
-    name: &str,
-    description: &str,
+    preset_id: &'a str,
+    name: &'a str,
+    description: &'a str,
+}
+
+fn make_expanded_twin_template(
+    meta: ExpandedTwinMeta<'_>,
     camera: CameraPose,
     layers: Vec<LayerNode>,
     extra_2d: Vec<LayerNode>,
     customize_v2: fn(&mut TwinSceneDocument),
 ) -> ProjectTemplate {
+    let ExpandedTwinMeta {
+        id,
+        category,
+        preset_id,
+        name,
+        description,
+    } = meta;
     let mut doc = wrap_whaletwin_viewport(preset_id, name, camera, layers, extra_2d);
     if let Some(twin_layer) = doc
         .active_board
@@ -3498,11 +3509,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
         ),
         // 2. Twin (+11)
         make_expanded_twin_template(
-            "floor-explode-demo",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-floor-explode",
-            "楼层分层动画示例",
-            "预置多楼层建筑 GLB 模型与 LayerAnimation 楼层抽拉/升起动画控制，适用于智慧楼宇分层浏览。",
+            ExpandedTwinMeta {
+                id: "floor-explode-demo",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-floor-explode",
+                name: "楼层分层动画示例",
+                description: "预置多楼层建筑 GLB 模型与 LayerAnimation 楼层抽拉/升起动画控制，适用于智慧楼宇分层浏览。",
+            },
             CameraPose {
                 position: [13.5, 11.5, 15.0],
                 target: [0.0, 5.2, 0.0],
@@ -3542,11 +3555,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "factory-base-scene",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-factory-base",
-            "工厂底座场景",
-            "独立使用 industrial-kit 工业套件模型（六轴机械臂、皮带输送机、AGV小车）搭建的通用工厂底座场景。",
+            ExpandedTwinMeta {
+                id: "factory-base-scene",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-factory-base",
+                name: "工厂底座场景",
+                description: "独立使用 industrial-kit 工业套件模型（六轴机械臂、皮带输送机、AGV小车）搭建的通用工厂底座场景。",
+            },
             CameraPose {
                 position: [12.0, 8.2, 13.0],
                 target: [0.0, 0.8, 0.0],
@@ -3586,11 +3601,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "product-showcase-demo",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-product-demo",
-            "产品展示示例",
-            "工业设备产品 360° 展台自动旋转展示模板，搭载高精度风机 GLB 模型与聚光灯照明。",
+            ExpandedTwinMeta {
+                id: "product-showcase-demo",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-product-demo",
+                name: "产品展示示例",
+                description: "工业设备产品 360° 展台自动旋转展示模板，搭载高精度风机 GLB 模型与聚光灯照明。",
+            },
             CameraPose {
                 position: [8.5, 5.2, 9.5],
                 target: [0.0, 2.4, 0.0],
@@ -3618,11 +3635,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "smart-park-solution",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-smart-park",
-            "智慧园区解决方案",
-            "集成高层办公楼群、公用设施亭、道路路灯、植被绿化与园区指标浮层的智慧园区数字孪生方案。",
+            ExpandedTwinMeta {
+                id: "smart-park-solution",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-smart-park",
+                name: "智慧园区解决方案",
+                description: "集成高层办公楼群、公用设施亭、道路路灯、植被绿化与园区指标浮层的智慧园区数字孪生方案。",
+            },
             CameraPose {
                 position: [22.0, 16.0, 24.0],
                 target: [0.0, 2.0, 0.0],
@@ -3646,11 +3665,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "smart-water-four-preview",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-smart-water",
-            "智慧水利四预可视化",
-            "面向预报、预警、预演、预案四预业务的水利大坝、沉淀池与库区动态水体数字孪生场景。",
+            ExpandedTwinMeta {
+                id: "smart-water-four-preview",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-smart-water",
+                name: "智慧水利四预可视化",
+                description: "面向预报、预警、预演、预案四预业务的水利大坝、沉淀池与库区动态水体数字孪生场景。",
+            },
             CameraPose {
                 position: [15.0, 10.5, 16.5],
                 target: [0.0, 1.0, 0.0],
@@ -3691,11 +3712,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "smart-city-ioc",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-city-ioc",
-            "智慧城市IOC解决方案",
-            "城市级 IOC 运营中心：未来科技城建筑集群、发光城市天际线、科技风高层与 2D 态势大屏融合。",
+            ExpandedTwinMeta {
+                id: "smart-city-ioc",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-city-ioc",
+                name: "智慧城市IOC解决方案",
+                description: "城市级 IOC 运营中心：未来科技城建筑集群、发光城市天际线、科技风高层与 2D 态势大屏融合。",
+            },
             CameraPose {
                 position: [20.0, 14.0, 22.0],
                 target: [0.0, 2.5, 0.0],
@@ -3719,11 +3742,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "highway-integrated-platform",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-highway",
-            "高速综合管理平台",
-            "高速公路路段数字孪生：包含 ETC 门架、高速指路牌、双向运行车辆模型及路段车流态势浮层。",
+            ExpandedTwinMeta {
+                id: "highway-integrated-platform",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-highway",
+                name: "高速综合管理平台",
+                description: "高速公路路段数字孪生：包含 ETC 门架、高速指路牌、双向运行车辆模型及路段车流态势浮层。",
+            },
             CameraPose {
                 position: [12.0, 7.5, 16.0],
                 target: [0.0, 0.8, 0.0],
@@ -3746,11 +3771,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "smart-utility-tunnel",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-tunnel",
-            "智慧管廊可视化平台",
-            "地下综合管廊数字孪生：电力/给排水管线流动动画、低压配电柜、环控箱与半球安防监控。",
+            ExpandedTwinMeta {
+                id: "smart-utility-tunnel",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-tunnel",
+                name: "智慧管廊可视化平台",
+                description: "地下综合管廊数字孪生：电力/给排水管线流动动画、低压配电柜、环控箱与半球安防监控。",
+            },
             CameraPose {
                 position: [11.0, 6.8, 13.0],
                 target: [0.0, 1.0, 0.0],
@@ -3797,11 +3824,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "wind-turbine-twin",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-wind-turbine",
-            "风力发电机数字孪生",
-            "陆上风电场数字孪生模板：多台风力发电机组、箱式升压变电站与实时发电功率看板。",
+            ExpandedTwinMeta {
+                id: "wind-turbine-twin",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-wind-turbine",
+                name: "风力发电机数字孪生",
+                description: "陆上风电场数字孪生模板：多台风力发电机组、箱式升压变电站与实时发电功率看板。",
+            },
             CameraPose {
                 position: [18.0, 12.0, 22.0],
                 target: [0.0, 4.0, 0.0],
@@ -3824,11 +3853,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "substation-twin",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-substation",
-            "变电站数字孪生",
-            "220kV 智能变电站数字孪生：主变压器、GIS 组合电器开关站、箱式变电站与输电铁塔全套装备。",
+            ExpandedTwinMeta {
+                id: "substation-twin",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-substation",
+                name: "变电站数字孪生",
+                description: "220kV 智能变电站数字孪生：主变压器、GIS 组合电器开关站、箱式变电站与输电铁塔全套装备。",
+            },
             CameraPose {
                 position: [16.0, 11.0, 18.0],
                 target: [0.0, 1.8, 0.0],
@@ -3851,11 +3882,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "smart-mining-visualization",
-            TemplateCategoryKind::Twin,
-            "3d-whaletwin-mining",
-            "智慧矿区可视化",
-            "集露天采掘与井下掘进于一体的智慧矿区数字孪生：盾构机、矿用自卸车、轨道矿车与矿井皮带输送机。",
+            ExpandedTwinMeta {
+                id: "smart-mining-visualization",
+                category: TemplateCategoryKind::Twin,
+                preset_id: "3d-whaletwin-mining",
+                name: "智慧矿区可视化",
+                description: "集露天采掘与井下掘进于一体的智慧矿区数字孪生：盾构机、矿用自卸车、轨道矿车与矿井皮带输送机。",
+            },
             CameraPose {
                 position: [18.0, 12.0, 20.0],
                 target: [0.0, 1.5, 0.0],
@@ -3879,11 +3912,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
         ),
         // 3. Physics (+4)
         make_expanded_twin_template(
-            "calculator-simulation",
-            TemplateCategoryKind::Physics,
-            "3d-whaletwin-calculator",
-            "计算器模拟",
-            "三维物理按键矩阵与数字显示面板仿真场景，支持点击按键交互触发物理回弹反馈。",
+            ExpandedTwinMeta {
+                id: "calculator-simulation",
+                category: TemplateCategoryKind::Physics,
+                preset_id: "3d-whaletwin-calculator",
+                name: "计算器模拟",
+                description: "三维物理按键矩阵与数字显示面板仿真场景，支持点击按键交互触发物理回弹反馈。",
+            },
             CameraPose {
                 position: [0.0, 9.0, 8.5],
                 target: [0.0, 0.5, 0.0],
@@ -3900,11 +3935,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             |_v2| {},
         ),
         make_expanded_twin_template(
-            "coal-mine-line-sim",
-            TemplateCategoryKind::Physics,
-            "3d-whaletwin-coal-sim",
-            "煤矿产线模拟",
-            "煤矿皮带输送线与轨道矿车路径动画物理仿真场景，演示连续输煤节拍与矿车调度。",
+            ExpandedTwinMeta {
+                id: "coal-mine-line-sim",
+                category: TemplateCategoryKind::Physics,
+                preset_id: "3d-whaletwin-coal-sim",
+                name: "煤矿产线模拟",
+                description: "煤矿皮带输送线与轨道矿车路径动画物理仿真场景，演示连续输煤节拍与矿车调度。",
+            },
             CameraPose {
                 position: [13.0, 8.5, 15.0],
                 target: [0.0, 0.8, 0.0],
@@ -3947,11 +3984,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "third-person-collision",
-            TemplateCategoryKind::Physics,
-            "3d-whaletwin-third-person",
-            "第三人称碰撞",
-            "预置第三人称角色重力碰撞相机与园区障碍物场景，支持 WASD 行走与刚体碰撞检测。",
+            ExpandedTwinMeta {
+                id: "third-person-collision",
+                category: TemplateCategoryKind::Physics,
+                preset_id: "3d-whaletwin-third-person",
+                name: "第三人称碰撞",
+                description: "预置第三人称角色重力碰撞相机与园区障碍物场景，支持 WASD 行走与刚体碰撞检测。",
+            },
             CameraPose {
                 position: [0.0, 4.0, 10.0],
                 target: [0.0, 1.2, 0.0],
@@ -3978,11 +4017,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
         ),
         make_expanded_twin_template(
-            "finger-motion-simulation",
-            TemplateCategoryKind::Physics,
-            "3d-whaletwin-finger-sim",
-            "手指模拟仿真",
-            "五指多关节机械灵巧手运动学层次结构仿真场景，支持逐指节旋转控制与抓取姿态演练。",
+            ExpandedTwinMeta {
+                id: "finger-motion-simulation",
+                category: TemplateCategoryKind::Physics,
+                preset_id: "3d-whaletwin-finger-sim",
+                name: "手指模拟仿真",
+                description: "五指多关节机械灵巧手运动学层次结构仿真场景，支持逐指节旋转控制与抓取姿态演练。",
+            },
             CameraPose {
                 position: [5.5, 6.0, 7.5],
                 target: [0.0, 1.8, 0.0],
@@ -4001,11 +4042,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
         ),
         // 4. GisMap (+3)
         make_expanded_twin_template(
-            "gis-swipe-comparison",
-            TemplateCategoryKind::GisMap,
-            "3d-whaletwin-gis-swipe",
-            "卷帘示例项目",
-            "双时相卫星影像与矢量路网 GIS 卷帘对比示例，支持左右分屏对比区域变化。",
+            ExpandedTwinMeta {
+                id: "gis-swipe-comparison",
+                category: TemplateCategoryKind::GisMap,
+                preset_id: "3d-whaletwin-gis-swipe",
+                name: "卷帘示例项目",
+                description: "双时相卫星影像与矢量路网 GIS 卷帘对比示例，支持左右分屏对比区域变化。",
+            },
             CameraPose {
                 position: [0.0, 95.0, 260.0],
                 target: [0.0, 0.0, -180.0],
@@ -4136,11 +4179,13 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             ],
         ),
         make_expanded_twin_template(
-            "realistic-3d-map-demo",
-            TemplateCategoryKind::GisMap,
-            "3d-whaletwin-realistic-3d-map",
-            "写实风3D地图可视化示例",
-            "融合高程 DEM 山体、写实卫星底图与省市标绘浮层的写实风 3D 地图可视化示例。",
+            ExpandedTwinMeta {
+                id: "realistic-3d-map-demo",
+                category: TemplateCategoryKind::GisMap,
+                preset_id: "3d-whaletwin-realistic-3d-map",
+                name: "写实风3D地图可视化示例",
+                description: "融合高程 DEM 山体、写实卫星底图与省市标绘浮层的写实风 3D 地图可视化示例。",
+            },
             CameraPose {
                 position: [12.0, 14.0, 18.0],
                 target: [0.0, 1.0, 0.0],

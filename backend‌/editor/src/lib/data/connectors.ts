@@ -7,6 +7,14 @@ import type {
 
 export type ColumnDataType = "string" | "number" | "date" | "array" | "boolean"
 
+export const DATA_COLUMN_TYPES: readonly { value: ColumnDataType; label: string }[] = [
+  { value: "string", label: "文本" },
+  { value: "number", label: "数值" },
+  { value: "date", label: "日期" },
+  { value: "boolean", label: "布尔" },
+  { value: "array", label: "数组" },
+]
+
 export type ConnectorCategoryId = "api" | "file" | "database" | "other"
 
 export type ConnectorDataCategory = "static" | "dynamic"
@@ -297,8 +305,8 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     description: "通过 window.postMessage 与 linkId 接收父页面/嵌入式窗口跨文档消息",
     planTier: "basic",
     dataCategory: "dynamic",
-    defaultName: "postMessageTips2",
-    dialogTitle: "postMessageTips",
+    defaultName: "PostMessage消息",
+    dialogTitle: "连接PostMessage",
     redBoxed: true,
     readOnly: true,
     fields: [
@@ -353,7 +361,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     label: "CSV",
     category: "file",
     categoryLabel: "文件",
-    description: "导入 UTF-8 编码的 .csv 文本数据文件",
+    description: "导入 UTF-8 / GBK 编码的 .csv 文本数据文件",
     planTier: "free",
     dataCategory: "static",
     defaultName: "新的CSV数据",
@@ -362,6 +370,16 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     readOnly: true,
     fields: [
       { key: "filename", label: "CSV 文件", type: "text", placeholder: "点击 或拖拽添加CSV", accept: ".csv", required: true },
+      {
+        key: "encoding",
+        label: "字符编码",
+        type: "select",
+        defaultValue: "utf-8",
+        options: [
+          ["utf-8", "UTF-8"],
+          ["gbk", "GBK / GB18030"],
+        ],
+      },
       { key: "delimiter", label: "分隔符", type: "text", defaultValue: "," },
       { key: "headerRow", label: "首行作为列名", type: "toggle", defaultValue: true },
       { key: "copyToProjectRoot", label: "是否拷贝数据文件到项目根目录", type: "toggle", defaultValue: true },
@@ -386,7 +404,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     ],
   },
 
-  // 数据库 (20 — 6 red-boxed: mysql, sqlserver, postgresql, mongodb, influxdb, sqlite)
+  // 数据库 (21 — 6 red-boxed: mysql, sqlserver, postgresql, mongodb, influxdb, sqlite)
   {
     type: "mysql",
     officialId: "connectors_mysql",
@@ -425,14 +443,14 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
   {
     type: "sqlserver",
     officialId: "connectors_mssql",
-    label: "SqlSever数据库",
+    label: "SQL Server数据库",
     category: "database",
     categoryLabel: "数据库",
     description: "Microsoft SQL Server",
     planTier: "free",
     dataCategory: "dynamic",
-    defaultName: "新的SqlSever",
-    dialogTitle: "连接SqlSever",
+    defaultName: "新的SQL Server",
+    dialogTitle: "连接SQL Server",
     redBoxed: true,
     readOnly: true,
     defaultPort: 1433,
@@ -516,6 +534,8 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
       { key: "port", label: "端口号", type: "number", defaultValue: 27017, required: true },
       { key: "username", label: "用户名", type: "text", defaultValue: "", placeholder: "可选" },
       { key: "password", label: "密码", type: "password", defaultValue: "", placeholder: "可选" },
+      { key: "authSource", label: "认证库 (authSource)", type: "text", defaultValue: "admin", placeholder: "admin" },
+      { key: "ssl", label: "启用 SSL/TLS", type: "toggle", defaultValue: false },
       { key: "database", label: "数据库", type: "text", placeholder: "请选择数据库", required: true },
       { key: "collection", label: "集合名", type: "text", placeholder: "metrics" },
       { key: "sql", label: "查询条件 JSON (可选)", type: "textarea", placeholder: "{}" },
@@ -576,7 +596,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     label: "HANA数据库",
     category: "database",
     categoryLabel: "数据库",
-    description: "SAP HANA 数据库",
+    description: "SAP HANA 数据库（租户库默认 30015，SystemDB 默认 30013）",
     planTier: "basic",
     dataCategory: "dynamic",
     defaultName: "新的HANA",
@@ -624,7 +644,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     label: "OceanBase数据库",
     category: "database",
     categoryLabel: "数据库",
-    description: "OceanBase 分布式数据库",
+    description: "OceanBase 分布式数据库（直连默认 2881，ODP/OBProxy 默认 2883）",
     planTier: "basic",
     dataCategory: "dynamic",
     defaultName: "新的OceanBase",
@@ -640,7 +660,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     label: "InfluxDB数据库",
     category: "database",
     categoryLabel: "数据库",
-    description: "InfluxDB 时序数据库（支持 InfluxDB 3 SQL 与 InfluxDB 2 Flux）",
+    description: "InfluxDB 时序数据库（支持 InfluxDB 3 SQL、InfluxDB 2 Flux 与 InfluxDB 1 InfluxQL）",
     planTier: "basic",
     dataCategory: "dynamic",
     defaultName: "新的InfluxDB",
@@ -669,9 +689,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
         options: [
           ["InfluxDB 3", "InfluxDB 3"],
           ["InfluxDB 2", "InfluxDB 2"],
+          ["InfluxDB 1", "InfluxDB 1 (InfluxQL)"],
         ],
       },
-      { key: "token", label: "token", type: "password", defaultValue: "", placeholder: "请输入 API Token", required: true },
+      { key: "token", label: "token", type: "password", defaultValue: "", placeholder: "请输入 API Token（v1 可留空或改填用户名/密码）", required: false },
       {
         key: "org",
         label: "组织名",
@@ -679,6 +700,21 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
         defaultValue: "",
         placeholder: "请输入组织名 (Org)",
         conditional: { field: "deployment", equals: "OSS" },
+      },
+      {
+        key: "rangeStart",
+        label: "时间范围 (v2)",
+        type: "select",
+        defaultValue: "-30d",
+        options: [
+          ["-1h", "最近 1 小时 (-1h)"],
+          ["-24h", "最近 24 小时 (-24h)"],
+          ["-7d", "最近 7 天 (-7d)"],
+          ["-30d", "最近 30 天 (-30d)"],
+          ["-90d", "最近 90 天 (-90d)"],
+          ["-1y", "最近 1 年 (-1y)"],
+        ],
+        conditional: { field: "influxVersion", equals: "InfluxDB 2" },
       },
       { key: "database", label: "数据库", type: "text", placeholder: "Database / Bucket" },
       ...dbModeAndSqlFields(),
@@ -731,6 +767,22 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
     readOnly: true,
     defaultPort: 9030,
     fields: genericDbFields(9030),
+  },
+  {
+    type: "gbase8s",
+    officialId: "connectors_gbase8s",
+    label: "GBase 8s数据库",
+    category: "database",
+    categoryLabel: "数据库",
+    description: "南大通用 GBase 8s 数据库",
+    planTier: "basic",
+    dataCategory: "dynamic",
+    defaultName: "新的GBase 8s",
+    dialogTitle: "连接GBase 8s",
+    redBoxed: false,
+    readOnly: true,
+    defaultPort: 9088,
+    fields: proprietaryDbFields(9088),
   },
   {
     type: "presto",
@@ -815,11 +867,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
       { key: "filename", label: "SQLite 文件", type: "text", placeholder: "点击 或拖拽添加db文件", accept: ".db", required: true },
       { key: "database", label: "数据库文件路径", type: "text", placeholder: "/data/app.db" },
       { key: "sql", label: "查询语句 (可选)", type: "textarea", placeholder: "SELECT * FROM metrics LIMIT 100" },
-      { key: "bridgeUrl", label: "代理网关地址 (可选)", type: "text" },
     ],
   },
 
-  // 其他 (3)
+  // 其他 (1)
   {
     type: "shanhaibi-manager",
     officialId: "connectors_shanhaibi-manager",
@@ -838,46 +889,6 @@ export const CONNECTOR_CATALOG: readonly ConnectorMeta[] = [
       { key: "appKey", label: "AppKey", type: "text" },
       { key: "token", label: "访问令牌", type: "password" },
       { key: "datasetId", label: "数据集 ID", type: "text" },
-    ],
-  },
-  {
-    type: "washi-iot",
-    officialId: "connectors_washi-iot",
-    label: "瓦石物联",
-    category: "other",
-    categoryLabel: "其他",
-    description: "接入瓦石物联平台设备与测点实时数据",
-    planTier: "free",
-    dataCategory: "dynamic",
-    defaultName: "新的瓦石物联",
-    dialogTitle: "连接瓦石物联",
-    redBoxed: false,
-    readOnly: true,
-    fields: [
-      { key: "endpoint", label: "平台地址", type: "text", placeholder: "https://iot.example.com/api/points", required: true },
-      { key: "tenantId", label: "租户 ID", type: "text" },
-      { key: "token", label: "访问令牌", type: "password" },
-      { key: "deviceIds", label: "设备 ID (逗号分隔)", type: "text" },
-    ],
-  },
-  {
-    type: "banban-lowcode",
-    officialId: "connectors_banban-lowcode",
-    label: "斑斑低代码",
-    category: "other",
-    categoryLabel: "其他",
-    description: "接入斑斑低代码平台表单/流程数据视图",
-    planTier: "free",
-    dataCategory: "dynamic",
-    defaultName: "新的斑斑低代码",
-    dialogTitle: "连接斑斑低代码",
-    redBoxed: false,
-    readOnly: true,
-    fields: [
-      { key: "endpoint", label: "平台接口地址", type: "text", placeholder: "https://lowcode.example.com/api/view", required: true },
-      { key: "appId", label: "应用 ID", type: "text" },
-      { key: "token", label: "访问令牌", type: "password" },
-      { key: "viewId", label: "视图 ID", type: "text" },
     ],
   },
 ]
@@ -944,28 +955,11 @@ export function getConnectorMeta(type: DataConnectorType | string | undefined): 
       fields: genericDbFields(5866),
     }
   }
-  if (bare === "gbase8s") {
-    return {
-      ...CONNECTOR_MAP.get("oracle")!,
-      type: "gbase8s",
-      officialId: "connectors_gbase8s",
-      label: "GBase 8s数据库",
-      description: "南大通用 GBase 8s 数据库",
-      defaultName: "新的GBase 8s",
-      dialogTitle: "连接GBase 8s",
-      redBoxed: false,
-      defaultPort: 9088,
-      fields: proprietaryDbFields(9088),
-    }
+  if (bare === "gbase" || bare === "gbase8s") {
+    return CONNECTOR_MAP.get("gbase8s")!
   }
   if (bare === "radium-data" || bare === "shb-data-manager") {
     return CONNECTOR_MAP.get("shanhaibi-manager")!
-  }
-  if (bare === "wakestone") {
-    return CONNECTOR_MAP.get("washi-iot")!
-  }
-  if (bare === "nocode-data") {
-    return CONNECTOR_MAP.get("banban-lowcode")!
   }
   return {
     type: key,
@@ -995,11 +989,7 @@ export function isPlatformConnectorType(type: DataConnectorType | string | undef
   return (
     bare === "shanhaibi-manager" ||
     bare === "shb-data-manager" ||
-    bare === "radium-data" ||
-    bare === "washi-iot" ||
-    bare === "wakestone" ||
-    bare === "banban-lowcode" ||
-    bare === "nocode-data"
+    bare === "radium-data"
   )
 }
 
@@ -1250,11 +1240,7 @@ export function computeDataSourceConfigFingerprint(ds: DataSourceDef): string {
       endpoint: cfg.endpoint ?? "",
       apiPath: cfg.apiPath ?? "",
       appKey: cfg.appKey ?? "",
-      appId: cfg.appId ?? "",
-      tenantId: cfg.tenantId ?? "",
       datasetId: cfg.datasetId ?? "",
-      viewId: cfg.viewId ?? "",
-      deviceIds: cfg.deviceIds ?? "",
       authMethod: cfg.authMethod ?? "",
       authHeaderName: cfg.authHeaderName ?? "",
       timeoutMs: cfg.timeoutMs ?? null,

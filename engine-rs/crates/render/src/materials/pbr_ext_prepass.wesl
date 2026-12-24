@@ -41,6 +41,11 @@ struct PbrExtUniform {
     holo_fresnel_color: vec4<f32>,
     holo_liquid_params: vec4<f32>,
     holo_liquid_color: vec4<f32>,
+    vf_extra_view_projs: array<mat4x4<f32>, 3>,
+    vf_extra_metas: array<vec4<f32>, 3>,
+    vf_uv_rects: array<vec4<f32>, 4>,
+    sss_sun_dir: vec4<f32>,
+    motion_and_extra: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> pbr_ext: PbrExtUniform;
@@ -203,11 +208,17 @@ fn fragment(
         out.normal = vec4(in.world_normal * 0.5 + vec3(0.5), 1.0);
     }
 
-@if(MOTION_VECTOR_PREPASS)
+@if(MOTION_VECTOR_PREPASS) {
+    let prev_world_pos = select(
+        in.world_position,
+        in.previous_world_position,
+        pbr_ext.motion_and_extra.x > 0.5,
+    );
     out.motion_vector = pbr_prepass_functions::calculate_motion_vector(
         in.world_position,
-        in.previous_world_position
+        prev_world_pos
     );
+}
 
     return out;
 }

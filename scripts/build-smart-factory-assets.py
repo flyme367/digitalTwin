@@ -1492,7 +1492,12 @@ def make_truck_instance(name, sculta_truck, loc, yaw_deg, mats, col, scale=0.56)
             trim(4.77, side * 1.27, 1.93, 0.132, 0.14, 0.44, "cab")
             trim(3.68, side * 1.03, 1.56, 0.19, 0.04, 0.046, "hubs")
             trim(-4.945, side * 0.63, 0.92, 0.052, 0.048, 1.91, "rib")
-            trim(-4.945, side * 0.82, 0.75, 0.045, 0.34, 0.12, "sill")
+            trim(-4.945, side * 0.82, 0.75, 0.045, 0.34, 0.12, "tail" if "tail" in mats else "sill")
+            if "tail" in mats:
+                trim(-4.95, side * 0.87, 2.72, 0.055, 0.18, 0.085, "tail")
+                trim(-4.96, side * 0.18, 0.98, 0.045, 0.038, 1.78, "hubs")
+                trim(-4.98, side * 0.245, 1.27, 0.055, 0.16, 0.045, "hubs")
+                trim(-4.95, side * 0.495, 0.89, 0.048, 0.97, 0.052, "rib")
             for j in range(11):
                 trim(-4.59 + j * 0.69, side * 1.047, 1.27, 0.072, 0.04, 1.56, "rib")
         for key, bm in trims.items():
@@ -1505,12 +1510,53 @@ def make_truck_instance(name, sculta_truck, loc, yaw_deg, mats, col, scale=0.56)
             set_mat(obj, mats[key])
 
 
+GATE_CLIP = {"position": [9.3, 0, 24], "clip": "GateCycle", "duration": 12, "loop": False}
+GATE_FPS = 24
+
+
+def gate_entry_poses():
+    """Root motion in hinge-local metres. The truck faces +Y and parks facing -X."""
+    def ease(t):
+        t = min(1.0, max(0.0, t))
+        return t * t * (3 - 2 * t)
+
+    def height(y):
+        return 0.395 * min(1.0, max(0.0, (y + 3.6) / 3.6))
+
+    # Follow the rear axle, so the cab swings into the turn while the trailer
+    # clears the booth. Integrate the heading over distance to avoid side slip.
+    rear, front = 1.28, 1.58
+    turn_length = 5.60
+    arc = np.linspace(0.0, turn_length, 257)
+    u = arc / turn_length
+    heading = (math.pi / 2) * u * u * (3 - 2 * u)
+    mid = (heading[1:] + heading[:-1]) / 2
+    ax = 2.17 - np.r_[0.0, np.cumsum(np.sin(mid) * np.diff(arc))]
+    ay = 0.42 + np.r_[0.0, np.cumsum(np.cos(mid) * np.diff(arc))]
+    approach = 3.36 + rear + ay[0]
+    travel = approach + turn_length + 2.35
+    for frame in range(GATE_CLIP["duration"] * GATE_FPS + 1):
+        t = frame / GATE_FPS
+        # A single admission. Keep the arm up beyond the last axle, then
+        # leave it closed and hold the truck in the bay beside the lobby.
+        lift = ease((t - 1.0) / 1.15) - ease((t - 6.48) / 1.15)
+        s = travel * ease((t - 2.4) / 8.5) - approach
+        yaw = np.interp(s, arc, heading)
+        x = np.interp(s, arc, ax) - max(0, s - turn_length)
+        y = np.interp(s, arc, ay) + min(0, s)
+        z0, z1 = height(y), height(y + (front + rear) * math.cos(yaw))
+        pitch = math.atan2(z1 - z0, front + rear)
+        position = (x - rear * math.sin(yaw), y + rear * math.cos(yaw),
+                    0.012 + z0 + rear * math.tan(pitch))
+        yield frame, -math.radians(36) * lift, position, (pitch, 0, yaw)
+
+
 def export_gate(tex_paths, is_dark):
     """One animation clip keeps the barrier, the vehicle and its light pool in phase."""
     scene = clear_scene()
-    scene.name = "GateCycle"
-    scene.render.fps = 24
-    scene.frame_start, scene.frame_end = 0, 288
+    scene.name = GATE_CLIP["clip"]
+    scene.render.fps = GATE_FPS
+    scene.frame_start, scene.frame_end = 0, GATE_CLIP["duration"] * GATE_FPS
     col = get_or_create_collection("Gate")
     parts = import_sculta_part("semi_truck.glb")
     boom = make_mat("barrier", "#438bff", metallic=0.28, roughness=0.35,
@@ -1538,41 +1584,36 @@ def export_gate(tex_paths, is_dark):
     link_obj(truck, col)
     truck_parts = get_or_create_collection("GateTruck")
     mats = dict(cab=cab, glass=glass, chassis=rubber, hubs=steel, trailer=cargo, sill=led, rib=rib)
-    make_truck_instance("shuttle", parts, (0, 0, 0), -90, mats, truck_parts, scale=0.37)
+    mats["tail"] = make_mat("rear_markers", "#bb1631", emissive="#ff1928",
+                            emissive_strength=3.2 if is_dark else 0.55)
+    make_truck_instance("shuttle", parts, (0, 0, 0), 90, mats, truck_parts, scale=0.37)
     if is_dark:
         img = load_image(tex_paths["truck_glow_blue"], "sRGB")
         mat = make_mat("shuttle_pool", base_tex=img, em_tex=img, emissive_strength=2.8, blend=True)
-        add_plane("moving_pool", 4.6, 5.4, (0, 0.48, 0.052), mat=mat, col=truck_parts)
+        add_plane("moving_pool", 3.4, 5.0, (0, -0.24, 0.035), mat=mat, col=truck_parts)
     for obj in truck_parts.objects:
         obj.parent = truck
-    # Reverse onto the apron, hold for unloading, then drive out. The vehicle
-    # clears the barrier before every closing movement and never reaches lane 1.
-    def ease(t):
-        t = min(1, max(0, t))
-        return t * t * (3 - 2 * t)
-    for frame in range(0, 289, 2):
-        t = frame / scene.render.fps
-        lift = ease((t - 0.52) / 0.95) - ease((t - 4.12) / 0.90)
-        lift += ease((t - 6.03) / 0.95) - ease((t - 9.96) / 0.94)
-        pivot.rotation_euler.y = -math.radians(36) * lift
+    for frame, angle, position, rotation in gate_entry_poses():
+        pivot.rotation_euler.y = angle
         pivot.keyframe_insert(data_path="rotation_euler", frame=frame)
-        progress = ease((t - 1.53) / 2.55) - ease((t - 7.12) / 2.78)
-        y = -3.12 + progress * 6.56
-        # Approximate suspension pitch over the driveway from the two axle heights.
-        def ramp(local_y):
-            return min(1, max(0, (local_y + 3.6) / 3.6)) * 0.395
-        front, rear = ramp(y - 1.48), ramp(y + 1.48)
-        truck.location = (2.17, y, 0.012 + 0.5 * (front + rear))
-        truck.rotation_euler.x = math.atan2(rear - front, 2.96)
+        truck.location = position
+        truck.rotation_euler = rotation
         truck.keyframe_insert(data_path="location", frame=frame)
         truck.keyframe_insert(data_path="rotation_euler", frame=frame)
+    for obj in (pivot, truck):
+        anim = obj.animation_data
+        action = anim.action
+        action.name = "AN_GateEntry_" + obj.name
+        strip = anim.nla_tracks.new().strips.new(action.name, 0, action)
+        strip.repeat = 1.0
+        anim.action = None
     scene.frame_set(0)
     mode = "dark" if is_dark else "day"
     path = os.path.join(OUT_DIR, f"gate_{mode}.glb")
     bpy.ops.export_scene.gltf(
         filepath=path, export_format="GLB", export_animation_mode="SCENE",
         export_anim_scene_split_object=False, export_frame_range=True,
-        export_frame_step=2, export_optimize_animation_size=True,
+        export_frame_step=1, export_optimize_animation_size=True,
     )
     gate_camera = make_camera("Cam_Gate", (4.4, -12, 2.7), (1.9, 0, 1.24), lens=49)
     # Studio lighting for the isolated animation source. Keep lights out
@@ -1582,7 +1623,7 @@ def export_gate(tex_paths, is_dark):
     add_area_light("Gate_Key", (-1.0, -4.2, 5), (30, 0, -30), 760, "#d1e0ff", size=5, col=studio)
     add_area_light("Gate_Rim", (4.5, 3.5, 4), (-40, 0, -30), 540, "#90c1ff", size=3, col=studio)
     scene.cycles.samples = SAMPLES_RENDER
-    authoring.save_scene(os.path.join(BLEND_DIR, f"gate_{mode}.blend"), gate_camera, frame=211)
+    authoring.save_scene(os.path.join(BLEND_DIR, f"gate_{mode}.blend"), gate_camera, frame=112)
 
 
 def warning_marker(col, position=(0, 0, 0)):
@@ -2435,19 +2476,19 @@ def build_factory_scene(mode, tex_paths):
         static_parts.restore()
     if mtn_joined is not None:
         mountain_parts.restore()
-    scene.render.fps = 24
-    scene.frame_start, scene.frame_end = 0, 288
+    scene.render.fps = GATE_FPS
+    scene.frame_start, scene.frame_end = 0, GATE_CLIP["duration"] * GATE_FPS
     authoring.place_asset(os.path.join(OUT_DIR, f"accent_tank_orange_{mode}.glb"),
                           (-20.08, -5.5, DECK_Z))
     authoring.place_asset(os.path.join(OUT_DIR, f"gate_{mode}.glb"), (9.30, -24.0, 0.0))
     truck_asset = "truck_amber.glb" if is_dark else "truck_day.glb"
     authoring.place_asset(os.path.join(OUT_DIR, truck_asset), (-13.5, -30.75, 0),
                           scale=0.66 if is_dark else 0.85, yaw=math.pi / 2)
-    authoring.save_scene(os.path.join(BLEND_DIR, f"factory_{mode}.blend"), cam_hero, frame=211)
+    authoring.save_scene(os.path.join(BLEND_DIR, f"factory_{mode}.blend"), cam_hero, frame=112)
 
     return {
         "cameras": camera_manifest,
-        "gate": {"position": [9.3, 0, 24], "clip": "GateCycle", "duration": 12},
+        "gate": GATE_CLIP,
         "orange_tank": bl_to_bevy((-20.08, -5.50, DECK_Z)),
         "smoke_emitters": {
             "smokestack": bl_to_bevy((-0.6, -2.0, DECK_Z + 21.5)),
@@ -2846,6 +2887,10 @@ def main():
             old = json.load(f)
         old.update(manifest)
         manifest = old
+        if ONLY_SCENE == "gate":
+            for key in ("factory_dark", "factory_day"):
+                if key in manifest:
+                    manifest[key]["gate"] = GATE_CLIP
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
     print(f"\nDONE in {time.time() - t_start:.1f}s -> {OUT_DIR}", flush=True)

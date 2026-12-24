@@ -8,9 +8,9 @@ import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 /** Default 2D board size `[width, 1, height]` in world units for a component preset. */
 export function presetBoardSize(preset: ComponentPreset): Vector {
   return [
-    Math.min(boardWidth, Math.max(0.25, Number((preset.defaultSize2D[0] / boardPixelsPerUnit).toFixed(2)))),
+    Math.min(boardWidth, Math.max(0.25, Number((preset.defaultSize2D[0] / boardPixelsPerUnit).toFixed(4)))),
     1,
-    Math.min(boardHeight, Math.max(0.25, Number((preset.defaultSize2D[1] / boardPixelsPerUnit).toFixed(2)))),
+    Math.min(boardHeight, Math.max(0.25, Number((preset.defaultSize2D[1] / boardPixelsPerUnit).toFixed(4)))),
   ]
 }
 

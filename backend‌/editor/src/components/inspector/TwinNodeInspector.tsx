@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   Link2,
   Palette,
@@ -64,6 +65,7 @@ import {
   alignModelNodeToGisLonLat,
   convertMaxOrDccMaterialsToStandardPbr,
   enuToLonLatAlt,
+  generateMaxToPbrMaxScript,
   normalizeMaxDccMaterialDef,
 } from "@/lib/twinSpatialMeasurement"
 import type {
@@ -1357,8 +1359,14 @@ export function twinSceneToP01Options(scene: TwinSceneDocument): Record<string, 
             : l3d.mode === "autoByPerformance"
               ? "performance"
               : "never",
-    "fast3d-cache-bytes": l3d.cacheBytes ?? 512,
-    "gpu-scores": l3d.minGpuScore ?? 0,
+    "fast3d-cache-bytes":
+      l3d.cacheBytes !== undefined && l3d.cacheBytes >= 1024 * 1024
+        ? Math.max(256, Math.min(2048, Math.round(l3d.cacheBytes / (1024 * 1024))))
+        : (l3d.cacheBytes ?? 512),
+    "gpu-scores":
+      l3d.minGpuScore !== undefined && l3d.minGpuScore > 100
+        ? Math.max(0, Math.min(100, Math.round(l3d.minGpuScore / 100)))
+        : (l3d.minGpuScore ?? 0),
     "anti-aliasing": q.aa === "taa" ? "TAA" : q.aa === "none" ? "none" : "MSAA",
     samples: String(q.msaaSamples ?? 4),
     "output-reference": q.resolutionMode === "screen" ? "screen" : "widget",
@@ -1589,12 +1597,22 @@ export function applyP01OptionPatch(
                 ? "autoByPerformance"
                 : "off"
       break
-    case "fast3d-cache-bytes":
-      ss.light3d.cacheBytes = Math.max(0, Math.round(asNum(value, 512)))
+    case "fast3d-cache-bytes": {
+      const raw = asNum(value, 512)
+      ss.light3d.cacheBytes =
+        raw >= 1024 * 1024
+          ? Math.max(64, Math.min(2048, Math.round(raw / (1024 * 1024))))
+          : Math.max(0, Math.round(raw))
       break
-    case "gpu-scores":
-      ss.light3d.minGpuScore = Math.max(0, Math.round(asNum(value, 0)))
+    }
+    case "gpu-scores": {
+      const raw = asNum(value, 0)
+      ss.light3d.minGpuScore =
+        raw > 100
+          ? Math.max(0, Math.min(100, Math.round(raw / 100)))
+          : Math.max(0, Math.min(100, Math.round(raw)))
       break
+    }
     case "anti-aliasing":
       ss.quality.aa = value === "TAA" ? "taa" : value === "none" ? "none" : "msaa"
       break
@@ -4725,20 +4743,25 @@ export function applyNodeSchemaOptionPatch(
   }
 
   switch (key) {
-    case "enable":
+    case "enable": {
+      const enabled = Boolean(value)
       if (
         node.kind === "panorama" ||
         node.kind === "spotLight" ||
         node.kind === "pointLight" ||
         isLightsFolderNode(node)
       ) {
-        const enabled = Boolean(value)
         next.props!.enable = enabled
         next.props!.enabled = enabled
         break
       }
-      next.visible = Boolean(value)
+      next.visible = enabled
+      if (node.kind === "gisImagery" || node.kind === "gisTerrain") {
+        next.props!.enable = enabled
+        next.props!.enabled = enabled
+      }
       break
+    }
     case "light-gizmo-scaling": {
       const s = Math.max(0.05, Math.min(50, asNum(value, 1)))
       next.props!["light-gizmo-scaling"] = s
@@ -5594,7 +5617,55 @@ export function applyNodeSchemaOptionPatch(
     case "tileset-url":
       next.props!.url = typeof value === "string" ? value : ""
       break
-    // GIS Imagery
+    // GIS Imagery & Terrain
+    case "serviceMode": {
+      const mode = value === "custom" ? "custom" : "test"
+      next.props!.serviceMode = mode
+      if (node.kind === "gisImagery") {
+        const defaultTestUrl = "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp"
+        const curUrl =
+          typeof next.props!.urlTemplate === "string" ? next.props!.urlTemplate.trim() : ""
+        if (mode === "test") {
+          if (curUrl && curUrl !== defaultTestUrl) {
+            next.props!.customUrlTemplate = curUrl
+          }
+          next.props!.urlTemplate = defaultTestUrl
+          next.props!.url = defaultTestUrl
+          next.props!.imageAddress = defaultTestUrl
+          if ("image-address" in next.props!) delete next.props!["image-address"]
+          if ("baseMapUrl" in next.props!) delete next.props!.baseMapUrl
+        } else {
+          const savedCustom =
+            typeof next.props!.customUrlTemplate === "string"
+              ? next.props!.customUrlTemplate.trim()
+              : ""
+          if (savedCustom && (!curUrl || curUrl === defaultTestUrl)) {
+            next.props!.urlTemplate = savedCustom
+            const isTileTemplate =
+              /\{(?:z|x|y|reverseY|quadkey|bbox|s|TileMatrix|TileCol|TileRow)\}/i.test(savedCustom)
+            if (!isTileTemplate) {
+              next.props!.url = savedCustom
+              next.props!.imageAddress = savedCustom
+            } else {
+              if ("url" in next.props!) delete next.props!.url
+              if ("imageAddress" in next.props!) delete next.props!.imageAddress
+            }
+          }
+        }
+      }
+      break
+    }
+    case "level0TilesX":
+    case "level0TilesY":
+      next.props![key] = Math.max(1, Math.min(16, Math.trunc(asNum(value, 1))))
+      break
+    case "requestVertexNormals":
+    case "requestWaterMask":
+      next.props![key] = Boolean(value)
+      break
+    case "exaggeration":
+      next.props!.exaggeration = Math.max(0.05, Math.min(50, asNum(value, 1)))
+      break
     case "provider":
       next.props!.provider = asStr(value) ?? "urlTemplate"
       break
@@ -5619,6 +5690,8 @@ export function applyNodeSchemaOptionPatch(
         if ("url" in next.props!) delete next.props!.url
         if ("imageAddress" in next.props!) delete next.props!.imageAddress
       }
+      if ("image-address" in next.props!) delete next.props!["image-address"]
+      if ("baseMapUrl" in next.props!) delete next.props!.baseMapUrl
       break
     }
     case "flattenPolygons": {
@@ -7134,9 +7207,24 @@ export function TwinNodeInspector({
                       void Promise.resolve(onCaptureLight3dSnapshot?.() ?? captureFallback()).then(
                         (captured) => {
                           const dataUrl =
-                            typeof captured === "string" && captured.startsWith("data:image/")
+                            typeof captured === "string" &&
+                            captured.startsWith("data:image/") &&
+                            captured.length > 160
                               ? captured
-                              : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                              : undefined
+                          if (!dataUrl) {
+                            if (typeof window !== "undefined") {
+                              window.dispatchEvent(
+                                new CustomEvent("dt:editor-toast", {
+                                  detail: {
+                                    message:
+                                      "当前 3D 视口截图失败或画布尚未就绪，未生成轻 3D 预渲染快照",
+                                  },
+                                }),
+                              )
+                            }
+                            return
+                          }
                           const viewpoint = formatLight3dViewpoint({
                             position: [...pose.position],
                             target: [...pose.target],
@@ -7248,35 +7336,62 @@ export function TwinNodeInspector({
                             title="重新预渲染此视角"
                             aria-label={`重新预渲染-${snap.name || `视角${idx + 1}`}`}
                             onClick={() => {
-                              void Promise.resolve(onCaptureLight3dSnapshot?.()).then(
-                                (captured) => {
-                                  const dataUrl =
-                                    typeof captured === "string" &&
-                                    captured.startsWith("data:image/")
-                                      ? captured
-                                      : thumbUrl
-                                  const viewpoint = formatLight3dViewpoint({
-                                    position: [...pose.position],
-                                    target: [...pose.target],
-                                    fov: cam.fov ?? 45,
-                                  })
-                                  patchCamera((c) => ({
-                                    ...c,
-                                    ...(isActiveSnap && dataUrl
-                                      ? { light3dPrerenderUrl: dataUrl }
-                                      : {}),
-                                    fast3dSnapshots: (c.fast3dSnapshots ?? []).map((s, si) =>
-                                      si === idx
-                                        ? {
-                                            ...s,
-                                            ...(dataUrl ? { images: [dataUrl] } : {}),
-                                            viewpoint,
-                                          }
-                                        : s,
-                                    ),
-                                  }))
-                                },
-                              )
+                              const captureFallback = (): string | undefined => {
+                                if (typeof document === "undefined") return undefined
+                                const el = document.querySelector<HTMLCanvasElement>(
+                                  ".editor-shell canvas, canvas",
+                                )
+                                if (el && el.width > 0 && el.height > 0) {
+                                  try {
+                                    const url = el.toDataURL("image/webp", 0.85)
+                                    if (url.startsWith("data:image/")) return url
+                                  } catch {
+                                    return undefined
+                                  }
+                                }
+                                return undefined
+                              }
+                              void Promise.resolve(
+                                onCaptureLight3dSnapshot?.() ?? captureFallback(),
+                              ).then((captured) => {
+                                const dataUrl =
+                                  typeof captured === "string" &&
+                                  captured.startsWith("data:image/") &&
+                                  captured.length > 160
+                                    ? captured
+                                    : undefined
+                                if (!dataUrl) {
+                                  if (typeof window !== "undefined") {
+                                    window.dispatchEvent(
+                                      new CustomEvent("dt:editor-toast", {
+                                        detail: {
+                                          message:
+                                            "重新捕获 3D 视口快照失败，已保留原快照与视角",
+                                        },
+                                      }),
+                                    )
+                                  }
+                                  return
+                                }
+                                const viewpoint = formatLight3dViewpoint({
+                                  position: [...pose.position],
+                                  target: [...pose.target],
+                                  fov: cam.fov ?? 45,
+                                })
+                                patchCamera((c) => ({
+                                  ...c,
+                                  ...(isActiveSnap ? { light3dPrerenderUrl: dataUrl } : {}),
+                                  fast3dSnapshots: (c.fast3dSnapshots ?? []).map((s, si) =>
+                                    si === idx
+                                      ? {
+                                          ...s,
+                                          images: [dataUrl],
+                                          viewpoint,
+                                        }
+                                      : s,
+                                  ),
+                                }))
+                              })
                             }}
                           >
                             <RotateCcw className="size-3 text-muted-foreground" aria-hidden="true" />
@@ -7960,12 +8075,52 @@ export function TwinNodeInspector({
                 variant="outline"
                 disabled={disabled}
                 className="h-6 rounded-[2px] px-2 text-[11px]"
-                onClick={() =>
+                onClick={() => {
                   patchMaterial((m) => normalizeMaxDccMaterialDef(m, false).material)
-                }
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(
+                      new CustomEvent("dt:editor-toast", {
+                        detail: { message: "已将当前材质参数归一化为标准 PBR（IOR / 粗糙度 / 金属度）" },
+                      }),
+                    )
+                  }
+                }}
               >
-                <Sparkles className="mr-1 size-3 text-amber-400" aria-hidden="true" />
+                <Sparkles className="size-3 text-amber-400" data-icon="inline-start" aria-hidden="true" />
                 MAX转标准PBR材质
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={disabled}
+                className="h-6 rounded-[2px] px-2 text-[11px]"
+                title="下载 3ds Max MaxScript（.ms），在 3ds Max 中运行可将 V-Ray / Corona / Standard 材质一键转为 PhysicalMaterial PBR 后导出 GLB"
+                onClick={() => {
+                  const scriptText = generateMaxToPbrMaxScript()
+                  const blob = new Blob([scriptText], { type: "text/plain;charset=utf-8" })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement("a")
+                  a.href = url
+                  a.download = "shanhaibi_max_to_pbr.ms"
+                  document.body.appendChild(a)
+                  a.click()
+                  document.body.removeChild(a)
+                  URL.revokeObjectURL(url)
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(
+                      new CustomEvent("dt:editor-toast", {
+                        detail: {
+                          message:
+                            "已下载 shanhaibi_max_to_pbr.ms：请在 3ds Max 运行该脚本转 PhysicalMaterial 后导出 GLB",
+                        },
+                      }),
+                    )
+                  }
+                }}
+              >
+                <Download data-icon="inline-start" aria-hidden="true" />
+                下载 3ds Max 脚本 (.ms)
               </Button>
             </div>
           )}
@@ -9100,14 +9255,16 @@ export function TwinNodeInspector({
             <PropertyRow label="是否显示" disabled={disabled}>
               <Switch
                 size="sm"
-                checked={syntheticNode.visible !== false}
+                checked={syntheticNode.visible !== false && readBool("enable", true)}
                 disabled={disabled}
                 aria-label="显示GIS层"
                 onCheckedChange={(visible) => {
                   onUpdateScene((prev) => ({
                     ...prev,
                     nodes: (prev.nodes ?? []).map((n) =>
-                      n.id === syntheticNode.id ? { ...n, visible } : n,
+                      n.id === syntheticNode.id
+                        ? { ...n, visible, props: { ...n.props, enable: visible } }
+                        : n,
                     ),
                   }))
                 }}
@@ -9550,7 +9707,13 @@ export function TwinNodeInspector({
           }
           commitLayerAndNodePatch({
             layerPatch: { hidden: false, locked: false },
-            nodeUpdater: (n) => ({ ...n, visible: true }),
+            nodeUpdater: (n) => ({
+              ...n,
+              visible: true,
+              ...(n.kind === "gisImagery" || n.kind === "gisTerrain"
+                ? { props: { ...n.props, enable: true, enabled: true } }
+                : {}),
+            }),
           })
         }}
       >
@@ -9588,7 +9751,10 @@ export function TwinNodeInspector({
                     nodeUpdater: (n) => ({
                       ...n,
                       visible: true,
-                      ...(n.kind === "spotLight" || n.kind === "pointLight"
+                      ...(n.kind === "spotLight" ||
+                      n.kind === "pointLight" ||
+                      n.kind === "gisImagery" ||
+                      n.kind === "gisTerrain"
                         ? { props: { ...n.props, enable: true, enabled: true } }
                         : {}),
                     }),
@@ -9611,7 +9777,10 @@ export function TwinNodeInspector({
                       nodeUpdater: (n) => ({
                         ...n,
                         visible,
-                        ...(n.kind === "spotLight" || n.kind === "pointLight"
+                        ...(n.kind === "spotLight" ||
+                        n.kind === "pointLight" ||
+                        n.kind === "gisImagery" ||
+                        n.kind === "gisTerrain"
                           ? { props: { ...n.props, enable: visible, enabled: visible } }
                           : {}),
                       }),
@@ -11123,7 +11292,7 @@ export function TwinNodeInspector({
             onOpenChange={(o) => setSectionOpen("terrain-flatten-actions", o)}
             onReset={() => {
               setFlattenValidationError(null)
-              commitPropsPatch({ terrainEditActive: false, flattenZones: [] })
+              commitPropsPatch({ terrainEditActive: false, flattenPolygons: false, flattenZones: [] })
             }}
           >
             <div className="flex flex-wrap items-center gap-1.5">

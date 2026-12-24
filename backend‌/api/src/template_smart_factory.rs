@@ -1625,8 +1625,7 @@ fn build_factory_board(
         0.45,
     );
 
-    // The vehicle and the hinge share one timeline so they also stay in
-    // sync after a board switch or an animation restart.
+    // The gate opens once. Hold the last pose with the truck parked inside.
     let gate = TwinSceneNode {
         id: "factory-gate".to_owned(),
         name: "门岗车辆与道闸".to_owned(),
@@ -1648,7 +1647,7 @@ fn build_factory_board(
         }),
         extra_props: BTreeMap::from([
             ("kitPieceType".to_owned(), str_prop("gltf")),
-            ("animation-loop".to_owned(), TwinPropValue::Bool(true)),
+            ("animation-loop".to_owned(), TwinPropValue::Bool(false)),
         ]),
         ..TwinSceneNode::default()
     };
@@ -2609,6 +2608,11 @@ mod tests {
                 );
                 let gate = node("factory-gate");
                 assert_eq!(gate.position, xyz(&model["gate"]["position"]));
+                assert_eq!(
+                    gate.extra_props["animation-loop"],
+                    TwinPropValue::Bool(false)
+                );
+                assert_eq!(model["gate"]["loop"], false);
                 let Some(TwinNodePayload::GltfModel { active_clip, .. }) = &gate.payload else {
                     panic!("missing gate animation");
                 };

@@ -535,11 +535,16 @@ describe("山海鲸 1:1 右侧状态菜单与多子窗口深度复刻", () => {
     // Component's own active state name ("高温态") is shown even when board stateMode is "default"
     assert.ok(html.includes("高温态"))
 
-    // Verify section lock helper persists cross-state geometry sync flag cleanly
-    assert.equal(isLayerGeometryStateSynced(layerWithCompState), false)
-    const syncedLayer: EditableLayer = {
+    // Verify section lock helper defaults to synced (`DEF-STATE-01`) and persists explicit unlock/re-lock cleanly
+    assert.equal(isLayerGeometryStateSynced(layerWithCompState), true)
+    const unlockedLayer: EditableLayer = {
       ...layerWithCompState,
-      ...buildLayerSectionLockPatch(layerWithCompState, "size-position", true),
+      ...buildLayerSectionLockPatch(layerWithCompState, "size-position", false),
+    }
+    assert.equal(isLayerGeometryStateSynced(unlockedLayer), false)
+    const syncedLayer: EditableLayer = {
+      ...unlockedLayer,
+      ...buildLayerSectionLockPatch(unlockedLayer, "size-position", true),
     }
     assert.equal(isLayerGeometryStateSynced(syncedLayer), true)
 

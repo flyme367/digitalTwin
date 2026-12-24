@@ -1,13 +1,13 @@
 /**
- * Lazy-loaded ECharts 5 Canvas 2D overlay runtime for ShanHaiBi Extension charts.
+ * Lazy-loaded tree-shaken ECharts 5 Canvas 2D overlay runtime for ShanHaiBi Extension charts.
  *
- * Uses dynamic `import("echarts")` so the main `charts.js` entry stays compact and
- * ECharts is emitted as a cacheable lazy chunk under `assets/`.
+ * Uses dynamic imports of `echarts/core` plus only the chart types, components, and canvas
+ * renderer used by overlays so `charts.js` stays compact and the ECharts chunk is smaller.
  *
  * ZERO React imports.
  */
 
-import type { ECharts, EChartsCoreOption } from "echarts"
+import type { ECharts, EChartsCoreOption } from "echarts/core"
 
 interface PendingCall {
   method: string
@@ -27,20 +27,38 @@ interface OverlaySlot {
   generation: number
 }
 
-type EChartsModule = typeof import("echarts")
+type EChartsModule = typeof import("./echartsTreeShaken")
 
 let echartsModulePromise: Promise<EChartsModule> | null = null
 
 function loadEChartsModule(): Promise<EChartsModule> {
   if (!echartsModulePromise) {
-    echartsModulePromise = import("echarts")
+    echartsModulePromise = import("./echartsTreeShaken")
   }
   return echartsModulePromise
 }
 
+export interface EChartsOverlayOptions {
+  onError?: (layerId: string, method: string, error: unknown) => void
+  onChartClick?: (event: {
+    layerId: string
+    seriesIndex: number
+    dataIndex: number
+    category: string
+    numericValue?: number
+  }) => void
+}
+
 export class EChartsOverlayRuntime {
   private readonly slots = new Map<string, OverlaySlot>()
+  private readonly onError?: EChartsOverlayOptions["onError"]
+  private readonly onChartClick?: EChartsOverlayOptions["onChartClick"]
   private disposed = false
+
+  constructor(options?: EChartsOverlayOptions) {
+    this.onError = options?.onError
+    this.onChartClick = options?.onChartClick
+  }
 
   private ensureSlot(layerId: string): OverlaySlot {
     let slot = this.slots.get(layerId)
@@ -190,13 +208,31 @@ export class EChartsOverlayRuntime {
       }
       const chart = echarts.init(slot.container, undefined, { renderer: "canvas" })
       slot.chart = chart
+      chart.on("click", (params: Record<string, unknown>) => {
+        if (!this.onChartClick || slot.disposed) return
+        const rawVal = params.value
+        const numericValue =
+          typeof rawVal === "number" && Number.isFinite(rawVal)
+            ? rawVal
+            : Array.isArray(rawVal) && typeof rawVal[rawVal.length - 1] === "number"
+              ? (rawVal[rawVal.length - 1] as number)
+              : undefined
+        this.onChartClick({
+          layerId: slot.layerId,
+          seriesIndex: typeof params.seriesIndex === "number" ? params.seriesIndex : 0,
+          dataIndex: typeof params.dataIndex === "number" ? params.dataIndex : 0,
+          category: String(params.name ?? ""),
+          ...(numericValue !== undefined ? { numericValue } : {}),
+        })
+      })
       const queued = slot.queued.splice(0, slot.queued.length)
       for (const call of queued) {
         this.applyToChart(chart, call.method, call.args)
       }
       chart.resize()
-    } catch {
-      // ignore ECharts initialization error in headless/non-DOM environments
+    } catch (err) {
+      console.error(`[EChartsOverlay] init failed for layer "${slot.layerId}"`, err)
+      this.onError?.(slot.layerId, "init", err)
     } finally {
       if (slot.generation === initGeneration) {
         slot.initializing = false
@@ -237,11 +273,26 @@ export class EChartsOverlayRuntime {
         case "hideLoading":
           chart.hideLoading()
           break
+        case "on":
+          if (typeof args[0] === "string" && typeof args[1] === "function") {
+            chart.on(args[0], args[1] as (...eventArgs: unknown[]) => void)
+          }
+          break
+        case "off":
+          if (typeof args[0] === "string") {
+            if (typeof args[1] === "function") {
+              chart.off(args[0], args[1] as Parameters<ECharts["off"]>[1])
+            } else {
+              chart.off(args[0])
+            }
+          }
+          break
         default:
           break
       }
-    } catch {
-      // ignore invalid ECharts option invocation
+    } catch (err) {
+      console.error(`[EChartsOverlay] ${method} failed`, err)
+      this.onError?.("", method, err)
     }
   }
 

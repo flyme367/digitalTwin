@@ -173,6 +173,38 @@ impl GeoCollection {
         RawGeoCollection::parse_json(raw).map(Self::from_raw)
     }
 
+    /// Parses a GeoJSON `FeatureCollection` and overrides each feature's `name` from
+    /// `properties[key_prop]` when `key_prop` is non-empty and not `"name"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error message when JSON parsing fails or the document is not a valid GeoJSON object.
+    pub fn parse_json_with_key_prop(raw: &str, key_prop: &str) -> Result<Self, String> {
+        let mut col = Self::parse_json(raw)?;
+        let prop = key_prop.trim();
+        if !prop.is_empty()
+            && !prop.eq_ignore_ascii_case("name")
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(raw)
+            && let Some(features) = val.get("features").and_then(serde_json::Value::as_array)
+        {
+            for (feat, json_feat) in col.features.iter_mut().zip(features.iter()) {
+                if let Some(props) = json_feat.get("properties").and_then(serde_json::Value::as_object)
+                    && let Some(custom) = props.get(prop)
+                {
+                    let label = match custom {
+                        serde_json::Value::String(s) => s.trim().to_owned(),
+                        serde_json::Value::Number(n) => n.to_string(),
+                        _ => String::new(),
+                    };
+                    if !label.is_empty() {
+                        feat.name = label;
+                    }
+                }
+            }
+        }
+        Ok(col)
+    }
+
     /// Returns strictly disjoint exterior rings suitable for [`build_inverted_mask_mesh`].
     #[must_use]
     pub fn mask_hole_rings(&self) -> Vec<&[[f64; 2]]> {

@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "build:charts": "vite build --config vite.charts.config.ts",
+    "build:realtime": "vite build --config vite.realtime.config.ts",
     "codegen:fb": "sh ../../scripts/codegen-fb.sh",
     "test": "node scripts/run-tests.mjs"
   },
@@ -26,6 +27,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "echarts": "^5.6.0",
+    "fflate": "0.8.2",
     "flatbuffers": "^25.9.23",
     "hls.js": "^1.7.4",
     "lucide-react": "^1.81.0",

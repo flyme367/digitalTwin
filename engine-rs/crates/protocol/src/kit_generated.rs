@@ -682,16 +682,19 @@ impl ::flatbuffers::SimpleToVerifyInSlice for KitTabPosition {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_KIT_SHAPE_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_KIT_SHAPE_KIND: u8 = 5;
+pub const ENUM_MAX_KIT_SHAPE_KIND: u8 = 8;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_KIT_SHAPE_KIND: [KitShapeKind; 6] = [
+pub const ENUM_VALUES_KIT_SHAPE_KIND: [KitShapeKind; 9] = [
   KitShapeKind::Rect,
   KitShapeKind::Circle,
   KitShapeKind::Ellipse,
   KitShapeKind::Diamond,
   KitShapeKind::Triangle,
   KitShapeKind::Line,
+  KitShapeKind::Trapezoid,
+  KitShapeKind::Parallelogram,
+  KitShapeKind::Svg,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -705,9 +708,12 @@ impl KitShapeKind {
   pub const Diamond: Self = Self(3);
   pub const Triangle: Self = Self(4);
   pub const Line: Self = Self(5);
+  pub const Trapezoid: Self = Self(6);
+  pub const Parallelogram: Self = Self(7);
+  pub const Svg: Self = Self(8);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 5;
+  pub const ENUM_MAX: u8 = 8;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::Rect,
     Self::Circle,
@@ -715,6 +721,9 @@ impl KitShapeKind {
     Self::Diamond,
     Self::Triangle,
     Self::Line,
+    Self::Trapezoid,
+    Self::Parallelogram,
+    Self::Svg,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -725,6 +734,9 @@ impl KitShapeKind {
       Self::Diamond => Some("Diamond"),
       Self::Triangle => Some("Triangle"),
       Self::Line => Some("Line"),
+      Self::Trapezoid => Some("Trapezoid"),
+      Self::Parallelogram => Some("Parallelogram"),
+      Self::Svg => Some("Svg"),
       _ => None,
     }
   }
@@ -4015,6 +4027,10 @@ impl<'a> KitSnapshot<'a> {
   pub const VT_CAL_DAYS_IN_MONTH: ::flatbuffers::VOffsetT = 172;
   pub const VT_CAL_TODAY: ::flatbuffers::VOffsetT = 174;
   pub const VT_SCENE3D: ::flatbuffers::VOffsetT = 176;
+  pub const VT_SHAPE_SVG_PATH: ::flatbuffers::VOffsetT = 178;
+  pub const VT_SHAPE_LINE_ARROW_START: ::flatbuffers::VOffsetT = 180;
+  pub const VT_SHAPE_LINE_ARROW_END: ::flatbuffers::VOffsetT = 182;
+  pub const VT_SHAPE_ANIM_KIND: ::flatbuffers::VOffsetT = 184;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -4029,6 +4045,7 @@ impl<'a> KitSnapshot<'a> {
     builder.add_control_value(args.control_value);
     builder.add_control_max(args.control_max);
     builder.add_control_min(args.control_min);
+    if let Some(x) = args.shape_svg_path { builder.add_shape_svg_path(x); }
     if let Some(x) = args.scene3d { builder.add_scene3d(x); }
     builder.add_control_pad_left(args.control_pad_left);
     builder.add_control_pad_bottom(args.control_pad_bottom);
@@ -4093,6 +4110,9 @@ impl<'a> KitSnapshot<'a> {
     builder.add_design_height(args.design_height);
     builder.add_design_width(args.design_width);
     builder.add_cal_year(args.cal_year);
+    builder.add_shape_anim_kind(args.shape_anim_kind);
+    builder.add_shape_line_arrow_end(args.shape_line_arrow_end);
+    builder.add_shape_line_arrow_start(args.shape_line_arrow_start);
     builder.add_cal_today(args.cal_today);
     builder.add_cal_days_in_month(args.cal_days_in_month);
     builder.add_cal_first_weekday(args.cal_first_weekday);
@@ -4726,6 +4746,34 @@ impl<'a> KitSnapshot<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<KitScene3d>>(KitSnapshot::VT_SCENE3D, None)}
   }
+  #[inline]
+  pub fn shape_svg_path(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(KitSnapshot::VT_SHAPE_SVG_PATH, None)}
+  }
+  #[inline]
+  pub fn shape_line_arrow_start(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(KitSnapshot::VT_SHAPE_LINE_ARROW_START, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn shape_line_arrow_end(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(KitSnapshot::VT_SHAPE_LINE_ARROW_END, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn shape_anim_kind(&self) -> u8 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u8>(KitSnapshot::VT_SHAPE_ANIM_KIND, Some(0)).unwrap()}
+  }
 }
 
 impl ::flatbuffers::Verifiable for KitSnapshot<'_> {
@@ -4821,6 +4869,10 @@ impl ::flatbuffers::Verifiable for KitSnapshot<'_> {
      .visit_field::<u8>("cal_days_in_month", Self::VT_CAL_DAYS_IN_MONTH, false)?
      .visit_field::<u8>("cal_today", Self::VT_CAL_TODAY, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<KitScene3d>>("scene3d", Self::VT_SCENE3D, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("shape_svg_path", Self::VT_SHAPE_SVG_PATH, false)?
+     .visit_field::<bool>("shape_line_arrow_start", Self::VT_SHAPE_LINE_ARROW_START, false)?
+     .visit_field::<bool>("shape_line_arrow_end", Self::VT_SHAPE_LINE_ARROW_END, false)?
+     .visit_field::<u8>("shape_anim_kind", Self::VT_SHAPE_ANIM_KIND, false)?
      .finish();
     Ok(())
   }
@@ -4913,6 +4965,10 @@ pub struct KitSnapshotArgs<'a> {
     pub cal_days_in_month: u8,
     pub cal_today: u8,
     pub scene3d: Option<::flatbuffers::WIPOffset<KitScene3d<'a>>>,
+    pub shape_svg_path: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub shape_line_arrow_start: bool,
+    pub shape_line_arrow_end: bool,
+    pub shape_anim_kind: u8,
 }
 impl<'a> Default for KitSnapshotArgs<'a> {
   #[inline]
@@ -5005,6 +5061,10 @@ impl<'a> Default for KitSnapshotArgs<'a> {
       cal_days_in_month: 30,
       cal_today: 1,
       scene3d: None,
+      shape_svg_path: None,
+      shape_line_arrow_start: false,
+      shape_line_arrow_end: false,
+      shape_anim_kind: 0,
     }
   }
 }
@@ -5363,6 +5423,22 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> KitSnapshotBuilder<'a, 'b, A>
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<KitScene3d>>(KitSnapshot::VT_SCENE3D, scene3d);
   }
   #[inline]
+  pub fn add_shape_svg_path(&mut self, shape_svg_path: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(KitSnapshot::VT_SHAPE_SVG_PATH, shape_svg_path);
+  }
+  #[inline]
+  pub fn add_shape_line_arrow_start(&mut self, shape_line_arrow_start: bool) {
+    self.fbb_.push_slot::<bool>(KitSnapshot::VT_SHAPE_LINE_ARROW_START, shape_line_arrow_start, false);
+  }
+  #[inline]
+  pub fn add_shape_line_arrow_end(&mut self, shape_line_arrow_end: bool) {
+    self.fbb_.push_slot::<bool>(KitSnapshot::VT_SHAPE_LINE_ARROW_END, shape_line_arrow_end, false);
+  }
+  #[inline]
+  pub fn add_shape_anim_kind(&mut self, shape_anim_kind: u8) {
+    self.fbb_.push_slot::<u8>(KitSnapshot::VT_SHAPE_ANIM_KIND, shape_anim_kind, 0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> KitSnapshotBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     KitSnapshotBuilder {
@@ -5467,6 +5543,10 @@ impl ::core::fmt::Debug for KitSnapshot<'_> {
       ds.field("cal_days_in_month", &self.cal_days_in_month());
       ds.field("cal_today", &self.cal_today());
       ds.field("scene3d", &self.scene3d());
+      ds.field("shape_svg_path", &self.shape_svg_path());
+      ds.field("shape_line_arrow_start", &self.shape_line_arrow_start());
+      ds.field("shape_line_arrow_end", &self.shape_line_arrow_end());
+      ds.field("shape_anim_kind", &self.shape_anim_kind());
       ds.finish()
   }
 }

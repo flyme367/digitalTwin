@@ -16,6 +16,12 @@
       "underline": false,
       "line-through": false
     },
+    "background": true,
+    "background-color": "#F8FAFCE6",
+    "border": true,
+    "border-color": "#E2E8F0FF",
+    "border-width": 1,
+    "border-radius": 6,
     "show-weekday": false
   },
   "type": "widget.basic.timer-v2",

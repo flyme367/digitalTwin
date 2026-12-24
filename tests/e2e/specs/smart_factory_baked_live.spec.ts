@@ -31,7 +31,8 @@ function readGlb(filename: string) {
   const end = 20 + data.readUInt32LE(12);
   const json = JSON.parse(data.toString("utf8", 20, end)) as {
     images: { name: string; bufferView: number }[];
-    bufferViews: { byteOffset?: number; byteLength: number }[];
+    bufferViews: { byteOffset?: number; byteLength: number; byteStride?: number }[];
+    accessors: { componentType: number; bufferView: number; byteOffset?: number; count: number; type: string }[];
     materials: {
       name: string;
       emissiveTexture?: { index: number; texCoord?: number };
@@ -39,10 +40,14 @@ function readGlb(filename: string) {
     }[];
     meshes: { primitives: { material: number }[] }[];
     textures: { source: number }[];
-    nodes: { name: string; mesh?: number; translation?: number[] }[];
+    nodes: { name: string; mesh?: number; translation?: number[]; rotation?: number[] }[];
     scene: number;
     scenes: { nodes: number[] }[];
-    animations: { name: string; channels: { target: { node: number; path: string } }[] }[];
+    animations: {
+      name: string;
+      channels: { sampler: number; target: { node: number; path: string } }[];
+      samplers: { output: number }[];
+    }[];
   };
   const bin = data.subarray(end + 8);
   function textureBytes(index: number) {
@@ -51,7 +56,21 @@ function readGlb(filename: string) {
     const start = view.byteOffset ?? 0;
     return bin.subarray(start, start + view.byteLength);
   }
-  return { json, textureBytes };
+  function translations(node: string) {
+    const clip = json.animations[0]!;
+    const channel = clip.channels.find(({ target }) =>
+      json.nodes[target.node]!.name === node && target.path === "translation",
+    )!;
+    const accessor = json.accessors[clip.samplers[channel.sampler]!.output]!;
+    expect([accessor.type, accessor.componentType]).toEqual(["VEC3", 5126]);
+    const view = json.bufferViews[accessor.bufferView]!;
+    const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+    return Array.from({ length: accessor.count }, (_, i) => {
+      const offset = start + i * (view.byteStride ?? 12);
+      return { x: bin.readFloatLE(offset), z: bin.readFloatLE(offset + 8) };
+    });
+  }
+  return { json, textureBytes, translations };
 }
 
 test("factory GLBs embed the graded UV1 deck and a single synchronized gate clip", () => {
@@ -71,7 +90,7 @@ test("factory GLBs embed the graded UV1 deck and a single synchronized gate clip
       expect(users, `UV1 lightmap shared by unrelated geometry on ${mat.name}`).toHaveLength(1);
     }
 
-    const gate = readGlb(`gate_${mode}.glb`).json;
+    const { json: gate, translations } = readGlb(`gate_${mode}.glb`);
     expect(gate.animations.map((a) => a.name)).toEqual(["GateCycle"]);
     const channels = gate.animations[0]!.channels.map(({ target }) =>
       [gate.nodes[target.node]!.name, target.path],
@@ -79,6 +98,20 @@ test("factory GLBs embed the graded UV1 deck and a single synchronized gate clip
     expect(channels).toEqual(expect.arrayContaining([
       ["gate_hinge", "rotation"], ["gate_truck", "translation"], ["gate_truck", "rotation"],
     ]));
+    // The cab mesh faces +X. Its local quarter turn must point it into
+    // the factory (-Z in glTF), then the truck turns left and parks.
+    const cab = gate.nodes.find(({ name }) => name === "shuttle_truck_cab")!;
+    const [, y, , w] = cab.rotation!;
+    expect(2 * y! * w!).toBeCloseTo(1);
+    const entry = translations("gate_truck");
+    expect(entry[0]!.z).toBeGreaterThan(3);
+    // Check the inbound lane only. Once the rear axle clears the gate,
+    // the cab swings a little wider than the final parking position.
+    const lane = entry.filter((p) => p.z >= -2);
+    expect(lane.every((p, i) => !i || p.z <= lane[i - 1]!.z + 1e-5)).toBe(true);
+    expect(entry.filter((p, i) => i > 0 && p.z < 0 && entry[i - 1]!.z >= 0)).toHaveLength(1);
+    expect(entry.at(-1)!.z).toBeLessThan(-3);
+    expect(entry.at(-1)!.x).toBeLessThan(-4);
   }
 });
 
@@ -128,28 +161,38 @@ const BOARDS = [
 // lattice and a hazy mountain backdrop can still have a high mean luminance.
 function assertFactoryDetail(png: Buffer): void {
   const { data, width, height } = PNG.sync.read(png);
+  // Compare adjacent pixels at the test viewport's scale, including on HiDPI.
+  const step = Math.max(1, Math.round(width / 1280));
+  const lumaAt = (i: number) => 0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!;
   const sample = (x0: number, y0: number, x1: number, y1: number) => {
-    let sum = 0, squared = 0, blue = 0, amber = 0, count = 0;
-    for (let y = Math.floor(height * y0); y < Math.floor(height * y1); y++) {
-      for (let x = Math.floor(width * x0); x < Math.floor(width * x1); x++) {
+    let sum = 0, squared = 0, blue = 0, amber = 0, edges = 0, count = 0;
+    for (let y = Math.max(step, Math.floor(height * y0)); y < Math.floor(height * y1); y++) {
+      for (let x = Math.max(step, Math.floor(width * x0)); x < Math.floor(width * x1); x++) {
         const i = (y * width + x) * 4;
-        const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
-        const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        const r = data[i]!, b = data[i + 2]!;
+        const luma = lumaAt(i);
         sum += luma;
         squared += luma * luma;
+        const dx = Math.abs(luma - lumaAt(i - 4 * step));
+        const dy = Math.abs(luma - lumaAt(i - 4 * step * width));
+        if (dx + dy > 50) edges++;
         if (b - r > 130) blue++;
         if (r - b > 130) amber++;
         count++;
       }
     }
     const contrast = Math.sqrt(Math.max(0, squared / count - (sum / count) ** 2));
-    return { contrast, blue: blue / count, amber: amber / count };
+    return { contrast, blue: blue / count, amber: amber / count, edges: edges / count };
   };
   const ridge = sample(0.24, 0.08, 0.32, 0.21);
   const towers = sample(0.45, 0.303, 0.64, 0.51);
   expect(ridge.contrast, "ridge and wind turbine must remain distinct").toBeGreaterThan(13);
   expect(towers.blue, "blue tower washed out").toBeGreaterThan(0.11);
   expect(towers.amber, "amber tower washed out").toBeGreaterThan(0.12);
+  // Inside the blue tower, excluding its rim and the stack. Defocus can
+  // erase these fine lines even when both tower colors still pass.
+  const lattice = sample(0.465, 0.34, 0.489, 0.487);
+  expect(lattice.edges, "cooling tower lattice has lost fine detail").toBeGreaterThan(0.08);
 }
 
 interface PngStats {
@@ -586,17 +629,26 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
               `${presetId} must move camera away from clean overview`,
             ).not.toBe(statsByLabel.get("暗色纯净")!.hash);
             if (presetId === "preset-gate") {
-              // Ignore traffic on the foreground road. The gate and the shuttle
-              // have short idle phases, so sample across the two-second hold.
-              await page.waitForTimeout(1_600);
+              // Wait for a lowered arm above an empty lane. Exclude traffic
+              // on the foreground road and watch beyond the old idle phase.
+              await expect.poll(async () => {
+                const frame = await page.screenshot();
+                const arm = await samplePngRegionRgb(page, frame, 738, 359, 35, 5);
+                const lane = await samplePngRegionRgb(page, frame, 717, 387, 146, 111);
+                // The blue trailer is much more saturated than the pavement,
+                // even when the exposure changes after a board switch.
+                return arm.g > 130 && lane.b < 2 * lane.g;
+              }, { timeout: 30_000 }).toBe(true);
+              const parked = await page.screenshot();
+              await page.waitForTimeout(3_000);
               const mid = await page.screenshot({ fullPage: false });
-              await page.waitForTimeout(1_600);
+              await page.waitForTimeout(3_000);
               const end = await page.screenshot({ fullPage: false });
               const delta = Math.max(
-                await regionMeanAbsDiff(page, shot, mid, 560, 160, 410, 275),
-                await regionMeanAbsDiff(page, shot, end, 560, 160, 410, 275),
+                await regionMeanAbsDiff(page, parked, mid, 560, 160, 410, 275),
+                await regionMeanAbsDiff(page, parked, end, 560, 160, 410, 275),
               );
-              expect(delta, "the gate or the shuttle must move").toBeGreaterThan(0.75);
+              expect(delta, "the truck must stay inside after entry").toBeLessThan(0.75);
             }
             if (presetId === "preset-roofs") {
               const roofMirror = await samplePngRegionRgb(page, shot, 470, 545, 250, 80);
@@ -944,8 +996,10 @@ test.describe("Smart Factory Baked 3D Template Live Render", () => {
       ).toBeGreaterThan(85);
 
       // WebGPU vs WebGL2 dark far-ground brightness convergence (SSR post-fog specular guard).
-      const gpuFar = await samplePngRegionRgb(page, darkPng, 620, 128, 40, 14);
-      const gl2Far = await samplePngRegionRgb(gl2Page, gl2DarkPng, 620, 128, 40, 14);
+      // The plume at the center moves between captures. Sample the open
+      // ground just above the spherical tanks, left of the smokestack.
+      const gpuFar = await samplePngRegionRgb(page, darkPng, 530, 108, 40, 14);
+      const gl2Far = await samplePngRegionRgb(gl2Page, gl2DarkPng, 530, 108, 40, 14);
       const gpuFarLuma = 0.2126 * gpuFar.r + 0.7152 * gpuFar.g + 0.0722 * gpuFar.b;
       const gl2FarLuma = 0.2126 * gl2Far.r + 0.7152 * gl2Far.g + 0.0722 * gl2Far.b;
       expect(

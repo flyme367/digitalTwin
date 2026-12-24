@@ -21,7 +21,7 @@ import {
   TWIN_3D_PRESETS,
   getTwin3DSecondaryCategories,
   getTwin3DTertiaryTags,
-} from "@/lib/editorTypes"
+} from "@/lib/twin3dCatalog"
 import { SHANHAIBI_SYNCED_MATERIALS } from "@/lib/twin3dMaterialCatalogData"
 import {
   CanvasDocumentSnapshot,

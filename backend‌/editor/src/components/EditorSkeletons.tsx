@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { CanvasLoadingOverlay, type CanvasLoadingStage } from "@/components/CanvasLoadingOverlay"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
+import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -328,7 +328,7 @@ export function EditorShellSkeleton({
 }
 
 export function WorkspaceGridSkeleton({
-  count = 6,
+  count = 5,
   className,
 }: {
   count?: number
@@ -339,20 +339,25 @@ export function WorkspaceGridSkeleton({
       <output className="sr-only">正在加载项目</output>
       <div className={cn("workspace-grid", className)} aria-hidden="true">
         {Array.from({ length: count }, (_, index) => (
-          <Card key={index} className="project-card overflow-hidden">
-            <CardContent className="p-0">
-              <Skeleton className="dt-skeleton-subtle aspect-video w-full rounded-none" />
-            </CardContent>
-            <CardHeader className="gap-2">
-              <Skeleton className="dt-skeleton-strong h-4 w-2/3 rounded-[5px]" />
-              <Skeleton className="dt-skeleton-subtle h-3 w-1/2 rounded-[4px]" />
-            </CardHeader>
-            <CardFooter className="justify-between gap-2">
+          <Card key={index} className="project-card project-card-v2">
+            <div className="project-card-head-v2">
+              <Skeleton className="dt-skeleton-strong h-3.5 w-2/3 rounded-[3px]" />
               <div className="flex items-center gap-1.5">
-                <Skeleton className="h-5 w-12 rounded-[4px]" />
-                <Skeleton className="dt-skeleton-subtle h-5 w-10 rounded-[4px]" />
+                <Skeleton className="dt-skeleton-subtle size-3.5 rounded-[2px]" />
+                <Skeleton className="dt-skeleton-subtle size-3.5 rounded-[2px]" />
+                <Skeleton className="dt-skeleton-subtle size-3.5 rounded-[2px]" />
               </div>
-              <Skeleton className="dt-skeleton-strong h-6 w-14 rounded-[4px]" />
+            </div>
+            <CardContent className="p-0">
+              <Skeleton className="dt-skeleton-subtle aspect-video w-full rounded-[6px]" />
+            </CardContent>
+            <div className="project-card-meta-row">
+              <Skeleton className="dt-skeleton-subtle h-2.5 w-16 rounded-full" />
+              <Skeleton className="dt-skeleton-subtle h-2.5 w-9 rounded-full" />
+            </div>
+            <CardFooter className="project-card-footer-v2">
+              <Skeleton className="h-4 w-16 rounded-[3px]" />
+              <Skeleton className="dt-skeleton-strong h-4 w-12 rounded-[3px]" />
             </CardFooter>
           </Card>
         ))}

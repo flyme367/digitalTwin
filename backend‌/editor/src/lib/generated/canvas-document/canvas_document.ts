@@ -50,6 +50,8 @@ export { Rgb, RgbT } from './rgb.js';
 export { Rgba, RgbaT } from './rgba.js';
 export { SceneView } from './scene-view.js';
 export { TextAlign } from './text-align.js';
+export { TextReportCellStyle, TextReportCellStyleT } from './text-report-cell-style.js';
+export { TextReportMerge, TextReportMergeT } from './text-report-merge.js';
 export { TextRow, TextRowT } from './text-row.js';
 export { TextWord, TextWordT } from './text-word.js';
 export { TwinAlphaBlendMode } from './twin-alpha-blend-mode.js';

@@ -1,7 +1,9 @@
 //! Flat binary wire codec (`DTLB` v1) for zero-JSON cross-boundary exchange between Bevy WASM
 //! and the Wasmoon Web Worker (`ArrayBuffer` Transferable zero-copy) as well as native tooling.
 
-use std::{collections::HashMap, fmt};
+use std::fmt;
+
+use bevy::platform::collections::{HashMap, hash_map::Entry};
 
 use crate::protocol::{
     AlarmSeverity, AnimationControlAction, LuaScriptSource, NodePatchCommand, NodeSnapshotEntry,
@@ -111,13 +113,14 @@ struct StringInterner<'a> {
 
 impl<'a> StringInterner<'a> {
     fn intern(&mut self, value: &'a str) -> u32 {
-        if let Some(&idx) = self.map.get(value) {
-            return idx;
+        match self.map.entry(value) {
+            Entry::Occupied(occ) => *occ.get(),
+            Entry::Vacant(vac) => {
+                let idx = u32::try_from(self.entries.len()).unwrap_or(u32::MAX - 1);
+                self.entries.push(value);
+                *vac.insert(idx)
+            }
         }
-        let idx = u32::try_from(self.entries.len()).unwrap_or(u32::MAX - 1);
-        self.entries.push(value);
-        self.map.insert(value, idx);
-        idx
     }
 
     fn intern_opt(&mut self, value: Option<&'a str>) -> u32 {

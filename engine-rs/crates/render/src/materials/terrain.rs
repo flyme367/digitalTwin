@@ -5,7 +5,7 @@
 use std::{
     collections::VecDeque,
     sync::{
-        Arc, Condvar, Mutex, OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
@@ -23,6 +23,8 @@ use digitaltwin_scene::{
     TwinBrushStroke, TwinGisTerrainProvider, TwinNodePayload, TwinPropValue, TwinSceneNode,
     TwinTerrainFlattenZone,
 };
+#[cfg(not(target_arch = "wasm32"))]
+use parking_lot::{Condvar, Mutex};
 
 use crate::{
     asset_hub::BinaryAssetHub,
@@ -1373,6 +1375,74 @@ impl TerrainHeightmapSnapshot {
             format: image.texture_descriptor.format,
             bytes: data.as_slice().into(),
         })
+    }
+
+    /// Decodes a Mapbox Terrain-RGB or AWS Terrarium encoded RGBA8/RGB8 image into a normalized
+    /// `R32Float` heightmap snapshot using [`crate::gis::terrain_gis::decode_terrain_rgb_height`] (`DEF-TWIN-04`).
+    ///
+    /// Returns `(snapshot, elevation_range_meters)`.
+    #[must_use]
+    pub fn from_terrain_rgb_image(
+        image: &Image,
+        encoding: crate::gis::terrain_gis::TerrainRgbEncoding,
+    ) -> Option<(Self, f32)> {
+        if !Self::is_image_ready(image) {
+            return None;
+        }
+        let data = image.data.as_ref()?;
+        let width = image.texture_descriptor.size.width as usize;
+        let height = image.texture_descriptor.size.height as usize;
+        let pixel_count = width.checked_mul(height)?;
+        let stride = match image.texture_descriptor.format {
+            TextureFormat::Rgba8Unorm
+            | TextureFormat::Rgba8UnormSrgb
+            | TextureFormat::Bgra8Unorm
+            | TextureFormat::Bgra8UnormSrgb => 4_usize,
+            _ => return None,
+        };
+        if data.len() < pixel_count.checked_mul(stride)? {
+            return None;
+        }
+        let is_bgra = matches!(
+            image.texture_descriptor.format,
+            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
+        );
+        let mut meters = Vec::with_capacity(pixel_count);
+        let mut min_m = f32::INFINITY;
+        let mut max_m = f32::NEG_INFINITY;
+        for chunk in data.chunks_exact(stride).take(pixel_count) {
+            let (r, g, b) = if is_bgra {
+                (chunk[2], chunk[1], chunk[0])
+            } else {
+                (chunk[0], chunk[1], chunk[2])
+            };
+            let h = crate::gis::terrain_gis::decode_terrain_rgb_height(encoding, r, g, b);
+            if h.is_finite() {
+                min_m = min_m.min(h);
+                max_m = max_m.max(h);
+                meters.push(h);
+            } else {
+                meters.push(0.0);
+            }
+        }
+        if !min_m.is_finite() || !max_m.is_finite() {
+            return None;
+        }
+        let range = (max_m - min_m).max(1e-3);
+        let mut out_bytes = Vec::with_capacity(pixel_count * 4);
+        for h in meters {
+            let norm = ((h - min_m) / range).clamp(0.0, 1.0);
+            out_bytes.extend_from_slice(&norm.to_le_bytes());
+        }
+        Some((
+            Self {
+                width,
+                height,
+                format: TextureFormat::R32Float,
+                bytes: out_bytes.into_boxed_slice(),
+            },
+            range,
+        ))
     }
 
     /// Parses a ShanHaiBi `高度Json路径` (`terrain-json-path`) JSON heightfield payload into a
@@ -3478,12 +3548,9 @@ impl TerrainWorkerPool {
                     .spawn(move || {
                         loop {
                             let job = {
-                                let mut guard =
-                                    q.jobs.lock().expect("terrain worker queue mutex poisoned");
+                                let mut guard = q.jobs.lock();
                                 while guard.is_empty() {
-                                    guard =
-                                        q.cv.wait(guard)
-                                            .expect("terrain worker queue mutex poisoned");
+                                    q.cv.wait(&mut guard);
                                 }
                                 guard.pop_front()
                             };
@@ -3505,12 +3572,7 @@ impl TerrainWorkerPool {
     }
 
     fn submit(&self, job: TerrainWorkerJob) {
-        let mut guard = self
-            .queue
-            .jobs
-            .lock()
-            .expect("terrain worker queue mutex poisoned");
-        guard.push_back(job);
+        self.queue.jobs.lock().push_back(job);
         self.queue.cv.notify_one();
     }
 }
@@ -3549,9 +3611,6 @@ impl Drop for TerrainAsyncBuildTask {
 
 impl TerrainAsyncBuildTask {
     /// Spawns a non-blocking terrain build task according to `config`.
-    ///
-    /// # Panics
-    /// Panics only if an internal worker queue mutex was poisoned by a panic on another thread.
     #[must_use]
     pub fn spawn(
         spec: TerrainMeshBuildSpec,
@@ -3621,12 +3680,7 @@ impl TerrainAsyncBuildTask {
                     if worker_state.cancelled.load(Ordering::Relaxed) {
                         return;
                     }
-                    let mut slot = worker_state
-                        .result
-                        .lock()
-                        .expect("terrain job result mutex poisoned");
-                    *slot = Some(built);
-                    drop(slot);
+                    *worker_state.result.lock() = Some(built);
                     worker_state.finished.store(true, Ordering::Release);
                 }));
                 return Self {
@@ -3699,9 +3753,6 @@ impl TerrainAsyncBuildTask {
     ///
     /// Background-threaded tasks always report `0` main-thread vertex operations and resolve
     /// immediately once finished even when `frame_budget == 0`.
-    ///
-    /// # Panics
-    /// Panics only if an internal worker thread panicked while holding the result mutex.
     pub fn poll_with_budget(&mut self, frame_budget: usize) -> (usize, Option<BuiltTerrainMesh>) {
         match &mut self.backend {
             TerrainTaskBackend::FrameSliced { stepper, .. } => {
@@ -3720,21 +3771,13 @@ impl TerrainAsyncBuildTask {
                 if !state.finished.load(Ordering::Acquire) {
                     return (0, None);
                 }
-                let built = state
-                    .result
-                    .lock()
-                    .expect("terrain job result mutex poisoned")
-                    .take();
-                (0, built)
+                (0, state.result.lock().take())
             }
         }
     }
 
     /// Polls for completion (or advances one task-local frame-slice budget in `FrameSliced` mode),
     /// returning `Some(BuiltTerrainMesh)` once ready.
-    ///
-    /// # Panics
-    /// Panics only if an internal worker thread panicked while holding the result mutex.
     pub fn poll(&mut self) -> Option<BuiltTerrainMesh> {
         let default_budget = match &self.backend {
             TerrainTaskBackend::FrameSliced { vertex_budget, .. } => (*vertex_budget).max(1),
@@ -4470,7 +4513,7 @@ pub fn queue_terrain_in_place_update(
             let new_mat_handle =
                 world.resource_scope::<Assets<StandardMaterial>, _>(|world, mut materials| {
                     let binary_hub = world.get_resource::<BinaryAssetHub>();
-                    let mut local_map = std::collections::HashMap::new();
+                    let mut local_map = bevy::platform::collections::HashMap::new();
                     if let Some(mdef) = resolved.resolved_mat_def.as_ref() {
                         local_map.insert(mdef.id.as_str(), mdef);
                     }
@@ -6144,7 +6187,7 @@ mod tests {
             TwinMaterialDef, TwinMaterialKind, TwinNodeKind, TwinPbrMaterialConfig,
             TwinSceneDocument,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.insert_resource(Assets::<Mesh>::default())
@@ -6330,7 +6373,7 @@ mod tests {
 
     #[test]
     fn material_brush_water_channel_uses_water_material_with_builtin_bump() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::camera::visibility::RenderLayers;
 
@@ -6491,7 +6534,7 @@ mod tests {
 
     #[test]
     fn material_brush_mixed_water_and_layer_strokes_spawn_distinct_materials_and_conform() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::camera::visibility::RenderLayers;
 
@@ -6935,7 +6978,7 @@ mod tests {
 
     #[test]
     fn ecs_progressive_preview_upgrades_and_supersedes_with_late_heightmap_and_reconforms_brush() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument, TwinViewportShading};
@@ -7338,7 +7381,7 @@ mod tests {
 
     #[test]
     fn shallow_water_bed_recaptures_on_async_terrain_upgrade_and_in_place_dirty_rebuild() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -7541,7 +7584,7 @@ mod tests {
 
     #[test]
     fn mid_flight_dirty_rebuild_supersedes_stale_task_and_preserves_translated_world_bounds() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -7764,7 +7807,7 @@ mod tests {
 
     #[test]
     fn multi_entity_frame_sliced_budget_caps_total_per_frame_vertices_and_prevents_starvation() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -7959,7 +8002,7 @@ mod tests {
 
     #[test]
     fn parented_transform_group_conforms_brush_recaptures_shallow_water_and_tracks_group_moves() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -8229,7 +8272,7 @@ mod tests {
 
     #[test]
     fn ao_bake_cache_invalidates_and_rebakes_when_async_terrain_heightmap_upgrades_aabb() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -8378,7 +8421,7 @@ mod tests {
 
     #[test]
     fn heightmap_formats_rg8_rg16_f16_f32_lazy_stepper_and_set_heightmap_url_work() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
@@ -8861,7 +8904,7 @@ mod tests {
         // 2. Malformed non-empty JSON blob in BinaryAssetHub terminates resolve_pending_terrain_heightmaps cleanly
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::TwinSceneDocument;
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -9403,5 +9446,44 @@ mod tests {
 
         app.update();
         assert!(app.world().get_entity(ent).is_err());
+    }
+
+    #[test]
+    fn def_twin_04_terrain_rgb_image_decodes_mapbox_elevation_heightmap() {
+        // Mapbox Terrain-RGB formula: h = -10000 + ((R*65536 + G*256 + B) * 0.1)
+        // Encode h = 0.0m => 100_000 = (1 << 16) + (134 << 8) + 160 => RGB(1, 134, 160)
+        // Encode h = 500.0m => 105_000 = (1 << 16) + (154 << 8) + 40 => RGB(1, 154, 40)
+        let img = Image::new(
+            bevy::render::render_resource::Extent3d {
+                width: 2,
+                height: 2,
+                depth_or_array_layers: 1,
+            },
+            bevy::render::render_resource::TextureDimension::D2,
+            vec![
+                1, 134, 160, 255, // 0.0 m
+                1, 154, 40, 255, // 500.0 m
+                1, 134, 160, 255, // 0.0 m
+                1, 154, 40, 255, // 500.0 m
+            ],
+            bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+            bevy::asset::RenderAssetUsages::MAIN_WORLD,
+        );
+        let (snap, max_h) = TerrainHeightmapSnapshot::from_terrain_rgb_image(
+            &img,
+            crate::gis::terrain_gis::TerrainRgbEncoding::Mapbox,
+        )
+        .expect("Mapbox Terrain-RGB image must decode");
+        assert_eq!(snap.width, 2);
+        assert_eq!(snap.height, 2);
+        assert!(
+            (max_h - 500.0).abs() < 1.0,
+            "decoded elevation span must be ~500m, got {max_h}"
+        );
+        // Normalized R32Float samples: 0.0 m -> 0.0, 500.0 m -> 1.0
+        let s0 = f32::from_le_bytes(snap.bytes[0..4].try_into().expect("f32"));
+        let s1 = f32::from_le_bytes(snap.bytes[4..8].try_into().expect("f32"));
+        assert!(s0.abs() < 1e-3, "expected normalized 0.0, got {s0}");
+        assert!((s1 - 1.0).abs() < 1e-3, "expected normalized 1.0, got {s1}");
     }
 }

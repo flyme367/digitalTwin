@@ -1,8 +1,6 @@
 //! Dynamic/static sky dome, HDRI `Skybox`, `EnvironmentMapLight` IBL, hemisphere ambient dome,
 //! and night stars/lunar phase rendering (`F6.1`, `F6.4`).
 
-use std::collections::HashMap;
-
 use bevy::{
     asset::uuid_handle,
     camera::visibility::RenderLayers,
@@ -11,6 +9,7 @@ use bevy::{
     light::{EnvironmentMapLight, NotShadowCaster, NotShadowReceiver},
     mesh::MeshVertexBufferLayoutRef,
     pbr::{MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
         AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
@@ -19,6 +18,7 @@ use bevy::{
 };
 use digitaltwin_scene::{TwinExposureMode, TwinIblSource, TwinSkySettings, TwinSkyType};
 
+use crate::postfx::quality::daylight_lighting_scale;
 use crate::postfx::{
     SceneRuntimeClock, compute_auto_exposure_lighting_scale, compute_solar_lighting,
     compute_true_sun_direction, parse_hex_color,
@@ -315,6 +315,7 @@ pub fn sync_sky_and_ibl<F: QueryFilter>(
     let top_s = top_col.to_srgba();
     let bot_s = bot_col.to_srgba();
     let elev = clock.solar_elevation_rad(input.slot);
+    let daylight_scale = daylight_lighting_scale(elev);
     let night_depth = if solar.is_night {
         (-elev / 1.186_823_9).clamp(0.0, 1.0)
     } else {
@@ -528,8 +529,13 @@ pub fn sync_sky_and_ibl<F: QueryFilter>(
                 sky_intensity,
             )
         };
-        let brightness =
-            (eff_intensity * 950.0 * sky_alpha * auto_secondary_scale).clamp(0.0, 100_000.0);
+        let sky_light = if sky.sun.affect_sky {
+            daylight_scale
+        } else {
+            1.0
+        };
+        let brightness = (eff_intensity * 950.0 * sky_alpha * auto_secondary_scale * sky_light)
+            .clamp(0.0, 100_000.0);
         let skybox_rot = Quat::IDENTITY;
         let key = CachedSkyboxKey {
             image_id: bundle.skybox.id(),
@@ -606,7 +612,13 @@ pub fn sync_sky_and_ibl<F: QueryFilter>(
             } else {
                 650.0
             };
-            let intensity = (ibl_gain * base_scale * auto_secondary_scale).clamp(0.0, 25_000.0);
+            let sky_light = if sky.ibl.source == TwinIblSource::Sky {
+                daylight_scale
+            } else {
+                1.0
+            };
+            let intensity =
+                (ibl_gain * base_scale * auto_secondary_scale * sky_light).clamp(0.0, 25_000.0);
             let key = CachedEnvMapKey {
                 diffuse_id: bundle.diffuse_ibl.id(),
                 specular_id: bundle.specular_ibl.id(),
@@ -1302,9 +1314,11 @@ mod tests {
             .entity(cam_entity)
             .get::<EnvironmentMapLight>()
             .expect("sky IBL active");
+        let elevation = world.resource::<SceneRuntimeClock>().solar_elevation_rad(0);
+        let night_intensity = 1.5 * 180.0 * daylight_lighting_scale(elevation);
         assert!(
-            (env_light.intensity - 270.0).abs() < 1e-3,
-            "Sky IBL mode must use reflection_intensity (1.5 * 180 = 270) ignoring diffuse=0, got {}",
+            (env_light.intensity - night_intensity).abs() < 1e-3,
+            "Sky IBL must scale reflection intensity with the clock even when diffuse is zero, got {}",
             env_light.intensity
         );
 
@@ -1318,10 +1332,7 @@ mod tests {
     #[test]
     fn switching_from_static_hdr_sky_to_dynamic_removes_skybox_and_keeps_night_sun_below_horizon() {
         let mut world = World::new();
-        let mut clock = SceneRuntimeClock::default();
-        clock.slot_hours.insert(0, 22.0);
-        clock.slot_is_night.insert(0, true);
-        world.insert_resource(clock);
+        world.init_resource::<SceneRuntimeClock>();
         let mut hdr_reg = HdrCubemapRegistry::default();
         let mut images = Assets::<Image>::default();
         let eq = super::super::hdr_loader::DecodedHdrEquirect {
@@ -1396,9 +1407,11 @@ mod tests {
         };
 
         // 1. Static sky with uploaded HDRI attaches Skybox & HDRI IBL.
-        let mut sky = TwinSkySettings::default();
-        sky.sky_type = TwinSkyType::Static;
-        sky.hdri_url = Some(hdr_url.to_owned());
+        let mut sky = TwinSkySettings {
+            sky_type: TwinSkyType::Static,
+            hdri_url: Some(hdr_url.to_owned()),
+            ..Default::default()
+        };
         sky.ibl.source = TwinIblSource::Sky;
         sky.ibl.rotation_deg = 120.0;
         let st_static = run_with(&mut world, sky.clone());
@@ -1408,6 +1421,19 @@ mod tests {
             .get::<Skybox>()
             .expect("static sky attaches Skybox");
         assert_eq!(skybox.rotation, Quat::IDENTITY);
+        let day_brightness = skybox.brightness;
+        let day_ibl = world
+            .entity(cam_entity)
+            .get::<EnvironmentMapLight>()
+            .expect("static sky supplies environment lighting")
+            .intensity;
+        let mut clock = world.resource_mut::<SceneRuntimeClock>();
+        clock.slot_hours.insert(0, 22.0);
+        clock.slot_is_night.insert(0, true);
+        run_with(&mut world, sky.clone());
+        let night = world.entity(cam_entity);
+        assert!(night.get::<Skybox>().unwrap().brightness < day_brightness * 0.2);
+        assert!(night.get::<EnvironmentMapLight>().unwrap().intensity < day_ibl * 0.2);
 
         // 2. Switching back to Dynamic (with stale hdri_url still present) MUST remove Skybox,
         //    clear has_hdri_ibl for Sky IBL mode, spawn ProceduralSkyDome, and keep true sun below horizon at 22:00.

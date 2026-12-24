@@ -99,17 +99,28 @@ fn build_batched_gradient_bars_mesh(bars: &[BatchedGradientBarSpec]) -> Option<M
     if positions.is_empty() {
         return None;
     }
-    Some(
-        Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::default(),
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices)),
+    let tangents: Vec<[f32; 4]> = normals
+        .iter()
+        .map(|n| {
+            let nv = Vec3::from_array(*n);
+            let axis = if nv.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+            let t = axis.cross(nv).normalize_or(Vec3::X);
+            [t.x, t.y, t.z, 1.0]
+        })
+        .collect();
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
     )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(indices));
+    if mesh.generate_tangents().is_err() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    }
+    Some(mesh)
 }
 
 fn build_batched_dots_mesh(dots: &[(Vec3, [f32; 4])], radius: f32) -> Option<Mesh> {
@@ -157,17 +168,28 @@ fn build_batched_dots_mesh(dots: &[(Vec3, [f32; 4])], radius: f32) -> Option<Mes
     if positions.is_empty() {
         return None;
     }
-    Some(
-        Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::default(),
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices)),
+    let tangents: Vec<[f32; 4]> = normals
+        .iter()
+        .map(|n| {
+            let nv = Vec3::from_array(*n);
+            let axis = if nv.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+            let t = axis.cross(nv).normalize_or(Vec3::X);
+            [t.x, t.y, t.z, 1.0]
+        })
+        .collect();
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
     )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(indices));
+    if mesh.generate_tangents().is_err() {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    }
+    Some(mesh)
 }
 
 fn map_heatmap_alpha_mode(mode: TwinAlphaBlendMode, alpha_index: i32) -> AlphaMode {
@@ -409,8 +431,11 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         payload_bar_size,
         payload_bar_min_height,
         payload_bar_bloom_weight,
+        payload_bar_gradient_weight,
         payload_pos_offset,
         payload_rot_y_deg,
+        payload_bump_texture_url,
+        payload_opacity_texture_url,
     ) = match &ctx.node.payload {
         Some(TwinNodePayload::Heatmap {
             mode,
@@ -430,11 +455,11 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             bar_size,
             bar_min_height,
             bar_bloom_weight,
-            bar_gradient_weight: _,
+            bar_gradient_weight,
             position_offset,
             rotation_y_offset,
-            bump_texture_url: _,
-            opacity_texture_url: _,
+            bump_texture_url,
+            opacity_texture_url,
         }) => (
             *mode,
             *radius,
@@ -453,8 +478,11 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             *bar_size,
             *bar_min_height,
             *bar_bloom_weight,
+            *bar_gradient_weight,
             Vec3::from_array(*position_offset),
             *rotation_y_offset,
+            bump_texture_url.clone(),
+            opacity_texture_url.clone(),
         ),
         _ => {
             let mode = if prop_str(ctx.node, &["render-mode"])
@@ -513,8 +541,15 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 prop_f32(ctx.node, &["heatmap-bar-size"], 0.8),
                 prop_f32(ctx.node, &["heatmap-bar-min-height"], 0.2),
                 prop_f32(ctx.node, &["heatmap-bar-bloom-weight"], 0.4),
+                prop_f32(
+                    ctx.node,
+                    &["heatmap-bar-gradient-weight", "barGradientWeight"],
+                    1.0,
+                ),
                 Vec3::from_array(pos_off),
                 prop_f32(ctx.node, &["rotation-y-offset"], 0.0),
+                prop_str(ctx.node, &["bump-texture", "bumpTextureUrl"]).map(str::to_owned),
+                prop_str(ctx.node, &["opacity-texture", "opacityTextureUrl"]).map(str::to_owned),
             )
         }
     };
@@ -728,15 +763,34 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             let denom = safe_max_threshold;
             let safe_opacity = finite_clamp(ctx.node.opacity, 1.0, 0.1, 1.0);
             let grad_weight = finite_clamp(
-                prop_f32(
-                    ctx.node,
-                    &["heatmap-bar-gradient-weight", "barGradientWeight"],
-                    1.0,
-                ),
+                if payload_bar_gradient_weight.is_finite() {
+                    payload_bar_gradient_weight
+                } else {
+                    prop_f32(
+                        ctx.node,
+                        &["heatmap-bar-gradient-weight", "barGradientWeight"],
+                        1.0,
+                    )
+                },
                 1.0,
                 0.0,
                 1.0,
             );
+            let clean_bump_url = payload_bump_texture_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .map(str::to_owned);
+            let clean_opacity_url = payload_opacity_texture_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .map(str::to_owned);
+            // DEF-TWIN-21: match asset_hub.rs linear_keys registration (`linear = true`).
+            let bump_tex = clean_bump_url
+                .as_deref()
+                .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, true)));
+            let needs_opacity_composite = clean_opacity_url.is_some();
             let base_cool = sample_palette(&palette, 0.14);
 
             let mut bar_specs = Vec::with_capacity(samples.len());
@@ -780,6 +834,8 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 };
                 let bar_mat = ctx.materials.add(StandardMaterial {
                     base_color: Color::WHITE,
+                    base_color_texture: None,
+                    normal_map_texture: bump_tex.clone(),
                     emissive: LinearRgba::rgb(em.x, em.y, em.z),
                     perceptual_roughness: 0.28,
                     alpha_mode: AlphaMode::Blend,
@@ -798,6 +854,18 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                         is_root: false,
                     },
                 ));
+                if (clean_bump_url.is_some() && bump_tex.is_none()) || needs_opacity_composite {
+                    ecmd.insert(super::PendingPlottingMaterialTextures {
+                        material: bar_mat.clone(),
+                        normal_url: clean_bump_url,
+                        alpha_url: clean_opacity_url,
+                        normal_bound: bump_tex.is_some(),
+                        alpha_bound: !needs_opacity_composite,
+                        repeat_u: true,
+                        repeat_v: true,
+                        ..super::PendingPlottingMaterialTextures::default()
+                    });
+                }
                 apply_shadow_flags(&mut ecmd, ctx.node, false);
                 if alpha_index != 0 {
                     ecmd.insert(AlphaIndexSortOrder(alpha_index));
@@ -825,7 +893,7 @@ pub fn spawn_heatmap_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     use bevy::{camera::visibility::RenderLayers, prelude::*};
     use digitaltwin_scene::{

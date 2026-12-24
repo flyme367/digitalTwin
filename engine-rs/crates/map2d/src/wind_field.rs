@@ -8,6 +8,7 @@ use egui::{Color32, Painter, Rect, Stroke};
 use serde_json::Value;
 
 use crate::{
+    config::WeatherSample,
     proj::{Camera2d, GeoBounds},
     theme::parse_css_color,
 };
@@ -95,9 +96,10 @@ impl WindUvGrid {
 
     /// Parses a custom U/V JSON grid.
     ///
-    /// Supports either:
+    /// Supports:
     /// 1. `{ "nx": 4, "ny": 4, "bounds": [minLon, minLat, maxLon, maxLat], "u": [...], "v": [...] }`
     /// 2. GFS-style pair `[{ "header": { "nx", "ny", "lo1", "la1", "dx", "dy" }, "data": [...] }, ...]`
+    /// 3. Point UV sample array `[{ "lon": 120.2, "lat": 30.3, "u": 4.0, "v": -2.0 }, ...]`
     #[must_use]
     pub fn from_json(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
@@ -155,75 +157,228 @@ impl WindUvGrid {
                 v,
             });
         }
-        if let Some(arr) = val.as_array()
-            && arr.len() >= 2
-        {
-            let h0 = arr[0].get("header")?.as_object()?;
-            let nx = h0.get("nx")?.as_u64()? as usize;
-            let ny = h0.get("ny")?.as_u64()? as usize;
-            let expected = nx.checked_mul(ny)?;
-            if nx < 2 || ny < 2 || expected > 65_536 {
-                return None;
-            }
-            let lo1 = h0.get("lo1")?.as_f64().filter(|x| x.is_finite())?;
-            let la1 = h0.get("la1")?.as_f64().filter(|x| x.is_finite())?;
-            let dx = h0.get("dx")?.as_f64().filter(|x| x.is_finite())?.abs();
-            let dy_raw = h0.get("dy")?.as_f64().filter(|x| x.is_finite())?;
-            let dy = dy_raw.abs();
-            let min_lon = lo1;
-            let max_lon = lo1 + dx * (nx - 1) as f64;
-            let la_end = la1 - dy * (ny - 1) as f64;
-            let (min_lat, max_lat, north_to_south) = if let Some(la2) = h0
-                .get("la2")
-                .and_then(Value::as_f64)
-                .filter(|x| x.is_finite())
+        if let Some(arr) = val.as_array() {
+            if arr.len() >= 2
+                && let Some(grid) = Self::from_gfs_pair(arr)
             {
-                (la1.min(la2), la1.max(la2), la1 > la2)
-            } else if dy_raw < 0.0 {
-                let end = la1 + dy * (ny - 1) as f64;
-                (la1.min(end), la1.max(end), false)
-            } else {
-                // Standard GFS / leaflet-velocity layout starts at northernmost latitude `la1`
-                // and scans north-to-south (`iy = 0` -> `max_lat`).
-                (la_end.min(la1), la_end.max(la1), true)
-            };
-            let mut u: Vec<f32> = arr[0]
-                .get("data")?
-                .as_array()?
-                .iter()
-                .filter_map(|n| {
-                    let f = n.as_f64()? as f32;
-                    f.is_finite().then_some(f)
-                })
-                .collect();
-            let mut v: Vec<f32> = arr[1]
-                .get("data")?
-                .as_array()?
-                .iter()
-                .filter_map(|n| {
-                    let f = n.as_f64()? as f32;
-                    f.is_finite().then_some(f)
-                })
-                .collect();
-            if u.len() != expected || v.len() != expected || max_lon <= min_lon || max_lat <= min_lat {
-                return None;
+                return Some(grid);
             }
-            if north_to_south {
-                flip_rows_vertical(&mut u, nx, ny);
-                flip_rows_vertical(&mut v, nx, ny);
+            let points: Vec<(f64, f64, f32, f32)> = arr
+                .iter()
+                .filter_map(|item| {
+                    let obj = item.as_object()?;
+                    let lon = obj
+                        .get("lon")
+                        .or_else(|| obj.get("lng"))
+                        .or_else(|| obj.get("longitude"))
+                        .or_else(|| obj.get("x"))
+                        .and_then(Value::as_f64)
+                        .filter(|v| v.is_finite())?;
+                    let lat = obj
+                        .get("lat")
+                        .or_else(|| obj.get("latitude"))
+                        .or_else(|| obj.get("y"))
+                        .and_then(Value::as_f64)
+                        .filter(|v| v.is_finite())?;
+                    let u = obj
+                        .get("u")
+                        .or_else(|| obj.get("vx"))
+                        .or_else(|| obj.get("windU"))
+                        .and_then(Value::as_f64)
+                        .filter(|v| v.is_finite())? as f32;
+                    let v = obj
+                        .get("v")
+                        .or_else(|| obj.get("vy"))
+                        .or_else(|| obj.get("windV"))
+                        .and_then(Value::as_f64)
+                        .filter(|val| val.is_finite())? as f32;
+                    Some((lon, lat, u, v))
+                })
+                .collect();
+            if !points.is_empty() {
+                return Self::from_uv_points(&points);
+            }
+        }
+        None
+    }
+
+    fn from_gfs_pair(arr: &[Value]) -> Option<Self> {
+        let h0 = arr[0].get("header")?.as_object()?;
+        let nx = h0.get("nx")?.as_u64()? as usize;
+        let ny = h0.get("ny")?.as_u64()? as usize;
+        let expected = nx.checked_mul(ny)?;
+        if nx < 2 || ny < 2 || expected > 65_536 {
+            return None;
+        }
+        let lo1 = h0.get("lo1")?.as_f64().filter(|x| x.is_finite())?;
+        let la1 = h0.get("la1")?.as_f64().filter(|x| x.is_finite())?;
+        let dx = h0.get("dx")?.as_f64().filter(|x| x.is_finite())?.abs();
+        let dy_raw = h0.get("dy")?.as_f64().filter(|x| x.is_finite())?;
+        let dy = dy_raw.abs();
+        let min_lon = lo1;
+        let max_lon = lo1 + dx * (nx - 1) as f64;
+        let la_end = la1 - dy * (ny - 1) as f64;
+        let (min_lat, max_lat, north_to_south) = if let Some(la2) = h0
+            .get("la2")
+            .and_then(Value::as_f64)
+            .filter(|x| x.is_finite())
+        {
+            (la1.min(la2), la1.max(la2), la1 > la2)
+        } else if dy_raw < 0.0 {
+            let end = la1 + dy * (ny - 1) as f64;
+            (la1.min(end), la1.max(end), false)
+        } else {
+            // Standard GFS / leaflet-velocity layout starts at northernmost latitude `la1`
+            // and scans north-to-south (`iy = 0` -> `max_lat`).
+            (la_end.min(la1), la_end.max(la1), true)
+        };
+        let mut u: Vec<f32> = arr[0]
+            .get("data")?
+            .as_array()?
+            .iter()
+            .filter_map(|n| {
+                let f = n.as_f64()? as f32;
+                f.is_finite().then_some(f)
+            })
+            .collect();
+        let mut v: Vec<f32> = arr[1]
+            .get("data")?
+            .as_array()?
+            .iter()
+            .filter_map(|n| {
+                let f = n.as_f64()? as f32;
+                f.is_finite().then_some(f)
+            })
+            .collect();
+        if u.len() != expected || v.len() != expected || max_lon <= min_lon || max_lat <= min_lat {
+            return None;
+        }
+        if north_to_south {
+            flip_rows_vertical(&mut u, nx, ny);
+            flip_rows_vertical(&mut v, nx, ny);
+        }
+        Some(Self {
+            nx,
+            ny,
+            min_lon,
+            max_lon,
+            min_lat,
+            max_lat,
+            u,
+            v,
+        })
+    }
+
+    /// Synthesizes an inverse-distance-weighted U/V grid from scattered geographic `(lon, lat, u, v)` samples.
+    #[must_use]
+    pub fn from_uv_points(points: &[(f64, f64, f32, f32)]) -> Option<Self> {
+        let valid: Vec<(f64, f64, f32, f32)> = points
+            .iter()
+            .copied()
+            .filter(|(lon, lat, u, v)| {
+                lon.is_finite()
+                    && lat.is_finite()
+                    && lon.abs() <= 180.0
+                    && lat.abs() <= 90.0
+                    && u.is_finite()
+                    && v.is_finite()
+            })
+            .map(|(lon, lat, u, v)| (lon.clamp(-180.0, 180.0), lat.clamp(-85.0, 85.0), u, v))
+            .collect();
+        if valid.is_empty() {
+            return None;
+        }
+        if valid.len() == 1 {
+            let (lon, lat, u0, v0) = valid[0];
+            let u_c = u0.clamp(-50.0, 50.0);
+            let v_c = v0.clamp(-50.0, 50.0);
+            let min_lon = (lon - 2.0).max(-180.0);
+            let max_lon = (lon + 2.0).min(180.0);
+            let min_lat = (lat - 2.0).max(-85.0);
+            let max_lat = (lat + 2.0).min(85.0);
+            if max_lon <= min_lon || max_lat <= min_lat {
+                return None;
             }
             return Some(Self {
-                nx,
-                ny,
+                nx: 2,
+                ny: 2,
                 min_lon,
                 max_lon,
                 min_lat,
                 max_lat,
-                u,
-                v,
+                u: vec![u_c; 4],
+                v: vec![v_c; 4],
             });
         }
-        None
+        let mut min_lon = f64::INFINITY;
+        let mut max_lon = f64::NEG_INFINITY;
+        let mut min_lat = f64::INFINITY;
+        let mut max_lat = f64::NEG_INFINITY;
+        for &(lon, lat, _, _) in &valid {
+            min_lon = min_lon.min(lon);
+            max_lon = max_lon.max(lon);
+            min_lat = min_lat.min(lat);
+            max_lat = max_lat.max(lat);
+        }
+        let lon_span = (max_lon - min_lon).abs();
+        let lat_span = (max_lat - min_lat).abs();
+        let lon_pad = (lon_span * 0.15).max(if lon_span < 1e-3 { 2.0 } else { 0.5 });
+        let lat_pad = (lat_span * 0.15).max(if lat_span < 1e-3 { 2.0 } else { 0.5 });
+        min_lon = (min_lon - lon_pad).max(-180.0);
+        max_lon = (max_lon + lon_pad).min(180.0);
+        min_lat = (min_lat - lat_pad).max(-85.0);
+        max_lat = (max_lat + lat_pad).min(85.0);
+        if max_lon <= min_lon || max_lat <= min_lat {
+            return None;
+        }
+        let nx = 12usize;
+        let ny = 12usize;
+        let mut u = Vec::with_capacity(nx * ny);
+        let mut v = Vec::with_capacity(nx * ny);
+        for iy in 0..ny {
+            let lat = min_lat + (max_lat - min_lat) * (iy as f64 / (ny - 1) as f64);
+            for ix in 0..nx {
+                let lon = min_lon + (max_lon - min_lon) * (ix as f64 / (nx - 1) as f64);
+                let mut sum_w = 0.0_f64;
+                let mut sum_u = 0.0_f64;
+                let mut sum_v = 0.0_f64;
+                for &(plon, plat, pu, pv) in &valid {
+                    let dx = lon - plon;
+                    let dy = lat - plat;
+                    let d2 = dx * dx + dy * dy;
+                    let w = 1.0 / (d2 + 1e-4);
+                    sum_w += w;
+                    sum_u += w * f64::from(pu);
+                    sum_v += w * f64::from(pv);
+                }
+                u.push(((sum_u / sum_w) as f32).clamp(-50.0, 50.0));
+                v.push(((sum_v / sum_w) as f32).clamp(-50.0, 50.0));
+            }
+        }
+        Some(Self {
+            nx,
+            ny,
+            min_lon,
+            max_lon,
+            min_lat,
+            max_lat,
+            u,
+            v,
+        })
+    }
+
+    /// Synthesizes a U/V vector grid from data-bound [`WeatherSample`] entries that carry `(u, v)`.
+    #[must_use]
+    pub fn from_weather_samples(samples: &[WeatherSample]) -> Option<Self> {
+        let pts: Vec<(f64, f64, f32, f32)> = samples
+            .iter()
+            .filter_map(|s| {
+                let u = s.u.filter(|v| v.is_finite())? as f32;
+                let v = s.v.filter(|val| val.is_finite())? as f32;
+                (s.lon.is_finite() && s.lat.is_finite()).then_some((s.lon, s.lat, u, v))
+            })
+            .collect();
+        Self::from_uv_points(&pts)
     }
 
     /// Bilinearly interpolates wind velocity `(u, v)` at geographic coordinate `(lon, lat)`.
@@ -299,6 +454,8 @@ pub struct WindFieldParams<'a> {
     pub opacity: f32,
     /// Optional custom U/V JSON grid text.
     pub custom_uv_json: Option<&'a str>,
+    /// Optional data-bound meteorological samples (`weatherSamples`) used as U/V fallback.
+    pub weather_samples: &'a [WeatherSample],
 }
 
 /// Persistent per-layer wind simulation state.
@@ -306,7 +463,8 @@ pub struct WindFieldParams<'a> {
 pub struct WindFieldState {
     particles: Vec<WindParticle>,
     default_grid: WindUvGrid,
-    custom_grid: Option<(u64, WindUvGrid)>,
+    custom_source_hash: Option<u64>,
+    custom_grid: Option<WindUvGrid>,
     last_elapsed_sec: Option<f64>,
     rng: u64,
 }
@@ -316,6 +474,7 @@ impl Default for WindFieldState {
         Self {
             particles: Vec::new(),
             default_grid: WindUvGrid::east_asia_synoptic(),
+            custom_source_hash: None,
             custom_grid: None,
             last_elapsed_sec: None,
             rng: 0x9e37_79b9_7f4a_7c15,
@@ -348,22 +507,46 @@ impl WindFieldState {
         }
     }
 
-    fn active_grid(&mut self, custom_json: Option<&str>) -> &WindUvGrid {
-        if let Some(raw) = custom_json.map(str::trim).filter(|s| !s.is_empty()) {
-            let mut h = DefaultHasher::new();
-            raw.hash(&mut h);
-            let hash = h.finish();
-            let needs_parse = self.custom_grid.as_ref().is_none_or(|(prev, _)| *prev != hash);
-            if needs_parse {
-                self.custom_grid = WindUvGrid::from_json(raw).map(|g| (hash, g));
-            }
-            if let Some((_, ref g)) = self.custom_grid {
-                return g;
-            }
-        } else {
+    fn active_grid(
+        &mut self,
+        custom_json: Option<&str>,
+        weather_samples: &[WeatherSample],
+    ) -> &WindUvGrid {
+        let trimmed_json = custom_json.map(str::trim).filter(|s| !s.is_empty());
+        let has_uv_samples = weather_samples
+            .iter()
+            .any(|s| s.u.is_some_and(f64::is_finite) && s.v.is_some_and(f64::is_finite));
+        if trimmed_json.is_none() && !has_uv_samples {
+            self.custom_source_hash = None;
             self.custom_grid = None;
+            return &self.default_grid;
         }
-        &self.default_grid
+        let mut h = DefaultHasher::new();
+        trimmed_json.hash(&mut h);
+        has_uv_samples.hash(&mut h);
+        if has_uv_samples {
+            for s in weather_samples {
+                if let (Some(u), Some(v)) = (s.u, s.v)
+                    && s.lon.is_finite()
+                    && s.lat.is_finite()
+                    && u.is_finite()
+                    && v.is_finite()
+                {
+                    s.lon.to_bits().hash(&mut h);
+                    s.lat.to_bits().hash(&mut h);
+                    u.to_bits().hash(&mut h);
+                    v.to_bits().hash(&mut h);
+                }
+            }
+        }
+        let hash = h.finish();
+        if self.custom_source_hash != Some(hash) {
+            self.custom_source_hash = Some(hash);
+            self.custom_grid = trimmed_json
+                .and_then(WindUvGrid::from_json)
+                .or_else(|| has_uv_samples.then(|| WindUvGrid::from_weather_samples(weather_samples)).flatten());
+        }
+        self.custom_grid.as_ref().unwrap_or(&self.default_grid)
     }
 
     /// Advances all drifting particles along the bilinear U/V vector field by `dt` seconds.
@@ -374,6 +557,20 @@ impl WindFieldState {
         speed: f32,
         dt: f64,
         custom_uv_json: Option<&str>,
+    ) {
+        self.step_with_samples(bounds, count, speed, dt, custom_uv_json, &[]);
+    }
+
+    /// Advances all drifting particles along the bilinear U/V vector field by `dt` seconds,
+    /// falling back to `weather_samples` U/V records when `custom_uv_json` is empty or unparsable.
+    pub fn step_with_samples(
+        &mut self,
+        bounds: GeoBounds,
+        count: usize,
+        speed: f32,
+        dt: f64,
+        custom_uv_json: Option<&str>,
+        weather_samples: &[WeatherSample],
     ) {
         let target = count.clamp(MIN_PARTICLES, MAX_PARTICLES);
         while self.particles.len() < target {
@@ -391,15 +588,12 @@ impl WindFieldState {
         // Scale angular velocity visually proportional to viewport span so particles stay legible at any zoom.
         let deg_per_ms = (span_deg * 0.0085) * spd;
 
-        let _ = self.active_grid(custom_uv_json);
+        let _ = self.active_grid(custom_uv_json, weather_samples);
 
         for idx in 0..self.particles.len() {
             let (lon, lat, expired) = {
                 let p = &self.particles[idx];
-                let grid = self
-                    .custom_grid
-                    .as_ref()
-                    .map_or(&self.default_grid, |(_, g)| g);
+                let grid = self.custom_grid.as_ref().unwrap_or(&self.default_grid);
                 let (u, v) = grid.sample_uv(p.lon, p.lat);
                 let next_lon = p.lon + f64::from(u) * deg_per_ms * step_dt;
                 let next_lat = (p.lat + f64::from(v) * deg_per_ms * step_dt).clamp(-82.0, 82.0);
@@ -464,12 +658,13 @@ pub fn paint_wind_field(
         max_lat: south.max(north),
     };
 
-    state.step(
+    state.step_with_samples(
         bounds,
         params.particle_count,
         params.speed,
         dt,
         params.custom_uv_json,
+        params.weather_samples,
     );
 
     let col = parse_css_color(params.color_css, Color32::from_rgb(56, 189, 248));

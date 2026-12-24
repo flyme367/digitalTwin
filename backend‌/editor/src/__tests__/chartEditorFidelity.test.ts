@@ -277,7 +277,7 @@ test("chart code panel shows the component names and versions observed in the re
     ["基础折线图", "折线图", "0.0.2"],
     ["基础矩形图", "矩形图", "0.1.1"],
     ["T型分组柱状图", "分组柱状图", "0.1.1"],
-    ["Echarts二开基础示例", "ECharts二开", "0.0.1"],
+    ["ECharts二开基础示例", "ECharts二开", "0.0.1"],
   ] as const
 
   for (const [label, title, version] of cases) {

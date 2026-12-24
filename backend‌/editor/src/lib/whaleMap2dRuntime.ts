@@ -17,6 +17,7 @@
 import type { EditableLayer, WidgetConfig } from "@/lib/editorTypes"
 import type { TwinSceneNode } from "@/lib/twinSceneTypes"
 import { defaultMediaState } from "@/media/catalog"
+import { sanitizeOutOfBoundsIndexForVendor } from "@/lib/data/operations"
 import { filterConditionRows, type KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 
 export type WhaleMapImageryProtocol =
@@ -78,6 +79,8 @@ export type WhaleMap2dMarker = {
   size?: number
   iconUrl?: string
   popupLayerId?: string
+  popupContent?: string
+  tooltip?: string
   groupId?: string
   adcode?: string
 }
@@ -125,6 +128,7 @@ export type WhaleMap2dFlyline = {
   flyObjectSize?: [number, number]
   trailGlow?: boolean
   showLabel?: boolean
+  tooltip?: string
   popupLayerId?: string
 }
 
@@ -164,7 +168,7 @@ export type WhaleMap2dShape = {
   selectedFillColor?: string
   strokeColor?: string
   strokeWidth?: number
-  lineType?: "solid" | "dashed"
+  lineType?: "solid" | "dashed" | "dotted"
   dashLength?: number
   dashGap?: number
   showLabel?: boolean
@@ -235,6 +239,7 @@ export type WhaleMap2dOutlineDatum = {
   adcode?: string
   value: number
   lonLat?: [number, number]
+  tooltip?: string
 }
 
 export type WhaleMap2dRegionOverride = {
@@ -482,6 +487,8 @@ export type WhaleMap2dOutlineConfig = {
   padding?: WhaleMap2dOutlinePadding
   ranges: WhaleMap2dOutlineRange[]
   data: WhaleMap2dOutlineDatum[]
+  breathingData?: WhaleMap2dOutlineDatum[]
+  barData?: WhaleMap2dOutlineDatum[]
 }
 
 export type WhaleMap2dWeatherHeatmapConfig = {
@@ -663,7 +670,7 @@ export type WhaleMap2dShapeLayerStyle = {
   fillColor?: string
   hoverFillColor?: string
   selectedFillColor?: string
-  lineType?: "solid" | "dashed"
+  lineType?: "solid" | "dashed" | "dotted"
   dashLength?: number
   dashGap?: number
   strokeWidth?: number
@@ -686,7 +693,7 @@ export type WhaleMap2dVectorLayerStyle = {
   fillColor?: string
   hoverFillColor?: string
   selectedFillColor?: string
-  lineType?: "solid" | "dashed"
+  lineType?: "solid" | "dashed" | "dotted"
   strokeWidth?: number
   strokeColor?: string
   textSourceField?: string
@@ -741,6 +748,15 @@ export type WhaleMap2dDataBindings = {
   shapePointsField?: string
   shapeRadiusField?: string
   weatherDataField?: string
+}
+
+export type WhaleMap2dWeatherSample = {
+  lon: number
+  lat: number
+  value?: number
+  u?: number
+  v?: number
+  raw?: string
 }
 
 export type WhaleMap2dMeasureStyle = {
@@ -823,6 +839,7 @@ export type WhaleMap2dConfig = {
   weatherHeatmap?: WhaleMap2dWeatherHeatmapConfig
   weatherWave?: WhaleMap2dWeatherWaveConfig
   weatherIsoline?: WhaleMap2dWeatherIsolineConfig
+  weatherSamples?: WhaleMap2dWeatherSample[]
   adminLayerStyle?: WhaleMap2dAdminLayerStyle
   markerLayerStyle?: WhaleMap2dMarkerLayerStyle
   flylineLayerStyle?: WhaleMap2dFlylineLayerStyle
@@ -1355,6 +1372,12 @@ export function createShanHaiBiInitialGisConfig(presetId?: string): WhaleMap2dCo
  * Parse `WhaleMap2dConfig` from `layer.widgetConfig` (reading `widgetConfig.content` JSON envelope
  * and merging top-level `selectionIn`, `activeSelectionTransfer`, `mapArea`).
  */
+export function isWhaleMap2dLayer(
+  layer: EditableLayer | null | undefined,
+): layer is EditableLayer {
+  return Boolean(layer && layer.category === "map")
+}
+
 export function readWhaleMap2dConfig(
   layer: Pick<EditableLayer, "presetId" | "widgetConfig"> | undefined | null,
 ): WhaleMap2dConfig {
@@ -1519,6 +1542,8 @@ export function buildWhaleMapImageryServiceUrl(config: Pick<
     return `https://t0.tianditu.gov.cn/${layer}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${baseName}&STYLE=${style}&TILEMATRIXSET=${matrix}&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${tk}`
   }
   if (config.imageryProtocol === "mapbox-mvt") {
+    // Bevy/egui 2D canvas consumes rasterized tiles rather than raw `.pbf` glyphs/sprites,
+    // so Mapbox styles are requested via the official `@2x` high-DPI Styles Raster Tiles API.
     const rawStyle = config.mapboxStyleUrl.trim() || "mapbox://styles/mapbox/dark-v11"
     const stylePath = rawStyle.startsWith("mapbox://styles/")
       ? rawStyle.slice("mapbox://styles/".length)
@@ -2027,10 +2052,18 @@ export function buildWhaleMap2dTileUrl(
   if (cfg.imageryProtocol === "default") {
     return `/api/map2d/tile/${cfg.theme ?? "darkblue"}/${z}/${x}/${y}`
   }
-  const expanded = buildWhaleMapImageryServiceUrl(cfg)
+  const sub = ["a", "b", "c"][((x + y) >>> 0) % 3]!
+  const tdNode = ((x + y) >>> 0) % 8
+  const baseService = buildWhaleMapImageryServiceUrl(cfg)
+    .replace("https://t0.tianditu.gov.cn/", `https://t${tdNode}.tianditu.gov.cn/`)
+  const expanded = baseService
+    .replaceAll("{s}", sub)
     .replaceAll("{z}", String(z))
+    .replaceAll("{level}", String(z))
     .replaceAll("{x}", String(x))
+    .replaceAll("{col}", String(x))
     .replaceAll("{y}", String(y))
+    .replaceAll("{row}", String(y))
   if (!expanded) {
     return `/api/map2d/tile/${cfg.theme ?? "darkblue"}/${z}/${x}/${y}`
   }
@@ -2294,9 +2327,40 @@ export type Map2dDataHydrationContext = {
   conditionContext?: KitConditionContext
 }
 
-function parseFieldBindingRef(raw?: string): { sourceOrTable?: string; field: string } | null {
+export type ParsedMap2dFieldRef = {
+  sourceOrTable?: string
+  tableName?: string
+  field: string
+}
+
+export function parseMap2dFieldBindingRef(raw?: string): ParsedMap2dFieldRef | null {
   const trimmed = raw?.trim()
   if (!trimmed) return null
+  if (trimmed.includes("::")) {
+    const parts = trimmed.split("::").map((p) => p.trim()).filter(Boolean)
+    if (parts.length >= 3) {
+      return {
+        sourceOrTable: parts[0],
+        tableName: parts[1],
+        field: parts.slice(2).join("::"),
+      }
+    }
+    if (parts.length === 2) {
+      return {
+        sourceOrTable: parts[0],
+        field: parts[1]!,
+      }
+    }
+    return parts[0] ? { field: parts[0] } : null
+  }
+  const parts = trimmed.split(".")
+  if (parts.length >= 3 && parts[0]?.trim() && parts[1]?.trim() && parts[parts.length - 1]?.trim()) {
+    return {
+      sourceOrTable: parts[0]!.trim(),
+      tableName: parts[1]!.trim(),
+      field: parts.slice(2).join(".").trim(),
+    }
+  }
   const dot = trimmed.indexOf(".")
   if (dot > 0 && dot < trimmed.length - 1) {
     return {
@@ -2307,54 +2371,192 @@ function parseFieldBindingRef(raw?: string): { sourceOrTable?: string; field: st
   return { field: trimmed }
 }
 
-function collectMap2dSourceRows(
-  ctx: Map2dDataHydrationContext,
-  preferredSourceName?: string,
-): Record<string, unknown>[] {
-  const sources = ctx.dataSources ?? []
-  if (sources.length === 0) return []
-  const ordered = preferredSourceName
-    ? [
-        ...sources.filter((s) => s.name === preferredSourceName || s.id === preferredSourceName),
-        ...sources.filter((s) => s.name !== preferredSourceName && s.id !== preferredSourceName),
-      ]
-    : sources
+function parseFieldBindingRef(raw?: string): ParsedMap2dFieldRef | null {
+  return parseMap2dFieldBindingRef(raw)
+}
 
-  for (const ds of ordered) {
-    const resolved = ctx.resolvedTablesBySourceId?.get(ds.id)
-    if (resolved && resolved.length > 0) {
-      const target =
-        (preferredSourceName
-          ? resolved.find((t) => t.name === preferredSourceName || t.id === preferredSourceName)
-          : undefined) ?? resolved[0]
-      if (target && target.rows.length > 0) {
-        return target.rows.filter(
-          (r): r is Record<string, unknown> => Boolean(r) && typeof r === "object" && !Array.isArray(r),
-        )
-      }
-    }
-    const inlineTable = ds.tables?.[0]
-    if (inlineTable?.rows && inlineTable.rows.length > 0) {
-      return inlineTable.rows.filter(
-        (r): r is Record<string, unknown> => Boolean(r) && typeof r === "object" && !Array.isArray(r),
-      )
-    }
-    if (ds.sampleJson) {
-      try {
-        const parsed: unknown = JSON.parse(ds.sampleJson)
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter(
-            (r): r is Record<string, unknown> =>
-              Boolean(r) && typeof r === "object" && !Array.isArray(r),
-          )
-          if (valid.length > 0) return valid
+function filterValidRows(rows: ReadonlyArray<unknown> | undefined): Record<string, unknown>[] {
+  if (!Array.isArray(rows) || rows.length === 0) return []
+  return rows.filter(
+    (r): r is Record<string, unknown> => Boolean(r) && typeof r === "object" && !Array.isArray(r),
+  )
+}
+
+function readAllTablesForMap2dSource(
+  ctx: Map2dDataHydrationContext,
+  ds: Map2dDataHydrationSource,
+): Map2dDataHydrationTable[] {
+  const resolved = ctx.resolvedTablesBySourceId?.get(ds.id)
+  if (resolved && resolved.length > 0) {
+    return resolved.map((t) => ({ id: t.id, name: t.name, rows: filterValidRows(t.rows) }))
+  }
+  if (Array.isArray(ds.tables) && ds.tables.length > 0) {
+    const inline = ds.tables.map((t, idx) => ({
+      id: t.id || `table_${idx + 1}`,
+      name: t.name || t.id || `table_${idx + 1}`,
+      rows: filterValidRows(t.rows),
+    }))
+    if (inline.some((t) => t.rows.length > 0)) return inline
+  }
+  if (ds.sampleJson) {
+    try {
+      const parsed: unknown = JSON.parse(ds.sampleJson)
+      if (Array.isArray(parsed)) {
+        const valid = filterValidRows(parsed)
+        if (valid.length > 0) return [{ id: ds.id, name: ds.name ?? ds.id, rows: valid }]
+      } else if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const out: Map2dDataHydrationTable[] = []
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (Array.isArray(v)) {
+            const valid = filterValidRows(v)
+            if (valid.length > 0) out.push({ id: k, name: k, rows: valid })
+          }
         }
-      } catch {
-        // ignore malformed sampleJson
+        if (out.length > 0) return out
       }
+    } catch {
+      // ignore malformed sampleJson
     }
   }
   return []
+}
+
+function matchTableInList(
+  tables: readonly Map2dDataHydrationTable[],
+  tableToken: string,
+  ds?: Map2dDataHydrationSource,
+): Map2dDataHydrationTable | undefined {
+  const exact = tables.find((t) => t.id === tableToken || t.name === tableToken)
+  if (exact) return exact
+  if (ds?.tables?.length) {
+    const def = ds.tables.find((d) => d.id === tableToken || d.name === tableToken)
+    if (def) {
+      return tables.find(
+        (t) =>
+          (def.id && (t.id === def.id || t.name === def.id)) ||
+          (def.name && (t.name === def.name || t.id === def.name)),
+      )
+    }
+  }
+  return undefined
+}
+
+function collectMap2dSourceRows(
+  ctx: Map2dDataHydrationContext,
+  preferredSourceName?: string,
+  preferredTableName?: string,
+  preferredField?: string,
+): Record<string, unknown>[] {
+  const sources = ctx.dataSources ?? []
+  if (sources.length === 0) return []
+
+  // Case 1: Explicit 3-segment ref (`source::table::field` or `source.table.field`)
+  if (preferredSourceName && preferredTableName) {
+    const matchedDs = sources.find(
+      (s) => s.name === preferredSourceName || s.id === preferredSourceName,
+    )
+    if (matchedDs) {
+      const tables = readAllTablesForMap2dSource(ctx, matchedDs)
+      const hit = matchTableInList(tables, preferredTableName, matchedDs)
+      if (hit && hit.rows.length > 0) return [...hit.rows]
+      // Fallback to static ds.tables ONLY for that specific table (never tables[0])
+      if (matchedDs.tables?.length) {
+        const staticTables = matchedDs.tables.map((t, idx) => ({
+          id: t.id || `table_${idx + 1}`,
+          name: t.name || t.id || `table_${idx + 1}`,
+          rows: filterValidRows(t.rows),
+        }))
+        const staticHit = matchTableInList(staticTables, preferredTableName, matchedDs)
+        if (staticHit && staticHit.rows.length > 0) return [...staticHit.rows]
+      }
+      return []
+    }
+  }
+
+  // Case 2: 2-segment ref (`sourceOrTable::field` or `sourceOrTable.field`)
+  if (preferredSourceName) {
+    // 2a. Check if `preferredSourceName` directly names a sub-table/sheet across ANY datasource
+    for (const ds of sources) {
+      const tables = readAllTablesForMap2dSource(ctx, ds)
+      const directTable = matchTableInList(tables, preferredSourceName, ds)
+      if (directTable && directTable.rows.length > 0) {
+        return [...directTable.rows]
+      }
+    }
+    // 2b. Check if `preferredSourceName` matches a datasource name/id
+    const matchedDs = sources.find(
+      (s) => s.name === preferredSourceName || s.id === preferredSourceName,
+    )
+    if (matchedDs) {
+      const tables = readAllTablesForMap2dSource(ctx, matchedDs)
+      if (preferredField) {
+        const fieldMatch = tables.find(
+          (t) => t.rows.length > 0 && t.rows.some((r) => preferredField in r),
+        )
+        if (fieldMatch) return [...fieldMatch.rows]
+      }
+      const firstPop = tables.find((t) => t.rows.length > 0)
+      if (firstPop) return [...firstPop.rows]
+      return []
+    }
+  }
+
+  // Case 3: Unqualified field ref (`field`): pick first table containing `preferredField`, else first populated table
+  if (preferredField) {
+    for (const ds of sources) {
+      const tables = readAllTablesForMap2dSource(ctx, ds)
+      const hit = tables.find((t) => t.rows.length > 0 && t.rows.some((r) => preferredField in r))
+      if (hit) return [...hit.rows]
+    }
+  }
+  for (const ds of sources) {
+    const tables = readAllTablesForMap2dSource(ctx, ds)
+    const firstPop = tables.find((t) => t.rows.length > 0)
+    if (firstPop) return [...firstPop.rows]
+  }
+  return []
+}
+
+function collectMap2dSubLayerRows(
+  refs: ReadonlyArray<string | undefined>,
+  ctx: Map2dDataHydrationContext,
+  widgetConfig: WidgetConfig | undefined,
+  layerId?: string,
+): Record<string, unknown>[] {
+  const parsedRefs = refs
+    .map((r) => parseFieldBindingRef(r))
+    .filter((r): r is ParsedMap2dFieldRef => Boolean(r))
+  if (parsedRefs.length === 0) return []
+  const explicitTableRef = parsedRefs.find((r) => Boolean(r.sourceOrTable && r.tableName))
+  const explicitSourceRef = explicitTableRef ?? parsedRefs.find((r) => Boolean(r.sourceOrTable))
+  const primaryRef = explicitSourceRef ?? parsedRefs[0]!
+  const raw = collectMap2dSourceRows(
+    ctx,
+    primaryRef.sourceOrTable,
+    primaryRef.tableName,
+    primaryRef.field,
+  )
+  if (raw.length === 0) return []
+  return applyMap2dRowFilter(raw, widgetConfig, ctx.linkageSelections, ctx.conditionContext, layerId, ctx)
+}
+
+/**
+ * Extracts post-filter, post-linkage effective rows for a 2D map layer so multi-state &
+ * condition-style evaluation uses the exact rows surviving `dataFilter` / `linkageSelections`.
+ */
+export function extractWhaleMap2dEffectiveRows(
+  layer: EditableLayer,
+  ctx: Map2dDataHydrationContext,
+): Record<string, unknown>[] {
+  if (layer.category !== "map") return []
+  const cfg = readWhaleMap2dConfig(layer)
+  const b = cfg.dataBindings
+  if (!b) return []
+  const refs = Object.values(b).filter(
+    (v): v is string => typeof v === "string" && v.trim().length > 0,
+  )
+  if (refs.length === 0) return []
+  return collectMap2dSubLayerRows(refs, ctx, layer.widgetConfig, layer.id)
 }
 
 function readRowCell(row: Record<string, unknown>, rawRef?: string): unknown {
@@ -2441,10 +2643,24 @@ function applyMap2dRowFilter(
   widgetConfig: WidgetConfig | undefined,
   linkageSelections?: ReadonlyArray<Map2dDataHydrationLinkageSelection>,
   conditionContext?: KitConditionContext,
+  layerId?: string,
+  hydrationCtx?: Map2dDataHydrationContext,
 ): Record<string, unknown>[] {
   let out = rows
   if (widgetConfig?.linkageIn && linkageSelections && linkageSelections.length > 0) {
-    const needles = linkageSelections
+    const mode = widgetConfig.linkageAdvanced === false ? undefined : widgetConfig.linkageMode
+    const elems = widgetConfig.linkageElements ?? []
+    const eligibleSelections = linkageSelections.filter((sel) => {
+      if (layerId && sel.sourceLayerId && sel.sourceLayerId === layerId) return false
+      if (mode === "whitelist" && elems.length > 0) {
+        return Boolean(sel.sourceLayerId && elems.includes(sel.sourceLayerId))
+      }
+      if (mode === "blacklist" && elems.length > 0) {
+        return !sel.sourceLayerId || !elems.includes(sel.sourceLayerId)
+      }
+      return true
+    })
+    const needles = eligibleSelections
       .map((s) => s.categoryValue?.trim())
       .filter((v): v is string => Boolean(v))
     if (needles.length > 0) {
@@ -2454,7 +2670,7 @@ function applyMap2dRowFilter(
           const s = row[linkField] == null ? "" : String(row[linkField])
           return needles.some((needle) => s === needle || s.includes(needle))
         }
-        return linkageSelections.some((sel) => {
+        return eligibleSelections.some((sel) => {
           const field = sel.categoryField?.trim()
           if (field && Object.prototype.hasOwnProperty.call(row, field)) {
             const s = row[field] == null ? "" : String(row[field])
@@ -2463,7 +2679,7 @@ function applyMap2dRowFilter(
           return false
         })
       })
-      if (matched.length > 0) out = matched
+      out = matched
     }
   }
 
@@ -2475,12 +2691,14 @@ function applyMap2dRowFilter(
 
   const mode = widgetConfig?.dataFilterMode ?? "no-condition"
   if (mode === "data-row") {
-    const idx = Math.max(1, Math.round(widgetConfig?.dataFilterRowNum ?? 1)) - 1
+    const idx = Math.max(1, Math.round(Number(widgetConfig?.dataFilterRowNum ?? widgetConfig?.dataFilterValue) || 1)) - 1
     return idx < out.length ? [out[idx]!] : []
   }
   if (mode === "data-rows") {
-    const start = Math.max(1, Math.round(widgetConfig?.dataFilterStartRowNum ?? 1)) - 1
-    const count = Math.max(1, Math.round(widgetConfig?.dataFilterRowsCount ?? out.length))
+    const start = Math.max(1, Math.round(Number(widgetConfig?.dataFilterStartRowNum) || 1)) - 1
+    const rawCount = widgetConfig?.dataFilterRowsCount ?? widgetConfig?.dataFilterValue
+    const parsedCount = rawCount === undefined || rawCount === "" ? Number.NaN : Number(rawCount)
+    const count = Number.isFinite(parsedCount) ? Math.max(0, Math.round(parsedCount)) : out.length
     return out.slice(start, start + count)
   }
   if (mode === "data-condition") {
@@ -2490,7 +2708,7 @@ function applyMap2dRowFilter(
       if (cond) {
         return filterConditionRows(
           out.map((r) => ({ ...r })),
-          cond,
+          sanitizeOutOfBoundsIndexForVendor(cond),
           conditionContext,
         )
       }
@@ -2500,9 +2718,9 @@ function applyMap2dRowFilter(
   if (mode === "direct-judge" && widgetConfig?.dataFilterField) {
     const field = parseFieldBindingRef(widgetConfig.dataFilterField)?.field ?? widgetConfig.dataFilterField
     const op = widgetConfig.dataFilterOperator ?? "eq"
-    const target = widgetConfig.dataFilterValue ?? ""
+    const target = widgetConfig.dataFilterDirectValue ?? widgetConfig.dataFilterValue ?? ""
     const targetNum = toFiniteNumber(target)
-    return out.filter((row) => {
+    const matchDirectRow = (row: Record<string, unknown>): boolean => {
       const raw = row[field]
       const rawStr = raw == null ? "" : String(raw)
       const rawNum = toFiniteNumber(raw)
@@ -2512,6 +2730,7 @@ function applyMap2dRowFilter(
         case "==":
           return rawNum !== null && targetNum !== null ? rawNum === targetNum : rawStr === target
         case "ne":
+        case "neq":
         case "!=":
           return rawNum !== null && targetNum !== null ? rawNum !== targetNum : rawStr !== target
         case "gt":
@@ -2527,17 +2746,51 @@ function applyMap2dRowFilter(
         case "<=":
           return rawNum !== null && targetNum !== null && rawNum <= targetNum
         case "contains":
+        case "⊃":
           return rawStr.includes(target)
         case "not-contains":
+        case "notContains":
+        case "!⊃":
           return !rawStr.includes(target)
         case "empty":
+        case "∅":
           return rawStr.trim() === ""
         case "not-empty":
+        case "notEmpty":
+        case "!∅":
           return rawStr.trim() !== ""
         default:
           return true
       }
-    })
+    }
+    // DEF-CHART-05 / DEF-BOARD-28: support cross-source `dataFilterSourceId` / `dataFilterTableId` gate.
+    const rawDirectSrc = (widgetConfig.dataFilterSourceId ?? "").trim()
+    const rawDirectTbl = (widgetConfig.dataFilterTableId ?? "").trim()
+    if (
+      rawDirectSrc &&
+      rawDirectSrc !== "$current" &&
+      rawDirectSrc !== "__current__" &&
+      rawDirectSrc !== "__self__" &&
+      hydrationCtx?.dataSources?.length
+    ) {
+      const colonIdx = rawDirectSrc.indexOf(":")
+      const srcToken = colonIdx > 0 && !rawDirectTbl ? rawDirectSrc.slice(0, colonIdx).trim() : rawDirectSrc
+      const tblToken =
+        rawDirectTbl || (colonIdx > 0 ? rawDirectSrc.slice(colonIdx + 1).trim() : "")
+      const targetDs = hydrationCtx.dataSources.find((d) => d.id === srcToken || d.name === srcToken)
+      let extRows: ReadonlyArray<Record<string, unknown>> = []
+      if (targetDs) {
+        const allTables = readAllTablesForMap2dSource(hydrationCtx, targetDs)
+        if (allTables.length > 0) {
+          const picked = tblToken
+            ? matchTableInList(allTables, tblToken, targetDs)
+            : allTables[0]
+          extRows = picked?.rows ?? []
+        }
+      }
+      return extRows.some(matchDirectRow) ? out : []
+    }
+    return out.filter(matchDirectRow)
   }
   return out
 }
@@ -2545,6 +2798,7 @@ function applyMap2dRowFilter(
 /**
  * Hydrates a 2D map layer's runtime `WhaleMap2dConfig` from `cfg.dataBindings` against live project
  * `dataSources` & `resolvedTablesBySourceId` (Editor, Preview & Publish parity).
+ * Each sub-layer resolves its own table independently (supporting multi-sheet Excel / multi-table DB).
  * Returns the original `layer` reference untouched when no field bindings are active or no rows resolve.
  */
 export function hydrateWhaleMap2dLayerData(
@@ -2560,17 +2814,20 @@ export function hydrateWhaleMap2dLayerData(
   )
   if (boundStrings.length === 0) return layer
 
-  const firstRef = boundStrings
-    .map((v) => parseFieldBindingRef(v))
-    .find((r) => Boolean(r?.sourceOrTable))
-  const rawRows = collectMap2dSourceRows(ctx, firstRef?.sourceOrTable)
-  if (rawRows.length === 0) return layer
-  const rows = applyMap2dRowFilter(rawRows, layer.widgetConfig, ctx.linkageSelections, ctx.conditionContext)
-
   let mutated = false
   let nextCfg: WhaleMap2dConfig = cfg
 
-  // 1. Outline / Choropleth base region data — pick field strictly matching current drill depth!
+  const ensureOutline = (): WhaleMap2dOutlineConfig =>
+    nextCfg.outline ?? createDefaultWhaleMap2dOutline(layer.presetId)
+
+  const readStringCell = (row: Record<string, unknown>, rawRef?: string): string | undefined => {
+    const val = readRowCell(row, rawRef)
+    if (val === undefined || val === null) return undefined
+    const s = String(val).trim()
+    return s.length > 0 ? s : undefined
+  }
+
+  // 1a. Outline / Choropleth base region data — pick field strictly matching current drill depth!
   const activeAdcode = String(cfg.activeAdcode ?? "100000").trim()
   const drillDepth =
     !activeAdcode || activeAdcode === "100000"
@@ -2586,41 +2843,140 @@ export function hydrateWhaleMap2dLayerData(
       : drillDepth === 1
         ? b.baseCityField || b.baseDistrictField || b.baseProvinceField
         : b.baseDistrictField || b.baseCityField || b.baseProvinceField
-  const regionLocField =
-    levelLocField ||
-    b.geoLocationField ||
-    b.barLocationField ||
-    b.breathingLocationField
-  const regionValField =
-    b.baseValueField || b.geoValueField || b.barValueField || b.breathingValueField
-  if (regionLocField || regionValField) {
+  const hasBaseBindings = Boolean(
+    levelLocField || b.geoLocationField || b.baseValueField || b.geoValueField || b.baseTooltipField,
+  )
+  if (hasBaseBindings) {
+    const baseRows = collectMap2dSubLayerRows(
+      [
+        levelLocField,
+        b.baseProvinceField,
+        b.baseCityField,
+        b.baseDistrictField,
+        b.geoLocationField,
+        b.baseValueField,
+        b.geoValueField,
+        b.baseTooltipField,
+      ],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
     const nextData: WhaleMap2dOutlineDatum[] = []
-    for (const row of rows) {
-      const rawLoc =
-        readRowCell(row, levelLocField) ??
-        readRowCell(row, b.geoLocationField) ??
-        readRowCell(row, b.barLocationField) ??
-        readRowCell(row, b.breathingLocationField)
+    for (const row of baseRows) {
+      const rawLoc = readRowCell(row, levelLocField) ?? readRowCell(row, b.geoLocationField)
       const lonLat = parseLonLatPair(rawLoc)
-      const name = String(
-        readRowCell(row, b.breathingNameField) ?? (lonLat ? "" : (rawLoc ?? "")),
-      ).trim()
+      const name = String(lonLat ? "" : (rawLoc ?? "")).trim()
       if (!name && !lonLat) continue
-      const val = toFiniteNumber(readRowCell(row, regionValField)) ?? 0
+      const val = toFiniteNumber(readRowCell(row, b.baseValueField || b.geoValueField)) ?? 0
+      const tooltip = readStringCell(row, b.baseTooltipField)
       const adcodeMatch = /^\d{6}$/.test(name) ? name : undefined
       nextData.push({
+        name: name || (lonLat ? `${lonLat[0].toFixed(2)},${lonLat[1].toFixed(2)}` : ""),
+        ...(adcodeMatch ? { adcode: adcodeMatch } : {}),
+        ...(lonLat ? { lonLat } : {}),
+        ...(tooltip !== undefined ? { tooltip } : {}),
+        value: val,
+      })
+    }
+    nextCfg = {
+      ...nextCfg,
+      outline: {
+        ...ensureOutline(),
+        data: nextData,
+      },
+    }
+    mutated = true
+  }
+
+  // 1b. Breathing point layer (`呼吸点层字段` — isolated from base outline.data unless base is unbound)
+  const hasBreathingBindings = Boolean(
+    b.breathingLocationField ||
+      b.breathingValueField ||
+      b.breathingNameField ||
+      b.breathingTooltipField,
+  )
+  if (hasBreathingBindings) {
+    const breathingRows = collectMap2dSubLayerRows(
+      [
+        b.breathingLocationField,
+        b.breathingValueField,
+        b.breathingNameField,
+        b.breathingTooltipField,
+      ],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
+    const nextBreathing: WhaleMap2dOutlineDatum[] = []
+    for (const row of breathingRows) {
+      const rawLoc = readRowCell(row, b.breathingLocationField)
+      const lonLat = parseLonLatPair(rawLoc)
+      if (b.breathingUseLonLat && !lonLat) continue
+      const explicitName = readStringCell(row, b.breathingNameField)
+      const locName = !b.breathingUseLonLat && !lonLat ? String(rawLoc ?? "").trim() : ""
+      const name =
+        explicitName ||
+        locName ||
+        (lonLat ? `${lonLat[0].toFixed(2)},${lonLat[1].toFixed(2)}` : "")
+      if (!name && !lonLat) continue
+      const val = toFiniteNumber(readRowCell(row, b.breathingValueField)) ?? 0
+      const tooltip = readStringCell(row, b.breathingTooltipField)
+      const adcodeMatch = !b.breathingUseLonLat && /^\d{6}$/.test(name) ? name : undefined
+      nextBreathing.push({
+        name,
+        ...(adcodeMatch ? { adcode: adcodeMatch } : {}),
+        ...(lonLat ? { lonLat } : {}),
+        ...(tooltip !== undefined ? { tooltip } : {}),
+        value: val,
+      })
+    }
+    {
+      const baseOutline = ensureOutline()
+      nextCfg = {
+        ...nextCfg,
+        outline: {
+          ...baseOutline,
+          breathingData: nextBreathing,
+          ...(!hasBaseBindings ? { data: nextBreathing } : {}),
+        },
+      }
+      mutated = true
+    }
+  }
+
+  // 1c. Bar layer (`柱状层字段` — isolated from base outline.data unless base is unbound)
+  const hasBarBindings = Boolean(b.barLocationField || b.barValueField)
+  if (hasBarBindings) {
+    const barRows = collectMap2dSubLayerRows(
+      [b.barLocationField, b.barValueField],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
+    const nextBars: WhaleMap2dOutlineDatum[] = []
+    for (const row of barRows) {
+      const rawLoc = readRowCell(row, b.barLocationField)
+      const lonLat = parseLonLatPair(rawLoc)
+      const name = String(lonLat ? "" : (rawLoc ?? "")).trim()
+      if (!name && !lonLat) continue
+      const val = toFiniteNumber(readRowCell(row, b.barValueField)) ?? 0
+      const adcodeMatch = /^\d{6}$/.test(name) ? name : undefined
+      nextBars.push({
         name: name || (lonLat ? `${lonLat[0].toFixed(2)},${lonLat[1].toFixed(2)}` : ""),
         ...(adcodeMatch ? { adcode: adcodeMatch } : {}),
         ...(lonLat ? { lonLat } : {}),
         value: val,
       })
     }
-    if (nextData.length > 0) {
+    {
+      const baseOutline = ensureOutline()
       nextCfg = {
         ...nextCfg,
         outline: {
-          ...(nextCfg.outline ?? createDefaultWhaleMap2dOutline(layer.presetId)),
-          data: nextData,
+          ...baseOutline,
+          barData: nextBars,
+          ...(!hasBaseBindings && !hasBreathingBindings ? { data: nextBars } : {}),
         },
       }
       mutated = true
@@ -2630,56 +2986,82 @@ export function hydrateWhaleMap2dLayerData(
   // 2. Markers (`标记层字段` / GIS `标记点数据字段`)
   const mkLocField = b.markerLonLatField || b.markerLocationField
   if (mkLocField) {
+    const markerRows = collectMap2dSubLayerRows(
+      [
+        b.markerLonLatField,
+        b.markerLocationField,
+        b.markerNameField,
+        b.markerPopupField,
+        b.markerTooltipField,
+      ],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
     const nextMarkers: WhaleMap2dMarker[] = []
-    for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i]!
+    for (let i = 0; i < markerRows.length; i += 1) {
+      const row = markerRows[i]!
       const pair = parseLonLatPair(readRowCell(row, mkLocField))
       if (!pair) continue
       const name = String(readRowCell(row, b.markerNameField) ?? `点位 ${i + 1}`).trim()
       const val = toFiniteNumber(readRowCell(row, b.baseValueField ?? b.geoValueField))
+      const popupContent = readStringCell(row, b.markerPopupField)
+      const tooltip = readStringCell(row, b.markerTooltipField)
       nextMarkers.push({
         id: `data-mk-${i + 1}`,
         name,
         lon: pair[0],
         lat: pair[1],
         ...(val !== null ? { value: val } : {}),
+        ...(popupContent !== undefined ? { popupContent } : {}),
+        ...(tooltip !== undefined ? { tooltip } : {}),
       })
     }
-    if (nextMarkers.length > 0) {
-      nextCfg = { ...nextCfg, markers: nextMarkers }
-      mutated = true
-    }
+    nextCfg = { ...nextCfg, markers: nextMarkers }
+    mutated = true
   }
 
   // 3. Flylines (`飞线层字段` / GIS `飞线数据字段`)
   if (b.flylineFromField && b.flylineToField) {
+    const flylineRows = collectMap2dSubLayerRows(
+      [b.flylineFromField, b.flylineToField, b.flylineNameField, b.flylineTooltipField],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
     const nextFlylines: WhaleMap2dFlyline[] = []
-    for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i]!
+    for (let i = 0; i < flylineRows.length; i += 1) {
+      const row = flylineRows[i]!
       const from = parseLonLatPair(readRowCell(row, b.flylineFromField))
       const to = parseLonLatPair(readRowCell(row, b.flylineToField))
       if (!from || !to) continue
       const name = String(readRowCell(row, b.flylineNameField) ?? `飞线 ${i + 1}`).trim()
+      const tooltip = readStringCell(row, b.flylineTooltipField)
       nextFlylines.push({
         id: `data-fl-${i + 1}`,
         name,
         from,
         to,
+        ...(tooltip !== undefined ? { tooltip } : {}),
       })
     }
-    if (nextFlylines.length > 0) {
-      nextCfg = { ...nextCfg, flylines: nextFlylines }
-      mutated = true
-    }
+    nextCfg = { ...nextCfg, flylines: nextFlylines }
+    mutated = true
   }
 
   // 4. Routes / Polylines (`路线层字段` / GIS `线段数据字段`)
   const plField = b.polylinePointsField || b.routeLocationField
   if (plField) {
+    const polylineRows = collectMap2dSubLayerRows(
+      [b.polylinePointsField, b.routeLocationField, b.polylineNameField],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
     const nextPolylines: WhaleMap2dPolyline[] = []
     const seqPoints: [number, number][] = []
-    for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i]!
+    for (let i = 0; i < polylineRows.length; i += 1) {
+      const row = polylineRows[i]!
       const cell = readRowCell(row, plField)
       const list = parseLonLatList(cell)
       if (list.length >= 2) {
@@ -2693,27 +3075,168 @@ export function hydrateWhaleMap2dLayerData(
     if (nextPolylines.length === 0 && seqPoints.length >= 2) {
       nextPolylines.push({
         id: "data-pl-1",
-        name: String(readRowCell(rows[0]!, b.polylineNameField) ?? "数据路线").trim() || "数据路线",
+        name:
+          String(readRowCell(polylineRows[0]!, b.polylineNameField) ?? "数据路线").trim() ||
+          "数据路线",
         points: seqPoints,
       })
     }
-    if (nextPolylines.length > 0) {
-      nextCfg = { ...nextCfg, polylines: nextPolylines }
-      mutated = true
-    }
+    nextCfg = { ...nextCfg, polylines: nextPolylines }
+    mutated = true
   }
 
-  // 5. Heatmap points (`热力层字段` / GIS `热力与气象数据字段`)
-  if (b.heatLocationField) {
-    const nextHeat: WhaleMap2dHeatPoint[] = []
-    for (const row of rows) {
-      const pair = parseLonLatPair(readRowCell(row, b.heatLocationField))
-      if (!pair) continue
-      const value = toFiniteNumber(readRowCell(row, b.heatValueField)) ?? 1
-      nextHeat.push({ lon: pair[0], lat: pair[1], value })
+  // 5. Shapes — Polygons & Circles (`图形数据字段`: shapeNameField, shapePointsField, shapeRadiusField)
+  if (b.shapePointsField) {
+    const shapeRows = collectMap2dSubLayerRows(
+      [b.shapePointsField, b.shapeNameField, b.shapeRadiusField],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
+    const nextShapes: WhaleMap2dShape[] = []
+    for (let i = 0; i < shapeRows.length; i += 1) {
+      const row = shapeRows[i]!
+      const rawPts = readRowCell(row, b.shapePointsField)
+      const name = String(readRowCell(row, b.shapeNameField) ?? `图形 ${i + 1}`).trim()
+      const radiusKm = toFiniteNumber(readRowCell(row, b.shapeRadiusField))
+      const ptsList = parseLonLatList(rawPts)
+      if (ptsList.length >= 3 && radiusKm === null) {
+        nextShapes.push({
+          id: `data-sh-${i + 1}`,
+          name,
+          kind: "polygon",
+          points: ptsList,
+        })
+      } else {
+        const center = parseLonLatPair(rawPts) ?? ptsList[0] ?? null
+        if (center && radiusKm !== null && radiusKm > 0) {
+          nextShapes.push({
+            id: `data-sh-${i + 1}`,
+            name,
+            kind: "circle",
+            center,
+            radiusKm,
+          })
+        } else if (ptsList.length >= 3) {
+          nextShapes.push({
+            id: `data-sh-${i + 1}`,
+            name,
+            kind: "polygon",
+            points: ptsList,
+          })
+        }
+      }
     }
-    if (nextHeat.length > 0) {
+    nextCfg = { ...nextCfg, shapes: nextShapes }
+    mutated = true
+  }
+
+  // 6. Heatmap & Weather layer (`热力层字段` / GIS `热力与气象数据字段`: heatLocationField, heatValueField, weatherDataField)
+  if (b.heatLocationField || b.weatherDataField) {
+    const heatRows = collectMap2dSubLayerRows(
+      [b.heatLocationField, b.heatValueField, b.weatherDataField],
+      ctx,
+      layer.widgetConfig,
+      layer.id,
+    )
+    const nextHeat: WhaleMap2dHeatPoint[] = []
+    const nextWeatherSamples: WhaleMap2dWeatherSample[] = []
+    const uvEntries: Array<{ lon: number; lat: number; u: number; v: number }> = []
+    const extractWeatherRecordUv = (val: unknown): { lon: number; lat: number; u: number; v: number; value?: number } | null => {
+      if (!val || typeof val !== "object" || Array.isArray(val)) return null
+      const rec = val as Record<string, unknown>
+      const lon = toFiniteNumber(rec.lon ?? rec.lng ?? rec.longitude ?? rec.x)
+      const lat = toFiniteNumber(rec.lat ?? rec.latitude ?? rec.y)
+      const u = toFiniteNumber(rec.u ?? rec.vx ?? rec.windU)
+      const v = toFiniteNumber(rec.v ?? rec.vy ?? rec.windV)
+      if (lon === null || lat === null || u === null || v === null) return null
+      const value = toFiniteNumber(rec.value ?? rec.speed) ?? Math.hypot(u, v)
+      return { lon, lat, u, v, value }
+    }
+    for (const row of heatRows) {
+      const heatPair = b.heatLocationField ? parseLonLatPair(readRowCell(row, b.heatLocationField)) : null
+      const fallbackRowPair =
+        heatPair ??
+        parseLonLatPair(row) ??
+        parseLonLatPair(row.location ?? row.coord ?? row.lonLat ?? row.position)
+      const heatVal = toFiniteNumber(readRowCell(row, b.heatValueField))
+      const rawWeather = b.weatherDataField ? readRowCell(row, b.weatherDataField) : undefined
+      let parsedWeather: unknown = rawWeather
+      if (typeof rawWeather === "string") {
+        const trimmed = rawWeather.trim()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+          try {
+            parsedWeather = JSON.parse(trimmed)
+          } catch {
+            // keep raw string
+          }
+        }
+      }
+
+      if (b.heatLocationField && heatPair) {
+        const weatherPair = parsedWeather !== undefined ? parseLonLatPair(parsedWeather) : null
+        const weatherNum = parsedWeather !== undefined ? toFiniteNumber(parsedWeather) : null
+        const effectiveVal =
+          heatVal ??
+          weatherNum ??
+          (weatherPair ? Math.hypot(weatherPair[0], weatherPair[1]) : 1)
+        nextHeat.push({ lon: heatPair[0], lat: heatPair[1], value: effectiveVal })
+      }
+
+      if (b.weatherDataField && rawWeather !== undefined && rawWeather !== null) {
+        if (Array.isArray(parsedWeather) && parsedWeather.every((item) => item && typeof item === "object" && !Array.isArray(item))) {
+          for (const item of parsedWeather) {
+            const uv = extractWeatherRecordUv(item)
+            if (uv) {
+              uvEntries.push({ lon: uv.lon, lat: uv.lat, u: uv.u, v: uv.v })
+              nextWeatherSamples.push(uv)
+            }
+          }
+          continue
+        }
+        const uvRec = extractWeatherRecordUv(parsedWeather)
+        if (uvRec) {
+          uvEntries.push({ lon: uvRec.lon, lat: uvRec.lat, u: uvRec.u, v: uvRec.v })
+          nextWeatherSamples.push(uvRec)
+          continue
+        }
+        const pair = fallbackRowPair
+        const weatherPair = parseLonLatPair(parsedWeather)
+        const weatherNum = toFiniteNumber(parsedWeather)
+        if (pair && weatherPair) {
+          const mag = heatVal ?? Math.hypot(weatherPair[0], weatherPair[1])
+          uvEntries.push({ lon: pair[0], lat: pair[1], u: weatherPair[0], v: weatherPair[1] })
+          nextWeatherSamples.push({
+            lon: pair[0],
+            lat: pair[1],
+            u: weatherPair[0],
+            v: weatherPair[1],
+            value: mag,
+          })
+        } else if (pair) {
+          nextWeatherSamples.push({
+            lon: pair[0],
+            lat: pair[1],
+            ...(weatherNum !== null ? { value: weatherNum } : { raw: String(rawWeather) }),
+          })
+        } else if (weatherNum !== null) {
+          nextWeatherSamples.push({ lon: 0, lat: 0, value: weatherNum })
+        } else {
+          const text = String(rawWeather).trim()
+          if (text) nextWeatherSamples.push({ lon: 0, lat: 0, raw: text })
+        }
+      }
+    }
+    if (b.heatLocationField) {
       nextCfg = { ...nextCfg, heatPoints: nextHeat }
+      mutated = true
+    }
+    if (b.weatherDataField) {
+      nextCfg = {
+        ...nextCfg,
+        weatherSamples: nextWeatherSamples,
+        ...(uvEntries.length > 0 ? { windFieldUvJson: JSON.stringify(uvEntries) } : { windFieldUvJson: "" }),
+      }
       mutated = true
     }
   }

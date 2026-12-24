@@ -1,13 +1,19 @@
 //! Sun directional light, cascaded/standard shadow configuration (`E1`), fill/rim light,
 //! WebGPU `ContactShadows`, and `VolumetricLight` synchronization (`F6.2`, `F6.3`).
 
-use std::collections::HashMap;
-
 #[cfg(feature = "webgpu")]
 use bevy::pbr::ContactShadows;
 use bevy::{
+    camera::{
+        primitives::{Aabb, Frustum, Sphere},
+        visibility::RenderLayers,
+    },
     ecs::query::QueryFilter,
-    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, VolumetricLight},
+    light::{
+        CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster, VolumetricLight,
+    },
+    math::Vec3A,
+    platform::collections::HashMap,
     prelude::*,
 };
 use digitaltwin_scene::{
@@ -34,12 +40,17 @@ pub struct SlotSunStatus {
     pub contact_shadows_active: bool,
     /// True when screen-space / volumetric god rays are active.
     pub god_rays_active: bool,
+    /// True when frustum culling of shadow casters is enabled.
+    pub cull_outside_frustum: bool,
+    /// Shadow map refresh cadence in frames (`>= 1`).
+    pub refresh_interval: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CachedSunSyncState {
     key_entity: Option<Entity>,
     cascades: usize,
+    min_dist_bits: u32,
     max_dist_bits: u32,
     first_cascade_bits: u32,
     volumetric_light_active: bool,
@@ -51,13 +62,42 @@ pub(super) struct CachedSunSyncState {
     rim_removed_entity: Option<Entity>,
 }
 
+/// Marker added by [`sync_shadow_caster_frustum_culling`] when an out-of-frustum mesh
+/// temporarily receives [`NotShadowCaster`] so user-authored `NotShadowCaster` entities
+/// are never unintentionally stripped (`DEF-TWIN-08`).
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct FrustumCulledShadowCaster;
+
+/// World-space AABB summary of active 3D scene geometry for adaptive shadow frustum fitting (`DEF-TWIN-08`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SceneShadowBounds {
+    /// World-space center of active scene geometry.
+    pub center: Vec3,
+    /// World-space half-extents of active scene geometry.
+    pub half_extents: Vec3,
+}
+
 /// Runtime sun & shadow summary per canvas slot.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct SunShadowRuntimeState {
     /// Status entries keyed by canvas slot.
     pub slots: HashMap<usize, SlotSunStatus>,
+    /// Active normalized direction *towards* the sun per canvas slot (used by PBR SSS shader, `DEF-TWIN-12`).
+    pub sun_dirs: HashMap<usize, Vec3>,
+    /// Per-slot monotonic frame counter used to gate `refresh_interval` shadow updates (`DEF-TWIN-08`).
+    pub frame_counters: HashMap<usize, u64>,
+    /// Frame number on which shadow cascades/direction were last refreshed per slot (`DEF-TWIN-08`).
+    pub last_shadow_refresh_frame: HashMap<usize, u64>,
     /// Per-slot cached component attachment state to avoid per-frame `.insert`/`.remove` churn.
     pub(super) cached_sync: HashMap<usize, CachedSunSyncState>,
+}
+
+impl SunShadowRuntimeState {
+    /// Returns the normalized direction pointing towards the active key sun light for `slot`.
+    #[must_use]
+    pub fn slot_sun_dir(&self, slot: usize) -> Option<Vec3> {
+        self.sun_dirs.get(&slot).copied()
+    }
 }
 
 /// Resolves safe cascade count (`1` on WebGL2 or `Standard`, `1..=4` on WebGPU `Cascaded`).
@@ -92,8 +132,11 @@ pub fn resolve_shadow_distance(sun: &TwinSunSettings) -> f32 {
             let extent = sun
                 .shadow_area_size
                 .map_or(sun.spatial_size_m, |s| s[0].abs().max(s[2].abs()));
+            let center_reach = sun.shadow_area_center.iter().fold(0.0_f32, |acc, v| {
+                if v.is_finite() { acc.max(v.abs()) } else { acc }
+            });
             if extent.is_finite() {
-                extent.clamp(30.0, 4_000.0)
+                (extent + center_reach * 0.25).clamp(30.0, 4_000.0)
             } else {
                 200.0
             }
@@ -104,7 +147,58 @@ pub fn resolve_shadow_distance(sun: &TwinSunSettings) -> f32 {
     } else {
         100.0
     };
-    raw.max(min_height)
+    let base = raw.max(min_height);
+    let adaptive = if sun.spatial_adaptive { base * 0.85 } else { base };
+    if sun.auto_calc_shadow_z_bounds {
+        (adaptive + min_height * 0.25).clamp(30.0, 4_000.0)
+    } else {
+        adaptive.clamp(30.0, 4_000.0)
+    }
+}
+
+/// Resolves tight `(minimum_distance, maximum_distance)` cascade bounds using real scene geometry
+/// bounds and camera position when `spatial_adaptive` or `auto_calc_shadow_z_bounds` is enabled (`DEF-TWIN-08`).
+#[must_use]
+pub fn resolve_shadow_bounds_adaptive(
+    sun: &TwinSunSettings,
+    scene_bounds: Option<SceneShadowBounds>,
+    cam_pos: Vec3,
+) -> (f32, f32) {
+    let base_max = resolve_shadow_distance(sun);
+    let Some(bounds) = scene_bounds else {
+        return (0.1, base_max);
+    };
+    if !cam_pos.is_finite()
+        || !bounds.center.is_finite()
+        || !bounds.half_extents.is_finite()
+    {
+        return (0.1, base_max);
+    }
+    let scene_radius = bounds.half_extents.length().max(5.0);
+    let cam_dist = cam_pos.distance(bounds.center);
+    let max_dist = if sun.spatial_adaptive {
+        let tight_far = (cam_dist + scene_radius * 1.15).clamp(30.0, base_max);
+        if sun.auto_calc_shadow_z_bounds {
+            let vertical_pad = (bounds.half_extents.y * 2.0)
+                .max(sun.max_building_height.clamp(10.0, 1_000.0))
+                * 0.25;
+            (tight_far + vertical_pad).clamp(30.0, 4_000.0)
+        } else {
+            tight_far
+        }
+    } else if sun.auto_calc_shadow_z_bounds {
+        let vertical_span = (bounds.half_extents.y * 2.0).clamp(0.0, 1_000.0);
+        (base_max.min((cam_dist + scene_radius + vertical_span * 0.35).max(30.0)))
+            .clamp(30.0, 4_000.0)
+    } else {
+        base_max
+    };
+    let min_dist = if sun.auto_calc_shadow_z_bounds {
+        (cam_dist - scene_radius * 1.1).clamp(0.1, (max_dist * 0.25).max(0.1))
+    } else {
+        0.1
+    };
+    (min_dist, max_dist.max(min_dist + 10.0))
 }
 
 /// Resolves **E1**-safe Bevy shadow biases (`shadow_depth_bias >= 0.015`, `shadow_normal_bias >= 0.8`),
@@ -176,6 +270,10 @@ pub struct SunShadowSyncInput<'a> {
     pub rim_light: Option<Entity>,
     /// Weather surface & lightning modifiers for this frame.
     pub weather: SlotSurfaceModifiers,
+    /// Active camera world position for adaptive shadow frustum fitting (`DEF-TWIN-08`).
+    pub cam_pos: Vec3,
+    /// Optional resolved world-space scene geometry bounds (`DEF-TWIN-08`).
+    pub scene_bounds: Option<SceneShadowBounds>,
 }
 
 /// Folds `rim_light` / `sun_shadow_fill_light_color` fill contribution into `GlobalAmbientLight`
@@ -272,13 +370,14 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
 
     let shadows_enabled = input.active_3d && sun.shadows_enabled && !input.light3d_active;
     let cascades = resolve_cascade_count(sun, is_webgpu);
-    let max_dist = resolve_shadow_distance(sun);
+    let (min_dist, max_dist) =
+        resolve_shadow_bounds_adaptive(sun, input.scene_bounds, input.cam_pos);
     let lambda = if sun.shadow_lambda.is_finite() {
         sun.shadow_lambda.clamp(0.01, 1.0)
     } else {
         1.0
     };
-    let first_cascade = (max_dist * (0.22 - 0.14 * lambda)).clamp(4.0, max_dist * 0.5);
+    let first_cascade = (max_dist * (0.22 - 0.14 * lambda)).clamp(min_dist + 4.0, max_dist * 0.5);
     let (depth_bias, normal_bias) = resolve_shadow_biases(sun);
     let resolution = resolve_shadow_map_resolution(sun, is_webgpu);
     let contact_params =
@@ -288,14 +387,28 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
             None
         };
     let contact_shadows_active = contact_params.is_some();
+    // Allow VolumetricLight in embedded 3D viewports too when WebGPU + PrePass + shadows are active (`DEF-TWIN-08`).
     let volumetric_light_active = input.active_3d
         && is_webgpu
+        && !input.disable_prepass
         && shadows_enabled
-        && !input.is_embedded_viewport
         && (input.sky.fog.volumetric_enabled || sun.god_rays.enabled);
 
-    // Update global shadow map size without shrinking below 1024 if another slot uses higher.
-    if shadow_map.size != resolution {
+    let frame_idx = {
+        let counter = sun_state.frame_counters.entry(input.slot).or_insert(0);
+        let cur = *counter;
+        *counter = counter.wrapping_add(1);
+        cur
+    };
+    let refresh_interval_u64 = u64::from(sun.refresh_interval.max(1));
+    let prev_cached = sun_state.cached_sync.get(&input.slot).cloned();
+    let force_shadow_refresh = prev_cached.as_ref().is_none_or(|prev| {
+        prev.key_entity != input.key_light || prev.cascades != cascades
+    });
+    let should_refresh_shadows = force_shadow_refresh || (frame_idx % refresh_interval_u64 == 0);
+
+    // Update global shadow map size on shadow refresh ticks.
+    if should_refresh_shadows && shadow_map.size != resolution {
         shadow_map.size = resolution;
     }
 
@@ -314,7 +427,6 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
     let lightning_boost = 1.0 + input.weather.lightning_flash * 1.6;
     let atmo_gain = 1.0;
 
-    let prev_cached = sun_state.cached_sync.get(&input.slot).cloned();
     let (contact_steps, contact_length, contact_thickness) =
         contact_params.unwrap_or((16, 1.0, 0.2));
 
@@ -358,33 +470,38 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
         if light.contact_shadows_enabled != contact_shadows_active {
             light.contact_shadows_enabled = contact_shadows_active;
         }
-        if (light.shadow_depth_bias - depth_bias).abs() > 1e-6 {
-            light.shadow_depth_bias = depth_bias;
-        }
-        if (light.shadow_normal_bias - normal_bias).abs() > 1e-6 {
-            light.shadow_normal_bias = normal_bias;
-        }
-
-        if tf.rotation != solar.key_rotation {
-            tf.rotation = solar.key_rotation;
-        }
-
-        let cascade_changed = prev_cached.as_ref().is_none_or(|prev| {
-            prev.key_entity != Some(key_entity)
-                || prev.cascades != cascades
-                || prev.max_dist_bits != max_dist.to_bits()
-                || prev.first_cascade_bits != first_cascade.to_bits()
-        });
-        if cascade_changed {
-            let cascade_cfg = CascadeShadowConfigBuilder {
-                num_cascades: cascades,
-                minimum_distance: 0.1,
-                maximum_distance: max_dist,
-                first_cascade_far_bound: first_cascade,
-                overlap_proportion: 0.2,
+        if should_refresh_shadows {
+            sun_state
+                .last_shadow_refresh_frame
+                .insert(input.slot, frame_idx);
+            if (light.shadow_depth_bias - depth_bias).abs() > 1e-6 {
+                light.shadow_depth_bias = depth_bias;
             }
-            .build();
-            commands.entity(key_entity).insert(cascade_cfg);
+            if (light.shadow_normal_bias - normal_bias).abs() > 1e-6 {
+                light.shadow_normal_bias = normal_bias;
+            }
+            if tf.rotation != solar.key_rotation {
+                tf.rotation = solar.key_rotation;
+            }
+
+            let cascade_changed = prev_cached.as_ref().is_none_or(|prev| {
+                prev.key_entity != Some(key_entity)
+                    || prev.cascades != cascades
+                    || prev.min_dist_bits != min_dist.to_bits()
+                    || prev.max_dist_bits != max_dist.to_bits()
+                    || prev.first_cascade_bits != first_cascade.to_bits()
+            });
+            if cascade_changed {
+                let cascade_cfg = CascadeShadowConfigBuilder {
+                    num_cascades: cascades,
+                    minimum_distance: min_dist,
+                    maximum_distance: max_dist,
+                    first_cascade_far_bound: first_cascade,
+                    overlap_proportion: 0.2,
+                }
+                .build();
+                commands.entity(key_entity).insert(cascade_cfg);
+            }
         }
 
         let vol_changed = prev_cached.as_ref().is_none_or(|prev| {
@@ -487,13 +604,36 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
         let _ = &commands;
     }
 
+    let cached_min_bits = if should_refresh_shadows {
+        min_dist.to_bits()
+    } else {
+        prev_cached
+            .as_ref()
+            .map_or(min_dist.to_bits(), |p| p.min_dist_bits)
+    };
+    let cached_max_bits = if should_refresh_shadows {
+        max_dist.to_bits()
+    } else {
+        prev_cached
+            .as_ref()
+            .map_or(max_dist.to_bits(), |p| p.max_dist_bits)
+    };
+    let cached_first_bits = if should_refresh_shadows {
+        first_cascade.to_bits()
+    } else {
+        prev_cached
+            .as_ref()
+            .map_or(first_cascade.to_bits(), |p| p.first_cascade_bits)
+    };
+
     sun_state.cached_sync.insert(
         input.slot,
         CachedSunSyncState {
             key_entity: input.key_light,
             cascades,
-            max_dist_bits: max_dist.to_bits(),
-            first_cascade_bits: first_cascade.to_bits(),
+            min_dist_bits: cached_min_bits,
+            max_dist_bits: cached_max_bits,
+            first_cascade_bits: cached_first_bits,
             volumetric_light_active,
             cam_entity: input.cam_entity,
             contact_shadows_active,
@@ -504,6 +644,9 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
         },
     );
 
+    let sun_dir = (solar.key_rotation * Vec3::Z).normalize_or(Vec3::new(0.4, 0.78, 0.48));
+    sun_state.sun_dirs.insert(input.slot, sun_dir);
+
     sun_state.slots.insert(
         input.slot,
         SlotSunStatus {
@@ -513,8 +656,79 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
             contact_shadows_active,
             god_rays_active: input.active_3d
                 && (sun.god_rays.enabled || input.sky.lens_flare_intensity > 0.01),
+            cull_outside_frustum: sun.cull_outside_frustum,
+            refresh_interval: sun.refresh_interval.max(1),
         },
     );
+}
+
+type ShadowCasterMeshQueryItem<'a> = (
+    Entity,
+    &'a crate::scene3d::TwinSceneEntity,
+    &'a GlobalTransform,
+    &'a Aabb,
+    Option<&'a NotShadowCaster>,
+    Option<&'a FrustumCulledShadowCaster>,
+);
+
+/// Dynamically adds/removes [`NotShadowCaster`] (guarded by [`FrustumCulledShadowCaster`])
+/// for 3D scene mesh entities outside the active camera frustum when `sun.cull_outside_frustum`
+/// is enabled on the slot (`DEF-TWIN-08`).
+pub fn sync_shadow_caster_frustum_culling(
+    mut commands: Commands,
+    sun_state: Res<SunShadowRuntimeState>,
+    cameras: Query<(&Camera, &Frustum, Option<&RenderLayers>), With<Camera3d>>,
+    meshes_q: Query<ShadowCasterMeshQueryItem<'_>, With<Mesh3d>>,
+) {
+    let mut slot_frusta: HashMap<usize, Vec<Frustum>> = HashMap::new();
+    for (cam, frustum, layers) in &cameras {
+        if !cam.is_active {
+            continue;
+        }
+        for (&slot, status) in &sun_state.slots {
+            if !status.shadows_enabled || !status.cull_outside_frustum {
+                continue;
+            }
+            if layers.is_none_or(|rl| rl.intersects(&RenderLayers::layer(slot))) {
+                slot_frusta.entry(slot).or_default().push(*frustum);
+            }
+        }
+    }
+
+    for (entity, twin_ent, gt, aabb, not_caster, culled_marker) in &meshes_q {
+        let Some(frusta) = slot_frusta.get(&twin_ent.slot) else {
+            if culled_marker.is_some() {
+                commands
+                    .entity(entity)
+                    .remove::<(NotShadowCaster, FrustumCulledShadowCaster)>();
+            }
+            continue;
+        };
+        let world_center = gt.transform_point(Vec3::from(aabb.center));
+        let scale = gt.to_scale_rotation_translation().0.abs();
+        if !world_center.is_finite() || !scale.is_finite() {
+            continue;
+        }
+        let max_scale = scale.x.max(scale.y).max(scale.z).max(1e-3);
+        // Conservative shadow-overhang expansion so tall casters near frustum edges keep casting into view.
+        let radius = aabb.half_extents.length() * max_scale * 1.25 + 4.0;
+        let sphere = Sphere {
+            center: Vec3A::from(world_center),
+            radius,
+        };
+        let in_any_frustum = frusta.iter().any(|f| f.intersects_sphere(&sphere, true));
+        if in_any_frustum {
+            if culled_marker.is_some() {
+                commands
+                    .entity(entity)
+                    .remove::<(NotShadowCaster, FrustumCulledShadowCaster)>();
+            }
+        } else if not_caster.is_none() {
+            commands
+                .entity(entity)
+                .insert((NotShadowCaster, FrustumCulledShadowCaster));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -636,5 +850,113 @@ mod tests {
             resolve_contact_shadow_params(&cfg).is_some(),
             "non-finite brightness must fall back to default 0.2"
         );
+    }
+
+    #[test]
+    fn def_twin_08_adaptive_shadow_bounds_and_frustum_culling_toggle() {
+        // 1. Adaptive shadow bounds shrink cascade far distance tightly around small scenes
+        let sun = digitaltwin_scene::TwinSunSettings {
+            max_building_height: 200.0,
+            spatial_adaptive: true,
+            auto_calc_shadow_z_bounds: true,
+            ..Default::default()
+        };
+
+        let bounds = SceneShadowBounds {
+            center: Vec3::new(0.0, 5.0, 0.0),
+            half_extents: Vec3::new(20.0, 8.0, 20.0),
+        };
+        let (min_d, max_d) = resolve_shadow_bounds_adaptive(&sun, Some(bounds), Vec3::new(0.0, 30.0, 80.0));
+        assert!(min_d > 10.0, "auto_calc_shadow_z_bounds should advance min_d, got {min_d}");
+        assert!(
+            max_d < 300.0,
+            "spatial_adaptive should tighten max_d well below 1000m, got {max_d}"
+        );
+
+        // 2. sync_shadow_caster_frustum_culling adds NotShadowCaster for far off-frustum meshes
+        //    and removes it when cull_outside_frustum is disabled, preserving manual NotShadowCaster.
+        let mut app = App::new();
+        let mut rt = SunShadowRuntimeState::default();
+        rt.slots.insert(
+            0,
+            SlotSunStatus {
+                shadows_enabled: true,
+                cull_outside_frustum: true,
+                ..SlotSunStatus::default()
+            },
+        );
+        app.insert_resource(rt);
+        app.add_systems(Update, sync_shadow_caster_frustum_culling);
+
+        // Camera looking toward -Z from origin with a frustum covering Z in [-100, -0.1]
+        let proj = Projection::Perspective(PerspectiveProjection {
+            fov: 60_f32.to_radians(),
+            aspect_ratio: 16.0 / 9.0,
+            near: 0.1,
+            far: 100.0,
+            ..Default::default()
+        });
+        let cam_tf = GlobalTransform::IDENTITY;
+        let frustum = proj.compute_frustum(&cam_tf);
+        app.world_mut()
+            .spawn((Camera::default(), Camera3d::default(), frustum));
+
+        let in_view = app
+            .world_mut()
+            .spawn((
+                crate::scene3d::TwinSceneEntity {
+                    slot: 0,
+                    layer_id: "in-view".into(),
+                    is_root: true,
+                },
+                Mesh3d::default(),
+                bevy::camera::primitives::Aabb::from_min_max(Vec3::splat(-1.0), Vec3::splat(1.0)),
+                GlobalTransform::from_translation(Vec3::new(0.0, 0.0, -20.0)),
+            ))
+            .id();
+        let behind_cam = app
+            .world_mut()
+            .spawn((
+                crate::scene3d::TwinSceneEntity {
+                    slot: 0,
+                    layer_id: "behind-cam".into(),
+                    is_root: true,
+                },
+                Mesh3d::default(),
+                bevy::camera::primitives::Aabb::from_min_max(Vec3::splat(-1.0), Vec3::splat(1.0)),
+                GlobalTransform::from_translation(Vec3::new(0.0, 0.0, 50.0)),
+            ))
+            .id();
+        let manual_no_shadow = app
+            .world_mut()
+            .spawn((
+                crate::scene3d::TwinSceneEntity {
+                    slot: 0,
+                    layer_id: "manual-no-shadow".into(),
+                    is_root: true,
+                },
+                Mesh3d::default(),
+                bevy::camera::primitives::Aabb::from_min_max(Vec3::splat(-1.0), Vec3::splat(1.0)),
+                GlobalTransform::from_translation(Vec3::new(0.0, 0.0, 50.0)),
+                bevy::light::NotShadowCaster,
+            ))
+            .id();
+
+        app.update();
+        assert!(!app.world().entity(in_view).contains::<bevy::light::NotShadowCaster>());
+        assert!(app.world().entity(behind_cam).contains::<bevy::light::NotShadowCaster>());
+        assert!(app.world().entity(behind_cam).contains::<FrustumCulledShadowCaster>());
+        assert!(!app.world().entity(manual_no_shadow).contains::<FrustumCulledShadowCaster>());
+
+        // Disable culling: system-culled entity restores casting; manually flagged keeps NotShadowCaster.
+        app.world_mut()
+            .resource_mut::<SunShadowRuntimeState>()
+            .slots
+            .get_mut(&0)
+            .expect("slot 0")
+            .cull_outside_frustum = false;
+        app.update();
+        assert!(!app.world().entity(behind_cam).contains::<bevy::light::NotShadowCaster>());
+        assert!(app.world().entity(manual_no_shadow).contains::<bevy::light::NotShadowCaster>());
     }
 }

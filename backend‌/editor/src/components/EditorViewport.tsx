@@ -1,4 +1,6 @@
+import { TwinStationMenu, type StationTool } from "@/components/TwinStationTools"
 import {
+  Fragment,
   Suspense,
   lazy,
   useCallback,
@@ -7,8 +9,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type DragEvent,
   type PointerEvent,
+  type ReactNode,
   type RefObject,
 } from "react"
 import {
@@ -50,6 +54,13 @@ import {
 import {
   ShanhaibiCirclePlusIcon,
   ShanhaibiCopyDocumentIcon,
+  ShanhaibiMediaAudioIcon,
+  ShanhaibiMediaCarouselIcon,
+  ShanhaibiMediaCarouselVideoIcon,
+  ShanhaibiMediaImageIcon,
+  ShanhaibiMediaMonitorIcon,
+  ShanhaibiMediaPdfIcon,
+  ShanhaibiMediaVideoIcon,
   ShanhaibiMoveWidgetIcon,
   ShanhaibiPlayArrowIcon,
   ShanhaibiSelectCheckIcon,
@@ -88,6 +99,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { boardHeight, boardPixelsPerUnit, boardWidth } from "@/lib/boardGeometry"
+import { computeMediaAutoSizePx } from "@/media/mediaRuntime"
 import {
   collectCanvasHitLayerGroups,
   defaultCopyWidgetName,
@@ -179,6 +191,7 @@ import {
 } from "@/components/TwinShanhaibiToolbarIcons"
 import { TwinModelViewportToolbar } from "@/components/TwinModelViewportToolbar"
 import { CanvasLoadingOverlay, type CanvasLoadingStage } from "@/components/CanvasLoadingOverlay"
+import { formatAssetProgressBytes } from "@/lib/loaderLocale"
 import {
   build3dCrosshairScreenLines,
   buildBrushFootprintWorldPoints,
@@ -246,6 +259,7 @@ import { evaluateDataCondition } from "@/lib/data/operations"
 import type { Row } from "@/lib/data/tableParser"
 import { resolveCanvasGroupSelection } from "@/lib/layerGroups"
 import { twinInteractionRuleToLayerRule } from "@/lib/layerInteractions"
+import { VIEW_ACTION } from "@/lib/twinSceneViews"
 import { getMap3dDrillStack, isMap3dRootNode } from "@/lib/twinMap3dAuthoring"
 import { resolveTwinSelectionPassParams } from "@/lib/twinDataBinding"
 import {
@@ -350,6 +364,15 @@ export type EditorViewportProps = {
   /** Suppresses the promptBeforeLoad Light-3D modal inside the authoring Editor. */
   suppressLight3dPrompt?: boolean
   twinEditName?: string
+  onStationTool?: (tool: StationTool) => void
+  stationPipe?: {
+    planeY: number
+    picking: boolean
+    paths: { id: string; points: Vector[] }[]
+    activeId: string
+    onPoint: (point: Vector | null) => void
+  }
+  stationPanel?: ReactNode
   activeBrushMode?: "vegetationBrush" | "materialBrush" | "terrainSculpt" | null
   onTwinBrushPaintAt?: (
     center: Vector,
@@ -587,7 +610,17 @@ const VIEWPORT_LAYER_CATEGORY_ICONS: Record<Exclude<ComponentCategoryId, "all">,
   suite: LayoutTemplate,
 }
 
-function getViewportLayerIcon(layer: EditableLayer): LucideIcon {
+type ViewportLayerIconComponent = LucideIcon | ComponentType<{ className?: string }>
+
+function getViewportLayerIcon(layer: EditableLayer): ViewportLayerIconComponent {
+  const kind = layer.media?.kind
+  if (kind === "image" || layer.presetId === "media-image") return ShanhaibiMediaImageIcon
+  if (kind === "video" || layer.presetId === "media-video") return ShanhaibiMediaVideoIcon
+  if (kind === "monitor" || layer.presetId === "media-monitor") return ShanhaibiMediaMonitorIcon
+  if (kind === "carousel" || layer.presetId === "media-carousel") return ShanhaibiMediaCarouselIcon
+  if (kind === "carouselVideo" || layer.presetId === "media-carousel-video") return ShanhaibiMediaCarouselVideoIcon
+  if (kind === "pdf" || layer.presetId === "media-pdf") return ShanhaibiMediaPdfIcon
+  if (kind === "audio" || layer.presetId === "media-audio") return ShanhaibiMediaAudioIcon
   if (layer.category && layer.category !== "all") {
     return VIEWPORT_LAYER_CATEGORY_ICONS[layer.category]
   }
@@ -1310,11 +1343,14 @@ export function dispatchEditorViewport3dDtevEvent(
 
   const delayScopeKey = ctx.scopeKey ?? "__default__"
   const capturedDispatchEpoch = viewportDispatchEpoch
-  const scheduleDelayedRule = (
-    ruleToRun: ReturnType<typeof twinInteractionRuleToLayerRule>,
-    actionPayload: typeof payload,
-    actionCallbacks: ChartInteractionCallbacks,
-  ) => {
+  const runAction = (rule: ReturnType<typeof twinInteractionRuleToLayerRule>) => {
+    if (rule.action === VIEW_ACTION) {
+      ctx.host?.testLayerInteraction(layerId, rule)
+    } else {
+      executeChartInteractionAction(rule, payload, callbacks)
+    }
+  }
+  const scheduleDelayedRule = (ruleToRun: ReturnType<typeof twinInteractionRuleToLayerRule>) => {
     const entry: PendingViewportDelayEntry = {
       timer: undefined as unknown as ReturnType<typeof setTimeout>,
       action: ruleToRun.action,
@@ -1323,7 +1359,7 @@ export function dispatchEditorViewport3dDtevEvent(
     entry.timer = setTimeout(() => {
       pendingViewportDelayTimers.delete(entry)
       if (capturedDispatchEpoch !== viewportDispatchEpoch) return
-      executeChartInteractionAction(ruleToRun, actionPayload, actionCallbacks)
+      runAction(ruleToRun)
     }, ruleToRun.delayMs)
     pendingViewportDelayTimers.add(entry)
   }
@@ -1348,9 +1384,9 @@ export function dispatchEditorViewport3dDtevEvent(
       twinDoc?.cameras,
     )
     if (layerRule.delayMs > 0) {
-      scheduleDelayedRule(layerRule, payload, callbacks)
+      scheduleDelayedRule(layerRule)
     } else {
-      executeChartInteractionAction(layerRule, payload, callbacks)
+      runAction(layerRule)
     }
   }
 
@@ -1364,9 +1400,9 @@ export function dispatchEditorViewport3dDtevEvent(
   )
   for (const r of matchedLayer) {
     if (r.delayMs > 0) {
-      scheduleDelayedRule(r, payload, callbacks)
+      scheduleDelayedRule(r)
     } else {
-      executeChartInteractionAction(r, payload, callbacks)
+      runAction(r)
     }
   }
 
@@ -1526,7 +1562,7 @@ export function resolveBoardDoubleClickWhaleLayer(params: {
   let hitWhale: EditableLayer | undefined
   for (let i = cuboids.length - 1; i >= 0; i -= 1) {
     const layer = cuboids[i]
-    if (layer.hidden) continue
+    if (layer.hidden || layer.widgetConfig?.mouseThrough) continue
     const left = (layer.center[0] - layer.size[0] / 2 + boardWidth / 2) * sx
     const top = (layer.center[2] - layer.size[2] / 2 + boardHeight / 2) * sy
     const w = layer.size[0] * sx
@@ -1947,6 +1983,7 @@ export function tryResolve3dTerrainPlanePoint(params: {
   cameraPose?: { position: Vector; target: Vector } | null
   fovDeg?: number
   planeY?: number
+  orthoWidth?: number
 }): Vector | null {
   const w = Math.max(1, params.width)
   const h = Math.max(1, params.height)
@@ -1977,17 +2014,23 @@ export function tryResolve3dTerrainPlanePoint(params: {
   const fovRad = ((params.fovDeg ?? 45) * Math.PI) / 180
   const tanHalf = Math.tan(fovRad / 2)
   const aspect = w / h
-  const dx = fux + rx * (ndcX * tanHalf * aspect) + ux * (ndcY * tanHalf)
-  const dy = fuy + uy * (ndcY * tanHalf)
-  const dz = fuz + rz * (ndcX * tanHalf * aspect) + uz * (ndcY * tanHalf)
-  const relY = py - planeY
+  const ortho = params.orthoWidth !== undefined && params.orthoWidth > 0 ? params.orthoWidth : undefined
+  const right = ortho === undefined ? ndcX * tanHalf * aspect : ndcX * ortho * .5
+  const up = ortho === undefined ? ndcY * tanHalf : ndcY * ortho * .5 / aspect
+  const ox = ortho === undefined ? px : px + rx * right + ux * up
+  const oy = ortho === undefined ? py : py + uy * up
+  const oz = ortho === undefined ? pz : pz + rz * right + uz * up
+  const dx = ortho === undefined ? fux + rx * right + ux * up : fux
+  const dy = ortho === undefined ? fuy + uy * up : fuy
+  const dz = ortho === undefined ? fuz + rz * right + uz * up : fuz
+  const relY = oy - planeY
   if (Math.abs(dy) > 1e-4 && (relY >= 0 ? dy < 0 : dy > 0)) {
     const t = -relY / dy
     if (t > 0 && t < 10_000) {
       return [
-        clamp(Number((px + dx * t).toFixed(2)), -5000, 5000),
+        clamp(Number((ox + dx * t).toFixed(2)), -5000, 5000),
         Number(planeY.toFixed(2)),
-        clamp(Number((pz + dz * t).toFixed(2)), -5000, 5000),
+        clamp(Number((oz + dz * t).toFixed(2)), -5000, 5000),
       ]
     }
   }
@@ -2153,6 +2196,7 @@ export function project3dWorldToViewport(params: {
   height: number
   cameraPose?: { position: Vector; target: Vector } | null
   fovDeg?: number
+  orthoWidth?: number
 }): { x: number; y: number } | null {
   const w = Math.max(1, params.width)
   const h = Math.max(1, params.height)
@@ -2189,8 +2233,9 @@ export function project3dWorldToViewport(params: {
   const aspect = w / h
   const rightProj = vx * rx + vz * rz
   const upProj = vx * ux + vy * uy + vz * uz
-  const ndcX = rightProj / (depth * tanHalf * aspect)
-  const ndcY = upProj / (depth * tanHalf)
+  const ortho = params.orthoWidth !== undefined && params.orthoWidth > 0 ? params.orthoWidth : undefined
+  const ndcX = rightProj / (ortho === undefined ? depth * tanHalf * aspect : ortho * .5)
+  const ndcY = upProj / (ortho === undefined ? depth * tanHalf : ortho * .5 / aspect)
   if (!Number.isFinite(ndcX) || !Number.isFinite(ndcY) || Math.abs(ndcX) > 4 || Math.abs(ndcY) > 4) {
     return null
   }
@@ -2319,6 +2364,9 @@ export function EditorViewport(props: EditorViewportProps) {
   componentDrawerOpen = false,
   suppressLight3dPrompt = false,
   twinEditName,
+  onStationTool,
+  stationPipe,
+  stationPanel,
   activeBrushMode = null,
   onTwinBrushPaintAt,
   terrainPickingActive = false,
@@ -3696,7 +3744,11 @@ export function EditorViewport(props: EditorViewportProps) {
       handleEngineEvent,
       handleHostStatus,
       (boardId) => {
-        callbacksRef.current.onNavigateBoard?.(boardId)
+        if (callbacksRef.current.onNavigateBoard) {
+          callbacksRef.current.onNavigateBoard(boardId)
+        } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+          window.dispatchEvent(new CustomEvent("dt:navigate-board", { detail: { boardId } }))
+        }
       },
       undefined,
       undefined,
@@ -3710,13 +3762,22 @@ export function EditorViewport(props: EditorViewportProps) {
         bindReplacedCanvasListeners(nextCanvas)
       },
     )
-    // 监控「自动设置组件尺寸」：宽保持，高按自然比例调整
+    // 图片「外框跟随图片尺寸」与监控「自适应大小」：按像素空间精确换算回世界尺寸
     host.onMediaAutoSize = (id, [naturalW, naturalH]) => {
+      if (!callbacksRef.current.onResizeLayer) return false
       const layer = initialDocRef.current.activeBoard.scene.cuboids?.find((item) => item.id === id)
-      if (!layer || !naturalW || !naturalH) return
-      const nextH = Math.max(20, Math.round((layer.size[0] * naturalH) / naturalW))
-      if (Math.abs(nextH - layer.size[2]) < 1) return
-      callbacksRef.current.onResizeLayer?.(id, layer.center, [layer.size[0], layer.size[1], nextH])
+      if (!layer || !naturalW || !naturalH) return false
+      const curWPx = layer.size[0] * boardPixelsPerUnit
+      const curHPx = layer.size[2] * boardPixelsPerUnit
+      const targetPx = computeMediaAutoSizePx(layer.media, [curWPx, curHPx], [naturalW, naturalH])
+      if (!targetPx) return true
+      const [nextWPx, nextHPx] = targetPx
+      callbacksRef.current.onResizeLayer(id, layer.center, [
+        nextWPx / boardPixelsPerUnit,
+        layer.size[1],
+        nextHPx / boardPixelsPerUnit,
+      ])
+      return true
     }
     hostRef.current = host
     host.setGizmoSnap(gizmoSnapRef.current)
@@ -4608,6 +4669,7 @@ export function EditorViewport(props: EditorViewportProps) {
     return {
       pose: liveCameraPose ?? activeCam?.pose ?? scene.camera,
       fovDeg: activeCam?.fov ?? 45,
+      orthoWidth: activeCam?.ortho ? activeCam.orthoWidth ?? 40 : undefined,
     }
   }, [liveCameraPose, scene.camera, scene.cameras, scene.sceneSettings?.mainCameraId])
 
@@ -4655,6 +4717,7 @@ export function EditorViewport(props: EditorViewportProps) {
       cameraPose: latestLivePose ?? activeCam?.pose ?? scene.camera,
       fovDeg: activeCam?.fov,
       planeY,
+      orthoWidth: activeCam?.ortho ? activeCam.orthoWidth ?? 40 : undefined,
     })
   }
 
@@ -5094,6 +5157,16 @@ export function EditorViewport(props: EditorViewportProps) {
         event.currentTarget.setPointerCapture?.(event.pointerId)
       }
       hostRef.current?.pointerDown(pt.x, pt.y, event.button, event.shiftKey, event.ctrlKey || event.metaKey, false)
+      return
+    }
+    if (!board && isTwinEditMode && stationPipe?.picking && event.button === 0 &&
+      !spacePressed && !event.altKey) {
+      // The drawing tool owns this click. Avoid picking the object behind the work plane.
+      event.preventDefault()
+      if (event.detail < 2) {
+        stationPipe.onPoint(Number.isFinite(stationPipe.planeY)
+          ? projectClientToSurfaceAuthoringPlane(event.clientX, event.clientY, stationPipe.planeY) : null)
+      }
       return
     }
     if (!board && isTwinEditMode && particleAuthoring && event.button === 0 && !previewActive && !disabled) {
@@ -6097,7 +6170,7 @@ export function EditorViewport(props: EditorViewportProps) {
     clientX: number
     clientY: number
   }) {
-    if (disabled || previewActive) return
+    if (disabled || previewActive || (isTwinEditMode && stationPipe?.picking)) return
     if (
       event.target instanceof Element &&
       event.target.closest(
@@ -6612,7 +6685,7 @@ export function EditorViewport(props: EditorViewportProps) {
             className={cn(
               "overflow-hidden bg-[#131415] outline-none select-none",
               previewActive ? "fixed inset-0 z-[70]" : "relative min-h-0 min-w-0",
-              stageCursor.cursorClass,
+              stationPipe?.picking && !panning && !spacePressed ? "cursor-crosshair" : stageCursor.cursorClass,
             )}
             aria-label={board ? "二维画布" : "三维画布"}
           >
@@ -7082,6 +7155,8 @@ export function EditorViewport(props: EditorViewportProps) {
                       进入编辑状态会自动隐藏其他组件图层，双击空白区域退出编辑状态
                     </span>
                   </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                  {onStationTool && <TwinStationMenu open={onStationTool} />}
                   {onExitTwin3D && (
                     <button
                       type="button"
@@ -7091,7 +7166,32 @@ export function EditorViewport(props: EditorViewportProps) {
                       退出编辑
                     </button>
                   )}
+                  </div>
                 </div>
+                {stationPanel}
+                {stationPipe && <div
+                  aria-hidden="true" className="pointer-events-none absolute inset-0 z-[12] overflow-hidden">
+                  {stationPipe.paths.map(path => {
+                    const pts = path.points.map(worldPos => project3dWorldToViewport({
+                      worldPos, width: size.width, height: size.height,
+                      cameraPose: active3dCameraInfo.pose, fovDeg: active3dCameraInfo.fovDeg,
+                      orthoWidth: active3dCameraInfo.orthoWidth,
+                    }))
+                    const active = path.id === stationPipe.activeId
+                    return pts.map((point, i) => {
+                      const prev = pts[i - 1]
+                      if (!point) return null
+                      return <Fragment key={path.id + "-" + i}>
+                        {prev && <div className={active ? "absolute h-[3px] origin-left rounded bg-amber-300" : "absolute h-[2px] origin-left bg-teal-200"}
+                          style={{ left: prev.x, top: prev.y,
+                            width: Math.hypot(point.x - prev.x, point.y - prev.y),
+                            transform: `rotate(${Math.atan2(point.y - prev.y, point.x - prev.x)}rad)` }} />}
+                        <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-800 bg-amber-100 px-1 font-mono text-[10px] text-slate-900"
+                          style={{ left: point.x, top: point.y }}>{i + 1}</div>
+                      </Fragment>
+                    })
+                  })}
+                </div>}
 
                 {(() => {
                   const drilledMapRoot = (scene.nodes ?? []).find(
@@ -9656,6 +9756,10 @@ export function EditorViewport(props: EditorViewportProps) {
                 >
                   正在加载场景资源 {hostStatus.assetProgress.settled}/{hostStatus.assetProgress.total} ·{" "}
                   {hostStatus.assetProgress.percent}%
+                  {formatAssetProgressBytes(
+                    hostStatus.assetProgress.bytesLoaded,
+                    hostStatus.assetProgress.bytesTotal,
+                  )}
                 </div>
               )}
 
@@ -10055,6 +10159,10 @@ export function EditorViewport(props: EditorViewportProps) {
                   onToggleLock?.()
                 }
                 const reorderContextLayer = (action: LayerOrderAction, targetIndex: number) => {
+                  if (onLayerOrder && (isMulti || selectedSet.has(contextLayer.id))) {
+                    onLayerOrder(action)
+                    return
+                  }
                   if (onReorderLayer) {
                     onReorderLayer(contextLayer.id, targetIndex)
                     return
@@ -10263,7 +10371,7 @@ export function EditorViewport(props: EditorViewportProps) {
                     <ContextMenuSeparator />
                     <ContextMenuGroup>
                       <ContextMenuItem
-                        disabled={disabled || Boolean(contextLayer.locked) || !onWrapInGroup}
+                        disabled={disabled || effectiveLocked || !onWrapInGroup}
                         onSelect={() => onWrapInGroup?.(targetIds)}
                       >
                         <Layers aria-hidden="true" />
@@ -10306,7 +10414,7 @@ export function EditorViewport(props: EditorViewportProps) {
                       <ContextMenuItem
                         disabled={
                           disabled ||
-                          Boolean(contextLayer.locked) ||
+                          effectiveLocked ||
                           !(
                             Boolean(contextLayer.groupId) ||
                             isBoardGroupPanel(contextLayer) ||
@@ -10367,9 +10475,14 @@ export function EditorViewport(props: EditorViewportProps) {
                       <ContextMenuItem
                         disabled={
                           disabled ||
-                          isMulti ||
-                          isTop ||
-                          Boolean(contextLayer.locked) ||
+                          (!isMulti && isTop) ||
+                          (isMulti
+                            ? targetIds.every(
+                                (id) =>
+                                  effectiveStates.get(id)?.locked ??
+                                  Boolean(layerById.get(id)?.locked),
+                              )
+                            : effectiveLocked) ||
                           (!onReorderLayer && !onLayerOrder)
                         }
                         onSelect={() => reorderContextLayer("top", scene.cuboids.length - 1)}
@@ -10380,9 +10493,14 @@ export function EditorViewport(props: EditorViewportProps) {
                       <ContextMenuItem
                         disabled={
                           disabled ||
-                          isMulti ||
-                          isBottom ||
-                          Boolean(contextLayer.locked) ||
+                          (!isMulti && isBottom) ||
+                          (isMulti
+                            ? targetIds.every(
+                                (id) =>
+                                  effectiveStates.get(id)?.locked ??
+                                  Boolean(layerById.get(id)?.locked),
+                              )
+                            : effectiveLocked) ||
                           (!onReorderLayer && !onLayerOrder)
                         }
                         onSelect={() => reorderContextLayer("bottom", 0)}
@@ -10393,9 +10511,14 @@ export function EditorViewport(props: EditorViewportProps) {
                       <ContextMenuItem
                         disabled={
                           disabled ||
-                          isMulti ||
-                          isTop ||
-                          Boolean(contextLayer.locked) ||
+                          (!isMulti && isTop) ||
+                          (isMulti
+                            ? targetIds.every(
+                                (id) =>
+                                  effectiveStates.get(id)?.locked ??
+                                  Boolean(layerById.get(id)?.locked),
+                              )
+                            : effectiveLocked) ||
                           (!onReorderLayer && !onLayerOrder)
                         }
                         onSelect={() => reorderContextLayer("up", contextLayerIndex + 1)}
@@ -10406,9 +10529,14 @@ export function EditorViewport(props: EditorViewportProps) {
                       <ContextMenuItem
                         disabled={
                           disabled ||
-                          isMulti ||
-                          isBottom ||
-                          Boolean(contextLayer.locked) ||
+                          (!isMulti && isBottom) ||
+                          (isMulti
+                            ? targetIds.every(
+                                (id) =>
+                                  effectiveStates.get(id)?.locked ??
+                                  Boolean(layerById.get(id)?.locked),
+                              )
+                            : effectiveLocked) ||
                           (!onReorderLayer && !onLayerOrder)
                         }
                         onSelect={() => reorderContextLayer("down", contextLayerIndex - 1)}

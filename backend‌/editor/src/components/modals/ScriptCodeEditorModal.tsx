@@ -315,8 +315,8 @@ export function buildScriptEditorTreeGroups(params: {
             {
               id: "sys-selection-transfer",
               label: "二开触发选中传递 (applySelection / withdrawSelection)",
-              hint: "官方 7fqlfz27ffu0 等价 Lua 5.4：经由菜单组件广播选中至表格",
-              code: `-- 选中传递组件（例如横向菜单）\nlocal menu = self.element\nmenu:add_event_listener("触发选中", function()\n  menu:apply_selection({ ["姓名"] = "小张" })\nend)\nmenu:add_event_listener("取消选中", function()\n  menu:withdraw_selection()\nend)`,
+              hint: "官方 7fqlfz27ffu0 等价 Lua 5.4：请在按钮交互中将「触发二开事件」目标指向挂载本脚本的组件",
+              code: `-- 提示：若使用按钮触发本脚本事件，请在按钮「交互 -> 触发二开事件」中将目标指向本组件（或目标菜单组件）\n-- 选中传递组件（例如横向菜单）\nlocal menu = self.element\nmenu:add_event_listener("触发选中", function()\n  menu:apply_selection({ ["姓名"] = "小张" })\nend)\nmenu:add_event_listener("取消选中", function()\n  menu:withdraw_selection()\nend)`,
               insertMode: "statement",
             },
             {
@@ -418,10 +418,24 @@ export function buildScriptEditorTreeGroups(params: {
   ]
 }
 
+import {
+  DEFAULT_JS_EXTENSION_TEMPLATE,
+  detectScriptLanguage,
+  validateJsExtensionSyntax,
+  type ScriptLanguage,
+} from "@/lib/jsExtensionRuntime"
+
 export function detectScriptModeSummary(code: string): {
   modeLabel: string
   warning: string | null
 } {
+  if (detectScriptLanguage(code) === "js") {
+    const hasClass = /\bclass\s+[A-Za-z_$][\w$]*\s+extends\s+Extension\b/.test(code)
+    return {
+      modeLabel: hasClass ? "ES6 JavaScript Extension" : "JavaScript (ES6) 自定义脚本",
+      warning: hasClass ? null : "建议继承 Extension 基类并 export default 导出以接入完整生命周期",
+    }
+  }
   const masked = maskLuaCommentsAndStrings(code)
   const hasExt = detectLuaExtensionScript(code)
   const hasTick = /\bfunction\s+on_tick\b/.test(masked)
@@ -537,6 +551,13 @@ function ScriptCodeEditorModalBody({
     let cancelled = false
     const snapshotCode = draft
     const timer = window.setTimeout(() => {
+      if (detectScriptLanguage(snapshotCode) === "js") {
+        setLuaValidation({
+          code: snapshotCode,
+          error: validateJsExtensionSyntax(snapshotCode),
+        })
+        return
+      }
       void validateLua54SyntaxAsync(snapshotCode)
         .then((err) => {
           if (cancelled) return
@@ -804,6 +825,18 @@ function ScriptCodeEditorModalBody({
     </aside>
   ) : null
 
+  const activeScriptLang: ScriptLanguage = detectScriptLanguage(draft)
+  const handleSwitchScriptLang = (targetLang: ScriptLanguage) => {
+    if (disabled || saving || targetLang === activeScriptLang) return
+    if (targetLang === "js") {
+      setDraft(DEFAULT_JS_EXTENSION_TEMPLATE)
+    } else {
+      setDraft(
+        OFFICIAL_LUA54_SCRIPT_TEMPLATES[0]?.code ??
+          "-- @lang: lua54\nlocal M = {}\nfunction M:mounted() end\nreturn M\n",
+      )
+    }
+  }
   const latestLog = recentLogs.length > 0 ? recentLogs[recentLogs.length - 1] : null
 
   return (
@@ -818,6 +851,34 @@ function ScriptCodeEditorModalBody({
       <DialogHeader className="shrink-0 gap-1">
         <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 pr-7">
           <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden">
+            <div className="flex shrink-0 items-center rounded-[2px] border border-border bg-muted/40 p-0.5 text-[10px]">
+              <button
+                type="button"
+                disabled={disabled || saving}
+                onClick={() => handleSwitchScriptLang("lua")}
+                className={cn(
+                  "rounded-[1px] px-1.5 py-0.5 transition-colors",
+                  activeScriptLang === "lua"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                Lua 5.4
+              </button>
+              <button
+                type="button"
+                disabled={disabled || saving}
+                onClick={() => handleSwitchScriptLang("js")}
+                className={cn(
+                  "rounded-[1px] px-1.5 py-0.5 transition-colors",
+                  activeScriptLang === "js"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                JS Extension
+              </button>
+            </div>
             {onRename ? (
               <Input
                 value={nameDraft}
@@ -834,7 +895,7 @@ function ScriptCodeEditorModalBody({
               <DialogTitle className="text-sm">{title}</DialogTitle>
             )}
             <Badge variant="outline" className="rounded-[2px] px-1.5 py-0 text-[10px]">
-              Lua 5.4
+              {activeScriptLang === "js" ? "ES6 JS" : "Lua 5.4"}
             </Badge>
             {onToggleEnabled ? (
               <div className="flex items-center gap-1.5 rounded-[2px] border border-border/80 bg-secondary/20 px-1.5 py-0.5">

@@ -421,8 +421,43 @@ responsiveY():number {
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : 0;
 }
 
+showBorder():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 134);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+showBackground():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 136);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+useNinePatch():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 138);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+ninePatchTop():number {
+  const offset = this.bb!.__offset(this.bb_pos, 140);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 10.0;
+}
+
+ninePatchRight():number {
+  const offset = this.bb!.__offset(this.bb_pos, 142);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 10.0;
+}
+
+ninePatchBottom():number {
+  const offset = this.bb!.__offset(this.bb_pos, 144);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 10.0;
+}
+
+ninePatchLeft():number {
+  const offset = this.bb!.__offset(this.bb_pos, 146);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 10.0;
+}
+
 static startMediaSnapshot(builder:flatbuffers.Builder) {
-  builder.startObject(65);
+  builder.startObject(72);
 }
 
 static addKind(builder:flatbuffers.Builder, kind:MediaKind) {
@@ -697,6 +732,34 @@ static addResponsiveY(builder:flatbuffers.Builder, responsiveY:number) {
   builder.addFieldInt8(64, responsiveY, 0);
 }
 
+static addShowBorder(builder:flatbuffers.Builder, showBorder:boolean) {
+  builder.addFieldInt8(65, +showBorder, +false);
+}
+
+static addShowBackground(builder:flatbuffers.Builder, showBackground:boolean) {
+  builder.addFieldInt8(66, +showBackground, +false);
+}
+
+static addUseNinePatch(builder:flatbuffers.Builder, useNinePatch:boolean) {
+  builder.addFieldInt8(67, +useNinePatch, +false);
+}
+
+static addNinePatchTop(builder:flatbuffers.Builder, ninePatchTop:number) {
+  builder.addFieldFloat32(68, ninePatchTop, 10.0);
+}
+
+static addNinePatchRight(builder:flatbuffers.Builder, ninePatchRight:number) {
+  builder.addFieldFloat32(69, ninePatchRight, 10.0);
+}
+
+static addNinePatchBottom(builder:flatbuffers.Builder, ninePatchBottom:number) {
+  builder.addFieldFloat32(70, ninePatchBottom, 10.0);
+}
+
+static addNinePatchLeft(builder:flatbuffers.Builder, ninePatchLeft:number) {
+  builder.addFieldFloat32(71, ninePatchLeft, 10.0);
+}
+
 static endMediaSnapshot(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -777,7 +840,14 @@ unpack(): MediaSnapshotT {
     this.backgroundFit(),
     this.backgroundBlur(),
     this.responsiveX(),
-    this.responsiveY()
+    this.responsiveY(),
+    this.showBorder(),
+    this.showBackground(),
+    this.useNinePatch(),
+    this.ninePatchTop(),
+    this.ninePatchRight(),
+    this.ninePatchBottom(),
+    this.ninePatchLeft()
   );
 }
 
@@ -848,6 +918,13 @@ unpackTo(_o: MediaSnapshotT): void {
   _o.backgroundBlur = this.backgroundBlur();
   _o.responsiveX = this.responsiveX();
   _o.responsiveY = this.responsiveY();
+  _o.showBorder = this.showBorder();
+  _o.showBackground = this.showBackground();
+  _o.useNinePatch = this.useNinePatch();
+  _o.ninePatchTop = this.ninePatchTop();
+  _o.ninePatchRight = this.ninePatchRight();
+  _o.ninePatchBottom = this.ninePatchBottom();
+  _o.ninePatchLeft = this.ninePatchLeft();
 }
 }
 
@@ -917,7 +994,14 @@ constructor(
   public backgroundFit: number = 0,
   public backgroundBlur: number = 0.0,
   public responsiveX: number = 0,
-  public responsiveY: number = 0
+  public responsiveY: number = 0,
+  public showBorder: boolean = false,
+  public showBackground: boolean = false,
+  public useNinePatch: boolean = false,
+  public ninePatchTop: number = 10.0,
+  public ninePatchRight: number = 10.0,
+  public ninePatchBottom: number = 10.0,
+  public ninePatchLeft: number = 10.0
 ){}
 
 
@@ -995,6 +1079,13 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   MediaSnapshot.addBackgroundBlur(builder, this.backgroundBlur);
   MediaSnapshot.addResponsiveX(builder, this.responsiveX);
   MediaSnapshot.addResponsiveY(builder, this.responsiveY);
+  MediaSnapshot.addShowBorder(builder, this.showBorder);
+  MediaSnapshot.addShowBackground(builder, this.showBackground);
+  MediaSnapshot.addUseNinePatch(builder, this.useNinePatch);
+  MediaSnapshot.addNinePatchTop(builder, this.ninePatchTop);
+  MediaSnapshot.addNinePatchRight(builder, this.ninePatchRight);
+  MediaSnapshot.addNinePatchBottom(builder, this.ninePatchBottom);
+  MediaSnapshot.addNinePatchLeft(builder, this.ninePatchLeft);
 
   return MediaSnapshot.endMediaSnapshot(builder);
 }

@@ -223,7 +223,7 @@ test.describe("ShanHaiBi v4.7.14 Controls 1:1 Parity (WebGPU & WebGL2)", () => {
 
         await page.locator("#interact-action-select").first().click();
         await expect(page.getByRole("option", { name: "切换状态", exact: true }).first()).toBeVisible();
-        await expect(page.getByRole("option", { name: "显示组件", exact: true })).toHaveCount(0);
+        await expect(page.getByRole("option", { name: "显示组件", exact: true }).first()).toBeVisible();
         await expect(page.getByRole("option", { name: "清空内置数据源", exact: true })).toHaveCount(0);
         await page.getByRole("option", { name: "切换状态", exact: true }).first().click();
         await page.getByRole("button", { name: "取消", exact: true }).first().click();

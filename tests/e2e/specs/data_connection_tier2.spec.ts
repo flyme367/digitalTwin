@@ -1609,8 +1609,8 @@ test.describe("Tier 2: ShanHaiBi '连接数据' Boundary Value Analysis & Negati
         });
 
         const dialog = await openAddDataDialog(page);
-        await selectConnectorCard(dialog, /SqlSever数据库/);
-        const sub = getSubDialog(page, /连接SqlSever/);
+        await selectConnectorCard(dialog, /SQL Server数据库/);
+        const sub = getSubDialog(page, /连接SQL Server/);
 
         await fillFieldByLabel(sub, /端口号/, "99999");
         await fillFieldByLabel(sub, /密码/, "Pass123!");

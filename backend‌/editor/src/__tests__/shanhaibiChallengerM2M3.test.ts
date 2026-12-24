@@ -328,8 +328,6 @@ describe("Gate 2 M2/M3 Empirical Challenger Probes", () => {
         "gbase8s",
         "presto",
         "shanhaibi-manager",
-        "washi-iot",
-        "banban-lowcode",
       ]) {
         assert.equal(mapConnectorToDbKind(nonDtdf), null)
       }
@@ -338,8 +336,10 @@ describe("Gate 2 M2/M3 Empirical Challenger Probes", () => {
       assert.equal(isProprietaryDbConnectorType("oracle"), true)
       assert.equal(isProprietaryDbConnectorType("dm8"), true)
       assert.equal(isPlatformConnectorType("shb-data-manager"), true)
-      assert.equal(isPlatformConnectorType("washi-iot"), true)
-      assert.equal(isPlatformConnectorType("banban-lowcode"), true)
+      assert.equal(isPlatformConnectorType("washi-iot"), false)
+      assert.equal(isPlatformConnectorType("wakestone"), false)
+      assert.equal(isPlatformConnectorType("banban-lowcode"), false)
+      assert.equal(isPlatformConnectorType("nocode-data"), false)
       assert.equal(getConnectorProtocolBadge("starrocks").kind, "mysql-wire")
       assert.equal(getConnectorProtocolBadge("kingbase").kind, "postgres-wire")
       assert.equal(getConnectorProtocolBadge("clickhouse").kind, "http-sql")
@@ -642,7 +642,7 @@ describe("Gate 2 M2/M3 Empirical Challenger Probes", () => {
     })
 
     it("renders dedicated PlatformConnectorForm and extended DB forms cleanly", () => {
-      for (const platform of ["shb-data-manager", "washi-iot", "banban-lowcode"] as const) {
+      for (const platform of ["shb-data-manager"] as const) {
         const html = renderToStaticMarkup(
           React.createElement(ConnectorFormBody, {
             connectorType: platform,
@@ -661,7 +661,7 @@ describe("Gate 2 M2/M3 Empirical Challenger Probes", () => {
 
       const directPlatform = renderToStaticMarkup(
         React.createElement(PlatformConnectorForm, {
-          connectorType: "washi-iot",
+          connectorType: "shanhaibi-manager",
           projectId: "11111111-1111-4111-8111-111111111111",
           projectParams: [],
           connectionHistory: [],
@@ -671,7 +671,7 @@ describe("Gate 2 M2/M3 Empirical Challenger Probes", () => {
           onToast: () => {},
         }),
       )
-      assert.ok(directPlatform.includes("租户 ID"))
+      assert.ok(directPlatform.includes("数据集 ID"))
 
       for (const db of ["mariadb", "tidb", "starrocks", "kingbase", "clickhouse", "tdengine", "oracle"] as const) {
         const html = renderToStaticMarkup(

@@ -120,8 +120,15 @@ panelBackgroundNinePatchLeft():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
+panelBackgroundGradientCss():string|null
+panelBackgroundGradientCss(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+panelBackgroundGradientCss(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 40);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startWidgetStyle(builder:flatbuffers.Builder) {
-  builder.startObject(18);
+  builder.startObject(19);
 }
 
 static addRotationDeg(builder:flatbuffers.Builder, rotationDeg:number) {
@@ -196,6 +203,10 @@ static addPanelBackgroundNinePatchLeft(builder:flatbuffers.Builder, panelBackgro
   builder.addFieldFloat32(17, panelBackgroundNinePatchLeft, 0.0);
 }
 
+static addPanelBackgroundGradientCss(builder:flatbuffers.Builder, panelBackgroundGradientCssOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(18, panelBackgroundGradientCssOffset, 0);
+}
+
 static endWidgetStyle(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -221,7 +232,8 @@ unpack(): WidgetStyleT {
     this.panelBackgroundNinePatchTop(),
     this.panelBackgroundNinePatchRight(),
     this.panelBackgroundNinePatchBottom(),
-    this.panelBackgroundNinePatchLeft()
+    this.panelBackgroundNinePatchLeft(),
+    this.panelBackgroundGradientCss()
   );
 }
 
@@ -245,6 +257,7 @@ unpackTo(_o: WidgetStyleT): void {
   _o.panelBackgroundNinePatchRight = this.panelBackgroundNinePatchRight();
   _o.panelBackgroundNinePatchBottom = this.panelBackgroundNinePatchBottom();
   _o.panelBackgroundNinePatchLeft = this.panelBackgroundNinePatchLeft();
+  _o.panelBackgroundGradientCss = this.panelBackgroundGradientCss();
 }
 }
 
@@ -267,12 +280,14 @@ constructor(
   public panelBackgroundNinePatchTop: number = 0.0,
   public panelBackgroundNinePatchRight: number = 0.0,
   public panelBackgroundNinePatchBottom: number = 0.0,
-  public panelBackgroundNinePatchLeft: number = 0.0
+  public panelBackgroundNinePatchLeft: number = 0.0,
+  public panelBackgroundGradientCss: string|Uint8Array|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const panelBackgroundMediaKey = (this.panelBackgroundMediaKey !== null ? builder.createString(this.panelBackgroundMediaKey!) : 0);
+  const panelBackgroundGradientCss = (this.panelBackgroundGradientCss !== null ? builder.createString(this.panelBackgroundGradientCss!) : 0);
 
   WidgetStyle.startWidgetStyle(builder);
   WidgetStyle.addRotationDeg(builder, this.rotationDeg);
@@ -293,6 +308,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   WidgetStyle.addPanelBackgroundNinePatchRight(builder, this.panelBackgroundNinePatchRight);
   WidgetStyle.addPanelBackgroundNinePatchBottom(builder, this.panelBackgroundNinePatchBottom);
   WidgetStyle.addPanelBackgroundNinePatchLeft(builder, this.panelBackgroundNinePatchLeft);
+  WidgetStyle.addPanelBackgroundGradientCss(builder, panelBackgroundGradientCss);
 
   return WidgetStyle.endWidgetStyle(builder);
 }

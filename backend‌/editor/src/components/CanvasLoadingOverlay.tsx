@@ -1,5 +1,11 @@
 import { useId } from "react"
-import { LOADER_TEXT, viewerLoaderLocale, type LoaderLocale, type LoaderStage } from "@/lib/loaderLocale"
+import {
+  LOADER_TEXT,
+  formatAssetProgressBytes,
+  viewerLoaderLocale,
+  type LoaderLocale,
+  type LoaderStage,
+} from "@/lib/loaderLocale"
 import type { TwinAssetProgress } from "@/lib/twinRenderer"
 import { cn } from "@/lib/utils"
 
@@ -196,6 +202,7 @@ export function CanvasLoadingOverlay({
           {!compact && hasAssetProgress && assetProgress && (
             <span className="cp-icon-loader__progress">
               {assetProgress.percent}% ({assetProgress.settled}/{assetProgress.total})
+              {formatAssetProgressBytes(assetProgress.bytesLoaded, assetProgress.bytesTotal)}
             </span>
           )}
         </div>

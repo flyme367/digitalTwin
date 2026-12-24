@@ -11,8 +11,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bevy_egui::egui::epaint::{Shape, Vertex, WHITE_UV};
 use bevy_egui::egui::{
-    Align2, Color32, FontId, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, TextureId, Vec2, pos2,
-    vec2,
+    Align2, Color32, FontFamily, FontId, Mesh, Painter, Pos2, Rect, Stroke, StrokeKind, TextureId,
+    Vec2, pos2, vec2,
 };
 
 use crate::model::{
@@ -49,6 +49,8 @@ pub enum MediaCommand {
     Volume(f32),
     Step(i32),
     Goto(usize),
+    /// 轮播图本体图片点击（已排除切换箭头、页码胶囊与卡片模式副卡）。
+    ImageClick,
 }
 
 impl MediaCommand {
@@ -62,6 +64,7 @@ impl MediaCommand {
             Self::Volume(volume) => format!("{{\"cmd\":\"volume\",\"volume\":{volume:.0}}}"),
             Self::Step(delta) => format!("{{\"cmd\":\"step\",\"delta\":{delta}}}"),
             Self::Goto(index) => format!("{{\"cmd\":\"goto\",\"index\":{index}}}"),
+            Self::ImageClick => String::from("{\"cmd\":\"imageClick\"}"),
         }
     }
 }
@@ -93,7 +96,14 @@ fn resolve_fit(media: &Media, selected: bool) -> Fit {
     }
 }
 
-/// 图片逐层视图状态：动画重播跟踪 + 滚轮缩放/拖拽漫游（allow_zoom）+ 世界浮雕动画相位。
+/// Active drag handle target inside a media control bar (`DEF-VID-11` / `DEF-AUD-07`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaDragTarget {
+    Seek,
+    Volume,
+}
+
+/// 图片逐层视图状态：动画重播跟踪 + 滚轮缩放/拖拽漫游（allow_zoom）+ 世界浮雕动画相位 + 进度/音量条拖拽态。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MediaViewState {
     anim_start_ms: Option<f64>,
@@ -107,6 +117,8 @@ pub struct MediaViewState {
     pub(crate) world_relief_last_ms: Option<f64>,
     pub(crate) world_relief_last_runtime_sec: f32,
     pub(crate) world_relief_initialized: bool,
+    pub(crate) active_drag: Option<MediaDragTarget>,
+    pub(crate) suppress_next_click: bool,
 }
 
 /// 绘制期指针状态（坐标已由调用方按图层旋转换算到本地矩形空间）。
@@ -114,6 +126,8 @@ pub struct MediaViewState {
 pub struct MediaPointer {
     pub position: Option<Pos2>,
     pub clicked: bool,
+    /// Left mouse button is currently held down (enables drag-seek and drag-volume).
+    pub primary_down: bool,
 }
 
 /// 山海鲸实机 10 种缓动函数（索引序与前端 `MEDIA_EASING_CHOICES` 一致）。
@@ -160,10 +174,14 @@ pub fn media_ease(t: f32, easing: usize) -> f32 {
     }
 }
 
-/// 计算图片展示动画 `(angle_rad, alpha_mul)`；签名变化时在当帧重新起播。
-fn image_animation_transform(media: &Media, view: &mut MediaViewState, now_ms: f64) -> (f32, f32) {
+/// 计算图片展示动画 `(angle_rad, alpha_mul, offset_x_frac, scale_x)`；签名变化时在当帧重新起播。
+fn image_animation_transform(
+    media: &Media,
+    view: &mut MediaViewState,
+    now_ms: f64,
+) -> (f32, f32, f32, f32) {
     if !media.play_animation || media.anim_kind == AnimKind::None {
-        return (0.0, 1.0);
+        return (0.0, 1.0, 0.0, 1.0);
     }
     let mut sig = DefaultHasher::new();
     media.anim_kind.hash(&mut sig);
@@ -184,7 +202,7 @@ fn image_animation_transform(media: &Media, view: &mut MediaViewState, now_ms: f
     let interval_ms = f64::from(media.anim_interval.max(0.0)) * 1000.0;
     let elapsed = now_ms - start_at - delay_ms;
     if elapsed <= 0.0 {
-        return (0.0, 1.0);
+        return (0.0, 1.0, 0.0, 1.0);
     }
     let raw_t = if media.anim_loop {
         let cycle = (duration_ms + interval_ms).max(1.0);
@@ -202,14 +220,21 @@ fn image_animation_transform(media: &Media, view: &mut MediaViewState, now_ms: f
 
     let eased = media_ease(raw_t, media.easing);
     match media.anim_kind {
-        AnimKind::Clockwise => (eased * std::f32::consts::TAU, 1.0),
-        AnimKind::CounterClockwise => (-eased * std::f32::consts::TAU, 1.0),
+        AnimKind::Clockwise => (eased * std::f32::consts::TAU, 1.0, 0.0, 1.0),
+        AnimKind::CounterClockwise => (-eased * std::f32::consts::TAU, 1.0, 0.0, 1.0),
         AnimKind::Blink => {
             let alpha = (0.5 + 0.5 * (eased * std::f32::consts::TAU).cos()).clamp(0.0, 1.0);
-            (0.0, alpha)
+            (0.0, alpha, 0.0, 1.0)
         }
-        // Slide/Flip 属轮播切换过渡，图片展示动画无操作
-        _ => (0.0, 1.0),
+        AnimKind::Slide => {
+            let offset_x = (eased * std::f32::consts::TAU).sin() * 0.22;
+            (0.0, 1.0, offset_x, 1.0)
+        }
+        AnimKind::Flip => {
+            let scale_x = (eased * std::f32::consts::TAU).cos().abs().max(0.04);
+            (0.0, 1.0, 0.0, scale_x)
+        }
+        AnimKind::None => (0.0, 1.0, 0.0, 1.0),
     }
 }
 
@@ -473,7 +498,16 @@ fn draw_media_texture_clipped(
 }
 
 fn format_mm_ss(seconds: f32) -> String {
-    let total = seconds.max(0.0).floor() as u64;
+    let clamped = if seconds.is_finite() {
+        seconds.max(0.0)
+    } else {
+        0.0
+    };
+    let total = if clamped > 0.0 && clamped < 1.0 {
+        1_u64
+    } else {
+        clamped.round() as u64
+    };
     format!("{:02}:{:02}", total / 60, total % 60)
 }
 
@@ -590,20 +624,30 @@ fn media_glyph_color(fill: Color32) -> Color32 {
 
 /// 山海鲸原味双行空地址占位：蓝色主标题 + 灰色副标题。
 fn draw_empty_placeholder(p: &Painter, r: Rect, title: &str, subtitle: &str, alpha: f32) {
-    let title_size = (16.0_f32).min(r.height() * 0.22).max(11.0);
-    let sub_size = (12.0_f32).min(r.height() * 0.16).max(9.0);
+    let clipped = p.with_clip_rect(p.clip_rect().intersect(r));
+    let avail_w = (r.width() - 8.0).max(16.0);
+    let title_chars = title.chars().count().max(1) as f32;
+    let title_size = 16.0_f32
+        .min(r.height() * 0.22)
+        .min(avail_w / (title_chars * 1.05))
+        .clamp(8.5, 16.0);
+    let sub_chars = subtitle.chars().count().max(1) as f32;
+    let sub_size = 12.0_f32
+        .min(r.height() * 0.16)
+        .min(avail_w / (sub_chars * 1.05))
+        .clamp(7.0, 12.0);
     let gap = (title_size * 0.72).max(8.0);
     let title_col = Color32::from_rgba_unmultiplied(38, 129, 255, (255.0 * alpha) as u8);
     let sub_col = Color32::from_rgba_unmultiplied(138, 148, 166, (255.0 * alpha) as u8);
-    p.text(
+    clipped.text(
         pos2(r.center().x, r.center().y - gap * 0.65),
         Align2::CENTER_CENTER,
         title,
         FontId::proportional(title_size),
         title_col,
     );
-    if r.height() >= 48.0 {
-        p.text(
+    if r.height() >= 48.0 && r.width() >= 64.0 {
+        clipped.text(
             pos2(r.center().x, r.center().y + gap * 0.85),
             Align2::CENTER_CENTER,
             subtitle,
@@ -614,13 +658,7 @@ fn draw_empty_placeholder(p: &Painter, r: Rect, title: &str, subtitle: &str, alp
 }
 
 fn loading_text(p: &Painter, r: Rect, alpha: f32) {
-    p.text(
-        r.center(),
-        Align2::CENTER_CENTER,
-        "正在加载媒体…",
-        FontId::proportional(14.0),
-        Color32::from_rgba_unmultiplied(MUTED.r(), MUTED.g(), MUTED.b(), (255.0 * alpha) as u8),
-    );
+    loading_text_with(p, r, "正在加载媒体…", alpha);
 }
 
 // ============================================================================
@@ -968,7 +1006,9 @@ fn video_bar_layout(media: &Media, r: Rect, scale: f32) -> Option<VideoBarLayout
     }
     let bar_h = (34.0 * scale).clamp(20.0, 44.0).min(r.height());
     let bar_rect = Rect::from_min_max(pos2(r.min.x, r.max.y - bar_h), r.max);
-    let btn_w = 34.0_f32.min(bar_rect.width() * 0.32);
+    let btn_w = (34.0 * scale)
+        .clamp(18.0, 34.0)
+        .min(bar_rect.width() * 0.28);
     let play_rect = Rect::from_min_size(bar_rect.min, vec2(btn_w, bar_h));
     let mute_rect = Rect::from_min_size(
         pos2(
@@ -1098,14 +1138,93 @@ fn ratio_at(track: Rect, x: f32) -> f32 {
     ((x - track.min.x) / track.width().max(1.0)).clamp(0.0, 1.0)
 }
 
+/// 返回本地坐标 `point` 是否命中绘制在图层矩形外部的交互控件（如 `ButtonPosition::Outside` 的轮播箭头/指示胶囊）。
+#[must_use]
+pub fn hit_test_outside_controls(media: &Media, r: Rect, scale: f32, point: Pos2) -> bool {
+    if media.kind != MediaKind::Carousel
+        || !media.indicator_enabled
+        || media.button_position != ButtonPosition::Outside
+    {
+        return false;
+    }
+    if media.arrows != Arrows::Never {
+        let (prev, next, _, _) = carousel_arrow_rects(media, r, scale);
+        if prev.contains(point) || next.contains(point) {
+            return true;
+        }
+    }
+    let count = carousel_count(media);
+    count >= 2
+        && carousel_indicator_rects(media, r, count, scale)
+            .into_iter()
+            .any(|pill| pill.expand(2.0).contains(point))
+}
+
+/// Handles press-and-drag scrubbing on media seek/volume bars (`DEF-VID-11` / `DEF-AUD-07`).
+fn handle_media_drag(
+    media: &Media,
+    r: Rect,
+    scale: f32,
+    point: Pos2,
+    view: &mut MediaViewState,
+) -> Option<MediaCommand> {
+    match media.kind {
+        MediaKind::Video | MediaKind::CarouselVideo | MediaKind::Monitor => {
+            let layout = video_bar_layout(media, r, scale)?;
+            let track = layout.seek_track?;
+            match view.active_drag {
+                Some(MediaDragTarget::Seek) => Some(MediaCommand::Seek(ratio_at(track, point.x))),
+                None if rect_contains(r, point) && track.expand(3.0).contains(point) => {
+                    view.active_drag = Some(MediaDragTarget::Seek);
+                    Some(MediaCommand::Seek(ratio_at(track, point.x)))
+                }
+                _ => None,
+            }
+        }
+        MediaKind::Audio => {
+            let layout = audio_bar_layout(media, r, scale, true)?;
+            match view.active_drag {
+                Some(MediaDragTarget::Volume) => {
+                    let vol_track = layout.volume_track?;
+                    Some(MediaCommand::Volume(volume_at(vol_track, point.x)))
+                }
+                Some(MediaDragTarget::Seek) => {
+                    let seek_track = layout.seek_track?;
+                    Some(MediaCommand::Seek(ratio_at(seek_track, point.x)))
+                }
+                None if rect_contains(r, point) => {
+                    if let Some(vol_track) = layout.volume_track
+                        && vol_track.expand(3.0).contains(point)
+                    {
+                        view.active_drag = Some(MediaDragTarget::Volume);
+                        return Some(MediaCommand::Volume(volume_at(vol_track, point.x)));
+                    }
+                    if let Some(seek_track) = layout.seek_track
+                        && seek_track.expand(3.0).contains(point)
+                    {
+                        view.active_drag = Some(MediaDragTarget::Seek);
+                        return Some(MediaCommand::Seek(ratio_at(seek_track, point.x)));
+                    }
+                    None
+                }
+                None => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// 处理媒体组件的点击（预览态），返回应下发给解码器的命令。
 fn handle_media_click(media: &Media, r: Rect, scale: f32, point: Pos2) -> Option<MediaCommand> {
-    // 图片选中态：点击整卡切换 主图↔选中图（JS 翻转 selected 并推送运行时）
+    // 图片选中态：仅在命中图层矩形内时切换 主图↔选中图（JS 翻转 selected 并推送运行时）
     if media.kind == MediaKind::Image && media.show_selected {
-        return Some(MediaCommand::Toggle);
+        return rect_contains(r, point).then_some(MediaCommand::Toggle);
     }
     match media.kind {
         MediaKind::Video | MediaKind::CarouselVideo | MediaKind::Monitor => {
+            if !rect_contains(r, point) {
+                return None;
+            }
             let layout = video_bar_layout(media, r, scale)?;
             if layout.mute_rect.contains(point) {
                 return Some(MediaCommand::ToggleMute);
@@ -1118,6 +1237,9 @@ fn handle_media_click(media: &Media, r: Rect, scale: f32, point: Pos2) -> Option
             Some(MediaCommand::Toggle)
         }
         MediaKind::Audio => {
+            if !rect_contains(r, point) {
+                return None;
+            }
             let layout = audio_bar_layout(media, r, scale, true)?;
             if layout.mute_rect.contains(point) {
                 return Some(MediaCommand::ToggleMute);
@@ -1138,47 +1260,59 @@ fn handle_media_click(media: &Media, r: Rect, scale: f32, point: Pos2) -> Option
             None
         }
         MediaKind::Carousel => {
-            if !media.indicator_enabled {
-                return None;
-            }
-            if media.arrows != Arrows::Never {
-                let (prev, next, _, _) = carousel_arrow_rects(media, r, scale);
-                if prev.contains(point) {
-                    return Some(MediaCommand::Step(-1));
-                }
-                if next.contains(point) {
-                    return Some(MediaCommand::Step(1));
-                }
-            }
             let count = carousel_count(media);
-            if count >= 2 {
-                for (idx, pill) in carousel_indicator_rects(media, r, count, scale)
-                    .into_iter()
-                    .enumerate()
-                {
-                    if pill.expand(2.0).contains(point) {
-                        return Some(MediaCommand::Goto(idx));
-                    }
-                }
-            }
-            // 卡片模式命中两侧副卡 -> step ±1
-            if media.card_style && count > 1 {
-                let side_opacity = (media.side_opacity / 100.0).clamp(0.0, 1.0);
-                let (main_rect, _) = card_slot_geometry(r, media.vertical, 0.0, side_opacity);
-                if !main_rect.contains(point) {
-                    let (prev_rect, _) = card_slot_geometry(r, media.vertical, -1.0, side_opacity);
-                    if prev_rect.contains(point) {
+            if media.indicator_enabled
+                && (media.button_position == ButtonPosition::Outside || rect_contains(r, point))
+            {
+                if media.arrows != Arrows::Never {
+                    let (prev, next, _, _) = carousel_arrow_rects(media, r, scale);
+                    if prev.contains(point) {
                         return Some(MediaCommand::Step(-1));
                     }
-                    let (next_rect, _) = card_slot_geometry(r, media.vertical, 1.0, side_opacity);
-                    if next_rect.contains(point) {
+                    if next.contains(point) {
                         return Some(MediaCommand::Step(1));
                     }
                 }
+                if count >= 2 {
+                    for (idx, pill) in carousel_indicator_rects(media, r, count, scale)
+                        .into_iter()
+                        .enumerate()
+                    {
+                        if pill.expand(2.0).contains(point) {
+                            return Some(MediaCommand::Goto(idx));
+                        }
+                    }
+                }
+            }
+            if !rect_contains(r, point) {
+                return None;
+            }
+            // 卡片模式命中两侧副卡 -> step ±1，命中主卡 -> ImageClick
+            if media.card_style && count > 1 {
+                let side_opacity = (media.side_opacity / 100.0).clamp(0.0, 1.0);
+                let (main_rect, _) = card_slot_geometry(r, media.vertical, 0.0, side_opacity);
+                if main_rect.contains(point) {
+                    return Some(MediaCommand::ImageClick);
+                }
+                let (prev_rect, _) = card_slot_geometry(r, media.vertical, -1.0, side_opacity);
+                if prev_rect.contains(point) {
+                    return Some(MediaCommand::Step(-1));
+                }
+                let (next_rect, _) = card_slot_geometry(r, media.vertical, 1.0, side_opacity);
+                if next_rect.contains(point) {
+                    return Some(MediaCommand::Step(1));
+                }
+                return None;
+            }
+            if count > 0 {
+                return Some(MediaCommand::ImageClick);
             }
             None
         }
         MediaKind::Pdf => {
+            if !rect_contains(r, point) {
+                return None;
+            }
             let (prev, next) = pdf_button_rects(media.pdf_button_size * scale, r);
             if prev.contains(point) {
                 return Some(MediaCommand::Step(-1));
@@ -1186,7 +1320,7 @@ fn handle_media_click(media: &Media, r: Rect, scale: f32, point: Pos2) -> Option
             if next.contains(point) {
                 return Some(MediaCommand::Step(1));
             }
-            if media.click_next && rect_contains(r, point) {
+            if media.click_next {
                 return Some(MediaCommand::Step(1));
             }
             None
@@ -1213,6 +1347,71 @@ fn rect_contains(r: Rect, point: Pos2) -> bool {
 // 媒体绘制主入口
 // ============================================================================
 
+#[allow(clippy::too_many_arguments)]
+fn draw_media_nine_patch_clipped(
+    painter: &Painter,
+    (tex_id, tex_size): (TextureId, [f32; 2]),
+    container: Rect,
+    clip_rect: Rect,
+    clip_radius: f32,
+    insets: [f32; 4],
+    scale: f32,
+    tint: Color32,
+) {
+    let tex_w = tex_size[0].max(1.0);
+    let tex_h = tex_size[1].max(1.0);
+    if !container.is_positive() || !clip_rect.is_positive() || tint.a() == 0 {
+        return;
+    }
+    let [raw_t, raw_r, raw_b, raw_l] = insets;
+    let max_x = (tex_w * 0.49).max(0.0);
+    let max_y = (tex_h * 0.49).max(0.0);
+    let src_l = raw_l.max(0.0).min(max_x);
+    let src_r = raw_r.max(0.0).min(max_x);
+    let src_t = raw_t.max(0.0).min(max_y);
+    let src_b = raw_b.max(0.0).min(max_y);
+
+    let max_dst_x = (container.width() * 0.5).max(0.0);
+    let max_dst_y = (container.height() * 0.5).max(0.0);
+    let dst_l = (src_l * scale).min(max_dst_x);
+    let dst_r = (src_r * scale).min(max_dst_x);
+    let dst_t = (src_t * scale).min(max_dst_y);
+    let dst_b = (src_b * scale).min(max_dst_y);
+
+    let xs = [
+        container.min.x,
+        container.min.x + dst_l,
+        container.max.x - dst_r,
+        container.max.x,
+    ];
+    let ys = [
+        container.min.y,
+        container.min.y + dst_t,
+        container.max.y - dst_b,
+        container.max.y,
+    ];
+    let us = [0.0, src_l / tex_w, 1.0 - src_r / tex_w, 1.0];
+    let vs = [0.0, src_t / tex_h, 1.0 - src_b / tex_h, 1.0];
+
+    let mut mesh = Mesh::with_texture(tex_id);
+    for row in 0..3 {
+        if ys[row + 1] <= ys[row] + 0.01 {
+            continue;
+        }
+        for col in 0..3 {
+            if xs[col + 1] <= xs[col] + 0.01 {
+                continue;
+            }
+            let dst = Rect::from_min_max(pos2(xs[col], ys[row]), pos2(xs[col + 1], ys[row + 1]));
+            let uv = Rect::from_min_max(pos2(us[col], vs[row]), pos2(us[col + 1], vs[row + 1]));
+            push_rounded_textured_rect(&mut mesh, dst, uv, clip_rect, clip_radius, tint);
+        }
+    }
+    if !mesh.is_empty() {
+        painter.add(Shape::Mesh(std::sync::Arc::new(mesh)));
+    }
+}
+
 /// 媒体组件绘制入口。返回本次点击应下发给解码器的媒体命令。
 ///
 /// `painter` 已裁剪到图层矩形；`unclipped` 仅受看板裁剪（旋转动画网格需要）。
@@ -1236,32 +1435,80 @@ pub fn draw(
     pointer: MediaPointer,
     now_ms: f64,
 ) -> Option<MediaCommand> {
-    let command = if preview && pointer.clicked {
-        pointer
-            .position
-            .and_then(|pt| handle_media_click(media, rect, scale, pt))
+    let drag_cmd = if preview && pointer.primary_down {
+        pointer.position.and_then(|pt| {
+            handle_media_drag(media, rect, scale, pt, view)
+        })
     } else {
+        if view.active_drag.take().is_some() {
+            view.suppress_next_click = true;
+        }
         None
     };
 
-    // 背景设置：背景图（${id}::bg 槽位）画在媒体本体之下
-    if let Some(bg_tex) = textures.texture(&format!("{layer_id}::bg")) {
-        let bg_fit = match media.background_fit {
-            1 => Fit::Tile,
-            2 => Fit::OriginalSize,
-            _ => Fit::Stretch,
-        };
-        draw_media_texture_clipped(
-            painter,
-            bg_tex,
-            rect,
-            clip_rect,
-            clip_radius,
-            bg_fit,
-            1.0,
-            Vec2::ZERO,
-            Color32::WHITE,
-        );
+    let command = if drag_cmd.is_some() {
+        drag_cmd
+    } else if preview && pointer.clicked {
+        if view.suppress_next_click {
+            view.suppress_next_click = false;
+            None
+        } else {
+            pointer
+                .position
+                .and_then(|pt| handle_media_click(media, rect, scale, pt))
+        }
+    } else {
+        if !pointer.primary_down && !pointer.clicked {
+            view.suppress_next_click = false;
+        }
+        None
+    };
+
+    // 背景设置：仅在 show_background 开启时绘制背景图/视频（${id}::bg 槽位）与背景模糊
+    if media.show_background {
+        if !media.background_url.is_empty()
+            && let Some(bg_tex) = textures.texture(&format!("{layer_id}::bg"))
+        {
+            let bg_tint = Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha) as u8);
+            if media.background_fit == 0 && media.use_nine_patch {
+                draw_media_nine_patch_clipped(
+                    painter,
+                    bg_tex,
+                    rect,
+                    clip_rect,
+                    clip_radius,
+                    media.nine_patch,
+                    scale,
+                    bg_tint,
+                );
+            } else {
+                let (bg_fit, bg_zoom) = match media.background_fit {
+                    1 => (Fit::Tile, scale.max(0.1)),
+                    2 => (Fit::OriginalSize, scale.max(0.1)),
+                    _ => (Fit::Stretch, 1.0),
+                };
+                draw_media_texture_clipped(
+                    painter,
+                    bg_tex,
+                    rect,
+                    clip_rect,
+                    clip_radius,
+                    bg_fit,
+                    bg_zoom,
+                    Vec2::ZERO,
+                    bg_tint,
+                );
+            }
+        }
+        if media.background_blur > 0.0 {
+            draw_background_blur_overlay(
+                painter,
+                clip_rect,
+                clip_radius,
+                media.background_blur,
+                alpha,
+            );
+        }
     }
 
     match media.kind {
@@ -1340,7 +1587,9 @@ pub fn draw_buttons(
     textures: &dyn TextureSource,
 ) {
     if media.kind == MediaKind::Pdf {
-        draw_pdf_buttons(painter, media, runtime, rect, scale, alpha);
+        draw_pdf_buttons(
+            painter, layer_id, media, runtime, rect, scale, alpha, textures,
+        );
         return;
     }
     if media.kind != MediaKind::Carousel || !media.indicator_enabled {
@@ -1458,10 +1707,10 @@ fn draw_image(
         return;
     };
 
-    let (angle, alpha_mul) = if preview {
+    let (angle, alpha_mul, offset_x_frac, scale_x) = if preview {
         image_animation_transform(media, view, now_ms)
     } else {
-        (0.0, 1.0)
+        (0.0, 1.0, 0.0, 1.0)
     };
     let a = (alpha_mul.clamp(0.0, 1.0) * 255.0).round() as u8;
     if a == 0 {
@@ -1474,8 +1723,25 @@ fn draw_image(
     } else {
         Vec2::ZERO
     };
-    let mut mesh =
-        build_media_texture_mesh(texture, rect, clip_rect, clip_radius, fit, zoom, pan, tint);
+    let animated_rect = if offset_x_frac.abs() > 1e-4 || (scale_x - 1.0).abs() > 1e-4 {
+        let cx = rect.center().x + rect.width() * offset_x_frac;
+        Rect::from_center_size(
+            pos2(cx, rect.center().y),
+            vec2(rect.width() * scale_x, rect.height()),
+        )
+    } else {
+        rect
+    };
+    let mut mesh = build_media_texture_mesh(
+        texture,
+        animated_rect,
+        clip_rect,
+        clip_radius * scale_x,
+        fit,
+        zoom,
+        pan,
+        tint,
+    );
     if mesh.is_empty() {
         return;
     }
@@ -1690,6 +1956,7 @@ fn draw_stream(
         None
     };
     let has_source = !media.src_urls.is_empty();
+    let bar_layout = video_bar_layout(media, rect, scale);
 
     if let Some(texture) = texture {
         draw_media_texture_clipped(
@@ -1739,6 +2006,12 @@ fn draw_stream(
                 Color32::from_rgba_unmultiplied(28, 30, 34, (255.0 * alpha) as u8),
             );
         }
+        let placeholder_rect = bar_layout.map_or(rect, |l| {
+            Rect::from_min_max(
+                rect.min,
+                pos2(rect.max.x, l.bar_rect.min.y.max(rect.min.y + 1.0)),
+            )
+        });
         if media.kind == MediaKind::Monitor
             && matches!(
                 media.protocol,
@@ -1747,16 +2020,16 @@ fn draw_stream(
         {
             loading_text_with(
                 painter,
-                rect,
+                placeholder_rect,
                 "RTSP/RTMP 浏览器无法实播，请使用 HLS/FLV",
                 alpha,
             );
         } else if has_source {
-            loading_text(painter, rect, alpha);
+            loading_text(painter, placeholder_rect, alpha);
         } else if media.kind == MediaKind::Monitor {
             draw_empty_placeholder(
                 painter,
-                rect,
+                placeholder_rect,
                 "未配置监控地址",
                 "支持 HLS / FLV / RTSP / RTMP",
                 alpha,
@@ -1764,7 +2037,7 @@ fn draw_stream(
         } else {
             draw_empty_placeholder(
                 painter,
-                rect,
+                placeholder_rect,
                 "请设置媒体地址",
                 "支持本地文件与网络链接",
                 alpha,
@@ -1772,7 +2045,7 @@ fn draw_stream(
         }
     }
 
-    if let Some(layout) = video_bar_layout(media, rect, scale) {
+    if let Some(layout) = bar_layout {
         let mut bar_mesh = Mesh::default();
         push_rounded_textured_rect(
             &mut bar_mesh,
@@ -1811,20 +2084,33 @@ fn draw_stream(
             };
             draw_slider_rail(painter, track, ratio, ACCENT);
         }
-        let mut time_label = format!("{} / {}", format_mm_ss(cur_sec), format_mm_ss(dur_sec));
-        if media.kind == MediaKind::CarouselVideo {
-            let count = carousel_count(media);
-            if count > 0 {
-                time_label.push_str(&format!(" [{}/{}]", (runtime.index + 1).min(count), count));
-            }
+        if layout.time_rect.width() >= 30.0 {
+            let time_label = if layout.time_rect.width() < 64.0 {
+                format_mm_ss(cur_sec)
+            } else {
+                let mut label = format!("{} / {}", format_mm_ss(cur_sec), format_mm_ss(dur_sec));
+                if media.kind == MediaKind::CarouselVideo {
+                    let count = carousel_count(media);
+                    if count > 0 {
+                        label.push_str(&format!(" [{}/{}]", (runtime.index + 1).min(count), count));
+                    }
+                }
+                label
+            };
+            let time_chars = time_label.chars().count().max(1) as f32;
+            let font_size = 11.0_f32
+                .min(layout.time_rect.width() / (time_chars * 0.62))
+                .clamp(8.0, 11.0);
+            let time_painter =
+                painter.with_clip_rect(painter.clip_rect().intersect(layout.time_rect));
+            time_painter.text(
+                layout.time_rect.center(),
+                Align2::CENTER_CENTER,
+                time_label,
+                FontId::proportional(font_size),
+                TEXT,
+            );
         }
-        painter.text(
-            layout.time_rect.center(),
-            Align2::CENTER_CENTER,
-            time_label,
-            FontId::proportional(11.0),
-            TEXT,
-        );
     }
 }
 
@@ -1956,23 +2242,117 @@ fn contrast_text_color(bg: Color32) -> Color32 {
 }
 
 fn loading_text_with(p: &Painter, r: Rect, message: &str, alpha: f32) {
-    p.text(
+    let clipped = p.with_clip_rect(p.clip_rect().intersect(r));
+    let display = if r.width() < 200.0
+        && let Some((a, b)) = message.split_once('，')
+    {
+        format!("{a}\n{b}")
+    } else {
+        message.to_owned()
+    };
+    let max_line_chars = display
+        .lines()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(1)
+        .max(1) as f32;
+    let font_size = 14.0_f32
+        .min(r.height() * 0.22)
+        .min((r.width() - 8.0).max(16.0) / (max_line_chars * 1.05))
+        .clamp(8.0, 14.0);
+    clipped.text(
         r.center(),
         Align2::CENTER_CENTER,
-        message,
-        FontId::proportional(14.0),
+        display,
+        FontId::proportional(font_size),
         Color32::from_rgba_unmultiplied(MUTED.r(), MUTED.g(), MUTED.b(), (255.0 * alpha) as u8),
     );
 }
 
-/// 山海鲸 PDF 按钮字体：粗体用双绘模拟，下划线/删除线画线。
-fn pdf_font_id(font: &PdfButtonFontSpec, scale: f32) -> FontId {
-    let size = (font.size * scale).clamp(8.0, 72.0);
-    if font.family.eq_ignore_ascii_case("monospace") {
-        FontId::monospace(size)
-    } else {
-        FontId::proportional(size)
+/// 绘制媒体「背景模糊」毛玻璃遮罩层（与组件背景模糊和看板背景模糊一致，并严格服从圆角裁剪）。
+fn draw_background_blur_overlay(
+    painter: &Painter,
+    clip_rect: Rect,
+    clip_radius: f32,
+    blur_px: f32,
+    alpha: f32,
+) {
+    if !clip_rect.is_positive() || blur_px <= 0.0 || alpha <= 0.005 {
+        return;
     }
+    let veil_alpha = ((blur_px / 40.0).clamp(0.05, 0.65) * 255.0 * alpha).round() as u8;
+    let sheen_alpha = ((6.0 + 18.0 * (blur_px / 40.0).clamp(0.0, 1.0)) * alpha).round() as u8;
+    let mut blur_mesh = Mesh::default();
+    let white_uv = Rect::from_min_max(WHITE_UV, WHITE_UV);
+    push_rounded_textured_rect(
+        &mut blur_mesh,
+        clip_rect,
+        white_uv,
+        clip_rect,
+        clip_radius,
+        Color32::from_rgba_unmultiplied(12, 16, 22, veil_alpha),
+    );
+    if sheen_alpha > 0 {
+        push_rounded_textured_rect(
+            &mut blur_mesh,
+            clip_rect,
+            white_uv,
+            clip_rect,
+            clip_radius,
+            Color32::from_rgba_unmultiplied(248, 250, 252, sheen_alpha),
+        );
+    }
+    if !blur_mesh.is_empty() {
+        painter.add(Shape::Mesh(std::sync::Arc::new(blur_mesh)));
+    }
+}
+
+fn is_monospace_pdf_family(family: &str) -> bool {
+    let lower = family.to_ascii_lowercase();
+    lower.contains("mono")
+        || lower.contains("consolas")
+        || lower.contains("courier")
+        || lower.contains("menlo")
+        || family.contains("等宽")
+}
+
+fn is_cjk_pdf_family(family: &str) -> bool {
+    let lower = family.to_ascii_lowercase();
+    lower.contains("cjk")
+        || lower.contains("yahei")
+        || lower.contains("pingfang")
+        || lower.contains("simsun")
+        || lower.contains("simhei")
+        || lower.contains("songti")
+        || lower.contains("kaiti")
+        || lower.contains("heiti")
+        || family
+            .chars()
+            .any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+}
+
+/// 山海鲸 PDF 按钮字体：优先匹配已注册自定义字体族，识别等宽/中文字体族，
+/// 并与前端 Canvas 渲染的 `${id}::pdf:prev|next|page` 纹理槽位协同。
+fn pdf_font_id(painter: &Painter, font: &PdfButtonFontSpec, scale: f32) -> FontId {
+    let size = (font.size * scale.max(0.1)).clamp(8.0, 72.0);
+    let trimmed = font.family.trim();
+    if trimmed.is_empty() || trimmed == "系统默认字体" {
+        return FontId::proportional(size);
+    }
+    let named = FontFamily::Name(trimmed.into());
+    if painter.fonts(|fonts| fonts.families().contains(&named)) {
+        return FontId::new(size, named);
+    }
+    if is_monospace_pdf_family(trimmed) {
+        return FontId::monospace(size);
+    }
+    if is_cjk_pdf_family(trimmed) {
+        let cjk = FontFamily::Name("workspace-cjk".into());
+        if painter.fonts(|fonts| fonts.families().contains(&cjk)) {
+            return FontId::new(size, cjk);
+        }
+    }
+    FontId::proportional(size)
 }
 
 fn pdf_font_color(font: &PdfButtonFontSpec, alpha: f32) -> Color32 {
@@ -1989,16 +2369,38 @@ fn pdf_font_color(font: &PdfButtonFontSpec, alpha: f32) -> Color32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_pdf_text(painter: &Painter, rect: Rect, text: &str, font: &PdfButtonFontSpec, alpha: f32) {
+fn paint_pdf_text(
+    painter: &Painter,
+    rect: Rect,
+    text: &str,
+    font: &PdfButtonFontSpec,
+    scale: f32,
+    alpha: f32,
+) {
     let color = pdf_font_color(font, alpha);
-    let font_id = pdf_font_id(font, scale_for_pdf(font));
-    let galley = painter.layout_no_wrap(text.to_owned(), font_id, color);
+    let font_id = pdf_font_id(painter, font, scale);
+    let mut job = bevy_egui::egui::text::LayoutJob::default();
+    job.append(
+        text,
+        0.0,
+        bevy_egui::egui::TextFormat {
+            font_id,
+            color,
+            italics: font.italic,
+            ..Default::default()
+        },
+    );
+    let galley = painter.layout_job(job);
     let center = rect.center();
     let size = galley.size();
     let top_left = pos2(center.x - size.x * 0.5, center.y - size.y * 0.5);
     painter.galley(top_left, galley.clone(), color);
     if font.bold {
-        painter.galley(pos2(top_left.x + 0.8, top_left.y), galley, color);
+        painter.galley(
+            pos2(top_left.x + 0.8 * scale.max(0.5), top_left.y),
+            galley,
+            color,
+        );
     }
     if font.underline {
         let y = top_left.y + size.y - 1.5;
@@ -2016,28 +2418,41 @@ fn paint_pdf_text(painter: &Painter, rect: Rect, text: &str, font: &PdfButtonFon
     }
 }
 
-fn scale_for_pdf(font: &PdfButtonFontSpec) -> f32 {
-    // 字体大小已在 pdf_font_id 内按快照值使用；此处保持 1:1 兼容旧签名
-    let _ = font;
-    1.0
-}
-
 /// PDF 翻页按钮 + 底部页码指示栏（置于页面纹理之上）。
+/// 优先消费前端按真实 CSS 字体族栅格化的 `${id}::pdf:prev|next|page` 纹理槽位，缺失时回落 egui 文本绘制。
 #[allow(clippy::too_many_arguments)]
 fn draw_pdf_buttons(
     painter: &Painter,
+    layer_id: &str,
     media: &Media,
     runtime: &MediaRuntime,
     rect: Rect,
     scale: f32,
     alpha: f32,
+    textures: &dyn TextureSource,
 ) {
     let default_font = PdfButtonFontSpec::default();
     let font = media.button_font.as_ref().unwrap_or(&default_font);
     let (prev, next) = pdf_button_rects(media.pdf_button_size * scale, rect);
-    for (r, glyph) in [(prev, "<"), (next, ">")] {
+    let sprite_tint = Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha).round() as u8);
+    for (r, glyph, slot) in [(prev, "<", "prev"), (next, ">", "next")] {
         painter.rect_filled(r, 4.0, Color32::from_rgba_unmultiplied(10, 21, 34, 170));
-        paint_pdf_text(painter, r, glyph, font, alpha);
+        if let Some(tex) = textures.texture(&format!("{layer_id}::pdf:{slot}")) {
+            let inner = r.shrink(2.0_f32.min(r.width() * 0.12));
+            draw_media_texture_clipped(
+                painter,
+                tex,
+                inner,
+                r,
+                4.0,
+                Fit::Contain,
+                1.0,
+                Vec2::ZERO,
+                sprite_tint,
+            );
+        } else {
+            paint_pdf_text(painter, r, glyph, font, scale, alpha);
+        }
     }
     if runtime.pages > 1 {
         let page = runtime.page.max(1).min(runtime.pages);
@@ -2055,13 +2470,29 @@ fn draw_pdf_buttons(
             ind_h * 0.35,
             Color32::from_rgba_unmultiplied(10, 21, 34, 136),
         );
-        paint_pdf_text(
-            painter,
-            indicator,
-            &format!("{page} / {}", runtime.pages),
-            font,
-            alpha,
-        );
+        if let Some(tex) = textures.texture(&format!("{layer_id}::pdf:page")) {
+            let inner = indicator.shrink(2.0_f32.min(indicator.height() * 0.12));
+            draw_media_texture_clipped(
+                painter,
+                tex,
+                inner,
+                indicator,
+                ind_h * 0.35,
+                Fit::Contain,
+                1.0,
+                Vec2::ZERO,
+                sprite_tint,
+            );
+        } else {
+            paint_pdf_text(
+                painter,
+                indicator,
+                &format!("{page} / {}", runtime.pages),
+                font,
+                scale,
+                alpha,
+            );
+        }
     }
 }
 
@@ -2125,7 +2556,7 @@ fn draw_pdf(
             painter,
             rect,
             "未设置数据",
-            "请在右侧窗口设置文件地址",
+            "请在右侧窗口设置数据字段",
             alpha,
         );
     }
@@ -2305,6 +2736,38 @@ mod tests {
             MediaCommand::Goto(2).to_value(),
             "{\"cmd\":\"goto\",\"index\":2}"
         );
+        assert_eq!(
+            MediaCommand::ImageClick.to_value(),
+            "{\"cmd\":\"imageClick\"}"
+        );
+    }
+
+    #[test]
+    fn image_and_video_clicks_outside_rect_are_ignored() {
+        let img = Media {
+            kind: MediaKind::Image,
+            show_selected: true,
+            src_urls: vec!["a.png".into()],
+            ..Default::default()
+        };
+        let vid = Media {
+            kind: MediaKind::Video,
+            hide_controls: false,
+            src_urls: vec!["a.mp4".into()],
+            ..Default::default()
+        };
+        let r = rect(100.0, 100.0, 300.0, 200.0);
+        let outside = pos2(500.0, 500.0);
+        assert_eq!(handle_media_click(&img, r, 1.0, outside), None);
+        assert_eq!(
+            handle_media_click(&img, r, 1.0, r.center()),
+            Some(MediaCommand::Toggle)
+        );
+        assert_eq!(handle_media_click(&vid, r, 1.0, outside), None);
+        assert_eq!(
+            handle_media_click(&vid, r, 1.0, r.center()),
+            Some(MediaCommand::Toggle)
+        );
     }
 
     #[test]
@@ -2320,6 +2783,19 @@ mod tests {
         assert!(layout.seek_track.is_some());
         media.hide_controls = true;
         assert!(video_bar_layout(&media, r, 1.0).is_none());
+    }
+
+    #[test]
+    fn video_bar_layout_narrow_zoom_keeps_controls_disjoint() {
+        let media = Media {
+            kind: MediaKind::Video,
+            hide_controls: false,
+            ..Default::default()
+        };
+        let r = rect(0.0, 0.0, 88.0, 88.0);
+        let layout = video_bar_layout(&media, r, 0.44).expect("bar");
+        assert!(layout.play_rect.max.x <= layout.time_rect.min.x);
+        assert!(layout.time_rect.max.x <= layout.mute_rect.min.x);
     }
 
     #[test]
@@ -2340,6 +2816,7 @@ mod tests {
     fn carousel_click_routes_to_pill_step_and_arrows() {
         let media = Media {
             kind: MediaKind::Carousel,
+            arrows: Arrows::Always,
             src_urls: vec!["a".into(), "b".into(), "c".into()],
             ..Default::default()
         };
@@ -2358,6 +2835,24 @@ mod tests {
         assert_eq!(
             handle_media_click(&media, r, 1.0, pills[2].center()),
             Some(MediaCommand::Goto(2))
+        );
+        // Main image body (away from arrows & pills) emits deterministic ImageClick
+        assert_eq!(
+            handle_media_click(&media, r, 1.0, r.center()),
+            Some(MediaCommand::ImageClick)
+        );
+        // Even with indicator_enabled=false, clicking the main image still emits ImageClick
+        let no_ind = Media {
+            indicator_enabled: false,
+            ..media
+        };
+        assert_eq!(
+            handle_media_click(&no_ind, r, 1.0, r.center()),
+            Some(MediaCommand::ImageClick)
+        );
+        assert_eq!(
+            handle_media_click(&no_ind, r, 1.0, pos2(600.0, 600.0)),
+            None
         );
     }
 
@@ -2387,6 +2882,75 @@ mod tests {
             handle_media_click(&media, r, 1.0, visible_pt),
             Some(MediaCommand::Step(-1))
         );
+    }
+
+    #[test]
+    fn outside_carousel_controls_hit_test_matches_click_routing() {
+        let outside = Media {
+            kind: MediaKind::Carousel,
+            arrows: Arrows::Always,
+            button_position: ButtonPosition::Outside,
+            indicator_enabled: true,
+            src_urls: vec!["a".into(), "b".into(), "c".into()],
+            ..Default::default()
+        };
+        let r = rect(200.0, 100.0, 400.0, 220.0);
+        let (prev, next, _, _) = carousel_arrow_rects(&outside, r, 1.0);
+        let pills = carousel_indicator_rects(&outside, r, 3, 1.0);
+        assert!(!r.contains(prev.center()));
+        assert!(!r.contains(next.center()));
+        assert!(!r.contains(pills[1].center()));
+        assert!(hit_test_outside_controls(&outside, r, 1.0, prev.center()));
+        assert!(hit_test_outside_controls(&outside, r, 1.0, next.center()));
+        assert!(hit_test_outside_controls(
+            &outside,
+            r,
+            1.0,
+            pills[1].center()
+        ));
+        assert!(!hit_test_outside_controls(&outside, r, 1.0, r.center()));
+        assert_eq!(
+            handle_media_click(&outside, r, 1.0, prev.center()),
+            Some(MediaCommand::Step(-1))
+        );
+        assert_eq!(
+            handle_media_click(&outside, r, 1.0, pills[1].center()),
+            Some(MediaCommand::Goto(1))
+        );
+
+        // ButtonPosition::Inside, Arrows::Never, and indicator_enabled=false must never match outside.
+        let inside = Media {
+            button_position: ButtonPosition::Inside,
+            ..outside.clone()
+        };
+        assert!(!hit_test_outside_controls(&inside, r, 1.0, prev.center()));
+        let no_arrows = Media {
+            arrows: Arrows::Never,
+            ..outside.clone()
+        };
+        assert!(!hit_test_outside_controls(
+            &no_arrows,
+            r,
+            1.0,
+            prev.center()
+        ));
+        assert!(hit_test_outside_controls(
+            &no_arrows,
+            r,
+            1.0,
+            pills[1].center()
+        ));
+        let disabled = Media {
+            indicator_enabled: false,
+            ..outside
+        };
+        assert!(!hit_test_outside_controls(&disabled, r, 1.0, prev.center()));
+        assert!(!hit_test_outside_controls(
+            &disabled,
+            r,
+            1.0,
+            pills[1].center()
+        ));
     }
 }
 
@@ -2464,6 +3028,7 @@ mod paint_smoke_tests {
                 MediaPointer {
                     position: Some(pos2(300.0, 240.0)),
                     clicked,
+                    primary_down: false,
                 },
                 1000.0,
             );
@@ -2512,5 +3077,294 @@ mod paint_smoke_tests {
         assert_eq!(full.a(), 200);
         let over = pdf_font_color(&spec, 2.0);
         assert_eq!(over.a(), 200);
+    }
+
+    #[test]
+    fn defaults_align_with_shanhaibi_v4714() {
+        let media = Media::default();
+        assert_eq!(media.arrows, Arrows::Never);
+        assert_eq!(PdfButtonFontSpec::default().size, 30.0);
+        assert!(!media.show_border);
+        assert!(!media.show_background);
+        assert!(!media.use_nine_patch);
+        assert_eq!(media.nine_patch, [10.0, 10.0, 10.0, 10.0]);
+        let r = rect_from_wh(480.0, 270.0);
+        let carousel = Media {
+            kind: MediaKind::Carousel,
+            src_urls: vec!["a".into(), "b".into()],
+            ..Default::default()
+        };
+        let (prev, _next, _, _) = carousel_arrow_rects(&carousel, r, 1.0);
+        assert_eq!(
+            handle_media_click(&carousel, r, 1.0, prev.center()),
+            Some(MediaCommand::ImageClick)
+        );
+    }
+
+    #[test]
+    fn background_texture_and_blur_respect_show_background_and_url() {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        let rect = Rect::from_min_max(pos2(10.0, 10.0), pos2(210.0, 110.0));
+        let bg_tex_id = TextureId::Managed(77);
+        let mut textures = HashMap::new();
+        textures.insert("m-bg::bg".to_owned(), (bg_tex_id, [64.0, 64.0]));
+        let runtime = MediaRuntime::default();
+
+        let render_shapes = |media: &Media| -> Vec<Shape> {
+            let mut view = MediaViewState::default();
+            ctx.begin_pass(input.clone());
+            let layer_id = bevy_egui::egui::LayerId::new(
+                bevy_egui::egui::Order::Background,
+                bevy_egui::egui::Id::new("bg-blur-test"),
+            );
+            let painter = ctx.layer_painter(layer_id);
+            let _ = draw(
+                &painter,
+                &painter,
+                "m-bg",
+                media,
+                &runtime,
+                &mut view,
+                rect,
+                rect,
+                8.0,
+                1.0,
+                1.0,
+                false,
+                false,
+                &textures,
+                MediaPointer::default(),
+                0.0,
+            );
+            let mut out = ctx.end_pass();
+            out.textures_delta.clear();
+            out.shapes.into_iter().map(|s| s.shape).collect()
+        };
+
+        // show_background + background_url + background_blur emits both bg texture mesh and blur mesh.
+        let with_bg_and_blur = Media {
+            kind: MediaKind::Image,
+            show_background: true,
+            background_url: "https://example.com/bg.png".into(),
+            background_fit: 0,
+            use_nine_patch: true,
+            nine_patch: [8.0, 8.0, 8.0, 8.0],
+            background_blur: 16.0,
+            ..Default::default()
+        };
+        let shapes = render_shapes(&with_bg_and_blur);
+        assert!(
+            shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Mesh(m) if m.texture_id == bg_tex_id)),
+            "expected ${{id}}::bg textured mesh when show_background && !background_url.is_empty()"
+        );
+        let blur_meshes_with_blur = shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Mesh(m) if m.texture_id == TextureId::default()))
+            .count();
+        assert!(
+            blur_meshes_with_blur >= 1,
+            "expected frosted blur mesh when background_blur > 0"
+        );
+
+        // Clearing background_url hides stale ${id}::bg texture even if still cached in map.
+        let cleared_url = Media {
+            background_url: String::new(),
+            background_blur: 0.0,
+            ..with_bg_and_blur.clone()
+        };
+        let cleared_shapes = render_shapes(&cleared_url);
+        assert!(
+            !cleared_shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Mesh(m) if m.texture_id == bg_tex_id)),
+            "clearing background_url must not paint stale ${{id}}::bg texture"
+        );
+        assert_eq!(
+            cleared_shapes
+                .iter()
+                .filter(|s| matches!(s, Shape::Mesh(m) if m.texture_id == TextureId::default()))
+                .count(),
+            0,
+            "background_blur == 0 must not emit blur overlay mesh"
+        );
+
+        // show_background == false suppresses both bg texture and blur.
+        let bg_off = Media {
+            show_background: false,
+            ..with_bg_and_blur
+        };
+        let off_shapes = render_shapes(&bg_off);
+        assert!(
+            !off_shapes
+                .iter()
+                .any(|s| matches!(s, Shape::Mesh(m) if m.texture_id == bg_tex_id))
+        );
+        assert_eq!(
+            off_shapes
+                .iter()
+                .filter(|s| matches!(s, Shape::Mesh(m) if m.texture_id == TextureId::default()))
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn pdf_font_id_resolves_mono_cjk_and_named_families_and_consumes_button_sprites() {
+        let ctx = egui::Context::default();
+        let mut defs = egui::FontDefinitions::default();
+        let prop_fonts = defs.families[&FontFamily::Proportional].clone();
+        defs.families
+            .insert(FontFamily::Name("workspace-cjk".into()), prop_fonts.clone());
+        defs.families
+            .insert(FontFamily::Name("DejaVu Serif".into()), prop_fonts);
+        ctx.set_fonts(defs);
+
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        ctx.begin_pass(input.clone());
+        let painter = ctx.layer_painter(bevy_egui::egui::LayerId::new(
+            bevy_egui::egui::Order::Background,
+            bevy_egui::egui::Id::new("pdf-font-test"),
+        ));
+
+        let mono_spec = PdfButtonFontSpec {
+            family: "DejaVu Sans Mono".into(),
+            size: 24.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            pdf_font_id(&painter, &mono_spec, 1.0).family,
+            FontFamily::Monospace
+        );
+
+        let cjk_spec = PdfButtonFontSpec {
+            family: "宋体".into(),
+            size: 24.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            pdf_font_id(&painter, &cjk_spec, 1.0).family,
+            FontFamily::Name("workspace-cjk".into())
+        );
+
+        let exact_spec = PdfButtonFontSpec {
+            family: "DejaVu Serif".into(),
+            size: 20.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            pdf_font_id(&painter, &exact_spec, 0.5),
+            FontId::new(10.0, FontFamily::Name("DejaVu Serif".into()))
+        );
+
+        let default_spec = PdfButtonFontSpec {
+            family: "系统默认字体".into(),
+            size: 30.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            pdf_font_id(&painter, &default_spec, 1.0).family,
+            FontFamily::Proportional
+        );
+
+        // Verify draw_pdf_buttons consumes ${id}::pdf:prev/next/page sprite textures when registered.
+        let prev_tex = TextureId::Managed(101);
+        let next_tex = TextureId::Managed(102);
+        let page_tex = TextureId::Managed(103);
+        let mut textures = HashMap::new();
+        textures.insert("pdf-1::pdf:prev".to_owned(), (prev_tex, [48.0, 48.0]));
+        textures.insert("pdf-1::pdf:next".to_owned(), (next_tex, [48.0, 48.0]));
+        textures.insert("pdf-1::pdf:page".to_owned(), (page_tex, [120.0, 36.0]));
+        let pdf_media = Media {
+            kind: MediaKind::Pdf,
+            button_font: Some(PdfButtonFontSpec {
+                family: "楷体".into(),
+                size: 26.0,
+                bold: true,
+                italic: true,
+                underline: true,
+                strike: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pdf_runtime = MediaRuntime {
+            page: 2,
+            pages: 5,
+            ..Default::default()
+        };
+        draw_buttons(
+            &painter,
+            "pdf-1",
+            &pdf_media,
+            &pdf_runtime,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 400.0)),
+            1.0,
+            1.0,
+            false,
+            &textures,
+        );
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        let mesh_tex_ids: Vec<TextureId> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Mesh(m) => Some(m.texture_id),
+                _ => None,
+            })
+            .collect();
+        assert!(mesh_tex_ids.contains(&prev_tex));
+        assert!(mesh_tex_ids.contains(&next_tex));
+        assert!(mesh_tex_ids.contains(&page_tex));
+    }
+
+    #[test]
+    fn video_and_audio_support_drag_seek_and_drag_volume_without_spurious_toggle() {
+        let mut video = Media {
+            kind: MediaKind::Video,
+            show_controls: true,
+            ..Default::default()
+        };
+        video.src_urls = vec!["demo.mp4".into()];
+        let rect = rect_from_wh(400.0, 240.0);
+        let layout = video_bar_layout(&video, rect, 1.0).expect("video bar layout");
+        let seek_track = layout.seek_track.expect("video seek track");
+        let mut view = MediaViewState::default();
+
+        let p_start = pos2(seek_track.left() + seek_track.width() * 0.25, seek_track.center().y);
+        let cmd1 = handle_media_drag(&video, rect, 1.0, p_start, &mut view);
+        assert!(matches!(cmd1, Some(MediaCommand::Seek(r)) if (r - 0.25).abs() < 0.05));
+        assert_eq!(view.active_drag, Some(MediaDragTarget::Seek));
+
+        // Dragging outside the vertical bounds of the track still tracks horizontal seek smoothly.
+        let p_drag = pos2(seek_track.left() + seek_track.width() * 0.75, rect.top() + 10.0);
+        let cmd2 = handle_media_drag(&video, rect, 1.0, p_drag, &mut view);
+        assert!(matches!(cmd2, Some(MediaCommand::Seek(r)) if (r - 0.75).abs() < 0.05));
+
+        let audio = Media {
+            kind: MediaKind::Audio,
+            show_controls: true,
+            ..Default::default()
+        };
+        let a_layout = audio_bar_layout(&audio, rect, 1.0, true).expect("audio bar layout");
+        let vol_track = a_layout.volume_track.expect("audio volume track");
+        let mut a_view = MediaViewState::default();
+        let pv = pos2(vol_track.left() + vol_track.width() * 0.6, vol_track.center().y);
+        let vcmd = handle_media_drag(&audio, rect, 1.0, pv, &mut a_view);
+        assert!(matches!(vcmd, Some(MediaCommand::Volume(v)) if (55.0..=65.0).contains(&v)));
+        assert_eq!(a_view.active_drag, Some(MediaDragTarget::Volume));
+    }
+
+    fn rect_from_wh(w: f32, h: f32) -> Rect {
+        Rect::from_min_max(Pos2::ZERO, pos2(w, h))
     }
 }

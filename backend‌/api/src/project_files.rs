@@ -13,8 +13,9 @@ use axum::{
 use chrono::Utc;
 use flatbuffers::FlatBufferBuilder;
 use mime::Mime;
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use tokio::{io::AsyncWriteExt, sync::RwLock};
+use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::{
@@ -104,11 +105,12 @@ impl MultipartUploadStore {
             .saturating_mul(1000);
         let now_ms = Utc::now().timestamp_millis();
 
-        if let Some(cached) = self.sessions.read().await.get(upload_id).cloned() {
+        let cached = self.sessions.read().get(upload_id).cloned();
+        if let Some(cached) = cached {
             if now_ms.saturating_sub(cached.updated_at_ms) <= ttl_ms {
                 return Ok(Some(cached));
             }
-            self.sessions.write().await.remove(upload_id);
+            self.sessions.write().remove(upload_id);
             let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
             return Ok(None);
         }
@@ -136,10 +138,7 @@ impl MultipartUploadStore {
             }
         }
         session.parts = verified_parts;
-        self.sessions
-            .write()
-            .await
-            .insert(upload_id.to_owned(), session.clone());
+        self.sessions.write().insert(upload_id.to_owned(), session.clone());
         Ok(Some(session))
     }
 
@@ -149,7 +148,7 @@ impl MultipartUploadStore {
             .saturating_mul(1000);
         let now_ms = Utc::now().timestamp_millis();
         let expired_ids: Vec<String> = {
-            let mut guard = self.sessions.write().await;
+            let mut guard = self.sessions.write();
             let ids: Vec<String> = guard
                 .iter()
                 .filter(|(_, s)| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms)
@@ -209,11 +208,6 @@ fn reject_proprietary_extension(filename: &str) -> Result<(), ApiError> {
             "osgb" => {
                 return Err(ApiError::Invalid(
                     "原始 .osgb 倾斜摄影格式暂不支持直接上传，请先使用 GISBox 转换为 3D Tiles (tileset.json) 后再上传",
-                ));
-            }
-            "fbx" => {
-                return Err(ApiError::Invalid(
-                    "FBX 格式暂不支持直接上传，请先使用 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传",
                 ));
             }
             "rvt" | "dta" => {
@@ -319,11 +313,7 @@ pub(crate) async fn init_multipart_upload(
         updated_at_ms: now_ms,
     };
     multipart.persist_manifest(&upload_id, &session).await?;
-    multipart
-        .sessions
-        .write()
-        .await
-        .insert(upload_id.clone(), session);
+    multipart.sessions.write().insert(upload_id.clone(), session);
 
     let mut fbb = FlatBufferBuilder::new();
     let id_off = fbb.create_string(&upload_id);
@@ -449,7 +439,7 @@ pub(crate) async fn upload_multipart_part(
     file.flush().await?;
 
     let updated_snapshot = {
-        let mut guard = multipart.sessions.write().await;
+        let mut guard = multipart.sessions.write();
         let session = guard.get_mut(&normalized_id).ok_or(ApiError::NotFound)?;
         session.parts.insert(
             part_number,
@@ -577,7 +567,7 @@ pub(crate) async fn complete_multipart_upload(
         .await?;
     let url = format!("/api/project-assets/{id}/{content_type}");
 
-    multipart.sessions.write().await.remove(&normalized_id);
+    multipart.sessions.write().remove(&normalized_id);
     let _ = tokio::fs::remove_dir_all(multipart.session_dir(&normalized_id)).await;
 
     Ok(scene::fb_response(encode_asset_upload_dtpc(
@@ -595,7 +585,7 @@ pub(crate) async fn abort_multipart_upload(
     let normalized_id = Uuid::parse_str(&upload_id)
         .map(|u| u.to_string())
         .map_err(|_| ApiError::NotFound)?;
-    multipart.sessions.write().await.remove(&normalized_id);
+    multipart.sessions.write().remove(&normalized_id);
     let _ = tokio::fs::remove_dir_all(multipart.session_dir(&normalized_id)).await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -843,9 +833,9 @@ fn reject_dangerous_or_proprietary_magic(bytes: &[u8]) -> Result<(), ApiError> {
             "安全策略拒绝可执行程序或脚本文件上传（支持 .glb/.gltf/.obj/.stl/.ply/.splat/.hdr/.ktx2/.dds/.geojson/.json 及常规媒体）",
         ));
     }
-    if bytes.starts_with(b"Kaydara FBX Binary") {
+    if bytes.starts_with(b"Kaydara FBX Binary") && !is_valid_fbx(bytes) {
         return Err(ApiError::Invalid(
-            "FBX 格式暂不支持直接上传，请先使用 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传",
+            "损坏的二进制 FBX 文件：缺少完整文件头；请重新导出标准 FBX 7.x 或转换为 .glb 后上传",
         ));
     }
     if bytes.starts_with(b"OSGB") {
@@ -869,9 +859,15 @@ fn validate_by_extension(ext: &str, bytes: &[u8]) -> Result<Mime, ApiError> {
         "osgb" => Err(ApiError::Invalid(
             "原始 .osgb 倾斜摄影格式暂不支持直接上传，请先使用 GISBox 转换为 3D Tiles (tileset.json) 后再上传",
         )),
-        "fbx" => Err(ApiError::Invalid(
-            "FBX 格式暂不支持直接上传，请先使用 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传",
-        )),
+        "fbx" => {
+            if is_valid_fbx(bytes) {
+                Ok("model/fbx".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .fbx 文件：仅支持标准 Kaydara FBX 7.x 二进制或含 Vertices/PolygonVertexIndex 的 ASCII FBX，或请转换为 .glb 后上传",
+                ))
+            }
+        }
         "rvt" | "dta" => Err(ApiError::Invalid(
             "Revit (.rvt) / 造形家 (.dta) 专有格式暂不支持直接上传，请先导出为 .glb 或 .gltf 后再上传",
         )),
@@ -971,6 +967,80 @@ fn validate_by_extension(ext: &str, bytes: &[u8]) -> Result<Mime, ApiError> {
                 ))
             }
         }
+        "shp" => {
+            if is_valid_shapefile_shp(bytes) {
+                Ok("application/x-esri-shape".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .shp Shapefile 文件：缺少 ESRI 9994 文件头或版本字段",
+                ))
+            }
+        }
+        "mvt" | "pbf" => {
+            if is_valid_mvt_pbf(bytes) {
+                Ok("application/vnd.mapbox-vector-tile"
+                    .parse()
+                    .expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .mvt/.pbf 矢量瓦片：必须为合法 Protobuf 或 Gzip 压缩矢量瓦片",
+                ))
+            }
+        }
+        "gml" => {
+            if is_valid_gml_xml(bytes) {
+                Ok("application/gml+xml".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .gml 矢量文件：必须为合法 UTF-8 XML/GML 文档且不含不安全指令",
+                ))
+            }
+        }
+        "xml" => {
+            if is_valid_gml_xml(bytes) {
+                Ok("application/xml".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .xml 矢量文件：必须为合法 UTF-8 XML 文档且不含不安全指令",
+                ))
+            }
+        }
+        "b3dm" => {
+            if is_valid_3dtiles_tile(bytes, b"b3dm", 28) {
+                Ok("application/x-3dtiles-b3dm".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .b3dm 倾斜摄影瓦片：缺少 b3dm v1 文件头或长度不合法",
+                ))
+            }
+        }
+        "pnts" => {
+            if is_valid_3dtiles_tile(bytes, b"pnts", 28) {
+                Ok("application/x-3dtiles-pnts".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .pnts 点云瓦片：缺少 pnts v1 文件头或长度不合法",
+                ))
+            }
+        }
+        "i3dm" => {
+            if is_valid_3dtiles_tile(bytes, b"i3dm", 32) {
+                Ok("application/x-3dtiles-i3dm".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .i3dm 实例化瓦片：缺少 i3dm v1 文件头或长度不合法",
+                ))
+            }
+        }
+        "cmpt" => {
+            if is_valid_3dtiles_tile(bytes, b"cmpt", 16) {
+                Ok("application/x-3dtiles-cmpt".parse().expect("valid mime"))
+            } else {
+                Err(ApiError::Invalid(
+                    "无效的 .cmpt 复合瓦片：缺少 cmpt v1 文件头或长度不合法",
+                ))
+            }
+        }
         "json" => {
             if is_valid_json_object(bytes) {
                 Ok(mime::APPLICATION_JSON)
@@ -997,17 +1067,18 @@ fn validate_by_extension(ext: &str, bytes: &[u8]) -> Result<Mime, ApiError> {
         "mp4" if is_valid_mp4(bytes) => Ok("video/mp4".parse().expect("valid mime")),
         "webm" if is_valid_webm(bytes) => Ok("video/webm".parse().expect("valid mime")),
         "mov" if is_valid_mp4(bytes) => Ok("video/quicktime".parse().expect("valid mime")),
+        "flv" if is_valid_flv(bytes) => Ok("video/x-flv".parse().expect("valid mime")),
         "mp3" if is_valid_mp3(bytes) => Ok("audio/mpeg".parse().expect("valid mime")),
         "wav" if is_valid_wav(bytes) => Ok("audio/wav".parse().expect("valid mime")),
         "ogg" if is_valid_ogg(bytes) => Ok("audio/ogg".parse().expect("valid mime")),
         "flac" if is_valid_flac(bytes) => Ok("audio/flac".parse().expect("valid mime")),
         "pdf" if bytes.starts_with(b"%PDF-") => Ok(mime::APPLICATION_PDF),
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "avif" | "svg" | "mp4" | "webm"
-        | "mov" | "mp3" | "wav" | "ogg" | "flac" | "pdf" => {
+        | "mov" | "flv" | "mp3" | "wav" | "ogg" | "flac" | "pdf" => {
             Err(ApiError::Invalid("文件内容与扩展名不匹配或已损坏"))
         }
         _ => Err(ApiError::Invalid(
-            "不支持的文件扩展名，请上传 .glb/.gltf/.obj/.obj3/.stl/.ply/.splat/.hdr/.ktx2/.dds/.geojson/.json/.3dl/.cube 或图片/音视频资源",
+            "不支持的文件扩展名，请上传 .glb/.gltf/.fbx/.obj/.obj3/.stl/.ply/.splat/.hdr/.ktx2/.dds/.geojson/.json/.shp/.mvt/.pbf/.gml/.xml/.b3dm/.pnts/.i3dm/.cmpt/.3dl/.cube 或图片/音视频资源",
         )),
     }
 }
@@ -1019,6 +1090,7 @@ fn validate_bytes_for_mime(mime: &Mime, bytes: &[u8]) -> bool {
         "model/obj" => is_valid_obj(bytes),
         "model/stl" => is_valid_stl(bytes),
         "model/ply" => is_valid_ply(bytes),
+        "model/fbx" => is_valid_fbx(bytes),
         "model/splat" => is_valid_splat(bytes),
         "image/ktx2" => is_valid_ktx2(bytes),
         "image/vnd.radiance" => is_valid_hdr(bytes),
@@ -1031,6 +1103,7 @@ fn validate_bytes_for_mime(mime: &Mime, bytes: &[u8]) -> bool {
         "image/svg+xml" => is_valid_svg(bytes),
         "video/mp4" | "video/quicktime" => is_valid_mp4(bytes),
         "video/webm" => is_valid_webm(bytes),
+        "video/x-flv" => is_valid_flv(bytes),
         "audio/mpeg" => is_valid_mp3(bytes),
         "audio/wav" => is_valid_wav(bytes),
         "audio/ogg" | "video/ogg" => is_valid_ogg(bytes),
@@ -1038,6 +1111,13 @@ fn validate_bytes_for_mime(mime: &Mime, bytes: &[u8]) -> bool {
         "application/pdf" => bytes.starts_with(b"%PDF-"),
         "application/geo+json" => is_valid_geojson(bytes),
         "application/json" => is_valid_json_object(bytes),
+        "application/x-esri-shape" | "application/vnd.shp" => is_valid_shapefile_shp(bytes),
+        "application/vnd.mapbox-vector-tile" | "application/x-protobuf" => is_valid_mvt_pbf(bytes),
+        "application/gml+xml" | "application/xml" | "text/xml" => is_valid_gml_xml(bytes),
+        "application/x-3dtiles-b3dm" => is_valid_3dtiles_tile(bytes, b"b3dm", 28),
+        "application/x-3dtiles-pnts" => is_valid_3dtiles_tile(bytes, b"pnts", 28),
+        "application/x-3dtiles-i3dm" => is_valid_3dtiles_tile(bytes, b"i3dm", 32),
+        "application/x-3dtiles-cmpt" => is_valid_3dtiles_tile(bytes, b"cmpt", 16),
         "text/plain" => !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok(),
         _ => sniff_asset_bytes(bytes).is_some(),
     }
@@ -1049,6 +1129,9 @@ fn sniff_asset_bytes(bytes: &[u8]) -> Option<Mime> {
     }
     if is_valid_ply(bytes) {
         return "model/ply".parse().ok();
+    }
+    if is_valid_fbx(bytes) {
+        return "model/fbx".parse().ok();
     }
     if is_valid_obj3(bytes) || is_valid_dds(bytes) {
         return Some(mime::APPLICATION_OCTET_STREAM);
@@ -1082,6 +1165,24 @@ fn sniff_asset_bytes(bytes: &[u8]) -> Option<Mime> {
     }
     if is_valid_webm(bytes) {
         return "video/webm".parse().ok();
+    }
+    if is_valid_flv(bytes) {
+        return "video/x-flv".parse().ok();
+    }
+    if is_valid_3dtiles_tile(bytes, b"b3dm", 28) {
+        return "application/x-3dtiles-b3dm".parse().ok();
+    }
+    if is_valid_3dtiles_tile(bytes, b"pnts", 28) {
+        return "application/x-3dtiles-pnts".parse().ok();
+    }
+    if is_valid_3dtiles_tile(bytes, b"i3dm", 32) {
+        return "application/x-3dtiles-i3dm".parse().ok();
+    }
+    if is_valid_3dtiles_tile(bytes, b"cmpt", 16) {
+        return "application/x-3dtiles-cmpt".parse().ok();
+    }
+    if is_valid_shapefile_shp(bytes) {
+        return "application/x-esri-shape".parse().ok();
     }
     if bytes.starts_with(b"%PDF-") {
         return Some(mime::APPLICATION_PDF);
@@ -1370,8 +1471,151 @@ fn is_valid_ogg(bytes: &[u8]) -> bool {
     bytes.starts_with(b"OggS")
 }
 
+fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn is_valid_fbx(bytes: &[u8]) -> bool {
+    if bytes.len() >= 27 && bytes.starts_with(b"Kaydara FBX Binary  \0") {
+        return true;
+    }
+    let head = &bytes[..bytes.len().min(64 * 1024)];
+    (contains_subslice(head, b"; FBX") || contains_subslice(head, b"FBXHeaderExtension:"))
+        && contains_subslice(bytes, b"Vertices:")
+        && contains_subslice(bytes, b"PolygonVertexIndex:")
+}
+
 fn is_valid_flac(bytes: &[u8]) -> bool {
     bytes.starts_with(b"fLaC")
+}
+
+fn is_valid_flv(bytes: &[u8]) -> bool {
+    bytes.len() >= 9 && &bytes[0..3] == b"FLV" && bytes[3] == 1
+}
+
+fn is_valid_3dtiles_tile(bytes: &[u8], magic: &[u8; 4], min_header_len: usize) -> bool {
+    if bytes.len() < min_header_len || &bytes[0..4] != magic {
+        return false;
+    }
+    let version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    let byte_len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
+    version == 1 && byte_len >= min_header_len && byte_len <= bytes.len()
+}
+
+fn is_valid_shapefile_shp(bytes: &[u8]) -> bool {
+    if bytes.len() < 100 {
+        return false;
+    }
+    let file_code = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    let version = u32::from_le_bytes([bytes[28], bytes[29], bytes[30], bytes[31]]);
+    file_code == 9994 && version == 1000
+}
+
+fn read_pb_varint_bounded(bytes: &[u8], pos: &mut usize) -> Option<u64> {
+    let mut val = 0_u64;
+    let mut shift = 0_u32;
+    while *pos < bytes.len() && shift < 64 {
+        let b = bytes[*pos];
+        *pos += 1;
+        val |= u64::from(b & 0x7f) << shift;
+        if b & 0x80 == 0 {
+            return Some(val);
+        }
+        shift += 7;
+    }
+    None
+}
+
+fn is_valid_mvt_pbf(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    // Gzip-compressed MVT / PBF tiles start with 0x1F 0x8B and deflate method 0x08.
+    if bytes.len() >= 10 && bytes[0] == 0x1f && bytes[1] == 0x8b && bytes[2] == 0x08 {
+        return true;
+    }
+    // Reject obvious HTML/text/script smuggling disguised as .mvt/.pbf.
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(64)]).to_ascii_lowercase();
+    if head.trim_start().starts_with("<html")
+        || head.trim_start().starts_with("<!doctype")
+        || head.trim_start().starts_with("<script")
+    {
+        return false;
+    }
+    // Walk top-level Protobuf fields cleanly without out-of-bounds spans, requiring at least one
+    // length-delimited field (wire type 2 — every MVT Tile contains `repeated Layer layers = 3`)
+    // so short plain-ASCII scripts like `alert(1);` cannot accidentally parse as fixed64 fields.
+    let mut pos = 0_usize;
+    let mut fields = 0_usize;
+    let mut has_length_delimited = false;
+    while pos < bytes.len() && fields < 128 {
+        let Some(tag) = read_pb_varint_bounded(bytes, &mut pos) else {
+            return false;
+        };
+        let field_num = tag >> 3;
+        let wire_type = tag & 7;
+        if field_num == 0 {
+            return false;
+        }
+        match wire_type {
+            0 => {
+                if read_pb_varint_bounded(bytes, &mut pos).is_none() {
+                    return false;
+                }
+            }
+            1 => {
+                if pos.checked_add(8).is_none_or(|end| end > bytes.len()) {
+                    return false;
+                }
+                pos += 8;
+            }
+            2 => {
+                let Some(len) = read_pb_varint_bounded(bytes, &mut pos) else {
+                    return false;
+                };
+                let Ok(len_usize) = usize::try_from(len) else {
+                    return false;
+                };
+                if pos.checked_add(len_usize).is_none_or(|end| end > bytes.len()) {
+                    return false;
+                }
+                pos += len_usize;
+                has_length_delimited = true;
+            }
+            5 => {
+                if pos.checked_add(4).is_none_or(|end| end > bytes.len()) {
+                    return false;
+                }
+                pos += 4;
+            }
+            _ => return false,
+        }
+        fields += 1;
+    }
+    fields > 0 && has_length_delimited && (pos == bytes.len() || fields == 128)
+}
+
+fn is_valid_gml_xml(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.contains(&0) {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let trimmed = text.trim_start_matches('\u{feff}').trim();
+    if !trimmed.starts_with('<') || !trimmed.ends_with('>') {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("<!entity")
+        || lower.contains("<!doctype")
+        || lower.contains("<script")
+        || lower.contains("javascript:")
+    {
+        return false;
+    }
+    // Must contain at least one closing tag or self-closing XML element.
+    trimmed.contains("</") || trimmed.contains("/>")
 }
 
 fn media_type(value: &str) -> Option<Mime> {
@@ -1384,11 +1628,23 @@ fn media_type(value: &str) -> Option<Mime> {
                 | "model/obj"
                 | "model/stl"
                 | "model/ply"
+                | "model/fbx"
                 | "model/splat"
                 | "application/pdf"
                 | "application/octet-stream"
                 | "application/geo+json"
                 | "application/json"
+                | "application/x-esri-shape"
+                | "application/vnd.shp"
+                | "application/vnd.mapbox-vector-tile"
+                | "application/x-protobuf"
+                | "application/gml+xml"
+                | "application/xml"
+                | "application/x-3dtiles-b3dm"
+                | "application/x-3dtiles-pnts"
+                | "application/x-3dtiles-i3dm"
+                | "application/x-3dtiles-cmpt"
+                | "text/xml"
                 | "text/plain"
         ))
         || subtype.is_empty()
@@ -1693,8 +1949,23 @@ mod tests {
 
         let fbx_err =
             validate_and_classify_asset(Some("model.fbx"), None, b"Kaydara FBX Binary  \x00")
-                .expect_err("fbx rejected");
+                .expect_err("truncated fbx rejected");
         assert!(fbx_err.to_string().contains(".glb"));
+
+        let mut valid_bin_fbx = Vec::with_capacity(32);
+        valid_bin_fbx.extend_from_slice(b"Kaydara FBX Binary  \x00\x1a\x00");
+        valid_bin_fbx.extend_from_slice(&7400_u32.to_le_bytes());
+        valid_bin_fbx.extend_from_slice(&[0_u8; 5]);
+        let bin_mime = validate_and_classify_asset(Some("mesh.fbx"), None, &valid_bin_fbx)
+            .expect("valid binary fbx accepted");
+        assert_eq!(bin_mime.as_ref(), "model/fbx");
+
+        let ascii_fbx = br#"; FBX 7.4.0
+Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } PolygonVertexIndex: *3 { a: 0,1,-3 } } }"#;
+        let ascii_mime = validate_and_classify_asset(Some("tri.fbx"), None, ascii_fbx)
+            .expect("valid ascii fbx accepted");
+        assert_eq!(ascii_mime.as_ref(), "model/fbx");
+        assert!(media_type("model/fbx").is_some());
 
         assert!(validate_and_classify_asset(Some("bad.glb"), None, b"not-glb").is_err());
         assert!(validate_and_classify_asset(Some("revit.rvt"), None, b"rvt").is_err());
@@ -1991,9 +2262,9 @@ mod tests {
             ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("storage");
         let app = crate::project_assets_router().with_state(test_state(storage));
 
-        // Proprietary .fbx rejected on init
+        // Proprietary .rvt rejected on init
         let mut fbb_bad = FlatBufferBuilder::new();
-        let bad_name = fbb_bad.create_string("scene.fbx");
+        let bad_name = fbb_bad.create_string("scene.rvt");
         let bad_req = MultipartUploadInitReqMsg::create(
             &mut fbb_bad,
             &MultipartUploadInitReqMsgArgs {
@@ -2456,5 +2727,119 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn def_twin_19_22_gis_vector_3dtiles_and_flv_allowlist_validation_and_spoof_rejection() {
+        // 1. ESRI Shapefile (.shp): 100-byte header with BE magic 9994 and LE version 1000
+        let mut valid_shp = vec![0_u8; 100];
+        valid_shp[0..4].copy_from_slice(&9994_u32.to_be_bytes());
+        valid_shp[24..28].copy_from_slice(&50_u32.to_be_bytes()); // file length in 16-bit words
+        valid_shp[28..32].copy_from_slice(&1000_u32.to_le_bytes()); // version 1000
+        valid_shp[32..36].copy_from_slice(&5_u32.to_le_bytes()); // Polygon
+        assert_eq!(
+            validate_and_classify_asset(Some("roads.shp"), None, &valid_shp)
+                .expect("valid shp")
+                .as_ref(),
+            "application/x-esri-shape"
+        );
+        assert!(validate_and_classify_asset(Some("bad.shp"), None, &[0_u8; 100]).is_err());
+        assert!(validate_and_classify_asset(Some("short.shp"), None, &valid_shp[..40]).is_err());
+
+        // 2. Mapbox Vector Tile (.mvt / .pbf): protobuf field 3 wire type 2 (tag 0x1a) + length 4 + bytes
+        let valid_mvt = vec![0x1a_u8, 0x04, b't', b'e', b's', b't'];
+        assert_eq!(
+            validate_and_classify_asset(Some("tile.mvt"), None, &valid_mvt)
+                .expect("valid mvt")
+                .as_ref(),
+            "application/vnd.mapbox-vector-tile"
+        );
+        assert_eq!(
+            validate_and_classify_asset(Some("tile.pbf"), None, &valid_mvt)
+                .expect("valid pbf")
+                .as_ref(),
+            "application/vnd.mapbox-vector-tile"
+        );
+        // Gzipped MVT (0x1f 0x8b 0x08 ...)
+        let gzip_mvt = vec![0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03];
+        assert!(validate_and_classify_asset(Some("tile_gz.pbf"), None, &gzip_mvt).is_ok());
+        // Spoofed/truncated MVT & plain-JS smuggling fail
+        assert!(validate_and_classify_asset(Some("bad.mvt"), None, &[0x1a, 0x7f, 0x01]).is_err());
+        assert!(validate_and_classify_asset(Some("html.mvt"), None, b"<html>bad</html>").is_err());
+        assert!(validate_and_classify_asset(Some("js.mvt"), None, b"alert(1);").is_err());
+
+        // Large (>64 KB) ASCII FBX where PolygonVertexIndex appears past byte 65,536 must be accepted
+        let mut large_fbx = Vec::from(&b"; FBX 7.4.0 project file\nObjects: {\nGeometry: 1, \"G\", \"Mesh\" {\nVertices: *18000 {\na: "[..]);
+        large_fbx.extend(std::iter::repeat_n(b'0', 70_000));
+        large_fbx.extend_from_slice(b"\n}\nPolygonVertexIndex: *3 {\na: 0,1,-3\n}\n}\n}\n");
+        assert_eq!(
+            validate_and_classify_asset(Some("large_ascii.fbx"), None, &large_fbx)
+                .expect("large ASCII FBX >64KB must be accepted")
+                .as_ref(),
+            "model/fbx"
+        );
+
+        // 3. GML / XML vector files (valid accepted; script / XXE DOCTYPE rejected)
+        let valid_gml = br#"<?xml version="1.0" encoding="UTF-8"?><gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml"><gml:featureMember/></gml:FeatureCollection>"#;
+        assert_eq!(
+            validate_and_classify_asset(Some("parcels.gml"), None, valid_gml)
+                .expect("valid gml")
+                .as_ref(),
+            "application/gml+xml"
+        );
+        assert_eq!(
+            validate_and_classify_asset(Some("parcels.xml"), None, valid_gml)
+                .expect("valid xml")
+                .as_ref(),
+            "application/xml"
+        );
+        let xxe_gml = br#"<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><gml:FeatureCollection/>"#;
+        assert!(validate_and_classify_asset(Some("xxe.gml"), None, xxe_gml).is_err());
+        let xss_xml = br#"<root><script>alert(1)</script></root>"#;
+        assert!(validate_and_classify_asset(Some("xss.xml"), None, xss_xml).is_err());
+
+        // 4. 3D Tiles binary formats: .b3dm / .pnts / .i3dm / .cmpt
+        let make_tile = |magic: &[u8; 4], len: usize| -> Vec<u8> {
+            let mut v = vec![0_u8; len];
+            v[0..4].copy_from_slice(magic);
+            v[4..8].copy_from_slice(&1_u32.to_le_bytes()); // version = 1
+            v[8..12].copy_from_slice(&(len as u32).to_le_bytes()); // byteLength
+            v
+        };
+        for (ext, magic, min_len, mime) in [
+            ("b3dm", b"b3dm", 28_usize, "application/x-3dtiles-b3dm"),
+            ("pnts", b"pnts", 28_usize, "application/x-3dtiles-pnts"),
+            ("i3dm", b"i3dm", 32_usize, "application/x-3dtiles-i3dm"),
+            ("cmpt", b"cmpt", 16_usize, "application/x-3dtiles-cmpt"),
+        ] {
+            let valid = make_tile(magic, min_len + 8);
+            assert_eq!(
+                validate_and_classify_asset(Some(&format!("tile.{ext}")), None, &valid)
+                    .expect("valid 3d tile")
+                    .as_ref(),
+                mime
+            );
+            // Wrong magic or version 2 rejected
+            let mut bad_ver = valid.clone();
+            bad_ver[4..8].copy_from_slice(&2_u32.to_le_bytes());
+            assert!(
+                validate_and_classify_asset(Some(&format!("bad.{ext}")), None, &bad_ver).is_err()
+            );
+            assert!(
+                validate_and_classify_asset(Some(&format!("spoof.{ext}")), None, b"not a tile")
+                    .is_err()
+            );
+        }
+
+        // 5. HTTP-FLV (.flv): FLV\x01 + flags (video=1|audio=4) + dataOffset=9
+        let valid_flv = [b'F', b'L', b'V', 0x01, 0x05, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(
+            validate_and_classify_asset(Some("cam01.flv"), None, &valid_flv)
+                .expect("valid flv")
+                .as_ref(),
+            "video/x-flv"
+        );
+        assert!(validate_and_classify_asset(Some("bad.flv"), None, b"FLV\x02\x05\x00\x00\x00\x09").is_err());
+        assert!(validate_and_classify_asset(Some("spoof.flv"), None, b"MZ\x90\x00\x00\x00\x00\x00\x00").is_err());
     }
 }

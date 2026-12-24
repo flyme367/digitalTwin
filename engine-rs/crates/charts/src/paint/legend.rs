@@ -3389,7 +3389,6 @@ mod tests {
                 origin: Some(right_handle),
                 pressed: true,
                 held: true,
-                ..Default::default()
             },
         );
         let _ = draw_box(
@@ -3399,7 +3398,6 @@ mod tests {
                 origin: Some(right_handle),
                 pressed: false,
                 held: true,
-                ..Default::default()
             },
         );
         let expanded_labels = draw_box(&mut box_inter, super::super::ChartPointer::default());

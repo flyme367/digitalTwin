@@ -15,5 +15,17 @@ export enum DataFeedKind {
   DbQueryRequest = 8,
   DbQueryResponse = 9,
   WebhookPollRequest = 10,
-  WebhookPollResponse = 11
+  WebhookPollResponse = 11,
+  RealtimeHello = 12,
+  RealtimeWelcome = 13,
+  RealtimeSubscribe = 14,
+  RealtimeUnsubscribe = 15,
+  RealtimeHeartbeat = 16,
+  ColumnarTableFrame = 17,
+  SymbolDictionaryFrame = 18,
+  TwinTelemetryFrame = 19,
+  PublicationSyncNotice = 20,
+  ControlActionRequest = 21,
+  ControlActionAck = 22,
+  RemoteRoomFrame = 23
 }

@@ -81,6 +81,15 @@ pub struct KitGradientStop {
 }
 
 /// Fill, texture, gradient, and border style for a kit box or element.
+/// Sentinel angle value in `KitFillStyle.gradient_angle_deg` indicating a radial gradient (`DEF-BOARD-24`).
+pub const RADIAL_GRADIENT_ANGLE_SENTINEL: f32 = -9999.0;
+
+#[inline]
+#[must_use]
+pub fn is_radial_gradient_angle(angle_deg: f32) -> bool {
+    angle_deg <= -9000.0
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct KitFillStyle {
     /// Packed `0xRRGGBBAA` solid background color (`0` = transparent).
@@ -399,6 +408,14 @@ pub struct KitVisual {
     pub cal_today: u8,
     /// Optional native 3D city-builder scene tree for `KitKind::Scene3D`.
     pub scene3d: Option<KitScene3d>,
+    /// Custom SVG path `d` attribute for `KitShapeKind::Svg` (`DEF-SHAPE-01`).
+    pub shape_svg_path: String,
+    /// Draw an arrowhead at the start of a `KitShapeKind::Line`.
+    pub shape_line_arrow_start: bool,
+    /// Draw an arrowhead at the end of a `KitShapeKind::Line`.
+    pub shape_line_arrow_end: bool,
+    /// Display animation kind (`0=none, 1=pulse, 2=breathe, 3=flash, 4=rotate, 5=flow`).
+    pub shape_anim_kind: u8,
 }
 
 impl Default for KitVisual {
@@ -491,6 +508,10 @@ impl Default for KitVisual {
             cal_days_in_month: 30,
             cal_today: 1,
             scene3d: None,
+            shape_svg_path: String::new(),
+            shape_line_arrow_start: false,
+            shape_line_arrow_end: false,
+            shape_anim_kind: 0,
         }
     }
 }
@@ -546,7 +567,14 @@ fn decode_fill(fill: wire::KitFillStyle<'_>) -> KitFillStyle {
 
     KitFillStyle {
         bg_color: fill.bg_color(),
-        gradient_angle_deg: finite(fill.gradient_angle_deg(), 0.0).clamp(-3600.0, 3600.0),
+        gradient_angle_deg: {
+            let raw = finite(fill.gradient_angle_deg(), 0.0);
+            if is_radial_gradient_angle(raw) {
+                RADIAL_GRADIENT_ANGLE_SENTINEL
+            } else {
+                raw.clamp(-3600.0, 3600.0)
+            }
+        },
         gradient_stops: stops,
         bg_image_key: bounded_opt_str(fill.bg_image_key()),
         bg_fit,
@@ -930,6 +958,10 @@ pub fn decode_kit(bytes: &[u8]) -> Result<KitVisual, String> {
         cal_days_in_month: snapshot.cal_days_in_month().clamp(28, 31),
         cal_today: snapshot.cal_today().clamp(1, 31),
         scene3d: snapshot.scene3d().map(decode_kit_scene3d).transpose()?,
+        shape_svg_path: bounded_opt_str(snapshot.shape_svg_path()),
+        shape_line_arrow_start: snapshot.shape_line_arrow_start(),
+        shape_line_arrow_end: snapshot.shape_line_arrow_end(),
+        shape_anim_kind: snapshot.shape_anim_kind(),
     })
 }
 

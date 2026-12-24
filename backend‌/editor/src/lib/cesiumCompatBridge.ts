@@ -480,15 +480,35 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
     return fromDegrees(lonRad * (180 / Math.PI), latRad * (180 / Math.PI), height)
   }
 
+  const fromDegreesArray = (coords: readonly number[]): CesiumCartesian3[] => {
+    const out: CesiumCartesian3[] = []
+    for (let i = 0; i + 1 < coords.length; i += 2) {
+      out.push(fromDegrees(coords[i] ?? 0, coords[i + 1] ?? 0, 0))
+    }
+    return out
+  }
+
+  const fromDegreesArrayHeights = (coords: readonly number[]): CesiumCartesian3[] => {
+    const out: CesiumCartesian3[] = []
+    for (let i = 0; i + 2 < coords.length; i += 3) {
+      out.push(fromDegrees(coords[i] ?? 0, coords[i + 1] ?? 0, coords[i + 2] ?? 0))
+    }
+    return out
+  }
+
   const Cesium = {
     VERSION: "1.114.0",
     Cartesian3: Object.assign(
       class BoundCartesian3 extends CesiumCartesian3 {
         static fromDegrees = fromDegrees
+        static fromDegreesArray = fromDegreesArray
+        static fromDegreesArrayHeights = fromDegreesArrayHeights
         static fromRadians = fromRadians
       },
       {
         fromDegrees,
+        fromDegreesArray,
+        fromDegreesArrayHeights,
         fromRadians,
         fromElements: CesiumCartesian3.fromElements,
         distance: CesiumCartesian3.distance,
@@ -538,11 +558,138 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
     Math: {
       PI: Math.PI,
       TWO_PI: Math.PI * 2,
+      PI_OVER_TWO: Math.PI / 2,
       toRadians: (deg: number) => deg * (Math.PI / 180),
       toDegrees: (rad: number) => rad * (180 / Math.PI),
       clamp: (val: number, min: number, max: number) => Math.max(min, Math.min(max, val)),
       equalsEpsilon: (left: number, right: number, relTol = 0, absTol = relTol) =>
         Math.abs(left - right) <= Math.max(absTol, relTol * Math.max(Math.abs(left), Math.abs(right))),
+    },
+    Rectangle: {
+      fromDegrees: (west: number, south: number, east: number, north: number) => ({
+        west: west * (Math.PI / 180),
+        south: south * (Math.PI / 180),
+        east: east * (Math.PI / 180),
+        north: north * (Math.PI / 180),
+      }),
+    },
+    BoundingSphere: class CesiumBoundingSphere {
+      center: CesiumCartesian3
+      radius: number
+      constructor(center = new CesiumCartesian3(), radius = 0) {
+        this.center = center
+        this.radius = radius
+      }
+      static fromPoints(points: readonly CesiumCartesian3Like[]): CesiumBoundingSphere {
+        if (!points.length) return new CesiumBoundingSphere()
+        let sx = 0
+        let sy = 0
+        let sz = 0
+        for (const p of points) {
+          sx += p.x
+          sy += p.y
+          sz += p.z
+        }
+        const cx = sx / points.length
+        const cy = sy / points.length
+        const cz = sz / points.length
+        let r = 0
+        for (const p of points) {
+          r = Math.max(r, Math.hypot(p.x - cx, p.y - cy, p.z - cz))
+        }
+        return new CesiumBoundingSphere(new CesiumCartesian3(cx, cy, cz), r)
+      }
+    },
+    Matrix4: {
+      IDENTITY: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] as readonly number[],
+      fromTranslation: (t: CesiumCartesian3Like) => [
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        t.x, t.y, t.z, 1,
+      ],
+      multiplyByPoint: (m: readonly number[], p: CesiumCartesian3Like, res?: CesiumCartesian3) =>
+        CesiumCartesian3.fromElements(
+          m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
+          m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
+          m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14],
+          res,
+        ),
+    },
+    Transforms: {
+      eastNorthUpToFixedFrame: (origin: CesiumCartesian3Like) => [
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        origin.x, origin.y, origin.z, 1,
+      ],
+    },
+    ScreenSpaceEventType: {
+      LEFT_CLICK: 2,
+      LEFT_DOUBLE_CLICK: 3,
+      RIGHT_CLICK: 5,
+      MOUSE_MOVE: 15,
+      WHEEL: 16,
+    },
+    UrlTemplateImageryProvider: class UrlTemplateImageryProvider {
+      kind = "wmts" as const
+      url: string
+      constructor(opts: { url: string }) {
+        this.url = opts.url
+      }
+    },
+    WebMapTileServiceImageryProvider: class WebMapTileServiceImageryProvider {
+      kind = "wmts" as const
+      url: string
+      layer: string
+      constructor(opts: { url: string; layer?: string }) {
+        this.url = opts.url
+        this.layer = opts.layer ?? ""
+      }
+    },
+    WebMapServiceImageryProvider: class WebMapServiceImageryProvider {
+      kind = "wms" as const
+      url: string
+      layers: string
+      constructor(opts: { url: string; layers?: string }) {
+        this.url = opts.url
+        this.layers = opts.layers ?? ""
+      }
+    },
+    ArcGisMapServerImageryProvider: {
+      fromUrl: async (url: string) => ({ kind: "arcgis" as const, url }),
+    },
+    IonImageryProvider: {
+      fromAssetId: async (assetId: number) => ({
+        kind: "cesiumIon" as const,
+        url: `ion://${assetId}`,
+        assetId,
+      }),
+    },
+    GeoJsonDataSource: {
+      load: async (source: string | Record<string, unknown>, opts?: { name?: string }) => ({
+        __isGeoJsonDataSource: true as const,
+        name: opts?.name ?? "GeoJSON DataSource",
+        source,
+        entities: [] as AddedCesiumEntity[],
+      }),
+    },
+    ScreenSpaceEventHandler: class ScreenSpaceEventHandler {
+      private readonly listeners = new Map<number, Array<(ev: { position?: { x: number; y: number } }) => void>>()
+      setInputAction(cb: (ev: { position?: { x: number; y: number } }) => void, type: number) {
+        const list = this.listeners.get(type) ?? []
+        list.push(cb)
+        this.listeners.set(type, list)
+      }
+      removeInputAction(type: number) {
+        this.listeners.delete(type)
+      }
+      dispatchInputAction(type: number, ev: { position?: { x: number; y: number } }) {
+        for (const cb of this.listeners.get(type) ?? []) cb(ev)
+      }
+      destroy() {
+        this.listeners.clear()
+      }
     },
   }
 
@@ -742,10 +889,107 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
     name: string
     position: TwinVector3
     point?: Record<string, unknown>
+    billboard?: Record<string, unknown>
     label?: Record<string, unknown>
+    polyline?: Record<string, unknown>
+    polygon?: Record<string, unknown>
+    box?: Record<string, unknown>
     model?: Record<string, unknown>
   }
   const addedEntities = new Map<string, AddedCesiumEntity>()
+  const imageryLayerList: Array<{ id: string; provider: Record<string, unknown> }> = []
+  const dataSourceList: Array<{ id: string; name: string; source: unknown }> = []
+  const screenSpaceEventHandler = new Cesium.ScreenSpaceEventHandler()
+
+  const imageryLayersCollection = {
+    get length() {
+      return imageryLayerList.length
+    },
+    get(index: number) {
+      return imageryLayerList[index]
+    },
+    addImageryProvider(provider: { kind?: string; url?: string; layer?: string; layers?: string; assetId?: number }) {
+      const id = `cesium-imagery-${entitySeq++}`
+      const entry = { id, provider: provider as Record<string, unknown> }
+      imageryLayerList.push(entry)
+      const imgNode: TwinSceneNode = {
+        id,
+        name: `Cesium Imagery (${provider.kind ?? "wmts"})`,
+        kind: "gisImagery",
+        visible: true,
+        selectable: true,
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        props: {
+          provider: provider.kind ?? "wmts",
+          url: provider.url ?? "",
+          ...(provider.layer ? { layer: provider.layer } : {}),
+          ...(provider.layers ? { layers: provider.layers } : {}),
+          ...(provider.assetId !== undefined ? { ionAssetId: provider.assetId } : {}),
+          __cesiumImagery: true,
+        },
+      }
+      commitNodesPatch([...liveNodes, imgNode])
+      return entry
+    },
+    remove(layer: { id?: string }): boolean {
+      const idx = imageryLayerList.findIndex((item) => item === layer || item.id === layer?.id)
+      if (idx < 0) return false
+      const [removed] = imageryLayerList.splice(idx, 1)
+      if (removed) commitNodesPatch(liveNodes.filter((n) => n.id !== removed.id))
+      return true
+    },
+    removeAll() {
+      imageryLayerList.length = 0
+      commitNodesPatch(liveNodes.filter((n) => n.props?.__cesiumImagery !== true))
+    },
+  }
+
+  const dataSourcesCollection = {
+    get length() {
+      return dataSourceList.length
+    },
+    async add(dsOrPromise: Promise<{ name?: string; source?: unknown }> | { name?: string; source?: unknown }) {
+      const ds = await dsOrPromise
+      const id = `cesium-ds-${entitySeq++}`
+      const name = ds.name ?? `GeoJSON ${dataSourceList.length + 1}`
+      const entry = { id, name, source: ds.source }
+      dataSourceList.push(entry)
+      const vecNode: TwinSceneNode = {
+        id,
+        name,
+        kind: "gisVector",
+        visible: true,
+        selectable: true,
+        position: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        scale: [1, 1, 1],
+        props: {
+          format: "geojson",
+          ...(typeof ds.source === "string"
+            ? { geojsonUrl: ds.source }
+            : ds.source && typeof ds.source === "object"
+              ? { geojson: ds.source }
+              : {}),
+          __cesiumDataSource: true,
+        },
+      }
+      commitNodesPatch([...liveNodes, vecNode])
+      return entry
+    },
+    remove(entry: { id?: string }): boolean {
+      const idx = dataSourceList.findIndex((item) => item === entry || item.id === entry?.id)
+      if (idx < 0) return false
+      const [removed] = dataSourceList.splice(idx, 1)
+      if (removed) commitNodesPatch(liveNodes.filter((n) => n.id !== removed.id))
+      return true
+    },
+    removeAll() {
+      dataSourceList.length = 0
+      commitNodesPatch(liveNodes.filter((n) => n.props?.__cesiumDataSource !== true))
+    },
+  }
 
   const entitiesCollection = {
     get values(): TwinSceneNode[] {
@@ -757,7 +1001,11 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
       name?: string
       position?: CesiumCartesian3Like | CesiumCartographic | TwinVector3
       point?: { color?: CesiumColor | string; pixelSize?: number }
+      billboard?: { image?: string; scale?: number }
       label?: { text?: string }
+      polyline?: { positions?: Array<CesiumCartesian3Like | TwinVector3>; width?: number }
+      polygon?: { hierarchy?: Array<CesiumCartesian3Like | TwinVector3> | { positions?: Array<CesiumCartesian3Like | TwinVector3> } }
+      box?: { dimensions?: CesiumCartesian3Like | TwinVector3 }
       model?: { uri?: string }
     }): AddedCesiumEntity {
       const id =
@@ -786,12 +1034,30 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
         name,
         position: pos,
         ...(entityDef?.point ? { point: entityDef.point as Record<string, unknown> } : {}),
+        ...(entityDef?.billboard ? { billboard: entityDef.billboard as Record<string, unknown> } : {}),
         ...(entityDef?.label ? { label: entityDef.label as Record<string, unknown> } : {}),
+        ...(entityDef?.polyline ? { polyline: entityDef.polyline as Record<string, unknown> } : {}),
+        ...(entityDef?.polygon ? { polygon: entityDef.polygon as Record<string, unknown> } : {}),
+        ...(entityDef?.box ? { box: entityDef.box as Record<string, unknown> } : {}),
         ...(entityDef?.model ? { model: entityDef.model as Record<string, unknown> } : {}),
       }
       addedEntities.set(id, ent)
 
-      const nodeKind = entityDef?.model?.uri ? ("gltfModel" as const) : ("marker" as const)
+      const nodeKind = entityDef?.model?.uri
+        ? ("gltfModel" as const)
+        : entityDef?.polyline
+          ? ("pipeline" as const)
+          : entityDef?.polygon
+            ? ("polygon" as const)
+            : entityDef?.box
+              ? ("primitive" as const)
+              : ("marker" as const)
+      const resolvedPolyPts = entityDef?.polyline?.positions?.map((p) => resolveCartesian(p))
+      const rawHierarchy = entityDef?.polygon?.hierarchy
+      const resolvedPolygonPts = Array.isArray(rawHierarchy)
+        ? rawHierarchy.map((p) => resolveCartesian(p))
+        : rawHierarchy?.positions?.map((p) => resolveCartesian(p))
+      const boxDims = entityDef?.box?.dimensions ? resolveCartesian(entityDef.box.dimensions) : undefined
       const entityNode: TwinSceneNode = {
         id,
         name,
@@ -806,6 +1072,10 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
           label: entityDef?.label?.text ?? name,
           color: hexColor,
           pixelSize: entityDef?.point?.pixelSize ?? 10,
+          ...(entityDef?.billboard?.image ? { imageUrl: entityDef.billboard.image } : {}),
+          ...(resolvedPolyPts ? { points: resolvedPolyPts, width: entityDef?.polyline?.width ?? 2 } : {}),
+          ...(resolvedPolygonPts ? { points: resolvedPolygonPts } : {}),
+          ...(boxDims ? { shape: "box", width: boxDims[0], height: boxDims[1], depth: boxDims[2] } : {}),
           ...(entityDef?.model?.uri
             ? { gltfUrl: entityDef.model.uri, modelUrl: entityDef.model.uri }
             : {}),
@@ -914,6 +1184,9 @@ export function createMountedCesiumBridge(options: MountedCesiumBridgeOptions) {
       },
     },
     entities: entitiesCollection,
+    imageryLayers: imageryLayersCollection,
+    dataSources: dataSourcesCollection,
+    screenSpaceEventHandler,
     zoomTo: (
       target:
         | string

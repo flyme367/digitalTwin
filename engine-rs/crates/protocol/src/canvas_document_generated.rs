@@ -6432,6 +6432,12 @@ impl<'a> BoardSettings<'a> {
   pub const VT_CAROUSEL_ANIMATION: ::flatbuffers::VOffsetT = 26;
   pub const VT_CAROUSEL_DURATION_SEC: ::flatbuffers::VOffsetT = 28;
   pub const VT_CAROUSEL_INTERVAL_SEC: ::flatbuffers::VOffsetT = 30;
+  pub const VT_BACKGROUND_NINE_PATCH_ENABLED: ::flatbuffers::VOffsetT = 32;
+  pub const VT_BACKGROUND_NINE_PATCH_TOP: ::flatbuffers::VOffsetT = 34;
+  pub const VT_BACKGROUND_NINE_PATCH_RIGHT: ::flatbuffers::VOffsetT = 36;
+  pub const VT_BACKGROUND_NINE_PATCH_BOTTOM: ::flatbuffers::VOffsetT = 38;
+  pub const VT_BACKGROUND_NINE_PATCH_LEFT: ::flatbuffers::VOffsetT = 40;
+  pub const VT_BACKGROUND_GRADIENT_CSS: ::flatbuffers::VOffsetT = 42;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -6443,6 +6449,11 @@ impl<'a> BoardSettings<'a> {
     args: &'args BoardSettingsArgs<'args>
   ) -> ::flatbuffers::WIPOffset<BoardSettings<'bldr>> {
     let mut builder = BoardSettingsBuilder::new(_fbb);
+    if let Some(x) = args.background_gradient_css { builder.add_background_gradient_css(x); }
+    builder.add_background_nine_patch_left(args.background_nine_patch_left);
+    builder.add_background_nine_patch_bottom(args.background_nine_patch_bottom);
+    builder.add_background_nine_patch_right(args.background_nine_patch_right);
+    builder.add_background_nine_patch_top(args.background_nine_patch_top);
     builder.add_carousel_interval_sec(args.carousel_interval_sec);
     builder.add_carousel_duration_sec(args.carousel_duration_sec);
     builder.add_background_blur_px(args.background_blur_px);
@@ -6451,6 +6462,7 @@ impl<'a> BoardSettings<'a> {
     if let Some(x) = args.fill_color { builder.add_fill_color(x); }
     builder.add_height_px(args.height_px);
     builder.add_width_px(args.width_px);
+    builder.add_background_nine_patch_enabled(args.background_nine_patch_enabled);
     builder.add_carousel_animation(args.carousel_animation);
     builder.add_carousel_enabled(args.carousel_enabled);
     builder.add_background_fill_mode(args.background_fill_mode);
@@ -6559,6 +6571,48 @@ impl<'a> BoardSettings<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<f32>(BoardSettings::VT_CAROUSEL_INTERVAL_SEC, Some(3.0)).unwrap()}
   }
+  #[inline]
+  pub fn background_nine_patch_enabled(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(BoardSettings::VT_BACKGROUND_NINE_PATCH_ENABLED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn background_nine_patch_top(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_TOP, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn background_nine_patch_right(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_RIGHT, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn background_nine_patch_bottom(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_BOTTOM, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn background_nine_patch_left(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_LEFT, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn background_gradient_css(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(BoardSettings::VT_BACKGROUND_GRADIENT_CSS, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for BoardSettings<'_> {
@@ -6581,6 +6635,12 @@ impl ::flatbuffers::Verifiable for BoardSettings<'_> {
      .visit_field::<CarouselAnimation>("carousel_animation", Self::VT_CAROUSEL_ANIMATION, false)?
      .visit_field::<f32>("carousel_duration_sec", Self::VT_CAROUSEL_DURATION_SEC, false)?
      .visit_field::<f32>("carousel_interval_sec", Self::VT_CAROUSEL_INTERVAL_SEC, false)?
+     .visit_field::<bool>("background_nine_patch_enabled", Self::VT_BACKGROUND_NINE_PATCH_ENABLED, false)?
+     .visit_field::<f32>("background_nine_patch_top", Self::VT_BACKGROUND_NINE_PATCH_TOP, false)?
+     .visit_field::<f32>("background_nine_patch_right", Self::VT_BACKGROUND_NINE_PATCH_RIGHT, false)?
+     .visit_field::<f32>("background_nine_patch_bottom", Self::VT_BACKGROUND_NINE_PATCH_BOTTOM, false)?
+     .visit_field::<f32>("background_nine_patch_left", Self::VT_BACKGROUND_NINE_PATCH_LEFT, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("background_gradient_css", Self::VT_BACKGROUND_GRADIENT_CSS, false)?
      .finish();
     Ok(())
   }
@@ -6600,6 +6660,12 @@ pub struct BoardSettingsArgs<'a> {
     pub carousel_animation: CarouselAnimation,
     pub carousel_duration_sec: f32,
     pub carousel_interval_sec: f32,
+    pub background_nine_patch_enabled: bool,
+    pub background_nine_patch_top: f32,
+    pub background_nine_patch_right: f32,
+    pub background_nine_patch_bottom: f32,
+    pub background_nine_patch_left: f32,
+    pub background_gradient_css: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for BoardSettingsArgs<'a> {
   #[inline]
@@ -6619,6 +6685,12 @@ impl<'a> Default for BoardSettingsArgs<'a> {
       carousel_animation: CarouselAnimation::None,
       carousel_duration_sec: 1.0,
       carousel_interval_sec: 3.0,
+      background_nine_patch_enabled: false,
+      background_nine_patch_top: 0.0,
+      background_nine_patch_right: 0.0,
+      background_nine_patch_bottom: 0.0,
+      background_nine_patch_left: 0.0,
+      background_gradient_css: None,
     }
   }
 }
@@ -6685,6 +6757,30 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> BoardSettingsBuilder<'a, 'b, 
     self.fbb_.push_slot::<f32>(BoardSettings::VT_CAROUSEL_INTERVAL_SEC, carousel_interval_sec, 3.0);
   }
   #[inline]
+  pub fn add_background_nine_patch_enabled(&mut self, background_nine_patch_enabled: bool) {
+    self.fbb_.push_slot::<bool>(BoardSettings::VT_BACKGROUND_NINE_PATCH_ENABLED, background_nine_patch_enabled, false);
+  }
+  #[inline]
+  pub fn add_background_nine_patch_top(&mut self, background_nine_patch_top: f32) {
+    self.fbb_.push_slot::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_TOP, background_nine_patch_top, 0.0);
+  }
+  #[inline]
+  pub fn add_background_nine_patch_right(&mut self, background_nine_patch_right: f32) {
+    self.fbb_.push_slot::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_RIGHT, background_nine_patch_right, 0.0);
+  }
+  #[inline]
+  pub fn add_background_nine_patch_bottom(&mut self, background_nine_patch_bottom: f32) {
+    self.fbb_.push_slot::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_BOTTOM, background_nine_patch_bottom, 0.0);
+  }
+  #[inline]
+  pub fn add_background_nine_patch_left(&mut self, background_nine_patch_left: f32) {
+    self.fbb_.push_slot::<f32>(BoardSettings::VT_BACKGROUND_NINE_PATCH_LEFT, background_nine_patch_left, 0.0);
+  }
+  #[inline]
+  pub fn add_background_gradient_css(&mut self, background_gradient_css: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(BoardSettings::VT_BACKGROUND_GRADIENT_CSS, background_gradient_css);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> BoardSettingsBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     BoardSettingsBuilder {
@@ -6716,6 +6812,12 @@ impl ::core::fmt::Debug for BoardSettings<'_> {
       ds.field("carousel_animation", &self.carousel_animation());
       ds.field("carousel_duration_sec", &self.carousel_duration_sec());
       ds.field("carousel_interval_sec", &self.carousel_interval_sec());
+      ds.field("background_nine_patch_enabled", &self.background_nine_patch_enabled());
+      ds.field("background_nine_patch_top", &self.background_nine_patch_top());
+      ds.field("background_nine_patch_right", &self.background_nine_patch_right());
+      ds.field("background_nine_patch_bottom", &self.background_nine_patch_bottom());
+      ds.field("background_nine_patch_left", &self.background_nine_patch_left());
+      ds.field("background_gradient_css", &self.background_gradient_css());
       ds.finish()
   }
 }
@@ -6753,6 +6855,7 @@ impl<'a> WidgetStyle<'a> {
   pub const VT_PANEL_BACKGROUND_NINE_PATCH_RIGHT: ::flatbuffers::VOffsetT = 34;
   pub const VT_PANEL_BACKGROUND_NINE_PATCH_BOTTOM: ::flatbuffers::VOffsetT = 36;
   pub const VT_PANEL_BACKGROUND_NINE_PATCH_LEFT: ::flatbuffers::VOffsetT = 38;
+  pub const VT_PANEL_BACKGROUND_GRADIENT_CSS: ::flatbuffers::VOffsetT = 40;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -6764,6 +6867,7 @@ impl<'a> WidgetStyle<'a> {
     args: &'args WidgetStyleArgs<'args>
   ) -> ::flatbuffers::WIPOffset<WidgetStyle<'bldr>> {
     let mut builder = WidgetStyleBuilder::new(_fbb);
+    if let Some(x) = args.panel_background_gradient_css { builder.add_panel_background_gradient_css(x); }
     builder.add_panel_background_nine_patch_left(args.panel_background_nine_patch_left);
     builder.add_panel_background_nine_patch_bottom(args.panel_background_nine_patch_bottom);
     builder.add_panel_background_nine_patch_right(args.panel_background_nine_patch_right);
@@ -6912,6 +7016,13 @@ impl<'a> WidgetStyle<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<f32>(WidgetStyle::VT_PANEL_BACKGROUND_NINE_PATCH_LEFT, Some(0.0)).unwrap()}
   }
+  #[inline]
+  pub fn panel_background_gradient_css(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetStyle::VT_PANEL_BACKGROUND_GRADIENT_CSS, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for WidgetStyle<'_> {
@@ -6938,6 +7049,7 @@ impl ::flatbuffers::Verifiable for WidgetStyle<'_> {
      .visit_field::<f32>("panel_background_nine_patch_right", Self::VT_PANEL_BACKGROUND_NINE_PATCH_RIGHT, false)?
      .visit_field::<f32>("panel_background_nine_patch_bottom", Self::VT_PANEL_BACKGROUND_NINE_PATCH_BOTTOM, false)?
      .visit_field::<f32>("panel_background_nine_patch_left", Self::VT_PANEL_BACKGROUND_NINE_PATCH_LEFT, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("panel_background_gradient_css", Self::VT_PANEL_BACKGROUND_GRADIENT_CSS, false)?
      .finish();
     Ok(())
   }
@@ -6961,6 +7073,7 @@ pub struct WidgetStyleArgs<'a> {
     pub panel_background_nine_patch_right: f32,
     pub panel_background_nine_patch_bottom: f32,
     pub panel_background_nine_patch_left: f32,
+    pub panel_background_gradient_css: Option<::flatbuffers::WIPOffset<&'a str>>,
 }
 impl<'a> Default for WidgetStyleArgs<'a> {
   #[inline]
@@ -6984,6 +7097,7 @@ impl<'a> Default for WidgetStyleArgs<'a> {
       panel_background_nine_patch_right: 0.0,
       panel_background_nine_patch_bottom: 0.0,
       panel_background_nine_patch_left: 0.0,
+      panel_background_gradient_css: None,
     }
   }
 }
@@ -7066,6 +7180,10 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> WidgetStyleBuilder<'a, 'b, A>
     self.fbb_.push_slot::<f32>(WidgetStyle::VT_PANEL_BACKGROUND_NINE_PATCH_LEFT, panel_background_nine_patch_left, 0.0);
   }
   #[inline]
+  pub fn add_panel_background_gradient_css(&mut self, panel_background_gradient_css: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetStyle::VT_PANEL_BACKGROUND_GRADIENT_CSS, panel_background_gradient_css);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> WidgetStyleBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     WidgetStyleBuilder {
@@ -7101,6 +7219,7 @@ impl ::core::fmt::Debug for WidgetStyle<'_> {
       ds.field("panel_background_nine_patch_right", &self.panel_background_nine_patch_right());
       ds.field("panel_background_nine_patch_bottom", &self.panel_background_nine_patch_bottom());
       ds.field("panel_background_nine_patch_left", &self.panel_background_nine_patch_left());
+      ds.field("panel_background_gradient_css", &self.panel_background_gradient_css());
       ds.finish()
   }
 }
@@ -7313,6 +7432,334 @@ impl ::core::fmt::Debug for TextWord<'_> {
       ds.finish()
   }
 }
+pub enum TextReportMergeOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct TextReportMerge<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for TextReportMerge<'a> {
+  type Inner = TextReportMerge<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> TextReportMerge<'a> {
+  pub const VT_ROW: ::flatbuffers::VOffsetT = 4;
+  pub const VT_COL: ::flatbuffers::VOffsetT = 6;
+  pub const VT_ROW_SPAN: ::flatbuffers::VOffsetT = 8;
+  pub const VT_COL_SPAN: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    TextReportMerge { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args TextReportMergeArgs
+  ) -> ::flatbuffers::WIPOffset<TextReportMerge<'bldr>> {
+    let mut builder = TextReportMergeBuilder::new(_fbb);
+    builder.add_col_span(args.col_span);
+    builder.add_row_span(args.row_span);
+    builder.add_col(args.col);
+    builder.add_row(args.row);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn row(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportMerge::VT_ROW, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn col(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportMerge::VT_COL, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn row_span(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportMerge::VT_ROW_SPAN, Some(1)).unwrap()}
+  }
+  #[inline]
+  pub fn col_span(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportMerge::VT_COL_SPAN, Some(1)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for TextReportMerge<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u32>("row", Self::VT_ROW, false)?
+     .visit_field::<u32>("col", Self::VT_COL, false)?
+     .visit_field::<u32>("row_span", Self::VT_ROW_SPAN, false)?
+     .visit_field::<u32>("col_span", Self::VT_COL_SPAN, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct TextReportMergeArgs {
+    pub row: u32,
+    pub col: u32,
+    pub row_span: u32,
+    pub col_span: u32,
+}
+impl<'a> Default for TextReportMergeArgs {
+  #[inline]
+  fn default() -> Self {
+    TextReportMergeArgs {
+      row: 0,
+      col: 0,
+      row_span: 1,
+      col_span: 1,
+    }
+  }
+}
+
+pub struct TextReportMergeBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> TextReportMergeBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_row(&mut self, row: u32) {
+    self.fbb_.push_slot::<u32>(TextReportMerge::VT_ROW, row, 0);
+  }
+  #[inline]
+  pub fn add_col(&mut self, col: u32) {
+    self.fbb_.push_slot::<u32>(TextReportMerge::VT_COL, col, 0);
+  }
+  #[inline]
+  pub fn add_row_span(&mut self, row_span: u32) {
+    self.fbb_.push_slot::<u32>(TextReportMerge::VT_ROW_SPAN, row_span, 1);
+  }
+  #[inline]
+  pub fn add_col_span(&mut self, col_span: u32) {
+    self.fbb_.push_slot::<u32>(TextReportMerge::VT_COL_SPAN, col_span, 1);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TextReportMergeBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    TextReportMergeBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<TextReportMerge<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for TextReportMerge<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("TextReportMerge");
+      ds.field("row", &self.row());
+      ds.field("col", &self.col());
+      ds.field("row_span", &self.row_span());
+      ds.field("col_span", &self.col_span());
+      ds.finish()
+  }
+}
+pub enum TextReportCellStyleOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct TextReportCellStyle<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for TextReportCellStyle<'a> {
+  type Inner = TextReportCellStyle<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> TextReportCellStyle<'a> {
+  pub const VT_ROW: ::flatbuffers::VOffsetT = 4;
+  pub const VT_COL: ::flatbuffers::VOffsetT = 6;
+  pub const VT_BG: ::flatbuffers::VOffsetT = 8;
+  pub const VT_COLOR: ::flatbuffers::VOffsetT = 10;
+  pub const VT_BOLD: ::flatbuffers::VOffsetT = 12;
+  pub const VT_TEXT_ALIGN: ::flatbuffers::VOffsetT = 14;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    TextReportCellStyle { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args TextReportCellStyleArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<TextReportCellStyle<'bldr>> {
+    let mut builder = TextReportCellStyleBuilder::new(_fbb);
+    if let Some(x) = args.color { builder.add_color(x); }
+    if let Some(x) = args.bg { builder.add_bg(x); }
+    builder.add_col(args.col);
+    builder.add_row(args.row);
+    builder.add_text_align(args.text_align);
+    builder.add_bold(args.bold);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn row(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportCellStyle::VT_ROW, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn col(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(TextReportCellStyle::VT_COL, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn bg(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(TextReportCellStyle::VT_BG, None)}
+  }
+  #[inline]
+  pub fn color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(TextReportCellStyle::VT_COLOR, None)}
+  }
+  #[inline]
+  pub fn bold(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(TextReportCellStyle::VT_BOLD, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn text_align(&self) -> TextAlign {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<TextAlign>(TextReportCellStyle::VT_TEXT_ALIGN, Some(TextAlign::Center)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for TextReportCellStyle<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u32>("row", Self::VT_ROW, false)?
+     .visit_field::<u32>("col", Self::VT_COL, false)?
+     .visit_field::<Rgba>("bg", Self::VT_BG, false)?
+     .visit_field::<Rgba>("color", Self::VT_COLOR, false)?
+     .visit_field::<bool>("bold", Self::VT_BOLD, false)?
+     .visit_field::<TextAlign>("text_align", Self::VT_TEXT_ALIGN, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct TextReportCellStyleArgs<'a> {
+    pub row: u32,
+    pub col: u32,
+    pub bg: Option<&'a Rgba>,
+    pub color: Option<&'a Rgba>,
+    pub bold: bool,
+    pub text_align: TextAlign,
+}
+impl<'a> Default for TextReportCellStyleArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    TextReportCellStyleArgs {
+      row: 0,
+      col: 0,
+      bg: None,
+      color: None,
+      bold: false,
+      text_align: TextAlign::Center,
+    }
+  }
+}
+
+pub struct TextReportCellStyleBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> TextReportCellStyleBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_row(&mut self, row: u32) {
+    self.fbb_.push_slot::<u32>(TextReportCellStyle::VT_ROW, row, 0);
+  }
+  #[inline]
+  pub fn add_col(&mut self, col: u32) {
+    self.fbb_.push_slot::<u32>(TextReportCellStyle::VT_COL, col, 0);
+  }
+  #[inline]
+  pub fn add_bg(&mut self, bg: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(TextReportCellStyle::VT_BG, bg);
+  }
+  #[inline]
+  pub fn add_color(&mut self, color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(TextReportCellStyle::VT_COLOR, color);
+  }
+  #[inline]
+  pub fn add_bold(&mut self, bold: bool) {
+    self.fbb_.push_slot::<bool>(TextReportCellStyle::VT_BOLD, bold, false);
+  }
+  #[inline]
+  pub fn add_text_align(&mut self, text_align: TextAlign) {
+    self.fbb_.push_slot::<TextAlign>(TextReportCellStyle::VT_TEXT_ALIGN, text_align, TextAlign::Center);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TextReportCellStyleBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    TextReportCellStyleBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<TextReportCellStyle<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for TextReportCellStyle<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("TextReportCellStyle");
+      ds.field("row", &self.row());
+      ds.field("col", &self.col());
+      ds.field("bg", &self.bg());
+      ds.field("color", &self.color());
+      ds.field("bold", &self.bold());
+      ds.field("text_align", &self.text_align());
+      ds.finish()
+  }
+}
 pub enum WidgetConfigOffset {}
 #[derive(Copy, Clone, PartialEq)]
 
@@ -7349,6 +7796,74 @@ impl<'a> WidgetConfig<'a> {
   pub const VT_MOUSE_THROUGH: ::flatbuffers::VOffsetT = 38;
   pub const VT_SHOULD_LOAD: ::flatbuffers::VOffsetT = 40;
   pub const VT_COVER_MEDIA_KEY: ::flatbuffers::VOffsetT = 42;
+  pub const VT_FONT_FAMILY: ::flatbuffers::VOffsetT = 44;
+  pub const VT_FONT_SPACING: ::flatbuffers::VOffsetT = 46;
+  pub const VT_FONT_INDENT: ::flatbuffers::VOffsetT = 48;
+  pub const VT_ITALIC: ::flatbuffers::VOffsetT = 50;
+  pub const VT_TEXT_OVERFLOW: ::flatbuffers::VOffsetT = 52;
+  pub const VT_V_ALIGN: ::flatbuffers::VOffsetT = 54;
+  pub const VT_GLOW_COLOR: ::flatbuffers::VOffsetT = 56;
+  pub const VT_GLOW_BLUR: ::flatbuffers::VOffsetT = 58;
+  pub const VT_GLOW_OFFSET_X: ::flatbuffers::VOffsetT = 60;
+  pub const VT_GLOW_OFFSET_Y: ::flatbuffers::VOffsetT = 62;
+  pub const VT_SHADOW_COLOR: ::flatbuffers::VOffsetT = 64;
+  pub const VT_SHADOW_BLUR: ::flatbuffers::VOffsetT = 66;
+  pub const VT_SHADOW_OFFSET_X: ::flatbuffers::VOffsetT = 68;
+  pub const VT_SHADOW_OFFSET_Y: ::flatbuffers::VOffsetT = 70;
+  pub const VT_PLAY_ANIMATION: ::flatbuffers::VOffsetT = 72;
+  pub const VT_ANIMATION_TYPE: ::flatbuffers::VOffsetT = 74;
+  pub const VT_ANIMATION_DURATION_SEC: ::flatbuffers::VOffsetT = 76;
+  pub const VT_ANIMATION_DELAY_SEC: ::flatbuffers::VOffsetT = 78;
+  pub const VT_ANIMATION_LOOP: ::flatbuffers::VOffsetT = 80;
+  pub const VT_LINE_HEIGHT: ::flatbuffers::VOffsetT = 82;
+  pub const VT_TEXT_COLOR: ::flatbuffers::VOffsetT = 84;
+  pub const VT_TITLE_COLOR: ::flatbuffers::VOffsetT = 86;
+  pub const VT_TITLE_FONT_SIZE: ::flatbuffers::VOffsetT = 88;
+  pub const VT_UNIT_COLOR: ::flatbuffers::VOffsetT = 90;
+  pub const VT_UNIT_FONT_SIZE: ::flatbuffers::VOffsetT = 92;
+  pub const VT_UNIT_POSITION: ::flatbuffers::VOffsetT = 94;
+  pub const VT_NUMBER_GROUPING: ::flatbuffers::VOffsetT = 96;
+  pub const VT_NUMBER_DECIMALS: ::flatbuffers::VOffsetT = 98;
+  pub const VT_NUMBER_PREFIX: ::flatbuffers::VOffsetT = 100;
+  pub const VT_NUMBER_SUFFIX: ::flatbuffers::VOffsetT = 102;
+  pub const VT_TREND_UP_COLOR: ::flatbuffers::VOffsetT = 104;
+  pub const VT_TREND_FLAT_COLOR: ::flatbuffers::VOffsetT = 106;
+  pub const VT_TREND_DOWN_COLOR: ::flatbuffers::VOffsetT = 108;
+  pub const VT_TREND_UP_ICON: ::flatbuffers::VOffsetT = 110;
+  pub const VT_TREND_FLAT_ICON: ::flatbuffers::VOffsetT = 112;
+  pub const VT_TREND_DOWN_ICON: ::flatbuffers::VOffsetT = 114;
+  pub const VT_TABLE_INDEX_HEADER: ::flatbuffers::VOffsetT = 116;
+  pub const VT_TABLE_INDEX_START: ::flatbuffers::VOffsetT = 118;
+  pub const VT_TABLE_INDEX_WIDTH: ::flatbuffers::VOffsetT = 120;
+  pub const VT_TABLE_HEADER_BG: ::flatbuffers::VOffsetT = 122;
+  pub const VT_TABLE_HEADER_COLOR: ::flatbuffers::VOffsetT = 124;
+  pub const VT_TABLE_ROW_BG: ::flatbuffers::VOffsetT = 126;
+  pub const VT_TABLE_ODD_ROW_BG: ::flatbuffers::VOffsetT = 128;
+  pub const VT_TABLE_ROW_COLOR: ::flatbuffers::VOffsetT = 130;
+  pub const VT_TABLE_BORDER_COLOR: ::flatbuffers::VOffsetT = 132;
+  pub const VT_TABLE_SHOW_GRID: ::flatbuffers::VOffsetT = 134;
+  pub const VT_TABLE_SHOW_SUMMARY: ::flatbuffers::VOffsetT = 136;
+  pub const VT_TABLE_SUMMARY_LABEL: ::flatbuffers::VOffsetT = 138;
+  pub const VT_TABLE_SHOW_CHECKBOX: ::flatbuffers::VOffsetT = 140;
+  pub const VT_TABLE_ACTION_LABEL: ::flatbuffers::VOffsetT = 142;
+  pub const VT_TABLE_PAGE_SIZE: ::flatbuffers::VOffsetT = 144;
+  pub const VT_TABLE_CURRENT_PAGE: ::flatbuffers::VOffsetT = 146;
+  pub const VT_TABLE_COL_ALIGNS: ::flatbuffers::VOffsetT = 148;
+  pub const VT_REPORT_MERGES: ::flatbuffers::VOffsetT = 150;
+  pub const VT_REPORT_CELL_STYLES: ::flatbuffers::VOffsetT = 152;
+  pub const VT_CLOUD_COLORS: ::flatbuffers::VOffsetT = 154;
+  pub const VT_CLOUD_SHAPE: ::flatbuffers::VOffsetT = 156;
+  pub const VT_CLOUD_PADDING: ::flatbuffers::VOffsetT = 158;
+  pub const VT_CLOUD_SHOW_TOOLTIP: ::flatbuffers::VOffsetT = 160;
+  pub const VT_CLOUD_ANGLE_MODE: ::flatbuffers::VOffsetT = 162;
+  pub const VT_FLIP_CARD_BG: ::flatbuffers::VOffsetT = 164;
+  pub const VT_FLIP_CARD_BORDER: ::flatbuffers::VOffsetT = 166;
+  pub const VT_FLIP_CARD_RADIUS: ::flatbuffers::VOffsetT = 168;
+  pub const VT_FLIP_CARD_GAP: ::flatbuffers::VOffsetT = 170;
+  pub const VT_FLIP_ANIM_DURATION_MS: ::flatbuffers::VOffsetT = 172;
+  pub const VT_FLIP_SHOW_CARD: ::flatbuffers::VOffsetT = 174;
+  pub const VT_TABLE_ACTIVE_ROW: ::flatbuffers::VOffsetT = 176;
+  pub const VT_SELECTION_HIGHLIGHT_COLOR: ::flatbuffers::VOffsetT = 178;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -7360,6 +7875,65 @@ impl<'a> WidgetConfig<'a> {
     args: &'args WidgetConfigArgs<'args>
   ) -> ::flatbuffers::WIPOffset<WidgetConfig<'bldr>> {
     let mut builder = WidgetConfigBuilder::new(_fbb);
+    if let Some(x) = args.selection_highlight_color { builder.add_selection_highlight_color(x); }
+    builder.add_table_active_row(args.table_active_row);
+    builder.add_flip_anim_duration_ms(args.flip_anim_duration_ms);
+    builder.add_flip_card_gap(args.flip_card_gap);
+    builder.add_flip_card_radius(args.flip_card_radius);
+    if let Some(x) = args.flip_card_border { builder.add_flip_card_border(x); }
+    if let Some(x) = args.flip_card_bg { builder.add_flip_card_bg(x); }
+    if let Some(x) = args.cloud_angle_mode { builder.add_cloud_angle_mode(x); }
+    builder.add_cloud_padding(args.cloud_padding);
+    if let Some(x) = args.cloud_shape { builder.add_cloud_shape(x); }
+    if let Some(x) = args.cloud_colors { builder.add_cloud_colors(x); }
+    if let Some(x) = args.report_cell_styles { builder.add_report_cell_styles(x); }
+    if let Some(x) = args.report_merges { builder.add_report_merges(x); }
+    if let Some(x) = args.table_col_aligns { builder.add_table_col_aligns(x); }
+    builder.add_table_current_page(args.table_current_page);
+    builder.add_table_page_size(args.table_page_size);
+    if let Some(x) = args.table_action_label { builder.add_table_action_label(x); }
+    if let Some(x) = args.table_summary_label { builder.add_table_summary_label(x); }
+    if let Some(x) = args.table_border_color { builder.add_table_border_color(x); }
+    if let Some(x) = args.table_row_color { builder.add_table_row_color(x); }
+    if let Some(x) = args.table_odd_row_bg { builder.add_table_odd_row_bg(x); }
+    if let Some(x) = args.table_row_bg { builder.add_table_row_bg(x); }
+    if let Some(x) = args.table_header_color { builder.add_table_header_color(x); }
+    if let Some(x) = args.table_header_bg { builder.add_table_header_bg(x); }
+    builder.add_table_index_width(args.table_index_width);
+    builder.add_table_index_start(args.table_index_start);
+    if let Some(x) = args.table_index_header { builder.add_table_index_header(x); }
+    if let Some(x) = args.trend_down_icon { builder.add_trend_down_icon(x); }
+    if let Some(x) = args.trend_flat_icon { builder.add_trend_flat_icon(x); }
+    if let Some(x) = args.trend_up_icon { builder.add_trend_up_icon(x); }
+    if let Some(x) = args.trend_down_color { builder.add_trend_down_color(x); }
+    if let Some(x) = args.trend_flat_color { builder.add_trend_flat_color(x); }
+    if let Some(x) = args.trend_up_color { builder.add_trend_up_color(x); }
+    if let Some(x) = args.number_suffix { builder.add_number_suffix(x); }
+    if let Some(x) = args.number_prefix { builder.add_number_prefix(x); }
+    builder.add_number_decimals(args.number_decimals);
+    if let Some(x) = args.unit_position { builder.add_unit_position(x); }
+    builder.add_unit_font_size(args.unit_font_size);
+    if let Some(x) = args.unit_color { builder.add_unit_color(x); }
+    builder.add_title_font_size(args.title_font_size);
+    if let Some(x) = args.title_color { builder.add_title_color(x); }
+    if let Some(x) = args.text_color { builder.add_text_color(x); }
+    builder.add_line_height(args.line_height);
+    builder.add_animation_delay_sec(args.animation_delay_sec);
+    builder.add_animation_duration_sec(args.animation_duration_sec);
+    if let Some(x) = args.animation_type { builder.add_animation_type(x); }
+    builder.add_shadow_offset_y(args.shadow_offset_y);
+    builder.add_shadow_offset_x(args.shadow_offset_x);
+    builder.add_shadow_blur(args.shadow_blur);
+    if let Some(x) = args.shadow_color { builder.add_shadow_color(x); }
+    builder.add_glow_offset_y(args.glow_offset_y);
+    builder.add_glow_offset_x(args.glow_offset_x);
+    builder.add_glow_blur(args.glow_blur);
+    if let Some(x) = args.glow_color { builder.add_glow_color(x); }
+    if let Some(x) = args.v_align { builder.add_v_align(x); }
+    if let Some(x) = args.text_overflow { builder.add_text_overflow(x); }
+    builder.add_font_indent(args.font_indent);
+    builder.add_font_spacing(args.font_spacing);
+    if let Some(x) = args.font_family { builder.add_font_family(x); }
     if let Some(x) = args.cover_media_key { builder.add_cover_media_key(x); }
     if let Some(x) = args.text_words { builder.add_text_words(x); }
     if let Some(x) = args.text_rows { builder.add_text_rows(x); }
@@ -7374,6 +7948,15 @@ impl<'a> WidgetConfig<'a> {
     if let Some(x) = args.value { builder.add_value(x); }
     if let Some(x) = args.subtitle { builder.add_subtitle(x); }
     if let Some(x) = args.title { builder.add_title(x); }
+    builder.add_flip_show_card(args.flip_show_card);
+    builder.add_cloud_show_tooltip(args.cloud_show_tooltip);
+    builder.add_table_show_checkbox(args.table_show_checkbox);
+    builder.add_table_show_summary(args.table_show_summary);
+    builder.add_table_show_grid(args.table_show_grid);
+    builder.add_number_grouping(args.number_grouping);
+    builder.add_animation_loop(args.animation_loop);
+    builder.add_play_animation(args.play_animation);
+    builder.add_italic(args.italic);
     builder.add_should_load(args.should_load);
     builder.add_mouse_through(args.mouse_through);
     builder.add_text_show_value(args.text_show_value);
@@ -7524,6 +8107,482 @@ impl<'a> WidgetConfig<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_COVER_MEDIA_KEY, None)}
   }
+  #[inline]
+  pub fn font_family(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_FONT_FAMILY, None)}
+  }
+  #[inline]
+  pub fn font_spacing(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_FONT_SPACING, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn font_indent(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_FONT_INDENT, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn italic(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_ITALIC, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn text_overflow(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TEXT_OVERFLOW, None)}
+  }
+  #[inline]
+  pub fn v_align(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_V_ALIGN, None)}
+  }
+  #[inline]
+  pub fn glow_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_GLOW_COLOR, None)}
+  }
+  #[inline]
+  pub fn glow_blur(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_GLOW_BLUR, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn glow_offset_x(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_GLOW_OFFSET_X, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn glow_offset_y(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_GLOW_OFFSET_Y, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn shadow_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_SHADOW_COLOR, None)}
+  }
+  #[inline]
+  pub fn shadow_blur(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_SHADOW_BLUR, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn shadow_offset_x(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_SHADOW_OFFSET_X, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn shadow_offset_y(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_SHADOW_OFFSET_Y, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn play_animation(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_PLAY_ANIMATION, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn animation_type(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_ANIMATION_TYPE, None)}
+  }
+  #[inline]
+  pub fn animation_duration_sec(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_ANIMATION_DURATION_SEC, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn animation_delay_sec(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_ANIMATION_DELAY_SEC, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn animation_loop(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_ANIMATION_LOOP, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn line_height(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_LINE_HEIGHT, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn text_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TEXT_COLOR, None)}
+  }
+  #[inline]
+  pub fn title_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TITLE_COLOR, None)}
+  }
+  #[inline]
+  pub fn title_font_size(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_TITLE_FONT_SIZE, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn unit_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_UNIT_COLOR, None)}
+  }
+  #[inline]
+  pub fn unit_font_size(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_UNIT_FONT_SIZE, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn unit_position(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_UNIT_POSITION, None)}
+  }
+  #[inline]
+  pub fn number_grouping(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_NUMBER_GROUPING, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn number_decimals(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(WidgetConfig::VT_NUMBER_DECIMALS, Some(-1)).unwrap()}
+  }
+  #[inline]
+  pub fn number_prefix(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_NUMBER_PREFIX, None)}
+  }
+  #[inline]
+  pub fn number_suffix(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_NUMBER_SUFFIX, None)}
+  }
+  #[inline]
+  pub fn trend_up_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TREND_UP_COLOR, None)}
+  }
+  #[inline]
+  pub fn trend_flat_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TREND_FLAT_COLOR, None)}
+  }
+  #[inline]
+  pub fn trend_down_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TREND_DOWN_COLOR, None)}
+  }
+  #[inline]
+  pub fn trend_up_icon(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TREND_UP_ICON, None)}
+  }
+  #[inline]
+  pub fn trend_flat_icon(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TREND_FLAT_ICON, None)}
+  }
+  #[inline]
+  pub fn trend_down_icon(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TREND_DOWN_ICON, None)}
+  }
+  #[inline]
+  pub fn table_index_header(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TABLE_INDEX_HEADER, None)}
+  }
+  #[inline]
+  pub fn table_index_start(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(WidgetConfig::VT_TABLE_INDEX_START, Some(1)).unwrap()}
+  }
+  #[inline]
+  pub fn table_index_width(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_TABLE_INDEX_WIDTH, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn table_header_bg(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_HEADER_BG, None)}
+  }
+  #[inline]
+  pub fn table_header_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_HEADER_COLOR, None)}
+  }
+  #[inline]
+  pub fn table_row_bg(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_ROW_BG, None)}
+  }
+  #[inline]
+  pub fn table_odd_row_bg(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_ODD_ROW_BG, None)}
+  }
+  #[inline]
+  pub fn table_row_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_ROW_COLOR, None)}
+  }
+  #[inline]
+  pub fn table_border_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_TABLE_BORDER_COLOR, None)}
+  }
+  #[inline]
+  pub fn table_show_grid(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_TABLE_SHOW_GRID, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn table_show_summary(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_TABLE_SHOW_SUMMARY, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn table_summary_label(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TABLE_SUMMARY_LABEL, None)}
+  }
+  #[inline]
+  pub fn table_show_checkbox(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_TABLE_SHOW_CHECKBOX, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn table_action_label(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_TABLE_ACTION_LABEL, None)}
+  }
+  #[inline]
+  pub fn table_page_size(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(WidgetConfig::VT_TABLE_PAGE_SIZE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn table_current_page(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(WidgetConfig::VT_TABLE_CURRENT_PAGE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn table_col_aligns(&self) -> Option<::flatbuffers::Vector<'a, TextAlign>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, TextAlign>>>(WidgetConfig::VT_TABLE_COL_ALIGNS, None)}
+  }
+  #[inline]
+  pub fn report_merges(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportMerge<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportMerge>>>>(WidgetConfig::VT_REPORT_MERGES, None)}
+  }
+  #[inline]
+  pub fn report_cell_styles(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportCellStyle<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportCellStyle>>>>(WidgetConfig::VT_REPORT_CELL_STYLES, None)}
+  }
+  #[inline]
+  pub fn cloud_colors(&self) -> Option<::flatbuffers::Vector<'a, Rgba>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, Rgba>>>(WidgetConfig::VT_CLOUD_COLORS, None)}
+  }
+  #[inline]
+  pub fn cloud_shape(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_CLOUD_SHAPE, None)}
+  }
+  #[inline]
+  pub fn cloud_padding(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_CLOUD_PADDING, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn cloud_show_tooltip(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_CLOUD_SHOW_TOOLTIP, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn cloud_angle_mode(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(WidgetConfig::VT_CLOUD_ANGLE_MODE, None)}
+  }
+  #[inline]
+  pub fn flip_card_bg(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_FLIP_CARD_BG, None)}
+  }
+  #[inline]
+  pub fn flip_card_border(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_FLIP_CARD_BORDER, None)}
+  }
+  #[inline]
+  pub fn flip_card_radius(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_FLIP_CARD_RADIUS, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn flip_card_gap(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(WidgetConfig::VT_FLIP_CARD_GAP, Some(0.0)).unwrap()}
+  }
+  #[inline]
+  pub fn flip_anim_duration_ms(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(WidgetConfig::VT_FLIP_ANIM_DURATION_MS, Some(350)).unwrap()}
+  }
+  #[inline]
+  pub fn flip_show_card(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(WidgetConfig::VT_FLIP_SHOW_CARD, Some(true)).unwrap()}
+  }
+  #[inline]
+  pub fn table_active_row(&self) -> i32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<i32>(WidgetConfig::VT_TABLE_ACTIVE_ROW, Some(-1)).unwrap()}
+  }
+  #[inline]
+  pub fn selection_highlight_color(&self) -> Option<&'a Rgba> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<Rgba>(WidgetConfig::VT_SELECTION_HIGHLIGHT_COLOR, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for WidgetConfig<'_> {
@@ -7552,6 +8611,74 @@ impl ::flatbuffers::Verifiable for WidgetConfig<'_> {
      .visit_field::<bool>("mouse_through", Self::VT_MOUSE_THROUGH, false)?
      .visit_field::<bool>("should_load", Self::VT_SHOULD_LOAD, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("cover_media_key", Self::VT_COVER_MEDIA_KEY, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("font_family", Self::VT_FONT_FAMILY, false)?
+     .visit_field::<f32>("font_spacing", Self::VT_FONT_SPACING, false)?
+     .visit_field::<f32>("font_indent", Self::VT_FONT_INDENT, false)?
+     .visit_field::<bool>("italic", Self::VT_ITALIC, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("text_overflow", Self::VT_TEXT_OVERFLOW, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("v_align", Self::VT_V_ALIGN, false)?
+     .visit_field::<Rgba>("glow_color", Self::VT_GLOW_COLOR, false)?
+     .visit_field::<f32>("glow_blur", Self::VT_GLOW_BLUR, false)?
+     .visit_field::<f32>("glow_offset_x", Self::VT_GLOW_OFFSET_X, false)?
+     .visit_field::<f32>("glow_offset_y", Self::VT_GLOW_OFFSET_Y, false)?
+     .visit_field::<Rgba>("shadow_color", Self::VT_SHADOW_COLOR, false)?
+     .visit_field::<f32>("shadow_blur", Self::VT_SHADOW_BLUR, false)?
+     .visit_field::<f32>("shadow_offset_x", Self::VT_SHADOW_OFFSET_X, false)?
+     .visit_field::<f32>("shadow_offset_y", Self::VT_SHADOW_OFFSET_Y, false)?
+     .visit_field::<bool>("play_animation", Self::VT_PLAY_ANIMATION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("animation_type", Self::VT_ANIMATION_TYPE, false)?
+     .visit_field::<f32>("animation_duration_sec", Self::VT_ANIMATION_DURATION_SEC, false)?
+     .visit_field::<f32>("animation_delay_sec", Self::VT_ANIMATION_DELAY_SEC, false)?
+     .visit_field::<bool>("animation_loop", Self::VT_ANIMATION_LOOP, false)?
+     .visit_field::<f32>("line_height", Self::VT_LINE_HEIGHT, false)?
+     .visit_field::<Rgba>("text_color", Self::VT_TEXT_COLOR, false)?
+     .visit_field::<Rgba>("title_color", Self::VT_TITLE_COLOR, false)?
+     .visit_field::<f32>("title_font_size", Self::VT_TITLE_FONT_SIZE, false)?
+     .visit_field::<Rgba>("unit_color", Self::VT_UNIT_COLOR, false)?
+     .visit_field::<f32>("unit_font_size", Self::VT_UNIT_FONT_SIZE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("unit_position", Self::VT_UNIT_POSITION, false)?
+     .visit_field::<bool>("number_grouping", Self::VT_NUMBER_GROUPING, false)?
+     .visit_field::<i32>("number_decimals", Self::VT_NUMBER_DECIMALS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("number_prefix", Self::VT_NUMBER_PREFIX, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("number_suffix", Self::VT_NUMBER_SUFFIX, false)?
+     .visit_field::<Rgba>("trend_up_color", Self::VT_TREND_UP_COLOR, false)?
+     .visit_field::<Rgba>("trend_flat_color", Self::VT_TREND_FLAT_COLOR, false)?
+     .visit_field::<Rgba>("trend_down_color", Self::VT_TREND_DOWN_COLOR, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("trend_up_icon", Self::VT_TREND_UP_ICON, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("trend_flat_icon", Self::VT_TREND_FLAT_ICON, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("trend_down_icon", Self::VT_TREND_DOWN_ICON, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("table_index_header", Self::VT_TABLE_INDEX_HEADER, false)?
+     .visit_field::<i32>("table_index_start", Self::VT_TABLE_INDEX_START, false)?
+     .visit_field::<f32>("table_index_width", Self::VT_TABLE_INDEX_WIDTH, false)?
+     .visit_field::<Rgba>("table_header_bg", Self::VT_TABLE_HEADER_BG, false)?
+     .visit_field::<Rgba>("table_header_color", Self::VT_TABLE_HEADER_COLOR, false)?
+     .visit_field::<Rgba>("table_row_bg", Self::VT_TABLE_ROW_BG, false)?
+     .visit_field::<Rgba>("table_odd_row_bg", Self::VT_TABLE_ODD_ROW_BG, false)?
+     .visit_field::<Rgba>("table_row_color", Self::VT_TABLE_ROW_COLOR, false)?
+     .visit_field::<Rgba>("table_border_color", Self::VT_TABLE_BORDER_COLOR, false)?
+     .visit_field::<bool>("table_show_grid", Self::VT_TABLE_SHOW_GRID, false)?
+     .visit_field::<bool>("table_show_summary", Self::VT_TABLE_SHOW_SUMMARY, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("table_summary_label", Self::VT_TABLE_SUMMARY_LABEL, false)?
+     .visit_field::<bool>("table_show_checkbox", Self::VT_TABLE_SHOW_CHECKBOX, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("table_action_label", Self::VT_TABLE_ACTION_LABEL, false)?
+     .visit_field::<u32>("table_page_size", Self::VT_TABLE_PAGE_SIZE, false)?
+     .visit_field::<u32>("table_current_page", Self::VT_TABLE_CURRENT_PAGE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, TextAlign>>>("table_col_aligns", Self::VT_TABLE_COL_ALIGNS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<TextReportMerge>>>>("report_merges", Self::VT_REPORT_MERGES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<TextReportCellStyle>>>>("report_cell_styles", Self::VT_REPORT_CELL_STYLES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, Rgba>>>("cloud_colors", Self::VT_CLOUD_COLORS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("cloud_shape", Self::VT_CLOUD_SHAPE, false)?
+     .visit_field::<f32>("cloud_padding", Self::VT_CLOUD_PADDING, false)?
+     .visit_field::<bool>("cloud_show_tooltip", Self::VT_CLOUD_SHOW_TOOLTIP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("cloud_angle_mode", Self::VT_CLOUD_ANGLE_MODE, false)?
+     .visit_field::<Rgba>("flip_card_bg", Self::VT_FLIP_CARD_BG, false)?
+     .visit_field::<Rgba>("flip_card_border", Self::VT_FLIP_CARD_BORDER, false)?
+     .visit_field::<f32>("flip_card_radius", Self::VT_FLIP_CARD_RADIUS, false)?
+     .visit_field::<f32>("flip_card_gap", Self::VT_FLIP_CARD_GAP, false)?
+     .visit_field::<u32>("flip_anim_duration_ms", Self::VT_FLIP_ANIM_DURATION_MS, false)?
+     .visit_field::<bool>("flip_show_card", Self::VT_FLIP_SHOW_CARD, false)?
+     .visit_field::<i32>("table_active_row", Self::VT_TABLE_ACTIVE_ROW, false)?
+     .visit_field::<Rgba>("selection_highlight_color", Self::VT_SELECTION_HIGHLIGHT_COLOR, false)?
      .finish();
     Ok(())
   }
@@ -7577,6 +8704,74 @@ pub struct WidgetConfigArgs<'a> {
     pub mouse_through: bool,
     pub should_load: bool,
     pub cover_media_key: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub font_family: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub font_spacing: f32,
+    pub font_indent: f32,
+    pub italic: bool,
+    pub text_overflow: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub v_align: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub glow_color: Option<&'a Rgba>,
+    pub glow_blur: f32,
+    pub glow_offset_x: f32,
+    pub glow_offset_y: f32,
+    pub shadow_color: Option<&'a Rgba>,
+    pub shadow_blur: f32,
+    pub shadow_offset_x: f32,
+    pub shadow_offset_y: f32,
+    pub play_animation: bool,
+    pub animation_type: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub animation_duration_sec: f32,
+    pub animation_delay_sec: f32,
+    pub animation_loop: bool,
+    pub line_height: f32,
+    pub text_color: Option<&'a Rgba>,
+    pub title_color: Option<&'a Rgba>,
+    pub title_font_size: f32,
+    pub unit_color: Option<&'a Rgba>,
+    pub unit_font_size: f32,
+    pub unit_position: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub number_grouping: bool,
+    pub number_decimals: i32,
+    pub number_prefix: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub number_suffix: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub trend_up_color: Option<&'a Rgba>,
+    pub trend_flat_color: Option<&'a Rgba>,
+    pub trend_down_color: Option<&'a Rgba>,
+    pub trend_up_icon: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub trend_flat_icon: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub trend_down_icon: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_index_header: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_index_start: i32,
+    pub table_index_width: f32,
+    pub table_header_bg: Option<&'a Rgba>,
+    pub table_header_color: Option<&'a Rgba>,
+    pub table_row_bg: Option<&'a Rgba>,
+    pub table_odd_row_bg: Option<&'a Rgba>,
+    pub table_row_color: Option<&'a Rgba>,
+    pub table_border_color: Option<&'a Rgba>,
+    pub table_show_grid: bool,
+    pub table_show_summary: bool,
+    pub table_summary_label: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_show_checkbox: bool,
+    pub table_action_label: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_page_size: u32,
+    pub table_current_page: u32,
+    pub table_col_aligns: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, TextAlign>>>,
+    pub report_merges: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportMerge<'a>>>>>,
+    pub report_cell_styles: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<TextReportCellStyle<'a>>>>>,
+    pub cloud_colors: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, Rgba>>>,
+    pub cloud_shape: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub cloud_padding: f32,
+    pub cloud_show_tooltip: bool,
+    pub cloud_angle_mode: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub flip_card_bg: Option<&'a Rgba>,
+    pub flip_card_border: Option<&'a Rgba>,
+    pub flip_card_radius: f32,
+    pub flip_card_gap: f32,
+    pub flip_anim_duration_ms: u32,
+    pub flip_show_card: bool,
+    pub table_active_row: i32,
+    pub selection_highlight_color: Option<&'a Rgba>,
 }
 impl<'a> Default for WidgetConfigArgs<'a> {
   #[inline]
@@ -7602,6 +8797,74 @@ impl<'a> Default for WidgetConfigArgs<'a> {
       mouse_through: false,
       should_load: true,
       cover_media_key: None,
+      font_family: None,
+      font_spacing: 0.0,
+      font_indent: 0.0,
+      italic: false,
+      text_overflow: None,
+      v_align: None,
+      glow_color: None,
+      glow_blur: 0.0,
+      glow_offset_x: 0.0,
+      glow_offset_y: 0.0,
+      shadow_color: None,
+      shadow_blur: 0.0,
+      shadow_offset_x: 0.0,
+      shadow_offset_y: 0.0,
+      play_animation: false,
+      animation_type: None,
+      animation_duration_sec: 0.0,
+      animation_delay_sec: 0.0,
+      animation_loop: true,
+      line_height: 0.0,
+      text_color: None,
+      title_color: None,
+      title_font_size: 0.0,
+      unit_color: None,
+      unit_font_size: 0.0,
+      unit_position: None,
+      number_grouping: false,
+      number_decimals: -1,
+      number_prefix: None,
+      number_suffix: None,
+      trend_up_color: None,
+      trend_flat_color: None,
+      trend_down_color: None,
+      trend_up_icon: None,
+      trend_flat_icon: None,
+      trend_down_icon: None,
+      table_index_header: None,
+      table_index_start: 1,
+      table_index_width: 0.0,
+      table_header_bg: None,
+      table_header_color: None,
+      table_row_bg: None,
+      table_odd_row_bg: None,
+      table_row_color: None,
+      table_border_color: None,
+      table_show_grid: false,
+      table_show_summary: false,
+      table_summary_label: None,
+      table_show_checkbox: false,
+      table_action_label: None,
+      table_page_size: 0,
+      table_current_page: 0,
+      table_col_aligns: None,
+      report_merges: None,
+      report_cell_styles: None,
+      cloud_colors: None,
+      cloud_shape: None,
+      cloud_padding: 0.0,
+      cloud_show_tooltip: true,
+      cloud_angle_mode: None,
+      flip_card_bg: None,
+      flip_card_border: None,
+      flip_card_radius: 0.0,
+      flip_card_gap: 0.0,
+      flip_anim_duration_ms: 350,
+      flip_show_card: true,
+      table_active_row: -1,
+      selection_highlight_color: None,
     }
   }
 }
@@ -7692,6 +8955,278 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> WidgetConfigBuilder<'a, 'b, A
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_COVER_MEDIA_KEY, cover_media_key);
   }
   #[inline]
+  pub fn add_font_family(&mut self, font_family: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_FONT_FAMILY, font_family);
+  }
+  #[inline]
+  pub fn add_font_spacing(&mut self, font_spacing: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_FONT_SPACING, font_spacing, 0.0);
+  }
+  #[inline]
+  pub fn add_font_indent(&mut self, font_indent: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_FONT_INDENT, font_indent, 0.0);
+  }
+  #[inline]
+  pub fn add_italic(&mut self, italic: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_ITALIC, italic, false);
+  }
+  #[inline]
+  pub fn add_text_overflow(&mut self, text_overflow: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TEXT_OVERFLOW, text_overflow);
+  }
+  #[inline]
+  pub fn add_v_align(&mut self, v_align: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_V_ALIGN, v_align);
+  }
+  #[inline]
+  pub fn add_glow_color(&mut self, glow_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_GLOW_COLOR, glow_color);
+  }
+  #[inline]
+  pub fn add_glow_blur(&mut self, glow_blur: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_GLOW_BLUR, glow_blur, 0.0);
+  }
+  #[inline]
+  pub fn add_glow_offset_x(&mut self, glow_offset_x: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_GLOW_OFFSET_X, glow_offset_x, 0.0);
+  }
+  #[inline]
+  pub fn add_glow_offset_y(&mut self, glow_offset_y: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_GLOW_OFFSET_Y, glow_offset_y, 0.0);
+  }
+  #[inline]
+  pub fn add_shadow_color(&mut self, shadow_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_SHADOW_COLOR, shadow_color);
+  }
+  #[inline]
+  pub fn add_shadow_blur(&mut self, shadow_blur: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_SHADOW_BLUR, shadow_blur, 0.0);
+  }
+  #[inline]
+  pub fn add_shadow_offset_x(&mut self, shadow_offset_x: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_SHADOW_OFFSET_X, shadow_offset_x, 0.0);
+  }
+  #[inline]
+  pub fn add_shadow_offset_y(&mut self, shadow_offset_y: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_SHADOW_OFFSET_Y, shadow_offset_y, 0.0);
+  }
+  #[inline]
+  pub fn add_play_animation(&mut self, play_animation: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_PLAY_ANIMATION, play_animation, false);
+  }
+  #[inline]
+  pub fn add_animation_type(&mut self, animation_type: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_ANIMATION_TYPE, animation_type);
+  }
+  #[inline]
+  pub fn add_animation_duration_sec(&mut self, animation_duration_sec: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_ANIMATION_DURATION_SEC, animation_duration_sec, 0.0);
+  }
+  #[inline]
+  pub fn add_animation_delay_sec(&mut self, animation_delay_sec: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_ANIMATION_DELAY_SEC, animation_delay_sec, 0.0);
+  }
+  #[inline]
+  pub fn add_animation_loop(&mut self, animation_loop: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_ANIMATION_LOOP, animation_loop, true);
+  }
+  #[inline]
+  pub fn add_line_height(&mut self, line_height: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_LINE_HEIGHT, line_height, 0.0);
+  }
+  #[inline]
+  pub fn add_text_color(&mut self, text_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TEXT_COLOR, text_color);
+  }
+  #[inline]
+  pub fn add_title_color(&mut self, title_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TITLE_COLOR, title_color);
+  }
+  #[inline]
+  pub fn add_title_font_size(&mut self, title_font_size: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_TITLE_FONT_SIZE, title_font_size, 0.0);
+  }
+  #[inline]
+  pub fn add_unit_color(&mut self, unit_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_UNIT_COLOR, unit_color);
+  }
+  #[inline]
+  pub fn add_unit_font_size(&mut self, unit_font_size: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_UNIT_FONT_SIZE, unit_font_size, 0.0);
+  }
+  #[inline]
+  pub fn add_unit_position(&mut self, unit_position: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_UNIT_POSITION, unit_position);
+  }
+  #[inline]
+  pub fn add_number_grouping(&mut self, number_grouping: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_NUMBER_GROUPING, number_grouping, false);
+  }
+  #[inline]
+  pub fn add_number_decimals(&mut self, number_decimals: i32) {
+    self.fbb_.push_slot::<i32>(WidgetConfig::VT_NUMBER_DECIMALS, number_decimals, -1);
+  }
+  #[inline]
+  pub fn add_number_prefix(&mut self, number_prefix: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_NUMBER_PREFIX, number_prefix);
+  }
+  #[inline]
+  pub fn add_number_suffix(&mut self, number_suffix: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_NUMBER_SUFFIX, number_suffix);
+  }
+  #[inline]
+  pub fn add_trend_up_color(&mut self, trend_up_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TREND_UP_COLOR, trend_up_color);
+  }
+  #[inline]
+  pub fn add_trend_flat_color(&mut self, trend_flat_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TREND_FLAT_COLOR, trend_flat_color);
+  }
+  #[inline]
+  pub fn add_trend_down_color(&mut self, trend_down_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TREND_DOWN_COLOR, trend_down_color);
+  }
+  #[inline]
+  pub fn add_trend_up_icon(&mut self, trend_up_icon: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TREND_UP_ICON, trend_up_icon);
+  }
+  #[inline]
+  pub fn add_trend_flat_icon(&mut self, trend_flat_icon: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TREND_FLAT_ICON, trend_flat_icon);
+  }
+  #[inline]
+  pub fn add_trend_down_icon(&mut self, trend_down_icon: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TREND_DOWN_ICON, trend_down_icon);
+  }
+  #[inline]
+  pub fn add_table_index_header(&mut self, table_index_header: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TABLE_INDEX_HEADER, table_index_header);
+  }
+  #[inline]
+  pub fn add_table_index_start(&mut self, table_index_start: i32) {
+    self.fbb_.push_slot::<i32>(WidgetConfig::VT_TABLE_INDEX_START, table_index_start, 1);
+  }
+  #[inline]
+  pub fn add_table_index_width(&mut self, table_index_width: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_TABLE_INDEX_WIDTH, table_index_width, 0.0);
+  }
+  #[inline]
+  pub fn add_table_header_bg(&mut self, table_header_bg: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_HEADER_BG, table_header_bg);
+  }
+  #[inline]
+  pub fn add_table_header_color(&mut self, table_header_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_HEADER_COLOR, table_header_color);
+  }
+  #[inline]
+  pub fn add_table_row_bg(&mut self, table_row_bg: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_ROW_BG, table_row_bg);
+  }
+  #[inline]
+  pub fn add_table_odd_row_bg(&mut self, table_odd_row_bg: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_ODD_ROW_BG, table_odd_row_bg);
+  }
+  #[inline]
+  pub fn add_table_row_color(&mut self, table_row_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_ROW_COLOR, table_row_color);
+  }
+  #[inline]
+  pub fn add_table_border_color(&mut self, table_border_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_TABLE_BORDER_COLOR, table_border_color);
+  }
+  #[inline]
+  pub fn add_table_show_grid(&mut self, table_show_grid: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_TABLE_SHOW_GRID, table_show_grid, false);
+  }
+  #[inline]
+  pub fn add_table_show_summary(&mut self, table_show_summary: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_TABLE_SHOW_SUMMARY, table_show_summary, false);
+  }
+  #[inline]
+  pub fn add_table_summary_label(&mut self, table_summary_label: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TABLE_SUMMARY_LABEL, table_summary_label);
+  }
+  #[inline]
+  pub fn add_table_show_checkbox(&mut self, table_show_checkbox: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_TABLE_SHOW_CHECKBOX, table_show_checkbox, false);
+  }
+  #[inline]
+  pub fn add_table_action_label(&mut self, table_action_label: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TABLE_ACTION_LABEL, table_action_label);
+  }
+  #[inline]
+  pub fn add_table_page_size(&mut self, table_page_size: u32) {
+    self.fbb_.push_slot::<u32>(WidgetConfig::VT_TABLE_PAGE_SIZE, table_page_size, 0);
+  }
+  #[inline]
+  pub fn add_table_current_page(&mut self, table_current_page: u32) {
+    self.fbb_.push_slot::<u32>(WidgetConfig::VT_TABLE_CURRENT_PAGE, table_current_page, 0);
+  }
+  #[inline]
+  pub fn add_table_col_aligns(&mut self, table_col_aligns: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , TextAlign>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_TABLE_COL_ALIGNS, table_col_aligns);
+  }
+  #[inline]
+  pub fn add_report_merges(&mut self, report_merges: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<TextReportMerge<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_REPORT_MERGES, report_merges);
+  }
+  #[inline]
+  pub fn add_report_cell_styles(&mut self, report_cell_styles: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<TextReportCellStyle<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_REPORT_CELL_STYLES, report_cell_styles);
+  }
+  #[inline]
+  pub fn add_cloud_colors(&mut self, cloud_colors: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , Rgba>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_CLOUD_COLORS, cloud_colors);
+  }
+  #[inline]
+  pub fn add_cloud_shape(&mut self, cloud_shape: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_CLOUD_SHAPE, cloud_shape);
+  }
+  #[inline]
+  pub fn add_cloud_padding(&mut self, cloud_padding: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_CLOUD_PADDING, cloud_padding, 0.0);
+  }
+  #[inline]
+  pub fn add_cloud_show_tooltip(&mut self, cloud_show_tooltip: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_CLOUD_SHOW_TOOLTIP, cloud_show_tooltip, true);
+  }
+  #[inline]
+  pub fn add_cloud_angle_mode(&mut self, cloud_angle_mode: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(WidgetConfig::VT_CLOUD_ANGLE_MODE, cloud_angle_mode);
+  }
+  #[inline]
+  pub fn add_flip_card_bg(&mut self, flip_card_bg: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_FLIP_CARD_BG, flip_card_bg);
+  }
+  #[inline]
+  pub fn add_flip_card_border(&mut self, flip_card_border: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_FLIP_CARD_BORDER, flip_card_border);
+  }
+  #[inline]
+  pub fn add_flip_card_radius(&mut self, flip_card_radius: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_FLIP_CARD_RADIUS, flip_card_radius, 0.0);
+  }
+  #[inline]
+  pub fn add_flip_card_gap(&mut self, flip_card_gap: f32) {
+    self.fbb_.push_slot::<f32>(WidgetConfig::VT_FLIP_CARD_GAP, flip_card_gap, 0.0);
+  }
+  #[inline]
+  pub fn add_flip_anim_duration_ms(&mut self, flip_anim_duration_ms: u32) {
+    self.fbb_.push_slot::<u32>(WidgetConfig::VT_FLIP_ANIM_DURATION_MS, flip_anim_duration_ms, 350);
+  }
+  #[inline]
+  pub fn add_flip_show_card(&mut self, flip_show_card: bool) {
+    self.fbb_.push_slot::<bool>(WidgetConfig::VT_FLIP_SHOW_CARD, flip_show_card, true);
+  }
+  #[inline]
+  pub fn add_table_active_row(&mut self, table_active_row: i32) {
+    self.fbb_.push_slot::<i32>(WidgetConfig::VT_TABLE_ACTIVE_ROW, table_active_row, -1);
+  }
+  #[inline]
+  pub fn add_selection_highlight_color(&mut self, selection_highlight_color: &Rgba) {
+    self.fbb_.push_slot_always::<&Rgba>(WidgetConfig::VT_SELECTION_HIGHLIGHT_COLOR, selection_highlight_color);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> WidgetConfigBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     WidgetConfigBuilder {
@@ -7729,6 +9264,74 @@ impl ::core::fmt::Debug for WidgetConfig<'_> {
       ds.field("mouse_through", &self.mouse_through());
       ds.field("should_load", &self.should_load());
       ds.field("cover_media_key", &self.cover_media_key());
+      ds.field("font_family", &self.font_family());
+      ds.field("font_spacing", &self.font_spacing());
+      ds.field("font_indent", &self.font_indent());
+      ds.field("italic", &self.italic());
+      ds.field("text_overflow", &self.text_overflow());
+      ds.field("v_align", &self.v_align());
+      ds.field("glow_color", &self.glow_color());
+      ds.field("glow_blur", &self.glow_blur());
+      ds.field("glow_offset_x", &self.glow_offset_x());
+      ds.field("glow_offset_y", &self.glow_offset_y());
+      ds.field("shadow_color", &self.shadow_color());
+      ds.field("shadow_blur", &self.shadow_blur());
+      ds.field("shadow_offset_x", &self.shadow_offset_x());
+      ds.field("shadow_offset_y", &self.shadow_offset_y());
+      ds.field("play_animation", &self.play_animation());
+      ds.field("animation_type", &self.animation_type());
+      ds.field("animation_duration_sec", &self.animation_duration_sec());
+      ds.field("animation_delay_sec", &self.animation_delay_sec());
+      ds.field("animation_loop", &self.animation_loop());
+      ds.field("line_height", &self.line_height());
+      ds.field("text_color", &self.text_color());
+      ds.field("title_color", &self.title_color());
+      ds.field("title_font_size", &self.title_font_size());
+      ds.field("unit_color", &self.unit_color());
+      ds.field("unit_font_size", &self.unit_font_size());
+      ds.field("unit_position", &self.unit_position());
+      ds.field("number_grouping", &self.number_grouping());
+      ds.field("number_decimals", &self.number_decimals());
+      ds.field("number_prefix", &self.number_prefix());
+      ds.field("number_suffix", &self.number_suffix());
+      ds.field("trend_up_color", &self.trend_up_color());
+      ds.field("trend_flat_color", &self.trend_flat_color());
+      ds.field("trend_down_color", &self.trend_down_color());
+      ds.field("trend_up_icon", &self.trend_up_icon());
+      ds.field("trend_flat_icon", &self.trend_flat_icon());
+      ds.field("trend_down_icon", &self.trend_down_icon());
+      ds.field("table_index_header", &self.table_index_header());
+      ds.field("table_index_start", &self.table_index_start());
+      ds.field("table_index_width", &self.table_index_width());
+      ds.field("table_header_bg", &self.table_header_bg());
+      ds.field("table_header_color", &self.table_header_color());
+      ds.field("table_row_bg", &self.table_row_bg());
+      ds.field("table_odd_row_bg", &self.table_odd_row_bg());
+      ds.field("table_row_color", &self.table_row_color());
+      ds.field("table_border_color", &self.table_border_color());
+      ds.field("table_show_grid", &self.table_show_grid());
+      ds.field("table_show_summary", &self.table_show_summary());
+      ds.field("table_summary_label", &self.table_summary_label());
+      ds.field("table_show_checkbox", &self.table_show_checkbox());
+      ds.field("table_action_label", &self.table_action_label());
+      ds.field("table_page_size", &self.table_page_size());
+      ds.field("table_current_page", &self.table_current_page());
+      ds.field("table_col_aligns", &self.table_col_aligns());
+      ds.field("report_merges", &self.report_merges());
+      ds.field("report_cell_styles", &self.report_cell_styles());
+      ds.field("cloud_colors", &self.cloud_colors());
+      ds.field("cloud_shape", &self.cloud_shape());
+      ds.field("cloud_padding", &self.cloud_padding());
+      ds.field("cloud_show_tooltip", &self.cloud_show_tooltip());
+      ds.field("cloud_angle_mode", &self.cloud_angle_mode());
+      ds.field("flip_card_bg", &self.flip_card_bg());
+      ds.field("flip_card_border", &self.flip_card_border());
+      ds.field("flip_card_radius", &self.flip_card_radius());
+      ds.field("flip_card_gap", &self.flip_card_gap());
+      ds.field("flip_anim_duration_ms", &self.flip_anim_duration_ms());
+      ds.field("flip_show_card", &self.flip_show_card());
+      ds.field("table_active_row", &self.table_active_row());
+      ds.field("selection_highlight_color", &self.selection_highlight_color());
       ds.finish()
   }
 }

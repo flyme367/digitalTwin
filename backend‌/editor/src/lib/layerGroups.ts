@@ -415,6 +415,25 @@ export function cloneLayersForPaste(
   const runningLayers = existingLayers.slice()
   const pastedLayers: EditableLayer[] = []
 
+  const kitSourceUidMap = new Map<string, string>()
+  for (const src of toPaste) {
+    const oldUid = src.kit?.sourceUid
+    if (oldUid && !kitSourceUidMap.has(oldUid)) {
+      kitSourceUidMap.set(oldUid, options.generateId())
+    }
+    const oldInnerUid = src.kit?.source?.uid
+    if (oldInnerUid && !kitSourceUidMap.has(oldInnerUid)) {
+      kitSourceUidMap.set(oldInnerUid, options.generateId())
+    }
+  }
+
+  const existingIds = new Set(existingLayers.map((l) => l.id))
+  const existingKitUids = new Set<string>()
+  for (const l of existingLayers) {
+    if (l.kit?.sourceUid) existingKitUids.add(l.kit.sourceUid)
+    if (l.kit?.source?.uid) existingKitUids.add(l.kit.source.uid)
+  }
+
   for (const src of toPaste) {
     const cloned = structuredClone(src)
     const pastedId = idMap.get(src.id) ?? options.generateId()
@@ -424,11 +443,38 @@ export function cloneLayersForPaste(
       const mapped = ensureRemappedGroup(entry.id, entry.name)
       return { id: mapped.id, name: mapped.name }
     })
+    const remappedParentId = cloned.parentId
+      ? idMap.get(cloned.parentId) ?? (existingIds.has(cloned.parentId) ? cloned.parentId : undefined)
+      : undefined
+    const remappedKit = cloned.kit
+      ? (() => {
+          const nextKit = { ...cloned.kit }
+          if (nextKit.sourceUid) {
+            nextKit.sourceUid = kitSourceUidMap.get(nextKit.sourceUid) ?? options.generateId()
+          }
+          if (nextKit.parentUid) {
+            nextKit.parentUid =
+              kitSourceUidMap.get(nextKit.parentUid) ??
+              idMap.get(nextKit.parentUid) ??
+              (existingKitUids.has(nextKit.parentUid) || existingIds.has(nextKit.parentUid)
+                ? nextKit.parentUid
+                : undefined)
+          }
+          if (nextKit.source?.uid) {
+            nextKit.source = {
+              ...nextKit.source,
+              uid: kitSourceUidMap.get(nextKit.source.uid) ?? options.generateId(),
+            }
+          }
+          return nextKit
+        })()
+      : undefined
 
     const pasted: EditableLayer = {
       ...cloned,
       id: pastedId,
-      ...(cloned.parentId ? { parentId: idMap.get(cloned.parentId) ?? cloned.parentId } : {}),
+      parentId: remappedParentId,
+      ...(remappedKit ? { kit: remappedKit } : {}),
       interactions: options.cloneInteractions(cloned.interactions, idMap),
       name: nextName,
       groupId: remappedOuter ? remappedOuter.id : undefined,
@@ -516,7 +562,15 @@ export function collectClipboardDataDependencies(
     if (typeof raw !== "string") return
     const trimmed = raw.trim()
     if (!trimmed) return
+    const colonIdx = trimmed.indexOf(":")
+    if (colonIdx > 0) {
+      const prefix = trimmed.slice(0, colonIdx).trim()
+      const suffix = trimmed.slice(colonIdx + 1).replace(/^:/, "").trim()
+      if (prefix) sourceIds.add(prefix)
+      if (suffix) sourceTokens.add(suffix)
+    }
     sourceIds.add(trimmed)
+    sourceTokens.add(trimmed)
     hasDataFieldOrConditionRefs = true
   }
 
@@ -527,11 +581,45 @@ export function collectClipboardDataDependencies(
     hasDataFieldOrConditionRefs = true
     const sep = trimmed.indexOf("::")
     if (sep > 0) {
-      sourceTokens.add(trimmed.slice(0, sep).trim())
+      const head = trimmed.slice(0, sep).trim()
+      sourceTokens.add(head)
+      const colonIdx = head.indexOf(":")
+      if (colonIdx > 0) {
+        sourceTokens.add(head.slice(0, colonIdx).trim())
+        sourceTokens.add(head.slice(colonIdx + 1).trim())
+      }
     }
     const pipe = trimmed.indexOf("|")
     if (pipe > 0) {
       sourceTokens.add(trimmed.slice(0, pipe).trim())
+    }
+  }
+
+  const scanBindingObjectForSources = (val: unknown) => {
+    if (!val) return
+    if (typeof val === "string") {
+      if (val.includes("::") || val.includes("|")) recordFieldBindingRef(val)
+      return
+    }
+    if (Array.isArray(val)) {
+      for (const item of val) scanBindingObjectForSources(item)
+      return
+    }
+    if (typeof val === "object") {
+      const rec = val as Record<string, unknown>
+      recordSource(rec.sourceId)
+      recordSource(rec.boundSourceId)
+      recordSource(rec.dataSourceId)
+      recordSource(rec.publicSourceId)
+      if (typeof rec.tableId === "string" && rec.tableId.trim()) sourceTokens.add(rec.tableId.trim())
+      if (typeof rec.field === "string" && (rec.field.includes("::") || rec.field.includes("|"))) {
+        recordFieldBindingRef(rec.field)
+      }
+      for (const child of Object.values(rec)) {
+        if (typeof child === "string" || (child && typeof child === "object")) {
+          scanBindingObjectForSources(child)
+        }
+      }
     }
   }
 
@@ -541,11 +629,18 @@ export function collectClipboardDataDependencies(
     recordSource(chartData?.dataSourceId)
     if (chartData?.tBarFields || chartData?.chartFields || chartData?.slotBindings || chartData?.fieldBindings) {
       hasDataFieldOrConditionRefs = true
+      scanBindingObjectForSources(chartData.tBarFields)
+      scanBindingObjectForSources(chartData.chartFields)
+      scanBindingObjectForSources(chartData.slotBindings)
+      scanBindingObjectForSources(chartData.fieldBindings)
     }
     const chartFilter = (chartData?.dataFilter ?? undefined) as Record<string, unknown> | undefined
     if (chartFilter?.conditionId || chartFilter?.directSourceId) {
       hasDataFieldOrConditionRefs = true
       recordSource(chartFilter.directSourceId)
+      if (typeof chartFilter.directTableId === "string" && chartFilter.directTableId.trim()) {
+        sourceTokens.add(chartFilter.directTableId.trim())
+      }
     }
     if (Array.isArray(chartData?.colorConditions)) {
       for (const item of chartData.colorConditions) {
@@ -571,6 +666,9 @@ export function collectClipboardDataDependencies(
     recordSource(kitDirectOpts?.__dt_public_source_id)
     const kitSourceOpts = layer.kit?.source?.options as Record<string, unknown> | undefined
     recordSource(kitSourceOpts?.__dt_public_source_id)
+    if (typeof kitSourceOpts?.["filter-table"] === "string" && kitSourceOpts["filter-table"].trim()) {
+      recordSource(kitSourceOpts["filter-table"])
+    }
     if (
       (typeof kitSourceOpts?.["filter-condition-select"] === "string"
         && kitSourceOpts["filter-condition-select"].trim())
@@ -578,6 +676,7 @@ export function collectClipboardDataDependencies(
         && (kitSourceOpts["related-fields"] as unknown[]).length > 0)
     ) {
       hasDataFieldOrConditionRefs = true
+      scanBindingObjectForSources(kitSourceOpts?.["related-fields"])
     }
     const kitData = layer.kit?.source?.data as Record<string, unknown> | undefined
     const tableSourceMap = kitData?.tableSourceMap as Record<string, string> | undefined
@@ -610,13 +709,23 @@ export function collectClipboardDataDependencies(
       }
     }
 
-    // 2D Map / Native widget bindings
+    // 2D Map / Native widget bindings (including JSON-encoded `widgetConfig.content.__whaleMap2d.dataBindings`)
     const wcRec = layer.widgetConfig as Record<string, unknown> | undefined
     const whaleMapCfg = wcRec?.whaleMap2d as Record<string, unknown> | undefined
     const mapBindings = whaleMapCfg?.dataBindings as Record<string, unknown> | undefined
     if (mapBindings && typeof mapBindings === "object") {
-      for (const val of Object.values(mapBindings)) {
-        recordFieldBindingRef(val)
+      scanBindingObjectForSources(mapBindings)
+    }
+    if (typeof wcRec?.content === "string" && wcRec.content.includes("__whaleMap2d")) {
+      try {
+        const parsedContent = JSON.parse(wcRec.content) as Record<string, unknown>
+        const embeddedMap = parsedContent?.__whaleMap2d as Record<string, unknown> | undefined
+        const embeddedBindings = embeddedMap?.dataBindings as Record<string, unknown> | undefined
+        if (embeddedBindings && typeof embeddedBindings === "object") {
+          scanBindingObjectForSources(embeddedBindings)
+        }
+      } catch {
+        // ignore non-JSON content
       }
     }
     const legacyMapBinding = wcRec?.map2dDataBinding as Record<string, unknown> | undefined
@@ -624,18 +733,67 @@ export function collectClipboardDataDependencies(
     const legacyPointsBinding = wcRec?.map2dPointsBinding as Record<string, unknown> | undefined
     recordSource(legacyPointsBinding?.sourceId)
 
+    // Multi-state configs & overrides (`DEF-BOARD-38`)
+    const stateConfigs = wcRec?.stateConfigs as Record<string, Record<string, unknown>> | undefined
+    if (stateConfigs && typeof stateConfigs === "object") {
+      for (const cfg of Object.values(stateConfigs)) {
+        if (!cfg || typeof cfg !== "object") continue
+        if (cfg.conditionId || (Array.isArray(cfg.conditionIds) && cfg.conditionIds.length > 0)) {
+          hasDataFieldOrConditionRefs = true
+        }
+        scanBindingObjectForSources(cfg)
+      }
+    }
+    const stateOverrides = wcRec?.stateOverrides as Record<string, Record<string, unknown>> | undefined
+    if (stateOverrides && typeof stateOverrides === "object") {
+      scanBindingObjectForSources(stateOverrides)
+    }
+
     const roles = layer.widgetConfig?.optionRoleMeta
     if (roles?.relatedFields && Object.keys(roles.relatedFields).length > 0) {
       hasDataFieldOrConditionRefs = true
       for (const entry of Object.values(roles.relatedFields)) {
         recordSource(entry?.boundSourceId)
+        if (typeof entry?.boundTableId === "string" && entry.boundTableId.trim()) {
+          sourceTokens.add(entry.boundTableId.trim())
+        }
+        const fieldToken =
+          typeof entry?.boundField === "string"
+            ? entry.boundField
+            : typeof (entry as Record<string, unknown> | undefined)?.field === "string"
+              ? ((entry as Record<string, unknown>).field as string)
+              : ""
+        if (fieldToken && (fieldToken.includes("::") || fieldToken.includes("|"))) {
+          recordFieldBindingRef(fieldToken)
+        }
       }
     }
     if (roles?.conditionStyles && Object.keys(roles.conditionStyles).length > 0) {
       hasDataFieldOrConditionRefs = true
     }
-    if (layer.widgetConfig?.dataFilterConditionId || layer.widgetConfig?.dataFilterTableId) {
+    if (Array.isArray(layer.widgetConfig?.fieldMappings) && layer.widgetConfig.fieldMappings.length > 0) {
       hasDataFieldOrConditionRefs = true
+      for (const fm of layer.widgetConfig.fieldMappings) {
+        recordSource(fm?.sourceId)
+      }
+    }
+    if (layer.widgetConfig?.dataBinding?.sourceId) {
+      hasDataFieldOrConditionRefs = true
+      recordSource(layer.widgetConfig.dataBinding.sourceId)
+    }
+    if (layer.widgetConfig?.reportCellBindings && Object.keys(layer.widgetConfig.reportCellBindings).length > 0) {
+      hasDataFieldOrConditionRefs = true
+      for (const cb of Object.values(layer.widgetConfig.reportCellBindings)) {
+        recordSource(cb?.sourceId)
+      }
+    }
+    if (
+      layer.widgetConfig?.dataFilterConditionId
+      || layer.widgetConfig?.dataFilterSourceId
+      || layer.widgetConfig?.dataFilterTableId
+    ) {
+      hasDataFieldOrConditionRefs = true
+      recordSource(layer.widgetConfig.dataFilterSourceId)
       recordSource(layer.widgetConfig.dataFilterTableId)
     }
     if (layer.interactions?.some((rule) => Boolean(rule.dataConditionId))) {
@@ -647,7 +805,7 @@ export function collectClipboardDataDependencies(
     .filter((ds) => {
       if (sourceIds.has(ds.id)) return true
       if (sourceTokens.has(ds.id) || sourceTokens.has(ds.name)) return true
-      return ds.tables?.some((t) => sourceTokens.has(t.id) || sourceTokens.has(t.name)) ?? false
+      return ds.tables?.some((t) => sourceIds.has(t.id) || sourceTokens.has(t.id) || sourceTokens.has(t.name)) ?? false
     })
     .map((ds) => structuredClone(ds))
 
@@ -666,12 +824,19 @@ export function shouldPromptCrossProjectDataSourcePaste(
   return Boolean(payload.hasDataFieldOrConditionRefs)
 }
 
-function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer {
+function stripLayerLocalConditionReferences(
+  layer: EditableLayer,
+  pastedLayerIds: ReadonlySet<string>,
+): { layer: EditableLayer; strippedConditions: number; strippedInteractions: number } {
   const next = structuredClone(layer)
+  let strippedConditions = 0
+  let strippedInteractions = 0
+
   if (next.chart?.data) {
     const chartData = next.chart.data as Record<string, unknown>
     const filterRec = (chartData.dataFilter ?? undefined) as Record<string, unknown> | undefined
     if (filterRec?.conditionId) {
+      strippedConditions += 1
       chartData.dataFilter = {
         ...filterRec,
         mode: filterRec.mode === "condition" ? "none" : filterRec.mode,
@@ -679,11 +844,13 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
       }
     }
     if (Array.isArray(chartData.colorConditions)) {
+      const before = chartData.colorConditions.length
       chartData.colorConditions = chartData.colorConditions.filter((item) => {
         if (!item || typeof item !== "object") return false
         const rec = item as Record<string, unknown>
         return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
       })
+      strippedConditions += before - (chartData.colorConditions as unknown[]).length
     }
     if (chartData.propertyConditionStyles && typeof chartData.propertyConditionStyles === "object") {
       const pcs = chartData.propertyConditionStyles as Record<string, unknown>
@@ -695,6 +862,7 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
             const rec = b as Record<string, unknown>
             return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
           })
+          strippedConditions += val.length - surviving.length
           if (surviving.length > 0) cleanedPcs[key] = surviving
         } else if (val && typeof val === "object") {
           const entry = val as Record<string, unknown>
@@ -704,6 +872,7 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
               const rec = b as Record<string, unknown>
               return rec.judgeMode === "direct" || rec.conditionId === "__direct__" || !rec.conditionId
             })
+            strippedConditions += entry.branches.length - surviving.length
             if (surviving.length > 0) cleanedPcs[key] = { ...entry, branches: surviving }
           } else {
             cleanedPcs[key] = val
@@ -716,6 +885,7 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
   if (next.kit?.source?.options && typeof next.kit.source.options === "object") {
     const kOpts = next.kit.source.options as Record<string, unknown>
     if (kOpts["filter-condition-select"]) {
+      strippedConditions += 1
       delete kOpts["filter-condition-select"]
       if (kOpts["filter-condition"] === "data-condition") {
         kOpts["filter-condition"] = "no-condition"
@@ -726,14 +896,18 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
     next.twinScene.dataBindings = next.twinScene.dataBindings.map((binding) => {
       if (!binding || typeof binding !== "object") return binding
       const bRec = { ...(binding as unknown as Record<string, unknown>) }
-      if ("dataFilterConditionId" in bRec) {
+      if ("dataFilterConditionId" in bRec && bRec.dataFilterConditionId) {
+        strippedConditions += 1
         delete bRec.dataFilterConditionId
       }
       if (Array.isArray(bRec.fieldMappings)) {
         bRec.fieldMappings = bRec.fieldMappings.map((fm) => {
           if (!fm || typeof fm !== "object") return fm
           const nextFm = { ...(fm as Record<string, unknown>) }
-          delete nextFm.styleConditionId
+          if (nextFm.styleConditionId) {
+            strippedConditions += 1
+            delete nextFm.styleConditionId
+          }
           return nextFm
         })
       }
@@ -741,20 +915,71 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
     })
   }
   if (next.widgetConfig?.dataFilterConditionId) {
+    strippedConditions += 1
+    const wcRec = next.widgetConfig as Record<string, unknown>
     next.widgetConfig = {
       ...next.widgetConfig,
       dataFilterMode:
         next.widgetConfig.dataFilterMode === "data-condition"
           ? "no-condition"
           : next.widgetConfig.dataFilterMode,
+      ...(wcRec.dataFilterType === "data-condition" ? { dataFilterType: "no-condition" } : {}),
       dataFilterConditionId: undefined,
+    } as EditableLayer["widgetConfig"]
+  }
+  // DEF-BOARD-37: strip local `conditionId`/`conditionIds` inside `widgetConfig.stateConfigs` and `stateOverrides`.
+  const wcAny = next.widgetConfig as Record<string, unknown> | undefined
+  if (wcAny?.stateConfigs && typeof wcAny.stateConfigs === "object") {
+    const nextStateConfigs: Record<string, unknown> = {}
+    for (const [stId, rawCfg] of Object.entries(wcAny.stateConfigs as Record<string, unknown>)) {
+      if (!rawCfg || typeof rawCfg !== "object") {
+        nextStateConfigs[stId] = rawCfg
+        continue
+      }
+      const cfg = { ...(rawCfg as Record<string, unknown>) }
+      let touched = false
+      if (cfg.conditionId) {
+        strippedConditions += 1
+        delete cfg.conditionId
+        touched = true
+      }
+      if (Array.isArray(cfg.conditionIds) && cfg.conditionIds.length > 0) {
+        strippedConditions += cfg.conditionIds.length
+        delete cfg.conditionIds
+        touched = true
+      }
+      if (touched && cfg.autoSwitchMode === "data-condition") {
+        cfg.autoSwitchMode = "none"
+      }
+      nextStateConfigs[stId] = cfg
+    }
+    wcAny.stateConfigs = nextStateConfigs
+  }
+  if (wcAny?.stateOverrides && typeof wcAny.stateOverrides === "object") {
+    for (const rawOv of Object.values(wcAny.stateOverrides as Record<string, unknown>)) {
+      if (!rawOv || typeof rawOv !== "object") continue
+      const ov = rawOv as Record<string, unknown>
+      if (ov.dataFilterConditionId) {
+        strippedConditions += 1
+        delete ov.dataFilterConditionId
+      }
+      const ovWc = ov.widgetConfig as Record<string, unknown> | undefined
+      if (ovWc?.dataFilterConditionId) {
+        strippedConditions += 1
+        delete ovWc.dataFilterConditionId
+        if (ovWc.dataFilterMode === "data-condition") ovWc.dataFilterMode = "no-condition"
+      }
     }
   }
   if (next.widgetConfig?.optionRoleMeta?.conditionStyles) {
     const prevStyles = next.widgetConfig.optionRoleMeta.conditionStyles
     const cleanedStyles: NonNullable<typeof prevStyles> = {}
     for (const [key, entry] of Object.entries(prevStyles)) {
-      const surviving = entry.branches.filter((b) => b.conditionId === "__direct__")
+      const surviving = entry.branches.filter((b) => {
+        const rec = b as unknown as Record<string, unknown>
+        return b.conditionId === "__direct__" || rec.judgeMode === "direct" || !b.conditionId
+      })
+      strippedConditions += entry.branches.length - surviving.length
       if (surviving.length > 0) {
         cleanedStyles[key] = { ...entry, branches: surviving }
       }
@@ -765,11 +990,125 @@ function stripLayerLocalConditionReferences(layer: EditableLayer): EditableLayer
     }
   }
   if (next.interactions) {
+    const before = next.interactions.length
     next.interactions = next.interactions
-      .filter((r) => r.trigger !== "dataCondition" && r.trigger !== "data-condition")
+      .filter((r) => {
+        if (r.trigger === "dataCondition" || r.trigger === "data-condition") return false
+        if (r.action === "navigate-board") return false
+        const target = typeof r.target === "string" ? r.target.trim() : ""
+        if (
+          target
+          && target !== "__self__"
+          && target !== "__board__"
+          && target !== "__scene__"
+          && !pastedLayerIds.has(target)
+        ) {
+          return false
+        }
+        return true
+      })
       .map((r) => ({ ...r, dataConditionId: undefined }))
+    strippedInteractions += before - next.interactions.length
+  }
+  return { layer: next, strippedConditions, strippedInteractions }
+}
+
+/**
+ * Strips dangling external data-source bindings when user chooses "否" on cross-project paste (`DEF-BOARD-38`).
+ */
+function stripLayerExternalDataSourceReferences(layer: EditableLayer): EditableLayer {
+  const next = structuredClone(layer)
+  if (next.chart?.data) {
+    const chartData = next.chart.data as Record<string, unknown>
+    delete chartData.publicSourceId
+    delete chartData.publicTableId
+    delete chartData.dataSourceId
+    if (chartData.sourceMode === "public") chartData.sourceMode = "local"
+    if (chartData.dataSourceMode === "public") chartData.dataSourceMode = "local"
+    const filterRec = chartData.dataFilter as Record<string, unknown> | undefined
+    if (filterRec && (filterRec.directSourceId || filterRec.directTableId)) {
+      chartData.dataFilter = { ...filterRec, directSourceId: undefined, directTableId: undefined }
+    }
+  }
+  if (next.kit) {
+    const kitRec = next.kit as unknown as Record<string, unknown>
+    delete kitRec.publicSourceId
+    const kitDirectOpts = kitRec.options as Record<string, unknown> | undefined
+    if (kitDirectOpts) {
+      delete kitDirectOpts.__dt_public_source_id
+      delete kitDirectOpts.__dt_public_table_id
+    }
+    const kitSourceOpts = next.kit.source?.options as Record<string, unknown> | undefined
+    if (kitSourceOpts) {
+      delete kitSourceOpts.__dt_public_source_id
+      delete kitSourceOpts.__dt_public_table_id
+      delete kitSourceOpts["filter-table"]
+    }
+    const kitData = next.kit.source?.data as Record<string, unknown> | undefined
+    if (kitData?.tableSourceMap) {
+      delete kitData.tableSourceMap
+    }
+  }
+  if (next.widgetConfig) {
+    const wc = next.widgetConfig as Record<string, unknown>
+    delete wc.dataBinding
+    delete wc.fieldMappings
+    delete wc.reportCellBindings
+    delete wc.dataFilterSourceId
+    delete wc.dataFilterTableId
+    if (next.widgetConfig.optionRoleMeta?.relatedFields) {
+      for (const entry of Object.values(next.widgetConfig.optionRoleMeta.relatedFields)) {
+        if (!entry) continue
+        delete entry.boundSourceId
+        delete entry.boundTableId
+      }
+    }
+  }
+  if (next.twinScene?.dataBindings) {
+    next.twinScene = { ...next.twinScene, dataBindings: [] }
   }
   return next
+}
+
+/**
+ * Rewrites colliding source IDs across a pasted layer so copied data sources never cross-contaminate (`DEF-BOARD-38`).
+ */
+function remapLayerDataSourceIds(
+  layer: EditableLayer,
+  idMap: ReadonlyMap<string, string>,
+): EditableLayer {
+  if (idMap.size === 0) return layer
+  const remapString = (val: string): string => {
+    if (idMap.has(val)) return idMap.get(val)!
+    for (const [oldId, newId] of idMap) {
+      if (val.startsWith(`${oldId}::`)) return `${newId}${val.slice(oldId.length)}`
+      if (val.startsWith(`${oldId}:`)) return `${newId}${val.slice(oldId.length)}`
+      if (val.startsWith(`${oldId}|`)) return `${newId}${val.slice(oldId.length)}`
+    }
+    return val
+  }
+  const walk = (node: unknown): unknown => {
+    if (typeof node === "string") return remapString(node)
+    if (Array.isArray(node)) return node.map(walk)
+    if (node && typeof node === "object") {
+      const out: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (k === "content" && typeof v === "string" && v.includes("__whaleMap2d")) {
+          try {
+            const parsed = JSON.parse(v) as unknown
+            out[k] = JSON.stringify(walk(parsed))
+            continue
+          } catch {
+            // fall through
+          }
+        }
+        out[k] = walk(v)
+      }
+      return out
+    }
+    return node
+  }
+  return walk(structuredClone(layer)) as EditableLayer
 }
 
 /**
@@ -783,22 +1122,130 @@ export function prepareCrossProjectPasteResult(params: {
 }): {
   layers: EditableLayer[]
   nextDataSources: DataSourceDef[]
+  renamedSources: Array<{ oldId: string; newId: string; name: string }>
+  strippedConditionCount: number
+  strippedInteractionCount: number
 } {
-  const cleanedLayers = params.pastedLayers.map(stripLayerLocalConditionReferences)
-  if (!params.includeDataSources || !params.payload.referencedDataSources?.length) {
+  const pastedIdSet = new Set(params.pastedLayers.map((l) => l.id))
+  let strippedConditionCount = 0
+  let strippedInteractionCount = 0
+  const cleanedLayers = params.pastedLayers.map((layer) => {
+    const res = stripLayerLocalConditionReferences(layer, pastedIdSet)
+    strippedConditionCount += res.strippedConditions
+    strippedInteractionCount += res.strippedInteractions
+    return res.layer
+  })
+
+  if (!params.includeDataSources) {
+    return {
+      layers: cleanedLayers.map(stripLayerExternalDataSourceReferences),
+      nextDataSources: params.existingDataSources,
+      renamedSources: [],
+      strippedConditionCount,
+      strippedInteractionCount,
+    }
+  }
+
+  if (!params.payload.referencedDataSources?.length) {
     return {
       layers: cleanedLayers,
       nextDataSources: params.existingDataSources,
+      renamedSources: [],
+      strippedConditionCount,
+      strippedInteractionCount,
     }
   }
-  const existingIds = new Set(params.existingDataSources.map((ds) => ds.id))
-  const additions = params.payload.referencedDataSources
-    .filter((ds) => !existingIds.has(ds.id))
-    .map((ds) => structuredClone(ds))
-  return {
-    layers: cleanedLayers,
-    nextDataSources: additions.length > 0 ? [...params.existingDataSources, ...additions] : params.existingDataSources,
+
+  const usedIds = new Set(params.existingDataSources.map((ds) => ds.id))
+  const sourceIdMap = new Map<string, string>()
+  const renamedSources: Array<{ oldId: string; newId: string; name: string }> = []
+  const additions: DataSourceDef[] = []
+
+  for (const rawDs of params.payload.referencedDataSources) {
+    const cloned = structuredClone(rawDs)
+    if (usedIds.has(cloned.id)) {
+      let suffix = 2
+      let candidate = `${cloned.id}_copy_${suffix}`
+      while (usedIds.has(candidate)) {
+        suffix += 1
+        candidate = `${cloned.id}_copy_${suffix}`
+      }
+      sourceIdMap.set(cloned.id, candidate)
+      renamedSources.push({ oldId: cloned.id, newId: candidate, name: cloned.name })
+      cloned.id = candidate
+    }
+    usedIds.add(cloned.id)
+    additions.push(cloned)
   }
+
+  const finalLayers =
+    sourceIdMap.size > 0
+      ? cleanedLayers.map((layer) => remapLayerDataSourceIds(layer, sourceIdMap))
+      : cleanedLayers
+
+  return {
+    layers: finalLayers,
+    nextDataSources: additions.length > 0 ? [...params.existingDataSources, ...additions] : params.existingDataSources,
+    renamedSources,
+    strippedConditionCount,
+    strippedInteractionCount,
+  }
+}
+
+const CLIPBOARD_IDB_NAME = "dt-editor-clipboard-db"
+const CLIPBOARD_IDB_STORE = "payloads"
+const CLIPBOARD_IDB_KEY = "latest"
+
+function writeClipboardToIndexedDb(payload: EditorClipboardPayload): void {
+  if (typeof indexedDB === "undefined") return
+  try {
+    const req = indexedDB.open(CLIPBOARD_IDB_NAME, 1)
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CLIPBOARD_IDB_STORE)) {
+        req.result.createObjectStore(CLIPBOARD_IDB_STORE)
+      }
+    }
+    req.onsuccess = () => {
+      try {
+        const tx = req.result.transaction(CLIPBOARD_IDB_STORE, "readwrite")
+        tx.objectStore(CLIPBOARD_IDB_STORE).put(payload, CLIPBOARD_IDB_KEY)
+      } catch {
+        // ignore IDB write error
+      }
+    }
+  } catch {
+    // ignore IDB unavailable
+  }
+}
+
+export async function readClipboardFromIndexedDb(): Promise<EditorClipboardPayload | null> {
+  if (typeof indexedDB === "undefined") return null
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(CLIPBOARD_IDB_NAME, 1)
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(CLIPBOARD_IDB_STORE)) {
+          req.result.createObjectStore(CLIPBOARD_IDB_STORE)
+        }
+      }
+      req.onerror = () => resolve(null)
+      req.onsuccess = () => {
+        try {
+          const tx = req.result.transaction(CLIPBOARD_IDB_STORE, "readonly")
+          const getReq = tx.objectStore(CLIPBOARD_IDB_STORE).get(CLIPBOARD_IDB_KEY)
+          getReq.onsuccess = () => {
+            const val = getReq.result as EditorClipboardPayload | undefined
+            resolve(val && Array.isArray(val.layers) && val.layers.length > 0 ? val : null)
+          }
+          getReq.onerror = () => resolve(null)
+        } catch {
+          resolve(null)
+        }
+      }
+    } catch {
+      resolve(null)
+    }
+  })
 }
 
 export function writePersistedClipboard(
@@ -806,11 +1253,34 @@ export function writePersistedClipboard(
   storage: Pick<Storage, "setItem"> | null | undefined = typeof window !== "undefined"
     ? window.localStorage
     : null,
-): void {
-  if (!storage) return
+): { ok: boolean; quotaExceeded?: boolean } {
+  if (!storage) return { ok: false }
   try {
     storage.setItem(CLIPBOARD_STORAGE_KEY, JSON.stringify(payload))
-  } catch {
-    // 忽略隐私模式或配额超限错误，回退到内存剪贴板
+    return { ok: true }
+  } catch (err) {
+    const isQuota =
+      err instanceof Error &&
+      (err.name === "QuotaExceededError" || /quota/i.test(err.message))
+    if (isQuota) {
+      // Fall back to IndexedDB for large >5 MiB payloads and write lightweight cross-tab marker.
+      writeClipboardToIndexedDb(payload)
+      try {
+        storage.setItem(
+          CLIPBOARD_STORAGE_KEY,
+          JSON.stringify({
+            mode: payload.mode,
+            layers: payload.layers,
+            sourceProjectId: payload.sourceProjectId,
+            copiedAt: payload.copiedAt,
+            hasDataFieldOrConditionRefs: payload.hasDataFieldOrConditionRefs,
+            referencedDataSources: [],
+          }),
+        )
+      } catch {
+        // ignore if even stripped payload exceeds storage quota
+      }
+    }
+    return { ok: false, quotaExceeded: isQuota }
   }
 }

@@ -218,20 +218,20 @@ describe("一级配置菜单右侧隐性三个点 & 山海鲸 1:1 复刻", () =>
     )
 
     for (const expectedMenu of [
-      "二次开发示例菜单",
       "基本设置菜单",
-      "后期菜单",
       "轮播图设置菜单",
       "切换按钮菜单",
       "展示设置菜单",
       "大小&amp;位置菜单",
+      "响应式布局菜单",
       "边框设置菜单",
       "背景设置菜单",
-      "响应式布局菜单",
       "组件封面菜单",
     ]) {
       assert.ok(html.includes(`aria-label="${expectedMenu}"`), `Missing menu ${expectedMenu}`)
     }
+    assert.equal(html.includes("二次开发示例菜单"), false)
+    assert.equal(html.includes("后期菜单"), false)
     assert.ok(html.includes('id="media-layer-opacity"'))
     assert.equal(html.includes("基本属性"), false)
     assert.equal(html.includes("位置与尺寸"), false)

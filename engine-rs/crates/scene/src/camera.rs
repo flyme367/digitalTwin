@@ -1,7 +1,7 @@
 //! Pure-Rust multi-camera physics/kinematics solver, projection resolver, spline patrol, and AABB collision.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     f32::consts::{FRAC_PI_2, PI, TAU},
 };
 
@@ -427,6 +427,8 @@ pub struct CameraSolverState {
     third_person_vertical_speed: f32,
     last_patrol_play_prop: Option<bool>,
     locomotion_dirty: bool,
+    /// Camera IDs that have already completed `preheat_on_init` warmup (`DEF-TWIN-16`).
+    pub preheated_cameras: HashSet<String>,
 }
 
 impl Default for CameraSolverState {
@@ -479,6 +481,7 @@ impl CameraSolverState {
             third_person_vertical_speed: 1.0,
             last_patrol_play_prop: None,
             locomotion_dirty: false,
+            preheated_cameras: HashSet::new(),
         };
         solver.sync_spherical_from_pose(initial_pose);
         solver
@@ -730,6 +733,29 @@ impl CameraSolverState {
                         self.walk_patrol.active = false;
                     }
                 }
+            }
+
+            if cam.preheat_on_init && !cam.id.is_empty() && !self.preheated_cameras.contains(&cam.id)
+            {
+                self.preheated_cameras.insert(cam.id.clone());
+                // Pre-resolve projection & initial pose immediately so the first rendered frame
+                // avoids lazy transition jumps (`DEF-TWIN-16`).
+                if let Some(pv_pose) = resolve_earth_or_vector_pose(cam, twin_doc) {
+                    self.reset_to_pose(pv_pose);
+                } else {
+                    self.reset_to_pose(cam.pose);
+                }
+                let dx = self.pose.position[0] - self.pose.target[0];
+                let dy = self.pose.position[1] - self.pose.target[1];
+                let dz = self.pose.position[2] - self.pose.target[2];
+                let preheat_dist = (dx * dx + dy * dy + dz * dz).sqrt().max(1.0);
+                self.projection =
+                    resolve_projection_params(Some(cam), None, preheat_dist, [1280.0, 720.0]);
+            } else if cam_changed
+                && cam.earth_perspective
+                && let Some(pv_pose) = resolve_earth_or_vector_pose(cam, twin_doc)
+            {
+                self.reset_to_pose(pv_pose);
             }
 
             if let Some(preset_id) = cam.initial_preset_id.as_deref()
@@ -2476,6 +2502,16 @@ pub fn parse_fast3d_viewpoint(raw: &str) -> Option<Fast3dViewpointPose> {
     Some((CameraPose { position, target }, fov))
 }
 
+/// Known 1×1 transparent placeholder PNG previously written when Light-3D snapshot capture failed.
+const TRANSPARENT_1X1_PLACEHOLDER_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// Returns `true` when `url` is a non-empty snapshot URL and not the 1×1 transparent placeholder.
+#[must_use]
+pub fn is_valid_light3d_snapshot_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    !trimmed.is_empty() && trimmed != TRANSPARENT_1X1_PLACEHOLDER_PNG
+}
+
 /// Resolves the active Light-3D pre-rendered snapshot image URL and optional locked viewpoint pose.
 #[must_use]
 pub fn resolve_active_light3d_snapshot<'a>(
@@ -2497,17 +2533,44 @@ pub fn resolve_active_light3d_snapshot<'a>(
     };
 
     let image_url = snap
-        .and_then(|s| s.images.iter().map(|u| u.trim()).find(|u| !u.is_empty()))
+        .and_then(|s| {
+            s.images
+                .iter()
+                .map(String::as_str)
+                .map(str::trim)
+                .find(|u| is_valid_light3d_snapshot_url(u))
+        })
         .or_else(|| {
             cam.light3d_prerender_url
                 .as_deref()
                 .map(str::trim)
-                .filter(|u| !u.is_empty())
+                .filter(|u| is_valid_light3d_snapshot_url(u))
         })?;
     let pose_fov = snap
         .and_then(|s| s.viewpoint.as_deref())
         .and_then(parse_fast3d_viewpoint);
     Some((image_url, pose_fov))
+}
+
+/// Returns `true` when `twin_doc` has at least one usable Light-3D pre-rendered snapshot image
+/// for the active camera (or any camera when no override is supplied).
+#[must_use]
+pub fn twin_doc_has_valid_light3d_snapshot(
+    twin_doc: &TwinSceneDocument,
+    active_override_id: Option<&str>,
+) -> bool {
+    if resolve_active_light3d_snapshot(Some(twin_doc), active_override_id).is_some() {
+        return true;
+    }
+    twin_doc.cameras.iter().any(|cam| {
+        cam.fast3d_snapshots
+            .iter()
+            .any(|s| s.images.iter().any(|u| is_valid_light3d_snapshot_url(u)))
+            || cam
+                .light3d_prerender_url
+                .as_deref()
+                .is_some_and(is_valid_light3d_snapshot_url)
+    })
 }
 
 /// Matches a [`TwinCameraDef`]'s `fast3d_snapshots` index (`0..N`) for a given `preset_id`.
@@ -2558,6 +2621,63 @@ pub fn match_fast3d_snapshot_index_for_preset(cam: &TwinCameraDef, preset_id: &s
         }
     }
 
+    None
+}
+
+/// Resolves a camera's world [`CameraPose`] from `earth_perspective` + `perspective_vector` (`DEF-TWIN-16`).
+///
+/// Supports both ShanHaiBi encodings:
+/// - 3-element `[lon_deg, lat_deg, alt_m]` (when `earth_perspective == true`): converted via
+///   WGS84 tangent-plane ENU offset relative to `twin_doc.scene_settings.world_origin` looking
+///   downward toward ground beneath the viewpoint.
+/// - 6-element `[alpha_rad, beta_rad, radius, tx, ty, tz]`: spherical orbit vector around `[tx, ty, tz]`.
+#[must_use]
+pub fn resolve_earth_or_vector_pose(
+    cam: &TwinCameraDef,
+    twin_doc: Option<&TwinSceneDocument>,
+) -> Option<CameraPose> {
+    let pv = &cam.perspective_vector;
+    if pv.len() >= 6 && pv[0..6].iter().all(|v| v.is_finite()) {
+        let alpha = pv[0] as f32;
+        let beta = (pv[1] as f32).clamp(0.02, PI - 0.02);
+        let radius = (pv[2] as f32).abs().clamp(0.1, 10_000_000.0);
+        let target = [pv[3] as f32, pv[4] as f32, pv[5] as f32];
+        let sin_b = beta.sin();
+        let position = [
+            target[0] + radius * sin_b * alpha.cos(),
+            target[1] + radius * beta.cos(),
+            target[2] + radius * sin_b * alpha.sin(),
+        ];
+        if position.iter().all(|v| v.is_finite()) {
+            return Some(CameraPose { position, target });
+        }
+    }
+    if cam.earth_perspective && pv.len() == 3 && pv.iter().all(|v| v.is_finite()) {
+        let lon = pv[0];
+        let lat = pv[1];
+        let alt = pv[2];
+        if (-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat) {
+            let (origin_lon, origin_lat, origin_alt) = twin_doc
+                .map(|d| {
+                    let wo = &d.scene_settings.world_origin;
+                    (wo.lon, wo.lat, wo.alt)
+                })
+                .unwrap_or((120.0, 30.28, 0.0));
+            const METERS_PER_DEG_LAT: f64 = 111_320.0;
+            let lat_rad = origin_lat.to_radians();
+            let east_m = (lon - origin_lon) * METERS_PER_DEG_LAT * lat_rad.cos();
+            let north_m = (lat - origin_lat) * METERS_PER_DEG_LAT;
+            let up_m = (alt - origin_alt).max(1.0);
+            let pos = [east_m as f32, up_m as f32, (-north_m) as f32];
+            let target = [east_m as f32, 0.0, (-north_m - (up_m * 0.25)) as f32];
+            if pos.iter().all(|v| v.is_finite()) && target.iter().all(|v| v.is_finite()) {
+                return Some(CameraPose {
+                    position: pos,
+                    target,
+                });
+            }
+        }
+    }
     None
 }
 
@@ -2616,7 +2736,22 @@ pub fn resolve_projection_params(
     } else {
         z1.min(c_far)
     };
-    let far = far_raw.max(near + 1.0);
+    let mut far = far_raw.max(near + 1.0);
+    // Earth-curvature horizon far-clip expansion when `earth_perspective` is enabled (`DEF-TWIN-16`).
+    if c.earth_perspective {
+        let alt_m = if c.perspective_vector.len() == 3 && c.perspective_vector[2].is_finite() {
+            c.perspective_vector[2].abs() as f32
+        } else {
+            distance.max(10.0)
+        };
+        const EARTH_RADIUS_M: f32 = 6_378_137.0;
+        let horizon_dist = (2.0 * EARTH_RADIUS_M * alt_m + alt_m * alt_m)
+            .max(0.0)
+            .sqrt();
+        if horizon_dist.is_finite() {
+            far = far.max((horizon_dist * 1.15).clamp(10_000.0, 5_000_000.0));
+        }
+    }
 
     let dist = if distance.is_finite() {
         distance.max(1.0)
@@ -5794,5 +5929,76 @@ mod tests {
             resolve_editor_camera_world_pose_with_live(&follow_cam, &board, Some(&live_map));
         assert_eq!(live_pose.target, [42.0, 8.0, -16.0]);
         assert!((live_pose.position[1] - 13.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn def_twin_02_16_light3d_snapshot_guard_preheat_earth_perspective_and_vector_pose() {
+        // 1. DEF-TWIN-02: placeholder 1x1 transparent PNG and blank URLs are rejected
+        assert!(!is_valid_light3d_snapshot_url(""));
+        assert!(!is_valid_light3d_snapshot_url("   "));
+        assert!(!is_valid_light3d_snapshot_url(
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        ));
+        assert!(is_valid_light3d_snapshot_url("/api/project-assets/snap1.webp"));
+
+        let mut doc = TwinSceneDocument::default();
+        doc.cameras.push(TwinCameraDef {
+            id: "cam-a".into(),
+            kind: TwinCameraKind::ArcRotate,
+            light3d_prerender_url: Some(
+                "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                    .into(),
+            ),
+            ..TwinCameraDef::default()
+        });
+        assert!(!twin_doc_has_valid_light3d_snapshot(&doc, None));
+        doc.cameras[0].light3d_prerender_url = Some("/api/project-assets/real-snap.webp".into());
+        assert!(twin_doc_has_valid_light3d_snapshot(&doc, None));
+
+        // 2. DEF-TWIN-16: 6-element spherical perspectiveVector + 3-element earthPerspective ENU
+        let vec6_cam = TwinCameraDef {
+            id: "cam-vec6".into(),
+            perspective_vector: vec![0.0, std::f64::consts::FRAC_PI_2, 20.0, 1.0, 2.0, 3.0],
+            ..TwinCameraDef::default()
+        };
+        let p6 = resolve_earth_or_vector_pose(&vec6_cam, Some(&doc))
+            .expect("6-element perspective_vector pose");
+        assert!((p6.position[0] - 21.0).abs() < 1e-3);
+        assert!((p6.position[1] - 2.0).abs() < 1e-3);
+        assert!((p6.target[2] - 3.0).abs() < 1e-3);
+
+        let mut earth_doc = TwinSceneDocument::default();
+        earth_doc.scene_settings.world_origin.lon = 120.0;
+        earth_doc.scene_settings.world_origin.lat = 30.0;
+        earth_doc.scene_settings.world_origin.alt = 0.0;
+        let earth_cam = TwinCameraDef {
+            id: "cam-earth".into(),
+            earth_perspective: true,
+            preheat_on_init: true,
+            perspective_vector: vec![120.01, 30.01, 5000.0],
+            far: 1000.0,
+            ..TwinCameraDef::default()
+        };
+        let pe = resolve_earth_or_vector_pose(&earth_cam, Some(&earth_doc))
+            .expect("earth_perspective 3-element lon/lat/alt pose");
+        assert!(pe.position[0] > 500.0, "east offset should be positive: {:?}", pe.position);
+        assert!((pe.position[1] - 5000.0).abs() < 1.0);
+        assert!(pe.position[2] < -500.0, "north offset maps to -Z: {:?}", pe.position);
+
+        let proj_earth = resolve_projection_params(Some(&earth_cam), None, 5000.0, [1280.0, 720.0]);
+        assert!(
+            proj_earth.far > 100_000.0,
+            "earth_perspective at 5km alt must expand far clip to Earth horizon, got {}",
+            proj_earth.far
+        );
+
+        // 3. DEF-TWIN-16: preheat_on_init warms camera poses eagerly on document sync
+        earth_doc.cameras.push(earth_cam);
+        let mut solver = CameraSolverState::new(CameraPose::default());
+        solver.sync_with_document(Some(&earth_doc), CameraPose::default(), true);
+        assert!(
+            solver.preheated_cameras.contains("cam-earth"),
+            "preheat_on_init camera must be cached eagerly in preheated_cameras"
+        );
     }
 }

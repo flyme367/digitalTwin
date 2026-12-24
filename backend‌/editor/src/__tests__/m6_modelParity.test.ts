@@ -92,7 +92,8 @@ import {
   resolveModelContextMenuSpec,
   resolveNodeModelRoleDefinition,
 } from "@/lib/twinModelRoleRegistry"
-import { TWIN_3D_PRESETS, type EditableScene, type Twin3DPreset } from "@/lib/editorTypes"
+import { type EditableScene, type Twin3DPreset } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const editorRoot = path.resolve(here, "../..")
@@ -286,10 +287,14 @@ describe("1:1 Shanhaibi Model Parity & Standalone WASM Import Pipeline", () => {
     assert.equal(split.primaryFile?.name, "factory.gltf")
     assert.equal(split.sidecarFiles.length, 2)
 
-    const fbx = new File([new Uint8Array(16)], "legacy.fbx")
-    const rejected = splitPrimaryModelAndSidecars([fbx])
+    const fbx = new File([new Uint8Array(32)], "mesh.fbx")
+    const acceptedFbx = splitPrimaryModelAndSidecars([fbx])
+    assert.equal(acceptedFbx.primaryFile?.name, "mesh.fbx")
+
+    const rvt = new File([new Uint8Array(16)], "legacy.rvt")
+    const rejected = splitPrimaryModelAndSidecars([rvt])
     assert.equal(rejected.primaryFile, null)
-    assert.ok(rejected.error?.includes(".FBX"))
+    assert.ok(rejected.error?.includes(".RVT"))
   })
 
   it("expands WASM manifest into 场景模型 + 模型组 + 网格模型 + 源网格组 + 网格模型实例 and preserves child overrides on replace", () => {

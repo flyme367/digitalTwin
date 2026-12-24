@@ -1,9 +1,10 @@
 //! Building floor expand/collapse & VerticalLift/DrawerPull selection animation (`F14.3`).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use bevy::ecs::system::SystemParam;
 use bevy::gltf::GltfMeshName;
+use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use digitaltwin_scene::{
     TwinEasingKind, TwinLayerSelectAnimMode, TwinNodeKind, TwinNodePayload, TwinPropValue,
@@ -1183,7 +1184,7 @@ mod tests {
         TwinEasingKind, TwinLayerSelectAnimMode, TwinNodeKind, TwinNodePayload, TwinSceneDocument,
         TwinSceneNode,
     };
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]

@@ -1,4 +1,6 @@
+import { createPortal } from "react-dom"
 import { ChartDataEditor } from "@/components/ChartDataEditor"
+import { DataFilterConfigFields } from "@/components/inspector/DataFilterConfigFields"
 import { ChartScriptFilePicker } from "@/components/inspector/ChartScriptFilePicker"
 import { ExtensionDataFieldsSection } from "@/components/inspector/ExtensionDataFieldsSection"
 import { ShanhaibiBoardHeaderIcon } from "@/components/BoardIcons"
@@ -7,19 +9,28 @@ import { ControlConfigPanel } from "@/components/inspector/ControlConfigPanel"
 import { KitConfigPanel } from "@/components/inspector/KitConfigPanel"
 import { applyKitOptionPatch } from "@/kits/runtime"
 import { MediaConfigPanel } from "@/components/inspector/MediaConfigPanel"
+import { MEDIA_WIDGET_META } from "@/media/catalog"
 import { StateMenuPopover } from "@/components/inspector/StateMenuPopover"
 import { TextConfigPanel } from "@/components/inspector/TextConfigPanel"
 import { TwinNodeInspector } from "@/components/inspector/TwinNodeInspector"
+import { ObjectTargetPicker } from "@/components/inspector/ObjectTargetPicker"
+import { ReadingDialog } from "@/components/modals/ReadingDialog"
+import type { ReadingEdit } from "@/lib/twinMeasurements"
+import { SceneViewDialog } from "@/components/modals/SceneViewDialog"
+import { VIEW_ACTION, missingViewTargets, sceneViewForRule, type SceneViewEdit } from "@/lib/twinSceneViews"
+import { createTargetCatalog, isObjectEffect, isVisibilityAction, resolveInteractionTarget, type TargetCatalog } from "@/lib/twinTargets"
 import { InteractionBatchModal } from "@/components/modals/InteractionBatchModal"
 import {
   StateManagerModal,
   type StateManagerCommitPayload,
 } from "@/components/modals/StateManagerModal"
 import {
+  buildAutoSwitchConfigList,
   buildLayerComponentStatesCommitPatch,
   buildLayerSectionLockPatch,
   clearLayerStateOverrideKeys,
   collectConditionFieldOptions,
+  extractLayerRowsForStateEval,
   getLayerActiveComponentStateId,
   getLayerComponentStates,
   getLayerStateConfigs,
@@ -29,6 +40,7 @@ import {
   type BoardStateOverridesMap,
   type StateConfigEntry,
 } from "@/lib/componentStates"
+import { buildConditionContext, evaluateStateConditions } from "@/lib/data/operations"
 import { controlForLayer } from "@/controls/catalog"
 import {
   CONTROL_INTERACTION_SPECS,
@@ -40,7 +52,7 @@ import { resolveKitStateLayer } from "@/kits/runtime"
 import { collectLayerAncestors, isBoardGroupPanel } from "@/lib/layerHierarchy"
 import { WHALETWIN_OFFICIAL_TUTORIAL_URL } from "@/lib/whaleTwinPresets"
 import { textPresetForLayer } from "@/text/catalog"
-import { Suspense, lazy, useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
   ArrowDown,
@@ -55,6 +67,7 @@ import {
   Database,
   Diamond,
   Eraser,
+  ExternalLink,
   FunnelPlus,
   LayoutGrid,
   Link2,
@@ -97,11 +110,14 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import { FormulaVariableInput } from "@/components/inspector/FormulaVariableInput"
+import { SelectionTransferStyleSection } from "@/components/inspector/SelectionTransferStyleSection"
 import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
+  PopoverTrigger,
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -354,7 +370,6 @@ import { defaultBoardLayerSize, defaultLayerPresetName } from "@/lib/presetDefau
 import {
   DEFAULT_BOARD_SETTINGS,
   DEFAULT_EDITOR_STATES,
-  OFFICIAL_3D_SUBCOMPONENT_COUNT,
   colorHex,
   hexToRgb,
   isWhaleTwinLayer,
@@ -379,6 +394,7 @@ import {
   type WidgetConfig,
   type WidgetTextAlign,
 } from "@/lib/editorTypes"
+import { OFFICIAL_3D_SUBCOMPONENT_COUNT } from "@/lib/twin3dCatalog"
 import {
   createDefaultTwinSceneSettings,
   type DevScriptHook,
@@ -432,6 +448,7 @@ const Map2dDataTab = lazy(() =>
 )
 import {
   normalizeChineseCommaString,
+  resolveBindingSourceTables,
   validateTwinPlottingE8,
   type TwinE8Diagnostic,
 } from "@/lib/twinDataBinding"
@@ -470,6 +487,7 @@ import {
 import {
   interactionTextFields, interactionUrl, PLAYABLE_LAYER_ACTIONS, POINTER_INTERACTION_TRIGGERS,
   MEDIA_INTERACTION_ACTIONS, isMediaInteractionAction, MEDIA_ACTION_LABELS,
+  parseWidgetCustomMediaCommand,
   mediaCodeSnippets, parseCameraActionTarget, parseFocusObjectActionTarget,
   isTwin3dFxAction, parseTwin3dFxActionTarget,
 } from "@/lib/layerInteractions"
@@ -526,7 +544,10 @@ import {
   ValidatedNumberInput,
   type PropertyQuickAction,
 } from "@/components/inspector/primitives"
-import { DynamicDataFieldsSection } from "@/components/inspector/DynamicDataFieldsSection"
+import {
+  DynamicDataFieldsSection,
+  collectAllDataSourceFields,
+} from "@/components/inspector/DynamicDataFieldsSection"
 import {
   OptionRoleProvider,
   buildPropertyDataSourceDef,
@@ -536,6 +557,7 @@ import type {
   BoardFluidAlignY,
   BoardFluidDirection,
   BoardFluidGapMode,
+  LayerFieldMapping,
   OptionRoleMetaMap,
 } from "@/lib/editorTypes"
 import {
@@ -1019,53 +1041,59 @@ export function getTwin3dTriggerOptions(
   return opts
 }
 
-/** 山海鲸媒体图层的专属触发事件（按 kind 裁剪：播放态/翻页/选中；套件媒体保留标准事件）。 */
+/** 山海鲸 v4.7.14 媒体图层精确触发事件（按 kind 1:1 匹配实机）。 */
 function mediaTriggerOptionsFor(layer: EditableLayer): { value: string; label: string }[] {
   const kind = layer.media?.kind
-  const isKit = Boolean(layer.kit)
-  const opts: { value: string; label: string }[] = isKit
-    ? [{ value: "data-condition", label: "满足数据条件时" }]
-    : []
+  const opts: { value: string; label: string }[] = []
+  if (kind === "audio") {
+    opts.push({ value: "audioNodeReached", label: "到达节点时" })
+  }
   opts.push(
-    { value: "click", label: "点击组件时" },
-    { value: "dblclick", label: "双击组件时" },
+    { value: "click", label: "点击" },
     { value: "mouseenter", label: "鼠标移入时" },
     { value: "mouseleave", label: "鼠标移出时" },
+    { value: "componentEnter", label: "入场" },
+    { value: "componentLeave", label: "离场" },
   )
-  const streams = kind === "video" || kind === "monitor" || kind === "carouselVideo" || kind === "audio"
-  if (streams) {
-    opts.push({ value: "mediaPlay", label: "开始播放时" })
-    opts.push({ value: "mediaPause", label: "暂停播放时" })
-    opts.push({ value: "mediaEnded", label: "播放结束时" })
-  }
-  if (kind === "carousel" || kind === "carouselVideo" || kind === "pdf") {
-    opts.push({ value: "pageChange", label: "翻页/切换时" })
-  }
-  if (isKit && kind === "image") {
-    opts.push({ value: "select", label: "被选中时" })
-    opts.push({ value: "unselect", label: "取消选中时" })
-  } else if (kind === "image" && layer.media?.showSelected === true) {
-    opts.push({ value: "componentSelected", label: "被选中时" })
-    opts.push({ value: "componentUnselected", label: "取消选中时" })
-  }
-  if (isKit) {
+  if (kind === "image") {
     opts.push(
-      { value: "componentEnter", label: "入场" },
-      { value: "componentLeave", label: "离场" },
-      { value: "custom-event", label: "接收到二次开发中的事件" },
+      { value: "select", label: "选中" },
+      { value: "unselect", label: "取消选中" },
+    )
+  } else if (kind === "video" || kind === "audio") {
+    opts.push({ value: "videoEnded", label: "视频播放完" })
+  } else if (kind === "carousel") {
+    opts.push(
+      { value: "carouselImageClick", label: "图片点击" },
+      { value: "carouselImageShow", label: "图片显示时" },
     )
   }
+  opts.push({ value: "custom-event", label: "接收到二次开发中的事件" })
   return opts
 }
 
-/** 媒体自定义动作适用性（按 kind 裁剪）。 */
+/** 山海鲸 v4.7.14 媒体 `组件自定义` 动作列表（按 kind 1:1 匹配实机）。 */
 function mediaActionsFor(kind: string | undefined): { value: string; label: string }[] {
-  return MEDIA_INTERACTION_ACTIONS.filter((action) => {
-    if (action === "prevMedia" || action === "nextMedia" || action === "gotoMedia") {
-      return kind === "carousel" || kind === "carouselVideo" || kind === "pdf"
-    }
-    return kind !== "image" && kind !== "pdf"
-  }).map((action) => ({ value: action, label: MEDIA_ACTION_LABELS[action] }))
+  if (kind === "video") {
+    return [
+      { value: "seekTimeMedia", label: "改变当前播放时刻" },
+      { value: "pauseMedia", label: "暂停播放" },
+      { value: "playMedia", label: "开始播放" },
+      { value: "stopMedia", label: "停止播放" },
+    ]
+  }
+  if (kind === "audio") {
+    return [
+      { value: "seekTimeMedia", label: "改变当前播放时刻" },
+      { value: "pauseMedia", label: "暂停播放" },
+      { value: "playMedia", label: "开启播放" },
+      { value: "stopMedia", label: "停止播放" },
+    ]
+  }
+  if (kind === "carousel") {
+    return [{ value: "switchCarouselImage", label: "切换轮播图片" }]
+  }
+  return []
 }
 
 const CONDITION_OPERATOR_OPTIONS: {
@@ -1149,11 +1177,15 @@ export const TRIGGER_LABEL_MAP: Record<string, string> = {
   componentLeave: "离场",
   appear: "入场",
   disappear: "离场",
-  select: "被选中时",
-  unselect: "取消选中时",
+  select: "选中",
+  unselect: "取消选中",
   custom: "接收到二次开发中的事件",
   resetTrigger: "重置时",
   ClickRowV2Trigger: "点击行时",
+  videoEnded: "视频播放完",
+  carouselImageClick: "图片点击",
+  carouselImageShow: "图片显示时",
+  audioNodeReached: "到达节点时",
   mediaPlay: "开始播放时",
   mediaPause: "暂停播放时",
   mediaEnded: "播放结束时",
@@ -1227,6 +1259,8 @@ type InteractionDraft = {
   chartClickObject?: "element" | "component"
   allItems?: string
   cancelTrigger?: boolean
+  excludeTransparent?: boolean
+  audioNodeName?: string
 }
 
 function createEmptyInteractionDraft(
@@ -1239,6 +1273,8 @@ function createEmptyInteractionDraft(
     chartClickObject: "element",
     allItems: "",
     cancelTrigger: false,
+    excludeTransparent: false,
+    audioNodeName: "",
     dataConditionId: "",
     eventName: "",
     action: "switch-state",
@@ -1256,13 +1292,6 @@ const DATA_SOURCE_TYPE_OPTIONS = CONNECTOR_CATALOG.map((item) => ({
   value: item.type,
   label: item.label,
 }))
-
-type DataFieldMapping = {
-  id: string
-  sourceField: string
-  targetProp: string
-  defaultValue: string
-}
 
 type PerformanceMemory = {
   usedJSHeapSize: number
@@ -1292,7 +1321,15 @@ export type InspectorBoardRef = {
   }
 }
 
+type InteractionPicker = (x: number, y: number, layersOnly: boolean) => Promise<string | undefined> | undefined
+
 export type InspectorPanelProps = {
+  pickInteractionTarget?: InteractionPicker
+  onSaveReading?: (edit: ReadingEdit) => void
+  ownerSlotId?: string
+  onCommitSceneView?: (edit: SceneViewEdit) => void
+  onOpenStationTour?: () => void
+  hostLayers?: readonly EditableLayer[]
   projectId?: string
   onSeedBehaviorFile?: (relativePath: string, content: string) => void
   boardId?: string
@@ -1789,6 +1826,7 @@ function BoardStyleTab({
               tooltip={SHANHAIBI_TOOLTIPS.boardFillColor}
               value={settings.fillColor ?? "#000000"}
               fallbackHex="#000000"
+              allowGradient={false}
               disabled={basicDisabled}
               canReset={Boolean(settings.fillColor && settings.fillColor !== "#000000")}
               onChange={(hex) => onUpdateSettings({ fillColor: hex })}
@@ -2391,7 +2429,7 @@ function BoardStyleTab({
                 <input
                   ref={bgMediaInputRef}
                   type="file"
-                  accept={MEDIA_UPLOAD_ACCEPT}
+                  accept={IMAGE_UPLOAD_ACCEPT}
                   className="sr-only"
                   disabled={backgroundDisabled || bgMediaUploading}
                   onChange={(event) => {
@@ -3127,6 +3165,61 @@ function LayerStyleTab({
                   )
                 }}
               />
+              <PropertyRow
+                label="流动动画"
+                htmlFor={`topo-flow-${layer.id}`}
+                disabled={kitConfigDisabled}
+              >
+                <div className="flex w-full items-center gap-1.5">
+                  <select
+                    id={`topo-flow-${layer.id}`}
+                    value={layer.widgetConfig?.topologyConnector?.flowDirection ?? "stopped"}
+                    disabled={kitConfigDisabled}
+                    className="h-6 flex-1 rounded-[2px] border border-border bg-background px-1 text-[11px]"
+                    onChange={(e) => {
+                      const flowDirection = e.target.value as "forward" | "reverse" | "stopped"
+                      const prev = layer.widgetConfig?.topologyConnector ?? {}
+                      const nextTopo = {
+                        ...prev,
+                        flowDirection,
+                        flowEnabled: flowDirection !== "stopped",
+                        flowSpeed: prev.flowSpeed ?? 1,
+                      }
+                      applyTopologyPatch(
+                        { __dt_topo_conn: JSON.stringify(nextTopo) },
+                        { widgetConfig: { ...layer.widgetConfig, topologyConnector: nextTopo } },
+                      )
+                    }}
+                  >
+                    <option value="stopped">停止</option>
+                    <option value="forward">正向流动</option>
+                    <option value="reverse">反向流动</option>
+                  </select>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={20}
+                    step={0.5}
+                    aria-label="流动速度"
+                    value={layer.widgetConfig?.topologyConnector?.flowSpeed ?? 1}
+                    disabled={kitConfigDisabled}
+                    className="h-6 w-14 rounded-[2px] px-1 text-[11px]"
+                    onChange={(e) => {
+                      const speed = Math.max(0, Number(e.target.value) || 0)
+                      const prev = layer.widgetConfig?.topologyConnector ?? {}
+                      const nextTopo = {
+                        ...prev,
+                        flowSpeed: speed,
+                        flowEnabled: speed > 0 && prev.flowDirection !== "stopped",
+                      }
+                      applyTopologyPatch(
+                        { __dt_topo_conn: JSON.stringify(nextTopo) },
+                        { widgetConfig: { ...layer.widgetConfig, topologyConnector: nextTopo } },
+                      )
+                    }}
+                  />
+                </div>
+              </PropertyRow>
             </div>
           </InspectorSection>
         )}
@@ -3162,6 +3255,7 @@ function LayerStyleTab({
         layer={layer}
         disabled={kitConfigDisabled}
         onUpdateLayer={onUpdateLayer}
+        onCaptureCover={onCaptureWidgetCover}
       />
     )
   }
@@ -3185,6 +3279,7 @@ function LayerStyleTab({
         layer={layer}
         disabled={kitConfigDisabled}
         onUpdateLayer={onUpdateLayer}
+        onCaptureCover={onCaptureWidgetCover}
       />
     )
   }
@@ -4452,6 +4547,7 @@ function LayerStyleTab({
             label="主色 / 强调"
             value={layerColorHex}
             fallbackHex="#0089ff"
+            allowGradient={false}
             disabled={appearanceDisabled}
             onChange={(hex) => {
               const options = layer.chart?.data.chart
@@ -4963,8 +5059,16 @@ function InteractionTabSection({
   onBatchSetEnabled,
   onBatchDelete,
   onReplaceRules,
+  pickInteractionTarget,
+  hostLayers,
+  ownerSlotId,
+  onCommitSceneView,
+  onOpenStationTour,
+  objectTargets,
   onReorderRule,
   onToggleRuleOrder,
+  projectParams = [],
+  dataSources,
 }: {
   isBoard: boolean
   isTwin3dMode: boolean
@@ -5000,10 +5104,43 @@ function InteractionTabSection({
   onTestRule: (rule: InteractionRule) => void
   onBatchSetEnabled: (ruleIds: string[], enabled: boolean) => void
   onBatchDelete: (ruleIds: string[]) => void
+  hostLayers?: readonly EditableLayer[]
+  objectTargets: TargetCatalog
+  pickInteractionTarget?: InteractionPicker
+  ownerSlotId?: string
+  onCommitSceneView?: (edit: SceneViewEdit) => void
+  onOpenStationTour?: () => void
   onReplaceRules?: (nextRules: InteractionRule[]) => void
   onReorderRule?: (ruleId: string, direction: "up" | "down") => void
   onToggleRuleOrder?: (ruleId: string) => void
+  projectParams?: readonly ProjectParamItem[]
+  dataSources?: readonly DataSourceDef[]
 }) {
+  const [picking, setPicking] = useState<"start" | "retry" | null>(null)
+  const pickVersion = useRef(0)
+  const stopPicking = () => {
+    pickVersion.current++
+    setPicking(null)
+  }
+  const boardPopup = !isTwin3dMode && draft.action === "control-popup"
+  const pickButton = pickInteractionTarget && (
+    <Button type="button" size="icon-xs" variant="outline" aria-label="从画布拾取" title="从画布拾取"
+      onClick={() => setPicking("start")}><Crosshair /></Button>
+  )
+  const [viewDialog, setViewDialog] = useState<{ rule?: InteractionRule } | null>(null)
+  const viewLayers = isTwin3dMode ? (hostLayers ?? []) : scene.cuboids
+  const viewSource = isTwin3dMode ? activeTwinNode : selectedLayer
+  const ownerSlot = viewLayers.find(l => l.id === ownerSlotId)
+  const canEditViews = viewSource && onCommitSceneView && (isTwin3dMode
+    ? ownerSlot?.twinScene?.nodes?.some(node => node.id === viewSource.id)
+    : isBoard && viewLayers.some(l => l.twinScene?.nodes?.length))
+  const editAction = (rule: InteractionRule) => {
+    if (rule.action === VIEW_ACTION) {
+      if (canEditViews) setViewDialog({ rule })
+      return
+    }
+    onOpenEdit(rule)
+  }
   const [batchMode, setBatchMode] = useState(false)
   const [batchModalOpen, setBatchModalOpen] = useState(false)
   const [selectedRuleIds, setSelectedRuleIds] = useState<string[]>([])
@@ -5016,9 +5153,10 @@ function InteractionTabSection({
   const playable = false // Unlocked: single-line text can author all actions & target any layer property per hv3ktg
   // 山海鲸媒体图层：专属触发事件（播放态/翻页/选中）+ 媒体自定义动作
   const mediaLayer = isBoard && selectedLayer?.category === "media" && Boolean(selectedLayer.media)
-  const mediaKind = mediaLayer ? selectedLayer?.media?.kind : undefined
   const mediaTriggerOptions = selectedLayer ? mediaTriggerOptionsFor(selectedLayer) : []
-  const mediaActionOptions = mediaLayer ? mediaActionsFor(mediaKind) : []
+  const legacyDirectMediaActions = mediaLayer && isMediaInteractionAction(draft.action)
+    ? MEDIA_INTERACTION_ACTIONS.map((action) => ({ value: action, label: MEDIA_ACTION_LABELS[action] }))
+    : []
   // 山海鲸控件图层：28 类控件的专属自定义触发器与自定义动作
   const controlWidgetType = selectedLayer?.kit?.widgetType
   const isMap2dLayer =
@@ -5097,6 +5235,8 @@ function InteractionTabSection({
     isTwin3dMode || scene.cuboids.some((layer) => isWhaleTwinLayer(layer))
   const isControlLayer = isBoard && Boolean(controlWidgetType)
   const CONTROL_ACTION_VALUES = new Set([
+    "show-layer", "hide-layer", "toggle-layer",
+    "set-node-opacity", "select-node", "unselect-node", "highlight-node", "camera-preset-flyto",
     "switch-state",
     "update-setting",
     "control-popup",
@@ -5114,7 +5254,7 @@ function InteractionTabSection({
     "noop",
   ])
   const filteredBaseActionGroups = isControlLayer
-    ? INTERACTION_ACTION_GROUPS.filter((group) => group.groupLabel !== "三维控制")
+    ? INTERACTION_ACTION_GROUPS.filter((group) => showTwinActionGroup || group.groupLabel !== "三维控制")
         .map((group) => ({
           ...group,
           items: group.items.filter((item) => CONTROL_ACTION_VALUES.has(item.value)),
@@ -5123,10 +5263,10 @@ function InteractionTabSection({
     : INTERACTION_ACTION_GROUPS.filter(
         (group) => showTwinActionGroup || group.groupLabel !== "三维控制",
       )
-  const actionGroups = mediaActionOptions.length > 0
+  const actionGroups = legacyDirectMediaActions.length > 0
     ? [{
-        groupLabel: "媒体",
-        items: mediaActionOptions,
+        groupLabel: "媒体（兼容）",
+        items: legacyDirectMediaActions,
       }, ...filteredBaseActionGroups]
     : controlCustomActions.length > 0
       ? [{
@@ -5401,6 +5541,13 @@ function InteractionTabSection({
   }
 
   function formatRuleSubtitle(rule: InteractionRule): string {
+    if (rule.action === VIEW_ACTION) {
+      const scopedRule = ownerSlot ? { ...rule, target: ownerSlot.id } : rule
+      const view = sceneViewForRule(viewLayers, scopedRule)
+      if (!view) return "场景视图已失效，请重新绑定"
+      const missing = missingViewTargets(viewLayers, scopedRule.target, view)
+      return "切换场景视图 · " + view.name + (missing.length ? " · " + missing.length + " 项已失效" : "")
+    }
     const actionLabel = ACTION_LABEL_MAP[rule.action] ?? rule.action
     if (rule.action === "switch-state") {
       const targetLayer =
@@ -5422,9 +5569,13 @@ function InteractionTabSection({
         ? `${actionLabel} · ${targetName} → ${stateName}`
         : `${actionLabel} · ${stateName}`
     }
-    if (rule.action === "switch-camera") {
-      const camLabel = resolveTargetLabel(rule.target)
-      return [actionLabel, camLabel, rule.actionPayload].filter(Boolean).join(" · ")
+    if (rule.action === "switch-camera" || rule.action === "camera-preset-flyto") {
+      const parsed = parseCameraActionTarget(rule)
+      const camera = twinCameras.find(c => c.id === parsed.cameraId)
+      const preset = camera?.presets?.find(p => p.id === parsed.presetId)
+      const cameraName = camera ? camera.name || camera.id : "相机已失效"
+      const presetName = preset ? preset.name || preset.id : parsed.presetId ? "视角已失效" : ""
+      return [actionLabel, cameraName, presetName].filter(Boolean).join(" · ")
     }
     if (
       rule.action === "select-marker" ||
@@ -5462,8 +5613,9 @@ function InteractionTabSection({
       const field = interactionTextFields(target ?? undefined).find((option) => option.value === rule.settingField)
       return ["修改文本", resolveTargetLabel(rule.target), field?.label].filter(Boolean).join(" · ")
     }
-    if (playable && ["show-layer", "hide-layer", "toggle-layer"].includes(rule.action)) {
-      return `${actionLabel} · ${resolveTargetLabel(rule.target)}`
+    if (isVisibilityAction(rule.action) || rule.action === "control-popup") {
+      const name = rule.target === "__self__" ? "当前对象" : objectTargets.display(rule.target)
+      return `${actionLabel} · ${name}`
     }
     if (
       (rule.action === "emit-event" || rule.action === "trigger-dev-event") &&
@@ -5471,7 +5623,7 @@ function InteractionTabSection({
     ) {
       return `${actionLabel} · ${rule.eventName}`
     }
-    if (rule.action === "camera-preset-flyto" || rule.action === "focus-object-view") {
+    if (rule.action === "focus-object-view") {
       const targetName = resolveTargetLabel(rule.target)
       return targetName ? `${actionLabel} · ${targetName}` : actionLabel
     }
@@ -5675,7 +5827,9 @@ function InteractionTabSection({
     }
     return Array.from(uids)
   })()
-  const activeCameraForSwitch = twinCameras.find((c) => c.id === draft.target) ?? twinCameras[0]
+  const cameraTarget = draft.action === "switch-camera" || draft.action === "camera-preset-flyto"
+    ? parseCameraActionTarget(draft) : undefined
+  const activeCameraForSwitch = twinCameras.find(c => c.id === cameraTarget?.cameraId)
 
   return (
     <InspectorSection
@@ -5691,9 +5845,23 @@ function InteractionTabSection({
       }}
     >
       <div className="flex flex-col gap-2 px-2.5 pt-2.5 pb-2">
+        {onOpenStationTour && selectedLayer && !selectedLayer.twinScene && (
+          <Button size="sm" variant="outline" type="button" className="text-xs"
+            disabled={actionDisabled} onClick={onOpenStationTour}>巡航时间轴</Button>
+        )}
+        {canEditViews && viewSource && onCommitSceneView && <>
+          <Button size="sm" variant="outline" type="button" className="text-xs"
+            disabled={actionDisabled} onClick={() => setViewDialog({})}>
+            <Plus data-icon="inline-start" /> 场景视图
+          </Button>
+          {viewDialog && <SceneViewDialog layers={viewLayers} source={viewSource} ownerSlotId={ownerSlotId}
+            rules={rules} editing={viewDialog.rule} onClose={() => setViewDialog(null)}
+            onCommit={onCommitSceneView} />}
+        </>}
         <Popover
           open={popoverOpen}
           onOpenChange={(next) => {
+            if (!next) stopPicking()
             if (!next) setCreatingCondition(false)
             onPopoverOpenChange(next)
           }}
@@ -5738,14 +5906,44 @@ function InteractionTabSection({
             side="left"
             align="start"
             sideOffset={0}
+            sticky="always"
+            collisionPadding={10}
+            style={picking ? { opacity: 0, pointerEvents: "none" } : undefined}
+            onEscapeKeyDown={event => {
+              if (picking) {
+                event.preventDefault()
+                stopPicking()
+              }
+            }}
             onPointerDownOutside={(event) => {
+              if (picking) event.preventDefault()
               const target = event.target as HTMLElement | null
               if (target?.closest('[data-slot="select-content"]')) {
                 event.preventDefault()
               }
             }}
-            className="relative w-[380px] gap-0 rounded-[4px] border border-input bg-background p-0 shadow-2xl"
+            className="relative max-h-[var(--radix-popover-content-available-height)] w-[380px] max-w-[95vw] gap-0 overflow-y-auto rounded-[4px] border border-input bg-background p-0 shadow-2xl"
           >
+            {popoverOpen && picking && createPortal(
+              <button type="button" className="fixed inset-0 z-[200] cursor-crosshair bg-transparent"
+                aria-label="点击画布拾取目标，按 Esc 取消"
+                onPointerDown={e => e.preventDefault()}
+                onClick={async e => {
+                  const version = ++pickVersion.current
+                  const id = await pickInteractionTarget?.(e.clientX, e.clientY, boardPopup)?.catch(() => undefined)
+                  if (pickVersion.current !== version) return
+                  const target = id && resolveInteractionTarget(objectTargets, { action: draft.action, target: id })
+                  if (!target) {
+                    setPicking("retry")
+                    return
+                  }
+                  onDraftChange(prev => ({ ...prev, target }))
+                  stopPicking()
+                }}>
+                <span className="absolute top-16 left-1/2 -translate-x-1/2 rounded-md border bg-popover px-4 py-2 text-sm text-popover-foreground shadow-md">
+                  {picking === "retry" ? "未命中可用目标，请重新点选" : "点击画布中的目标"} · Esc 取消
+                </span>
+              </button>, document.body)}
             <span
               aria-hidden="true"
               className="pointer-events-none absolute top-3 -right-[6px] size-3 rotate-45 border-t border-r border-input bg-background"
@@ -5825,7 +6023,71 @@ function InteractionTabSection({
                   </Select>
                 </Field>
 
-                {(draft.trigger === "click" || draft.trigger === "dblclick" || draft.trigger === "element-click") && (
+                {mediaLayer && draft.trigger === "click" && selectedLayer?.media?.kind === "image" && (
+                  <Field
+                    orientation="horizontal"
+                    className="*:data-[slot=field-label]:flex-none"
+                  >
+                    <div className="w-[72px] shrink-0" />
+                    <label
+                      htmlFor="interact-media-exclude-transparent"
+                      className="flex cursor-pointer items-center gap-2 text-xs text-card-foreground"
+                    >
+                      <Checkbox
+                        id="interact-media-exclude-transparent"
+                        checked={draft.excludeTransparent === true}
+                        disabled={actionDisabled}
+                        onCheckedChange={(checked) =>
+                          onDraftChange((d) => ({ ...d, excludeTransparent: checked === true }))
+                        }
+                      />
+                      <span>排除空白区域</span>
+                    </label>
+                  </Field>
+                )}
+
+                {mediaLayer && draft.trigger === "audioNodeReached" && selectedLayer?.media?.kind === "audio" && (
+                  <Field
+                    orientation="horizontal"
+                    className="*:data-[slot=field-label]:flex-none"
+                  >
+                    <FieldLabel
+                      htmlFor="interact-audio-node-name"
+                      className="w-[72px] justify-end pr-2 text-right text-xs font-normal text-card-foreground"
+                    >
+                      节点名称
+                    </FieldLabel>
+                    <Select
+                      value={draft.audioNodeName || selectedLayer.media.audioNodes?.[0]?.name || ""}
+                      disabled={actionDisabled}
+                      onValueChange={(audioNodeName) =>
+                        onDraftChange((d) => ({ ...d, audioNodeName }))
+                      }
+                    >
+                      <SelectTrigger
+                        id="interact-audio-node-name"
+                        aria-label="节点名称"
+                        className="h-8 min-w-0 flex-1 rounded-[2px] text-xs"
+                      >
+                        <SelectValue placeholder="请选择节点..." />
+                      </SelectTrigger>
+                      <SelectContent position="popper" align="end">
+                        <SelectGroup>
+                          {(selectedLayer.media.audioNodes && selectedLayer.media.audioNodes.length > 0
+                            ? selectedLayer.media.audioNodes
+                            : [{ id: "node-1", name: "节点1", timeSec: 0 }]
+                          ).map((node) => (
+                            <SelectItem key={node.id} value={node.name} className="text-xs">
+                              {node.name} ({node.timeSec}秒)
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+
+                {!mediaLayer && (draft.trigger === "click" || draft.trigger === "dblclick" || draft.trigger === "element-click") && (
                   <>
                     {isChartLayer && draft.trigger === "click" ? (
                       <Field
@@ -6429,6 +6691,10 @@ function InteractionTabSection({
                     value={draft.action}
                     onValueChange={(action) => onDraftChange((previous) => {
                       if (!playable) {
+                        if (isVisibilityAction(action)) {
+                          const valid = resolveInteractionTarget(objectTargets, { action, target: previous.target })
+                          return { ...previous, action, target: valid ?? activeTwinNode?.id ?? "", actionPayload: "" }
+                        }
                         if (action === "switch-camera") {
                           return {
                             ...previous,
@@ -6543,7 +6809,19 @@ function InteractionTabSection({
                   </Select>
                 </Field>
 
-                {showTargetWidgetPicker && (
+                {(isVisibilityAction(draft.action) || boardPopup) && (
+                  <Field orientation="horizontal">
+                    <FieldLabel htmlFor="interact-target-select" className="w-[72px] flex-none justify-end pr-2">
+                      目标对象
+                    </FieldLabel>
+                    <ObjectTargetPicker id="interact-target-select" ariaLabel="目标对象"
+                      catalog={objectTargets} action={draft.action} target={draft.target}
+                      self={Boolean(isTwin3dMode ? activeTwinNode : selectedLayer)}
+                      onChange={target => onDraftChange(d => ({ ...d, target }))} />
+                    {pickButton}
+                  </Field>
+                )}
+                {showTargetWidgetPicker && !isVisibilityAction(draft.action) && !boardPopup && (
                   <Field
                     orientation="horizontal"
                     className="*:data-[slot=field-label]:flex-none"
@@ -6656,7 +6934,7 @@ function InteractionTabSection({
                         目标相机
                       </FieldLabel>
                       <Select
-                        value={draft.target || twinCameras[0]?.id || ""}
+                        value={activeCameraForSwitch?.id || ""}
                         onValueChange={(cameraId) =>
                           onDraftChange((d) => {
                             const parsed = parseCameraActionTarget({
@@ -6707,14 +6985,7 @@ function InteractionTabSection({
                           预设视角
                         </FieldLabel>
                         <Select
-                          value={
-                            (draft.action === "camera-preset-flyto"
-                              ? parseCameraActionTarget({
-                                  target: draft.target,
-                                  actionPayload: draft.actionPayload,
-                                }).presetId
-                              : draft.actionPayload) || "__none__"
-                          }
+                          value={cameraTarget?.presetId || "__none__"}
                           onValueChange={(val) =>
                             onDraftChange((d) => {
                               const nextPresetId = val === "__none__" ? "" : val
@@ -6725,15 +6996,16 @@ function InteractionTabSection({
                                 })
                                 return {
                                   ...d,
+                                  target: parsed.cameraId,
                                   actionPayload: JSON.stringify({
-                                    cameraId: d.target || parsed.cameraId || twinCameras[0]?.id || "",
+                                    cameraId: parsed.cameraId,
                                     ...(nextPresetId ? { presetId: nextPresetId } : {}),
                                     durationSec: parsed.durationSec ?? 0.8,
                                     easing: parsed.easing ?? "easeOut",
                                   }),
                                 }
                               }
-                              return { ...d, actionPayload: nextPresetId }
+                              return { ...d, target: activeCameraForSwitch.id, actionPayload: nextPresetId }
                             })
                           }
                         >
@@ -6791,8 +7063,9 @@ function InteractionTabSection({
                                 })
                                 return {
                                   ...d,
+                                  target: parsed.cameraId,
                                   actionPayload: JSON.stringify({
-                                    cameraId: d.target || parsed.cameraId || twinCameras[0]?.id || "",
+                                    cameraId: parsed.cameraId,
                                     ...(parsed.presetId ? { presetId: parsed.presetId } : {}),
                                     durationSec,
                                     easing: parsed.easing ?? "easeOut",
@@ -6827,8 +7100,9 @@ function InteractionTabSection({
                                 })
                                 return {
                                   ...d,
+                                  target: parsed.cameraId,
                                   actionPayload: JSON.stringify({
-                                    cameraId: d.target || parsed.cameraId || twinCameras[0]?.id || "",
+                                    cameraId: parsed.cameraId,
                                     ...(parsed.presetId ? { presetId: parsed.presetId } : {}),
                                     durationSec: parsed.durationSec ?? 0.8,
                                     easing,
@@ -7312,7 +7586,12 @@ function InteractionTabSection({
                             ? "目标物体"
                             : "目标动效"}
                       </FieldLabel>
-                      <Select
+                      {isObjectEffect(draft.action) ? (<>
+                        <ObjectTargetPicker id="interact-twin-fx-target" ariaLabel="目标物体"
+                          catalog={objectTargets} action={draft.action} target={draft.target || "__all__"}
+                          onChange={target => onDraftChange(d => ({ ...d, target }))} />
+                        {pickButton}
+                      </>) : <Select
                         value={draft.target || "__all__"}
                         onValueChange={(targetVal) =>
                           onDraftChange((d) => ({
@@ -7343,7 +7622,7 @@ function InteractionTabSection({
                             ))}
                           </SelectGroup>
                         </SelectContent>
-                      </Select>
+                      </Select>}
                     </Field>
 
                     {draft.action === "set-node-opacity" && (
@@ -7541,9 +7820,9 @@ function InteractionTabSection({
                   </>
                 )}
 
-                {isTwin3dMode && draft.action === "control-popup" && (
+                {draft.action === "control-popup" && (
                   <>
-                    <Field
+                    {isTwin3dMode && <Field
                       orientation="horizontal"
                       className="*:data-[slot=field-label]:flex-none"
                     >
@@ -7572,7 +7851,7 @@ function InteractionTabSection({
                           ))}
                         </datalist>
                       )}
-                    </Field>
+                    </Field>}
                     <Field
                       orientation="horizontal"
                       className="*:data-[slot=field-label]:flex-none"
@@ -7754,15 +8033,18 @@ function InteractionTabSection({
                       >
                         链接地址
                       </FieldLabel>
-                      <Input
+                      <FormulaVariableInput
                         id="interact-url-input"
-                        placeholder="https://..."
+                        placeholder="https://... 或 {:param}"
                         value={draft.actionPayload}
+                        layer={selectedLayer}
+                        projectParams={projectParams}
+                        dataSources={dataSources}
                         className="h-8 min-w-0 flex-1 rounded-[2px] border-input bg-background px-2.5 text-xs"
-                        onChange={(event) =>
+                        onChange={(actionPayload) =>
                           onDraftChange((d) => ({
                             ...d,
-                            actionPayload: event.target.value,
+                            actionPayload,
                           }))
                         }
                       />
@@ -7934,7 +8216,113 @@ function InteractionTabSection({
                   </Field>
                 )}
 
-                {!playable && showTargetWidgetPicker && draft.action !== "switch-state" && (
+                {draft.action === "widget-custom" && selectedTarget?.media && (() => {
+                  const customOptions = mediaActionsFor(selectedTarget.media.kind)
+                  const parsedCustom = parseWidgetCustomMediaCommand(draft.actionPayload)
+                  const activeCustomAction = parsedCustom?.mediaAction ?? ""
+                  const activeCustomValue = parsedCustom?.value ?? ""
+                  const commitMediaCustom = (nextAction: string, nextValue?: string) => {
+                    onDraftChange((d) => ({
+                      ...d,
+                      actionPayload: JSON.stringify({
+                        mediaAction: nextAction,
+                        ...(nextValue !== undefined && nextValue !== "" ? { value: nextValue } : {}),
+                      }),
+                    }))
+                  }
+                  return (
+                    <>
+                      <Field
+                        orientation="horizontal"
+                        className="*:data-[slot=field-label]:flex-none"
+                      >
+                        <FieldLabel
+                          htmlFor="interact-media-custom-action"
+                          className="w-[72px] justify-end pr-2 text-right text-xs font-normal text-card-foreground"
+                        >
+                          自定义动作
+                        </FieldLabel>
+                        <Select
+                          value={activeCustomAction || undefined}
+                          disabled={actionDisabled || customOptions.length === 0}
+                          onValueChange={(nextAction) =>
+                            commitMediaCustom(
+                              nextAction,
+                              nextAction === "seekTimeMedia"
+                                ? "0"
+                                : nextAction === "switchCarouselImage"
+                                  ? "0"
+                                  : undefined,
+                            )
+                          }
+                        >
+                          <SelectTrigger
+                            id="interact-media-custom-action"
+                            aria-label="自定义动作"
+                            className="h-8 min-w-0 flex-1 rounded-[2px] text-xs"
+                          >
+                            <SelectValue placeholder={customOptions.length === 0 ? "暂无自定义动作" : "请选择..."} />
+                          </SelectTrigger>
+                          <SelectContent position="popper" align="end">
+                            <SelectGroup>
+                              {customOptions.map((opt) => (
+                                <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                                  {opt.label}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      {activeCustomAction === "seekTimeMedia" && (
+                        <Field
+                          orientation="horizontal"
+                          className="*:data-[slot=field-label]:flex-none"
+                        >
+                          <FieldLabel
+                            htmlFor="interact-media-seek-sec"
+                            className="w-[72px] justify-end pr-2 text-right text-xs font-normal text-card-foreground"
+                          >
+                            播放时刻
+                          </FieldLabel>
+                          <ValidatedNumberInput
+                            id="interact-media-seek-sec"
+                            ariaLabel="播放时刻(秒)"
+                            value={Number(activeCustomValue) || 0}
+                            min={0}
+                            max={86400}
+                            step={0.5}
+                            suffix="秒"
+                            onCommit={(sec) => commitMediaCustom("seekTimeMedia", String(sec))}
+                          />
+                        </Field>
+                      )}
+                      {activeCustomAction === "switchCarouselImage" && (
+                        <Field
+                          orientation="horizontal"
+                          className="*:data-[slot=field-label]:flex-none"
+                        >
+                          <FieldLabel
+                            htmlFor="interact-media-slide-target"
+                            className="w-[72px] justify-end pr-2 text-right text-xs font-normal text-card-foreground"
+                          >
+                            切换目标
+                          </FieldLabel>
+                          <Input
+                            id="interact-media-slide-target"
+                            aria-label="切换轮播图片目标"
+                            placeholder="索引(0起) 或 prev / next"
+                            value={activeCustomValue}
+                            className="h-8 min-w-0 flex-1 rounded-[2px] border-input bg-background px-2.5 text-xs"
+                            onChange={(event) => commitMediaCustom("switchCarouselImage", event.target.value)}
+                          />
+                        </Field>
+                      )}
+                    </>
+                  )
+                })()}
+
+                {!playable && showTargetWidgetPicker && !isVisibilityAction(draft.action) && !boardPopup && draft.action !== "switch-state" && !(draft.action === "widget-custom" && Boolean(selectedTarget?.media)) && (
                   <div className="flex flex-col gap-1.5">
                     <Field
                       orientation="horizontal"
@@ -7946,7 +8334,7 @@ function InteractionTabSection({
                       >
                         参数配置
                       </FieldLabel>
-                      <Input
+                      <FormulaVariableInput
                         id="interact-action-payload"
                         placeholder={
                           draft.action === "update-param"
@@ -7954,11 +8342,14 @@ function InteractionTabSection({
                             : "静态值 / 动态值公式 {:payload.*}"
                         }
                         value={draft.actionPayload}
+                        layer={selectedLayer}
+                        projectParams={projectParams}
+                        dataSources={dataSources}
                         className="h-8 min-w-0 flex-1 rounded-[2px] border-input bg-background px-2.5 text-xs"
-                        onChange={(event) =>
+                        onChange={(actionPayload) =>
                           onDraftChange((d) => ({
                             ...d,
-                            actionPayload: event.target.value,
+                            actionPayload,
                           }))
                         }
                       />
@@ -7973,13 +8364,14 @@ function InteractionTabSection({
                               { id: "current", label: "当前组件值" },
                               { id: "formula", label: "自定义公式" },
                             ].map((modeOpt) => {
-                              const val = draft.actionPayload
+                              const val = draft.actionPayload.trim()
+                              const isCurrentToken = /^(?:[^\s=]+\s*=\s*)?\{:payload(?:\.[^}]+|\[[^\]]+\])+\}$/.test(val)
                               const isCurrent =
                                 modeOpt.id === "keep"
-                                  ? !val.trim()
+                                  ? !val
                                   : modeOpt.id === "current"
-                                    ? /^\{:payload\.[a-zA-Z0-9_]+\}$/.test(val.trim())
-                                    : val.includes("{:") && !/^\{:payload\.[a-zA-Z0-9_]+\}$/.test(val.trim())
+                                    ? isCurrentToken
+                                    : val.includes("{:") && !isCurrentToken
                               return (
                                 <button
                                   key={modeOpt.id}
@@ -8227,7 +8619,7 @@ function InteractionTabSection({
                               type="button"
                               disabled={actionDisabled}
                               className="flex min-w-0 flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-                              onClick={() => onOpenEdit(rule)}
+                              onClick={() => editAction(rule)}
                             >
                               <span className="truncate text-xs font-medium text-foreground">
                                 {index + 1}. {rule.name?.trim() || label}
@@ -8294,7 +8686,9 @@ function InteractionTabSection({
                     : (TRIGGER_LABEL_MAP[group.trigger] ?? group.trigger)}
                 </div>
                 {group.items.map((rule) => {
-                  const title = rule.name?.trim() || "默认名称"
+                  const title = rule.name?.trim() || (rule.action === VIEW_ACTION ? (ownerSlot?.name || objectTargets.display(rule.target)) : isVisibilityAction(rule.action)
+                    ? objectTargets.resolve(rule.target)?.label || resolveTargetLabel(rule.target)
+                    : ACTION_LABEL_MAP[rule.action] ?? rule.action)
                   const checked = visibleSelectedIds.includes(rule.id)
                   return (
                     <ContextMenu key={rule.id}>
@@ -8319,7 +8713,7 @@ function InteractionTabSection({
                             type="button"
                             disabled={actionDisabled}
                             className="flex min-w-0 flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-                            onClick={() => onOpenEdit(rule)}
+                            onClick={() => editAction(rule)}
                           >
                             <span className="truncate text-xs font-medium text-foreground">
                               {title}
@@ -8427,10 +8821,14 @@ function InteractionTabSection({
             items: g.items,
           }))}
           targetLayers={targetLayers}
+          objectTargets={objectTargets}
+          projectParams={projectParams}
+          dataSources={dataSources}
           currentLayer={selectedLayer}
           boardName={boardName}
           boardStates={boardStates && boardStates.length > 0 ? boardStates : states}
           boards={boards}
+          dataConditions={dataConditions}
           disabled={actionDisabled}
           onPlayRule={onTestRule}
           onCommit={onReplaceRules}
@@ -8903,6 +9301,8 @@ function resolveTwinPieceDisplayTitle(
 }
 
 function TwinSceneDataTab({
+  hostLayers = [],
+  onSaveReading,
   scene,
   selectedTwinTarget,
   activeTwinNodeId,
@@ -8926,6 +9326,8 @@ function TwinSceneDataTab({
   activeTwinNode?: TwinSceneNode
   dataSources: DataSourceDef[]
   projectDataConditions: DataConditionDef[]
+  hostLayers?: readonly EditableLayer[]
+  onSaveReading?: (edit: ReadingEdit) => void
   plottingDiagnostics: readonly { layerId: string; nodeId: string; code: number; message: string }[]
   disabled: boolean
   dataOpen: boolean
@@ -8938,6 +9340,7 @@ function TwinSceneDataTab({
   onRefreshData?: () => void
 }) {
   const nodes = scene.nodes ?? []
+  const [readingId, setReadingId] = useState("")
   const allBindings = scene.dataBindings ?? []
   const scopedBindings = activeTwinNodeId
     ? allBindings.filter((b) => b.targetNodeId === activeTwinNodeId)
@@ -8972,6 +9375,8 @@ function TwinSceneDataTab({
   const updateFieldMap = (bindingId: string, key: string, value: string) => {
     updateBinding(bindingId, (b) => {
       const nextMap = { ...b.fieldMap }
+      if (key === "key") delete nextMap["mark-key"]
+      if (key === "markerKeyFilter" && nextMap.readingMode) nextMap.monitorKey = value.trim()
       if (value) nextMap[key] = value
       else delete nextMap[key]
       return { ...b, fieldMap: nextMap }
@@ -12160,6 +12565,16 @@ function TwinSceneDataTab({
           const fm = binding.fieldMap ?? {}
           const isGeo = binding.mode === "lonLatAlt"
           const isGltf = targetNode?.kind === "gltfModel"
+          const bindingTables = binding.sourceId
+            ? resolveBindingSourceTables(binding.sourceId, { dataSources })
+            : []
+          const activeBindingTable =
+            bindingTables.find((t) => t.id === fm.tableId || t.name === fm.tableId) ??
+            bindingTables[0]
+          const bindingColumns = Array.from(
+            new Set((activeBindingTable?.rows ?? []).slice(0, 50).flatMap((r) => Object.keys(r))),
+          )
+          const colsListId = `twin-bind-cols-${binding.id}`
           return (
             <div
               key={binding.id}
@@ -12239,7 +12654,11 @@ function TwinSceneDataTab({
                   value={binding.sourceId ?? ""}
                   disabled={actionDisabled}
                   onValueChange={(sourceId) =>
-                    updateBinding(binding.id, (b) => ({ ...b, sourceId }))
+                    updateBinding(binding.id, (b) => {
+                      const nextFm = { ...b.fieldMap }
+                      if (sourceId !== b.sourceId) delete nextFm.tableId
+                      return { ...b, sourceId, fieldMap: nextFm }
+                    })
                   }
                 >
                   <SelectTrigger aria-label="三维绑定数据源" className="h-7 rounded-[2px] text-xs">
@@ -12257,11 +12676,80 @@ function TwinSceneDataTab({
                 </Select>
               </div>
 
+              {bindingTables.length > 0 && (
+                <div className="grid grid-cols-1 gap-1">
+                  {bindingTables.length > 1 && (
+                    <Select
+                      value={activeBindingTable?.id ?? ""}
+                      disabled={actionDisabled}
+                      onValueChange={(tableId) => updateFieldMap(binding.id, "tableId", tableId)}
+                    >
+                      <SelectTrigger aria-label="三维绑定数据表" className="h-7 rounded-[2px] text-xs">
+                        <SelectValue placeholder="选择数据表 / Sheet..." />
+                      </SelectTrigger>
+                      <SelectContent position="popper" align="end">
+                        <SelectGroup>
+                          {bindingTables.map((tbl) => (
+                            <SelectItem key={tbl.id} value={tbl.id} className="text-xs">
+                              {tbl.name || tbl.id}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {bindingColumns.length > 0 && (
+                    <datalist id={colsListId}>
+                      {bindingColumns.map((col) => (
+                        <option key={col} value={col}>
+                          {col}
+                        </option>
+                      ))}
+                    </datalist>
+                  )}
+                </div>
+              )}
+
+              {targetNode?.kind === "marker" && onSaveReading && <>
+                <Button size="sm" variant="outline" type="button" disabled={actionDisabled}
+                  className="text-xs" onClick={() => setReadingId(binding.id)}>
+                  测点读数与报警
+                </Button>
+                {(fm.readingMode === "sample" || fm.readingMode === "source") &&
+                  <p className="text-[11px] text-muted-foreground">
+                    {fm.readingMode === "sample" ? "模拟输入" : "读取 " + fm.readingField} · {fm.monitorKey || "全部测点"}
+                    {fm.unit ? " · " + fm.unit : ""}
+                  </p>}
+                {readingId === binding.id && <ReadingDialog
+                  node={targetNode} nodes={nodes} binding={binding} dataSources={dataSources} hostLayers={hostLayers}
+                  onClose={() => setReadingId("")} onSave={onSaveReading} />}
+                <Input className="h-7 text-xs" disabled={actionDisabled}
+                  list={bindingColumns.length > 0 ? colsListId : undefined}
+                  aria-label="只显示测点编号" title="只显示指定测点编号，留空显示全部"
+                  placeholder="只显示测点编号（留空显示全部）" value={fm.markerKeyFilter ?? ""}
+                  onChange={e => updateFieldMap(binding.id, "markerKeyFilter", e.target.value)} />
+                {binding.mode === "space" && <div className="flex gap-1">
+                  <Input aria-label="标记点复合坐标字段" className="h-7 flex-1 text-xs" placeholder="复合坐标字段"
+                    list={bindingColumns.length > 0 ? colsListId : undefined}
+                    disabled={actionDisabled} value={fm.coord ?? fm["mark-location-data"] ?? ""}
+                    onChange={e => updateFieldMap(binding.id, "coord", e.target.value)} />
+                  <Select value={fm.axisOrder || "xzy"} disabled={actionDisabled}
+                    onValueChange={v => updateFieldMap(binding.id, "axisOrder", v)}>
+                    <SelectTrigger aria-label="坐标轴顺序" className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectGroup>
+                      <SelectItem value="xyz">X, Y, Z</SelectItem>
+                      <SelectItem value="xzy">X, Z, Y</SelectItem>
+                    </SelectGroup></SelectContent>
+                  </Select>
+                </div>}
+              </>}
+
               {targetNode?.kind === "flyline" ? (
                 <>
                   <div className="grid grid-cols-2 gap-1">
                     <Input
                       value={fm.startCoord ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="起点坐标字段"
                       placeholder={isGeo ? "起点字段 (lon,lat,alt)" : "起点字段 (x,z,y)"}
@@ -12270,6 +12758,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm.endCoord ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="终点坐标字段"
                       placeholder={isGeo ? "终点字段 (lon,lat,alt)" : "终点字段 (x,z,y)"}
@@ -12280,6 +12769,7 @@ function TwinSceneDataTab({
                   <div className="grid grid-cols-3 gap-1">
                     <Input
                       value={fm.key ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="飞线ID字段"
                       placeholder="id / key"
@@ -12288,6 +12778,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm.speed ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="飞线速度字段"
                       placeholder="speed 字段"
@@ -12296,6 +12787,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm.curvature ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="飞线曲率字段"
                       placeholder="curvature 字段"
@@ -12311,6 +12803,7 @@ function TwinSceneDataTab({
                       <>
                         <Input
                           value={fm.lon ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="经度字段"
                           placeholder="lon 字段"
@@ -12319,6 +12812,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.lat ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="纬度字段"
                           placeholder="lat 字段"
@@ -12327,6 +12821,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.alt ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="高度字段"
                           placeholder="alt 字段"
@@ -12338,6 +12833,7 @@ function TwinSceneDataTab({
                       <>
                         <Input
                           value={fm.x ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="X坐标字段"
                           placeholder="x 字段"
@@ -12346,6 +12842,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.z ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="Z坐标字段"
                           placeholder="z 字段"
@@ -12354,6 +12851,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.y ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="Y坐标字段"
                           placeholder="y 字段"
@@ -12368,6 +12866,7 @@ function TwinSceneDataTab({
                     <div className="grid grid-cols-2 gap-1">
                       <Input
                         value={fm.coord ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="复合位置字段"
                         placeholder="复合位置字段 (如 位置)"
@@ -12376,6 +12875,7 @@ function TwinSceneDataTab({
                       />
                       <Input
                         value={fm.value ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="热度数值字段"
                         placeholder="热度字段 (如 热度 / value)"
@@ -12390,6 +12890,7 @@ function TwinSceneDataTab({
                     <div className="grid grid-cols-3 gap-1">
                       <Input
                         value={fm.coord ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="路径点坐标字段"
                         placeholder="复合坐标 (位置)"
@@ -12398,6 +12899,7 @@ function TwinSceneDataTab({
                       />
                       <Input
                         value={fm.name ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="区域名称字段"
                         placeholder="名称 (name)"
@@ -12406,6 +12908,7 @@ function TwinSceneDataTab({
                       />
                       <Input
                         value={fm.value ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="指标数值字段"
                         placeholder="数值 (value)"
@@ -12416,15 +12919,17 @@ function TwinSceneDataTab({
                   ) : targetNode?.kind === "marker" || !targetNode ? (
                     <div className="grid grid-cols-3 gap-1">
                       <Input
-                        value={fm["mark-key"] ?? ""}
+                        value={fm.key ?? fm["mark-key"] ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="mark-key 字段"
                         placeholder="mark-key"
                         className="h-6 rounded-[2px] px-1.5 text-[11px]"
-                        onChange={(e) => updateFieldMap(binding.id, "mark-key", e.target.value)}
+                        onChange={(e) => updateFieldMap(binding.id, "key", e.target.value)}
                       />
                       <Input
                         value={fm.name ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="名称字段"
                         placeholder="label / name"
@@ -12433,6 +12938,7 @@ function TwinSceneDataTab({
                       />
                       <Input
                         value={fm.state ?? ""}
+                        list={bindingColumns.length > 0 ? colsListId : undefined}
                         disabled={actionDisabled}
                         aria-label="状态字段"
                         placeholder="state"
@@ -12448,6 +12954,7 @@ function TwinSceneDataTab({
                       <div className="grid grid-cols-3 gap-1">
                         <Input
                           value={fm.coord ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="复合坐标字段"
                           placeholder="复合坐标 (coord)"
@@ -12456,6 +12963,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.rotation ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="旋转字段"
                           placeholder="旋转 (rx,ry,rz)"
@@ -12464,6 +12972,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.scale ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="缩放字段"
                           placeholder="缩放 (s / x,y,z)"
@@ -12472,6 +12981,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.opacity ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="不透明度字段"
                           placeholder="不透明度 (0-100)"
@@ -12480,6 +12990,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.color ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="颜色字段"
                           placeholder="颜色 (#hex)"
@@ -12488,6 +12999,7 @@ function TwinSceneDataTab({
                         />
                         <Input
                           value={fm.visible ?? ""}
+                          list={bindingColumns.length > 0 ? colsListId : undefined}
                           disabled={actionDisabled}
                           aria-label="显隐字段"
                           placeholder="显隐 (visible)"
@@ -12508,6 +13020,7 @@ function TwinSceneDataTab({
                   <div className="grid grid-cols-2 gap-1">
                     <Input
                       value={fm["visible-mesh-name"] ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="显隐网格名"
                       placeholder="visible-mesh-name"
@@ -12518,6 +13031,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm["visible-mesh-value"] ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="显隐字段/值"
                       placeholder="visible-mesh-value"
@@ -12528,6 +13042,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm["color-mesh-name"] ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="着色网格名"
                       placeholder="color-mesh-name"
@@ -12538,6 +13053,7 @@ function TwinSceneDataTab({
                     />
                     <Input
                       value={fm["color-mesh-value"] ?? ""}
+                      list={bindingColumns.length > 0 ? colsListId : undefined}
                       disabled={actionDisabled}
                       aria-label="着色字段/值"
                       placeholder="color-mesh-value"
@@ -12741,6 +13257,12 @@ function TwinSceneDataTab({
 }
 
 export function InspectorPanel({
+  pickInteractionTarget,
+  onSaveReading,
+  ownerSlotId,
+  onCommitSceneView,
+  onOpenStationTour,
+  hostLayers,
   projectId,
   onSeedBehaviorFile,
   boardId,
@@ -12828,6 +13350,10 @@ export function InspectorPanel({
 }: InspectorPanelProps) {
   const isBoard = scene.view === "board"
   const isTwin3dMode = Boolean(isTwinEditMode) || !isBoard
+  const objectTargets = useMemo(() => createTargetCatalog(
+    isTwin3dMode ? (hostLayers ?? []) : scene.cuboids,
+    isTwin3dMode ? (scene.nodes ?? []) : undefined,
+  ), [isTwin3dMode, hostLayers, scene.cuboids, scene.nodes])
 
   const [internalStates, setInternalStates] = useState<EditorStateItem[]>(
     DEFAULT_EDITOR_STATES
@@ -12855,9 +13381,6 @@ export function InspectorPanel({
   const setWhaleDataOpen = (key: string, open: boolean) =>
     setWhaleDataSectionsOpen((prev) => ({ ...prev, [key]: open }))
   const [internalDataSources, setInternalDataSources] = useState<BoardDataSource[]>([])
-  const [fieldMappingsByLayer, setFieldMappingsByLayer] = useState<
-    Record<string, DataFieldMapping[]>
-  >({})
 
   const [codeOpen, setCodeOpen] = useState(true)
   const [codeLocked, setCodeLocked] = useState(false)
@@ -13053,7 +13576,9 @@ export function InspectorPanel({
           : []
       : Array.isArray(persistedLayerScripts)
         ? persistedLayerScripts
-        : (scriptsByKey[targetId] ?? [])
+        : !selectedLayer && Array.isArray(scene.extensions)
+          ? scopeTwinExtensionsForTarget(scene.extensions, "__board__")
+          : (scriptsByKey[targetId] ?? [])
 
   const luaScriptsSerialized = JSON.stringify(
     scripts.map((s) => ({ id: s.id, code: s.code })),
@@ -13127,7 +13652,17 @@ export function InspectorPanel({
         widgetConfig: { ...selectedLayer.widgetConfig, tBarScripts: next } as EditableLayer["widgetConfig"],
       })
     } else {
-      setScriptsByKey((prev) => ({ ...prev, [targetId]: next }))
+      if (onUpdateTwinScene) {
+        onUpdateTwinScene(
+          (prev) => ({
+            ...prev,
+            extensions: mergeScopedTwinExtensions(prev.extensions, "__board__", next),
+          }),
+          "更新看板脚本",
+        )
+      } else {
+        setScriptsByKey((prev) => ({ ...prev, [targetId]: next }))
+      }
     }
   }
 
@@ -13242,9 +13777,28 @@ export function InspectorPanel({
     onUpdateLayer(id, applied)
   }
 
-  const fieldMappings = selectedLayer
-    ? (fieldMappingsByLayer[selectedLayer.id] ?? [])
-    : []
+  const fieldMappings: LayerFieldMapping[] =
+    stateResolvedLayer?.widgetConfig?.fieldMappings ??
+    selectedLayer?.widgetConfig?.fieldMappings ??
+    []
+
+  const updateLayerFieldMappings = (
+    updater: (prev: LayerFieldMapping[]) => LayerFieldMapping[],
+  ) => {
+    if (!selectedLayer) return
+    const nextMappings = updater(fieldMappings)
+    handleStateAwareUpdateLayer(selectedLayer.id, {
+      widgetConfig: {
+        ...(stateResolvedLayer?.widgetConfig ?? selectedLayer.widgetConfig),
+        fieldMappings: nextMappings,
+      },
+    })
+  }
+
+  const allAvailableSourceFields = useMemo(
+    () => collectAllDataSourceFields(effectiveDataSources),
+    [effectiveDataSources],
+  )
 
   const selectedLayerName = selectedLayer
     ? selectedLayer.name?.trim() || (isBoard ? "矩形" : "方块")
@@ -13774,26 +14328,34 @@ export function InspectorPanel({
         chartClickObject: rule.chartClickObject ?? "element",
         allItems: rule.allItems ?? "",
         cancelTrigger: rule.cancelTrigger === true,
+        excludeTransparent: rule.excludeTransparent === true,
+        audioNodeName: rule.audioNodeName ?? "",
       })
     )
     setInteractPopoverOpen(true)
   }
 
   function handleSaveInteractionDraft() {
+    const resolvedTarget = resolveInteractionTarget(objectTargets, interactDraft)
+    if (resolvedTarget === undefined) {
+      setInteractionError("请选择有效的组件或三维物体。")
+      return
+    }
+    if (interactDraft.action === "switch-camera" || interactDraft.action === "camera-preset-flyto") {
+      const { cameraId, presetId } = parseCameraActionTarget(interactDraft)
+      const cameras = [...(scene.cameras ?? []), ...scene.cuboids.flatMap(l => l.twinScene?.cameras ?? [])]
+      const camera = cameras.find(c => c.id === cameraId)
+      if (!camera || (presetId && !camera.presets?.some(p => p.id === presetId))) {
+        setInteractionError("请重新选择有效的相机和预设视角。")
+        return
+      }
+    }
     if (isTwin3dMode) {
       if (
         (interactDraft.trigger === "frustumEnter" || interactDraft.trigger === "frustumExit") &&
         !isFrustumTriggerAllowedForNode(activeTwinNode)
       ) {
         setInteractionError("当前节点不支持进入/离开相机可视范围检测。")
-        return
-      }
-      if (
-        (interactDraft.action === "switch-camera" ||
-          interactDraft.action === "camera-preset-flyto") &&
-        !interactDraft.target
-      ) {
-        setInteractionError("请选择目标相机。")
         return
       }
       if (
@@ -13815,8 +14377,6 @@ export function InspectorPanel({
       let error = ""
       if (action === "update-setting" && !interactionTextFields(targetLayer).some((field) => field.value === settingField)) {
         error = "请选择目标文本组件和要修改的字段。"
-      } else if (["show-layer", "hide-layer", "toggle-layer"].includes(action) && !targetLayer) {
-        error = "请选择目标组件。"
       } else if (action === "navigate-board" && !boards?.some((board) => board.id === target)) {
         error = "请选择目标看板。"
       } else if (action === "open-url" && (!interactionUrl(actionPayload))) {
@@ -13866,7 +14426,7 @@ export function InspectorPanel({
           ? interactDraft.eventName.trim() || undefined
           : undefined,
       action: interactDraft.action,
-      target: interactDraft.target,
+      target: resolvedTarget,
       targetStateId:
         interactDraft.action === "switch-state"
           ? interactDraft.targetStateId || effectiveStates[0]?.id || "default"
@@ -13887,6 +14447,14 @@ export function InspectorPanel({
           : undefined,
       cancelTrigger:
         isClickKind ? interactDraft.cancelTrigger === true : undefined,
+      excludeTransparent:
+        interactionLayer?.media?.kind === "image" && interactDraft.trigger === "click"
+          ? interactDraft.excludeTransparent === true
+          : undefined,
+      audioNodeName:
+        interactionLayer?.media?.kind === "audio" && interactDraft.trigger === "audioNodeReached"
+          ? interactDraft.audioNodeName?.trim() || interactionLayer.media.audioNodes?.[0]?.name || undefined
+          : undefined,
     }
 
     const autoCameraId =
@@ -14450,11 +15018,17 @@ export function InspectorPanel({
         if (nextLayer.panelBackground !== selectedLayer.panelBackground) {
           patch.panelBackground = nextLayer.panelBackground
         }
+        if (nextLayer.fontSize !== selectedLayer.fontSize) patch.fontSize = nextLayer.fontSize
+        if (nextLayer.borderColor !== selectedLayer.borderColor) patch.borderColor = nextLayer.borderColor
+        if (nextLayer.borderWidth !== selectedLayer.borderWidth) patch.borderWidth = nextLayer.borderWidth
+        if (nextLayer.borderRadius !== selectedLayer.borderRadius) patch.borderRadius = nextLayer.borderRadius
+        if (nextLayer.rotation !== selectedLayer.rotation) patch.rotation = nextLayer.rotation
         if (nextLayer.widgetConfig !== selectedLayer.widgetConfig) {
           patch.widgetConfig = nextLayer.widgetConfig
         }
         if (nextLayer.chart !== selectedLayer.chart) patch.chart = nextLayer.chart
         if (nextLayer.kit !== selectedLayer.kit) patch.kit = nextLayer.kit
+        if (nextLayer.media !== selectedLayer.media) patch.media = nextLayer.media
         if (Object.keys(patch).length > 0) {
           onUpdateLayer(selectedLayer.id, patch)
         }
@@ -14923,42 +15497,52 @@ export function InspectorPanel({
                   onCaptureWidgetCover={onCaptureWidgetCover}
                   onQuickAction={handleQuickAction}
                 />
-              ) : !stateResolvedLayer ? null : stateResolvedLayer.chart ? (
-                <ChartConfigPanel
-                  key={`${stateResolvedLayer.id}:${effectiveStateMode}`}
-                  layer={stateResolvedLayer}
-                  disabled={disabled}
-                  liveTransform={liveTransform}
-                  parentPanel={scene.cuboids.find((item) => item.id === stateResolvedLayer.parentId && isBoardGroupPanel(item))}
-                  boardPixelSize={[settings.widthPx, settings.heightPx]}
-                  onUpdateLayer={handleStateAwareUpdateLayer}
-                  onCaptureWidgetCover={onCaptureWidgetCover}
-                  dataConditions={projectDataConditions}
-                  onOpenDataConditionsModal={onOpenDataConditionsModal}
-                  onQuickAction={(action, field) => handleQuickAction(action, field)}
-                />
-              ) : (
-                <LayerStyleTab
-                  key={`${stateResolvedLayer.id}:${effectiveStateMode}`}
-                  layer={stateResolvedLayer}
-                  isBoard={isBoard}
-                  disabled={disabled}
-                  liveTransform={liveTransform}
-                  boardLayers={scene.cuboids}
-                  boardPixelSize={[settings.widthPx, settings.heightPx]}
-                  onSelectLayer={onSelectLayer}
-                  onConnectPipe={onConnectPipe}
-                  onUpdateLayer={handleStateAwareUpdateLayer}
-                  onCaptureWidgetCover={onCaptureWidgetCover}
-                  editingMap2dId={editingMap2dId}
-                  selectedMap2dTarget={selectedMap2dTarget}
-                  liveMap2dCamera={liveMap2dCamera}
-                  onCaptureMap2dCamera={onCaptureMap2dCamera}
-                  onJumpToMap2dPreset={onJumpToMap2dPreset}
-                  onDrillToMap2dRegion={onDrillToMap2dRegion}
-                  onOpenMap2dImageryImport={onOpenMap2dImageryImport}
-                  onSelectMap2dTool={onSelectMap2dTool}
-                />
+              ) : !stateResolvedLayer ? null : (
+                <>
+                  {stateResolvedLayer.chart ? (
+                    <ChartConfigPanel
+                      key={`${stateResolvedLayer.id}:${effectiveStateMode}`}
+                      layer={stateResolvedLayer}
+                      disabled={disabled}
+                      liveTransform={liveTransform}
+                      parentPanel={scene.cuboids.find((item) => item.id === stateResolvedLayer.parentId && isBoardGroupPanel(item))}
+                      boardPixelSize={[settings.widthPx, settings.heightPx]}
+                      onUpdateLayer={handleStateAwareUpdateLayer}
+                      onCaptureWidgetCover={onCaptureWidgetCover}
+                      dataConditions={projectDataConditions}
+                      onOpenDataConditionsModal={onOpenDataConditionsModal}
+                      onQuickAction={(action, field) => handleQuickAction(action, field)}
+                    />
+                  ) : (
+                    <LayerStyleTab
+                      key={`${stateResolvedLayer.id}:${effectiveStateMode}`}
+                      layer={stateResolvedLayer}
+                      isBoard={isBoard}
+                      disabled={disabled}
+                      liveTransform={liveTransform}
+                      boardLayers={scene.cuboids}
+                      boardPixelSize={[settings.widthPx, settings.heightPx]}
+                      onSelectLayer={onSelectLayer}
+                      onConnectPipe={onConnectPipe}
+                      onUpdateLayer={handleStateAwareUpdateLayer}
+                      onCaptureWidgetCover={onCaptureWidgetCover}
+                      editingMap2dId={editingMap2dId}
+                      selectedMap2dTarget={selectedMap2dTarget}
+                      liveMap2dCamera={liveMap2dCamera}
+                      onCaptureMap2dCamera={onCaptureMap2dCamera}
+                      onJumpToMap2dPreset={onJumpToMap2dPreset}
+                      onDrillToMap2dRegion={onDrillToMap2dRegion}
+                      onOpenMap2dImageryImport={onOpenMap2dImageryImport}
+                      onSelectMap2dTool={onSelectMap2dTool}
+                    />
+                  )}
+                  <SelectionTransferStyleSection
+                    key={`sel-highlight:${stateResolvedLayer.id}`}
+                    layer={stateResolvedLayer}
+                    disabled={disabled}
+                    onUpdateLayer={handleStateAwareUpdateLayer}
+                  />
+                </>
               )}
               </BoardLayoutModeProvider>
               </InspectorStateSectionProvider>
@@ -15009,9 +15593,17 @@ export function InspectorPanel({
                 onBatchDelete={(ruleIds) =>
                   updateRules((previous) => previous.filter((rule) => !ruleIds.includes(rule.id)))
                 }
+                objectTargets={objectTargets}
+                pickInteractionTarget={pickInteractionTarget}
+                hostLayers={hostLayers}
+                ownerSlotId={ownerSlotId}
+                onCommitSceneView={onCommitSceneView}
+                onOpenStationTour={onOpenStationTour}
                 onReplaceRules={(nextRules) => updateRules(() => nextRules)}
                 onReorderRule={handleReorderRule}
                 onToggleRuleOrder={handleToggleRuleOrder}
+                projectParams={projectParams}
+                dataSources={controlledDataSources}
               />
             </TabsContent>
 
@@ -15023,6 +15615,8 @@ export function InspectorPanel({
               {dynamicFieldsNode}
               {isTwin3dMode ? (
                 <TwinSceneDataTab
+                  hostLayers={hostLayers}
+                  onSaveReading={onSaveReading}
                   scene={scene}
                   selectedTwinTarget={selectedTwinTarget}
                   activeTwinNodeId={activeTwinNodeId}
@@ -15820,7 +16414,62 @@ export function InspectorPanel({
                 </div>
               ) : (
                 <>
-                  {selectedLayer.control ? (
+                  {selectedLayer.media ? (
+                    <InspectorSection
+                      title="数据联动"
+                      open={isWhaleDataOpen("media-linkage")}
+                      onOpenChange={(open) => setWhaleDataOpen("media-linkage", open)}
+                      onReset={() =>
+                        onUpdateLayer(selectedLayer.id, {
+                          widgetConfig: {
+                            ...selectedLayer.widgetConfig,
+                            linkageOut: false,
+                            linkageIn: false,
+                            linkageMode: "whitelist",
+                            linkageField: "",
+                          },
+                        })
+                      }
+                    >
+                      <FieldGroup className="gap-1.5 px-2.5 py-2">
+                        <Field orientation="horizontal" className="*:data-[slot=field-label]:flex-none">
+                          <FieldLabel htmlFor="media-linkage-out" className="w-[112px] text-xs font-normal text-[var(--editor-text-regular)]">
+                            联动其他组件
+                          </FieldLabel>
+                          <Switch
+                            id="media-linkage-out"
+                            size="sm"
+                            checked={Boolean(selectedLayer.widgetConfig?.linkageOut)}
+                            disabled={disabled || dataLocked}
+                            aria-label="联动其他组件"
+                            onCheckedChange={(linkageOut) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: { ...selectedLayer.widgetConfig, linkageOut },
+                              })
+                            }
+                          />
+                        </Field>
+                        <Field orientation="horizontal" className="*:data-[slot=field-label]:flex-none">
+                          <FieldLabel htmlFor="media-linkage-in" className="w-[112px] text-xs font-normal text-[var(--editor-text-regular)]">
+                            受其他组件联动
+                          </FieldLabel>
+                          <Switch
+                            id="media-linkage-in"
+                            size="sm"
+                            checked={Boolean(selectedLayer.widgetConfig?.linkageIn)}
+                            disabled={disabled || dataLocked}
+                            aria-label="受其他组件联动"
+                            onCheckedChange={(linkageIn) =>
+                              onUpdateLayer(selectedLayer.id, {
+                                widgetConfig: { ...selectedLayer.widgetConfig, linkageIn },
+                              })
+                            }
+                          />
+                        </Field>
+                      </FieldGroup>
+                    </InspectorSection>
+                  ) : null}
+                  {selectedLayer.control || selectedLayer.media ? (
                     <InspectorSection
                       title="选中传递"
                       open={isWhaleDataOpen("control-selection")}
@@ -15936,6 +16585,63 @@ export function InspectorPanel({
                       </div>
                     </InspectorSection>
                   ) : null}
+                  {selectedLayer.media ? (
+                    <InspectorSection
+                      title="数据筛选"
+                      open={isWhaleDataOpen("media-filter")}
+                      onOpenChange={(open) => setWhaleDataOpen("media-filter", open)}
+                      dimmed={
+                        selectedLayer.widgetConfig?.dataFilterEnabled !== undefined
+                          ? !selectedLayer.widgetConfig.dataFilterEnabled
+                          : (selectedLayer.widgetConfig?.dataFilterMode ?? "no-condition") === "no-condition"
+                      }
+                      switchControl={{
+                        checked:
+                          selectedLayer.widgetConfig?.dataFilterEnabled !== undefined
+                            ? Boolean(selectedLayer.widgetConfig.dataFilterEnabled)
+                            : (selectedLayer.widgetConfig?.dataFilterMode ?? "no-condition") !== "no-condition",
+                        disabled: disabled || dataLocked,
+                        ariaLabel: "数据筛选开关",
+                        onCheckedChange: (checked) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            widgetConfig: {
+                              ...selectedLayer.widgetConfig,
+                              dataFilterEnabled: checked,
+                              dataFilterMode: checked
+                                ? selectedLayer.widgetConfig?.dataFilterMode && selectedLayer.widgetConfig.dataFilterMode !== "no-condition"
+                                  ? selectedLayer.widgetConfig.dataFilterMode
+                                  : "data-row"
+                                : "no-condition",
+                            },
+                          }),
+                      }}
+                      onReset={() =>
+                        onUpdateLayer(selectedLayer.id, {
+                          widgetConfig: {
+                            ...selectedLayer.widgetConfig,
+                            dataFilterEnabled: false,
+                            dataFilterMode: "no-condition",
+                          },
+                        })
+                      }
+                    >
+                      <DataFilterConfigFields
+                        widgetConfig={selectedLayer.widgetConfig}
+                        dataSources={effectiveDataSources ?? []}
+                        dataConditions={projectDataConditions ?? []}
+                        disabled={disabled || dataLocked}
+                        modeAriaLabel="筛选方式"
+                        onPatch={(patch) =>
+                          onUpdateLayer(selectedLayer.id, {
+                            widgetConfig: {
+                              ...selectedLayer.widgetConfig,
+                              ...patch,
+                            },
+                          })
+                        }
+                      />
+                    </InspectorSection>
+                  ) : null}
                 <InspectorSection
                   title="数据条件字段"
                   open={isWhaleDataOpen("layer-condition-fields")}
@@ -16009,23 +16715,23 @@ export function InspectorPanel({
                   </div>
                 </InspectorSection>
                 <InspectorSection
-                  title="动态数据字段"
+                  title={
+                    (selectedLayer.media || selectedLayer.category === "text") &&
+                    Object.keys(activeOptionRoleMeta?.relatedFields ?? {}).length > 0
+                      ? "字段绑定"
+                      : "动态数据字段"
+                  }
                   open={dataOpen}
                   onOpenChange={setDataOpen}
                   locked={dataLocked}
                   onToggleLock={() => setDataLocked((v) => !v)}
-                  onReset={() =>
-                    setFieldMappingsByLayer((prev) => ({
-                      ...prev,
-                      [selectedLayer.id]: [],
-                    }))
-                  }
+                  onReset={() => updateLayerFieldMappings(() => [])}
                 >
                   <div className="flex flex-col gap-2.5 px-2.5 py-2">
                     {selectedLayer.media && (
                       <div className="flex items-center gap-1.5 rounded-[2px] border border-border bg-card px-2 py-1.5">
                         <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">
-                          媒体地址绑定：源字段值将替换组件媒体地址{selectedLayer.media.kind === "carousel" || selectedLayer.media.kind === "carouselVideo" ? "（多行文本按行拆分为地址列表）" : ""}
+                          媒体地址绑定：源字段值将替换组件媒体地址{selectedLayer.media.kind === "carousel" || selectedLayer.media.kind === "carouselVideo" ? "（多行记录自动聚合为轮播地址列表）" : ""}
                         </span>
                         <Button
                           type="button"
@@ -16034,24 +16740,219 @@ export function InspectorPanel({
                           disabled={disabled || dataLocked}
                           className="h-6 shrink-0 rounded-[2px] px-2 text-[11px]"
                           onClick={() =>
-                            setFieldMappingsByLayer((prev) => ({
+                            updateLayerFieldMappings((prev) => [
                               ...prev,
-                              [selectedLayer.id]: [
-                                ...(prev[selectedLayer.id] ?? []),
-                                {
-                                  id: makeLocalId("map"),
-                                  sourceField: "",
-                                  targetProp: "media.srcs",
-                                  defaultValue: "",
-                                },
-                              ],
-                            }))
+                              {
+                                id: makeLocalId("map"),
+                                sourceId: allAvailableSourceFields[0]?.sourceId,
+                                tableId: allAvailableSourceFields[0]?.tableId,
+                                sourceField: allAvailableSourceFields[0]?.token ?? "",
+                                targetProp: "media.srcs",
+                                defaultValue: "",
+                              },
+                            ])
                           }
                         >
                           绑定媒体地址
                         </Button>
                       </div>
                     )}
+
+                    {(selectedLayer.presetId === "text-table" ||
+                      selectedLayer.presetId === "text-table-index" ||
+                      selectedLayer.presetId === "text-report" ||
+                      selectedLayer.presetId === "text-word-cloud") && (() => {
+                      const binding = stateResolvedLayer?.widgetConfig?.dataBinding
+                      const boundSource = effectiveDataSources.find((d) => d.id === binding?.sourceId)
+                      const boundTables = boundSource?.tables ?? []
+                      const activeTbl =
+                        boundTables.find((t) => t.id === binding?.tableId || t.name === binding?.tableId) ??
+                        boundTables[0]
+                      const tblCols = (() => {
+                        const set = new Set<string>()
+                        if (Array.isArray(activeTbl?.columns)) {
+                          for (const c of activeTbl.columns) {
+                            const n = typeof c === "string" ? c : (c as { name?: string })?.name
+                            if (n) set.add(n)
+                          }
+                        }
+                        for (const r of activeTbl?.rows ?? []) {
+                          if (r && typeof r === "object") {
+                            for (const k of Object.keys(r as Record<string, unknown>)) set.add(k)
+                          }
+                        }
+                        return [...set]
+                      })()
+                      const patchBinding = (
+                        patch: Partial<NonNullable<WidgetConfig["dataBinding"]>>,
+                      ) => {
+                        handleStateAwareUpdateLayer(selectedLayer.id, {
+                          widgetConfig: {
+                            ...(stateResolvedLayer?.widgetConfig ?? selectedLayer.widgetConfig),
+                            dataBinding: {
+                              ...binding,
+                              ...patch,
+                            },
+                          },
+                        })
+                      }
+                      return (
+                        <div className="flex flex-col gap-1.5 rounded-[2px] border border-border bg-card p-2">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-medium text-foreground">
+                              {selectedLayer.presetId === "text-word-cloud"
+                                ? "词云外部数据表绑定"
+                                : "表格外部数据表绑定"}
+                            </span>
+                            {binding?.sourceId ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                disabled={disabled || dataLocked}
+                                className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                                onClick={() =>
+                                  handleStateAwareUpdateLayer(selectedLayer.id, {
+                                    widgetConfig: {
+                                      ...(stateResolvedLayer?.widgetConfig ?? selectedLayer.widgetConfig),
+                                      dataBinding: undefined,
+                                    },
+                                  })
+                                }
+                              >
+                                解绑
+                              </Button>
+                            ) : null}
+                          </div>
+                          <Select
+                            value={binding?.sourceId || "__none__"}
+                            disabled={disabled || dataLocked}
+                            onValueChange={(val) => {
+                              if (val === "__none__") {
+                                handleStateAwareUpdateLayer(selectedLayer.id, {
+                                  widgetConfig: {
+                                    ...(stateResolvedLayer?.widgetConfig ?? selectedLayer.widgetConfig),
+                                    dataBinding: undefined,
+                                  },
+                                })
+                                return
+                              }
+                              const ds = effectiveDataSources.find((d) => d.id === val)
+                              const firstTbl = ds?.tables?.[0]
+                              const firstCols = firstTbl?.rows?.[0]
+                                ? Object.keys(firstTbl.rows[0] as Record<string, unknown>)
+                                : (firstTbl?.columns ?? []).map((c) =>
+                                    typeof c === "string" ? c : String((c as { name?: string })?.name ?? ""),
+                                  )
+                              patchBinding({
+                                sourceId: val,
+                                tableId: firstTbl?.id,
+                                columns: undefined,
+                                ...(selectedLayer.presetId === "text-word-cloud"
+                                  ? {
+                                      wordField: firstCols[0] ?? "",
+                                      weightField: firstCols[1] ?? "",
+                                    }
+                                  : {}),
+                              })
+                            }}
+                          >
+                            <SelectTrigger
+                              aria-label="绑定外部数据源"
+                              className="h-6 w-full rounded-[2px] px-1.5 text-xs data-[size=sm]:h-6"
+                            >
+                              <SelectValue placeholder="选择公共数据源..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__" className="text-xs">不绑定（使用静态数据）</SelectItem>
+                              {effectiveDataSources.map((ds) => (
+                                <SelectItem key={ds.id} value={ds.id} className="text-xs">
+                                  {ds.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {boundTables.length > 1 && (
+                            <Select
+                              value={activeTbl?.id ?? ""}
+                              disabled={disabled || dataLocked}
+                              onValueChange={(tid) => {
+                                const nextTbl = boundTables.find((t) => t.id === tid)
+                                const nextCols = nextTbl?.rows?.[0]
+                                  ? Object.keys(nextTbl.rows[0] as Record<string, unknown>)
+                                  : []
+                                patchBinding({
+                                  tableId: tid,
+                                  columns: undefined,
+                                  ...(selectedLayer.presetId === "text-word-cloud"
+                                    ? {
+                                        wordField: nextCols[0] ?? "",
+                                        weightField: nextCols[1] ?? "",
+                                      }
+                                    : {}),
+                                })
+                              }}
+                            >
+                              <SelectTrigger
+                                aria-label="绑定数据表或工作表"
+                                className="h-6 w-full rounded-[2px] px-1.5 text-xs data-[size=sm]:h-6"
+                              >
+                                <SelectValue placeholder="选择数据表 / Sheet" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {boundTables.map((t) => (
+                                  <SelectItem key={t.id} value={t.id} className="text-xs">
+                                    {t.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          )}
+                          {selectedLayer.presetId === "text-word-cloud" && tblCols.length > 0 && (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <Select
+                                value={binding?.wordField || tblCols[0] || ""}
+                                disabled={disabled || dataLocked}
+                                onValueChange={(v) => patchBinding({ wordField: v })}
+                              >
+                                <SelectTrigger
+                                  aria-label="词集字段"
+                                  className="h-6 rounded-[2px] px-1.5 text-xs data-[size=sm]:h-6"
+                                >
+                                  <SelectValue placeholder="词集字段" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {tblCols.map((col) => (
+                                    <SelectItem key={col} value={col} className="text-xs">
+                                      词: {col}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <Select
+                                value={binding?.weightField || tblCols[1] || ""}
+                                disabled={disabled || dataLocked}
+                                onValueChange={(v) => patchBinding({ weightField: v })}
+                              >
+                                <SelectTrigger
+                                  aria-label="词频字段"
+                                  className="h-6 rounded-[2px] px-1.5 text-xs data-[size=sm]:h-6"
+                                >
+                                  <SelectValue placeholder="词频字段" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {tblCols.map((col) => (
+                                    <SelectItem key={col} value={col} className="text-xs">
+                                      频: {col}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()}
 
                     {fieldMappings.map((mapping) => (
                       <div
@@ -16062,22 +16963,75 @@ export function InspectorPanel({
                           <Input
                             value={mapping.sourceField}
                             disabled={disabled || dataLocked}
-                            placeholder="源字段 (如 value)"
+                            placeholder="源字段 (如 数据源.表.列)"
+                            aria-label="映射源字段"
                             className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
                             onChange={(event) => {
                               const sourceField = event.target.value
-                              setFieldMappingsByLayer((prev) => ({
-                                ...prev,
-                                [selectedLayer.id]: (
-                                  prev[selectedLayer.id] ?? []
-                                ).map((m) =>
+                              const matched = allAvailableSourceFields.find(
+                                (f) => f.token === sourceField || f.fieldName === sourceField,
+                              )
+                              updateLayerFieldMappings((prev) =>
+                                prev.map((m) =>
                                   m.id === mapping.id
-                                    ? { ...m, sourceField }
-                                    : m
+                                    ? {
+                                        ...m,
+                                        sourceField,
+                                        sourceId: matched?.sourceId ?? m.sourceId,
+                                        tableId: matched?.tableId ?? m.tableId,
+                                      }
+                                    : m,
                                 ),
-                              }))
+                              )
                             }}
                           />
+                          {allAvailableSourceFields.length > 0 && (
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon-xs"
+                                  disabled={disabled || dataLocked}
+                                  title="从公共数据源选择字段"
+                                  aria-label="选择数据源字段"
+                                  className="size-6 shrink-0 rounded-[2px]"
+                                >
+                                  <ExternalLink className="size-3" aria-hidden="true" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent align="end" className="w-56 p-1">
+                                <div className="flex max-h-48 flex-col overflow-y-auto">
+                                  {allAvailableSourceFields.map((f) => (
+                                    <button
+                                      key={`${f.sourceId}:${f.tableId ?? f.tableName ?? ""}:${f.fieldName}`}
+                                      type="button"
+                                      onClick={() =>
+                                        updateLayerFieldMappings((prev) =>
+                                          prev.map((m) =>
+                                            m.id === mapping.id
+                                              ? {
+                                                  ...m,
+                                                  sourceField: f.token,
+                                                  sourceId: f.sourceId,
+                                                  tableId: f.tableId,
+                                                }
+                                              : m,
+                                          ),
+                                        )
+                                      }
+                                      className="flex items-center justify-between rounded-[2px] px-2 py-1 text-left text-xs hover:bg-secondary"
+                                    >
+                                      <span className="truncate">{f.token}</span>
+                                      <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
+                                        {String(f.sampleVal ?? "")}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          )}
                           <Button
                             type="button"
                             variant="ghost"
@@ -16085,12 +17039,9 @@ export function InspectorPanel({
                             disabled={disabled || dataLocked}
                             aria-label="删除字段映射"
                             onClick={() =>
-                              setFieldMappingsByLayer((prev) => ({
-                                ...prev,
-                                [selectedLayer.id]: (
-                                  prev[selectedLayer.id] ?? []
-                                ).filter((m) => m.id !== mapping.id),
-                              }))
+                              updateLayerFieldMappings((prev) =>
+                                prev.filter((m) => m.id !== mapping.id),
+                              )
                             }
                           >
                             <Trash2 aria-hidden="true" />
@@ -16100,42 +17051,59 @@ export function InspectorPanel({
                           <Input
                             value={mapping.targetProp}
                             disabled={disabled || dataLocked}
-                            placeholder="绑定属性"
+                            placeholder="绑定属性 (如 value/title/media.srcs)"
+                            aria-label="映射目标属性"
+                            list={`dt-target-props-${selectedLayer.id}`}
                             className="h-6 rounded-[2px] px-1.5 text-xs"
                             onChange={(event) => {
                               const targetProp = event.target.value
-                              setFieldMappingsByLayer((prev) => ({
-                                ...prev,
-                                [selectedLayer.id]: (
-                                  prev[selectedLayer.id] ?? []
-                                ).map((m) =>
-                                  m.id === mapping.id ? { ...m, targetProp } : m
+                              updateLayerFieldMappings((prev) =>
+                                prev.map((m) =>
+                                  m.id === mapping.id ? { ...m, targetProp } : m,
                                 ),
-                              }))
+                              )
                             }}
                           />
                           <Input
-                            value={mapping.defaultValue}
+                            value={mapping.defaultValue ?? ""}
                             disabled={disabled || dataLocked}
                             placeholder="默认值"
+                            aria-label="映射默认值"
                             className="h-6 rounded-[2px] px-1.5 text-xs"
                             onChange={(event) => {
                               const defaultValue = event.target.value
-                              setFieldMappingsByLayer((prev) => ({
-                                ...prev,
-                                [selectedLayer.id]: (
-                                  prev[selectedLayer.id] ?? []
-                                ).map((m) =>
-                                  m.id === mapping.id
-                                    ? { ...m, defaultValue }
-                                    : m
+                              updateLayerFieldMappings((prev) =>
+                                prev.map((m) =>
+                                  m.id === mapping.id ? { ...m, defaultValue } : m,
                                 ),
-                              }))
+                              )
                             }}
                           />
                         </div>
                       </div>
                     ))}
+                    <datalist id={`dt-target-props-${selectedLayer.id}`}>
+                      {selectedLayer.media ? (
+                        <>
+                          <option value="media.srcs">媒体地址</option>
+                          <option value="image-selected">选中图片</option>
+                          <option value="contrast">对比度</option>
+                          <option value="saturate">饱和度</option>
+                          <option value="brightness">亮度</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="value">数值</option>
+                          <option value="title">标题</option>
+                          <option value="unit">单位</option>
+                          <option value="trend">变化幅度</option>
+                          <option value="content">文本内容</option>
+                          <option value="text">文本</option>
+                          <option value="color">文字颜色</option>
+                          <option value="fontSize">字号</option>
+                        </>
+                      )}
+                    </datalist>
 
                     <Button
                       type="button"
@@ -16143,26 +17111,89 @@ export function InspectorPanel({
                       size="sm"
                       disabled={disabled || dataLocked}
                       className="h-7 w-full rounded-[2px] border-dashed"
-                      onClick={() =>
-                        setFieldMappingsByLayer((prev) => ({
+                      onClick={() => {
+                        const defaultTarget = selectedLayer.media
+                          ? "media.srcs"
+                          : selectedLayer.presetId === "text-metric" ||
+                              selectedLayer.presetId === "text-flip-counter" ||
+                              selectedLayer.presetId === "text-change-up" ||
+                              selectedLayer.presetId === "text-change-down"
+                            ? "value"
+                            : "content"
+                        updateLayerFieldMappings((prev) => [
                           ...prev,
-                          [selectedLayer.id]: [
-                            ...(prev[selectedLayer.id] ?? []),
-                            {
-                              id: makeLocalId("field"),
-                              sourceField: "value",
-                              targetProp: "text",
-                              defaultValue: "0",
-                            },
-                          ],
-                        }))
-                      }
+                          {
+                            id: makeLocalId("field"),
+                            sourceId: allAvailableSourceFields[0]?.sourceId,
+                            tableId: allAvailableSourceFields[0]?.tableId,
+                            sourceField: allAvailableSourceFields[0]?.token ?? "value",
+                            targetProp: defaultTarget,
+                            defaultValue: "",
+                          },
+                        ])
+                      }}
                     >
                       <Plus data-icon="inline-start" aria-hidden="true" />
                       添加字段映射
                     </Button>
                   </div>
                 </InspectorSection>
+                {(selectedLayer.media || selectedLayer.category === "text" || selectedLayer.control) ? (
+                  <InspectorSection
+                    title="看板公共数据"
+                    open={isWhaleDataOpen("media-public-data")}
+                    onOpenChange={(open) => setWhaleDataOpen("media-public-data", open)}
+                    onReset={() => updateEffectiveDataSources([])}
+                  >
+                    <div className="flex flex-col gap-2 px-2.5 py-2">
+                      <div className="grid grid-cols-2 overflow-hidden rounded-[2px] border border-border text-[11px]">
+                        <span className="bg-primary/15 px-2 py-1 text-center font-medium text-primary">看板公共数据</span>
+                        <span className="bg-card px-2 py-1 text-center text-muted-foreground">组件自有数据</span>
+                      </div>
+                      {effectiveDataSources.length === 0 ? (
+                        <div className="rounded-[2px] border border-dashed border-border py-2.5 text-center text-[11px] text-muted-foreground">
+                          暂无公共数据，点击下方添加数据
+                        </div>
+                      ) : (
+                        effectiveDataSources.map((ds) => (
+                          <div
+                            key={ds.id}
+                            className="flex items-center justify-between gap-1.5 rounded-[2px] border border-border bg-card px-2 py-1.5 text-xs"
+                          >
+                            <span className="truncate font-medium text-foreground">{ds.name}</span>
+                            <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                              {ds.connectorType ?? ds.type}
+                            </Badge>
+                          </div>
+                        ))
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={disabled || dataLocked}
+                          className="h-6 flex-1 rounded-[2px] border-dashed"
+                          onClick={() => onOpenDataSourceModal?.("add")}
+                        >
+                          <Database data-icon="inline-start" aria-hidden="true" />
+                          添加数据
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          disabled={disabled}
+                          className="h-6 rounded-[2px]"
+                          onClick={() => onRefreshData?.()}
+                        >
+                          <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                          刷新数据
+                        </Button>
+                      </div>
+                    </div>
+                  </InspectorSection>
+                ) : null}
                 </>
               )}
             </TabsContent>
@@ -17682,13 +18713,17 @@ export function InspectorPanel({
                       : selectedLayer
                         ? isWhaleTwinLayer(selectedLayer)
                           ? kitMetadata?.title || "鲸孪生"
-                          : kitMetadata?.title || selectedLayerName
+                          : selectedLayer.media
+                            ? MEDIA_WIDGET_META[selectedLayer.media.kind]?.typeLabel ?? selectedLayerName
+                            : kitMetadata?.title || selectedLayerName
                         : "看板"}
                   </dd>
                   <dt className="text-muted-foreground">版本</dt>
                   <dd className="tabular-nums text-card-foreground">
                     {isTwin3dMode || (selectedLayer && isWhaleTwinLayer(selectedLayer)) ? (
                       "4.7.14"
+                    ) : selectedLayer?.media ? (
+                      MEDIA_WIDGET_META[selectedLayer.media.kind]?.version ?? "0.1.0"
                     ) : kitMetadata ? (
                       kitMetadata.version ?? "-"
                     ) : !selectedLayer ? (
@@ -18015,11 +19050,29 @@ export function InspectorPanel({
           scope={isComponentStateScope ? "component" : "board"}
           states={effectiveStates}
           activeStateId={effectiveStateMode}
+          liveMatchedStateId={
+            stateModalState.open
+              ? (() => {
+                  const ctx = buildConditionContext({
+                    dataSources: effectiveDataSources,
+                    dataConditions: projectDataConditions,
+                    projectParams,
+                  })
+                  const evalRows =
+                    isComponentStateScope && selectedLayer
+                      ? extractLayerRowsForStateEval(selectedLayer, [], effectiveDataSources)
+                      : []
+                  const list = buildAutoSwitchConfigList(effectiveStates, effectiveStateConfigs)
+                  return evaluateStateConditions(list, evalRows, ctx) ?? undefined
+                })()
+              : undefined
+          }
           initialSelectedStateId={stateModalState.selectedId}
           startWithNewState={stateModalState.startWithNew}
           stateConfigs={effectiveStateConfigs}
           boardStates={states}
           projectDataConditions={projectDataConditions}
+          dataSources={effectiveDataSources}
           conditionFieldOptions={conditionFieldOptions}
           disabled={disabled}
           onOpenDataConditionsModal={onOpenDataConditionsModal}

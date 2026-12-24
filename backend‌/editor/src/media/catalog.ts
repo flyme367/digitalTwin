@@ -19,6 +19,85 @@ export type MediaPostProcess = {
 
 export type MediaProtocol = "hls" | "rtsp" | "rtmp" | "flv"
 
+export type MediaAudioNode = {
+  id: string
+  name: string
+  timeSec: number
+}
+
+export const DEFAULT_MONITOR_HLS_URL = ""
+
+export const MEDIA_WIDGET_META: Record<
+  MediaKind,
+  { typeLabel: string; version: string; docSlug: string; docUrl: string }
+> = {
+  image: {
+    typeLabel: "图片",
+    version: "0.1.0",
+    docSlug: "image",
+    docUrl: "https://www.shanhaibi.com/docs/v1/qr4pw8ev8dfiv2cm/",
+  },
+  video: {
+    typeLabel: "视频",
+    version: "0.1.1",
+    docSlug: "video",
+    docUrl: "https://www.shanhaibi.com/docs/v1/xg5c5qfyml34i6gs/",
+  },
+  monitor: {
+    typeLabel: "监控",
+    version: "0.1.1",
+    docSlug: "monitor",
+    docUrl: "https://www.shanhaibi.com/docs/v1/gszgs6gh9xgy4187/",
+  },
+  carousel: {
+    typeLabel: "轮播图",
+    version: "0.1.0",
+    docSlug: "carousel",
+    docUrl: "https://www.shanhaibi.com/docs/v1/gvt52t2uvrlygsei/",
+  },
+  carouselVideo: {
+    typeLabel: "轮播视频",
+    version: "0.1.0",
+    docSlug: "carousel-video",
+    docUrl: "https://www.shanhaibi.com/docs/v1/kh69770sxfnvbbyv/",
+  },
+  pdf: {
+    typeLabel: "PDF",
+    version: "0.1.1",
+    docSlug: "pdf",
+    docUrl: "https://www.shanhaibi.com/docs/v1/sggqmtw1iso2uafv/",
+  },
+  audio: {
+    typeLabel: "音频",
+    version: "0.1.1",
+    docSlug: "audio",
+    docUrl: "https://www.shanhaibi.com/docs/v1/pg77p7xw0etescd6/",
+  },
+}
+
+/** 山海鲸 v4.7.14 基础PDF 按钮字体下拉列表。 */
+export const MEDIA_PDF_FONT_FAMILIES = [
+  "系统默认字体",
+  "Noto Sans CJK SC",
+  "Noto Serif CJK SC",
+  "Microsoft YaHei",
+  "仿宋",
+  "宋体",
+  "幼圆",
+  "微软雅黑",
+  "新宋体",
+  "方正小标宋简体",
+  "楷体",
+  "汉仪中黑",
+  "等线",
+  "隶书",
+  "黑体",
+  "PingFang SC",
+  "DejaVu Sans",
+  "DejaVu Sans Mono",
+  "DejaVu Serif",
+] as const
+
 export type MediaState = {
   kind: MediaKind
   /** 图片/视频/音频单地址；轮播图/轮播视频为地址列表。 */
@@ -75,13 +154,32 @@ export type MediaState = {
   autoSize?: boolean
   /** 组件封面（截屏 dataURL，仅存储与面板展示）。 */
   coverDataUrl?: string
-  // 边框/背景/响应式（山海鲸公共组）
+  /** 外部图片加载失败或跨域时的自定义占位图地址 (`DEF-IMG-05`). */
+  fallbackSrc?: string
+  /** 视频首帧封面图地址 (`DEF-VID-04`). */
+  posterSrc?: string
+  /** 轮播项标题与跳转链接 (`DEF-CAR-04`). */
+  itemTitles?: string[]
+  itemLinks?: string[]
+  /** RTSP/RTMP 转流网关地址模板，支持 `{url}` 占位符 (`DEF-MON-03`). */
+  transcodeGatewayUrl?: string
+  /** PDF 缩放倍数 / 自动翻页秒数 / 下载按钮开关 (`DEF-PDF-03`). */
+  pdfZoom?: number
+  pdfAutoFlipSec?: number
+  pdfShowDownload?: boolean
+  // 边框/背景/点九/响应式（山海鲸公共组）
+  showBorder?: boolean
   borderStyle?: "solid" | "dashed" | "dotted" | "none"
+  showBackground?: boolean
   backgroundSrc?: string
   backgroundFit?: "stretch" | "tile" | "none"
+  useNinePatch?: boolean
+  ninePatch?: [number, number, number, number]
   backgroundBlur?: number
-  responsiveX?: "left" | "right" | "center" | "left-right" | "scale"
-  responsiveY?: "top" | "bottom" | "middle" | "top-bottom" | "scale"
+  responsiveX?: "left" | "right" | "center" | "both" | "left-right" | "scale"
+  responsiveY?: "top" | "bottom" | "middle" | "both" | "top-bottom" | "scale"
+  // 音频交互节点设置
+  audioNodes?: MediaAudioNode[]
   // 基础 PDF
   loadingColor?: string
   pdfButtonSize?: number
@@ -127,15 +225,15 @@ export const MEDIA_EASING_CHOICES = [
   ["slowInOut", "慢动作进入并离开"],
 ] as const
 
-/** 山海鲸默认尺寸：图片/视频/监控/轮播 480×270，PDF 480×360，音频 360×72。 */
+/** 山海鲸 v4.7.14 实测默认尺寸：图片/视频/监控/轮播图/轮播视频 200×200，PDF 1047×586，音频 457×54。 */
 export const MEDIA_DEFAULT_SIZE: Record<MediaKind, readonly [number, number]> = {
-  image: [480, 270],
-  video: [480, 270],
-  monitor: [480, 270],
-  carousel: [480, 270],
-  carouselVideo: [480, 270],
-  pdf: [480, 360],
-  audio: [360, 72],
+  image: [200, 200],
+  video: [200, 200],
+  monitor: [200, 200],
+  carousel: [200, 200],
+  carouselVideo: [200, 200],
+  pdf: [1047, 586],
+  audio: [457, 54],
 }
 
 export function isMediaKind(value: unknown): value is MediaKind {
@@ -168,13 +266,21 @@ export const DEFAULT_POST_PROCESS: MediaPostProcess = {
   contrast: 1, saturate: 1, brightness: 1, hue: 0, blur: 0,
 }
 
-/** 山海鲸实机默认值矩阵（对照 data-wind mediaCatalog.test.ts）。 */
-export function defaultMediaState(kind: MediaKind, sampleSrcs: string[]): MediaState {
+/** 山海鲸 v4.7.14 实机默认值矩阵（含向后兼容读取字段）。 */
+export function defaultMediaState(kind: MediaKind, sampleSrcs: string[] = []): MediaState {
   const base: MediaState = {
     kind,
     postProcess: { ...DEFAULT_POST_PROCESS },
-    loaded: true,
     passThrough: false,
+    showBorder: false,
+    borderStyle: "solid",
+    showBackground: false,
+    backgroundFit: "tile",
+    useNinePatch: false,
+    ninePatch: [10, 10, 10, 10],
+    backgroundBlur: 0,
+    responsiveX: "left",
+    responsiveY: "top",
   }
   switch (kind) {
     case "image":
@@ -225,7 +331,7 @@ export function defaultMediaState(kind: MediaKind, sampleSrcs: string[]): MediaS
         buttonHeight: 10,
         buttonColor: "#ffffff",
         buttonRadius: 0,
-        arrows: "always",
+        arrows: "never",
         playAnimation: true,
         animType: "slide",
         animLoop: true,
@@ -235,32 +341,33 @@ export function defaultMediaState(kind: MediaKind, sampleSrcs: string[]): MediaS
       return {
         ...base,
         srcs: sampleSrcs,
-        preload: false,
         autoplay: true,
-        loop: true,
-        loopStart: 0,
-        playbackRate: 1,
         muted: true,
         hideControls: false,
-        playMode: "pauseResume",
       }
     case "audio":
       return {
         ...base,
         srcs: sampleSrcs,
         transparentBlack: false,
-        autoplay: false,
+        autoplay: true,
         startTime: 0,
         volume: 100,
         loop: true,
         playbackRate: 1,
         hideControls: false,
         playMode: "pauseResume",
+        audioNodes: [{ id: "node-1", name: "节点1", timeSec: 0 }],
       }
-    case "monitor":
+    case "monitor": {
+      const initialHls = sampleSrcs[0] ?? DEFAULT_MONITOR_HLS_URL
       return {
         ...base,
-        srcs: sampleSrcs,
+        srcs: sampleSrcs.length ? sampleSrcs : initialHls ? [initialHls] : [],
+        hlsSrc: initialHls,
+        rtspSrc: "rtsp://",
+        rtmpSrc: "rtmp://",
+        flvSrc: "",
         protocol: "hls",
         rtspTransport: "tcp",
         h265: false,
@@ -275,13 +382,14 @@ export function defaultMediaState(kind: MediaKind, sampleSrcs: string[]): MediaS
         autoSize: false,
         muted: true,
       }
+    }
     case "pdf":
       return {
         ...base,
         srcs: sampleSrcs,
         loadingColor: "#333333",
         pdfButtonSize: 30,
-        buttonFont: { family: "", size: 14, color: "#ffffff", bold: false, italic: false, underline: false, strike: false },
+        buttonFont: { family: "系统默认字体", size: 30, color: "#ffffff", bold: false, italic: false, underline: false, strike: false },
         clickNext: false,
       }
   }

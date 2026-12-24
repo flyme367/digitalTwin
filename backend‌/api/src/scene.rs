@@ -1975,6 +1975,18 @@ pub(crate) fn rewrite_dtpj_runtime_json<T, F>(
 where
     F: FnOnce(&[DtpjBoardMeta], &mut Vec<serde_json::Value>) -> Result<T, ApiError>,
 {
+    rewrite_dtpj_runtime_json_inner(src_bytes, draft_revision_override, false, mutate)
+}
+
+fn rewrite_dtpj_runtime_json_inner<T, F>(
+    src_bytes: &[u8],
+    draft_revision_override: &str,
+    strip_guest_password: bool,
+    mutate: F,
+) -> Result<(Vec<u8>, T), ApiError>
+where
+    F: FnOnce(&[DtpjBoardMeta], &mut Vec<serde_json::Value>) -> Result<T, ApiError>,
+{
     let src = validate_dtpj(src_bytes)?;
     let (boards_meta, mut runtimes) = extract_dtpj_runtime_json(src_bytes)?;
     let outcome = mutate(&boards_meta, &mut runtimes)?;
@@ -2025,7 +2037,15 @@ where
     }
     let runtime_off = Some(fbb.create_vector(&runtime_offsets));
 
-    let deployment_off = src.deployment().map(|dep| copy_deployment(&mut fbb, &dep));
+    let deployment_off = src.deployment().map(|dep| {
+        if strip_guest_password {
+            let mut owned = deployment_to_owned(&dep);
+            owned.guest_password = None;
+            encode_owned_deployment(&mut fbb, &owned)
+        } else {
+            copy_deployment(&mut fbb, &dep)
+        }
+    });
     let assets_off = src.assets().map(|assets| {
         let copied: Vec<_> = assets
             .iter()
@@ -2075,6 +2095,316 @@ where
     let out = fbb.finished_data().to_vec();
     let _ = validate_dtpj(&out)?;
     Ok((out, outcome))
+}
+
+const PUBLIC_SECRET_KEYS_CANONICAL: &[&str] = &[
+    "password",
+    "passwd",
+    "pass",
+    "pwd",
+    "dbpassword",
+    "token",
+    "accesstoken",
+    "refreshtoken",
+    "bearertoken",
+    "idtoken",
+    "authtoken",
+    "tokensecret",
+    "orgtoken",
+    "secret",
+    "secretkey",
+    "sharedsecret",
+    "hmacsecret",
+    "jwtsecret",
+    "oauthtoken",
+    "oauthtokensecret",
+    "clientsecret",
+    "webhooksecret",
+    "appsecret",
+    "accesskey",
+    "appkey",
+    "privatekey",
+    "privatekeypem",
+    "clientkey",
+    "tlskey",
+    "sshkey",
+    "cacert",
+    "cert",
+    "pem",
+    "signingkey",
+    "apikey",
+    "xapikey",
+    "consumerkey",
+    "consumersecret",
+    "authorization",
+    "proxyauthorization",
+    "cookie",
+    "setcookie",
+    "headervalue",
+    "auth",
+    "authheader",
+    "authconfig",
+    "basicauth",
+    "credentials",
+    "credential",
+    "headers",
+    "headerlist",
+    "requestheaders",
+    "extraheaders",
+    "customheaders",
+    "variables",
+    "prescript",
+    "postscript",
+    "sqlitebytes",
+    "sqlitebase64",
+    "connectionstring",
+    "connstr",
+    "dsn",
+    "jdbcurl",
+    "mongouri",
+    "redisurl",
+    "dburl",
+    "baseurl",
+    "apiurl",
+    "webhookurl",
+    "writebackurl",
+    "wsurl",
+    "sourceurl",
+    "serverurl",
+    "bridgeurl",
+    "urltemplate",
+    "host",
+    "hostname",
+    "dbhost",
+    "addr",
+    "address",
+    "ip",
+    "server",
+    "port",
+    "dbport",
+    "username",
+    "user",
+    "dbuser",
+    "sql",
+    "rawsql",
+    "sqlquery",
+    "flux",
+    "fluxquery",
+    "query",
+    "querytext",
+    "statement",
+    "endpoint",
+    "uri",
+    "url",
+];
+
+fn canonical_key(key: &str) -> String {
+    key.trim()
+        .bytes()
+        .filter(|b| !matches!(b, b'_' | b'-' | b' ' | b'.'))
+        .map(|b| b.to_ascii_lowercase() as char)
+        .collect()
+}
+
+fn is_sensitive_public_key(key: &str) -> bool {
+    let norm = canonical_key(key);
+    PUBLIC_SECRET_KEYS_CANONICAL.iter().any(|k| *k == norm)
+}
+
+fn is_sensitive_header_name(name: &str) -> bool {
+    let norm = canonical_key(name);
+    norm.contains("auth")
+        || norm.contains("cookie")
+        || norm.contains("token")
+        || norm.contains("secret")
+        || norm.contains("apikey")
+        || norm.contains("signature")
+        || norm.contains("key")
+}
+
+fn sanitize_public_json_map(map: &mut serde_json::Map<String, serde_json::Value>) {
+    // Redact `{ key/name: "Authorization", value: "Bearer ..." }` style header-pair objects.
+    let pair_name = map
+        .get("key")
+        .or_else(|| map.get("name"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    if let Some(name) = pair_name
+        && map.contains_key("value")
+        && is_sensitive_header_name(&name)
+    {
+        map.remove("value");
+    }
+
+    let keys_to_remove: Vec<String> = map
+        .keys()
+        .filter(|k| is_sensitive_public_key(k))
+        .cloned()
+        .collect();
+    for key in keys_to_remove {
+        map.remove(&key);
+    }
+    for value in map.values_mut() {
+        sanitize_public_json_value(value);
+    }
+}
+
+fn sanitize_public_json_value(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => sanitize_public_json_map(map),
+        serde_json::Value::Array(items) => {
+            for item in items {
+                sanitize_public_json_value(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn sanitize_public_data_source(source: &mut serde_json::Value) {
+    let Some(obj) = source.as_object_mut() else {
+        return;
+    };
+    let source_type = obj
+        .get("connectorType")
+        .or_else(|| obj.get("type"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let preserved_endpoint = if source_type == "postmessage"
+        || source_type == "static"
+        || source_type == "json"
+    {
+        obj.get("endpoint")
+            .and_then(serde_json::Value::as_str)
+            .filter(|ep| !ep.contains('?') && !ep.contains('@'))
+            .map(str::to_owned)
+    } else {
+        None
+    };
+
+    // Recursively strip sensitive keys from EVERY field of the data source (including sibling
+    // objects like `options`, `credentials`, `db`, `http`, `extra`, `config`, `body`, `tables`).
+    sanitize_public_json_map(obj);
+
+    obj.insert(
+        "endpoint".to_owned(),
+        serde_json::Value::String(preserved_endpoint.unwrap_or_default()),
+    );
+    obj.insert(
+        "_sanitizedForPublic".to_owned(),
+        serde_json::Value::Bool(true),
+    );
+}
+
+fn sanitize_writeback_interactions(interactions: &mut [serde_json::Value]) {
+    for item in interactions {
+        let is_wb = item
+            .as_object()
+            .and_then(|o| o.get("action").or_else(|| o.get("type")))
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|a| a.trim().eq_ignore_ascii_case("writeback"));
+        if is_wb {
+            sanitize_public_json_value(item);
+        }
+    }
+}
+
+/// Strips database credentials, API tokens, signing keys, auth headers, SQLite bytes, internal
+/// host/port settings, raw SQL/Flux queries, and plaintext visitor/guest passwords from public
+/// `DTPJ` snapshots while preserving board snapshots, assets, `guest_password_required`, and safe
+/// table schema / refresh metadata.
+pub(crate) fn sanitize_dtpj_for_public_viewer(src_bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
+    let src = validate_dtpj(src_bytes)?;
+    let draft_rev = src.draft_revision().unwrap_or("").to_owned();
+    let (sanitized, ()) =
+        rewrite_dtpj_runtime_json_inner(src_bytes, &draft_rev, true, |_meta, runtimes| {
+            for scene_val in runtimes.iter_mut() {
+                let Some(scene_obj) = scene_val.as_object_mut() else {
+                    continue;
+                };
+                if let Some(sources) = scene_obj
+                    .get_mut("dataSources")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for source in sources {
+                        sanitize_public_data_source(source);
+                    }
+                }
+                if let Some(writebacks) = scene_obj
+                    .get_mut("writebackEndpoints")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for ep in writebacks {
+                        sanitize_public_json_value(ep);
+                    }
+                }
+                if let Some(interactions) = scene_obj
+                    .get_mut("interactions")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    sanitize_writeback_interactions(interactions);
+                }
+                if let Some(cuboids) = scene_obj
+                    .get_mut("cuboids")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for cuboid in cuboids {
+                        if let Some(interactions) = cuboid
+                            .as_object_mut()
+                            .and_then(|c| c.get_mut("interactions"))
+                            .and_then(serde_json::Value::as_array_mut)
+                        {
+                            sanitize_writeback_interactions(interactions);
+                        }
+                    }
+                }
+                if let Some(ps) = scene_obj
+                    .get_mut("projectSettings")
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    if let Some(sources) = ps
+                        .get_mut("dataSources")
+                        .and_then(serde_json::Value::as_array_mut)
+                    {
+                        for source in sources {
+                            sanitize_public_data_source(source);
+                        }
+                    }
+                    // Never expose saved DB/API connection history to public viewers (DEF-DATA-01).
+                    ps.remove("connectionHistory");
+                    if let Some(writebacks) = ps
+                        .get_mut("writebackEndpoints")
+                        .and_then(serde_json::Value::as_array_mut)
+                    {
+                        for ep in writebacks {
+                            sanitize_public_json_value(ep);
+                        }
+                    }
+                    if let Some(visitor_cfg) = ps
+                        .get_mut("visitorConfig")
+                        .and_then(serde_json::Value::as_object_mut)
+                    {
+                        let strip_keys: Vec<String> = visitor_cfg
+                            .keys()
+                            .filter(|k| {
+                                matches!(
+                                    canonical_key(k).as_str(),
+                                    "password" | "passwd" | "pass" | "pwd" | "guestpassword"
+                                )
+                            })
+                            .cloned()
+                            .collect();
+                        for key in strip_keys {
+                            visitor_cfg.remove(&key);
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })?;
+    Ok(sanitized)
 }
 
 #[cfg(test)]
@@ -3787,5 +4117,242 @@ mod tests {
         bad_fore_doc.foreboard = Some(fore_stack);
         let bad_fore_dtcd = encode_canvas_document(&bad_fore_doc, &[], &[], &[], &[]);
         assert!(validate_dtcd(&bad_fore_dtcd).is_err());
+    }
+
+    #[test]
+    fn sanitize_dtpj_strips_credentials_and_preserves_schema_metadata() {
+        let base = build_default_dtpj("proj-sec", "安全脱敏测试", "rev-1");
+        let with_dep = rewrite_dtpj(
+            &base,
+            Some("安全脱敏测试"),
+            Some("proj-sec"),
+            Some("rev-1"),
+            Some("sec-slug"),
+            Some("rev-1"),
+            1_700_000_000_000,
+            Some(RenderMode::Published),
+            false,
+            Some(&DeploymentSettingsOwned {
+                guest_password_required: true,
+                guest_password: Some("GUEST_DEP_SECRET_42".to_owned()),
+                watermark_enabled: true,
+                watermark_text: Some("WM".to_owned()),
+                ..Default::default()
+            }),
+        )
+        .expect("rewrite dep");
+        let (with_secrets, ()) = super::rewrite_dtpj_runtime_json(&with_dep, "rev-1", |_meta, runtimes| {
+            runtimes[0] = serde_json::json!({
+                "projectSettings": {
+                    "visitorConfig": {
+                        "requirePassword": true,
+                        "password": "VISITOR_CFG_SECRET_99",
+                        "watermark": "SAFE_WM"
+                    }
+                },
+                "dataSources": [
+                    {
+                        "id": "src_mysql",
+                        "name": "生产数据库",
+                        "type": "mysql",
+                        "endpoint": "mysql://admin:SuperSecretPass@10.0.0.8:3306/prod",
+                        "refreshSec": 5,
+                        "signingKey": "SIGNING_KEY_XYZ",
+                        "headers": { "Authorization": "Bearer TOP_SECRET_TOKEN" },
+                        "auth": { "type": "bearer", "token": "NESTED_TOKEN_999" },
+                        "options": {
+                            "client_secret": "CLIENT_SECRET_777",
+                            "bridgeUrl": "https://internal-bridge.corp/sql",
+                            "headerPairs": [
+                                { "key": "X-API-Key", "value": "PAIR_API_KEY_888" },
+                                { "name": "Accept", "value": "application/json" }
+                            ]
+                        },
+                        "config": {
+                            "host": "10.0.0.8",
+                            "port": 3306,
+                            "username": "root",
+                            "password": "DB_PASSWORD_12345",
+                            "sql": "SELECT secret_col FROM payroll",
+                            "sqliteBytes": [83, 81, 76, 105, 116, 101],
+                            "channel": "line_a",
+                            "nested": { "api_key": "API_KEY_SECRET", "db_password": "DB_PWD_SNAKE" }
+                        },
+                        "tables": [
+                            { "id": "t1", "name": "metrics", "sql": "SELECT * FROM private_tbl" }
+                        ],
+                        "writeback": {
+                            "writebackUrl": "https://internal-plc.corp/ds-wb",
+                            "token": "DS_WB_SECRET_111"
+                        }
+                    },
+                    {
+                        "id": "src_ws_feed",
+                        "type": "websocket",
+                        "config": {
+                            "wsUrl": "wss://internal-broker.corp:9443/live",
+                            "auth": { "type": "bearer", "token": "WS_FEED_SECRET_222" }
+                        }
+                    }
+                ],
+                "writebackEndpoints": [
+                    {
+                        "id": "wb_valve",
+                        "targetId": "valve_01",
+                        "writebackUrl": "https://internal-scada.corp/valve",
+                        "method": "POST",
+                        "auth": { "type": "bearer", "token": "WB_EP_SECRET_333" }
+                    }
+                ],
+                "interactions": [
+                    {
+                        "action": "writeback",
+                        "targetId": "pump_01",
+                        "writebackUrl": "https://internal-scada.corp/pump"
+                    }
+                ]
+            });
+            Ok(())
+        })
+        .expect("build secret DTPJ");
+
+        let sanitized = super::sanitize_dtpj_for_public_viewer(&with_secrets).expect("sanitize");
+        for needle in [
+            "SuperSecretPass",
+            "SIGNING_KEY_XYZ",
+            "TOP_SECRET_TOKEN",
+            "NESTED_TOKEN_999",
+            "DB_PASSWORD_12345",
+            "CLIENT_SECRET_777",
+            "internal-bridge.corp",
+            "internal-plc.corp",
+            "internal-broker.corp",
+            "internal-scada.corp",
+            "DS_WB_SECRET_111",
+            "WS_FEED_SECRET_222",
+            "WB_EP_SECRET_333",
+            "PAIR_API_KEY_888",
+            "DB_PWD_SNAKE",
+            "SELECT secret_col",
+            "SELECT * FROM private_tbl",
+            "API_KEY_SECRET",
+            "10.0.0.8",
+            "GUEST_DEP_SECRET_42",
+            "VISITOR_CFG_SECRET_99",
+        ] {
+            assert!(
+                !sanitized.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                "sanitized DTPJ must not contain secret '{needle}'"
+            );
+        }
+
+        let parsed_sanitized = validate_dtpj(&sanitized).expect("valid sanitized DTPJ");
+        let dep = parsed_sanitized.deployment().expect("dep preserved");
+        assert!(dep.guest_password_required());
+        assert!(dep.guest_password().is_none());
+
+        let (_meta, runtimes) = super::extract_dtpj_runtime_json(&sanitized).expect("extract");
+        assert_eq!(runtimes[0]["projectSettings"]["visitorConfig"]["requirePassword"], true);
+        assert_eq!(runtimes[0]["projectSettings"]["visitorConfig"]["watermark"], "SAFE_WM");
+        assert!(runtimes[0]["projectSettings"]["visitorConfig"].get("password").is_none());
+        let ds = &runtimes[0]["dataSources"][0];
+        assert_eq!(ds["id"], "src_mysql");
+        assert_eq!(ds["refreshSec"], 5);
+        assert_eq!(ds["config"]["channel"], "line_a");
+        assert_eq!(ds["tables"][0]["name"], "metrics");
+        assert_eq!(ds["_sanitizedForPublic"], true);
+    }
+
+    #[test]
+    fn def_data_01_sanitize_dtpj_strips_project_settings_data_sources_and_connection_history() {
+        let base = build_default_dtpj("p-def-01", "DEF-DATA-01 Public Leak Test", "rev-1");
+        let (with_secrets, ()) =
+            super::rewrite_dtpj_runtime_json(&base, "rev-2", |_meta, runtimes| {
+                runtimes[0] = serde_json::json!({
+                    "projectSettings": {
+                        "requestConcurrency": 4,
+                        "dataSources": [
+                            {
+                                "id": "ds-mysql-1",
+                                "type": "mysql",
+                                "config": {
+                                    "host": "10.0.1.9",
+                                    "port": 3306,
+                                    "username": "audit_user",
+                                    "password": "AUDIT_LEAK_SECRET_PWD_987654",
+                                    "bridgeUrl": "https://user:BRIDGE_PASS@bridge.internal/query"
+                                },
+                                "tables": [{ "id": "t1", "name": "t_sales", "sql": "SELECT * FROM payroll" }]
+                            },
+                            {
+                                "id": "ds-manager-1",
+                                "type": "shanhaibi-manager",
+                                "config": {
+                                    "endpoint": "https://manager.internal:19291",
+                                    "appKey": "AK_LEAK_SECRET_001",
+                                    "accessToken": "TOK_LEAK_SECRET_002"
+                                }
+                            },
+                            {
+                                "id": "ds-api-1",
+                                "type": "api",
+                                "config": {
+                                    "url": "https://api.internal/v1",
+                                    "auth": { "type": "jwt", "jwtSecret": "JWT_SECRET_LEAK_003" },
+                                    "signingKey": "SIGNING_KEY_LEAK_004"
+                                }
+                            }
+                        ],
+                        "connectionHistory": [
+                            {
+                                "id": "hist-1",
+                                "name": "Prod MySQL",
+                                "host": "10.0.1.9",
+                                "password": "AUDIT_LEAK_SECRET_PWD_987654",
+                                "token": "HIST_TOKEN_LEAK_005"
+                            }
+                        ]
+                    },
+                    "dataSources": [
+                        {
+                            "id": "ds-mysql-1",
+                            "type": "mysql",
+                            "config": {
+                                "password": "AUDIT_LEAK_SECRET_PWD_987654"
+                            }
+                        }
+                    ]
+                });
+                Ok(())
+            })
+            .expect("build leaky DTPJ");
+
+        let sanitized = super::sanitize_dtpj_for_public_viewer(&with_secrets).expect("sanitize");
+        for secret in [
+            "AUDIT_LEAK_SECRET_PWD_987654",
+            "BRIDGE_PASS",
+            "bridge.internal",
+            "AK_LEAK_SECRET_001",
+            "TOK_LEAK_SECRET_002",
+            "JWT_SECRET_LEAK_003",
+            "SIGNING_KEY_LEAK_004",
+            "HIST_TOKEN_LEAK_005",
+            "connectionHistory",
+            "SELECT * FROM payroll",
+            "10.0.1.9",
+        ] {
+            assert!(
+                !sanitized.windows(secret.len()).any(|w| w == secret.as_bytes()),
+                "public DTPJ leaked secret '{secret}'"
+            );
+        }
+
+        let (_meta, runtimes) = super::extract_dtpj_runtime_json(&sanitized).expect("extract");
+        assert_eq!(runtimes[0]["projectSettings"]["requestConcurrency"], 4);
+        assert!(runtimes[0]["projectSettings"].get("connectionHistory").is_none());
+        let ps_ds = &runtimes[0]["projectSettings"]["dataSources"][0];
+        assert_eq!(ps_ds["id"], "ds-mysql-1");
+        assert_eq!(ps_ds["_sanitizedForPublic"], true);
+        assert_eq!(ps_ds["tables"][0]["name"], "t_sales");
     }
 }

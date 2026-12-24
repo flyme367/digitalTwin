@@ -81,7 +81,20 @@ import {
   normalizeSixHex,
 } from "@/components/inspector/primitives"
 import type { OptionRoleDescriptor } from "@/components/inspector/OptionRoleMenu"
-import { useIsInsideFluidContainer } from "@/lib/boardResponsiveLayout"
+import {
+  ResponsiveConstraintsPreview,
+  SHANHAIBI_RESPONSIVE_X_OPTIONS,
+  SHANHAIBI_RESPONSIVE_Y_OPTIONS,
+  normalizeResponsiveX,
+  normalizeResponsiveY,
+  useIsInsideFluidContainer,
+} from "@/lib/boardResponsiveLayout"
+import {
+  isCssGradientString,
+  kitValueToCssColorOrGradient,
+  parseCssPaint,
+  rgbaToHexa,
+} from "@/lib/cssPaint"
 import { defaultBoardLayerSize } from "@/lib/presetDefaults"
 import { uploadJsonAssetFile } from "@/lib/projectAssets"
 import { projectsApi } from "@/lib/projects"
@@ -109,7 +122,6 @@ import {
   applyKitPieceOptionPatch,
   kitBoolean,
   kitColorAlpha,
-  kitColorHex6,
   kitFileUrl,
   kitGroupLockState,
   kitNumber,
@@ -463,21 +475,9 @@ const RANGE_UNIT_SUFFIX: Record<string, string> = {
   "follow-rotation-limits": "°",
 }
 
-const RESPONSIVE_X_OPTIONS = [
-  ["left", "左间距固定"],
-  ["right", "右间距固定"],
-  ["center", "水平居中"],
-  ["left-right", "左右间距固定"],
-  ["scale", "水平缩放"],
-] as const
+const RESPONSIVE_X_OPTIONS = SHANHAIBI_RESPONSIVE_X_OPTIONS
 
-const RESPONSIVE_Y_OPTIONS = [
-  ["top", "上间距固定"],
-  ["bottom", "下间距固定"],
-  ["middle", "垂直居中"],
-  ["top-bottom", "上下间距固定"],
-  ["scale", "垂直缩放"],
-] as const
+const RESPONSIVE_Y_OPTIONS = SHANHAIBI_RESPONSIVE_Y_OPTIONS
 
 const POSITION_AXES = [
   {
@@ -523,14 +523,37 @@ const SIZE_AXES = [
   },
 ] as const
 
-function formatHexWithAlpha(hex6: string | undefined, alpha: number): string {
-  const normalized = normalizeSixHex(hex6) ?? "#38BDF8"
+function formatHexWithAlpha(colorOrGradient: unknown, alpha: number, fallback = "#38bdf8"): string {
   const clamped = Math.max(0, Math.min(1, Number.isFinite(alpha) ? alpha : 1))
+  const parsed = parseCssPaint(colorOrGradient)
+  if (parsed && (parsed.kind === "linear" || parsed.kind === "radial")) {
+    const stopParts = parsed.stops
+      .map((s) => `${rgbaToHexa({ ...s.rgba, a: clamped })} ${Math.round(s.position * 100)}%`)
+      .join(", ")
+    return parsed.kind === "radial"
+      ? `radial-gradient(circle, ${stopParts})`
+      : `linear-gradient(${Math.round(parsed.angleDeg)}deg, ${stopParts})`
+  }
+  const normalized =
+    (typeof colorOrGradient === "string" ? normalizeSixHex(colorOrGradient) : null) ??
+    normalizeSixHex(fallback) ??
+    "#38BDF8"
   if (clamped >= 0.995) return normalized.toLowerCase()
   const alphaByte = Math.round(clamped * 255)
     .toString(16)
     .padStart(2, "0")
   return `${normalized.toLowerCase()}${alphaByte}`
+}
+
+/** Preserve CSS gradients and `#RRGGBBAA` alpha chosen inside `ColorPickerPopover`. */
+function resolveKitPickerColorOutput(picked: string, fallback = "#38bdf8"): string {
+  const trimmed = picked.trim()
+  if (isCssGradientString(trimmed)) return trimmed
+  const parsed = parseCssPaint(trimmed)
+  if (parsed && parsed.kind === "solid") {
+    return formatHexWithAlpha(rgbaToHexa(parsed.rgba), parsed.rgba.a, fallback)
+  }
+  return formatHexWithAlpha(trimmed, 1, fallback)
 }
 
 interface SimpleFieldRef {
@@ -704,11 +727,35 @@ function resolveDynamicSelectChoices(
     (sourceType === "widget.group.buttons" || sourceType === "widget.group.buttons-v2") &&
     (def.key === "selected-key" || def.key === "item-key")
   ) {
-    const items = extractStringListOption(effectiveOptions["button-name-option"])
-    return [
+    const fromNames = extractStringListOption(effectiveOptions["button-name-option"])
+    const rawList = Array.isArray(effectiveOptions["last-button-list"])
+      ? effectiveOptions["last-button-list"]
+      : []
+    const choices: KitOptionChoice[] = [
       { label: def.key === "item-key" ? "全部菜单项" : "不选中", value: "" },
-      ...items.map((name, idx) => ({ label: name, value: `${name}-${idx}` })),
     ]
+    if (fromNames.length > 0) {
+      for (let idx = 0; idx < fromNames.length; idx++) {
+        const name = fromNames[idx]!
+        choices.push({ label: name, value: `${name}-${idx}` })
+      }
+    } else if (rawList.length > 0) {
+      for (let idx = 0; idx < rawList.length; idx++) {
+        const entry = rawList[idx] as Record<string, unknown> | undefined
+        const label =
+          typeof entry?.label === "string" && entry.label.trim()
+            ? entry.label.trim()
+            : typeof entry?.value === "string" && entry.value.trim()
+              ? entry.value.trim()
+              : `选项${idx + 1}`
+        const val =
+          typeof entry?.key === "string" && entry.key.trim()
+            ? entry.key.trim()
+            : `${label}-${idx}`
+        choices.push({ label, value: val })
+      }
+    }
+    return choices
   }
   if (def.key === "select-condition" || def.key === "new-filter-condition-select") {
     return [
@@ -1208,18 +1255,18 @@ function ArrayOptionEditor({
         const itemKey = `${idPrefix}-arr-${idx}`
         return (
           <div key={itemKey} className="flex items-center gap-1">
-            {isPalette || (typeof item === "string" && /^#[\da-f]{3,8}$/i.test(item.trim())) ? (
+            {isPalette || (typeof item === "string" && (/^#[\da-f]{3,8}$/i.test(item.trim()) || isCssGradientString(item))) ? (
               <>
                 <ColorPickerRow
                   id={itemKey}
                   label={`项 ${idx + 1}`}
                   compact
-                  value={kitColorHex6(item, "#38bdf8")}
+                  value={kitValueToCssColorOrGradient(item, "#38bdf8")}
                   fallbackHex="#38bdf8"
                   disabled={disabled}
                   onChange={(hex) => {
                     const next = items.slice()
-                    next[idx] = formatHexWithAlpha(hex, kitColorAlpha(item, 1))
+                    next[idx] = resolveKitPickerColorOutput(hex, "#38bdf8")
                     onChange(next)
                   }}
                 />
@@ -1236,10 +1283,7 @@ function ArrayOptionEditor({
                     ariaLabel={`项 ${idx + 1} 透明度`}
                     onCommit={(pct) => {
                       const next = items.slice()
-                      next[idx] = formatHexWithAlpha(
-                        kitColorHex6(item, "#38bdf8"),
-                        pct / 100,
-                      )
+                      next[idx] = formatHexWithAlpha(item, pct / 100, "#38bdf8")
                       onChange(next)
                     }}
                   />
@@ -1404,11 +1448,15 @@ export function daytimeHourToDialAngle(hour: number): number {
   return ((norm - 12) / 24) * Math.PI * 2 - Math.PI / 2
 }
 
-export function dialOffsetToDaytimeHour(dx: number, dy: number): number {
+export function dialOffsetToDaytimeHour(dx: number, dy: number, snapMinutes = 1): number {
   const angle = Math.atan2(dy, dx)
   const raw = (((angle + Math.PI / 2) / (Math.PI * 2)) * 24 + 12) % 24
   const norm = ((raw % 24) + 24) % 24
-  const totalMins = Math.round(norm * 60) % (24 * 60)
+  const step =
+    Number.isFinite(snapMinutes) && snapMinutes > 0
+      ? Math.min(60, Math.max(1, Math.round(snapMinutes)))
+      : 1
+  const totalMins = (Math.round((norm * 60) / step) * step) % (24 * 60)
   return Number((totalMins / 60).toFixed(4))
 }
 
@@ -1460,14 +1508,30 @@ const DIAL_CARDINAL_MARKS = [
   { hour: 6, label: "06", x: DIAL_CX - 81.5, y: DIAL_CY },
 ] as const
 
-const DIAL_INTERMEDIATE_DOTS = [3, 9, 15, 21].map((hour) => {
+const DIAL_INTERMEDIATE_MARKS = [
+  { hour: 15, label: "15" },
+  { hour: 21, label: "21" },
+  { hour: 3, label: "03" },
+  { hour: 9, label: "09" },
+].map(({ hour, label }) => {
   const angle = daytimeHourToDialAngle(hour)
   return {
     hour,
-    cx: Number((DIAL_CX + Math.cos(angle) * 81.5).toFixed(2)),
-    cy: Number((DIAL_CY + Math.sin(angle) * 81.5).toFixed(2)),
+    label,
+    x: Number((DIAL_CX + Math.cos(angle) * 81.5).toFixed(2)),
+    y: Number((DIAL_CY + Math.sin(angle) * 81.5).toFixed(2)),
   }
 })
+
+const DIAL_QUICK_PRESETS = [
+  { hour: 6, label: "日出", hhmm: "06:00" },
+  { hour: 12, label: "正午", hhmm: "12:00" },
+  { hour: 18, label: "日落", hhmm: "18:00" },
+  { hour: 0, label: "午夜", hhmm: "00:00" },
+] as const
+
+const DEFAULT_DAYTIME_TOOLTIP =
+  "24小时制太阳轨道表盘：上方正午12:00、下方午夜00:00、左右为日出06:00与日落18:00。默认按15分钟吸附，按住Shift可精确到1分钟；上方输入框为十进制小时（如 18.5 H = 18:30）。"
 
 const DIAL_NIGHT_STARS = [
   { id: "s1", cx: 52, cy: 132, r: 0.85, baseOpacity: 0.72 },
@@ -1539,6 +1603,7 @@ export function DaytimeOrbitDial({
 }) {
   const dialRef = useRef<HTMLButtonElement | null>(null)
   const draggingRef = useRef(false)
+  const [hoverHour, setHoverHour] = useState<number | null>(null)
   const clampedHour = Number.isFinite(value) ? Math.max(0, Math.min(24, value)) : 8
   const angle = daytimeHourToDialAngle(clampedHour)
   const isDay = clampedHour >= 6 && clampedHour < 18
@@ -1565,23 +1630,36 @@ export function DaytimeOrbitDial({
   const glowCoreColor = isDay ? (isGoldenHorizon ? "#fed7aa" : "#fef08a") : "#e0f2fe"
   const skyTopColor = isDay
     ? isGoldenHorizon
-      ? "#1e2738"
-      : "#1b2e4b"
-    : "#0e1524"
+      ? "#323d57"
+      : "#2b4f82"
+    : "#192944"
+  const skyHorizonColor = isDay
+    ? isGoldenHorizon
+      ? "#212c42"
+      : "#1e3a63"
+    : "#131f35"
   const horizonGlowOpacity = Number((0.18 + twilightStrength * 0.34).toFixed(3))
   const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "_")
   const formatted = formatDaytimeHHMM(clampedHour)
   const periodLabel = formatDaytimePeriodLabel(clampedHour)
+  const hoverAngle = hoverHour !== null ? daytimeHourToDialAngle(hoverHour) : null
+  const hoverX = hoverAngle !== null ? DIAL_CX + Math.cos(hoverAngle) * DIAL_ORBIT_R : 0
+  const hoverY = hoverAngle !== null ? DIAL_CY + Math.sin(hoverAngle) * DIAL_ORBIT_R : 0
+  const hoverFormatted = hoverHour !== null ? formatDaytimeHHMM(hoverHour) : null
 
-  const commitFromClientPoint = (clientX: number, clientY: number) => {
+  const resolveHourFromClientPoint = (
+    clientX: number,
+    clientY: number,
+    fineMode: boolean,
+  ): number | null => {
     const dial = dialRef.current
-    if (!dial) return
+    if (!dial) return null
     const rect = dial.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return
+    if (rect.width <= 0 || rect.height <= 0) return null
     const dx = clientX - (rect.left + rect.width / 2)
     const dy = clientY - (rect.top + rect.height / 2)
-    if (dx * dx + dy * dy < 4) return
-    onChange(dialOffsetToDaytimeHour(dx, dy))
+    if (dx * dx + dy * dy < 4) return null
+    return dialOffsetToDaytimeHour(dx, dy, fineMode ? 1 : 15)
   }
 
   return (
@@ -1589,7 +1667,7 @@ export function DaytimeOrbitDial({
       <OptionRowShell
         htmlFor={id}
         label={label}
-        tooltip={tooltip}
+        tooltip={tooltip ?? DEFAULT_DAYTIME_TOOLTIP}
         optionKey={optionKey}
         disabled={disabled}
         wideLabel={wideLabel}
@@ -1622,27 +1700,49 @@ export function DaytimeOrbitDial({
           )}
           onKeyDown={(event) => {
             if (disabled) return
+            const step = event.shiftKey ? 1 : 0.25
             if (event.key === "ArrowRight" || event.key === "ArrowUp") {
               event.preventDefault()
-              onChange(Number(((((clampedHour + 0.25) % 24) + 24) % 24).toFixed(4)))
+              onChange(Number(((((clampedHour + step) % 24) + 24) % 24).toFixed(4)))
             } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
               event.preventDefault()
-              onChange(Number(((((clampedHour - 0.25) % 24) + 24) % 24).toFixed(4)))
+              onChange(Number(((((clampedHour - step) % 24) + 24) % 24).toFixed(4)))
+            } else if (event.key === "Home") {
+              event.preventDefault()
+              onChange(6)
+            } else if (event.key === "End") {
+              event.preventDefault()
+              onChange(18)
             }
           }}
           onPointerDown={(event) => {
             if (disabled || event.button !== 0) return
             draggingRef.current = true
+            setHoverHour(null)
             try {
               event.currentTarget.setPointerCapture(event.pointerId)
             } catch {
               /* synthetic pointer events may not have active pointerId */
             }
-            commitFromClientPoint(event.clientX, event.clientY)
+            const nextHour = resolveHourFromClientPoint(
+              event.clientX,
+              event.clientY,
+              event.shiftKey || event.altKey,
+            )
+            if (nextHour !== null) onChange(nextHour)
           }}
           onPointerMove={(event) => {
-            if (disabled || !draggingRef.current) return
-            commitFromClientPoint(event.clientX, event.clientY)
+            if (disabled) return
+            const nextHour = resolveHourFromClientPoint(
+              event.clientX,
+              event.clientY,
+              event.shiftKey || event.altKey,
+            )
+            if (draggingRef.current) {
+              if (nextHour !== null) onChange(nextHour)
+              return
+            }
+            setHoverHour(nextHour)
           }}
           onPointerUp={(event) => {
             draggingRef.current = false
@@ -1656,6 +1756,10 @@ export function DaytimeOrbitDial({
           }}
           onPointerCancel={() => {
             draggingRef.current = false
+            setHoverHour(null)
+          }}
+          onPointerLeave={() => {
+            if (!draggingRef.current) setHoverHour(null)
           }}
         >
           <svg
@@ -1679,9 +1783,11 @@ export function DaytimeOrbitDial({
               </linearGradient>
               <linearGradient id={`${safeId}-sky-bg`} x1="0%" y1="0%" x2="0%" y2="100%">
                 <stop offset="0%" stopColor={skyTopColor} />
-                <stop offset="48%" stopColor={isDay ? "#1a2436" : "#111827"} />
-                <stop offset="54%" stopColor="#0e1422" />
-                <stop offset="100%" stopColor="#080c15" />
+                <stop offset="100%" stopColor={skyHorizonColor} />
+              </linearGradient>
+              <linearGradient id={`${safeId}-night-bg`} x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#0b1120" />
+                <stop offset="100%" stopColor="#060911" />
               </linearGradient>
               <radialGradient id={`${safeId}-ambient-aura`} cx={`${orbGradX}%`} cy={`${orbGradY}%`} r="52%">
                 <stop offset="0%" stopColor={accentColor} stopOpacity={isDay ? "0.24" : "0.20"} />
@@ -1759,7 +1865,20 @@ export function DaytimeOrbitDial({
 
             {/* Clipped celestial sky/night face */}
             <g clipPath={`url(#${safeId}-face-clip)`}>
-              <circle cx={DIAL_CX} cy={DIAL_CY} r={DIAL_FACE_R} fill={`url(#${safeId}-sky-bg)`} />
+              <rect
+                x={0}
+                y={0}
+                width={DIAL_VIEWBOX_SIZE}
+                height={DIAL_CY}
+                fill={`url(#${safeId}-sky-bg)`}
+              />
+              <rect
+                x={0}
+                y={DIAL_CY}
+                width={DIAL_VIEWBOX_SIZE}
+                height={DIAL_CY}
+                fill={`url(#${safeId}-night-bg)`}
+              />
               <circle cx={DIAL_CX} cy={DIAL_CY} r={DIAL_FACE_R} fill={`url(#${safeId}-ambient-aura)`} />
               <ellipse
                 cx={DIAL_CX}
@@ -1828,6 +1947,46 @@ export function DaytimeOrbitDial({
             />
             <circle cx={DIAL_CX - 72} cy={DIAL_CY} r={1.6} fill="#fbbf24" opacity={0.72} />
             <circle cx={DIAL_CX + 72} cy={DIAL_CY} r={1.6} fill="#fb923c" opacity={0.72} />
+            <text
+              x={30}
+              y={99}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={7}
+              fill="rgba(253, 224, 71, 0.65)"
+            >
+              日出
+            </text>
+            <text
+              x={190}
+              y={99}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={7}
+              fill="rgba(251, 146, 60, 0.65)"
+            >
+              日落
+            </text>
+            <text
+              x={DIAL_CX}
+              y={73}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={7.5}
+              fill="rgba(253, 224, 71, 0.38)"
+            >
+              昼
+            </text>
+            <text
+              x={DIAL_CX}
+              y={147}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={7.5}
+              fill="rgba(147, 197, 253, 0.34)"
+            >
+              夜
+            </text>
 
             {/* 48 precision 24H graduated ticks */}
             {DIAL_BEZEL_TICKS.map((tick) => {
@@ -1857,20 +2016,25 @@ export function DaytimeOrbitDial({
               )
             })}
 
-            {/* Intermediate 3H dots & Cardinal hour numerals */}
-            {DIAL_INTERMEDIATE_DOTS.map((dot) => (
-              <circle
-                key={`dot-${dot.hour}`}
-                cx={dot.cx}
-                cy={dot.cy}
-                r={1.15}
-                fill={
-                  circularHourDistance(clampedHour, dot.hour) <= 0.9
-                    ? accentColor
-                    : "rgba(148, 163, 184, 0.36)"
-                }
-              />
-            ))}
+            {/* Intermediate 3H numerals & Cardinal hour numerals */}
+            {DIAL_INTERMEDIATE_MARKS.map((mark) => {
+              const isActive = circularHourDistance(clampedHour, mark.hour) <= 0.9
+              return (
+                <text
+                  key={`inter-${mark.label}`}
+                  x={mark.x}
+                  y={mark.y}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={8}
+                  fontWeight={isActive ? 600 : 500}
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+                  fill={isActive ? accentColor : "rgba(148, 163, 184, 0.55)"}
+                >
+                  {mark.label}
+                </text>
+              )
+            })}
             {DIAL_CARDINAL_MARKS.map((mark) => {
               const isActive = circularHourDistance(clampedHour, mark.hour) <= 1.25
               return (
@@ -1890,14 +2054,18 @@ export function DaytimeOrbitDial({
               )
             })}
 
-            {/* Celestial orbital ring & luminous trail */}
-            <circle
-              cx={DIAL_CX}
-              cy={DIAL_CY}
-              r={DIAL_ORBIT_R}
+            {/* Dual-tone celestial orbital ring (day gold / night blue) & luminous trail */}
+            <path
+              d={`M ${DIAL_CX - DIAL_ORBIT_R} ${DIAL_CY} A ${DIAL_ORBIT_R} ${DIAL_ORBIT_R} 0 0 1 ${DIAL_CX + DIAL_ORBIT_R} ${DIAL_CY}`}
               fill="none"
-              stroke="rgba(148, 163, 184, 0.22)"
-              strokeWidth={1.1}
+              stroke="rgba(251, 191, 36, 0.34)"
+              strokeWidth={1.25}
+            />
+            <path
+              d={`M ${DIAL_CX + DIAL_ORBIT_R} ${DIAL_CY} A ${DIAL_ORBIT_R} ${DIAL_ORBIT_R} 0 0 1 ${DIAL_CX - DIAL_ORBIT_R} ${DIAL_CY}`}
+              fill="none"
+              stroke="rgba(96, 165, 250, 0.28)"
+              strokeWidth={1.25}
             />
             <path
               d={`M ${trailStartX.toFixed(2)} ${trailStartY.toFixed(2)} A ${DIAL_ORBIT_R} ${DIAL_ORBIT_R} 0 0 1 ${orbX.toFixed(2)} ${orbY.toFixed(2)}`}
@@ -1906,6 +2074,17 @@ export function DaytimeOrbitDial({
               strokeWidth={2.2}
               strokeLinecap="round"
             />
+            {hoverHour !== null && !disabled && (
+              <circle
+                cx={hoverX}
+                cy={hoverY}
+                r={3.2}
+                fill="rgba(248, 250, 252, 0.22)"
+                stroke="rgba(248, 250, 252, 0.72)"
+                strokeWidth={0.9}
+                strokeDasharray="1.5 1.5"
+              />
+            )}
 
             {/* Sightline beam from sun/moon to globe */}
             <line
@@ -2025,23 +2204,58 @@ export function DaytimeOrbitDial({
             )}
           </svg>
         </button>
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/85 px-3 py-1 shadow-xs">
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full"
-            style={{
-              backgroundColor: accentColor,
-              boxShadow: `0 0 6px ${accentColor}`,
-            }}
-          />
-          <span className="text-[11px] font-medium text-muted-foreground">{periodLabel}</span>
-          <span aria-hidden="true" className="h-3 w-px bg-border/80" />
-          <span
-            data-testid="daytime-orbit-readout"
-            className="font-mono text-[13px] font-semibold tracking-wider tabular-nums text-foreground"
-          >
-            {formatted}
-          </span>
+        <div className="relative inline-flex items-center justify-center">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/85 px-3 py-1 shadow-xs">
+            <span
+              aria-hidden="true"
+              className="size-1.5 rounded-full"
+              style={{
+                backgroundColor: accentColor,
+                boxShadow: `0 0 6px ${accentColor}`,
+              }}
+            />
+            <span className="text-[11px] font-medium text-muted-foreground">{periodLabel}</span>
+            <span aria-hidden="true" className="h-3 w-px bg-border/80" />
+            <span
+              data-testid="daytime-orbit-readout"
+              className="font-mono text-[13px] font-semibold tracking-wider tabular-nums text-foreground"
+            >
+              {formatted}
+            </span>
+          </div>
+          {hoverFormatted !== null && !disabled && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-full ml-1.5 whitespace-nowrap rounded bg-muted/85 px-1 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground"
+            >
+              → {hoverFormatted}
+            </span>
+          )}
+        </div>
+        <div className="grid w-full max-w-[208px] grid-cols-4 gap-1">
+          {DIAL_QUICK_PRESETS.map((preset) => {
+            const isActive = circularHourDistance(clampedHour, preset.hour) <= 0.26
+            return (
+              <button
+                key={preset.hour}
+                type="button"
+                disabled={disabled}
+                data-testid={`daytime-preset-${preset.hour}`}
+                title={`${preset.label} ${preset.hhmm}`}
+                aria-pressed={isActive}
+                onClick={() => onChange(preset.hour)}
+                className={cn(
+                  "h-5 rounded-[3px] border text-[10px] font-medium transition-colors",
+                  isActive
+                    ? "border-primary/60 bg-primary/15 text-foreground"
+                    : "border-border/60 bg-card/60 text-muted-foreground hover:border-border hover:text-foreground",
+                  disabled && "cursor-not-allowed opacity-50",
+                )}
+              >
+                {preset.label}
+              </button>
+            )
+          })}
         </div>
       </div>
     </div>
@@ -2493,7 +2707,7 @@ function KitOptionRowInner({
   }
 
   if (def.type === "color") {
-    const hex6 = kitColorHex6(rawVal, "#38bdf8")
+    const colorDisplayValue = kitValueToCssColorOrGradient(rawVal, "#38bdf8")
     const alpha = kitColorAlpha(rawVal, 1)
     return (
       <OptionRowShell
@@ -2507,10 +2721,10 @@ function KitOptionRowInner({
           id={inputId}
           label={def.label}
           compact
-          value={hex6}
+          value={colorDisplayValue}
           fallbackHex="#38bdf8"
           disabled={disabled}
-          onChange={(nextHex) => onPatch(def.key, formatHexWithAlpha(nextHex, alpha))}
+          onChange={(nextHex) => onPatch(def.key, resolveKitPickerColorOutput(nextHex, "#38bdf8"))}
         />
         <div className="w-16 shrink-0">
           <ValidatedNumberInput
@@ -2523,7 +2737,7 @@ function KitOptionRowInner({
             disabled={disabled}
             suffix="%"
             ariaLabel={`${def.label}透明度`}
-            onCommit={(pct) => onPatch(def.key, formatHexWithAlpha(hex6, pct / 100))}
+            onCommit={(pct) => onPatch(def.key, formatHexWithAlpha(rawVal, pct / 100, "#38bdf8"))}
           />
         </div>
       </OptionRowShell>
@@ -2802,14 +3016,17 @@ function KitOptionRowInner({
   if (def.type === "font") {
     const rawRec = kitRecord(rawVal) ?? {}
     const font = kitTextFont(rawVal, 14, "#e2e8f0")
-    const fontHex = kitColorHex6(font.color, "#e2e8f0")
+    const fontColorRaw = rawRec.color ?? font.color ?? "#e2e8f0"
+    const fontColorDisplay = kitValueToCssColorOrGradient(fontColorRaw, "#e2e8f0")
     const fontAlpha = font.colorAlpha
     const updateFont = (patch: Record<string, unknown>) => {
       onPatch(def.key, {
         ...rawRec,
         family: font.family,
         size: font.size,
-        color: formatHexWithAlpha(fontHex, fontAlpha),
+        color: isCssGradientString(fontColorRaw)
+          ? fontColorRaw
+          : formatHexWithAlpha(fontColorRaw, fontAlpha, "#e2e8f0"),
         bold: font.bold,
         italic: font.italic,
         underline: font.underline,
@@ -2929,11 +3146,11 @@ function KitOptionRowInner({
             id={`${inputId}-color`}
             label={`${def.label}颜色`}
             compact
-            value={fontHex}
+            value={fontColorDisplay}
             fallbackHex="#e2e8f0"
             disabled={disabled}
             onChange={(nextHex) =>
-              updateFont({ color: formatHexWithAlpha(nextHex, fontAlpha) })
+              updateFont({ color: resolveKitPickerColorOutput(nextHex, "#e2e8f0") })
             }
           />
           <div className="w-16 shrink-0">
@@ -2948,7 +3165,7 @@ function KitOptionRowInner({
               suffix="%"
               ariaLabel={`${def.label}颜色透明度`}
               onCommit={(pct) =>
-                updateFont({ color: formatHexWithAlpha(fontHex, pct / 100) })
+                updateFont({ color: formatHexWithAlpha(fontColorRaw, pct / 100, "#e2e8f0") })
               }
             />
           </div>
@@ -3963,7 +4180,7 @@ export function KitConfigPanel({
     effectiveOptions["border-default-color"] ??
     layer.borderColor ??
     "#cccccc"
-  const borderColorHex = kitColorHex6(borderColorRaw, "#cccccc")
+  const borderColorHex = kitValueToCssColorOrGradient(borderColorRaw, "#cccccc")
   const borderColorAlpha = kitColorAlpha(borderColorRaw, 1)
   const borderWidth = kitNumber(
     effectiveOptions["border-width"] ?? effectiveOptions["border-size"] ?? layer.borderWidth,
@@ -3993,7 +4210,7 @@ export function KitConfigPanel({
     effectiveOptions["background-color"] ??
     effectiveOptions["bg-color"] ??
     layer.panelBackground
-  const bgColorHex = bgColorRaw ? kitColorHex6(bgColorRaw, "#141923") : null
+  const bgColorHex = bgColorRaw ? kitValueToCssColorOrGradient(bgColorRaw, "#141923") : null
   const bgColorAlpha = bgColorRaw ? kitColorAlpha(bgColorRaw, 1) : 1
   const bgImageUrl = kitFileUrl(
     effectiveOptions["background-image"] ??
@@ -4886,9 +5103,7 @@ export function KitConfigPanel({
             disabled={responsiveDisabled}
           >
             <Select
-              value={
-                RESPONSIVE_X_OPTIONS.some(([v]) => v === responsiveX) ? responsiveX : "left"
-              }
+              value={normalizeResponsiveX(responsiveX)}
               disabled={responsiveDisabled}
               onValueChange={(value) => handleOptionPatch("responsive-x", value)}
             >
@@ -4918,9 +5133,7 @@ export function KitConfigPanel({
             disabled={responsiveDisabled}
           >
             <Select
-              value={
-                RESPONSIVE_Y_OPTIONS.some(([v]) => v === responsiveY) ? responsiveY : "top"
-              }
+              value={normalizeResponsiveY(responsiveY)}
               disabled={responsiveDisabled}
               onValueChange={(value) => handleOptionPatch("responsive-y", value)}
             >
@@ -4943,6 +5156,10 @@ export function KitConfigPanel({
               </SelectContent>
             </Select>
           </PropertyRow>
+
+          <div className="px-2.5 pb-1.5">
+            <ResponsiveConstraintsPreview modeX={responsiveX} modeY={responsiveY} />
+          </div>
 
           {responsiveExtraDefs.map((def) => (
             <KitOptionRow
@@ -5020,7 +5237,7 @@ export function KitConfigPanel({
                   onChange={(hex) =>
                     applyOptionUpdates({
                       border: true,
-                      "border-color": formatHexWithAlpha(hex, borderColorAlpha),
+                      "border-color": resolveKitPickerColorOutput(hex, "#cccccc"),
                       ...(borderWidth > 0 ? {} : { "border-width": 1 }),
                     })
                   }
@@ -5038,7 +5255,7 @@ export function KitConfigPanel({
                   disabled={borderDisabled}
                   ariaLabel="边框颜色透明度"
                   onCommit={(pct) =>
-                    handleOptionPatch("border-color", formatHexWithAlpha(borderColorHex, pct / 100))
+                    handleOptionPatch("border-color", formatHexWithAlpha(borderColorRaw, pct / 100, "#cccccc"))
                   }
                 />
               </div>
@@ -5171,7 +5388,7 @@ export function KitConfigPanel({
                     onChange={(hex) =>
                       applyOptionUpdates({
                         background: true,
-                        "background-color": formatHexWithAlpha(hex, bgColorAlpha),
+                        "background-color": resolveKitPickerColorOutput(hex, "#141923"),
                       })
                     }
                     onReset={() => handleOptionPatch("background-color", "#FFFFFF00")}
@@ -5191,7 +5408,7 @@ export function KitConfigPanel({
                     onCommit={(pct) =>
                       applyOptionUpdates({
                         background: true,
-                        "background-color": formatHexWithAlpha(bgColorHex ?? "#141923", pct / 100),
+                        "background-color": formatHexWithAlpha(bgColorRaw ?? "#141923", pct / 100, "#141923"),
                       })
                     }
                   />

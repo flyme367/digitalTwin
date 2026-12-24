@@ -80,8 +80,18 @@ bodyValue(obj?:DataValue):DataValue|null {
   return offset ? (obj || new DataValue()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
+parsedTables(index: number, obj?:DataParsedTable):DataParsedTable|null {
+  const offset = this.bb!.__offset(this.bb_pos, 18);
+  return offset ? (obj || new DataParsedTable()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+parsedTablesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 18);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startDataProxyResponseMsg(builder:flatbuffers.Builder) {
-  builder.startObject(7);
+  builder.startObject(8);
 }
 
 static addStatus(builder:flatbuffers.Builder, status:number) {
@@ -136,6 +146,22 @@ static addBodyValue(builder:flatbuffers.Builder, bodyValueOffset:flatbuffers.Off
   builder.addFieldOffset(6, bodyValueOffset, 0);
 }
 
+static addParsedTables(builder:flatbuffers.Builder, parsedTablesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(7, parsedTablesOffset, 0);
+}
+
+static createParsedTablesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startParsedTablesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endDataProxyResponseMsg(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -150,7 +176,8 @@ unpack(): DataProxyResponseMsgT {
     this.bodyText(),
     (this.parsedTable() !== null ? this.parsedTable()!.unpack() : null),
     this.elapsedMs(),
-    (this.bodyValue() !== null ? this.bodyValue()!.unpack() : null)
+    (this.bodyValue() !== null ? this.bodyValue()!.unpack() : null),
+    this.bb!.createObjList<DataParsedTable, DataParsedTableT>(this.parsedTables.bind(this), this.parsedTablesLength())
   );
 }
 
@@ -163,6 +190,7 @@ unpackTo(_o: DataProxyResponseMsgT): void {
   _o.parsedTable = (this.parsedTable() !== null ? this.parsedTable()!.unpack() : null);
   _o.elapsedMs = this.elapsedMs();
   _o.bodyValue = (this.bodyValue() !== null ? this.bodyValue()!.unpack() : null);
+  _o.parsedTables = this.bb!.createObjList<DataParsedTable, DataParsedTableT>(this.parsedTables.bind(this), this.parsedTablesLength());
 }
 }
 
@@ -174,7 +202,8 @@ constructor(
   public bodyText: string|Uint8Array|null = null,
   public parsedTable: DataParsedTableT|null = null,
   public elapsedMs: bigint = BigInt('0'),
-  public bodyValue: DataValueT|null = null
+  public bodyValue: DataValueT|null = null,
+  public parsedTables: (DataParsedTableT)[] = []
 ){}
 
 
@@ -184,6 +213,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const bodyText = (this.bodyText !== null ? builder.createString(this.bodyText!) : 0);
   const parsedTable = (this.parsedTable !== null ? this.parsedTable!.pack(builder) : 0);
   const bodyValue = (this.bodyValue !== null ? this.bodyValue!.pack(builder) : 0);
+  const parsedTables = DataProxyResponseMsg.createParsedTablesVector(builder, builder.createObjectOffsetList(this.parsedTables));
 
   DataProxyResponseMsg.startDataProxyResponseMsg(builder);
   DataProxyResponseMsg.addStatus(builder, this.status);
@@ -193,6 +223,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   DataProxyResponseMsg.addParsedTable(builder, parsedTable);
   DataProxyResponseMsg.addElapsedMs(builder, this.elapsedMs);
   DataProxyResponseMsg.addBodyValue(builder, bodyValue);
+  DataProxyResponseMsg.addParsedTables(builder, parsedTables);
 
   return DataProxyResponseMsg.endDataProxyResponseMsg(builder);
 }

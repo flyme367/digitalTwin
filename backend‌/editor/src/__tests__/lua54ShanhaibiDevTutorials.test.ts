@@ -718,14 +718,14 @@ describe("ShanHaiBi 图1 开发教程全功能 Lua 5.4 运行时与编辑器 1:1
     // 1. Whitespace-insensitive ComponentRail search for `"echarts 二开"`
     const matches = COMPONENT_PRESETS.filter((p) => presetMatchesQuery(p, "echarts 二开"))
     assert.ok(
-      matches.some((p) => p.name === "Echarts二开基础示例"),
-      `expected 'echarts 二开' to match Echarts二开基础示例, got: ${matches.map((m) => m.name).join(",")}`,
+      matches.some((p) => p.name === "ECharts二开基础示例"),
+      `expected 'echarts 二开' to match ECharts二开基础示例, got: ${matches.map((m) => m.name).join(",")}`,
     )
 
     // 2. Transparent Bevy chart snapshot when `__echartsOverlayActive === true`
     const transparentBytes = encodeChartSnapshot({
       id: "echarts-ext-1",
-      name: "Echarts二开基础示例",
+      name: "ECharts二开基础示例",
       color: "#1087e4",
       chart: {
         kind: "barGrouped",

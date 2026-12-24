@@ -102,7 +102,7 @@ export const CHART_CATALOG_ENTRIES: readonly ChartCatalogEntry[] = [
   { name: "基础百分比堆叠条形图", category: "条形图", dark: true, light: true },
   { name: "动态条形图", category: "条形图", dark: true, light: false, internalLabel: "动态条形图 | v0.1.0" },
   { name: "琉璃金-条形气泡图1", category: "条形图", dark: true, light: false, minPlan: "基" },
-  { name: "春江蓝-条形图气泡1", category: "条形图", dark: true, light: false, minPlan: "专" },
+  { name: "春江蓝-条形气泡图1", category: "条形图", dark: true, light: false, minPlan: "专" },
 
   // 3. 折线图 (6 Dark / 6 Light)
   { name: "基础折线图", category: "折线图", dark: true, light: true, internalLabel: "折线图 | v0.0.2" },
@@ -439,7 +439,7 @@ export const ALL_29_DATA_CONNECTORS = {
   files: ["Excel", "CSV", "JSON"] as const,
   databases: [
     "Mysql数据库",
-    "SqlSever数据库",
+    "SQL Server数据库",
     "Pgsql数据库",
     "MongoDB数据库",
     "Oracle数据库",
@@ -459,5 +459,5 @@ export const ALL_29_DATA_CONNECTORS = {
     "TDengine数据库",
     "SQLite数据库",
   ] as const,
-  platforms: ["山海鲸数据管家", "瓦石物联", "斑斑低代码"] as const,
+  platforms: ["山海鲸数据管家"] as const,
 } as const;

@@ -1,11 +1,7 @@
 //! 3D `DTEV` Trigger Evaluation (`DistanceNear`/`DistanceFar` with hysteresis, `FrustumEnter`/`FrustumExit`
 //! via Bevy `Frustum::intersects_obb`, and marker click/hover/popup state transitions) (`F16.1`, `E10`).
 
-use std::{
-    borrow::Cow,
-    collections::{HashMap, HashSet},
-    sync::{Mutex, OnceLock},
-};
+use std::{borrow::Cow, sync::OnceLock};
 
 use bevy::{
     camera::{
@@ -14,6 +10,7 @@ use bevy::{
     },
     ecs::system::SystemParam,
     math::Affine3A,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use digitaltwin_protocol::CanvasEvent;
@@ -22,6 +19,7 @@ use digitaltwin_scene::{
     TwinNodePayload, TwinNodePopup, TwinPopupShowMode, TwinPropValue, TwinSceneDocument,
     TwinSceneNode, project_world_to_viewport, resolve_projection_params, unproject_viewport_ray,
 };
+use parking_lot::Mutex;
 
 use crate::{
     events3d::Pending3dEvents,
@@ -514,9 +512,7 @@ fn ledger_map() -> &'static Mutex<HashMap<String, SurfaceTriggerLedger>> {
 
 /// Clears the cached overlay trigger ledger for `scope_key` (useful in tests).
 pub fn clear_surface_trigger_ledger(scope_key: &str) {
-    if let Ok(mut guard) = ledger_map().lock() {
-        guard.remove(scope_key);
-    }
+    ledger_map().lock().remove(scope_key);
 }
 
 /// Active screen-space marker hit candidate passed from `overlay2d.rs`.
@@ -556,6 +552,21 @@ fn distance_to_marker_candidate(cand: &OverlayMarkerHitCandidate, px: f32, py: f
         }
     }
     (bx - px).hypot(by - py)
+}
+
+/// Use the same projected billboard span for pointer release, hover and marker actions.
+pub(crate) fn nearest_marker(
+    candidates: &[OverlayMarkerHitCandidate],
+    [px, py]: [f32; 2],
+) -> Option<&OverlayMarkerHitCandidate> {
+    candidates
+        .iter()
+        .filter_map(|candidate| {
+            let distance = distance_to_marker_candidate(candidate, px, py);
+            (distance <= candidate.hit_radius_px).then_some((distance, candidate))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, candidate)| candidate)
 }
 
 fn ray_hits_aabb_forward(origin: Vec3, dir: Vec3, aabb_min: [f32; 3], aabb_max: [f32; 3]) -> bool {
@@ -695,12 +706,7 @@ pub fn step_surface_triggers_and_markers<'s>(
     input: &SurfaceTriggerInput<'_, 's>,
     out_events: &mut Vec<CanvasEvent>,
 ) -> OverlayInteractionSnapshot<'s> {
-    let Ok(mut guard) = ledger_map().lock() else {
-        return OverlayInteractionSnapshot {
-            selected_by_node: Cow::Borrowed(input.selected_markers),
-            ..OverlayInteractionSnapshot::default()
-        };
-    };
+    let mut guard = ledger_map().lock();
     if !guard.contains_key(input.scope_key) {
         guard.insert(input.scope_key.to_owned(), SurfaceTriggerLedger::default());
     }
@@ -860,7 +866,40 @@ pub fn step_surface_triggers_and_markers<'s>(
         } else {
             cam.pose
         };
-        let cur_y = pose.position[1];
+        // Honor `cam.check_camera` (`检测对象`) when configured to monitor a specific camera or
+        // compute vertical distance relative to a target node (`DEF-TWIN-16`).
+        let cur_y = match cam
+            .check_camera
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(ref_id) if ref_id != cam.id => {
+                if is_main_camera_alias(ref_id, main_cam_id)
+                    || default_main_id == Some(ref_id)
+                {
+                    input.camera_pose.position[1]
+                } else if let Some(other_cam) =
+                    cameras.iter().find(|c| c.id == ref_id || c.name == ref_id)
+                {
+                    other_cam.pose.position[1]
+                } else if let Some(target_node) = input
+                    .twin_doc
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == ref_id || n.name == ref_id)
+                {
+                    let node_y = input
+                        .node_bounds
+                        .get(&target_node.id)
+                        .map_or(target_node.position[1], |b| b.center[1]);
+                    (pose.position[1] - node_y).abs()
+                } else {
+                    pose.position[1]
+                }
+            }
+            _ => pose.position[1],
+        };
         if !cur_y.is_finite() {
             continue;
         }
@@ -923,17 +962,9 @@ pub fn step_surface_triggers_and_markers<'s>(
     }
 
     // 2. Hit-test pointer against projected marker candidates for hover & sub-item click events.
-    let hovered = input.local_pointer.and_then(|[px, py]| {
-        input
-            .marker_candidates
-            .iter()
-            .filter_map(|cand| {
-                let d = distance_to_marker_candidate(cand, px, py);
-                (d <= cand.hit_radius_px).then_some((d, cand))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, cand)| cand)
-    });
+    let hovered = input
+        .local_pointer
+        .and_then(|point| nearest_marker(input.marker_candidates, point));
 
     let hover_changed = match (&ledger.hovered_marker, hovered) {
         (None, None) => false,
@@ -1630,7 +1661,7 @@ mod tests {
         )));
 
         {
-            let guard = ledger_map().lock().expect("ledger lock");
+            let guard = ledger_map().lock();
             let ledger = guard.get(scope).expect("ledger present");
             assert!(!ledger.distance_zones.contains_key("idle-prim"));
             assert!(!ledger.distance_zones.contains_key("idle-gltf"));

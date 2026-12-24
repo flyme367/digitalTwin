@@ -4,6 +4,7 @@ import {
   BOARD_GROUP_PANEL_PRESET_ID,
   collectLayerDescendants,
   isBoardGroupPanel,
+  resolveLayerEffectiveStates,
   resolveLayerParents,
 } from "@/lib/layerHierarchy"
 
@@ -46,7 +47,12 @@ export function wrapLayersInBoardPanel(
 ): { layers: EditableLayer[]; groupId: string; memberIds: string[] } | null {
   if (!groupId || layers.some((layer) => layer.id === groupId)) return null
   const parents = resolveLayerParents(layers)
-  const selected = new Set(layers.filter((layer) => selectedIds.includes(layer.id) && !layer.locked).map((layer) => layer.id))
+  const effectiveStates = resolveLayerEffectiveStates(layers)
+  const isEffectivelyLocked = (layer: EditableLayer) =>
+    Boolean(layer.locked || effectiveStates.get(layer.id)?.locked)
+  const selected = new Set(
+    layers.filter((layer) => selectedIds.includes(layer.id) && !isEffectivelyLocked(layer)).map((layer) => layer.id),
+  )
   const roots = layers.filter((layer) => {
     if (!selected.has(layer.id)) return false
     let parent = parents.get(layer.id)
@@ -109,19 +115,29 @@ export function wrapLayersInBoardPanel(
   return { layers: nextLayers, groupId, memberIds: roots.map((layer) => layer.id) }
 }
 
-/** Move whole subtrees into an existing panel without creating parent cycles. */
+/** Move whole subtrees into an existing panel without creating parent cycles (`DEF-BOARD-12` / `DEF-BOARD-13`). */
 export function moveLayersIntoBoardPanel(
   layers: EditableLayer[],
   selectedIds: readonly string[],
   panelId: string,
 ): EditableLayer[] {
   const panel = layers.find((layer) => layer.id === panelId)
-  if (!isBoardGroupPanel(panel) || panel?.locked) return layers
+  const effectiveStates = resolveLayerEffectiveStates(layers)
+  const isEffectivelyLocked = (layer: EditableLayer | undefined) =>
+    Boolean(layer && (layer.locked || effectiveStates.get(layer.id)?.locked))
+  if (!isBoardGroupPanel(panel) || isEffectivelyLocked(panel)) return layers
   const selected = new Set(selectedIds)
   const parents = resolveLayerParents(layers)
   const movable = new Set<string>()
   for (const layer of layers) {
-    if (!selected.has(layer.id) || layer.locked || layer.id === panelId || parents.get(layer.id) === panelId) continue
+    if (
+      !selected.has(layer.id) ||
+      isEffectivelyLocked(layer) ||
+      layer.id === panelId ||
+      parents.get(layer.id) === panelId
+    ) {
+      continue
+    }
     if (collectLayerDescendants(layers, layer.id).includes(panelId)) continue
     let ancestor = parents.get(layer.id)
     let selectedAncestor = false
@@ -132,7 +148,38 @@ export function moveLayersIntoBoardPanel(
     if (!selectedAncestor) movable.add(layer.id)
   }
   if (movable.size === 0) return layers
-  return layers.map((layer) => movable.has(layer.id) ? { ...layer, parentId: panelId } : layer)
+
+  // Collect moved roots AND their descendants so moved items render ABOVE `panelId` (`DEF-BOARD-12`).
+  const movedSubtreeIds = new Set<string>()
+  for (const rootId of movable) {
+    movedSubtreeIds.add(rootId)
+    for (const descId of collectLayerDescendants(layers, rootId)) {
+      movedSubtreeIds.add(descId)
+    }
+  }
+  const reparented = layers.map((layer) =>
+    movable.has(layer.id) ? { ...layer, parentId: panelId } : layer,
+  )
+  const panelIdx = reparented.findIndex((layer) => layer.id === panelId)
+  if (panelIdx < 0) return reparented
+
+  // Only relocate moved items that currently sit BEFORE `panelId` (so they won't be occluded by panel background).
+  const needsRelocate = reparented.some(
+    (layer, idx) => movedSubtreeIds.has(layer.id) && idx < panelIdx,
+  )
+  if (!needsRelocate) return reparented
+
+  const movedItems = reparented.filter((layer) => movedSubtreeIds.has(layer.id))
+  const remaining = reparented.filter((layer) => !movedSubtreeIds.has(layer.id))
+  const panelDescendants = new Set(collectLayerDescendants(remaining, panelId))
+  let insertAfter = remaining.findIndex((layer) => layer.id === panelId)
+  for (let i = insertAfter + 1; i < remaining.length; i += 1) {
+    if (panelDescendants.has(remaining[i]!.id)) {
+      insertAfter = i
+    }
+  }
+  remaining.splice(insertAfter + 1, 0, ...movedItems)
+  return remaining
 }
 
 /** Remove selected panels and lift their direct children to the former parent. */
@@ -141,7 +188,14 @@ export function ungroupBoardPanels(
   selectedIds: readonly string[],
 ): { layers: EditableLayer[]; removedIds: string[] } | null {
   const selected = new Set(selectedIds)
-  const removed = new Set(layers.filter((layer) => selected.has(layer.id) && !layer.locked && isBoardGroupPanel(layer)).map((layer) => layer.id))
+  const effectiveStates = resolveLayerEffectiveStates(layers)
+  const isEffectivelyLocked = (layer: EditableLayer) =>
+    Boolean(layer.locked || effectiveStates.get(layer.id)?.locked)
+  const removed = new Set(
+    layers
+      .filter((layer) => selected.has(layer.id) && !isEffectivelyLocked(layer) && isBoardGroupPanel(layer))
+      .map((layer) => layer.id),
+  )
   if (removed.size === 0) return null
   const parents = resolveLayerParents(layers)
   const nextLayers = layers.flatMap((layer) => {
@@ -149,7 +203,142 @@ export function ungroupBoardPanels(
     let parent = parents.get(layer.id)
     if (!parent || !removed.has(parent)) return [layer]
     while (parent && removed.has(parent)) parent = parents.get(parent)
-    return [{ ...layer, parentId: parent }]
+    return [{
+      ...layer,
+      parentId: parent,
+      ...(layer.kit?.parentUid ? { kit: { ...layer.kit, parentUid: undefined } } : {}),
+    }]
   })
   return { layers: nextLayers, removedIds: [...removed] }
+}
+
+export type BoardLayerDropPosition = "before" | "inside" | "after"
+
+/**
+ * Checks whether dragging `draggedId` onto `targetId` (`null` = board root header) at `position`
+ * is a valid reparent/reorder operation (rejects locked sources/parents and ancestor cycles).
+ */
+export function canDropBoardLayer(
+  layers: readonly EditableLayer[],
+  draggedId: string,
+  targetId: string | null,
+  position: BoardLayerDropPosition,
+): boolean {
+  if (!draggedId || draggedId === targetId) return false
+  const byId = new Map(layers.map((layer) => [layer.id, layer]))
+  const dragged = byId.get(draggedId)
+  if (!dragged) return false
+  const effectiveStates = resolveLayerEffectiveStates(layers)
+  const isLocked = (layer: EditableLayer | undefined) =>
+    Boolean(layer && (layer.locked || effectiveStates.get(layer.id)?.locked))
+  if (isLocked(dragged)) return false
+
+  const parents = resolveLayerParents(layers)
+  const descendants = new Set(collectLayerDescendants(layers, draggedId))
+
+  if (targetId === null) {
+    // Dragging to root board header detaches from any parent panel or moves to top of root list.
+    return true
+  }
+
+  const target = byId.get(targetId)
+  if (!target || descendants.has(targetId)) return false
+
+  let nextParentId: string | undefined
+  if (position === "inside") {
+    if (!isBoardGroupPanel(target) || isLocked(target)) return false
+    nextParentId = target.id
+  } else {
+    nextParentId = parents.get(target.id)
+  }
+
+  if (nextParentId) {
+    if (nextParentId === draggedId || descendants.has(nextParentId)) return false
+    const nextParent = byId.get(nextParentId)
+    if (isLocked(nextParent)) return false
+    // Only `分组面板` containers accept foreign layers dragged in; siblings already inside a
+    // non-panel kit container may still reorder among themselves.
+    if (!isBoardGroupPanel(nextParent) && parents.get(draggedId) !== nextParentId) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Intutive drag-in / drag-out / reorder for board layers and `分组面板` containers:
+ * - `targetId === null`: detaches `draggedId` to top-level (`parentId = undefined`) at top of list.
+ * - `position === "inside"` on a `分组面板`: reparents `draggedId` into that panel (`parentId = targetId`)
+ *   and places the dragged subtree above the panel in z-order.
+ * - `position === "before"` / `"after"`: assigns `draggedId`'s `parentId` to match `targetId`'s parent
+ *   (enabling both dragging into a panel alongside its children AND dragging out to top-level siblings)
+ *   while placing `draggedId` visually above (`"before"`, higher array index) or below (`"after"`, lower
+ *   array index) `targetId` in `LayerList` (and always keeping panel children above their parent panel).
+ */
+export function reparentAndReorderBoardLayer(
+  layers: EditableLayer[],
+  draggedId: string,
+  targetId: string | null,
+  position: BoardLayerDropPosition,
+): EditableLayer[] {
+  if (!canDropBoardLayer(layers, draggedId, targetId, position)) return layers
+
+  const parents = resolveLayerParents(layers)
+  const descendants = collectLayerDescendants(layers, draggedId)
+  const movingIds = new Set<string>([draggedId, ...descendants])
+
+  const nextParentId =
+    targetId === null
+      ? undefined
+      : position === "inside"
+        ? targetId
+        : parents.get(targetId)
+
+  const moving = layers
+    .filter((layer) => movingIds.has(layer.id))
+    .map((layer) => {
+      if (layer.id !== draggedId) return layer
+      const prevParentId = parents.get(draggedId)
+      const nextKit =
+        layer.kit?.parentUid && nextParentId !== prevParentId
+          ? { ...layer.kit, parentUid: undefined }
+          : layer.kit
+      return {
+        ...layer,
+        parentId: nextParentId,
+        ...(nextKit !== layer.kit ? { kit: nextKit } : {}),
+      }
+    })
+
+  const remaining = layers.filter((layer) => !movingIds.has(layer.id))
+
+  let insertAt: number
+  if (targetId === null) {
+    insertAt = remaining.length
+  } else {
+    const targetIdx = remaining.findIndex((layer) => layer.id === targetId)
+    if (targetIdx < 0) return layers
+    if (position === "inside" || position === "before") {
+      const targetSubtree = new Set(collectLayerDescendants(remaining, targetId))
+      let maxIdx = targetIdx
+      for (let i = targetIdx + 1; i < remaining.length; i += 1) {
+        if (targetSubtree.has(remaining[i]!.id)) maxIdx = i
+      }
+      insertAt = maxIdx + 1
+    } else {
+      insertAt = targetIdx
+    }
+  }
+
+  // Invariant: children inside a `分组面板` must always sit at a higher z-index than their parent panel.
+  if (nextParentId) {
+    const parentIdx = remaining.findIndex((layer) => layer.id === nextParentId)
+    if (parentIdx >= 0 && insertAt <= parentIdx) {
+      insertAt = parentIdx + 1
+    }
+  }
+
+  const next = remaining.slice()
+  next.splice(insertAt, 0, ...moving)
+  return next
 }

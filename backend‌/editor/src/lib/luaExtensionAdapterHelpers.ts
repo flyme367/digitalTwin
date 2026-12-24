@@ -472,6 +472,8 @@ export interface EChartsMountedInstanceProxy {
   show_loading: (kind?: string, cfg?: unknown) => void
   hideLoading: () => void
   hide_loading: () => void
+  on: (event: string, handler: (...args: unknown[]) => void) => void
+  off: (event: string, handler?: (...args: unknown[]) => void) => void
 }
 
 export function createLayerEchartsProxy(
@@ -505,6 +507,14 @@ export function createLayerEchartsProxy(
   const hideLoading = () => {
     callEcharts(layerId, "hideLoading", [])
   }
+  const on = (event: string, handler: (...args: unknown[]) => void) => {
+    if (!event || typeof handler !== "function") return
+    callEcharts(layerId, "on", [event, handler])
+  }
+  const off = (event: string, handler?: (...args: unknown[]) => void) => {
+    if (!event) return
+    callEcharts(layerId, "off", handler !== undefined ? [event, handler] : [event])
+  }
   return {
     __isEChartsOverlay: true,
     setOption,
@@ -519,6 +529,8 @@ export function createLayerEchartsProxy(
     show_loading: showLoading,
     hideLoading,
     hide_loading: hideLoading,
+    on,
+    off,
   }
 }
 

@@ -17,6 +17,7 @@ use crate::{
     heatmap::{HeatmapCache, HeatmapParams, paint_heatmap},
     measure::paint_measure,
     military::paint_military_plots,
+    mvt::{MvtTileCache, paint_mvt_tile},
     paint_outline::{
         match_sorted_choropleth_range, paint_styled_closed_ring, sorted_choropleth_ranges,
     },
@@ -27,7 +28,10 @@ use crate::{
         TileLruCache, TileRequest, expand_tile_url_hidpi, prefers_2x_raster_tiles,
         tile_cache_key_hidpi, upstream_max_zoom,
     },
-    weather::{paint_weather_heatmap, paint_weather_isoline, paint_weather_wave},
+    weather::{
+        paint_weather_heatmap_with_samples, paint_weather_isoline_with_samples,
+        paint_weather_wave_with_samples,
+    },
     wind_field::{WindFieldParams, WindFieldState, paint_wind_field},
 };
 
@@ -73,33 +77,6 @@ pub(crate) fn simplify_projected_ring(projected: &[Pos2], min_step_px: f32) -> V
     let min_d2 = min_step_px * min_step_px;
     let mut last: Option<Pos2> = None;
     for &p in projected {
-        if let Some(prev) = last
-            && (p - prev).length_sq() < min_d2
-        {
-            continue;
-        }
-        pts.push(p);
-        last = Some(p);
-    }
-    while pts.len() >= 2 && (pts[pts.len() - 1] - pts[0]).length_sq() <= 1e-4 {
-        pts.pop();
-    }
-    pts
-}
-
-/// Projects a polygon ring while skipping consecutive sub-pixel vertices (`< min_step_px`).
-#[allow(dead_code)]
-pub(crate) fn project_ring_simplified(
-    ring: &[[f64; 2]],
-    camera: Camera2d,
-    viewport: Rect,
-    min_step_px: f32,
-) -> Vec<Pos2> {
-    let mut pts = Vec::with_capacity(ring.len().min(512));
-    let min_d2 = min_step_px * min_step_px;
-    let mut last: Option<Pos2> = None;
-    for &[lon, lat] in ring {
-        let p = camera.project(viewport, lon, lat);
         if let Some(prev) = last
             && (p - prev).length_sq() < min_d2
         {
@@ -370,6 +347,7 @@ pub fn paint_gis_map(
     heatmap_cache: &mut HeatmapCache,
     wind_state: &mut WindFieldState,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
+    mvt_cache: Option<&MvtTileCache>,
     icon_requests: &mut dyn FnMut(&str),
     base_geo: Option<&GeoCollection>,
     active_geo: Option<&GeoCollection>,
@@ -392,9 +370,16 @@ pub fn paint_gis_map(
     let palette = ThemePalette::for_theme(cfg.theme);
     let mut outcome = GisPaintOutcome::default();
 
-    // 1. Ocean background + subtle graticule grid.
+    // 1. Ocean background + subtle graticule grid (crisper grid emphasis in `"svg"`/`"vector"` render mode).
+    let is_vector_render = cfg.outline.render_mode.eq_ignore_ascii_case("svg")
+        || cfg.outline.render_mode.eq_ignore_ascii_case("vector");
     painter.rect_filled(rect, 0.0, palette.ocean);
-    draw_graticule(painter, rect, camera, palette.grid);
+    let grid_col = if is_vector_render {
+        palette.grid.gamma_multiply(1.35)
+    } else {
+        palette.grid
+    };
+    draw_graticule(painter, rect, camera, grid_col);
 
     // 2. Raster imagery tile pyramid (HiDPI supersampled, physical-pixel snapped, LRU ≤ 256).
     let is_hidden = |group: &str| cfg.hidden_groups.iter().any(|g| g == group);
@@ -436,6 +421,11 @@ pub fn paint_gis_map(
                 continue;
             }
             let expected_key = tile_cache_key_hidpi(cfg, z, tx, ty, ppp);
+            if let Some(mvt_tile) = mvt_cache.and_then(|c| c.get(&expected_key)) {
+                paint_mvt_tile(painter, tile_rect, mvt_tile, cfg.theme);
+                drew_any = true;
+                continue;
+            }
             let cached_key = tile_cache.get_key(z, tx, ty);
             if cached_key.as_deref() == Some(expected_key.as_str())
                 && let Some((tex_id, _)) = textures.get(&expected_key)
@@ -1258,17 +1248,25 @@ pub fn paint_gis_map(
     let paint_weather_slot = |slot: u8| match slot {
         0 => {
             if !is_hidden("weather-heatmap") {
-                paint_weather_heatmap(painter, rect, camera, &cfg.weather_heatmap, elapsed_sec);
+                paint_weather_heatmap_with_samples(
+                    painter,
+                    rect,
+                    camera,
+                    &cfg.weather_heatmap,
+                    &cfg.weather_samples,
+                    elapsed_sec,
+                );
             }
         }
         1 => {
             if !is_hidden("weather-wave") {
-                paint_weather_wave(
+                paint_weather_wave_with_samples(
                     painter,
                     rect,
                     camera,
                     &cfg.weather_wave,
                     base_geo,
+                    &cfg.weather_samples,
                     cfg.theme.is_dark(),
                     elapsed_sec,
                 );
@@ -1276,11 +1274,12 @@ pub fn paint_gis_map(
         }
         _ => {
             if !is_hidden("weather-isoline") {
-                paint_weather_isoline(
+                paint_weather_isoline_with_samples(
                     painter,
                     rect,
                     camera,
                     &cfg.weather_isoline,
+                    &cfg.weather_samples,
                     cfg.theme.is_dark(),
                     elapsed_sec,
                 );
@@ -1331,6 +1330,7 @@ pub fn paint_gis_map(
                 color_css: wind_color_css,
                 opacity: cfg.wind_field_opacity,
                 custom_uv_json: cfg.wind_field_uv_json.as_deref(),
+                weather_samples: &cfg.weather_samples,
             },
             elapsed_sec,
         );

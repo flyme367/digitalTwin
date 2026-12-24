@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use digitaltwin_kits::{
-    KitCameraKindIr, KitKind, KitNodeKindIr, KitOptValue, KitScene3d, KitVisual,
-    extract_scene3d_ir, paint::KitPointer, paint_wastewater, scene3d_should_load,
+    KitCameraKindIr, KitFillStyle, KitGradientStop, KitImageFit, KitKind, KitNinePatch,
+    KitNodeKindIr, KitOptValue, KitScene3d, KitVisual, RADIAL_GRADIENT_ANGLE_SENTINEL,
+    extract_scene3d_ir, paint::{KitPointer, draw_fill_style}, paint_wastewater, scene3d_should_load,
 };
 use digitaltwin_scene::{
     ActiveRole, ArtboardTransform, BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose,
@@ -21,7 +22,7 @@ use egui::{
     emath::Rot2, epaint::PathShape, layers::ShapeIdx, pos2, vec2,
 };
 
-use crate::{RenderContextData, components};
+use crate::{BoardCompositeSlice, BoardPaintPass, RenderContextData, components};
 
 pub(crate) fn rgba_to_color32([r, g, b, a]: [u8; 4], alpha_mul: f32) -> Color32 {
     let scaled_a = ((f32::from(a) * alpha_mul.clamp(0.0, 1.0)).round()).clamp(0.0, 255.0) as u8;
@@ -175,7 +176,15 @@ pub fn find_embedded_twin_hole(
 
     search_kit_board(&doc.active_board).or_else(|| {
         if doc.active_role != ActiveRole::Back {
-            doc.backboard.as_ref().and_then(search_kit_board)
+            doc.backboard.as_ref().and_then(|back| {
+                // Pure 3D scene backboard (`DEF-BOARD-09`): punch full clipped artboard cutout
+                // so the underlying Camera3d renders cleanly beneath transparent 2D sub-boards.
+                if back.view == SceneView::Scene {
+                    Some(clipped_artboard)
+                } else {
+                    search_kit_board(back)
+                }
+            })
         } else {
             None
         }
@@ -785,6 +794,18 @@ pub fn draw_stage_and_boards(
     viewport_rect: Rect,
     data: &mut RenderContextData<'_>,
 ) -> ArtboardTransform {
+    draw_stage_and_boards_with_pass(ctx, doc, viewport_rect, data, BoardPaintPass::FULL)
+}
+
+/// Renders either the full board stack or an individual underlay/foreboard compositing slice
+/// when the WebGPU foreground backdrop-blur render pass is active.
+pub fn draw_stage_and_boards_with_pass(
+    ctx: &egui::Context,
+    doc: &CanvasDocument,
+    viewport_rect: Rect,
+    data: &mut RenderContextData<'_>,
+    pass: BoardPaintPass,
+) -> ArtboardTransform {
     let settings = &doc.active_board.settings;
     let transform = compute_artboard_viewport(
         [viewport_rect.width(), viewport_rect.height()],
@@ -795,6 +816,9 @@ pub fn draw_stage_and_boards(
         doc.pan_offset,
     );
 
+    let paint_underlay = pass.slice != BoardCompositeSlice::ForeboardOnly;
+    let paint_foreboard = pass.slice != BoardCompositeSlice::UnderlayOnly;
+
     let bg_painter = ctx
         .layer_painter(LayerId::background())
         .with_clip_rect(viewport_rect);
@@ -803,7 +827,7 @@ pub fn draw_stage_and_boards(
     let embedded_hole = find_embedded_twin_hole(doc, data.kits, viewport_rect, transform);
 
     // 1. Stage outer backdrop (only painted opaquely outside 3D viewports because Camera3d sits underneath).
-    if !is_3d {
+    if !is_3d && paint_underlay {
         let stage_color = match doc.mode {
             RenderMode::Editor => Color32::from_rgb(0x13, 0x14, 0x15),
             RenderMode::Preview | RenderMode::Published => {
@@ -818,12 +842,43 @@ pub fn draw_stage_and_boards(
     }
 
     if is_3d {
-        // In 3D mode, Camera3d renders the scene underneath; we still composite foreboard/backboard overlays if present.
+        // In 3D mode, Camera3d renders the scene underneath; composite foreboard overlays on top.
         let artboard_rect = viewport_rect;
-        if let Some(fore) = &doc.foreboard {
-            draw_board_contents(ctx, doc.mode, fore, artboard_rect, transform, 1.0, data);
+        if paint_foreboard
+            && doc.active_role != ActiveRole::Fore
+            && let Some(fore) = &doc.foreboard
+        {
+            if fore.settings.background_enabled
+                && (fore.settings.background_color.is_some()
+                    || fore.settings.background_media_key.is_some()
+                    || fore.settings.background_gradient_css.is_some()
+                    || fore.settings.background_blur_px > 0.0)
+            {
+                draw_board_background(
+                    &bg_painter,
+                    fore,
+                    artboard_rect,
+                    viewport_rect,
+                    1.0,
+                    None,
+                    pass.gpu_backdrop_blur_active,
+                    data,
+                );
+            }
+            draw_board_contents_with_options(
+                ctx,
+                doc.mode,
+                fore,
+                artboard_rect,
+                transform,
+                1.0,
+                false,
+                pass.gpu_backdrop_blur_active,
+                data,
+            );
         }
-        if let Some(twin_doc) = doc.active_board.twin_scene_doc.as_ref()
+        if paint_underlay
+            && let Some(twin_doc) = doc.active_board.twin_scene_doc.as_ref()
             && twin_doc.scene_settings.compass.visible
         {
             let hud_painter = ctx
@@ -863,7 +918,7 @@ pub fn draw_stage_and_boards(
         ),
     );
 
-    if doc.mode == RenderMode::Editor {
+    if doc.mode == RenderMode::Editor && paint_underlay {
         // Subtle drop shadow + 1px artboard border like Shanhaibi.
         let shadow_rect = artboard_rect.expand(1.0);
         bg_painter.rect_stroke(
@@ -888,9 +943,140 @@ pub fn draw_stage_and_boards(
     let map2d_edit_isolating =
         doc.mode == RenderMode::Editor && data.map2d_editing_layer_id.is_some();
 
+    let click_pt = (doc.mode != RenderMode::Editor && data.clicked)
+        .then_some(data.pointer)
+        .flatten();
+    let fore_occludes_click = click_pt.is_some_and(|pt| {
+        !map2d_edit_isolating
+            && doc.active_role != ActiveRole::Fore
+            && doc.foreboard.as_ref().is_some_and(|fore| {
+                topmost_occluding_layer_index(
+                    fore,
+                    artboard_rect,
+                    clipped_artboard,
+                    transform,
+                    overlay_alpha,
+                    pt,
+                    data,
+                )
+                .is_some()
+            })
+    });
+    let active_transition = doc.transition.as_ref().filter(|transition| {
+        doc.mode != RenderMode::Editor
+            && transition.duration_sec > 0.0
+            && transition.animation != CarouselAnimation::None
+    });
+    let (active_occludes_click, prev_occludes_click) = if let Some(transition) = active_transition {
+        let t = (transition.elapsed_sec / transition.duration_sec).clamp(0.0, 1.0);
+        let ease = t * t * (3.0 - 2.0 * t);
+        match transition.animation {
+            CarouselAnimation::Fade => (
+                click_pt.is_some_and(|pt| {
+                    topmost_occluding_layer_index(
+                        &doc.active_board,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        ease,
+                        pt,
+                        data,
+                    )
+                    .is_some()
+                }),
+                click_pt.is_some_and(|pt| {
+                    topmost_occluding_layer_index(
+                        &transition.previous,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        1.0 - ease,
+                        pt,
+                        data,
+                    )
+                    .is_some()
+                }),
+            ),
+            CarouselAnimation::SlideX => {
+                let dx_prev = -artboard_rect.width() * ease;
+                let dx_curr = artboard_rect.width() * (1.0 - ease);
+                (
+                    click_pt.is_some_and(|pt| {
+                        translated_board_occludes_point(
+                            &doc.active_board,
+                            artboard_rect,
+                            clipped_artboard,
+                            transform,
+                            vec2(dx_curr, 0.0),
+                            pt,
+                            data,
+                        )
+                    }),
+                    click_pt.is_some_and(|pt| {
+                        translated_board_occludes_point(
+                            &transition.previous,
+                            artboard_rect,
+                            clipped_artboard,
+                            transform,
+                            vec2(dx_prev, 0.0),
+                            pt,
+                            data,
+                        )
+                    }),
+                )
+            }
+            CarouselAnimation::SlideY => {
+                let dy_prev = -artboard_rect.height() * ease;
+                let dy_curr = artboard_rect.height() * (1.0 - ease);
+                (
+                    click_pt.is_some_and(|pt| {
+                        translated_board_occludes_point(
+                            &doc.active_board,
+                            artboard_rect,
+                            clipped_artboard,
+                            transform,
+                            vec2(0.0, dy_curr),
+                            pt,
+                            data,
+                        )
+                    }),
+                    click_pt.is_some_and(|pt| {
+                        translated_board_occludes_point(
+                            &transition.previous,
+                            artboard_rect,
+                            clipped_artboard,
+                            transform,
+                            vec2(0.0, dy_prev),
+                            pt,
+                            data,
+                        )
+                    }),
+                )
+            }
+            CarouselAnimation::None => (false, false),
+        }
+    } else {
+        (
+            click_pt.is_some_and(|pt| {
+                topmost_occluding_layer_index(
+                    &doc.active_board,
+                    artboard_rect,
+                    clipped_artboard,
+                    transform,
+                    active_alpha,
+                    pt,
+                    data,
+                )
+                .is_some()
+            }),
+            false,
+        )
+    };
+
     // Shanhaibi 6-layer composition order (bottom to top):
     // 6. Backboard background -> 5. Backboard layers
-    if !map2d_edit_isolating
+    if paint_underlay
+        && !map2d_edit_isolating
         && doc.active_role != ActiveRole::Back
         && let Some(back) = &doc.backboard
     {
@@ -901,132 +1087,142 @@ pub fn draw_stage_and_boards(
             clipped_artboard,
             underlay_alpha,
             embedded_hole,
+            false,
             data,
         );
-        draw_board_contents(
+        draw_board_contents_with_occlusion(
             ctx,
             doc.mode,
             back,
             artboard_rect,
             transform,
             underlay_alpha,
+            fore_occludes_click || active_occludes_click || prev_occludes_click,
             data,
         );
     }
 
     // Check active carousel transition (Preview / Published only).
-    if let Some(transition) = &doc.transition
-        && doc.mode != RenderMode::Editor
-        && transition.duration_sec > 0.0
-        && transition.animation != CarouselAnimation::None
-    {
-        let t = (transition.elapsed_sec / transition.duration_sec).clamp(0.0, 1.0);
-        let ease = t * t * (3.0 - 2.0 * t);
-        match transition.animation {
-            CarouselAnimation::Fade => {
-                draw_single_board_with_bg(
-                    ctx,
-                    doc.mode,
-                    &transition.previous,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    1.0 - ease,
-                    false,
-                    embedded_hole,
-                    data,
-                );
-                draw_single_board_with_bg(
-                    ctx,
-                    doc.mode,
-                    &doc.active_board,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    ease,
-                    doc.show_grid,
-                    embedded_hole,
-                    data,
-                );
+    if paint_underlay {
+        if let Some(transition) = active_transition {
+            let t = (transition.elapsed_sec / transition.duration_sec).clamp(0.0, 1.0);
+            let ease = t * t * (3.0 - 2.0 * t);
+            match transition.animation {
+                CarouselAnimation::Fade => {
+                    draw_single_board_with_bg(
+                        ctx,
+                        doc.mode,
+                        &transition.previous,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        1.0 - ease,
+                        false,
+                        embedded_hole,
+                        fore_occludes_click || active_occludes_click,
+                        data,
+                    );
+                    draw_single_board_with_bg(
+                        ctx,
+                        doc.mode,
+                        &doc.active_board,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        ease,
+                        doc.show_grid,
+                        embedded_hole,
+                        fore_occludes_click,
+                        data,
+                    );
+                }
+                CarouselAnimation::SlideX => {
+                    let dx_prev = -artboard_rect.width() * ease;
+                    let dx_curr = artboard_rect.width() * (1.0 - ease);
+                    draw_translated_board(
+                        ctx,
+                        doc.mode,
+                        &transition.previous,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        vec2(dx_prev, 0.0),
+                        embedded_hole,
+                        fore_occludes_click || active_occludes_click,
+                        data,
+                    );
+                    draw_translated_board(
+                        ctx,
+                        doc.mode,
+                        &doc.active_board,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        vec2(dx_curr, 0.0),
+                        embedded_hole,
+                        fore_occludes_click,
+                        data,
+                    );
+                }
+                CarouselAnimation::SlideY => {
+                    let dy_prev = -artboard_rect.height() * ease;
+                    let dy_curr = artboard_rect.height() * (1.0 - ease);
+                    draw_translated_board(
+                        ctx,
+                        doc.mode,
+                        &transition.previous,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        vec2(0.0, dy_prev),
+                        embedded_hole,
+                        fore_occludes_click || active_occludes_click,
+                        data,
+                    );
+                    draw_translated_board(
+                        ctx,
+                        doc.mode,
+                        &doc.active_board,
+                        artboard_rect,
+                        clipped_artboard,
+                        transform,
+                        vec2(0.0, dy_curr),
+                        embedded_hole,
+                        fore_occludes_click,
+                        data,
+                    );
+                }
+                CarouselAnimation::None => {}
             }
-            CarouselAnimation::SlideX => {
-                let dx_prev = -artboard_rect.width() * ease;
-                let dx_curr = artboard_rect.width() * (1.0 - ease);
-                draw_translated_board(
-                    ctx,
-                    doc.mode,
-                    &transition.previous,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    vec2(dx_prev, 0.0),
-                    embedded_hole,
-                    data,
-                );
-                draw_translated_board(
-                    ctx,
-                    doc.mode,
-                    &doc.active_board,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    vec2(dx_curr, 0.0),
-                    embedded_hole,
-                    data,
-                );
-            }
-            CarouselAnimation::SlideY => {
-                let dy_prev = -artboard_rect.height() * ease;
-                let dy_curr = artboard_rect.height() * (1.0 - ease);
-                draw_translated_board(
-                    ctx,
-                    doc.mode,
-                    &transition.previous,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    vec2(0.0, dy_prev),
-                    embedded_hole,
-                    data,
-                );
-                draw_translated_board(
-                    ctx,
-                    doc.mode,
-                    &doc.active_board,
-                    artboard_rect,
-                    clipped_artboard,
-                    transform,
-                    vec2(0.0, dy_curr),
-                    embedded_hole,
-                    data,
-                );
-            }
-            CarouselAnimation::None => {}
+        } else {
+            // 4. Active board background -> 3. Active board layers
+            draw_single_board_with_bg(
+                ctx,
+                doc.mode,
+                &doc.active_board,
+                artboard_rect,
+                clipped_artboard,
+                transform,
+                active_alpha,
+                doc.mode == RenderMode::Editor && doc.show_grid,
+                embedded_hole,
+                fore_occludes_click,
+                data,
+            );
         }
-    } else {
-        // 4. Active board background -> 3. Active board layers
-        draw_single_board_with_bg(
-            ctx,
-            doc.mode,
-            &doc.active_board,
-            artboard_rect,
-            clipped_artboard,
-            transform,
-            active_alpha,
-            doc.mode == RenderMode::Editor && doc.show_grid,
-            embedded_hole,
-            data,
-        );
     }
 
     // 2. Foreboard background -> 1. Foreboard layers
-    if !map2d_edit_isolating
+    if paint_foreboard
+        && !map2d_edit_isolating
         && doc.active_role != ActiveRole::Fore
         && let Some(fore) = &doc.foreboard
     {
         if fore.settings.background_enabled
             && (fore.settings.background_color.is_some()
-                || fore.settings.background_media_key.is_some())
+                || fore.settings.background_media_key.is_some()
+                || fore.settings.background_gradient_css.is_some()
+                || fore.settings.background_blur_px > 0.0)
         {
             draw_board_background(
                 &bg_painter,
@@ -1034,22 +1230,29 @@ pub fn draw_stage_and_boards(
                 artboard_rect,
                 clipped_artboard,
                 overlay_alpha,
-                embedded_hole,
+                if pass.gpu_backdrop_blur_active {
+                    None
+                } else {
+                    embedded_hole
+                },
+                pass.gpu_backdrop_blur_active,
                 data,
             );
         }
-        draw_board_contents(
+        draw_board_contents_with_options(
             ctx,
             doc.mode,
             fore,
             artboard_rect,
             transform,
             overlay_alpha,
+            false,
+            pass.gpu_backdrop_blur_active,
             data,
         );
     }
 
-    if doc.mode == RenderMode::Editor {
+    if doc.mode == RenderMode::Editor && paint_foreboard {
         // Subtle 1px full-viewport guide lines along artboard edges (Shanhaibi editor cross-guides).
         let guide_stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(128, 128, 128, 120));
         bg_painter.hline(viewport_rect.x_range(), artboard_rect.top(), guide_stroke);
@@ -1076,6 +1279,7 @@ fn draw_single_board_with_bg(
     alpha_mul: f32,
     draw_grid: bool,
     embedded_hole: Option<Rect>,
+    upper_occludes_click: bool,
     data: &mut RenderContextData<'_>,
 ) {
     let painter = ctx
@@ -1088,12 +1292,22 @@ fn draw_single_board_with_bg(
         clipped_artboard,
         alpha_mul,
         embedded_hole,
+        false,
         data,
     );
     if draw_grid && embedded_hole.is_none() {
         draw_artboard_grid(&painter, artboard_rect);
     }
-    draw_board_contents(ctx, mode, board, artboard_rect, transform, alpha_mul, data);
+    draw_board_contents_with_occlusion(
+        ctx,
+        mode,
+        board,
+        artboard_rect,
+        transform,
+        alpha_mul,
+        upper_occludes_click,
+        data,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1106,6 +1320,7 @@ fn draw_translated_board(
     transform: ArtboardTransform,
     offset: Vec2,
     embedded_hole: Option<Rect>,
+    upper_occludes_click: bool,
     data: &mut RenderContextData<'_>,
 ) {
     let moved_rect = artboard_rect.translate(offset);
@@ -1128,8 +1343,154 @@ fn draw_translated_board(
         1.0,
         false,
         embedded_hole,
+        upper_occludes_click,
         data,
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn translated_board_occludes_point(
+    board: &BoardLayerStack,
+    artboard_rect: Rect,
+    clipped_artboard: Rect,
+    transform: ArtboardTransform,
+    offset: Vec2,
+    pt: Pos2,
+    data: &RenderContextData<'_>,
+) -> bool {
+    let moved_rect = artboard_rect.translate(offset);
+    let moved_clip = moved_rect.intersect(clipped_artboard);
+    if !moved_clip.is_positive() {
+        return false;
+    }
+    let shifted_transform = ArtboardTransform {
+        origin_x: transform.origin_x + offset.x,
+        origin_y: transform.origin_y + offset.y,
+        ..transform
+    };
+    topmost_occluding_layer_index(
+        board,
+        moved_rect,
+        moved_clip,
+        shifted_transform,
+        1.0,
+        pt,
+        data,
+    )
+    .is_some()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layer_occludes_viewport_point(
+    layer: &LayerNode,
+    board: &BoardLayerStack,
+    artboard_rect: Rect,
+    clipped_artboard: Rect,
+    transform: ArtboardTransform,
+    board_alpha: f32,
+    pt: Pos2,
+    data: &RenderContextData<'_>,
+) -> bool {
+    if !clipped_artboard.contains(pt) {
+        return false;
+    }
+    if digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers) {
+        return false;
+    }
+    let alpha = (layer.style.opacity * board_alpha).clamp(0.0, 1.0);
+    if alpha <= 0.005 {
+        return false;
+    }
+    if layer.widget_config.mouse_through
+        || data.kits.get(&layer.id).is_some_and(|kit| kit.pass_through)
+    {
+        return false;
+    }
+    if data
+        .kits
+        .get(&layer.id)
+        .and_then(paint_wastewater::connected_pipe_endpoints)
+        .is_some()
+    {
+        return false;
+    }
+
+    let local_rect = layer_rect_on_board(layer, board.settings.width_px, board.settings.height_px);
+    let vp_rect = Rect::from_min_size(
+        pos2(
+            artboard_rect.left() + local_rect.x * transform.scale_x,
+            artboard_rect.top() + local_rect.y * transform.scale_y,
+        ),
+        vec2(
+            local_rect.w * transform.scale_x,
+            local_rect.h * transform.scale_y,
+        ),
+    );
+    let layer_clip = if layer.style.rotation_deg.abs() > 0.01 {
+        clipped_artboard
+    } else {
+        vp_rect.intersect(clipped_artboard)
+    };
+    if !layer_clip.is_positive() {
+        return false;
+    }
+
+    let rotation = Rot2::from_angle(-layer.style.rotation_deg.to_radians());
+    let local_pt = vp_rect.center() + rotation * (pt - vp_rect.center());
+
+    if let Some(media) = data.media.get(&layer.id) {
+        let draw_rect = components::foreshorten_3d_rect(
+            vp_rect,
+            layer.style.rotate_x_deg,
+            layer.style.rotate_y_deg,
+        );
+        if draw_rect.contains(local_pt)
+            || digitaltwin_media::paint::hit_test_outside_controls(
+                media,
+                draw_rect,
+                transform.scale_x,
+                local_pt,
+            )
+        {
+            return true;
+        }
+        return data.kits.contains_key(&layer.id) && vp_rect.contains(local_pt);
+    }
+
+    vp_rect.contains(local_pt)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn topmost_occluding_layer_index(
+    board: &BoardLayerStack,
+    artboard_rect: Rect,
+    clipped_artboard: Rect,
+    transform: ArtboardTransform,
+    board_alpha: f32,
+    pt: Pos2,
+    data: &RenderContextData<'_>,
+) -> Option<usize> {
+    if !clipped_artboard.is_positive() || !clipped_artboard.contains(pt) {
+        return None;
+    }
+    board
+        .layers
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(idx, layer)| {
+            layer_occludes_viewport_point(
+                layer,
+                board,
+                artboard_rect,
+                clipped_artboard,
+                transform,
+                board_alpha,
+                pt,
+                data,
+            )
+            .then_some(idx)
+        })
 }
 
 fn draw_editor_dot_grid(
@@ -1157,6 +1518,255 @@ fn draw_editor_dot_grid(
     }
 }
 
+/// Splits `outer` into up to 4 non-overlapping rectangles excluding `hole` (zero heap allocation).
+fn subrects_excluding_hole(outer: Rect, hole: Option<Rect>) -> ([Option<Rect>; 4], usize) {
+    let Some(h) = hole.map(|r| r.intersect(outer)).filter(|r| r.is_positive()) else {
+        return ([Some(outer), None, None, None], 1);
+    };
+    let mut out = [None; 4];
+    let mut len = 0;
+    if h.top() > outer.top() {
+        out[len] = Some(Rect::from_min_max(outer.min, pos2(outer.right(), h.top())));
+        len += 1;
+    }
+    if outer.bottom() > h.bottom() {
+        out[len] = Some(Rect::from_min_max(pos2(outer.left(), h.bottom()), outer.max));
+        len += 1;
+    }
+    if h.left() > outer.left() {
+        out[len] = Some(Rect::from_min_max(
+            pos2(outer.left(), h.top()),
+            pos2(h.left(), h.bottom()),
+        ));
+        len += 1;
+    }
+    if outer.right() > h.right() {
+        out[len] = Some(Rect::from_min_max(
+            pos2(h.right(), h.top()),
+            pos2(outer.right(), h.bottom()),
+        ));
+        len += 1;
+    }
+    (out, len)
+}
+
+fn parse_css_color_packed(raw: &str) -> Option<u32> {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("transparent") || trimmed.eq_ignore_ascii_case("none") {
+        return Some(0);
+    }
+    if let Some(hex) = trimmed.strip_prefix('#') {
+        let bytes = hex.as_bytes();
+        let hex_nibble = |b: u8| -> Option<u8> {
+            match b {
+                b'0'..=b'9' => Some(b - b'0'),
+                b'a'..=b'f' => Some(b - b'a' + 10),
+                b'A'..=b'F' => Some(b - b'A' + 10),
+                _ => None,
+            }
+        };
+        let pair = |hi: u8, lo: u8| -> Option<u8> { Some((hex_nibble(hi)? << 4) | hex_nibble(lo)?) };
+        let (r, g, b, a) = match bytes.len() {
+            3 => (
+                pair(bytes[0], bytes[0])?,
+                pair(bytes[1], bytes[1])?,
+                pair(bytes[2], bytes[2])?,
+                255,
+            ),
+            4 => (
+                pair(bytes[0], bytes[0])?,
+                pair(bytes[1], bytes[1])?,
+                pair(bytes[2], bytes[2])?,
+                pair(bytes[3], bytes[3])?,
+            ),
+            6 => (
+                pair(bytes[0], bytes[1])?,
+                pair(bytes[2], bytes[3])?,
+                pair(bytes[4], bytes[5])?,
+                255,
+            ),
+            8 => (
+                pair(bytes[0], bytes[1])?,
+                pair(bytes[2], bytes[3])?,
+                pair(bytes[4], bytes[5])?,
+                pair(bytes[6], bytes[7])?,
+            ),
+            _ => return None,
+        };
+        return Some(u32::from_be_bytes([r, g, b, a]));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if let Some(inner) = lower
+        .strip_prefix("rgba(")
+        .or_else(|| lower.strip_prefix("rgb("))
+        .and_then(|s| s.strip_suffix(')'))
+    {
+        let parts: Vec<&str> = inner
+            .split([',', '/'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.len() >= 3 {
+            let r = parts[0].parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            let g = parts[1].parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            let b = parts[2].parse::<f32>().ok()?.round().clamp(0.0, 255.0) as u8;
+            let a = if let Some(a_str) = parts.get(3) {
+                let f = if let Some(pct) = a_str.strip_suffix('%') {
+                    pct.trim().parse::<f32>().ok()? / 100.0
+                } else {
+                    a_str.parse::<f32>().ok()?
+                };
+                (f.clamp(0.0, 1.0) * 255.0).round() as u8
+            } else {
+                255
+            };
+            return Some(u32::from_be_bytes([r, g, b, a]));
+        }
+    }
+    None
+}
+
+fn split_top_level_commas(body: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_usize;
+    let mut start = 0_usize;
+    for (idx, ch) in body.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                let seg = body[start..idx].trim();
+                if !seg.is_empty() {
+                    parts.push(seg);
+                }
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    let tail = body[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
+    }
+    parts
+}
+
+/// Parses a CSS `linear-gradient(...)` or `radial-gradient(...)` string into `(angle_deg, stops)`
+/// suitable for [`draw_fill_style`] (`DEF-LAYOUT-04` / `DEF-BOARD-24`).
+fn parse_css_gradient_spec(css: &str) -> Option<(f32, Vec<KitGradientStop>)> {
+    let trimmed = css.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let is_radial = if lower.starts_with("radial-gradient(") {
+        true
+    } else if lower.starts_with("linear-gradient(") {
+        false
+    } else {
+        return None;
+    };
+    let open = trimmed.find('(')?;
+    let close = trimmed.rfind(')')?;
+    if close <= open {
+        return None;
+    }
+    let tokens = split_top_level_commas(&trimmed[open + 1..close]);
+    if tokens.len() < 2 {
+        return None;
+    }
+
+    let parse_stop = |tok: &str| -> Option<(u32, Option<f32>)> {
+        let t = tok.trim();
+        if let Some(pct_idx) = t.rfind('%') {
+            // Find start of numeric stop percent token
+            let before_pct = t[..pct_idx].trim_end();
+            if let Some(split_pos) = before_pct.rfind(|c: char| c.is_whitespace()) {
+                let color_part = before_pct[..split_pos].trim();
+                let num_part = before_pct[split_pos..].trim();
+                if let (Some(col), Ok(pct)) = (parse_css_color_packed(color_part), num_part.parse::<f32>()) {
+                    return Some((col, Some((pct / 100.0).clamp(0.0, 1.0))));
+                }
+            }
+        }
+        parse_css_color_packed(t).map(|col| (col, None))
+    };
+
+    let mut angle_deg = if is_radial {
+        RADIAL_GRADIENT_ANGLE_SENTINEL
+    } else {
+        180.0
+    };
+    let mut stop_start = 0_usize;
+
+    if is_radial {
+        if parse_stop(tokens[0]).is_none() {
+            stop_start = 1;
+        }
+    } else {
+        let first_lower = tokens[0].trim().to_ascii_lowercase();
+        if let Some(deg_str) = first_lower.strip_suffix("deg")
+            && let Ok(deg) = deg_str.trim().parse::<f32>()
+            && deg.is_finite()
+        {
+            angle_deg = deg.rem_euclid(360.0);
+            stop_start = 1;
+        } else {
+            let side_angle = match first_lower.as_str() {
+                "to top" => Some(0.0),
+                "to top right" | "to right top" => Some(45.0),
+                "to right" => Some(90.0),
+                "to bottom right" | "to right bottom" => Some(135.0),
+                "to bottom" => Some(180.0),
+                "to bottom left" | "to left bottom" => Some(225.0),
+                "to left" => Some(270.0),
+                "to top left" | "to left top" => Some(315.0),
+                _ => None,
+            };
+            if let Some(deg) = side_angle {
+                angle_deg = deg;
+                stop_start = 1;
+            }
+        }
+    }
+
+    let raw_stops = &tokens[stop_start..];
+    if raw_stops.len() < 2 {
+        return None;
+    }
+    let last_idx = (raw_stops.len() - 1).max(1) as f32;
+    let mut stops = Vec::with_capacity(raw_stops.len());
+    for (idx, tok) in raw_stops.iter().enumerate() {
+        let (color, pos) = parse_stop(tok)?;
+        stops.push(KitGradientStop {
+            color,
+            position: pos.unwrap_or_else(|| idx as f32 / last_idx),
+        });
+    }
+    stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+    Some((angle_deg, stops))
+}
+
+/// Renders a CSS `linear-gradient(...)` or `radial-gradient(...)` into `rect` with corner `radius`
+/// (in logical pixels) and opacity multiplier `alpha_mul`. Returns `true` when `css` parsed as a gradient.
+pub(crate) fn draw_css_gradient_fill(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    css: &str,
+    alpha_mul: f32,
+) -> bool {
+    let Some((angle_deg, stops)) = parse_css_gradient_spec(css) else {
+        return false;
+    };
+    let grad_fill = KitFillStyle {
+        gradient_angle_deg: angle_deg,
+        gradient_stops: stops,
+        border_radius: radius.max(0.0),
+        ..KitFillStyle::default()
+    };
+    let empty_textures = HashMap::new();
+    draw_fill_style(painter, &grad_fill, rect, 1.0, alpha_mul, &empty_textures);
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_board_background(
     painter: &egui::Painter,
@@ -1165,60 +1775,122 @@ fn draw_board_background(
     clip_rect: Rect,
     alpha_mul: f32,
     embedded_hole: Option<Rect>,
+    skip_frost_fallback: bool,
     data: &RenderContextData<'_>,
 ) {
     if !board.settings.background_enabled {
         return;
     }
-    let p = painter.with_clip_rect(clip_rect);
     let bg_color = board
         .settings
         .background_color
         .map(|rgba| rgba_to_color32(rgba, alpha_mul))
         .unwrap_or_else(|| rgba_to_color32([0x1c, 0x22, 0x2a, 255], alpha_mul));
-    fill_rect_excluding_hole(&p, artboard_rect, embedded_hole, bg_color);
+    let (sub_rects, sub_count) = subrects_excluding_hole(artboard_rect, embedded_hole);
 
+    // 1. CSS 9-way linear/radial gradient OR solid fill (`DEF-LAYOUT-04` / `DEF-BOARD-24`).
+    // When a foreboard has blur enabled without an explicit background color, skip the opaque
+    // default `#1c222a` slab on BOTH WebGPU (real GPU backdrop blur) and WebGL2 (so the
+    // translucent frosted-glass fallback lets the 3D/2D scene shine through instead of occluding it).
+    if let Some(css_grad) = board.settings.background_gradient_css.as_deref()
+        && let Some((angle_deg, stops)) = parse_css_gradient_spec(css_grad)
+    {
+        let grad_fill = KitFillStyle {
+            gradient_angle_deg: angle_deg,
+            gradient_stops: stops,
+            ..KitFillStyle::default()
+        };
+        let empty_textures = HashMap::new();
+        for sub in sub_rects.iter().take(sub_count).flatten() {
+            let clipped = sub.intersect(clip_rect);
+            if clipped.is_positive() {
+                let p = painter.with_clip_rect(clipped);
+                draw_fill_style(&p, &grad_fill, artboard_rect, 1.0, alpha_mul, &empty_textures);
+            }
+        }
+    } else if board.settings.background_color.is_some()
+        || (!skip_frost_fallback && board.settings.background_blur_px <= 0.0)
+    {
+        let p = painter.with_clip_rect(clip_rect);
+        fill_rect_excluding_hole(&p, artboard_rect, embedded_hole, bg_color);
+    }
+
+    // 2. Background media image (Stretch / 9-Patch / Tile / None), clipped around `embedded_hole` (`DEF-BOARD-09` / `DEF-LAYOUT-04`).
     if let Some(key) = &board.settings.background_media_key
         && let Some(&(tex_id, [tex_w, tex_h])) = data.textures.get(key)
         && tex_w > 0.0
         && tex_h > 0.0
     {
+        let scale = artboard_rect.width() / board.settings.width_px.max(1.0);
         let tint = Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha_mul) as u8);
         let uv_full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        match board.settings.background_fill_mode {
-            BackgroundFillMode::Stretch => {
-                p.image(tex_id, artboard_rect, uv_full, tint);
+        let use_nine_patch = board.settings.background_fill_mode == BackgroundFillMode::Stretch
+            && board.settings.background_nine_patch.is_some();
+
+        for sub in sub_rects.iter().take(sub_count).flatten() {
+            let clipped = sub.intersect(clip_rect);
+            if !clipped.is_positive() {
+                continue;
             }
-            BackgroundFillMode::Tile => {
-                let scale = artboard_rect.width() / board.settings.width_px.max(1.0);
-                let tile_w = (tex_w * scale).max(24.0);
-                let tile_h = (tex_h * scale).max(24.0);
-                let mut y = artboard_rect.top();
-                while y < artboard_rect.bottom() {
-                    let mut x = artboard_rect.left();
-                    while x < artboard_rect.right() {
-                        p.image(
-                            tex_id,
-                            Rect::from_min_size(pos2(x, y), vec2(tile_w, tile_h)),
-                            uv_full,
-                            tint,
-                        );
-                        x += tile_w;
+            let p = painter.with_clip_rect(clipped);
+            if use_nine_patch && let Some([top, right, bottom, left]) = board.settings.background_nine_patch {
+                let np_fill = KitFillStyle {
+                    bg_image_key: key.clone(),
+                    bg_fit: KitImageFit::NinePatch,
+                    nine_patch: KitNinePatch {
+                        top,
+                        right,
+                        bottom,
+                        left,
+                    },
+                    ..KitFillStyle::default()
+                };
+                draw_fill_style(&p, &np_fill, artboard_rect, scale, alpha_mul, data.textures);
+            } else {
+                match board.settings.background_fill_mode {
+                    BackgroundFillMode::Stretch => {
+                        p.image(tex_id, artboard_rect, uv_full, tint);
                     }
-                    y += tile_h;
+                    BackgroundFillMode::Tile => {
+                        let tile_w = (tex_w * scale).max(24.0);
+                        let tile_h = (tex_h * scale).max(24.0);
+                        let mut y = artboard_rect.top();
+                        while y < artboard_rect.bottom() {
+                            let mut x = artboard_rect.left();
+                            while x < artboard_rect.right() {
+                                p.image(
+                                    tex_id,
+                                    Rect::from_min_size(pos2(x, y), vec2(tile_w, tile_h)),
+                                    uv_full,
+                                    tint,
+                                );
+                                x += tile_w;
+                            }
+                            y += tile_h;
+                        }
+                    }
+                    BackgroundFillMode::None => {
+                        let size = vec2(tex_w * scale, tex_h * scale);
+                        let target = Rect::from_center_size(artboard_rect.center(), size);
+                        p.image(tex_id, target, uv_full, tint);
+                    }
                 }
             }
-            BackgroundFillMode::None => {
-                let scale = artboard_rect.width() / board.settings.width_px.max(1.0);
-                let size = vec2(tex_w * scale, tex_h * scale);
-                let target = Rect::from_center_size(artboard_rect.center(), size);
-                p.image(tex_id, target, uv_full, tint);
-            }
         }
-        if board.settings.background_blur_px > 0.0 {
-            let blur_alpha = ((board.settings.background_blur_px / 40.0).clamp(0.05, 0.65)
-                * 255.0
-                * alpha_mul) as u8;
+    }
+
+    // 3. Background blur / frosted glass overlay fallback (only used when WebGPU foreground
+    //    backdrop-blur render pass is NOT active; respects `embedded_hole` — `DEF-BOARD-08` / `DEF-BOARD-09`).
+    if board.settings.background_blur_px > 0.0 && !skip_frost_fallback {
+        let strength = (board.settings.background_blur_px / 32.0).clamp(0.08, 0.72);
+        let frost_alpha = (strength * 180.0 * alpha_mul).round().clamp(0.0, 255.0) as u8;
+        let sheen_alpha = (strength * 32.0 * alpha_mul).round().clamp(0.0, 255.0) as u8;
+        for sub in sub_rects.iter().take(sub_count).flatten() {
+            let clipped = sub.intersect(clip_rect);
+            if !clipped.is_positive() {
+                continue;
+            }
+            let p = painter.with_clip_rect(clipped);
             p.rect_filled(
                 artboard_rect,
                 0,
@@ -1226,8 +1898,13 @@ fn draw_board_background(
                     bg_color.r(),
                     bg_color.g(),
                     bg_color.b(),
-                    blur_alpha,
+                    frost_alpha,
                 ),
+            );
+            p.rect_filled(
+                artboard_rect,
+                0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, sheen_alpha),
             );
         }
     }
@@ -1257,6 +1934,7 @@ fn draw_artboard_grid(painter: &egui::Painter, artboard_rect: Rect) {
     }
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn draw_board_contents(
     ctx: &egui::Context,
@@ -1267,10 +1945,78 @@ fn draw_board_contents(
     board_alpha: f32,
     data: &mut RenderContextData<'_>,
 ) {
+    draw_board_contents_with_occlusion(
+        ctx,
+        mode,
+        board,
+        artboard_rect,
+        transform,
+        board_alpha,
+        false,
+        data,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_board_contents_with_occlusion(
+    ctx: &egui::Context,
+    mode: RenderMode,
+    board: &BoardLayerStack,
+    artboard_rect: Rect,
+    transform: ArtboardTransform,
+    board_alpha: f32,
+    upper_occludes_click: bool,
+    data: &mut RenderContextData<'_>,
+) {
+    draw_board_contents_with_options(
+        ctx,
+        mode,
+        board,
+        artboard_rect,
+        transform,
+        board_alpha,
+        upper_occludes_click,
+        false,
+        data,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_board_contents_with_options(
+    ctx: &egui::Context,
+    mode: RenderMode,
+    board: &BoardLayerStack,
+    artboard_rect: Rect,
+    transform: ArtboardTransform,
+    board_alpha: f32,
+    upper_occludes_click: bool,
+    skip_panel_blur_fallback: bool,
+    data: &mut RenderContextData<'_>,
+) {
     let clipped_artboard = artboard_rect.intersect(ctx.content_rect());
     if !clipped_artboard.is_positive() {
         return;
     }
+
+    let click_pt = (mode != RenderMode::Editor && data.clicked)
+        .then_some(data.pointer)
+        .flatten();
+    let click_outside_board = click_pt.is_some_and(|pt| !clipped_artboard.contains(pt));
+    let topmost_click_occluder_idx = if upper_occludes_click || click_outside_board {
+        None
+    } else {
+        click_pt.and_then(|pt| {
+            topmost_occluding_layer_index(
+                board,
+                artboard_rect,
+                clipped_artboard,
+                transform,
+                board_alpha,
+                pt,
+                data,
+            )
+        })
+    };
 
     // Precompute screen-space rectangles for every visible board layer when the board
     // contains at least one component-bound 2.5D flowing pipeline so pipes track moves
@@ -1328,7 +2074,7 @@ fn draw_board_contents(
     } else {
         HashSet::new()
     };
-    for layer in &board.layers {
+    for (layer_idx, layer) in board.layers.iter().enumerate() {
         if mode == RenderMode::Editor
             && let Some(edit_id) = data.map2d_editing_layer_id
             && layer.id != edit_id
@@ -1342,6 +2088,11 @@ fn draw_board_contents(
         if alpha <= 0.005 {
             continue;
         }
+        let click_occluded = mode != RenderMode::Editor
+            && data.clicked
+            && (upper_occludes_click
+                || click_outside_board
+                || topmost_click_occluder_idx.is_some_and(|top_idx| layer_idx < top_idx));
 
         // Render component-bound 2.5D flowing pipelines directly between their resolved
         // endpoint rectangles using the artboard-clipped painter (never clipped to stale
@@ -1360,7 +2111,7 @@ fn draw_board_contents(
             let allow_interact = mode != RenderMode::Editor;
             let pointer = allow_interact.then_some(KitPointer {
                 position: data.pointer,
-                clicked: data.clicked,
+                clicked: data.clicked && !click_occluded,
             });
             if let Some(value) = paint_wastewater::draw_connected_pipe_25d(
                 &pipe_painter,
@@ -1434,7 +2185,13 @@ fn draw_board_contents(
         let allow_interact = mode != RenderMode::Editor
             || data.map2d_editing_layer_id == Some(layer.id.as_str())
             || (is_outline_map && data.editor_hovered_layer == Some(layer.id.as_str()));
-        components::draw_layer_widget(
+        let saved_clicked = data.clicked;
+        let saved_double_clicked = data.double_clicked;
+        if click_occluded {
+            data.clicked = false;
+            data.double_clicked = false;
+        }
+        components::draw_layer_widget_with_blur_mode(
             &painter,
             &unclipped_painter,
             layer,
@@ -1442,8 +2199,11 @@ fn draw_board_contents(
             transform.scale_x,
             alpha,
             allow_interact,
+            skip_panel_blur_fallback,
             data,
         );
+        data.clicked = saved_clicked;
+        data.double_clicked = saved_double_clicked;
 
         if mode == RenderMode::Editor
             && layer.preset_id.as_deref() == Some("board-group-panel")
@@ -1627,6 +2387,7 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
@@ -2031,6 +2792,7 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 1.5,
@@ -2134,6 +2896,790 @@ mod tests {
         assert!(
             doc.active_board.layers[0].twin_scene.is_none(),
             "unsafe KitScene3d URL must not hydrate into layer.twin_scene"
+        );
+    }
+
+    fn media_test_layer(
+        id: &str,
+        rect: Rect2D,
+        category: WidgetCategory,
+        preset_id: Option<&str>,
+    ) -> LayerNode {
+        let (center, size) = board_rect_to_world(rect, 0.0, 1.0, 1920.0, 1080.0);
+        LayerNode {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            group_id: None,
+            parent_id: None,
+            category,
+            preset_id: preset_id.map(str::to_owned),
+            center,
+            size,
+            color: [1.0, 1.0, 1.0],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: WidgetConfig::default(),
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        }
+    }
+
+    fn run_stage_click(
+        doc: &CanvasDocument,
+        media: &HashMap<String, digitaltwin_media::Media>,
+        kits: &HashMap<String, KitVisual>,
+        viewport: Rect,
+        pt: Pos2,
+    ) -> Vec<crate::WidgetClickFeedback> {
+        let ctx = egui::Context::default();
+        let charts = HashMap::new();
+        let controls = HashMap::new();
+        let media_runtimes = HashMap::new();
+        let mut media_views = HashMap::new();
+        let textures = HashMap::new();
+        let mut chart_interactions = HashMap::new();
+        let mut widget_events = Vec::new();
+        let mut data = RenderContextData {
+            charts: &charts,
+            controls: &controls,
+            media,
+            kits,
+            media_runtimes: &media_runtimes,
+            media_views: &mut media_views,
+            textures: &textures,
+            chart_interactions: &mut chart_interactions,
+            pointer_press: None,
+            pointer: Some(pt),
+            editor_hovered_layer: None,
+            clicked: true,
+            primary_down: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
+            elapsed_sec: 0.0,
+            unix_time_sec: 0.0,
+            projected_3d_boxes: &[],
+            projected_3d_gizmo: None,
+            hud_3d: None,
+            widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
+        };
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        });
+        let _ = draw_stage_and_boards(&ctx, doc, viewport, &mut data);
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        widget_events
+    }
+
+    #[test]
+    fn stacked_non_mouse_through_layer_occludes_media_clicks_and_mouse_through_passes_through() {
+        let viewport = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+        let bottom_rect = Rect2D::new(200.0, 200.0, 400.0, 240.0);
+        let partial_top_rect = Rect2D::new(360.0, 200.0, 240.0, 240.0);
+
+        let bottom_img = media_test_layer(
+            "img-bottom",
+            bottom_rect,
+            WidgetCategory::Media,
+            Some("media-image"),
+        );
+        let mid_carousel = media_test_layer(
+            "car-mid",
+            bottom_rect,
+            WidgetCategory::Media,
+            Some("media-carousel"),
+        );
+        let mut top_panel = media_test_layer(
+            "panel-top",
+            partial_top_rect,
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+
+        let mut media = HashMap::new();
+        media.insert(
+            "img-bottom".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                show_selected: true,
+                src_urls: vec!["a.png".into()],
+                ..Default::default()
+            },
+        );
+        media.insert(
+            "car-mid".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Carousel,
+                src_urls: vec!["s1.png".into(), "s2.png".into()],
+                arrows: digitaltwin_media::Arrows::Never,
+                indicator_enabled: false,
+                ..Default::default()
+            },
+        );
+        let kits = HashMap::new();
+
+        for mode in [RenderMode::Published, RenderMode::Preview] {
+            let mut doc = CanvasDocument {
+                mode,
+                active_role: ActiveRole::Board,
+                active_board: BoardLayerStack {
+                    id: "b-occ".into(),
+                    name: "Board".into(),
+                    view: SceneView::Board,
+                    camera: CameraPose::default(),
+                    settings: BoardSettings::default(),
+                    layers: vec![bottom_img.clone(), mid_carousel.clone(), top_panel.clone()],
+                    twin_scene_doc: None,
+                },
+                foreboard: None,
+                backboard: None,
+                transition: None,
+                selected_ids: Vec::new(),
+                show_grid: false,
+                show_rulers: false,
+                zoom: ZoomMode::Fit,
+                pan_offset: [0.0, 0.0],
+            };
+
+            // 1) Click in overlapped region (x=460, y=320): opaque non-mouse_through top_panel blocks BOTH car-mid & img-bottom.
+            let occluded = run_stage_click(&doc, &media, &kits, viewport, pos2(460.0, 320.0));
+            assert!(
+                occluded.is_empty(),
+                "opaque non-mouse_through top layer must block occluded media clicks in {mode:?}, got {occluded:?}"
+            );
+
+            // 2) Click in non-overlapping left strip (x=260, y=320): top_panel doesn't cover it;
+            // car-mid IS hit and occludes img-bottom underneath!
+            let non_overlap = run_stage_click(&doc, &media, &kits, viewport, pos2(260.0, 320.0));
+            assert_eq!(non_overlap.len(), 1);
+            assert_eq!(non_overlap[0].layer_id, "car-mid");
+            assert_eq!(non_overlap[0].value, "{\"cmd\":\"imageClick\"}");
+
+            // 3) Enable mouse_through on top_panel: click at (460, 320) passes through to car-mid (and still occludes img-bottom).
+            doc.active_board.layers[2].widget_config.mouse_through = true;
+            let pass_mid = run_stage_click(&doc, &media, &kits, viewport, pos2(460.0, 320.0));
+            assert_eq!(pass_mid.len(), 1);
+            assert_eq!(pass_mid[0].layer_id, "car-mid");
+            assert_eq!(pass_mid[0].value, "{\"cmd\":\"imageClick\"}");
+
+            // 4) Enable mouse_through on car-mid as well: click passes all the way to img-bottom.
+            doc.active_board.layers[1].widget_config.mouse_through = true;
+            let pass_bottom = run_stage_click(&doc, &media, &kits, viewport, pos2(460.0, 320.0));
+            assert_eq!(pass_bottom.len(), 1);
+            assert_eq!(pass_bottom[0].layer_id, "img-bottom");
+            assert_eq!(pass_bottom[0].value, "{\"cmd\":\"toggle\"}");
+
+            // 5) Hidden or zero-opacity top layer must NOT occlude.
+            doc.active_board.layers[1].widget_config.mouse_through = false;
+            doc.active_board.layers[2].widget_config.mouse_through = false;
+            doc.active_board.layers[2].hidden = true;
+            let hidden_top = run_stage_click(&doc, &media, &kits, viewport, pos2(460.0, 320.0));
+            assert_eq!(hidden_top.len(), 1);
+            assert_eq!(hidden_top[0].layer_id, "car-mid");
+
+            doc.active_board.layers[2].hidden = false;
+            doc.active_board.layers[2].style.opacity = 0.0;
+            let invisible_top = run_stage_click(&doc, &media, &kits, viewport, pos2(460.0, 320.0));
+            assert_eq!(invisible_top.len(), 1);
+            assert_eq!(invisible_top[0].layer_id, "car-mid");
+            top_panel.widget_config.mouse_through = false;
+        }
+    }
+
+    #[test]
+    fn outside_carousel_controls_work_occlude_lower_media_and_respect_upper_occlusion() {
+        let viewport = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+        let bg_rect = Rect2D::new(300.0, 200.0, 600.0, 360.0);
+        let car_rect = Rect2D::new(450.0, 260.0, 300.0, 200.0);
+        // Center-only cover over the carousel (leaves outside arrows & pills exposed)
+        let center_cover_rect = Rect2D::new(500.0, 280.0, 200.0, 160.0);
+        // Right outside arrow sits at x = 750 + 30*0.7 = 771, y = 360
+        let right_arrow_pt = pos2(771.0, 360.0);
+        // Outside pills sit at y = 460 + 12*0.5 + 8 = 474; 2 pills of width 30, gap 6 -> pill 1 at x = 600 + 18 = 618
+        let pill1_pt = pos2(618.0, 474.0);
+        let arrow_cover_rect = Rect2D::new(752.0, 340.0, 40.0, 40.0);
+
+        let bg_img = media_test_layer(
+            "bg-img",
+            bg_rect,
+            WidgetCategory::Media,
+            Some("media-image"),
+        );
+        let car_layer = media_test_layer(
+            "car-out",
+            car_rect,
+            WidgetCategory::Media,
+            Some("media-carousel"),
+        );
+        let center_cover = media_test_layer(
+            "center-cover",
+            center_cover_rect,
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+        let mut arrow_cover = media_test_layer(
+            "arrow-cover",
+            arrow_cover_rect,
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+        arrow_cover.hidden = true;
+
+        let mut media = HashMap::new();
+        media.insert(
+            "bg-img".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                show_selected: true,
+                src_urls: vec!["bg.png".into()],
+                ..Default::default()
+            },
+        );
+        media.insert(
+            "car-out".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Carousel,
+                arrows: digitaltwin_media::Arrows::Always,
+                button_position: digitaltwin_media::ButtonPosition::Outside,
+                indicator_enabled: true,
+                button_width: 30.0,
+                button_height: 12.0,
+                src_urls: vec!["s1.png".into(), "s2.png".into()],
+                ..Default::default()
+            },
+        );
+        let kits = HashMap::new();
+        let mut doc = CanvasDocument {
+            mode: RenderMode::Published,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-out".into(),
+                name: "Board".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![bg_img, car_layer, center_cover, arrow_cover],
+                twin_scene_doc: None,
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        // 1) Center is occluded by center-cover -> neither car-out nor bg-img fires.
+        assert!(
+            run_stage_click(&doc, &media, &kits, viewport, pos2(600.0, 360.0)).is_empty(),
+            "center-cover must occlude both car-out and bg-img"
+        );
+
+        // 2) Outside right arrow is NOT covered by center-cover -> triggers car-out Step(+1) AND occludes bg-img underneath!
+        let arrow_ev = run_stage_click(&doc, &media, &kits, viewport, right_arrow_pt);
+        assert_eq!(arrow_ev.len(), 1);
+        assert_eq!(arrow_ev[0].layer_id, "car-out");
+        assert_eq!(arrow_ev[0].value, "{\"cmd\":\"step\",\"delta\":1}");
+
+        // 3) Outside pill #1 is NOT covered -> triggers car-out Goto(1) AND occludes bg-img underneath!
+        let pill_ev = run_stage_click(&doc, &media, &kits, viewport, pill1_pt);
+        assert_eq!(pill_ev.len(), 1);
+        assert_eq!(pill_ev[0].layer_id, "car-out");
+        assert_eq!(pill_ev[0].value, "{\"cmd\":\"goto\",\"index\":1}");
+
+        // 4) Reveal opaque arrow-cover over the outside right arrow -> clicking right_arrow_pt is now occluded!
+        doc.active_board.layers[3].hidden = false;
+        assert!(
+            run_stage_click(&doc, &media, &kits, viewport, right_arrow_pt).is_empty(),
+            "opaque layer covering outside arrow must occlude it"
+        );
+
+        // 5) Making arrow-cover mouse_through restores clicking the outside right arrow.
+        doc.active_board.layers[3].widget_config.mouse_through = true;
+        let arrow_pass = run_stage_click(&doc, &media, &kits, viewport, right_arrow_pt);
+        assert_eq!(arrow_pass.len(), 1);
+        assert_eq!(arrow_pass[0].layer_id, "car-out");
+        assert_eq!(arrow_pass[0].value, "{\"cmd\":\"step\",\"delta\":1}");
+
+        // 6) Outside arrow clipped past the artboard edge (in letterboxed Contain viewport) must not fire.
+        let edge_car = media_test_layer(
+            "car-edge",
+            Rect2D::new(0.0, 260.0, 300.0, 200.0),
+            WidgetCategory::Media,
+            Some("media-carousel"),
+        );
+        let mut edge_media = HashMap::new();
+        edge_media.insert("car-edge".to_owned(), media["car-out"].clone());
+        let edge_doc = CanvasDocument {
+            mode: RenderMode::Published,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-edge".into(),
+                name: "Edge".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![edge_car],
+                twin_scene_doc: None,
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        // Viewport wider than 16:9 creates left letterbox margin [0..160]; artboard starts at x=160,
+        // so left outside arrow sits at x = 160 - 21 = 139 (clipped outside artboard).
+        let wide_vp = Rect::from_min_size(Pos2::ZERO, vec2(2240.0, 1080.0));
+        assert!(
+            run_stage_click(&edge_doc, &edge_media, &kits, wide_vp, pos2(139.0, 360.0)).is_empty(),
+            "outside arrow clipped outside the artboard must not trigger"
+        );
+    }
+
+    #[test]
+    fn foreboard_foreshortened_and_rotated_upper_layers_occlude_precisely() {
+        let viewport = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+        let box_rect = Rect2D::new(400.0, 300.0, 400.0, 200.0);
+
+        let bottom_car = media_test_layer(
+            "car-bot",
+            box_rect,
+            WidgetCategory::Media,
+            Some("media-carousel"),
+        );
+        let mut top_foreshortened = media_test_layer(
+            "img-rot-y",
+            box_rect,
+            WidgetCategory::Media,
+            Some("media-image"),
+        );
+        top_foreshortened.style.rotate_y_deg = 60.0; // cos(60°)=0.5 -> drawn x in [500, 700]
+
+        let mut fore_cover = media_test_layer(
+            "fore-cover",
+            Rect2D::new(400.0, 300.0, 120.0, 200.0), // covers x in [400, 520]
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+
+        let mut media = HashMap::new();
+        media.insert(
+            "car-bot".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Carousel,
+                src_urls: vec!["s1.png".into(), "s2.png".into()],
+                arrows: digitaltwin_media::Arrows::Never,
+                indicator_enabled: false,
+                ..Default::default()
+            },
+        );
+        media.insert(
+            "img-rot-y".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                show_selected: true,
+                src_urls: vec!["top.png".into()],
+                ..Default::default()
+            },
+        );
+        let kits = HashMap::new();
+
+        let mut doc = CanvasDocument {
+            mode: RenderMode::Published,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-active".into(),
+                name: "Active".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![bottom_car, top_foreshortened],
+                twin_scene_doc: None,
+            },
+            foreboard: Some(BoardLayerStack {
+                id: "b-fore".into(),
+                name: "Fore".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![fore_cover.clone()],
+                twin_scene_doc: None,
+            }),
+            backboard: None,
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        // 1) Click inside foreshortened top image (x=600, y=400): ONLY img-rot-y fires; car-bot is occluded.
+        let center_ev = run_stage_click(&doc, &media, &kits, viewport, pos2(600.0, 400.0));
+        assert_eq!(center_ev.len(), 1);
+        assert_eq!(center_ev[0].layer_id, "img-rot-y");
+        assert_eq!(center_ev[0].value, "{\"cmd\":\"toggle\"}");
+
+        // 2) Click inside right foreshortened empty margin (x=760, y=400): passes through img-rot-y to car-bot!
+        let margin_ev = run_stage_click(&doc, &media, &kits, viewport, pos2(760.0, 400.0));
+        assert_eq!(margin_ev.len(), 1);
+        assert_eq!(margin_ev[0].layer_id, "car-bot");
+        assert_eq!(margin_ev[0].value, "{\"cmd\":\"imageClick\"}");
+
+        // 3) Click inside left foreboard cover (x=450, y=400): opaque foreboard blocks active_board car-bot!
+        assert!(
+            run_stage_click(&doc, &media, &kits, viewport, pos2(450.0, 400.0)).is_empty(),
+            "opaque foreboard layer must occlude active_board media"
+        );
+
+        // 4) Enable mouse_through on foreboard cover -> click at (450, 400) passes through to active_board car-bot!
+        fore_cover.widget_config.mouse_through = true;
+        doc.foreboard.as_mut().expect("foreboard").layers[0] = fore_cover;
+        let fore_pass = run_stage_click(&doc, &media, &kits, viewport, pos2(450.0, 400.0));
+        assert_eq!(fore_pass.len(), 1);
+        assert_eq!(fore_pass[0].layer_id, "car-bot");
+        assert_eq!(fore_pass[0].value, "{\"cmd\":\"imageClick\"}");
+
+        // 5) Rotated 90° upper shape (400x100 around (1300, 400) -> 100x400 rotated):
+        // occludes (1300, 260) inside rotated vertical strip, but passes through (1150, 400) outside rotated shape!
+        let mut rot_top = media_test_layer(
+            "rot-top",
+            Rect2D::new(1100.0, 350.0, 400.0, 100.0),
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+        rot_top.style.rotation_deg = 90.0;
+        let rot_bot = media_test_layer(
+            "rot-bot",
+            Rect2D::new(1100.0, 200.0, 400.0, 400.0),
+            WidgetCategory::Media,
+            Some("media-image"),
+        );
+        media.insert(
+            "rot-bot".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                show_selected: true,
+                src_urls: vec!["r.png".into()],
+                ..Default::default()
+            },
+        );
+        doc.active_board.layers.push(rot_bot);
+        doc.active_board.layers.push(rot_top);
+        assert!(
+            run_stage_click(&doc, &media, &kits, viewport, pos2(1300.0, 260.0)).is_empty(),
+            "click inside rotated upper shape must occlude lower media"
+        );
+        let rot_miss = run_stage_click(&doc, &media, &kits, viewport, pos2(1150.0, 400.0));
+        assert_eq!(rot_miss.len(), 1);
+        assert_eq!(rot_miss[0].layer_id, "rot-bot");
+
+        // 6) Kit pass_through=true lets clicks pass through even when widget_config.mouse_through=false.
+        let kit_cover = media_test_layer(
+            "kit-pt",
+            Rect2D::new(1100.0, 200.0, 400.0, 400.0),
+            WidgetCategory::Suite,
+            Some("widget.basic.panel"),
+        );
+        doc.active_board.layers.push(kit_cover);
+        let mut kits_with_pt = HashMap::new();
+        kits_with_pt.insert(
+            "kit-pt".to_owned(),
+            KitVisual {
+                pass_through: true,
+                ..KitVisual::default()
+            },
+        );
+        let kit_pass = run_stage_click(&doc, &media, &kits_with_pt, viewport, pos2(1150.0, 400.0));
+        assert_eq!(kit_pass.len(), 1);
+        assert_eq!(kit_pass[0].layer_id, "rot-bot");
+
+        // 7) Active board opaque layer occludes backboard interactive media.
+        let back_img = media_test_layer(
+            "back-img",
+            Rect2D::new(50.0, 50.0, 200.0, 200.0),
+            WidgetCategory::Media,
+            Some("media-image"),
+        );
+        let active_cover = media_test_layer(
+            "active-cover",
+            Rect2D::new(50.0, 50.0, 100.0, 200.0),
+            WidgetCategory::Shape,
+            Some("shape-rect"),
+        );
+        media.insert(
+            "back-img".to_owned(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                show_selected: true,
+                src_urls: vec!["back.png".into()],
+                ..Default::default()
+            },
+        );
+        doc.active_board.layers.push(active_cover);
+        doc.backboard = Some(BoardLayerStack {
+            id: "b-back".into(),
+            name: "Back".into(),
+            view: SceneView::Board,
+            camera: CameraPose::default(),
+            settings: BoardSettings::default(),
+            layers: vec![back_img],
+            twin_scene_doc: None,
+        });
+        assert!(
+            run_stage_click(&doc, &media, &kits_with_pt, viewport, pos2(100.0, 150.0)).is_empty(),
+            "opaque active_board layer must occlude backboard media"
+        );
+        let back_exposed =
+            run_stage_click(&doc, &media, &kits_with_pt, viewport, pos2(200.0, 150.0));
+        assert_eq!(back_exposed.len(), 1);
+        assert_eq!(back_exposed[0].layer_id, "back-img");
+    }
+
+    #[test]
+    fn parse_css_gradient_and_hole_subrects_and_3d_backboard_cutout() {
+        // 1) All 8 linear directions + radial + rgba stops parse accurately (no "0deg" substring bug).
+        let (ang_down, stops_down) =
+            parse_css_gradient_spec("linear-gradient(180deg, #ff0000ff 0%, #0089ffff 85%)")
+                .expect("180deg linear");
+        assert!((ang_down - 180.0).abs() < 1e-3);
+        assert_eq!(stops_down.len(), 2);
+        assert_eq!(stops_down[0].color, 0xff00_00ff);
+        assert_eq!(stops_down[1].color, 0x0089_ffff);
+        assert!((stops_down[1].position - 0.85).abs() < 1e-3);
+
+        let (ang_up, _) =
+            parse_css_gradient_spec("linear-gradient(0deg, #ff0000 0%, #00ff00 100%)")
+                .expect("0deg linear");
+        assert!(ang_up.abs() < 1e-3);
+
+        let (ang_side, _) =
+            parse_css_gradient_spec("linear-gradient(to top left, rgba(255,0,0,0.5), #0000ff)")
+                .expect("to top left");
+        assert!((ang_side - 315.0).abs() < 1e-3);
+
+        let (ang_rad, stops_rad) =
+            parse_css_gradient_spec("radial-gradient(circle, #ff0000ff 0%, #0000ffff 100%)")
+                .expect("radial");
+        assert!(digitaltwin_kits::is_radial_gradient_angle(ang_rad));
+        assert_eq!(stops_rad.len(), 2);
+
+        assert!(parse_css_gradient_spec("#ff0000").is_none());
+
+        // 2) Hole exclusion produces 4 non-overlapping rects around interior hole, 0 when covered.
+        let outer = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 600.0));
+        let hole = Rect::from_min_size(pos2(200.0, 100.0), vec2(400.0, 300.0));
+        let (subs, count) = subrects_excluding_hole(outer, Some(hole));
+        assert_eq!(count, 4);
+        let hole_area = hole.width() * hole.height();
+        let covered_area: f32 = subs[..count]
+            .iter()
+            .flatten()
+            .map(|r| {
+                assert!(!r.intersect(hole).is_positive(), "subrect must not overlap hole");
+                r.width() * r.height()
+            })
+            .sum();
+        assert!((covered_area + hole_area - outer.width() * outer.height()).abs() < 1e-2);
+
+        let (_, full_cover_count) = subrects_excluding_hole(outer, Some(outer));
+        assert_eq!(full_cover_count, 0);
+
+        // 3) Pure 3D scene backboard (`DEF-BOARD-09`) cuts transparent hole across active 2D artboard.
+        let doc = CanvasDocument {
+            mode: RenderMode::Preview,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "active-2d".to_owned(),
+                name: "Active2D".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: None,
+            },
+            foreboard: None,
+            backboard: Some(BoardLayerStack {
+                id: "back-3d".to_owned(),
+                name: "Back3D".to_owned(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: None,
+            }),
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+        let vp = Rect::from_min_size(pos2(0.0, 0.0), vec2(1920.0, 1080.0));
+        let xf = compute_artboard_viewport(
+            [1920.0, 1080.0],
+            [1920.0, 1080.0],
+            doc.mode,
+            doc.active_board.settings.display_mode,
+            doc.zoom,
+            doc.pan_offset,
+        );
+        let cut = find_embedded_twin_hole(&doc, &HashMap::new(), vp, xf);
+        assert_eq!(cut, Some(vp));
+    }
+
+    #[test]
+    fn component_panel_gradient_fill_emits_mesh_and_rejects_solid() {
+        let ctx = egui::Context::default();
+        let vp = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0));
+        let rect = Rect::from_min_size(pos2(20.0, 20.0), vec2(200.0, 120.0));
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(vp),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("test_panel_grad"),
+        ));
+        let linear_ok = draw_css_gradient_fill(
+            &painter,
+            rect,
+            8.0,
+            "linear-gradient(135deg, #ff0000ff 0%, #0000ffff 100%)",
+            1.0,
+        );
+        let radial_ok = draw_css_gradient_fill(
+            &painter,
+            rect,
+            8.0,
+            "radial-gradient(circle, #00ff0088 0%, #0000ff00 100%)",
+            0.8,
+        );
+        let solid_ok = draw_css_gradient_fill(&painter, rect, 8.0, "#38bdf8", 1.0);
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        assert!(linear_ok, "linear-gradient CSS must render via gradient fill");
+        assert!(radial_ok, "radial-gradient CSS must render via gradient fill");
+        assert!(!solid_ok, "solid CSS color must return false so caller falls back to solid fill");
+        assert!(
+            !out.shapes.is_empty(),
+            "gradient draws must emit tessellated paint shapes"
+        );
+    }
+
+    #[test]
+    fn gpu_backdrop_blur_foreboard_pass_skips_opaque_frost_fallback_over_3d_scene() {
+        use digitaltwin_scene::ZoomMode;
+        let ctx = egui::Context::default();
+        let vp = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 450.0));
+        let doc = CanvasDocument {
+            mode: RenderMode::Preview,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "main3d".into(),
+                name: "3D看板".into(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: None,
+            },
+            foreboard: Some(BoardLayerStack {
+                id: "fore".into(),
+                name: "前景".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings {
+                    background_enabled: true,
+                    background_color: None,
+                    background_blur_px: 18.0,
+                    ..BoardSettings::default()
+                },
+                layers: Vec::new(),
+                twin_scene_doc: None,
+            }),
+            backboard: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+            transition: None,
+        };
+
+        let render_shapes = |pass: BoardPaintPass| -> Vec<egui::epaint::ClippedShape> {
+            let charts = HashMap::new();
+            let controls = HashMap::new();
+            let media = HashMap::new();
+            let kits = HashMap::new();
+            let media_runtimes = HashMap::new();
+            let mut media_views = HashMap::new();
+            let textures = HashMap::new();
+            let mut chart_interactions = HashMap::new();
+            let mut widget_events = Vec::new();
+            let mut data = RenderContextData {
+                charts: &charts,
+                controls: &controls,
+                media: &media,
+                kits: &kits,
+                media_runtimes: &media_runtimes,
+                media_views: &mut media_views,
+                textures: &textures,
+                chart_interactions: &mut chart_interactions,
+                pointer_press: None,
+                pointer: None,
+                editor_hovered_layer: None,
+                clicked: false,
+                primary_down: false,
+                double_clicked: false,
+                map2d_editing_layer_id: None,
+                elapsed_sec: 0.0,
+                unix_time_sec: 0.0,
+                projected_3d_boxes: &[],
+                projected_3d_gizmo: None,
+                hud_3d: None,
+                widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: None,
+            };
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(vp),
+                ..Default::default()
+            });
+            draw_stage_and_boards_with_pass(&ctx, &doc, vp, &mut data, pass);
+            let mut out = ctx.end_pass();
+            out.textures_delta.clear();
+            out.shapes
+        };
+
+        let fallback_shapes = render_shapes(BoardPaintPass::FULL);
+        let gpu_blur_fore_shapes = render_shapes(BoardPaintPass::FOREBOARD_WITH_GPU_BLUR);
+        assert!(
+            fallback_shapes.len() >= 2,
+            "fallback path without GPU blur must emit frosted overlay rectangles"
+        );
+        assert!(
+            fallback_shapes.iter().all(|cs| match &cs.shape {
+                Shape::Rect(r) => r.fill.a() < 255,
+                _ => true,
+            }),
+            "WebGL2 frosted fallback without explicit background_color must remain translucent so 3D scenes shine through"
+        );
+        assert_eq!(
+            gpu_blur_fore_shapes.len(),
+            0,
+            "GPU backdrop-blur foreboard pass must skip frosted overlay fallback when no explicit background color is set"
         );
     }
 }

@@ -17,6 +17,20 @@ pub struct PlayerLaunchConfig {
     pub board_id: Option<String>,
     /// Optional base directory or HTTP asset server URL for resolving relative project assets.
     pub asset_base: Option<String>,
+    /// Optional base URL of the `digitaltwin-api` server (e.g. `http://127.0.0.1:8080`).
+    pub server_url: Option<String>,
+    /// Optional published project slug used for realtime streaming (and remote discovery).
+    pub slug: Option<String>,
+    /// Optional explicit WebTransport endpoint URL (e.g. `https://127.0.0.1:4433/dt/realtime`).
+    pub wt_url: Option<String>,
+    /// Optional 64-hex SHA-256 certificate fingerprint for self-signed WebTransport endpoints.
+    pub wt_cert_sha256: Option<String>,
+    /// Optional guest password (or `dtgt1.*` token) for password-protected published projects.
+    pub guest_password: Option<String>,
+    /// Optional cross-device remote control room ID (defaults to `--slug` when realtime is active).
+    pub remote_room_id: Option<String>,
+    /// Runtime `{:param}` overrides passed to `RealtimeHello` / `RealtimeSubscribe`.
+    pub params: Vec<(String, String)>,
     /// Start in borderless fullscreen mode.
     pub fullscreen: bool,
     /// Fixed Lua 5.4 IoT/script batch tick rate in Hz (`1.0..=10.0`, default `5.0`).
@@ -34,6 +48,13 @@ impl Default for PlayerLaunchConfig {
             project_path: None,
             board_id: None,
             asset_base: None,
+            server_url: None,
+            slug: None,
+            wt_url: None,
+            wt_cert_sha256: None,
+            guest_password: None,
+            remote_room_id: None,
+            params: Vec::new(),
             fullscreen: false,
             script_hz: 5.0,
             headless_ticks: None,
@@ -71,6 +92,13 @@ pub const fn usage_text() -> &'static str {
        -p, --project <PATH>       Path to .dtpj deployment package, .dtcd snapshot, or .dtscene file\n\
        -b, --board <ID>           Initial board ID or name (defaults to project home board)\n\
            --asset-base <BASE>    Local directory or asset server URL for relative project assets\n\
+           --server <URL>         digitaltwin-api base URL (http:// or https://) for realtime sync\n\
+           --slug <SLUG>          Published project slug for realtime stream subscription\n\
+           --wt-url <URL>         Optional WebTransport endpoint URL (https://host:4433/dt/realtime)\n\
+           --wt-cert-sha256 <HEX> Optional 64-hex SHA-256 hash for self-signed WebTransport cert\n\
+           --guest-password <PWD> Optional guest password or token for protected publications\n\
+           --room <ID>            Optional remote-control room ID (defaults to --slug)\n\
+           --param <KEY=VALUE>    Project parameter override (repeatable)\n\
            --fullscreen           Start in borderless fullscreen mode\n\
            --script-hz <HZ>       Lua 5.4 fixed tick rate in Hz (1..=10, default: 5)\n\
            --headless-ticks <N>   Run N headless ECS + Lua 5.4 ticks and exit\n\
@@ -131,6 +159,42 @@ where
                 }
                 cfg.asset_base = Some(trimmed.to_owned());
             }
+            "--server" => {
+                let raw = iter
+                    .next()
+                    .ok_or(CliParseError::MissingValue("--server"))?;
+                cfg.server_url = Some(validate_http_url("--server", &raw)?);
+            }
+            "--slug" => {
+                let raw = iter.next().ok_or(CliParseError::MissingValue("--slug"))?;
+                cfg.slug = Some(validate_non_empty("--slug", &raw)?);
+            }
+            "--wt-url" => {
+                let raw = iter
+                    .next()
+                    .ok_or(CliParseError::MissingValue("--wt-url"))?;
+                cfg.wt_url = Some(validate_https_url("--wt-url", &raw)?);
+            }
+            "--wt-cert-sha256" => {
+                let raw = iter
+                    .next()
+                    .ok_or(CliParseError::MissingValue("--wt-cert-sha256"))?;
+                cfg.wt_cert_sha256 = Some(validate_cert_sha256(&raw)?);
+            }
+            "--guest-password" => {
+                let raw = iter
+                    .next()
+                    .ok_or(CliParseError::MissingValue("--guest-password"))?;
+                cfg.guest_password = Some(raw);
+            }
+            "--room" => {
+                let raw = iter.next().ok_or(CliParseError::MissingValue("--room"))?;
+                cfg.remote_room_id = Some(validate_non_empty("--room", &raw)?);
+            }
+            "--param" => {
+                let raw = iter.next().ok_or(CliParseError::MissingValue("--param"))?;
+                cfg.params.push(parse_param_kv(&raw)?);
+            }
             "--fullscreen" => {
                 cfg.fullscreen = true;
             }
@@ -185,6 +249,20 @@ where
                         });
                     }
                     cfg.asset_base = Some(val.trim().to_owned());
+                } else if let Some(val) = other.strip_prefix("--server=") {
+                    cfg.server_url = Some(validate_http_url("--server", val)?);
+                } else if let Some(val) = other.strip_prefix("--slug=") {
+                    cfg.slug = Some(validate_non_empty("--slug", val)?);
+                } else if let Some(val) = other.strip_prefix("--wt-url=") {
+                    cfg.wt_url = Some(validate_https_url("--wt-url", val)?);
+                } else if let Some(val) = other.strip_prefix("--wt-cert-sha256=") {
+                    cfg.wt_cert_sha256 = Some(validate_cert_sha256(val)?);
+                } else if let Some(val) = other.strip_prefix("--guest-password=") {
+                    cfg.guest_password = Some(val.to_owned());
+                } else if let Some(val) = other.strip_prefix("--room=") {
+                    cfg.remote_room_id = Some(validate_non_empty("--room", val)?);
+                } else if let Some(val) = other.strip_prefix("--param=") {
+                    cfg.params.push(parse_param_kv(val)?);
                 } else {
                     return Err(CliParseError::UnknownFlag(arg));
                 }
@@ -193,4 +271,73 @@ where
     }
 
     Ok(cfg)
+}
+
+fn validate_non_empty(flag: &'static str, raw: &str) -> Result<String, CliParseError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(CliParseError::InvalidValue {
+            flag,
+            detail: "value cannot be empty".to_owned(),
+        });
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn validate_http_url(flag: &'static str, raw: &str) -> Result<String, CliParseError> {
+    let trimmed = validate_non_empty(flag, raw)?;
+    let parsed = url::Url::parse(&trimmed).map_err(|err| CliParseError::InvalidValue {
+        flag,
+        detail: format!("invalid URL: {err}"),
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(CliParseError::InvalidValue {
+            flag,
+            detail: "URL must use http:// or https://".to_owned(),
+        });
+    }
+    Ok(trimmed.trim_end_matches('/').to_owned())
+}
+
+fn validate_https_url(flag: &'static str, raw: &str) -> Result<String, CliParseError> {
+    let trimmed = validate_non_empty(flag, raw)?;
+    let parsed = url::Url::parse(&trimmed).map_err(|err| CliParseError::InvalidValue {
+        flag,
+        detail: format!("invalid URL: {err}"),
+    })?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none() {
+        return Err(CliParseError::InvalidValue {
+            flag,
+            detail: "WebTransport URL must use https://".to_owned(),
+        });
+    }
+    Ok(trimmed)
+}
+
+fn validate_cert_sha256(raw: &str) -> Result<String, CliParseError> {
+    let clean = raw.trim().to_ascii_lowercase();
+    if clean.len() != 64 || !clean.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CliParseError::InvalidValue {
+            flag: "--wt-cert-sha256",
+            detail: "must be a 64-character hex SHA-256 fingerprint".to_owned(),
+        });
+    }
+    Ok(clean)
+}
+
+fn parse_param_kv(raw: &str) -> Result<(String, String), CliParseError> {
+    let Some((k, v)) = raw.split_once('=') else {
+        return Err(CliParseError::InvalidValue {
+            flag: "--param",
+            detail: "expected KEY=VALUE".to_owned(),
+        });
+    };
+    let key = k.trim();
+    if key.is_empty() {
+        return Err(CliParseError::InvalidValue {
+            flag: "--param",
+            detail: "parameter key cannot be empty".to_owned(),
+        });
+    }
+    Ok((key.to_owned(), v.to_owned()))
 }

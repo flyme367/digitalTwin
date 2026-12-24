@@ -1065,6 +1065,16 @@ describe("ShanHaiBi v4.7.14 3D编辑 > 场景 (12 components + 3 folders) 1:1 Pa
     assert.ok(sceneInspectorHtml.includes(">18</text>"))
     assert.ok(sceneInspectorHtml.includes(">00</text>"))
     assert.ok(sceneInspectorHtml.includes(">06</text>"))
+    assert.ok(sceneInspectorHtml.includes(">03</text>"))
+    assert.ok(sceneInspectorHtml.includes(">09</text>"))
+    assert.ok(sceneInspectorHtml.includes(">15</text>"))
+    assert.ok(sceneInspectorHtml.includes(">21</text>"))
+    assert.ok(sceneInspectorHtml.includes(">日出</text>"))
+    assert.ok(sceneInspectorHtml.includes(">日落</text>"))
+    assert.ok(sceneInspectorHtml.includes('data-testid="daytime-preset-6"'))
+    assert.ok(sceneInspectorHtml.includes('data-testid="daytime-preset-12"'))
+    assert.ok(sceneInspectorHtml.includes('data-testid="daytime-preset-18"'))
+    assert.ok(sceneInspectorHtml.includes('data-testid="daytime-preset-0"'))
     assert.ok(sceneInspectorHtml.includes(">清晨</span>"))
     assert.ok(sceneInspectorHtml.includes('data-testid="daytime-orbit-readout"'))
     assert.ok(sceneInspectorHtml.includes(">08:00</span>"))
@@ -1081,6 +1091,10 @@ describe("ShanHaiBi v4.7.14 3D编辑 > 场景 (12 components + 3 folders) 1:1 Pa
     assert.equal(dialOffsetToDaytimeHour(0, 1), 0)
     assert.equal(dialOffsetToDaytimeHour(-1, 0), 6)
     assert.equal(dialOffsetToDaytimeHour(-Math.sqrt(3) / 2, -0.5), 8)
+    assert.equal(dialOffsetToDaytimeHour(0.5, -77, 15), 12)
+    assert.equal(dialOffsetToDaytimeHour(77, -0.5, 15), 18)
+    assert.equal(dialOffsetToDaytimeHour(0.5, 77, 15), 0)
+    assert.equal(dialOffsetToDaytimeHour(-77, -0.5, 15), 6)
 
     const nightDialHtml = renderToStaticMarkup(
       React.createElement(

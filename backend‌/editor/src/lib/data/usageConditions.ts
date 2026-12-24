@@ -126,13 +126,26 @@ export function normalizeRequestConcurrency(value: unknown): number {
   return Math.trunc(num)
 }
 
+export const MAX_UPLOAD_DATA_FILE_BYTES = 10 * 1024 * 1024
+
+export interface AsyncSemaphoreOptions {
+  /** Maximum number of waiters allowed in queue (`0` or undefined = unlimited). */
+  maxQueueSize?: number
+  /** Maximum milliseconds a waiter may sit in queue before rejecting (`0` or undefined = unlimited). */
+  acquireTimeoutMs?: number
+}
+
 export class AsyncSemaphore {
   private limit: number
   private active = 0
-  private queue: Array<() => void> = []
+  private queue: Array<{ resolve: () => void; reject: (err: Error) => void; timer?: ReturnType<typeof setTimeout> }> = []
+  private maxQueueSize: number
+  private acquireTimeoutMs: number
 
-  constructor(limit: number) {
+  constructor(limit: number, options?: AsyncSemaphoreOptions) {
     this.limit = normalizeRequestConcurrency(limit)
+    this.maxQueueSize = Math.max(0, Math.trunc(options?.maxQueueSize ?? 0))
+    this.acquireTimeoutMs = Math.max(0, Math.trunc(options?.acquireTimeoutMs ?? 0))
   }
 
   setLimit(limit: number): void {
@@ -144,11 +157,16 @@ export class AsyncSemaphore {
     return this.limit
   }
 
+  getStats(): { active: number; queued: number; limit: number } {
+    return { active: this.active, queued: this.queue.length, limit: this.limit }
+  }
+
   private drain(): void {
     while (this.queue.length > 0 && (this.limit === 0 || this.active < this.limit)) {
       this.active += 1
       const next = this.queue.shift()
-      next?.()
+      if (next?.timer) clearTimeout(next.timer)
+      next?.resolve()
     }
   }
 
@@ -161,8 +179,22 @@ export class AsyncSemaphore {
 
   private async runLimited<T>(task: () => Promise<T>): Promise<T> {
     if (this.limit > 0 && this.active >= this.limit) {
-      await new Promise<void>((resolve) => {
-        this.queue.push(resolve)
+      if (this.maxQueueSize > 0 && this.queue.length >= this.maxQueueSize) {
+        throw new Error(`数据请求并发排队已达上限 (${this.maxQueueSize})`)
+      }
+      await new Promise<void>((resolve, reject) => {
+        const entry: { resolve: () => void; reject: (err: Error) => void; timer?: ReturnType<typeof setTimeout> } = {
+          resolve,
+          reject,
+        }
+        if (this.acquireTimeoutMs > 0) {
+          entry.timer = setTimeout(() => {
+            const idx = this.queue.indexOf(entry)
+            if (idx >= 0) this.queue.splice(idx, 1)
+            reject(new Error(`数据请求并发排队超时 (${this.acquireTimeoutMs}ms)`))
+          }, this.acquireTimeoutMs)
+        }
+        this.queue.push(entry)
       })
     } else {
       this.active += 1
@@ -190,6 +222,67 @@ export function validateCsvUtf8Bytes(
   } catch {
     return { ok: false, error: CSV_UTF8_ERROR_MESSAGE }
   }
+}
+
+/**
+ * Decodes uploaded CSV bytes according to the user-selected encoding (`utf-8` strict by default,
+ * or `gbk` / `gb18030` via `TextDecoder("gb18030")`, `DEF-DATA-13`).
+ */
+export function decodeCsvBytesWithEncoding(
+  bytes: Uint8Array,
+  encoding?: string,
+): { ok: true; text: string } | { ok: false; error: string } {
+  const norm = String(encoding ?? "utf-8").trim().toLowerCase()
+  if (norm === "gbk" || norm === "gb18030" || norm === "gb2312" || norm === "cp936") {
+    try {
+      const decoder = new TextDecoder("gb18030", { fatal: true })
+      return { ok: true, text: decoder.decode(bytes) }
+    } catch {
+      try {
+        const decoder = new TextDecoder("gbk", { fatal: true })
+        return { ok: true, text: decoder.decode(bytes) }
+      } catch {
+        return { ok: false, error: "CSV 文件无法按 GBK / GB18030 编码解码" }
+      }
+    }
+  }
+  return validateCsvUtf8Bytes(bytes)
+}
+
+/**
+ * Hydrates non-locked project parameters from URL query string (`?region=华南`, `DEF-DATA-11`).
+ * Shared across Editor preview, Standalone preview, and Published board so all modes stay aligned.
+ */
+export function hydrateParamsFromSearch<
+  T extends { key: string; value?: unknown; locked?: boolean; type?: string },
+>(params: readonly T[] | undefined, search: string | URLSearchParams | undefined): T[] {
+  const list = Array.isArray(params) ? params : []
+  if (!search) return list.map((p) => ({ ...p }))
+  const sp = typeof search === "string" ? new URLSearchParams(search) : search
+  const RESERVED_QUERY_KEYS = new Set(["project", "slug", "preview", "board", "boardId", "token", "mode"])
+  const existingKeys = new Set<string>()
+  const hydrated = list.map((p) => {
+    existingKeys.add(p.key)
+    if (p.locked || !p.key) return { ...p }
+    if (!sp.has(p.key)) return { ...p }
+    const raw = sp.get(p.key) ?? ""
+    if (p.type === "number") {
+      const n = Number(raw)
+      return { ...p, value: Number.isFinite(n) && raw.trim() !== "" ? n : raw }
+    }
+    if (p.type === "boolean") {
+      const low = raw.trim().toLowerCase()
+      return { ...p, value: low === "true" || low === "1" || low === "yes" }
+    }
+    return { ...p, value: raw }
+  })
+  // Also append ad-hoc URL params not pre-declared in projectParams (skipping reserved router keys)
+  for (const [k, v] of sp.entries()) {
+    if (!k || RESERVED_QUERY_KEYS.has(k) || existingKeys.has(k)) continue
+    existingKeys.add(k)
+    hydrated.push({ key: k, value: v } as T)
+  }
+  return hydrated
 }
 
 const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]

@@ -2,7 +2,6 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
 };
@@ -17,6 +16,7 @@ use bevy::{
         ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler,
         ImageSamplerDescriptor,
     },
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::{
         Extent3d, TextureDataOrder, TextureDimension, TextureFormat, TextureUsages,
@@ -152,11 +152,20 @@ pub fn canonical_extension_for_mime(mime: &str) -> Option<&'static str> {
         "image/ktx2" => Some("ktx2"),
         "image/vnd.radiance" | "image/x-hdr" | "image/hdr" => Some("hdr"),
         "model/obj" => Some("obj"),
+        "model/fbx" => Some("fbx"),
         "model/stl" | "application/sla" => Some("stl"),
         "model/ply" | "application/ply" => Some("ply"),
         "model/splat" => Some("splat"),
         "application/geo+json" => Some("geojson"),
         "application/json" | "text/json" => Some("json"),
+        "application/x-esri-shape" | "application/vnd.shp" => Some("shp"),
+        "application/vnd.mapbox-vector-tile" | "application/x-protobuf" => Some("mvt"),
+        "application/gml+xml" => Some("gml"),
+        "application/xml" | "text/xml" => Some("xml"),
+        "application/x-3dtiles-b3dm" => Some("b3dm"),
+        "application/x-3dtiles-pnts" => Some("pnts"),
+        "application/x-3dtiles-i3dm" => Some("i3dm"),
+        "application/x-3dtiles-cmpt" => Some("cmpt"),
         _ => None,
     }
 }
@@ -177,8 +186,10 @@ pub fn classify_binary_asset(key: &str, mime: &str) -> BinaryAssetCategory {
             "hdr" | "dds" => return BinaryAssetCategory::Hdr,
             "glb" | "gltf" | "obj3" | "bin" => return BinaryAssetCategory::GltfOrObj3,
             "png" | "jpg" | "jpeg" | "webp" | "ktx2" => return BinaryAssetCategory::TextureImage,
-            "obj" | "stl" | "ply" | "splat" => return BinaryAssetCategory::GeometryBlob,
-            "geojson" | "json" => return BinaryAssetCategory::JsonOrGeoJson,
+            "obj" | "fbx" | "stl" | "ply" | "splat" => return BinaryAssetCategory::GeometryBlob,
+            "geojson" | "json" | "shp" | "mvt" | "pbf" | "gml" | "xml" => {
+                return BinaryAssetCategory::JsonOrGeoJson;
+            }
             "b3dm" | "pnts" | "i3dm" | "cmpt" => return BinaryAssetCategory::Tiles3dPayload,
             _ => {}
         }
@@ -194,11 +205,22 @@ pub fn classify_binary_asset(key: &str, mime: &str) -> BinaryAssetCategory {
         "image/png" | "image/jpeg" | "image/jpg" | "image/webp" | "image/ktx2" => {
             BinaryAssetCategory::TextureImage
         }
-        "model/obj" | "model/stl" | "application/sla" | "model/ply" | "application/ply"
-        | "model/splat" => BinaryAssetCategory::GeometryBlob,
-        "application/geo+json" | "application/json" | "text/json" => {
-            BinaryAssetCategory::JsonOrGeoJson
-        }
+        "model/obj" | "model/fbx" | "model/stl" | "application/sla" | "model/ply"
+        | "application/ply" | "model/splat" => BinaryAssetCategory::GeometryBlob,
+        "application/geo+json"
+        | "application/json"
+        | "text/json"
+        | "application/x-esri-shape"
+        | "application/vnd.shp"
+        | "application/vnd.mapbox-vector-tile"
+        | "application/x-protobuf"
+        | "application/gml+xml"
+        | "application/xml"
+        | "text/xml" => BinaryAssetCategory::JsonOrGeoJson,
+        "application/x-3dtiles-b3dm"
+        | "application/x-3dtiles-pnts"
+        | "application/x-3dtiles-i3dm"
+        | "application/x-3dtiles-cmpt" => BinaryAssetCategory::Tiles3dPayload,
         _ => BinaryAssetCategory::Unsupported,
     }
 }
@@ -1533,6 +1555,13 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                         &mut intents.linear_keys,
                         rough_metal_texture_url.as_deref(),
                     );
+                    // CPU readback is required for `composite_alpha_mask_image` when `alpha_texture_url`
+                    // is baked into the pipeline base texture (`DEF-TWIN-11`).
+                    insert_trimmed_key(&mut intents.cpu_readback_keys, base_texture_url.as_deref());
+                    insert_trimmed_key(
+                        &mut intents.cpu_readback_keys,
+                        alpha_texture_url.as_deref(),
+                    );
                 }
                 TwinNodePayload::Flyline {
                     base_texture_url,
@@ -1567,6 +1596,10 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                 } => {
                     insert_trimmed_key(&mut intents.linear_keys, bump_texture_url.as_deref());
                     insert_trimmed_key(&mut intents.linear_keys, opacity_texture_url.as_deref());
+                    insert_trimmed_key(
+                        &mut intents.cpu_readback_keys,
+                        opacity_texture_url.as_deref(),
+                    );
                 }
                 TwinNodePayload::Marker { states, .. } => {
                     for state in states {
@@ -1575,11 +1608,21 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                 }
                 TwinNodePayload::VideoFusion {
                     video_url,
+                    hls_url,
+                    rtsp_url,
                     alpha_map_url,
                     ..
                 } => {
                     insert_trimmed_key(&mut intents.srgb_keys, Some(video_url.as_str()));
+                    insert_trimmed_key(&mut intents.srgb_keys, hls_url.as_deref());
+                    insert_trimmed_key(&mut intents.srgb_keys, rtsp_url.as_deref());
                     insert_trimmed_key(&mut intents.linear_keys, alpha_map_url.as_deref());
+                    // Retain CPU pixel buffers for `alpha_map_url` compositing and 2×2 multi-projector
+                    // atlas packing (`DEF-TWIN-10`, `DEF-TWIN-22`).
+                    insert_trimmed_key(&mut intents.cpu_readback_keys, Some(video_url.as_str()));
+                    insert_trimmed_key(&mut intents.cpu_readback_keys, hls_url.as_deref());
+                    insert_trimmed_key(&mut intents.cpu_readback_keys, rtsp_url.as_deref());
+                    insert_trimmed_key(&mut intents.cpu_readback_keys, alpha_map_url.as_deref());
                 }
                 _ => {}
             }
@@ -1603,21 +1646,39 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                 | "bump-texture"
                 | "decalNormalTextureUrl"
                 | "roughMetalTextureUrl"
-                | "metallic-texture"
-                | "alphaTextureUrl"
+                | "metallic-texture" => {
+                    intents.linear_keys.insert(trimmed.to_owned());
+                }
+                "alphaTextureUrl"
                 | "alpha-map"
+                | "alphaMapUrl"
+                | "alpha-map-url"
                 | "opacityTextureUrl"
                 | "opacity-texture" => {
                     intents.linear_keys.insert(trimmed.to_owned());
+                    intents.cpu_readback_keys.insert(trimmed.to_owned());
+                }
+                "videoUrl"
+                | "video-url"
+                | "hlsUrl"
+                | "video-hls-address"
+                | "rtspUrl"
+                | "video-rtsp-address" => {
+                    intents.srgb_keys.insert(trimmed.to_owned());
+                    intents.cpu_readback_keys.insert(trimmed.to_owned());
                 }
                 "panorama-texture" | "cubePx" | "cubePy" | "cubePz" | "cubeNx" | "cubeNy"
                 | "cubeNz" => {
                     intents.srgb_keys.insert(trimmed.to_owned());
                     intents.cpu_readback_keys.insert(trimmed.to_owned());
                 }
-                "albedo-texture"
-                | "emissive-texture"
-                | "baseTextureUrl"
+                "albedo-texture" | "baseTextureUrl" => {
+                    intents.srgb_keys.insert(trimmed.to_owned());
+                    if matches!(node.kind, digitaltwin_scene::TwinNodeKind::Pipeline) {
+                        intents.cpu_readback_keys.insert(trimmed.to_owned());
+                    }
+                }
+                "emissive-texture"
                 | "emissiveTextureUrl"
                 | "decalTextureUrl"
                 | "mark-texture"
@@ -1693,8 +1754,12 @@ pub struct BinaryAssetHub {
     tiles3d_blobs: HashMap<String, Arc<Vec<u8>>>,
     failed_keys: HashSet<String>,
     key_decode_states: HashMap<String, AssetDecodeState>,
+    decode_loading_count: u32,
+    decode_loaded_count: u32,
+    decode_failed_count: u32,
     active_async_keys: HashMap<String, AsyncDecodeHandles>,
     decode_revision: u64,
+    light3d_cache_budget_bytes: usize,
 }
 
 impl BinaryAssetHub {
@@ -1704,6 +1769,66 @@ impl BinaryAssetHub {
         Self {
             mem_dir,
             ..Self::default()
+        }
+    }
+
+    /// Updates the Light-3D cache budget in bytes and evicts excess unpinned blobs if needed (`DEF-TWIN-17`).
+    pub fn set_light3d_cache_budget(&mut self, bytes: usize) {
+        let clamped = bytes.clamp(64 * 1024 * 1024, 2 * 1024 * 1024 * 1024);
+        if self.light3d_cache_budget_bytes == clamped {
+            return;
+        }
+        self.light3d_cache_budget_bytes = clamped;
+        self.enforce_light3d_cache_budget();
+    }
+
+    /// Returns the active Light-3D cache budget in bytes (`512 MiB` when unset).
+    #[must_use]
+    pub fn light3d_cache_budget(&self) -> usize {
+        if self.light3d_cache_budget_bytes == 0 {
+            crate::postfx::DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES
+        } else {
+            self.light3d_cache_budget_bytes
+        }
+    }
+
+    /// Returns total bytes currently tracked across geometry, JSON/GIS, and 3D Tiles blob caches.
+    #[must_use]
+    pub fn cached_blob_bytes(&self) -> usize {
+        let geom: usize = self.geometry_blobs.values().map(|v| v.len()).sum();
+        let json: usize = self.json_blobs.values().map(|v| v.len()).sum();
+        let tiles: usize = self.tiles3d_blobs.values().map(|v| v.len()).sum();
+        geom.saturating_add(json).saturating_add(tiles)
+    }
+
+    fn enforce_light3d_cache_budget(&mut self) {
+        let budget = self.light3d_cache_budget();
+        let mut used = self.cached_blob_bytes();
+        if used <= budget {
+            return;
+        }
+        let mut tiles_keys: Vec<String> = self.tiles3d_blobs.keys().cloned().collect();
+        tiles_keys.sort();
+        for key in tiles_keys {
+            if used <= budget {
+                break;
+            }
+            if let Some(removed) = self.tiles3d_blobs.remove(&key) {
+                used = used.saturating_sub(removed.len());
+            }
+        }
+        if used > budget {
+            let mut geom_keys: Vec<String> = self.geometry_blobs.keys().cloned().collect();
+            geom_keys.sort();
+            for key in geom_keys {
+                if used <= budget {
+                    break;
+                }
+                if let Some(removed) = self.geometry_blobs.remove(&key) {
+                    self.geometry_blob_lens.remove(&key);
+                    used = used.saturating_sub(removed.len());
+                }
+            }
         }
     }
 
@@ -2604,8 +2729,26 @@ impl BinaryAssetHub {
         self.failed_keys.contains(key)
     }
 
+    fn adjust_decode_count(&mut self, state: AssetDecodeState, delta: i32) {
+        let counter = match state {
+            AssetDecodeState::Loading => &mut self.decode_loading_count,
+            AssetDecodeState::Loaded => &mut self.decode_loaded_count,
+            AssetDecodeState::Failed => &mut self.decode_failed_count,
+        };
+        if delta >= 0 {
+            *counter = counter.saturating_add(delta as u32);
+        } else {
+            *counter = counter.saturating_sub(delta.unsigned_abs());
+        }
+    }
+
     fn set_key_decode_state(&mut self, key: String, state: AssetDecodeState) {
-        if self.key_decode_states.get(&key) != Some(&state) {
+        let prev = self.key_decode_states.get(&key).copied();
+        if prev != Some(state) {
+            if let Some(old) = prev {
+                self.adjust_decode_count(old, -1);
+            }
+            self.adjust_decode_count(state, 1);
             self.key_decode_states.insert(key, state);
             self.decode_revision = self.decode_revision.wrapping_add(1);
         }
@@ -2637,19 +2780,12 @@ impl BinaryAssetHub {
         &self.key_decode_states
     }
 
-    /// Summarizes tracked decode counts and revision for host progress reporting.
+    /// Summarizes tracked decode counts and revision in O(1) for host progress reporting.
     #[must_use]
     pub fn decode_summary(&self) -> AssetDecodeSummary {
-        let mut loading = 0_u32;
-        let mut loaded = 0_u32;
-        let mut failed = 0_u32;
-        for state in self.key_decode_states.values() {
-            match state {
-                AssetDecodeState::Loading => loading = loading.saturating_add(1),
-                AssetDecodeState::Loaded => loaded = loaded.saturating_add(1),
-                AssetDecodeState::Failed => failed = failed.saturating_add(1),
-            }
-        }
+        let loading = self.decode_loading_count;
+        let loaded = self.decode_loaded_count;
+        let failed = self.decode_failed_count;
         AssetDecodeSummary {
             loading,
             loaded,
@@ -5430,5 +5566,139 @@ mod tests {
         let asset_server = app.world().resource::<AssetServer>().clone();
         assert_eq!(hub.evict_loaded_mem_assets(&asset_server), 0);
         assert_eq!(hub.decode_summary().revision, rev_after_ingest + 1);
+    }
+
+    #[test]
+    fn pipeline_heatmap_and_video_fusion_textures_retain_cpu_readback_usage() {
+        use digitaltwin_scene::{
+            TwinAlphaBlendMode, TwinHeatmapMode, TwinNodeKind, TwinNodePayload, TwinSceneDocument,
+            TwinSceneNode, TwinVideoFusionKind,
+        };
+
+        let doc = TwinSceneDocument {
+            nodes: vec![
+                TwinSceneNode {
+                    id: "pipe-1".to_owned(),
+                    kind: TwinNodeKind::Pipeline,
+                    payload: Some(TwinNodePayload::Pipeline {
+                        points: vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+                        radius: 0.5,
+                        offset: [0.0; 3],
+                        lod_distance: 0.0,
+                        connect_segments: false,
+                        base_texture_url: Some("pipe_base.png".to_owned()),
+                        alpha_texture_url: Some("pipe_alpha.png".to_owned()),
+                        emissive_texture_url: None,
+                        rough_metal_texture_url: None,
+                        uv_speed: 1.0,
+                        disable_lighting: false,
+                        unlit: false,
+                        emissive_intensity: 0.0,
+                        emissive_at_night: false,
+                        metallic: 0.0,
+                        albedo_color: None,
+                        emissive_color: None,
+                    }),
+                    ..Default::default()
+                },
+                TwinSceneNode {
+                    id: "heat-1".to_owned(),
+                    kind: TwinNodeKind::Heatmap,
+                    payload: Some(TwinNodePayload::Heatmap {
+                        mode: TwinHeatmapMode::default(),
+                        radius: 2.0,
+                        intensity: 1.0,
+                        precision: 1.0,
+                        gradient_colors: Vec::new(),
+                        max_threshold: 100.0,
+                        max_height: 2.0,
+                        wireframe: false,
+                        alpha_index: 0,
+                        alpha_mode: TwinAlphaBlendMode::default(),
+                        points: Vec::new(),
+                        render_mode: None,
+                        blur: 0.5,
+                        divisions: 16,
+                        bar_size: 1.0,
+                        bar_min_height: 0.0,
+                        bar_bloom_weight: 0.0,
+                        bar_gradient_weight: 1.0,
+                        position_offset: [0.0; 3],
+                        rotation_y_offset: 0.0,
+                        bump_texture_url: None,
+                        opacity_texture_url: Some("heat_opacity.png".to_owned()),
+                    }),
+                    ..Default::default()
+                },
+                TwinSceneNode {
+                    id: "vf-1".to_owned(),
+                    kind: TwinNodeKind::VideoFusion,
+                    payload: Some(TwinNodePayload::VideoFusion {
+                        kind: TwinVideoFusionKind::Projection,
+                        target_node_ids: Vec::new(),
+                        fov: 45.0,
+                        size: [8.0, 4.5],
+                        near: 0.5,
+                        far: 100.0,
+                        depth_bias: 0.01,
+                        video_url: "vf_cam.png".to_owned(),
+                        alpha: 1.0,
+                        alpha_map_url: Some("vf_mask.png".to_owned()),
+                        camera_pose: None,
+                        protocol_type: Some("hls".to_owned()),
+                        hls_url: Some("https://cdn.example.com/cam.m3u8".to_owned()),
+                        rtsp_url: None,
+                        rtsp_transport: None,
+                        allow_h265: false,
+                        plane_distance: 20.0,
+                        back_face_culling: false,
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let mut hub = BinaryAssetHub::with_dir(Dir::default());
+        hub.sync_scene_texture_intents(0, &doc);
+
+        let mut images = Assets::<Image>::default();
+        let mut pending_rgba = HashMap::new();
+        for key in [
+            "pipe_base.png",
+            "pipe_alpha.png",
+            "heat_opacity.png",
+            "vf_cam.png",
+            "https://cdn.example.com/cam.m3u8",
+            "vf_mask.png",
+        ] {
+            pending_rgba.insert(key.to_owned(), (2, 2, vec![200_u8; 16]));
+        }
+        hub.ingest_pending_assets(&mut HashMap::new(), &pending_rgba, None, &mut images);
+
+        for (key, linear) in [
+            ("pipe_base.png", false),
+            ("pipe_alpha.png", true),
+            ("heat_opacity.png", true),
+            ("vf_cam.png", false),
+            ("https://cdn.example.com/cam.m3u8", false),
+            ("vf_mask.png", true),
+        ] {
+            let handle = hub
+                .resolve_image(key, linear)
+                .unwrap_or_else(|| panic!("expected resolved image for {key}"));
+            let img = images
+                .get(&handle)
+                .unwrap_or_else(|| panic!("expected Image asset for {key}"));
+            assert!(
+                img.asset_usage.contains(RenderAssetUsages::MAIN_WORLD),
+                "{key} must retain RenderAssetUsages::MAIN_WORLD for CPU compositing/atlasing, got {:?}",
+                img.asset_usage
+            );
+            assert!(
+                img.data.is_some(),
+                "{key} must preserve CPU pixel data for compositing/atlasing"
+            );
+        }
     }
 }

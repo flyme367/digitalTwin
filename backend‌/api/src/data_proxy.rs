@@ -3,7 +3,7 @@ use std::{
     io::{Cursor, Read},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     str::FromStr,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 
@@ -34,16 +34,34 @@ const MIN_TIMEOUT_MS: u64 = 500;
 const MAX_TIMEOUT_MS: u64 = 30_000;
 const MAX_REDIRECTS: usize = 5;
 const MAX_RESPONSE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_ASSET_PROXY_BYTES: usize = 64 * 1024 * 1024;
 const MAX_PARSE_INPUT_BYTES: usize = 10 * 1024 * 1024;
 const MAX_XLSX_XML_BYTES: usize = 16 * 1024 * 1024;
 const MAX_XLSX_COLS: usize = 16_384;
 const MAX_XLSX_ROWS: usize = 200_000;
 const MAX_XLSX_CELLS: usize = 1_000_000;
+const DEFAULT_PROXY_MAX_CONCURRENCY: usize = 64;
+const MAX_PROXY_CONCURRENCY_CAP: usize = 1024;
 const OLE2_MAGIC: &[u8; 8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
+
+fn proxy_upstream_semaphore() -> &'static Arc<tokio::sync::Semaphore> {
+    static SEM: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
+    SEM.get_or_init(|| {
+        let permits = std::env::var("DATA_PROXY_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(DEFAULT_PROXY_MAX_CONCURRENCY)
+            .clamp(1, MAX_PROXY_CONCURRENCY_CAP);
+        Arc::new(tokio::sync::Semaphore::new(permits))
+    })
+}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DataProxyConfig {
     allowlist: Vec<AllowlistEntry>,
+    allow_private: bool,
+    #[cfg(test)]
+    pub(crate) extra_tls_roots: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Debug)]
@@ -56,20 +74,38 @@ pub(crate) enum AllowlistEntry {
 impl DataProxyConfig {
     pub(crate) fn from_env() -> Self {
         let raw = std::env::var("DATA_PROXY_ALLOWLIST").unwrap_or_default();
-        Self::parse(&raw)
+        let allow_private = std::env::var("DATA_PROXY_ALLOW_PRIVATE").is_ok_and(|val| {
+            let norm = val.trim().to_ascii_lowercase();
+            matches!(norm.as_str(), "true" | "1" | "yes")
+        });
+        Self::parse_with_options(&raw, allow_private)
     }
 
+    #[cfg(test)]
     pub(crate) fn parse(raw: &str) -> Self {
+        Self::parse_with_options(raw, false)
+    }
+
+    pub(crate) fn parse_with_options(raw: &str, allow_private: bool) -> Self {
         let mut entries = Vec::new();
         for item in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some(entry) = AllowlistEntry::parse(item) {
                 entries.push(entry);
             }
         }
-        Self { allowlist: entries }
+        Self {
+            allowlist: entries,
+            allow_private,
+            #[cfg(test)]
+            extra_tls_roots: Vec::new(),
+        }
     }
 
-    fn is_host_allowed(&self, host: &str, port: u16) -> bool {
+    pub(crate) fn allow_private(&self) -> bool {
+        self.allow_private
+    }
+
+    pub(crate) fn is_host_allowed(&self, host: &str, port: u16) -> bool {
         let host_lower = host.trim_end_matches('.').to_ascii_lowercase();
         self.allowlist.iter().any(|entry| match entry {
             AllowlistEntry::HostPort {
@@ -81,7 +117,7 @@ impl DataProxyConfig {
         })
     }
 
-    fn is_ip_allowed(&self, ip: IpAddr, port: u16) -> bool {
+    pub(crate) fn is_ip_allowed(&self, ip: IpAddr, port: u16) -> bool {
         self.allowlist.iter().any(|entry| match entry {
             AllowlistEntry::HostPort {
                 host: allowed_host,
@@ -176,24 +212,25 @@ pub(crate) enum ProxyAuth {
 
 #[derive(Debug)]
 pub(crate) struct DataProxyRequest {
-    url: String,
-    method: String,
-    headers: HashMap<String, String>,
-    query: HashMap<String, String>,
-    body: Option<Value>,
-    auth: Option<ProxyAuth>,
-    timeout_ms: Option<u64>,
-    parse_format: Option<ParseFormat>,
+    pub(crate) url: String,
+    pub(crate) method: String,
+    pub(crate) headers: HashMap<String, String>,
+    pub(crate) query: HashMap<String, String>,
+    pub(crate) body: Option<Value>,
+    pub(crate) auth: Option<ProxyAuth>,
+    pub(crate) timeout_ms: Option<u64>,
+    pub(crate) parse_format: Option<ParseFormat>,
 }
 
 #[derive(Debug)]
 pub(crate) struct DataProxyResponse {
-    status: u16,
-    headers: HashMap<String, String>,
+    pub(crate) status: u16,
+    pub(crate) headers: HashMap<String, String>,
     body_bytes: Vec<u8>,
-    body_json: Option<Value>,
-    body_text: Option<String>,
-    parsed_table: Option<ParsedTable>,
+    pub(crate) body_json: Option<Value>,
+    pub(crate) body_text: Option<String>,
+    pub(crate) parsed_table: Option<ParsedTable>,
+    pub(crate) parsed_tables: Vec<ParsedTable>,
     elapsed_ms: u64,
 }
 
@@ -580,6 +617,16 @@ fn encode_dtdf_proxy_response(resp: &DataProxyResponse) -> Vec<u8> {
         .parsed_table
         .as_ref()
         .map(|tbl| encode_dtdf_parsed_table(&mut fbb, tbl));
+    let parsed_tables = if resp.parsed_tables.is_empty() {
+        None
+    } else {
+        let offs: Vec<_> = resp
+            .parsed_tables
+            .iter()
+            .map(|tbl| encode_dtdf_parsed_table(&mut fbb, tbl))
+            .collect();
+        Some(fbb.create_vector(&offs))
+    };
 
     let msg = df_wire::DataProxyResponseMsg::create(
         &mut fbb,
@@ -591,6 +638,7 @@ fn encode_dtdf_proxy_response(resp: &DataProxyResponse) -> Vec<u8> {
             parsed_table,
             elapsed_ms: resp.elapsed_ms,
             body_value,
+            parsed_tables,
         },
     );
     let env = df_wire::DataFeedEnvelope::create(
@@ -648,6 +696,14 @@ pub(crate) async fn execute_proxy(
     config: &DataProxyConfig,
     input: DataProxyRequest,
 ) -> Result<DataProxyResponse, ApiError> {
+    execute_proxy_with_redirects(config, input, true).await
+}
+
+pub(crate) async fn execute_proxy_with_redirects(
+    config: &DataProxyConfig,
+    input: DataProxyRequest,
+    follow_redirects: bool,
+) -> Result<DataProxyResponse, ApiError> {
     let started = Instant::now();
     let mut method = parse_method(&input.method)?;
     let mut url =
@@ -677,6 +733,14 @@ pub(crate) async fn execute_proxy(
     }
     let mut body_bytes = encode_request_body(input.body, &headers)?;
 
+    let _permit = tokio::time::timeout(
+        timeout,
+        Arc::clone(proxy_upstream_semaphore()).acquire_owned(),
+    )
+    .await
+    .map_err(|_| ApiError::GatewayTimeout("代理请求并发队列等待超时"))?
+    .map_err(|_| ApiError::BadGateway("代理并发控制不可用".to_owned()))?;
+
     let raw_response = tokio::time::timeout(timeout, async {
         let mut current_url = url;
         let mut redirects = 0usize;
@@ -688,6 +752,9 @@ pub(crate) async fn execute_proxy(
                     .await?;
 
             if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                if !follow_redirects {
+                    return Ok((status, resp_headers, resp_body));
+                }
                 if redirects >= MAX_REDIRECTS {
                     return Err(ApiError::BadGateway("代理请求重定向次数过多".to_owned()));
                 }
@@ -766,32 +833,40 @@ pub(crate) async fn execute_proxy(
         None
     };
 
-    let parsed_table = if is_upstream_error {
-        None
+    let (parsed_table, parsed_tables) = if is_upstream_error {
+        (None, Vec::new())
     } else {
         match input.parse_format {
             Some(fmt @ (ParseFormat::Json | ParseFormat::GeoJson)) if !is_binary_fb => {
                 let text = body_text.as_deref().unwrap_or("");
-                Some(parse_json_to_table(text, fmt)?)
+                let tbl = parse_json_to_table(text, fmt)?;
+                (Some(tbl.clone()), vec![tbl])
             }
             Some(ParseFormat::Csv) => {
                 let text = std::str::from_utf8(&resp_bytes)
                     .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))?;
-                Some(parse_csv_to_table(text, ',', true)?)
+                let tbl = parse_csv_to_table(text, ',', true)?;
+                (Some(tbl.clone()), vec![tbl])
             }
-            Some(ParseFormat::Xlsx) => Some(
-                parse_excel_to_tables(&resp_bytes, None, true)?
-                    .into_iter()
-                    .next()
-                    .ok_or(ApiError::Invalid("Excel 文件不包含工作表"))?,
-            ),
-            Some(ParseFormat::Xls) => Some(
-                parse_xls_to_tables(&resp_bytes, None, true)?
-                    .into_iter()
-                    .next()
-                    .ok_or(ApiError::Invalid("XLS 文件不包含工作表"))?,
-            ),
-            Some(ParseFormat::Json | ParseFormat::GeoJson | ParseFormat::Text) | None => None,
+            Some(ParseFormat::Xlsx | ParseFormat::Xls) => {
+                let is_ole2_xls = resp_bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]);
+                let tables = if is_ole2_xls {
+                    parse_xls_to_tables(&resp_bytes, None, true)?
+                } else if input.parse_format == Some(ParseFormat::Xls) {
+                    parse_xls_to_tables(&resp_bytes, None, true)
+                        .or_else(|_| parse_excel_to_tables(&resp_bytes, None, true))?
+                } else {
+                    parse_excel_to_tables(&resp_bytes, None, true)?
+                };
+                let first = tables
+                    .first()
+                    .cloned()
+                    .ok_or(ApiError::Invalid("Excel 文件不包含工作表"))?;
+                (Some(first), tables)
+            }
+            Some(ParseFormat::Json | ParseFormat::GeoJson | ParseFormat::Text) | None => {
+                (None, Vec::new())
+            }
         }
     };
 
@@ -802,6 +877,7 @@ pub(crate) async fn execute_proxy(
         body_json,
         body_text,
         parsed_table,
+        parsed_tables,
         elapsed_ms,
     })
 }
@@ -939,6 +1015,15 @@ fn try_decode_upstream_dtdf(
                 .map(|v| decode_dtdf_value(v, 0))
                 .transpose()?;
             let parsed_table = msg.parsed_table().map(decode_dtdf_table).transpose()?;
+            let mut parsed_tables = Vec::new();
+            if let Some(raw_tables) = msg.parsed_tables() {
+                parsed_tables.reserve(raw_tables.len());
+                for tbl in raw_tables {
+                    parsed_tables.push(decode_dtdf_table(tbl)?);
+                }
+            } else if let Some(ref first) = parsed_table {
+                parsed_tables.push(first.clone());
+            }
             Ok(Some(DataProxyResponse {
                 status,
                 headers: resp_headers,
@@ -946,6 +1031,7 @@ fn try_decode_upstream_dtdf(
                 body_json,
                 body_text,
                 parsed_table,
+                parsed_tables,
                 elapsed_ms,
             }))
         }
@@ -958,6 +1044,7 @@ fn try_decode_upstream_dtdf(
                 .map(|v| decode_dtdf_value(v, 0))
                 .transpose()?;
             let parsed_table = frame.table().map(decode_dtdf_table).transpose()?;
+            let parsed_tables = parsed_table.iter().cloned().collect();
             Ok(Some(DataProxyResponse {
                 status: http_status,
                 headers: resp_headers,
@@ -965,6 +1052,7 @@ fn try_decode_upstream_dtdf(
                 body_json,
                 body_text: None,
                 parsed_table,
+                parsed_tables,
                 elapsed_ms,
             }))
         }
@@ -973,6 +1061,15 @@ fn try_decode_upstream_dtdf(
                 ApiError::BadGateway("上游 DTDF ParseResponse 缺少消息体".to_owned())
             })?;
             let parsed_table = Some(decode_dtdf_table(pr.table())?);
+            let mut parsed_tables = Vec::new();
+            if let Some(raw_tables) = pr.tables() {
+                parsed_tables.reserve(raw_tables.len());
+                for tbl in raw_tables {
+                    parsed_tables.push(decode_dtdf_table(tbl)?);
+                }
+            } else if let Some(ref first) = parsed_table {
+                parsed_tables.push(first.clone());
+            }
             Ok(Some(DataProxyResponse {
                 status: http_status,
                 headers: resp_headers,
@@ -980,6 +1077,7 @@ fn try_decode_upstream_dtdf(
                 body_json: None,
                 body_text: None,
                 parsed_table,
+                parsed_tables,
                 elapsed_ms,
             }))
         }
@@ -993,6 +1091,7 @@ fn try_decode_upstream_dtdf(
                 body_json,
                 body_text: err_msg,
                 parsed_table: None,
+                parsed_tables: Vec::new(),
                 elapsed_ms,
             }))
         }
@@ -1003,6 +1102,7 @@ fn try_decode_upstream_dtdf(
             body_json: None,
             body_text: None,
             parsed_table: None,
+            parsed_tables: Vec::new(),
             elapsed_ms,
         })),
     }
@@ -1099,9 +1199,49 @@ fn encode_request_body(body: Option<Value>, headers: &HeaderMap) -> Result<Bytes
         Value::Null => Ok(Bytes::new()),
         Value::String(text) => Ok(Bytes::from(text)),
         Value::Object(map) if is_form => {
-            let encoded = serde_urlencoded::to_string(&map)
-                .map_err(|_| ApiError::Invalid("表单请求体编码失败"))?;
-            Ok(Bytes::from(encoded))
+            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in map {
+                match v {
+                    Value::Null => {}
+                    Value::String(s) => {
+                        ser.append_pair(&k, &s);
+                    }
+                    Value::Array(items) => {
+                        for item in items {
+                            let s = match item {
+                                Value::Null => String::new(),
+                                Value::String(s) => s,
+                                other => other.to_string(),
+                            };
+                            ser.append_pair(&k, &s);
+                        }
+                    }
+                    other => {
+                        ser.append_pair(&k, &other.to_string());
+                    }
+                }
+            }
+            Ok(Bytes::from(ser.finish()))
+        }
+        Value::Array(items) if is_form => {
+            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+            for item in items {
+                if let Some(obj) = item.as_object()
+                    && let Some(k) = obj
+                        .get("key")
+                        .or_else(|| obj.get("name"))
+                        .and_then(Value::as_str)
+                    && !k.trim().is_empty()
+                {
+                    let val = match obj.get("value") {
+                        None | Some(Value::Null) => String::new(),
+                        Some(Value::String(s)) => s.clone(),
+                        Some(other) => other.to_string(),
+                    };
+                    ser.append_pair(k.trim(), &val);
+                }
+            }
+            Ok(Bytes::from(ser.finish()))
         }
         other => Ok(Bytes::from(serde_json::to_vec(&other)?)),
     }
@@ -1170,11 +1310,20 @@ async fn validate_and_resolve(
 
     for addr in &resolved {
         let ip = addr.ip();
-        if is_forbidden_ip(ip)
-            && !config.is_ip_allowed(ip, addr.port())
-            && !config.is_host_allowed(&host_lower, port)
-        {
-            return Err(ApiError::Forbidden("禁止访问私网、回环或元数据 IP 地址"));
+        let explicitly_allowed =
+            config.is_ip_allowed(ip, addr.port()) || config.is_host_allowed(&host_lower, port);
+        if explicitly_allowed {
+            continue;
+        }
+        if is_always_blocked_proxy_ip(ip) {
+            return Err(ApiError::Forbidden(
+                "禁止访问元数据、链路本地或未指定 IP 地址",
+            ));
+        }
+        if !config.allow_private && is_forbidden_ip(ip) {
+            return Err(ApiError::Forbidden(
+                "禁止访问私网、回环或元数据 IP 地址（如需访问内网接口，请配置 DATA_PROXY_ALLOWLIST 或 DATA_PROXY_ALLOW_PRIVATE=true）",
+            ));
         }
     }
 
@@ -1191,6 +1340,43 @@ async fn validate_and_resolve(
         sni_name: host_str.trim_matches(|c| c == '[' || c == ']').to_owned(),
         is_https,
     })
+}
+
+/// SSRF-validates and DNS-resolves an upstream `ws://` or `wss://` URL using the exact same
+/// allowlist, private-IP, and metadata-blocking rules as HTTP data proxy requests.
+pub(crate) async fn validate_and_resolve_ws(
+    url: &Url,
+    config: &DataProxyConfig,
+) -> Result<(Vec<SocketAddr>, String, String, bool), ApiError> {
+    let mut mapped = url.clone();
+    let is_tls = match url.scheme() {
+        "ws" => {
+            mapped
+                .set_scheme("http")
+                .map_err(|()| ApiError::Invalid("无效的 ws URL"))?;
+            false
+        }
+        "wss" => {
+            mapped
+                .set_scheme("https")
+                .map_err(|()| ApiError::Invalid("无效的 wss URL"))?;
+            true
+        }
+        _ => return Err(ApiError::Forbidden("仅允许 ws 或 wss 协议")),
+    };
+    let validated = validate_and_resolve(&mapped, config).await?;
+    Ok((
+        validated.addrs,
+        validated.host_header,
+        validated.sni_name,
+        is_tls,
+    ))
+}
+
+pub(crate) fn is_always_blocked_proxy_ip(ip: IpAddr) -> bool {
+    // Share the complete IPv4 + IPv6 (SIIT / Teredo / NAT64 / 6to4 / IPv4-compat / IMDSv2)
+    // blocklist with `data_db.rs` so proxy and DB SSRF rules cannot drift (DEF-DATA-09).
+    crate::data_db::is_always_blocked_db_ip(ip)
 }
 
 pub(crate) fn is_forbidden_ip(ip: IpAddr) -> bool {
@@ -1331,16 +1517,28 @@ fn is_forbidden_ipv6(v6: Ipv6Addr) -> bool {
     false
 }
 
-pub(crate) fn tls_connector() -> Result<TlsConnector, ApiError> {
+pub(crate) fn tls_connector_for_config(
+    #[allow(unused_variables)] config: &DataProxyConfig,
+) -> Result<TlsConnector, ApiError> {
     let mut root_store = RootCertStore::empty();
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[cfg(test)]
+    for der in &config.extra_tls_roots {
+        root_store
+            .add(rustls::pki_types::CertificateDer::from(der.clone()))
+            .map_err(|_| ApiError::BadGateway("测试 TLS 证书无效".to_owned()))?;
+    }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
+    let tls_cfg = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| ApiError::BadGateway("TLS 协议初始化失败".to_owned()))?
         .with_root_certificates(root_store)
         .with_no_client_auth();
-    Ok(TlsConnector::from(Arc::new(config)))
+    Ok(TlsConnector::from(Arc::new(tls_cfg)))
+}
+
+pub(crate) fn tls_connector() -> Result<TlsConnector, ApiError> {
+    tls_connector_for_config(&DataProxyConfig::default())
 }
 
 pub(crate) async fn connect_pinned_tcp(addrs: &[SocketAddr]) -> Result<TcpStream, ApiError> {
@@ -1447,6 +1645,30 @@ where
 }
 
 pub(crate) fn parse_payload(input: DataParseRequest) -> Result<DataParseResponse, ApiError> {
+    parse_payload_with_encoding(input, None)
+}
+
+pub(crate) fn decode_csv_bytes_with_encoding(
+    raw_bytes: &[u8],
+    encoding: Option<&str>,
+) -> Result<String, ApiError> {
+    let norm = encoding.unwrap_or("").trim().to_ascii_lowercase();
+    if matches!(norm.as_str(), "gbk" | "gb18030" | "gb2312" | "cp936") {
+        let (cow, _, had_errors) = encoding_rs::GB18030.decode(raw_bytes);
+        if had_errors {
+            return Err(ApiError::Invalid("CSV 文件无法按 GBK/GB18030 编码解码"));
+        }
+        return Ok(cow.into_owned());
+    }
+    std::str::from_utf8(raw_bytes)
+        .map(str::to_owned)
+        .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))
+}
+
+pub(crate) fn parse_payload_with_encoding(
+    input: DataParseRequest,
+    encoding: Option<&str>,
+) -> Result<DataParseResponse, ApiError> {
     let raw_bytes = if let Some(b64) = input.content_base64 {
         let decoded = BASE64_STANDARD
             .decode(b64.trim().as_bytes())
@@ -1474,10 +1696,9 @@ pub(crate) fn parse_payload(input: DataParseRequest) -> Result<DataParseResponse
             parse_json_to_tables(text, fmt)?
         }
         ParseFormat::Csv => {
-            let text = std::str::from_utf8(&raw_bytes)
-                .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))?;
+            let text = decode_csv_bytes_with_encoding(&raw_bytes, encoding)?;
             let delimiter = parse_delimiter(input.delimiter.as_deref())?;
-            vec![parse_csv_to_table(text, delimiter, has_header)?]
+            vec![parse_csv_to_table(&text, delimiter, has_header)?]
         }
         ParseFormat::Xlsx => {
             parse_excel_to_tables(&raw_bytes, input.sheet_name.as_deref(), has_header)?
@@ -1759,7 +1980,10 @@ fn take_nested_table_array(obj: &mut Map<String, Value>, wrapper_key: &str) -> O
     None
 }
 
-fn parse_json_to_tables(text: &str, format: ParseFormat) -> Result<Vec<ParsedTable>, ApiError> {
+pub(crate) fn parse_json_to_tables(
+    text: &str,
+    format: ParseFormat,
+) -> Result<Vec<ParsedTable>, ApiError> {
     let trimmed = text.trim().trim_start_matches('\u{feff}');
     let parsed: Value = serde_json::from_str(trimmed)
         .map_err(|err| ApiError::InvalidDetail(format!("JSON 解析失败: {err}")))?;
@@ -2745,6 +2969,114 @@ fn parse_xlsx_to_tables(
     Ok(tables)
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct AssetProxyQuery {
+    pub(crate) url: String,
+}
+
+/// Binary pass-through asset proxy (`GET /api/asset-proxy?url=...`) guarded by the same
+/// SSRF IP validation and allowlist policy as `POST /api/data-proxy`.
+pub(crate) async fn asset_proxy(
+    State(state): State<AppState>,
+    axum::extract::Query(query): axum::extract::Query<AssetProxyQuery>,
+) -> Result<Response, ApiError> {
+    let (status, content_type, body) = execute_asset_proxy(&state.data_proxy, &query.url).await?;
+    let mut builder = Response::builder()
+        .status(http::StatusCode::from_u16(status).unwrap_or(http::StatusCode::BAD_GATEWAY))
+        .header(http::header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(http::header::CACHE_CONTROL, "public, max-age=300");
+    if let Some(ct) = content_type
+        && let Ok(hv) = HeaderValue::from_str(&ct)
+    {
+        builder = builder.header(http::header::CONTENT_TYPE, hv);
+    }
+    builder
+        .body(axum::body::Body::from(body))
+        .map_err(|_| ApiError::BadGateway("构造资源代理响应失败".to_owned()))
+}
+
+pub(crate) async fn execute_asset_proxy(
+    config: &DataProxyConfig,
+    raw_url: &str,
+) -> Result<(u16, Option<String>, Vec<u8>), ApiError> {
+    let mut current_url =
+        Url::parse(raw_url.trim()).map_err(|_| ApiError::Invalid("资源 URL 格式无效"))?;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(MAX_TIMEOUT_MS);
+    let mut hops = 0usize;
+    loop {
+        let target = validate_and_resolve(&current_url, config).await?;
+        let path_and_query = match current_url.query() {
+            Some(q) => format!("{}?{q}", current_url.path()),
+            None => current_url.path().to_owned(),
+        };
+        let uri = Uri::from_str(&path_and_query)
+            .map_err(|_| ApiError::Invalid("目标资源路径格式无效"))?;
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .header(http::header::HOST, &target.host_header)
+            .header(http::header::CONNECTION, "close")
+            .body(Full::new(Bytes::new()))
+            .map_err(|_| ApiError::Invalid("构造资源代理请求失败"))?;
+
+        let response = tokio::time::timeout_at(deadline, async {
+            let tcp = connect_pinned_tcp(&target.addrs).await?;
+            if target.is_https {
+                let connector = tls_connector_for_config(config)?;
+                let server_name = ServerName::try_from(target.sni_name.clone())
+                    .map_err(|_| ApiError::Invalid("目标 TLS 服务器名称无效"))?;
+                let tls = connector
+                    .connect(server_name, tcp)
+                    .await
+                    .map_err(|err| ApiError::BadGateway(format!("TLS 握手失败: {err}")))?;
+                send_http1(tls, request).await
+            } else {
+                send_http1(tcp, request).await
+            }
+        })
+        .await
+        .map_err(|_| ApiError::BadGateway("资源代理请求超时".to_owned()))??;
+
+        let status = response.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if hops >= MAX_REDIRECTS {
+                return Err(ApiError::BadGateway("资源代理重定向次数过多".to_owned()));
+            }
+            let loc = response
+                .headers()
+                .get(http::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| ApiError::BadGateway("重定向响应缺少 Location".to_owned()))?;
+            current_url = current_url
+                .join(loc)
+                .map_err(|_| ApiError::BadGateway("重定向 Location 无效".to_owned()))?;
+            hops += 1;
+            continue;
+        }
+        let content_type = response
+            .headers()
+            .get(http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let mut body_stream = response.into_body();
+        let mut collected = Vec::new();
+        while let Some(frame_result) = tokio::time::timeout_at(deadline, body_stream.frame())
+            .await
+            .map_err(|_| ApiError::BadGateway("读取资源响应超时".to_owned()))?
+        {
+            let frame = frame_result
+                .map_err(|err| ApiError::BadGateway(format!("读取资源响应失败: {err}")))?;
+            if let Some(chunk) = frame.data_ref() {
+                if chunk.len() > MAX_ASSET_PROXY_BYTES - collected.len() {
+                    return Err(ApiError::BadGateway("上游资源超过 64 MiB 限制".to_owned()));
+                }
+                collected.extend_from_slice(chunk);
+            }
+        }
+        return Ok((status, content_type, collected));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{
@@ -2766,8 +3098,8 @@ mod tests {
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     use super::{
-        DataParseRequest, DataProxyConfig, DataProxyRequest, ParseFormat, ProxyAuth, execute_proxy,
-        is_forbidden_ip, parse_json_to_table, parse_payload,
+        DataParseRequest, DataProxyConfig, DataProxyRequest, ParseFormat, ProxyAuth,
+        execute_asset_proxy, execute_proxy, is_forbidden_ip, parse_json_to_table, parse_payload,
     };
     use crate::error::ApiError;
 
@@ -3407,6 +3739,7 @@ mod tests {
                     parsed_table: Some(table),
                     elapsed_ms: 2,
                     body_value: Some(body_val),
+                    parsed_tables: None,
                 },
             );
             let env = df_wire::DataFeedEnvelope::create(
@@ -4139,6 +4472,7 @@ mod tests {
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
         let app = Router::new()
             .route("/api/data-proxy", post(proxy))
@@ -4690,6 +5024,285 @@ mod tests {
             assert_eq!(res.body_text.as_deref(), Some(expected_text));
             assert!(res.parsed_table.is_none());
         }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn execute_asset_proxy_blocks_ssrf_and_streams_allowed_binary() {
+        use axum::{Router, http::header, routing::get};
+        use tokio::net::TcpListener;
+
+        let blocked = execute_asset_proxy(
+            &DataProxyConfig::default(),
+            "http://127.0.0.1:9/model.glb",
+        )
+        .await;
+        assert!(blocked.is_err(), "loopback asset fetch must be blocked without allowlist");
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind asset mock");
+        let addr = listener.local_addr().expect("addr");
+        let payload = b"glTF\x02\x00\x00\x00\x0c\x00\x00\x00".to_vec();
+        let expected = payload.clone();
+        let app = Router::new().route(
+            "/demo.glb",
+            get(move || {
+                let bytes = payload.clone();
+                async move { ([(header::CONTENT_TYPE, "model/gltf-binary")], bytes) }
+            }),
+        );
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+
+        let cfg = DataProxyConfig::parse(&format!("127.0.0.1:{}", addr.port()));
+        let (status, ct, body) =
+            execute_asset_proxy(&cfg, &format!("http://127.0.0.1:{}/demo.glb", addr.port()))
+                .await
+                .expect("allowlisted asset proxy must succeed");
+        assert_eq!(status, 200);
+        assert_eq!(ct.as_deref(), Some("model/gltf-binary"));
+        assert_eq!(body, expected);
+        server.abort();
+    }
+
+    #[test]
+    fn def_data_09_13_proxy_ipv6_ssrf_form_arrays_and_gbk_csv() {
+        // DEF-DATA-09: proxy blocks SIIT / Teredo / NAT64 / 6to4 / IPv4-compat IPv6 metadata ranges
+        for blocked_ip in [
+            "64:ff9b::169.254.169.254",
+            "2001:0::1",
+            "::ffff:0:169.254.169.254",
+            "2002:a9fe:a9fe::1",
+            "::169.254.169.254",
+            "fd00:ec2::254",
+        ] {
+            let ip: IpAddr = blocked_ip.parse().expect("valid ipv6");
+            assert!(
+                super::is_always_blocked_proxy_ip(ip),
+                "proxy must always block transition/metadata IPv6 {blocked_ip}"
+            );
+        }
+
+        // DEF-DATA-09: x-www-form-urlencoded array values & kv-pair arrays serialize cleanly
+        let mut form_headers = http::HeaderMap::new();
+        form_headers.insert(
+            http::header::CONTENT_TYPE,
+            http::HeaderValue::from_static("application/x-www-form-urlencoded"),
+        );
+        let obj_bytes = super::encode_request_body(
+            Some(json!({ "region": "east", "tags": ["a", "b"] })),
+            &form_headers,
+        )
+        .expect("encode form obj with array");
+        let obj_str = std::str::from_utf8(&obj_bytes).expect("utf8");
+        assert!(obj_str.contains("region=east"));
+        assert!(obj_str.contains("tags=a") && obj_str.contains("tags=b"));
+
+        let arr_bytes = super::encode_request_body(
+            Some(json!([{ "key": "k1", "value": "v1" }, { "key": "k2", "value": "v2" }])),
+            &form_headers,
+        )
+        .expect("encode form kv array");
+        assert_eq!(std::str::from_utf8(&arr_bytes).expect("utf8"), "k1=v1&k2=v2");
+
+        // DEF-DATA-13: GBK CSV decoding succeeds when encoding="gbk" while default stays strict UTF-8
+        let (gbk_bytes, _, _) = encoding_rs::GB18030.encode("地区,数值\n华南,290\n");
+        let parsed = super::parse_payload_with_encoding(
+            DataParseRequest {
+                format: ParseFormat::Csv,
+                filename: Some("sales_gbk.csv".to_owned()),
+                content_text: None,
+                content_base64: Some(BASE64_STANDARD.encode(gbk_bytes.as_ref())),
+                delimiter: None,
+                sheet_name: None,
+                header_row: Some(true),
+            },
+            Some("gbk"),
+        )
+        .expect("gbk csv should decode when encoding=gbk");
+        assert_eq!(parsed.columns, vec!["地区", "数值"]);
+        assert_eq!(parsed.rows.len(), 1);
+        assert_eq!(parsed.rows[0]["地区"], "华南");
+    }
+
+    #[tokio::test]
+    async fn def_twin_05_remote_multi_sheet_excel_proxy_returns_all_sheets_and_dtdf_roundtrip() {
+        use axum::{Router, http::header, routing::get};
+        use digitaltwin_protocol::data_feed_generated as df_wire;
+        use tokio::net::TcpListener;
+
+        // Build a 3-sheet .xlsx workbook served remotely over HTTP.
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buf);
+            let opts = SimpleFileOptions::default();
+            zip.start_file("xl/workbook.xml", opts).expect("wb");
+            zip.write_all(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+          xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Overview" sheetId="1" r:id="rId1"/>
+    <sheet name="Power" sheetId="2" r:id="rId2"/>
+    <sheet name="Alerts" sheetId="3" r:id="rId3"/>
+  </sheets>
+</workbook>"#,
+            )
+            .expect("write wb");
+            zip.start_file("xl/_rels/workbook.xml.rels", opts)
+                .expect("rels");
+            zip.write_all(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Target="worksheets/sheet2.xml"/>
+  <Relationship Id="rId3" Target="worksheets/sheet3.xml"/>
+</Relationships>"#,
+            )
+            .expect("write rels");
+            for (idx, col, val) in [
+                (1, "site", "PlantA"),
+                (2, "mw", "128"),
+                (3, "level", "warn"),
+            ] {
+                zip.start_file(format!("xl/worksheets/sheet{idx}.xml"), opts)
+                    .expect("sheet");
+                let xml = format!(
+                    r#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>{col}</t></is></c></row>
+    <row r="2"><c r="A2" t="inlineStr"><is><t>{val}</t></is></c></row>
+  </sheetData>
+</worksheet>"#
+                );
+                zip.write_all(xml.as_bytes()).expect("write sheet");
+            }
+            zip.finish().expect("finish");
+        }
+        let xlsx_bytes = buf.into_inner();
+        let xls_bytes = build_two_sheet_biff8_xls();
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind excel mock");
+        let addr = listener.local_addr().expect("addr");
+        let xlsx_clone = xlsx_bytes.clone();
+        let xls_clone = xls_bytes.clone();
+        let app = Router::new()
+            .route(
+                "/report.xlsx",
+                get(move || {
+                    let b = xlsx_clone.clone();
+                    async move {
+                        (
+                            [(
+                                header::CONTENT_TYPE,
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            )],
+                            b,
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/legacy.xls",
+                get(move || {
+                    let b = xls_clone.clone();
+                    async move {
+                        (
+                            [(header::CONTENT_TYPE, "application/vnd.ms-excel")],
+                            b,
+                        )
+                    }
+                }),
+            );
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+
+        let cfg = DataProxyConfig::parse(&format!("127.0.0.1:{}", addr.port()));
+
+        // 1. Remote 3-sheet .xlsx via execute_proxy returns all 3 sheets in parsed_tables + DTDF
+        let xlsx_res = execute_proxy(
+            &cfg,
+            DataProxyRequest {
+                url: format!("http://127.0.0.1:{}/report.xlsx", addr.port()),
+                method: "GET".into(),
+                headers: Default::default(),
+                query: Default::default(),
+                body: None,
+                auth: None,
+                timeout_ms: Some(3000),
+                parse_format: Some(ParseFormat::Xlsx),
+            },
+        )
+        .await
+        .expect("remote xlsx proxy must succeed");
+        assert_eq!(xlsx_res.status, 200);
+        assert_eq!(xlsx_res.parsed_tables.len(), 3);
+        assert_eq!(
+            xlsx_res.parsed_tables[0].table_name.as_deref(),
+            Some("Overview")
+        );
+        assert_eq!(
+            xlsx_res.parsed_tables[1].table_name.as_deref(),
+            Some("Power")
+        );
+        assert_eq!(
+            xlsx_res.parsed_tables[2].table_name.as_deref(),
+            Some("Alerts")
+        );
+        assert_eq!(
+            xlsx_res
+                .parsed_table
+                .as_ref()
+                .expect("sheet 0 compat")
+                .rows[0]["site"],
+            "PlantA"
+        );
+
+        let dtdf = super::encode_dtdf_proxy_response(&xlsx_res);
+        let env = df_wire::root_as_data_feed_envelope_with_opts(
+            &crate::scene::dtdf_verifier_options(),
+            &dtdf,
+        )
+        .expect("valid DTDF proxy envelope");
+        let wire_resp = env.proxy_response().expect("proxy_response");
+        let wire_tables = wire_resp.parsed_tables().expect("parsed_tables vector");
+        assert_eq!(wire_tables.len(), 3);
+        assert_eq!(wire_tables.get(0).table_name(), Some("Overview"));
+        assert_eq!(wire_tables.get(1).table_name(), Some("Power"));
+        assert_eq!(wire_tables.get(2).table_name(), Some("Alerts"));
+
+        // 2. Remote 2-sheet BIFF8 .xls via ParseFormat::Xlsx auto-detects OLE2 and returns both sheets
+        let xls_res = execute_proxy(
+            &cfg,
+            DataProxyRequest {
+                url: format!("http://127.0.0.1:{}/legacy.xls", addr.port()),
+                method: "GET".into(),
+                headers: Default::default(),
+                query: Default::default(),
+                body: None,
+                auth: None,
+                timeout_ms: Some(3000),
+                parse_format: Some(ParseFormat::Xlsx),
+            },
+        )
+        .await
+        .expect("remote xls proxy must auto-detect OLE2");
+        assert_eq!(xls_res.parsed_tables.len(), 2);
+        assert_eq!(
+            xls_res.parsed_tables[0].table_name.as_deref(),
+            Some("Sensors")
+        );
+        assert_eq!(
+            xls_res.parsed_tables[1].table_name.as_deref(),
+            Some("Status")
+        );
+
         server.abort();
     }
 }

@@ -13,8 +13,10 @@ pub use camera::{
     build_scene_colliders, camera_basis_from_pose, default_third_person_initial_y,
     match_fast3d_snapshot_index_for_preset, parse_fast3d_viewpoint, parse_third_person_avatar,
     project_world_to_viewport, resolve_active_camera, resolve_active_light3d_snapshot,
-    resolve_editor_camera_world_pose, resolve_editor_camera_world_pose_with_live,
-    resolve_projection_params, resolve_stationary_third_person_avatar, unproject_viewport_ray,
+    resolve_earth_or_vector_pose, resolve_editor_camera_world_pose,
+    resolve_editor_camera_world_pose_with_live, resolve_projection_params,
+    resolve_stationary_third_person_avatar, twin_doc_has_valid_light3d_snapshot,
+    unproject_viewport_ray, is_valid_light3d_snapshot_url,
 };
 
 pub use geometry::{
@@ -66,6 +68,7 @@ pub use types::{
     ActiveRole, BOARD_WORLD_HEIGHT, BOARD_WORLD_WIDTH, BackgroundFillMode, BoardLayerStack,
     BoardSettings, BoardTransition, CameraPose, CameraViewPreset, CanvasDocument,
     CarouselAnimation, DisplayMode, GizmoHandle, GizmoMode, GizmoSpace, LayerNode, LayoutMode,
-    MAX_BOARD_LAYERS, RenderMode, Scene, SceneCuboid, SceneView, TextAlign, TextWord,
-    WidgetBorderStyle, WidgetCategory, WidgetConfig, WidgetStyle, ZoomMode,
+    MAX_BOARD_LAYERS, RenderMode, Scene, SceneCuboid, SceneView, TextAlign, TextReportCellStyle,
+    TextReportMerge, TextWord, WidgetBorderStyle, WidgetCategory, WidgetConfig, WidgetStyle,
+    ZoomMode,
 };

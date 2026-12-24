@@ -44,7 +44,7 @@ function linearRgbToHex(rgb: unknown, fallback = "#ffffff"): string {
   return `#${hex2(linearToSrgbByte(r))}${hex2(linearToSrgbByte(g))}${hex2(linearToSrgbByte(b))}`
 }
 
-function parseGltfJsonFromBytes(bytes: Uint8Array): Record<string, unknown> | null {
+export function parseGltfJsonFromBytes(bytes: Uint8Array): Record<string, unknown> | null {
   if (bytes.byteLength < 12) return null
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const magic = view.getUint32(0, true)

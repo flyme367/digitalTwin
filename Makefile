@@ -11,7 +11,6 @@ EDITOR_DIR      := $(BACKEND_DIR)/editor
 PUBLISH_DIR     := $(BACKEND_DIR)/publish
 COMPOSE_FILE    := $(BACKEND_DIR)/compose.yaml
 ENGINE_DIR      := engine-rs
-FRONTEND_DIR    := frontend
 E2E_DIR         := tests/e2e
 
 DOCKER_CONTEXT  ?= kiri
@@ -27,9 +26,9 @@ WASM_OPT_FLAGS      := -Oz --enable-bulk-memory --enable-bulk-memory-opt --enabl
 .PHONY: help \
 	setup install-tools install-watch install-deps \
 	infra-up infra-stop infra-down infra-ps infra-logs \
-	build build-all build-api build-api-release build-editor build-model-wasm build-map2d-gis-wasm build-publish build-publish-fast build-engine build-engine-webgl2 build-engine-no-map2d build-frontend \
-	dev dev-api dev-editor dev-frontend dev-engine run run-api run-release health \
-	codegen check check-api check-engine lint fmt \
+	build build-all build-api build-api-release build-player-release package-delivery build-editor build-model-wasm build-map2d-gis-wasm build-publish build-publish-fast build-engine build-engine-webgl2 build-engine-no-map2d \
+	dev dev-api dev-editor dev-engine run run-api run-release prod-build prod-up health \
+	codegen check check-api check-engine check-release-freshness lint fmt \
 	test test-api test-engine test-editor test-e2e test-e2e-smoke \
 	clean clean-all
 
@@ -56,9 +55,8 @@ install-tools: ## 安装 Rust wasm32 目标与对应版本 wasm-bindgen-cli (0.2
 install-watch: ## 安装 cargo-watch（用于 Rust API 热重载）
 	cargo install --locked cargo-watch
 
-install-deps: ## 安装 editor、frontend 与 tests/e2e 的 npm 依赖
+install-deps: ## 安装 editor 与 tests/e2e 的 npm 依赖
 	npm --prefix "$(EDITOR_DIR)" ci
-	npm --prefix "$(FRONTEND_DIR)" ci
 	npm --prefix "$(E2E_DIR)" ci
 
 # 二、基础服务（MySQL 5.6 / Redis 7.4 / RustFS）
@@ -80,7 +78,7 @@ infra-logs: ## 跟踪基础服务容器日志
 # 三、编译构建
 build: build-editor build-publish build-api ## 构建完整工作台（编辑器 + 发布页/WASM + API）
 
-build-all: build build-engine build-frontend ## 全量构建（工作台 + 引擎 Web 示例 + 前端演示）
+build-all: build build-engine ## 全量构建（工作台 + 引擎 Web 示例）
 
 build-api: ## 编译后端 Axum API（debug）
 	cargo build --locked --manifest-path "$(API_DIR)/Cargo.toml"
@@ -88,8 +86,31 @@ build-api: ## 编译后端 Axum API（debug）
 build-api-release: ## 编译后端 Axum API（release）
 	cargo build --locked --release --manifest-path "$(API_DIR)/Cargo.toml"
 
-build-editor: ## 构建正式工作台与编辑器（editor/dist）
+build-player-release: ## 编译原生桌面播放器 digitaltwin-player（release）
+	cargo build --locked --release --manifest-path "$(ENGINE_DIR)/Cargo.toml" -p digitaltwin-player
+
+package-delivery: build-player-release build-publish ## 打包交付物（原生播放器 + 发布页静态产物）
+	mkdir -p dist/delivery
+	cp "$(ENGINE_DIR)/target/release/digitaltwin-player" dist/delivery/
+	cp -R "$(PUBLISH_DIR)/dist" dist/delivery/publish
+	@printf "Delivery bundle ready in dist/delivery\n"
+
+prod-build: ## 构建生产容器镜像
+	docker --context "$(DOCKER_CONTEXT)" compose -f "$(BACKEND_DIR)/compose.prod.yaml" build
+
+prod-up: ## 启动生产部署拓扑（Caddy + API + MySQL + Redis + RustFS）
+	docker --context "$(DOCKER_CONTEXT)" compose -f "$(BACKEND_DIR)/compose.prod.yaml" up -d --wait
+
+build-editor: ## 构建正式工作台与编辑器（editor/dist，含 .br/.gz 预压缩）
 	npm --prefix "$(EDITOR_DIR)" run build
+	UV_THREADPOOL_SIZE=8 BROTLI_QUALITY="$(BROTLI_QUALITY)" node -e '\
+		const fs=require("node:fs/promises"),p=require("node:path"),z=require("node:zlib"),{promisify}=require("node:util");\
+		const brC=promisify(z.brotliCompress),gzC=promisify(z.gzip);\
+		const dir=process.argv[1],q=Number(process.env.BROTLI_QUALITY??11);\
+		const exts=new Set([".wasm",".js",".mjs",".css",".otf",".ttf",".svg",".json"]);\
+		async function walk(d){const out=[];for(const e of await fs.readdir(d,{withFileTypes:true})){const f=p.join(d,e.name);if(e.isDirectory())out.push(...await walk(f));else if(e.isFile()&&exts.has(p.extname(e.name)))out.push(f);}return out;}\
+		(async()=>{const files=await walk(dir);await Promise.all(files.map(async(f)=>{const b=await fs.readFile(f);if(b.length<512)return;const[br,gz]=await Promise.all([brC(b,{params:{[z.constants.BROTLI_PARAM_QUALITY]:q,[z.constants.BROTLI_PARAM_SIZE_HINT]:b.length}}),gzC(b,{level:9})]);const t=[];if(br.length<b.length&&br.length<=gz.length)t.push(fs.writeFile(f+".br",br));if(gz.length<b.length)t.push(fs.writeFile(f+".gz",gz));await Promise.all(t);}));})().catch(e=>{console.error(e);process.exit(1);});\
+	' "$(EDITOR_DIR)/dist"
 
 build-model-wasm: ## 构建前端独立模型导入与优化 WASM（editor/src/vendor/wasm-model）
 	cargo build --locked --manifest-path "$(ENGINE_DIR)/Cargo.toml" \
@@ -115,7 +136,7 @@ build-map2d-gis-wasm: ## 构建前端独立无 Bevy 的 2D GIS 纯计算 Worker 
 			"$(EDITOR_DIR)/src/vendor/wasm-map2d-gis/map2d_gis_worker_bg.wasm"; \
 	fi
 
-build-publish: ## 构建发布页与 4 个 WASM 模块（publish/dist）
+build-publish: ## 构建发布页与 3 个 WASM 模块（publish/dist）
 	BROTLI_QUALITY="$(BROTLI_QUALITY)" sh "$(PUBLISH_DIR)/build.sh"
 
 build-publish-fast: ## 快速构建发布页与 WASM（适度降低 Brotli 压缩级别以提速）
@@ -155,9 +176,6 @@ build-engine-no-map2d: ## 构建不含 2D 地图模块的精简 Bevy WebGPU WASM
 			-o "$(ENGINE_DIR)/web/pkg/digitaltwin_web_bg.wasm" \
 			"$(ENGINE_DIR)/web/pkg/digitaltwin_web_bg.wasm"; \
 	fi
-
-build-frontend: ## 构建独立前端演示（frontend/dist）
-	npm --prefix "$(FRONTEND_DIR)" run build
 
 # 四、运行与热运行
 dev: infra-up ## 全栈热运行（基础服务 + API 热重载 + 编辑器 Vite HMR）
@@ -208,9 +226,6 @@ dev-api: ## 热运行后端 Axum API（自动使用 cargo-watch / watchexec，�
 dev-editor: ## 热运行正式编辑器（Vite HMR，代理 /api 与 /publish 到 8080）
 	npm --prefix "$(EDITOR_DIR)" run dev
 
-dev-frontend: ## 热运行独立前端界面演示（Vite HMR）
-	npm --prefix "$(FRONTEND_DIR)" run dev
-
 dev-engine: build-engine ## 构建并启动 Bevy Web 示例静态服务（http://127.0.0.1:8000/）
 	@printf "\033[32m==> Bevy Web 示例已启动: http://127.0.0.1:%s/\033[0m\n" "$(ENGINE_WEB_PORT)"
 	python3 -m http.server --bind 127.0.0.1 --directory "$(ENGINE_DIR)/web" "$(ENGINE_WEB_PORT)"
@@ -240,9 +255,21 @@ check-api: ## 对后端 API 执行 cargo check
 check-engine: ## 运行 Bevy 引擎风格与 Clippy 检查
 	cd "$(ENGINE_DIR)" && ./scripts/check-style.sh
 
-lint: ## 运行编辑器与前端演示的 oxlint 检查
+check-release-freshness: ## 校验 release/digitaltwin-api 是否新于后端源码与共享协议（DEF-TWIN-18）
+	@bin="$(API_DIR)/target/release/digitaltwin-api"; \
+	if [ ! -x "$$bin" ]; then \
+		printf 'ERROR: missing release binary %s (run make build-api-release)\n' "$$bin" >&2; \
+		exit 1; \
+	fi; \
+	stale=$$(find "$(API_DIR)/src" "$(API_DIR)/Cargo.toml" "$(ENGINE_DIR)/crates/protocol/src" "$(ENGINE_DIR)/crates/scene/src" -type f -newer "$$bin" 2>/dev/null | head -n 5); \
+	if [ -n "$$stale" ]; then \
+		printf 'ERROR: release binary %s is older than source files:\n%s\nRun make build-api-release to synchronize.\n' "$$bin" "$$stale" >&2; \
+		exit 1; \
+	fi; \
+	printf 'OK: %s is up to date.\n' "$$bin"
+
+lint: ## 运行编辑器 oxlint 检查
 	npm --prefix "$(EDITOR_DIR)" run lint
-	npm --prefix "$(FRONTEND_DIR)" run lint
 
 fmt: ## 格式化后端 API 与引擎 Rust 代码
 	cargo fmt --manifest-path "$(API_DIR)/Cargo.toml"
@@ -267,7 +294,7 @@ test-e2e-smoke: ## 运行 Playwright 冒烟测试
 
 # 六、清理
 clean: ## 清理前端与发布页构建产物（dist/ 与 engine-rs/web/pkg）
-	rm -rf "$(EDITOR_DIR)/dist" "$(PUBLISH_DIR)/dist" "$(FRONTEND_DIR)/dist" "$(ENGINE_DIR)/web/pkg"
+	rm -rf "$(EDITOR_DIR)/dist" "$(PUBLISH_DIR)/dist" "$(ENGINE_DIR)/web/pkg"
 
 clean-all: clean ## 深度清理编译缓存（保留 engine-rs/target 中的 wasm-tools 与 flatbuffers-tools）
 	cargo clean --manifest-path "$(API_DIR)/Cargo.toml"

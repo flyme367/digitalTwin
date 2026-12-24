@@ -603,15 +603,36 @@ function buildSingleTopologyKitLayer(params: {
     deriveLayer,
   } = params
 
+  const TOPOLOGY_SVG_PATHS: Partial<Record<TopologyShapeKind, string>> = {
+    server: "M12 10 H88 V34 H12 Z M12 38 H88 V62 H12 Z M12 66 H88 V90 H12 Z M22 22 H26 M22 50 H26 M22 78 H26",
+    firewall: "M10 14 H90 V86 H10 Z M10 38 H90 M10 62 H90 M36 14 V38 M64 14 V38 M24 38 V62 M50 38 V62 M76 38 V62 M36 62 V86 M64 62 V86",
+    router: "M16 42 H84 V74 H16 Z M30 42 L24 22 M70 42 L76 22 M28 58 H40 M50 58 H56 M66 58 H72",
+    switch: "M10 30 H90 V70 H10 Z M20 46 H30 V58 H20 Z M36 46 H46 V58 H36 Z M52 46 H62 V58 H52 Z M68 46 H78 V58 H68 Z",
+    cloud: "M24 72 H76 C88 72 92 54 78 48 C78 28 54 20 40 34 C24 30 10 44 16 60 C12 66 16 72 24 72 Z",
+    laptop: "M18 20 H82 V68 H18 Z M8 68 H92 L86 82 H14 Z",
+    host: "M26 10 H74 V90 H26 Z M36 22 H64 V34 H36 Z M36 44 H64 V56 H36 Z M50 74 H52",
+    device: "M20 18 H80 V82 H20 Z M32 32 H68 V58 H32 Z M44 70 H56",
+    bolt: "M58 8 L22 54 H48 L42 92 L78 46 H52 Z",
+    tag: "M14 26 H64 L88 50 L64 74 H14 Z M30 46 H36 V54 H30 Z",
+    furnace: "M20 14 H80 V78 L66 90 H34 L20 78 Z M34 52 C34 36 50 30 50 20 C58 34 66 42 66 56 C66 68 58 76 50 76 C40 76 34 64 34 52 Z",
+    caster: "M14 24 H54 V56 H72 L86 78 H14 Z M26 36 H42 V46 H26 Z",
+    roller: "M14 34 H86 V66 H14 Z M26 34 V66 M50 34 V66 M74 34 V66",
+    radiator: "M18 22 H82 V78 H18 Z M30 22 V78 M42 22 V78 M54 22 V78 M66 22 V78",
+    popup: "M12 14 H88 V70 H46 L30 86 V70 H12 Z",
+    pill: "M28 16 H72 C88 16 96 32 96 50 C96 68 88 84 72 84 H28 C12 84 4 68 4 50 C4 32 12 16 28 16 Z",
+  }
+
   const isGroupedArrow = Boolean(parentId) && role === "连接线"
-  const isGroupedNode = Boolean(parentId) && role === "节点图形"
+  const isIndustrySvg = Boolean(TOPOLOGY_SVG_PATHS[shape]) && role === "节点图形"
+  const isGroupedDiamond = Boolean(parentId) && shape === "diamond"
 
   const isGraphicalOnly =
     !isGroupedArrow &&
-    !isGroupedNode &&
     (role === "连接线" ||
       role === "背景" ||
       shape === "diamond" ||
+      isGroupedDiamond ||
+      isIndustrySvg ||
       shape === "line-arrow" ||
       shape === "line-solid" ||
       shape === "line-dashed")
@@ -621,9 +642,11 @@ function buildSingleTopologyKitLayer(params: {
       ? "lozenge"
       : shape === "circle"
         ? "circle"
-        : shape === "line-arrow" || shape === "line-solid" || shape === "line-dashed"
-          ? "line"
-          : "rectangle"
+        : isIndustrySvg
+          ? "svg"
+          : shape === "line-arrow" || shape === "line-solid" || shape === "line-dashed"
+            ? "line"
+            : "rectangle"
 
   const widgetType =
     role === "示例"
@@ -665,6 +688,9 @@ function buildSingleTopologyKitLayer(params: {
       : widgetType === "widget.basic.graphical"
         ? {
             graphicalType,
+            ...(isIndustrySvg ? { svgPath: TOPOLOGY_SVG_PATHS[shape] } : {}),
+            ...(shape === "line-arrow" ? { arrowEnd: true } : {}),
+            ...(shape === "line-dashed" ? { "border-style": "dashed", dashed: true } : {}),
             graphicalColor: fillColor,
             strokeColor,
             strokeWidth: role === "连接线" ? Math.max(3, strokeWidth) : strokeWidth,

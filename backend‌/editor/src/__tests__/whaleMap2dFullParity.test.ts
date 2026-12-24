@@ -46,7 +46,8 @@ import { LayerList } from "@/components/LayerList"
 import { TwinNodeInspector, applyNodeSchemaOptionPatch } from "@/components/inspector/TwinNodeInspector"
 import { buildOfficialWhaleTwinScene } from "@/lib/whaleTwinPresets"
 import { kitPieceOptionDefinitionsFor, resolve3dNodeSchemaType } from "@/kits/optionSchema"
-import { collectDocumentImageUploadHints } from "@/lib/twinRenderer"
+import { collectDocumentImageUploadHints, extractTwin3dLivePatches } from "@/lib/twinRenderer"
+import { CustomGeoJsonEditor } from "@/components/inspector/whaleMap2d/Map2dPlotLayerEditors"
 import {
   WHALE_MAP2D_TILE_PRESETS,
   applyWhaleMapThemeSwitch,
@@ -2745,7 +2746,8 @@ describe("WhaleMap2d v2 Pure-Rust/WASM Parity Suite", () => {
     assert.equal(decGis?.props?.wireframe, true)
     assert.equal(decGis?.props?.globeColor, "#ff3300")
 
-    // Verify `urlTemplate` edit clears stale preset `imageAddress`.
+    // Verify `urlTemplate` edit clears stale preset `imageAddress`, `level0TilesX/Y` clamp cleanly,
+    // and `serviceMode: "test"` restores default test imagery when URL was emptied.
     const imgNode = neutralScene.nodes.find((n) => n.id === "gis-imagery-arcgis")!
     const patchedTileImg = applyNodeSchemaOptionPatch(
       imgNode,
@@ -2754,6 +2756,23 @@ describe("WhaleMap2d v2 Pure-Rust/WASM Parity Suite", () => {
     )
     assert.equal(patchedTileImg.props?.urlTemplate, "https://tiles.example/{z}/{x}/{y}.png")
     assert.equal(patchedTileImg.props?.imageAddress, undefined)
+    const tiledImg = applyNodeSchemaOptionPatch(
+      applyNodeSchemaOptionPatch(imgNode, "level0TilesX", 3),
+      "level0TilesY",
+      2,
+    )
+    assert.equal(tiledImg.props?.level0TilesX, 3)
+    assert.equal(tiledImg.props?.level0TilesY, 2)
+    const emptiedThenTest = applyNodeSchemaOptionPatch(
+      applyNodeSchemaOptionPatch(imgNode, "urlTemplate", ""),
+      "serviceMode",
+      "test",
+    )
+    assert.equal(emptiedThenTest.props?.serviceMode, "test")
+    assert.equal(
+      emptiedThenTest.props?.urlTemplate,
+      "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp",
+    )
 
     // Verify `gisTerrain` boolean `flattenPolygons` still works when `flattenZones` is `[]` (post-decode).
     const terrNode = neutralScene.nodes.find((n) => n.id === "gis-terrain-cesium")!
@@ -2776,7 +2795,108 @@ describe("WhaleMap2d v2 Pure-Rust/WASM Parity Suite", () => {
     })
     const decTerrBoard = decodeCanvasDocumentToBoard(terrSnap)
     const decTerr = decTerrBoard?.scene.nodes?.find((n) => n.id === "gis-terrain-cesium")
-    const zones = decTerr?.props?.flattenZones as Array<{ heightOffset?: number }> | undefined
+    const zones = decTerr?.props?.flattenZones as
+      | Array<{ heightOffset?: number; polygon?: Array<[number, number, number]> }>
+      | undefined
     assert.ok(Array.isArray(zones) && zones.length === 1 && zones[0]?.heightOffset === 18.5)
+    assert.ok(
+      (zones[0]?.polygon?.[1]?.[0] ?? 0) >= 300,
+      "3200m GIS terrain auto-flatten pad must scale proportionally beyond 60m",
+    )
+
+    // Verify `serviceMode` switches cleanly from a non-empty custom URL back to `"test"`,
+    // remembering `customUrlTemplate` when switched back to `"custom"`.
+    const customThenTest = applyNodeSchemaOptionPatch(patchedTileImg, "serviceMode", "test")
+    assert.equal(customThenTest.props?.serviceMode, "test")
+    assert.equal(
+      customThenTest.props?.urlTemplate,
+      "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp",
+    )
+    assert.equal(
+      customThenTest.props?.customUrlTemplate,
+      "https://tiles.example/{z}/{x}/{y}.png",
+    )
+    const backToCustom = applyNodeSchemaOptionPatch(customThenTest, "serviceMode", "custom")
+    assert.equal(backToCustom.props?.serviceMode, "custom")
+    assert.equal(backToCustom.props?.urlTemplate, "https://tiles.example/{z}/{x}/{y}.png")
+
+    // Verify `"enable"` schema patch syncs `visible`, `enable`, and `enabled` on GIS nodes.
+    const disabledImg = applyNodeSchemaOptionPatch(imgNode, "enable", false)
+    assert.equal(disabledImg.visible, false)
+    assert.equal(disabledImg.props?.enable, false)
+    assert.equal(disabledImg.props?.enabled, false)
+
+    // Verify `node.opacity < 1` on `gisImagery` (with `props.opacity = 1`) promotes to CPU readback.
+    const semiOpaqueScene = {
+      ...neutralScene,
+      nodes: neutralScene.nodes.map((n) =>
+        n.id === "gis-imagery-arcgis" ? { ...n, opacity: 0.5 } : n,
+      ),
+    }
+    const semiOpaqueHints = collectDocumentImageUploadHints({
+      activeBoard: { id: "b-op", name: "GIS Opacity", scene: semiOpaqueScene },
+    })
+    assert.ok(
+      semiOpaqueHints.cpuReadbackKeys.has("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp"),
+      "gisImagery with node.opacity < 1 must promote texture to CPU readback",
+    )
+
+    // Verify `extractTwin3dLivePatches` forces full resync (`null`) for gisImagery/gisTerrain/GIS层
+    // position, scale, visibility, or opacity edits.
+    const baseInput = {
+      mode: "editor" as const,
+      activeBoard: { id: "b-live", name: "GIS Live", scene: neutralScene },
+    }
+    const movedImgInput = {
+      ...baseInput,
+      activeBoard: {
+        ...baseInput.activeBoard,
+        scene: {
+          ...neutralScene,
+          nodes: neutralScene.nodes.map((n) =>
+            n.id === "gis-imagery-arcgis" ? { ...n, position: [10, 0, 0] as [number, number, number] } : n,
+          ),
+        },
+      },
+    }
+    const hiddenTerrInput = {
+      ...baseInput,
+      activeBoard: {
+        ...baseInput.activeBoard,
+        scene: {
+          ...neutralScene,
+          nodes: neutralScene.nodes.map((n) =>
+            n.id === "gis-terrain-cesium" ? { ...n, visible: false } : n,
+          ),
+        },
+      },
+    }
+    const hiddenGisFolderInput = {
+      ...baseInput,
+      activeBoard: {
+        ...baseInput.activeBoard,
+        scene: {
+          ...neutralScene,
+          nodes: neutralScene.nodes.map((n) =>
+            n.id === "group-gis" ? { ...n, visible: false } : n,
+          ),
+        },
+      },
+    }
+    assert.equal(extractTwin3dLivePatches(baseInput, movedImgInput), null)
+    assert.equal(extractTwin3dLivePatches(baseInput, hiddenTerrInput), null)
+    assert.equal(extractTwin3dLivePatches(baseInput, hiddenGisFolderInput), null)
+
+    // Verify 2D GIS VectorStyleSections exposes all 3 ShanHaiBi line types (实线 / 虚线 / 点线).
+    const geoCfg = createDefaultWhaleMap2dConfig()
+    const geoHtml = renderToStaticMarkup(
+      withTooltip(
+        React.createElement(CustomGeoJsonEditor, {
+          cfg: geoCfg,
+          onCommit: () => {},
+        }),
+      ),
+    )
+    assert.ok(geoHtml.includes("实线") && geoHtml.includes("虚线") && geoHtml.includes("点线"))
   })
 })

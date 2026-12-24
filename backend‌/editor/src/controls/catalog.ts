@@ -10,11 +10,12 @@ export type ControlStyle = Partial<{
   fontFamily: string
   fontSize: number
   bold: boolean
+  italic: boolean
   align: "left" | "center" | "right"
   textColor: string
   lineColor: string
   lineWidth: number
-  lineStyle: string
+  lineStyle: "solid" | "dashed" | "dotted" | "none" | string
   radius: number
   bgColor: string
   bgImage: string
@@ -61,6 +62,19 @@ export type ControlState = {
   collapseOnSelect?: boolean
   fixedValue?: string
   relinkFirst?: boolean
+  borderStyle?: "solid" | "dashed" | "dotted" | "none"
+  timeFormat?: string
+  timezone?: string
+  countdown?: boolean
+  durationSec?: number
+  timerUnit?: "hms" | "minutes" | "seconds"
+  calendarYear?: number
+  calendarMonth?: number
+  selectedDate?: string
+  timePickerMode?: "time" | "date" | "datetime" | "month"
+  uploadFieldName?: string
+  uploadCredentials?: RequestCredentials
+  maxSizeMb?: number
   selectStyle?: ControlStyle
   dropdownStyle?: ControlStyle
   activeStyle?: ControlStyle

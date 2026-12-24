@@ -15,11 +15,11 @@ export type TextPreset = {
 const columns = ["姓名", "年龄", "性别"]
 const rows = [["小刘", "36", "男"], ["小张", "18", "女"], ["小李", "25", "男"], ["小徐", "20", "女"]]
 const words: TextWord[] = [
-  ["India", 96], ["China", 88], ["United States", 82], ["Indonesia", 64], ["Brazil", 70],
-  ["Nigeria", 58], ["Pakistan", 48], ["Bangladesh", 44], ["Russia", 52], ["Mexico", 46],
-  ["Japan", 42], ["Ethiopia", 38], ["Philippines", 40], ["Egypt", 36], ["Vietnam", 34],
-  ["Germany", 30], ["Turkey", 32], ["Iran", 28], ["Thailand", 26], ["France", 24],
-  ["Kenya", 22], ["Colombia", 20], ["Spain", 18], ["Argentina", 16], ["Algeria", 14], ["Canada", 12],
+  ["数字孪生", 96], ["智慧园区", 88], ["实时监控", 82], ["物联网", 74], ["大数据", 70],
+  ["能源管理", 64], ["设备运维", 58], ["人工智能", 54], ["云计算", 50], ["可视化", 48],
+  ["安全告警", 45], ["智能制造", 42], ["绿色低碳", 40], ["数据治理", 38], ["边缘计算", 36],
+  ["产线效率", 34], ["协同调度", 32], ["预测维护", 30], ["三维建模", 28], ["精准分析", 26],
+  ["态势感知", 24], ["能效优化", 22], ["资产台账", 20], ["数字底座", 18], ["全域互联", 16], ["运行健康", 14],
 ].map(([label, weight]) => ({ label: String(label), weight: Number(weight) }))
 
 /** The 11 text entries in the reference component catalog. */

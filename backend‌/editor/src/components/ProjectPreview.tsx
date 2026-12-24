@@ -51,11 +51,12 @@ import {
 import {
   LuaScriptWorkerHost,
   collectChangedBoundRowsLuaTelemetry,
-  collectLua54ExtensionScriptsFromScene,
-  collectLuaNodeSnapshotsFromScene,
+  collectLua54ExtensionScriptsFromScenes,
+  collectLuaNodeSnapshotsFromScenes,
   extractLuaTelemetryFromRows,
   type LuaExtensionScriptMeta,
 } from "@/lib/luaScriptHost"
+import { JsExtensionHost, detectScriptLanguage } from "@/lib/jsExtensionRuntime"
 import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
 import {
   buildBasicLayerPropPatch,
@@ -105,11 +106,22 @@ import {
   type EditableLayer,
   type InteractionRule,
 } from "@/lib/editorTypes"
+import {
+  collectBoardEnterRules,
+  collectBoardLeaveRules,
+  collectComponentEnterRules,
+  collectComponentLeaveRules,
+  evaluateBoardDataConditionRules,
+  resolveMap2dInteractionTriggers,
+  resolveMap2dLinkageBindingForDrill,
+  resolveMap2dLinkageBindingForRegion,
+} from "@/lib/boardLifecycleTriggers"
 import { isBoardGroupPanel } from "@/lib/layerHierarchy"
 import {
   applyTwin3dFxActionToBoardScene,
   applyTwinNodeStateOverridesToScene,
   isTwin3dFxAction,
+  parseWidgetCustomMediaCommand,
   pointerInteractionTrigger,
   twinInteractionRuleToLayerRule,
   type Twin3dFxAction,
@@ -511,6 +523,16 @@ export type PreviewCollectedScript = {
   script: DevScriptEntry & { settingsJson?: string; hook: DevScriptHook }
 }
 
+export function resolvePreviewOverlaySourceScene(
+  propScene: Scene | null | undefined,
+  boardOverlayScene: Scene | null | undefined,
+  homeOverlayScene: Scene | null | undefined,
+): Scene | null {
+  if (propScene !== undefined && propScene !== null) return propScene
+  if (boardOverlayScene === null) return null
+  return boardOverlayScene ?? homeOverlayScene ?? null
+}
+
 export function collectPreviewScriptsForScene(
   boardId: string,
   scene: Scene,
@@ -643,6 +665,7 @@ export function matchCustomEventInteractionRules(
 
 export type PreviewCustomEventDeps = {
   boardScene: Scene
+  extraScenes?: ReadonlyArray<Scene | null | undefined>
   orderedBoardIds: readonly string[]
   conditionContext?: KitConditionContext
   host: TwinCanvasHost | null
@@ -650,14 +673,27 @@ export type PreviewCustomEventDeps = {
   updateLayer: (layerId: string, patch: Partial<Omit<EditableLayer, "id">>) => void
   updateKitPopup: (boardId: string, layerId: string, openNext: boolean) => void
   updateKitTab: (boardId: string, layerId: string, nextIdx: number) => void
+  updateKitActiveIndex?: (boardId: string, layerId: string, nextIdx: number) => void
   setCarouselPlaying: (playing: boolean) => void
   isCarouselPlaying: () => boolean
+  stepBoard?: (delta: 1 | -1) => void
   navigateBoard: (boardId: string) => void
   onSwitchState?: (stateId: string, targetLayerId?: string) => void
   onRefreshData?: (sourceId?: string) => void
   onUpdateParam?: (key: string, value: string) => void
+  getProjectParams?: () => Record<string, string>
   onPayloadWrite?: (sourceId: string, payload: unknown) => void
   onClearPayload?: (sourceId: string) => void
+  onApplyLinkage?: (
+    targetLayerId: string | undefined,
+    conditions: readonly LinkageConditionItem[],
+    sourceLayerId: string,
+  ) => void
+  onWithdrawLinkage?: (
+    targetLayerId: string | undefined,
+    sourceLayerId: string,
+    names?: readonly string[],
+  ) => void
   onGuestLogout?: () => void
   onFullscreenControl?: (payload?: string) => void
   onWidgetCustomHook?: (
@@ -676,6 +712,501 @@ export type PreviewCustomEventDeps = {
   onControl3dPopup?: (targetId: string, payload?: string, hintNodeId?: string) => void
   onRecordNodeState?: (slotId: string, nodeId: string, stateName: string) => void
   activeEvents?: Set<string>
+  interactionAbortSignal?: AbortSignal
+}
+
+const PREVIEW_KIT_CLICK_TRIGGERS = new Set(["click", "select", "itemClick"])
+const PREVIEW_KIT_CLICK_DIRECT_ACTIONS = new Set([
+  "switch-state",
+  "control-popup",
+  "show-layer",
+  "hide-layer",
+  "toggle-layer",
+])
+
+function isPreviewRuleHandledByKitClick(rule: InteractionRule): boolean {
+  if (!rule.enabled || !PREVIEW_KIT_CLICK_TRIGGERS.has(rule.trigger)) return false
+  if (rule.target === "__board__") return false
+  if (PREVIEW_KIT_CLICK_DIRECT_ACTIONS.has(rule.action)) return true
+  if (
+    (rule.action === "widget-custom" || rule.action === "componentCustom") &&
+    typeof rule.actionPayload === "string" &&
+    rule.actionPayload.startsWith("switchTab:")
+  ) {
+    return true
+  }
+  return false
+}
+
+export function buildPreviewInteractionCallbacks(
+  deps: PreviewCustomEventDeps,
+  options: {
+    ownerLayerId: string
+    twinSlotId?: string
+    scopedPayload: ChartElementEventPayload
+    rule?: InteractionRule
+  },
+): ChartInteractionCallbacks {
+  const { ownerLayerId, twinSlotId = "", scopedPayload, rule } = options
+  const normalizeMarkerSlot = (slotId: string) =>
+    slotId === "__scene__" || slotId === "__board__" ? "" : slotId || twinSlotId
+
+  const controlPopupCallback = (targetId: string, payload?: string) => {
+    const found = targetId ? deps.getLayerEntry(targetId) : undefined
+    if (!found || isWhaleTwinLayer(found.layer) || Boolean(found.layer.twinScene)) {
+      const fallbackTarget = found ? "" : targetId
+      if (deps.onControl3dPopup) {
+        deps.onControl3dPopup(fallbackTarget, payload)
+      } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:control-popup", { detail: { targetId: fallbackTarget, payload } }),
+        )
+      }
+      return
+    }
+    const mode = (payload ?? "").trim().toLowerCase()
+    if (found.layer.kit?.widgetType === "widget.group.popup") {
+      const currentlyOpen = found.layer.kit.popupOpen ?? !found.layer.hidden
+      const openNext =
+        mode === "close" || mode === "hide"
+          ? false
+          : mode === "open" || mode === "show"
+            ? true
+            : !currentlyOpen
+      deps.updateKitPopup(found.boardId, targetId, openNext)
+      return
+    }
+    const nextHidden =
+      mode === "close" || mode === "hide"
+        ? true
+        : mode === "open" || mode === "show"
+          ? false
+          : !(found.layer.hidden === true)
+    deps.updateLayer(targetId, { hidden: nextHidden })
+    if (!nextHidden) {
+      const sceneLayers = (deps.boardScene.cuboids ?? []) as EditableLayer[]
+      for (const dId of collectPopupRevealDescendantIds(sceneLayers, targetId)) {
+        deps.updateLayer(dId, { hidden: false })
+      }
+    }
+  }
+
+  return {
+    switchState: (stateId, targetId) => {
+      const nextState = stateId || "default"
+      const activeHost = deps.host
+      if (targetId && targetId !== "__board__" && targetId !== "__scene__") {
+        if (targetId.includes("::")) {
+          const sepIdx = targetId.indexOf("::")
+          const rawSlot = targetId.slice(0, sepIdx).trim()
+          const nodeId = targetId.slice(sepIdx + 2).trim()
+          const slotId =
+            rawSlot === "__self__"
+              ? twinSlotId
+              : rawSlot === "__board__" || rawSlot === "__scene__"
+                ? ""
+                : rawSlot
+          if (
+            nodeId &&
+            nodeId !== "__scene__" &&
+            nodeId !== "__all__" &&
+            nodeId !== "*" &&
+            activeHost?.switchNodeState(slotId, nodeId, nextState)
+          ) {
+            deps.onRecordNodeState?.(slotId, nodeId, nextState)
+            return
+          }
+        }
+        const isTopLayer =
+          deps.boardScene.view !== "scene" &&
+          (deps.boardScene.cuboids ?? []).some((c) => c.id === targetId)
+        if (
+          !isTopLayer &&
+          targetId !== "__all__" &&
+          targetId !== "*" &&
+          activeHost?.switchNodeState(twinSlotId, targetId, nextState)
+        ) {
+          deps.onRecordNodeState?.(twinSlotId, targetId, nextState)
+          return
+        }
+      }
+      deps.onSwitchState?.(
+        nextState,
+        targetId && targetId !== "__board__" && targetId !== "__scene__"
+          ? targetId
+          : undefined,
+      )
+    },
+    getLayer: (targetId) => {
+      const direct = deps.getLayerEntry(targetId)?.layer
+      if (direct) return direct
+      const sepIdx = targetId.indexOf("::")
+      const slotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
+      const nodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
+      if (slotId) {
+        const slot = deps.getLayerEntry(slotId)?.layer
+        const hit = slot?.twinScene?.nodes?.find((n) => n.id === nodeId)
+        if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
+      }
+      const topHit = (deps.boardScene.nodes ?? []).find((n) => n.id === nodeId)
+      if (topHit) return { id: targetId, hidden: topHit.visible === false } as EditableLayer
+      for (const c of deps.boardScene.cuboids ?? []) {
+        const hit = c.twinScene?.nodes?.find((n) => n.id === nodeId)
+        if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
+      }
+      return undefined
+    },
+    updateLayer: (targetId, patch) => {
+      deps.updateLayer(targetId, patch)
+    },
+    controlPopup: controlPopupCallback,
+    controlCarousel: (targetId, payload) => {
+      const mode = (payload ?? "").trim().toLowerCase()
+      const found =
+        targetId && targetId !== "__board__" && targetId !== "__self__"
+          ? deps.getLayerEntry(targetId)
+          : undefined
+      if (found?.layer.chart) {
+        const dataObj = found.layer.chart.data as Record<string, unknown>
+        const nextCarousel =
+          mode === "stop" || mode === "pause"
+            ? false
+            : mode === "start" || mode === "play"
+              ? true
+              : !(dataObj.tBarRowCarousel === true)
+        deps.updateLayer(targetId, {
+          chart: {
+            ...found.layer.chart,
+            data: { ...found.layer.chart.data, tBarRowCarousel: nextCarousel },
+          },
+        })
+        return
+      }
+      if (mode === "next" || mode === "下一张") {
+        deps.stepBoard?.(1)
+        return
+      }
+      if (mode === "prev" || mode === "previous" || mode === "上一张") {
+        deps.stepBoard?.(-1)
+        return
+      }
+      const nextPlaying =
+        mode === "stop" || mode === "pause"
+          ? false
+          : mode === "start" || mode === "play"
+            ? true
+            : !deps.isCarouselPlaying()
+      deps.setCarouselPlaying(nextPlaying)
+    },
+    widgetCustom: (targetId, payload) => {
+      const resolvedId = !targetId || targetId === "__self__" ? ownerLayerId : targetId
+      const found = deps.getLayerEntry(resolvedId)
+      if (payload?.startsWith("switchTab:") && found?.layer.kit) {
+        const labels = kitTabLabels(found.layer.kit.source)
+        const curIdx = found.layer.kit.activeTabIndex ?? 0
+        const arg = payload.slice("switchTab:".length)
+        const count = Math.max(1, labels.length)
+        const parsedArg = Number(arg)
+        const nextIdx =
+          arg === "next"
+            ? (curIdx + 1) % count
+            : arg === "previous" || arg === "prev"
+              ? (curIdx - 1 + count) % count
+              : Number.isFinite(parsedArg)
+                ? Math.max(0, Math.min(count - 1, Math.floor(parsedArg)))
+                : 0
+        deps.updateKitTab(found.boardId, resolvedId, nextIdx)
+        return
+      }
+      if (payload?.startsWith("selectItem:") && found?.layer.kit) {
+        const arg = payload.slice("selectItem:".length)
+        const nextIdx = Math.max(0, Math.floor(Number(arg) || 0))
+        deps.updateKitActiveIndex?.(found.boardId, resolvedId, nextIdx)
+        return
+      }
+      if (
+        payload === "openPopup"
+        || payload === "closePopup"
+        || payload === "hide-popup"
+        || payload === "toggle-popup"
+      ) {
+        const popupMode =
+          payload === "openPopup" ? "open" : payload === "toggle-popup" ? "toggle" : "close"
+        controlPopupCallback(resolvedId, popupMode)
+        return
+      }
+      if (found?.layer.chart && (payload === "playChart" || rule?.id === "chart-play")) {
+        const opts = (found.layer.chart.data.chart ?? {}) as Record<string, unknown>
+        const rev = Number(opts.racingPlayRevision ?? 0) + 1
+        deps.updateLayer(resolvedId, {
+          chart: {
+            ...found.layer.chart,
+            data: {
+              ...found.layer.chart.data,
+              chart: { ...opts, playAnimation: true, racingPlayRevision: rev },
+            },
+          },
+        })
+      }
+      deps.onWidgetCustomHook?.(resolvedId, payload, scopedPayload)
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:widget-custom", {
+            detail: { targetId: resolvedId, payload, event: scopedPayload },
+          }),
+        )
+      }
+    },
+    updateParam: (key, value) => {
+      if (deps.onUpdateParam) {
+        deps.onUpdateParam(key, value)
+      } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:update-param", {
+            detail: { key, value, event: scopedPayload },
+          }),
+        )
+      }
+    },
+    ...(deps.getProjectParams ? { getProjectParams: deps.getProjectParams } : {}),
+    payloadWrite: (sourceId, payload) => {
+      if (!sourceId) return
+      if (deps.onPayloadWrite) {
+        deps.onPayloadWrite(sourceId, payload)
+      } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:payload-write", {
+            detail: { sourceId, payload, event: scopedPayload },
+          }),
+        )
+      }
+    },
+    clearPayload: (sourceId) => {
+      if (!sourceId) return
+      if (deps.onClearPayload) {
+        deps.onClearPayload(sourceId)
+      } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:clear-payload", {
+            detail: { sourceId, event: scopedPayload },
+          }),
+        )
+      }
+    },
+    openUrl: (url, openMode) => {
+      if (typeof window === "undefined") return
+      try {
+        const parsed = new URL(url.trim())
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          if (openMode === "self") {
+            window.location.assign(parsed.href)
+          } else {
+            window.open(parsed.href, "_blank", "noopener,noreferrer")
+          }
+        }
+      } catch {
+        // ignore invalid url
+      }
+    },
+    fullscreenControl: (payload) => {
+      if (deps.onFullscreenControl) {
+        deps.onFullscreenControl(payload)
+        return
+      }
+      if (typeof document !== "undefined") {
+        const mode = (payload ?? "").trim().toLowerCase()
+        if (mode === "exit") {
+          exitPreviewFullscreen(document)
+        } else if (mode === "enter") {
+          requestPreviewFullscreen(document)
+        } else if (document.fullscreenElement) {
+          exitPreviewFullscreen(document)
+        } else {
+          requestPreviewFullscreen(document)
+        }
+      }
+    },
+    guestLogout: () => {
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem("dt:guest-session")
+          window.sessionStorage.removeItem("dt:guest-session")
+        } catch {
+          // ignore storage errors
+        }
+        if (typeof window.dispatchEvent === "function") {
+          window.dispatchEvent(
+            new CustomEvent("dt:guest-logout", { detail: { internalDispatched: true } }),
+          )
+        }
+      }
+      deps.onGuestLogout?.()
+    },
+    emitEvent: (nextEventName, payload) => {
+      deps.onEmitExtensionListeners?.(nextEventName, payload)
+      dispatchPreviewCustomEventRules(
+        { eventName: nextEventName, payload, layerId: ownerLayerId },
+        deps,
+      )
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:interaction-event", {
+            detail: {
+              eventName: nextEventName,
+              payload,
+              layerId: ownerLayerId,
+              internalDispatched: true,
+            },
+          }),
+        )
+      }
+    },
+    triggerDevEvent: (nextEventName, payload, lId, implicitSelf) => {
+      dispatchPreviewCustomEventRules(
+        {
+          eventName: nextEventName,
+          payload,
+          layerId: lId || ownerLayerId,
+          ...(implicitSelf ? { implicitSelf: true } : {}),
+        },
+        deps,
+      )
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(
+          new CustomEvent("dt:dev-event", {
+            detail: {
+              eventName: nextEventName,
+              payload,
+              layerId: lId || ownerLayerId,
+              ...(implicitSelf ? { implicitSelf: true } : {}),
+              internalDispatched: true,
+            },
+          }),
+        )
+      }
+    },
+    refreshData: (sourceId) => deps.onRefreshData?.(sourceId),
+    navigateBoard: (bId) => deps.navigateBoard(bId),
+    selectMarker: (slotId, markerId) =>
+      deps.host?.selectMarker(normalizeMarkerSlot(slotId), markerId),
+    deselectMarker: (slotId, markerId) =>
+      deps.host?.deselectMarker(normalizeMarkerSlot(slotId), markerId),
+    switchMarkerView: (slotId, markerId, durationSec) =>
+      deps.host?.focusMarkerView(normalizeMarkerSlot(slotId), markerId, durationSec),
+    focusObjectView: (slotId, nodeId, durationSec) =>
+      deps.host?.focusMarkerView(normalizeMarkerSlot(slotId), nodeId, durationSec ?? 0.8),
+    switchCamera: (cameraId, presetId, durationSec, easing) => {
+      const activeHost = deps.host
+      if (!activeHost) return
+      if (presetId) activeHost.flyToCameraPreset(cameraId, presetId, durationSec ?? 0.8, easing)
+      else if (cameraId) activeHost.setActiveCamera(cameraId)
+    },
+    runScript: (code, event, ruleObj) => {
+      const targetLayerId =
+        !ruleObj.target || ruleObj.target === "__self__" ? ownerLayerId : ruleObj.target
+      deps.onRunInlineScript?.(code, targetLayerId, event, ruleObj)
+    },
+  }
+}
+
+export function executePreviewWidgetInteractionRules(input: {
+  layer: EditableLayer
+  kind: string
+  value: string
+  handledByKit: boolean
+  skipRules?: boolean
+  deps: PreviewCustomEventDeps
+}): number {
+  const { layer, kind, value, handledByKit, skipRules = false, deps } = input
+  if (skipRules || !Array.isArray(layer.interactions) || layer.interactions.length === 0) {
+    return 0
+  }
+  const pointerTrigger = pointerInteractionTrigger(kind)
+  const rawMatching = pointerTrigger
+    ? // Pointer triggers already run via TwinCanvasHost.runLayerInteraction -> window events;
+      // only execute rules whose actions LayerInteractionRuntime does not handle.
+      layer.interactions.filter((r) => {
+        if (!r.enabled || r.trigger !== pointerTrigger) return false
+        if (handledByKit && layer.kit && isPreviewRuleHandledByKitClick(r)) return false
+        if (pointerTrigger === "click" && Boolean(layer.chart) && r.chartClickObject === "element") {
+          return false
+        }
+        if (r.action === "apply-linkage" || r.action === "withdraw-linkage") return true
+        if (r.action === "widget-custom" && !parseWidgetCustomMediaCommand(r.actionPayload)) return true
+        if (r.action === "componentCustom" && r.actionPayload !== "playChart" && r.id !== "chart-play") {
+          return true
+        }
+        return false
+      })
+    : layer.interactions.filter(
+        (r) =>
+          r.enabled &&
+          (r.trigger === "change" ||
+            ((kind === "button" || kind === "kit") && PREVIEW_KIT_CLICK_TRIGGERS.has(r.trigger)) ||
+            r.trigger === kind) &&
+          !(handledByKit && layer.kit && isPreviewRuleHandledByKitClick(r)),
+      )
+
+  const matching = rawMatching.filter((r) => {
+    const condId = r.dataConditionId
+    if (r.trigger !== "data-condition" && condId) {
+      const ctx = deps.conditionContext
+      const condDef = ctx?.conditions.find((c) => c.id === condId)
+      if (!ctx || !condDef) return false
+      const rawRows = (layer.chart?.data as Record<string, unknown> | undefined)?.rows
+      const layerRows = Array.isArray(rawRows)
+        ? rawRows.filter(
+            (row): row is Record<string, unknown> =>
+              row !== null && typeof row === "object" && !Array.isArray(row),
+          )
+        : []
+      if (!evaluateDataCondition(condDef, layerRows, ctx).matched) return false
+    }
+    return true
+  })
+
+  if (matching.length === 0) return 0
+
+  const kitItemIdx =
+    kind === "kit" && value.startsWith("item:") ? Number(value.slice(5)) : Number.NaN
+  const resolvedCategory = Number.isFinite(kitItemIdx)
+    ? (layer.control?.items[Math.floor(kitItemIdx)]?.label ?? value)
+    : value
+  const rowIndex = Number.isFinite(kitItemIdx) ? Math.floor(kitItemIdx) : 0
+  const pdRec = layer.kit?.source?.privateData as Record<string, unknown> | undefined
+  const pdRows = Array.isArray(pdRec?.rows)
+    ? pdRec.rows
+    : Array.isArray(pdRec?.data)
+      ? pdRec.data
+      : []
+  const rawRows = pdRows as Record<string, unknown>[]
+  const clickedRow = rawRows[rowIndex]
+  const payload: ChartElementEventPayload = {
+    layerId: layer.id,
+    seriesIndex: 0,
+    dataIndex: rowIndex,
+    rowIndex,
+    rowNumber: rowIndex + 1,
+    colIndex: 0,
+    columnUID: clickedRow ? Object.keys(clickedRow)[0] ?? "" : "",
+    value: resolvedCategory,
+    category: resolvedCategory || layer.id,
+    ...(clickedRow ? { row: clickedRow } : {}),
+  }
+
+  void executeInteractionRulesWithOrder(
+    matching,
+    (rule) => {
+      const callbacks = buildPreviewInteractionCallbacks(deps, {
+        ownerLayerId: layer.id,
+        scopedPayload: payload,
+        rule,
+      })
+      executeChartInteractionAction(rule, payload, callbacks)
+    },
+    { signal: deps.interactionAbortSignal },
+  )
+  return matching.length
 }
 
 export function dispatchPreviewCustomEventRules(
@@ -689,7 +1220,10 @@ export function dispatchPreviewCustomEventRules(
 
   try {
     const targetLayerId = typeof detail.layerId === "string" ? detail.layerId : undefined
-    const scopedRules = collectSceneCustomEventRules(deps.boardScene)
+    const scopedRules: ScopedPreviewInteractionRule[] = [
+      ...collectSceneCustomEventRules(deps.boardScene),
+      ...(deps.extraScenes ?? []).flatMap((sc) => (sc ? collectSceneCustomEventRules(sc) : [])),
+    ]
     const matchedSet = new Set(
       matchCustomEventInteractionRules(
         scopedRules.map((entry) => entry.rule),
@@ -741,324 +1275,12 @@ export function dispatchPreviewCustomEventRules(
               ? { row: detail.payload as Record<string, unknown> }
               : {}),
           }
-          const normalizeMarkerSlot = (slotId: string) =>
-            slotId === "__scene__" || slotId === "__board__" ? "" : slotId || twinSlotId
-
-          const scopedCallbacks: ChartInteractionCallbacks = {
-            switchState: (stateId, targetId) => {
-              const nextState = stateId || "default"
-              const activeHost = deps.host
-              if (targetId && targetId !== "__board__" && targetId !== "__scene__") {
-                if (targetId.includes("::")) {
-                  const sepIdx = targetId.indexOf("::")
-                  const rawSlot = targetId.slice(0, sepIdx).trim()
-                  const nodeId = targetId.slice(sepIdx + 2).trim()
-                  const slotId =
-                    rawSlot === "__self__"
-                      ? twinSlotId
-                      : rawSlot === "__board__" || rawSlot === "__scene__"
-                        ? ""
-                        : rawSlot
-                  if (
-                    nodeId &&
-                    nodeId !== "__scene__" &&
-                    nodeId !== "__all__" &&
-                    nodeId !== "*" &&
-                    activeHost?.switchNodeState(slotId, nodeId, nextState)
-                  ) {
-                    deps.onRecordNodeState?.(slotId, nodeId, nextState)
-                    return
-                  }
-                }
-                const isTopLayer =
-                  deps.boardScene.view !== "scene" &&
-                  (deps.boardScene.cuboids ?? []).some((c) => c.id === targetId)
-                if (
-                  !isTopLayer &&
-                  targetId !== "__all__" &&
-                  targetId !== "*" &&
-                  activeHost?.switchNodeState(twinSlotId, targetId, nextState)
-                ) {
-                  deps.onRecordNodeState?.(twinSlotId, targetId, nextState)
-                  return
-                }
-              }
-              deps.onSwitchState?.(
-                nextState,
-                targetId && targetId !== "__board__" && targetId !== "__scene__"
-                  ? targetId
-                  : undefined,
-              )
-            },
-            getLayer: (targetId) => {
-              const direct = deps.getLayerEntry(targetId)?.layer
-              if (direct) return direct
-              const sepIdx = targetId.indexOf("::")
-              const slotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
-              const nodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
-              if (slotId) {
-                const slot = deps.getLayerEntry(slotId)?.layer
-                const hit = slot?.twinScene?.nodes?.find((n) => n.id === nodeId)
-                if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
-              }
-              const topHit = (deps.boardScene.nodes ?? []).find((n) => n.id === nodeId)
-              if (topHit) return { id: targetId, hidden: topHit.visible === false } as EditableLayer
-              for (const c of deps.boardScene.cuboids ?? []) {
-                const hit = c.twinScene?.nodes?.find((n) => n.id === nodeId)
-                if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
-              }
-              return undefined
-            },
-            updateLayer: (targetId, patch) => {
-              deps.updateLayer(targetId, patch)
-            },
-            controlPopup: (targetId, payload) => {
-              const found = targetId ? deps.getLayerEntry(targetId) : undefined
-              if (!found || isWhaleTwinLayer(found.layer) || Boolean(found.layer.twinScene)) {
-                const fallbackTarget = found ? "" : targetId
-                if (deps.onControl3dPopup) {
-                  deps.onControl3dPopup(fallbackTarget, payload)
-                } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                  window.dispatchEvent(
-                    new CustomEvent("dt:control-popup", { detail: { targetId: fallbackTarget, payload } }),
-                  )
-                }
-                return
-              }
-              const mode = (payload ?? "").trim().toLowerCase()
-              if (found.layer.kit?.widgetType === "widget.group.popup") {
-                const currentlyOpen = found.layer.kit.popupOpen ?? !found.layer.hidden
-                const openNext =
-                  mode === "close" || mode === "hide"
-                    ? false
-                    : mode === "open" || mode === "show"
-                      ? true
-                      : !currentlyOpen
-                deps.updateKitPopup(found.boardId, targetId, openNext)
-                return
-              }
-              const nextHidden =
-                mode === "close" || mode === "hide"
-                  ? true
-                  : mode === "open" || mode === "show"
-                    ? false
-                    : !(found.layer.hidden === true)
-              deps.updateLayer(targetId, { hidden: nextHidden })
-            },
-            controlCarousel: (targetId, payload) => {
-              const mode = (payload ?? "").trim().toLowerCase()
-              if (!targetId || targetId === "__board__" || deps.orderedBoardIds.includes(targetId)) {
-                const nextPlaying =
-                  mode === "stop" || mode === "pause"
-                    ? false
-                    : mode === "start" || mode === "play"
-                      ? true
-                      : !deps.isCarouselPlaying()
-                deps.setCarouselPlaying(nextPlaying)
-                return
-              }
-              const found = deps.getLayerEntry(targetId)
-              if (found?.layer.chart) {
-                const dataObj = found.layer.chart.data as Record<string, unknown>
-                const nextCarousel =
-                  mode === "stop" || mode === "pause"
-                    ? false
-                    : mode === "start" || mode === "play"
-                      ? true
-                      : !(dataObj.tBarRowCarousel === true)
-                deps.updateLayer(targetId, {
-                  chart: {
-                    ...found.layer.chart,
-                    data: { ...found.layer.chart.data, tBarRowCarousel: nextCarousel },
-                  },
-                })
-              }
-            },
-            widgetCustom: (targetId, payload) => {
-              const resolvedId = !targetId || targetId === "__self__" ? ownerLayerId : targetId
-              const found = deps.getLayerEntry(resolvedId)
-              if (payload?.startsWith("switchTab:") && found?.layer.kit) {
-                const labels = kitTabLabels(found.layer.kit.source)
-                const curIdx = found.layer.kit.activeTabIndex ?? 0
-                const arg = payload.slice("switchTab:".length)
-                const count = Math.max(1, labels.length)
-                const parsedArg = Number(arg)
-                const nextIdx =
-                  arg === "next"
-                    ? (curIdx + 1) % count
-                    : arg === "previous" || arg === "prev"
-                      ? (curIdx - 1 + count) % count
-                      : Number.isFinite(parsedArg)
-                        ? Math.max(0, Math.min(count - 1, Math.floor(parsedArg)))
-                        : 0
-                deps.updateKitTab(found.boardId, resolvedId, nextIdx)
-                return
-              }
-              if (found?.layer.chart && (payload === "playChart" || rule.id === "chart-play")) {
-                const opts = (found.layer.chart.data.chart ?? {}) as Record<string, unknown>
-                const rev = Number(opts.racingPlayRevision ?? 0) + 1
-                deps.updateLayer(resolvedId, {
-                  chart: {
-                    ...found.layer.chart,
-                    data: {
-                      ...found.layer.chart.data,
-                      chart: { ...opts, playAnimation: true, racingPlayRevision: rev },
-                    },
-                  },
-                })
-              }
-              deps.onWidgetCustomHook?.(resolvedId, payload, scopedPayload)
-              if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:widget-custom", {
-                    detail: { targetId: resolvedId, payload, event: scopedPayload },
-                  }),
-                )
-              }
-            },
-            updateParam: (key, value) => {
-              if (deps.onUpdateParam) {
-                deps.onUpdateParam(key, value)
-              } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:update-param", {
-                    detail: { key, value, event: scopedPayload },
-                  }),
-                )
-              }
-            },
-            payloadWrite: (sourceId, payload) => {
-              if (!sourceId) return
-              if (deps.onPayloadWrite) {
-                deps.onPayloadWrite(sourceId, payload)
-              } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:payload-write", {
-                    detail: { sourceId, payload, event: scopedPayload },
-                  }),
-                )
-              }
-            },
-            clearPayload: (sourceId) => {
-              if (!sourceId) return
-              if (deps.onClearPayload) {
-                deps.onClearPayload(sourceId)
-              } else if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:clear-payload", {
-                    detail: { sourceId, event: scopedPayload },
-                  }),
-                )
-              }
-            },
-            openUrl: (url, openMode) => {
-              if (typeof window === "undefined") return
-              try {
-                const parsed = new URL(url.trim())
-                if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-                  if (openMode === "self") {
-                    window.location.assign(parsed.href)
-                  } else {
-                    window.open(parsed.href, "_blank", "noopener,noreferrer")
-                  }
-                }
-              } catch {
-                // ignore invalid url
-              }
-            },
-            fullscreenControl: (payload) => {
-              if (deps.onFullscreenControl) {
-                deps.onFullscreenControl(payload)
-                return
-              }
-              if (typeof document !== "undefined") {
-                const mode = (payload ?? "").trim().toLowerCase()
-                if (mode === "exit") {
-                  exitPreviewFullscreen(document)
-                } else if (mode === "enter") {
-                  requestPreviewFullscreen(document)
-                } else if (document.fullscreenElement) {
-                  exitPreviewFullscreen(document)
-                } else {
-                  requestPreviewFullscreen(document)
-                }
-              }
-            },
-            guestLogout: () => {
-              if (typeof window !== "undefined") {
-                try {
-                  window.localStorage.removeItem("dt:guest-session")
-                  window.sessionStorage.removeItem("dt:guest-session")
-                } catch {
-                  // ignore storage errors
-                }
-                if (typeof window.dispatchEvent === "function") {
-                  window.dispatchEvent(
-                    new CustomEvent("dt:guest-logout", { detail: { internalDispatched: true } }),
-                  )
-                }
-              }
-              deps.onGuestLogout?.()
-            },
-            emitEvent: (nextEventName, payload) => {
-              deps.onEmitExtensionListeners?.(nextEventName, payload)
-              dispatchPreviewCustomEventRules(
-                { eventName: nextEventName, payload, layerId: ownerLayerId },
-                deps,
-              )
-              if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:interaction-event", {
-                    detail: {
-                      eventName: nextEventName,
-                      payload,
-                      layerId: ownerLayerId,
-                      internalDispatched: true,
-                    },
-                  }),
-                )
-              }
-            },
-            triggerDevEvent: (nextEventName, payload, lId) => {
-              dispatchPreviewCustomEventRules(
-                { eventName: nextEventName, payload, layerId: lId || ownerLayerId },
-                deps,
-              )
-              if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-                window.dispatchEvent(
-                  new CustomEvent("dt:dev-event", {
-                    detail: {
-                      eventName: nextEventName,
-                      payload,
-                      layerId: lId || ownerLayerId,
-                      internalDispatched: true,
-                    },
-                  }),
-                )
-              }
-            },
-            refreshData: (sourceId) => deps.onRefreshData?.(sourceId),
-            navigateBoard: (bId) => deps.navigateBoard(bId),
-            selectMarker: (slotId, markerId) =>
-              deps.host?.selectMarker(normalizeMarkerSlot(slotId), markerId),
-            deselectMarker: (slotId, markerId) =>
-              deps.host?.deselectMarker(normalizeMarkerSlot(slotId), markerId),
-            switchMarkerView: (slotId, markerId, durationSec) =>
-              deps.host?.focusMarkerView(normalizeMarkerSlot(slotId), markerId, durationSec),
-            focusObjectView: (slotId, nodeId, durationSec) =>
-              deps.host?.focusMarkerView(normalizeMarkerSlot(slotId), nodeId, durationSec ?? 0.8),
-            switchCamera: (cameraId, presetId, durationSec, easing) => {
-              const activeHost = deps.host
-              if (!activeHost) return
-              if (presetId) activeHost.flyToCameraPreset(cameraId, presetId, durationSec ?? 0.8, easing)
-              else if (cameraId) activeHost.setActiveCamera(cameraId)
-            },
-            runScript: (code, event, ruleObj) => {
-              const targetLayerId =
-                !ruleObj.target || ruleObj.target === "__self__" ? ownerLayerId : ruleObj.target
-              deps.onRunInlineScript?.(code, targetLayerId, event, ruleObj)
-            },
-          }
+          const scopedCallbacks = buildPreviewInteractionCallbacks(deps, {
+            ownerLayerId,
+            twinSlotId,
+            scopedPayload,
+            rule,
+          })
           executeChartInteractionAction(rule, scopedPayload, scopedCallbacks)
         },
       )
@@ -1205,6 +1427,7 @@ export function ProjectPreview({
   onClearPayload,
   onApplyLinkage,
   onWithdrawLinkage,
+  onGuestLogout,
   onClose,
 }: {
   name: string
@@ -1241,6 +1464,7 @@ export function ProjectPreview({
     sourceLayerId: string,
     names?: readonly string[],
   ) => void
+  onGuestLogout?: () => void
   onClose: () => void
 }) {
   const containerRef = useRef<HTMLDialogElement>(null)
@@ -1605,10 +1829,14 @@ export function ProjectPreview({
         ? applyKitRuntimeToLayers(patchedCuboids as EditableLayer[], overrides)
         : (patchedCuboids as EditableLayer[])
       const effectiveTargetSettings = targetSettings ?? (scene.settings ? { ...DEFAULT_BOARD_SETTINGS, ...scene.settings } : undefined)
-      if (effectiveTargetSettings?.layoutMode === "fluid") {
+      if (effectiveTargetSettings?.layoutMode === "fluid" && effectiveTargetSettings.displayMode === "responsive") {
+        nextCuboids = applyFluidBoardLayout(nextCuboids, effectiveTargetSettings, {
+          widthPx: viewportSize.width,
+          heightPx: viewportSize.height,
+        })
+      } else if (effectiveTargetSettings?.layoutMode === "fluid") {
         nextCuboids = applyFluidBoardLayout(nextCuboids, effectiveTargetSettings)
-      }
-      if (effectiveTargetSettings?.displayMode === "responsive") {
+      } else if (effectiveTargetSettings?.displayMode === "responsive") {
         nextCuboids = applyResponsiveBoardLayout(
           nextCuboids,
           effectiveTargetSettings.widthPx,
@@ -1684,7 +1912,11 @@ export function ProjectPreview({
   ])
 
   const effectiveForeboardUnstripped = useMemo<TwinBoardInput | null>(() => {
-    const src = foreboard?.scene ?? board.scene.foreboard ?? orderedBoards[0]?.scene.foreboard
+    const src = resolvePreviewOverlaySourceScene(
+      foreboard?.scene,
+      board.scene.foreboard,
+      orderedBoards[0]?.scene.foreboard,
+    )
     if (!src) return null
     const foreId = foreboard?.id ?? "foreboard"
     const evalMapNodes =
@@ -1760,7 +1992,11 @@ export function ProjectPreview({
   }, [activeMap3dTimelinePlan, map3dTimelinePlaying, selectMap3dTimelineFrame])
 
   const effectiveBackboardUnstripped = useMemo<TwinBoardInput | null>(() => {
-    const src = backboard?.scene ?? board.scene.backboard ?? orderedBoards[0]?.scene.backboard
+    const src = resolvePreviewOverlaySourceScene(
+      backboard?.scene,
+      board.scene.backboard,
+      orderedBoards[0]?.scene.backboard,
+    )
     if (!src) return null
     const backId = backboard?.id ?? "backboard"
     const backSettings: BoardSettings = src.settings
@@ -1904,6 +2140,7 @@ export function ProjectPreview({
     onClearPayload,
     onApplyLinkage,
     onWithdrawLinkage,
+    onGuestLogout,
     projectParams,
     host,
   })
@@ -1917,6 +2154,7 @@ export function ProjectPreview({
       onClearPayload,
       onApplyLinkage,
       onWithdrawLinkage,
+      onGuestLogout,
       projectParams,
       host,
     }
@@ -1931,6 +2169,10 @@ export function ProjectPreview({
   useEffect(() => {
     boardIdRef.current = board.id
   }, [board.id])
+  const boardNameRef = useRef(board.name)
+  useEffect(() => {
+    boardNameRef.current = board.name
+  }, [board.name])
   const [appRemoteOpen, setAppRemoteOpen] = useState(false)
   const [debugDrawerOpen, setDebugDrawerOpen] = useState(false)
   const [devLogs, setDevLogs] = useState<
@@ -1944,10 +2186,29 @@ export function ProjectPreview({
     const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`
     setDevLogs((prev) => [...prev.slice(-199), { id, ts, level, scriptId, message }])
   }, [])
+  const lastKitRulesRunRef = useRef<Map<string, number>>(new Map())
+  const boardInteractionAbortRef = useRef<AbortController | null>(null)
+  const lastChartClickKeyByLayerRef = useRef<Map<string, string>>(new Map())
+  const isDuplicateHostPointerForKit = useCallback((detail: Record<string, unknown> | undefined) => {
+    if (detail?.fromHostPointerTrigger !== true) return false
+    const srcId = typeof detail.sourceLayerId === "string" ? detail.sourceLayerId : ""
+    if (!srcId) return false
+    const lastAt = lastKitRulesRunRef.current.get(srcId)
+    return lastAt !== undefined && Date.now() - lastAt < 350
+  }, [])
   useEffect(() => {
     if (typeof window === "undefined") return
     const onNoopPayload = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ payloadJson?: string; event?: unknown; sourceId?: string }>).detail
+      const detail = (
+        ev as CustomEvent<{
+          payloadJson?: string
+          event?: unknown
+          sourceId?: string
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        }>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       const jsonStr =
         typeof detail?.payloadJson === "string"
           ? detail.payloadJson
@@ -1955,7 +2216,16 @@ export function ProjectPreview({
       appendPreviewDevLog("info", "[系统信息]", `[交互Payload] ${jsonStr}`)
     }
     const onControlCustom = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ targetId?: string; command?: string; payload?: string }>).detail
+      const detail = (
+        ev as CustomEvent<{
+          targetId?: string
+          command?: string
+          payload?: string
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        }>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       if (!detail?.targetId || !detail.command) return
       const targetScene = previewScenesRef.current.find((s) =>
         s.cuboids.some((l) => l.id === detail.targetId),
@@ -1983,20 +2253,49 @@ export function ProjectPreview({
         || detail.command === "hide-popup"
         || detail.command === "toggle-popup"
       ) {
+        if (target.kit?.widgetType === "widget.group.popup") {
+          setKitOverridesByBoard((prev) => {
+            const cur = prev[targetScene.id] ?? {}
+            const currentlyOpen =
+              cur.popupOpenByLayerId?.[target.id] ?? target.kit?.popupOpen ?? !target.hidden
+            const openNext =
+              detail.command === "openPopup"
+                ? true
+                : detail.command === "toggle-popup"
+                  ? !currentlyOpen
+                  : false
+            return {
+              ...prev,
+              [targetScene.id]: {
+                ...cur,
+                popupOpenByLayerId: { ...cur.popupOpenByLayerId, [target.id]: openNext },
+                hiddenByLayerId: { ...cur.hiddenByLayerId, [target.id]: !openNext },
+              },
+            }
+          })
+          return
+        }
         const nextHidden =
           detail.command === "openPopup"
             ? false
             : detail.command === "toggle-popup"
               ? !target.hidden
               : true
+        const revealIds = !nextHidden
+          ? collectPopupRevealDescendantIds(targetScene.cuboids, target.id)
+          : []
         setScriptPatchesByBoard((prev) => {
           const curBoard = prev[targetScene.id] ?? {}
+          const nextBoard: Record<string, Partial<Omit<EditableLayer, "id">>> = {
+            ...curBoard,
+            [target.id]: { ...curBoard[target.id], hidden: nextHidden },
+          }
+          for (const dId of revealIds) {
+            nextBoard[dId] = { ...curBoard[dId], hidden: false }
+          }
           return {
             ...prev,
-            [targetScene.id]: {
-              ...curBoard,
-              [target.id]: { ...curBoard[target.id], hidden: nextHidden },
-            },
+            [targetScene.id]: nextBoard,
           }
         })
       }
@@ -2007,7 +2306,7 @@ export function ProjectPreview({
       window.removeEventListener("dt:noop-payload", onNoopPayload)
       window.removeEventListener("dt:control-custom", onControlCustom)
     }
-  }, [appendPreviewDevLog])
+  }, [appendPreviewDevLog, isDuplicateHostPointerForKit])
   const [remoteZoomScale, setRemoteZoomScale] = useState(1)
   const [virtualCursor, setVirtualCursor] = useState<{
     enabled: boolean
@@ -2017,6 +2316,8 @@ export function ProjectPreview({
   const remoteChannelRef = useRef<ShanhaibiRemoteChannelHandle | null>(null)
   const luaWorkerHostRef = useRef<LuaScriptWorkerHost | null>(null)
   const luaExtensionBridgeRef = useRef<LuaExtensionBridge | null>(null)
+  const jsExtHostRef = useRef<JsExtensionHost | null>(null)
+  const loadedPreviewLuaKeyRef = useRef<string | null>(null)
   const map2dDrillTrackerRef = useRef(createMap2dDrillTracker())
   const pendingLuaTelemetryRef = useRef<Map<string, LuaTelemetrySample>>(new Map())
   const pushedLuaBoundRowSigsRef = useRef<Map<string, string>>(new Map())
@@ -2041,21 +2342,55 @@ export function ProjectPreview({
   useEffect(() => {
     boardSceneRef.current = currentBoardUnstripped.scene
   }, [currentBoardUnstripped.scene])
+  const foreboardSceneRef = useRef<Scene | null>(effectiveForeboardUnstripped?.scene ?? null)
+  useEffect(() => {
+    foreboardSceneRef.current = effectiveForeboardUnstripped?.scene ?? null
+  }, [effectiveForeboardUnstripped?.scene])
+  const backboardSceneRef = useRef<Scene | null>(effectiveBackboardUnstripped?.scene ?? null)
+  useEffect(() => {
+    backboardSceneRef.current = effectiveBackboardUnstripped?.scene ?? null
+  }, [effectiveBackboardUnstripped?.scene])
+
+  const previewForeboardSourceScene = resolvePreviewOverlaySourceScene(
+    foreboard?.scene,
+    board.scene.foreboard,
+    orderedBoards[0]?.scene.foreboard,
+  )
+  const previewBackboardSourceScene = resolvePreviewOverlaySourceScene(
+    backboard?.scene,
+    board.scene.backboard,
+    orderedBoards[0]?.scene.backboard,
+  )
 
   const luaScriptsBundle = useMemo(
-    () => collectLua54ExtensionScriptsFromScene(board.scene),
-    [board.scene],
+    () =>
+      collectLua54ExtensionScriptsFromScenes([
+        board.scene,
+        previewForeboardSourceScene,
+        previewBackboardSourceScene,
+      ]),
+    [board.scene, previewBackboardSourceScene, previewForeboardSourceScene],
   )
   const hasPreviewRunScriptRules = useMemo(() => {
     const hasRunScript = (rules: readonly { action?: string; enabled?: boolean }[] | undefined) =>
       Array.isArray(rules) && rules.some((r) => r.enabled !== false && r.action === "run-script")
-    if (hasRunScript(board.scene.interactions)) return true
-    return (board.scene.cuboids ?? []).some(
-      (c) =>
-        hasRunScript(c.interactions) ||
-        hasRunScript((c as EditableLayer).twinScene?.interactions),
+    const sceneHasRunScript = (sc?: Scene | null) => {
+      if (!sc) return false
+      if (hasRunScript(sc.interactions)) return true
+      return (sc.cuboids ?? []).some((c) => {
+        const editable = c as EditableLayer
+        return (
+          hasRunScript(editable.interactions) ||
+          hasRunScript(editable.twinScene?.interactions)
+        )
+      })
+    }
+    return (
+      sceneHasRunScript(board.scene) ||
+      sceneHasRunScript(previewForeboardSourceScene) ||
+      sceneHasRunScript(previewBackboardSourceScene)
     )
-  }, [board.scene])
+  }, [board.scene, previewBackboardSourceScene, previewForeboardSourceScene])
   const luaScriptsSerialized = useMemo(() => {
     if (luaScriptsBundle.sources.length === 0 && !hasPreviewRunScriptRules) return ""
     return JSON.stringify(luaScriptsBundle)
@@ -2168,6 +2503,26 @@ export function ProjectPreview({
           boardSceneRef.current = {
             ...boardSceneRef.current,
             cuboids: boardSceneRef.current.cuboids.map((l) =>
+              l.id === targetId ? mergeLayerPatch(l, patch) : l,
+            ),
+          }
+        } else if (
+          foreboardSceneRef.current?.cuboids &&
+          foreboardSceneRef.current.cuboids.some((l) => l.id === targetId)
+        ) {
+          foreboardSceneRef.current = {
+            ...foreboardSceneRef.current,
+            cuboids: foreboardSceneRef.current.cuboids.map((l) =>
+              l.id === targetId ? mergeLayerPatch(l, patch) : l,
+            ),
+          }
+        } else if (
+          backboardSceneRef.current?.cuboids &&
+          backboardSceneRef.current.cuboids.some((l) => l.id === targetId)
+        ) {
+          backboardSceneRef.current = {
+            ...backboardSceneRef.current,
+            cuboids: backboardSceneRef.current.cuboids.map((l) =>
               l.id === targetId ? mergeLayerPatch(l, patch) : l,
             ),
           }
@@ -2571,32 +2926,41 @@ export function ProjectPreview({
           )
           const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
           if (targetScene && srcLayer) {
+            const allActiveLayers = previewScenesRef.current.flatMap((s) => s.cuboids)
             const propagated = propagateSelectionTransfer({
               sourceLayer: srcLayer,
               selection: selectionRecord,
-              allLayers: targetScene.cuboids,
+              allLayers: allActiveLayers,
               forceAllowOutgoing: true,
             })
             for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
               const tabIdx = propagated.tabIndexByLayerId.get(recvId)
               const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
               const keyVal = propagated.activeKeyByLayerId.get(recvId)
+              const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+              const recvSceneId =
+                previewScenesRef.current.find((s) => s.cuboids.some((l) => l.id === recvId))?.id ??
+                targetScene.id
               applyPreviewLayerPatch(recvId, {
                 widgetConfig: {
-                  activeSelectionTransfer: transfer,
-                  ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                  activeSelectionTransfer:
+                    mapFocus !== undefined && transfer
+                      ? { ...transfer, __mapFocusQuery: mapFocus }
+                      : transfer,
+                  ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
                 } as EditableLayer["widgetConfig"],
               })
               if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
                 setKitOverridesByBoard((prev) => {
-                  const cur = prev[targetScene.id] ?? {}
+                  const cur = prev[recvSceneId] ?? {}
+                  const nextTab = { ...cur.tabByLayerId }
+                  if (typeof tabIdx === "number") nextTab[recvId] = tabIdx
+                  else if (tabIdx === null) delete nextTab[recvId]
                   return {
                     ...prev,
-                    [targetScene.id]: {
+                    [recvSceneId]: {
                       ...cur,
-                      ...(tabIdx !== undefined
-                        ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
-                        : {}),
+                      ...(tabIdx !== undefined ? { tabByLayerId: nextTab } : {}),
                       ...(rowIdx !== undefined && rowIdx !== null
                         ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
                         : {}),
@@ -2620,30 +2984,48 @@ export function ProjectPreview({
           )
           const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
           if (targetScene && srcLayer) {
+            const allActiveLayers = previewScenesRef.current.flatMap((s) => s.cuboids)
             const propagated = propagateSelectionTransfer({
               sourceLayer: srcLayer,
               selection: null,
-              allLayers: targetScene.cuboids,
+              allLayers: allActiveLayers,
               forceAllowOutgoing: true,
             })
+            const clearIdsByScene = new Map<string, string[]>()
             for (const recvId of propagated.selectionTransferByLayerId.keys()) {
               applyPreviewLayerPatch(recvId, {
                 widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
               })
+              const recvSceneId =
+                previewScenesRef.current.find((s) => s.cuboids.some((l) => l.id === recvId))?.id ??
+                targetScene.id
+              const bucket = clearIdsByScene.get(recvSceneId) ?? []
+              bucket.push(recvId)
+              clearIdsByScene.set(recvSceneId, bucket)
+            }
+            if (clearIdsByScene.size > 0) {
               setKitOverridesByBoard((prev) => {
-                const cur = prev[targetScene.id] ?? {}
-                const nextIdx = { ...cur.activeIndexByLayerId }
-                const nextKey = { ...cur.activeKeyByLayerId }
-                delete nextIdx[recvId]
-                delete nextKey[recvId]
-                return {
-                  ...prev,
-                  [targetScene.id]: {
+                let next = prev
+                for (const [sceneId, clearIds] of clearIdsByScene) {
+                  const cur = prev[sceneId]
+                  if (!cur) continue
+                  const nextIdx = { ...cur.activeIndexByLayerId }
+                  const nextKey = { ...cur.activeKeyByLayerId }
+                  const nextTab = { ...cur.tabByLayerId }
+                  for (const recvId of clearIds) {
+                    delete nextIdx[recvId]
+                    delete nextKey[recvId]
+                    delete nextTab[recvId]
+                  }
+                  if (next === prev) next = { ...prev }
+                  next[sceneId] = {
                     ...cur,
                     activeIndexByLayerId: nextIdx,
                     activeKeyByLayerId: nextKey,
-                  },
+                    tabByLayerId: nextTab,
+                  }
                 }
+                return next
               })
             }
           }
@@ -2744,98 +3126,172 @@ export function ProjectPreview({
     onClose()
   }, [onClose])
 
-  // window listener for dt:dev-event, dt:interaction-event & dt:control-popup (must register BEFORE mounted hook!)
+  const buildPreviewEventDeps = useCallback((): PreviewCustomEventDeps => ({
+    boardScene: boardSceneRef.current,
+    extraScenes: [foreboardSceneRef.current, backboardSceneRef.current],
+    orderedBoardIds: orderedBoardIdsRef.current,
+    conditionContext: conditionContextRef.current,
+    host: previewCallbacksRef.current.host,
+    getLayerEntry: getPreviewLayerEntry,
+    updateLayer: applyPreviewLayerPatch,
+    updateKitPopup: (targetBoardId, targetLayerId, openNext) => {
+      setKitOverridesByBoard((prev) => {
+        const prevOv = prev[targetBoardId] ?? {}
+        return {
+          ...prev,
+          [targetBoardId]: {
+            ...prevOv,
+            popupOpenByLayerId: { ...prevOv.popupOpenByLayerId, [targetLayerId]: openNext },
+            hiddenByLayerId: { ...prevOv.hiddenByLayerId, [targetLayerId]: !openNext },
+          },
+        }
+      })
+    },
+    updateKitTab: (targetBoardId, targetLayerId, nextIdx) => {
+      setKitOverridesByBoard((prev) => {
+        const prevOv = prev[targetBoardId] ?? {}
+        return {
+          ...prev,
+          [targetBoardId]: {
+            ...prevOv,
+            tabByLayerId: { ...prevOv.tabByLayerId, [targetLayerId]: nextIdx },
+          },
+        }
+      })
+    },
+    updateKitActiveIndex: (targetBoardId, targetLayerId, nextIdx) => {
+      setKitOverridesByBoard((prev) => {
+        const prevOv = prev[targetBoardId] ?? {}
+        return {
+          ...prev,
+          [targetBoardId]: {
+            ...prevOv,
+            activeIndexByLayerId: { ...prevOv.activeIndexByLayerId, [targetLayerId]: nextIdx },
+          },
+        }
+      })
+    },
+    setCarouselPlaying: (playing) => setCarouselPlaying(playing),
+    isCarouselPlaying: () => carouselPlayingRef.current,
+    stepBoard: (delta) => stepBoard(delta),
+    navigateBoard: (bId) => navigateRef.current(bId),
+    onSwitchState: (stateId, targetId) =>
+      previewCallbacksRef.current.onSwitchState?.(stateId, targetId),
+    onRefreshData: () => previewCallbacksRef.current.onRefreshData?.(),
+    onUpdateParam: (key, value) => {
+      localProjectVarsRef.current[key] = value
+      const merged: Record<string, string> = {}
+      for (const p of previewCallbacksRef.current.projectParams ?? []) {
+        if (p.key) merged[p.key] = String(p.value ?? "")
+      }
+      Object.assign(merged, localProjectVarsRef.current)
+      previewCallbacksRef.current.host?.setProjectParams?.(merged)
+      previewCallbacksRef.current.onUpdateParam?.(key, value)
+    },
+    getProjectParams: () => {
+      const merged: Record<string, string> = {}
+      for (const p of previewCallbacksRef.current.projectParams ?? []) {
+        if (p.key) merged[p.key] = String(p.value ?? "")
+      }
+      Object.assign(merged, localProjectVarsRef.current)
+      return merged
+    },
+    onPayloadWrite: (sourceId, payload) =>
+      previewCallbacksRef.current.onPayloadWrite?.(sourceId, payload),
+    onClearPayload: (sourceId) => previewCallbacksRef.current.onClearPayload?.(sourceId),
+    onApplyLinkage: (targetLayerId, conditions, sourceLayerId) =>
+      previewCallbacksRef.current.onApplyLinkage?.(targetLayerId, conditions, sourceLayerId),
+    onWithdrawLinkage: (targetLayerId, sourceLayerId, names) =>
+      previewCallbacksRef.current.onWithdrawLinkage?.(targetLayerId, sourceLayerId, names),
+    onGuestLogout: () => previewCallbacksRef.current.onGuestLogout?.(),
+    onWidgetCustomHook: (targetId, payload, event) => {
+      if (parseWidgetCustomMediaCommand(payload)) {
+        previewCallbacksRef.current.host?.testLayerInteraction(targetId, {
+          id: "widget-custom-media",
+          enabled: true,
+          trigger: "click",
+          action: "widget-custom",
+          target: targetId,
+          delayMs: 0,
+          actionPayload: payload,
+        })
+      }
+      luaExtensionBridgeRef.current?.dispatchElementEvent(targetId, "custom", {
+        targetId,
+        payload,
+        event,
+      })
+    },
+    onRunCustomScripts: (d, targetLId) => {
+      const evName = typeof d.eventName === "string" ? d.eventName.trim() : ""
+      const resolvedLayerId =
+        targetLId || (typeof d.layerId === "string" ? d.layerId : "")
+      if (resolvedLayerId && evName) {
+        const primaryMatched =
+          luaExtensionBridgeRef.current?.dispatchElementEvent(resolvedLayerId, evName, d) ?? false
+        if (resolvedLayerId !== "__board__") {
+          luaExtensionBridgeRef.current?.dispatchElementEvent("__board__", evName, d)
+        }
+        // DEF-BOARD-20: if emitted to implicit `__self__` (with no listener on source) or `__board__`,
+        // fan out to other layers on the active board that registered a listener for `evName`.
+        const allowFanOut =
+          d.implicitSelf === true ||
+          resolvedLayerId === "__self__" ||
+          resolvedLayerId === "__board__"
+        if (!primaryMatched && allowFanOut) {
+          for (const sc of previewScenesRef.current) {
+            for (const l of sc.cuboids) {
+              if (l.id !== resolvedLayerId) {
+                luaExtensionBridgeRef.current?.dispatchElementEvent(l.id, evName, d)
+              }
+            }
+          }
+        }
+      }
+      luaWorkerHostRef.current?.dispatchEvent({
+        ...(resolvedLayerId && resolvedLayerId !== "__scene__" && resolvedLayerId !== "__board__" && resolvedLayerId !== "__self__"
+          ? { targetNodeId: resolvedLayerId }
+          : {}),
+        eventName: evName || "custom",
+        payloadJson: JSON.stringify(d),
+      })
+    },
+    onRunInlineScript: (code, targetId, event, rule) => {
+      luaExtensionBridgeRef.current?.runInlineScript(code, { targetId, event, rule })
+    },
+    onControl3dPopup: control3dPopup,
+    onFullscreenControl: handleFullscreenControl,
+    onRecordNodeState: (slotId, nodeId, stateName) => {
+      if (stateName.trim().toLowerCase().startsWith("toggle:") || nodeId.endsWith("*")) return
+      const targetBoardId = boardIdRef.current
+      const key = `${slotId}::${nodeId}`
+      setNodeStateOverridesByBoard((prev) => {
+        const prevBoard = prev[targetBoardId] ?? {}
+        if (prevBoard[key] === stateName) return prev
+        return {
+          ...prev,
+          [targetBoardId]: {
+            ...prevBoard,
+            [key]: stateName,
+          },
+        }
+      })
+    },
+    activeEvents: activeCustomEventsRef.current,
+    interactionAbortSignal: boardInteractionAbortRef.current?.signal,
+  }), [applyPreviewLayerPatch, control3dPopup, getPreviewLayerEntry, handleFullscreenControl, stepBoard])
+
+  const buildPreviewEventDepsRef = useRef(buildPreviewEventDeps)
+  useEffect(() => {
+    buildPreviewEventDepsRef.current = buildPreviewEventDeps
+  }, [buildPreviewEventDeps])
+
+  // window listener for dt:dev-event, dt:interaction-event & all preview interaction events (must register BEFORE mounted hook!)
   useEffect(() => {
     const dispatchCustomInteractionEvent = (evt: Event) => {
       const detail = (evt as CustomEvent<Record<string, unknown> | undefined>).detail ?? {}
-      if (detail.internalDispatched === true) return
-      dispatchPreviewCustomEventRules(detail, {
-        boardScene: boardSceneRef.current,
-        orderedBoardIds: orderedBoardIdsRef.current,
-        conditionContext: conditionContextRef.current,
-        host: previewCallbacksRef.current.host,
-        getLayerEntry: getPreviewLayerEntry,
-        updateLayer: applyPreviewLayerPatch,
-        updateKitPopup: (targetBoardId, targetLayerId, openNext) => {
-          setKitOverridesByBoard((prev) => {
-            const prevOv = prev[targetBoardId] ?? {}
-            return {
-              ...prev,
-              [targetBoardId]: {
-                ...prevOv,
-                popupOpenByLayerId: { ...prevOv.popupOpenByLayerId, [targetLayerId]: openNext },
-                hiddenByLayerId: { ...prevOv.hiddenByLayerId, [targetLayerId]: !openNext },
-              },
-            }
-          })
-        },
-        updateKitTab: (targetBoardId, targetLayerId, nextIdx) => {
-          setKitOverridesByBoard((prev) => {
-            const prevOv = prev[targetBoardId] ?? {}
-            return {
-              ...prev,
-              [targetBoardId]: {
-                ...prevOv,
-                tabByLayerId: { ...prevOv.tabByLayerId, [targetLayerId]: nextIdx },
-              },
-            }
-          })
-        },
-        setCarouselPlaying: (playing) => setCarouselPlaying(playing),
-        isCarouselPlaying: () => carouselPlayingRef.current,
-        navigateBoard: (bId) => navigateRef.current(bId),
-        onSwitchState: (stateId, targetId) =>
-          previewCallbacksRef.current.onSwitchState?.(stateId, targetId),
-        onRefreshData: () => previewCallbacksRef.current.onRefreshData?.(),
-        onUpdateParam: (key, value) => previewCallbacksRef.current.onUpdateParam?.(key, value),
-        onPayloadWrite: (sourceId, payload) =>
-          previewCallbacksRef.current.onPayloadWrite?.(sourceId, payload),
-        onClearPayload: (sourceId) => previewCallbacksRef.current.onClearPayload?.(sourceId),
-        onWidgetCustomHook: (targetId, payload, event) => {
-          luaExtensionBridgeRef.current?.dispatchElementEvent(targetId, "custom", {
-            targetId,
-            payload,
-            event,
-          })
-        },
-        onRunCustomScripts: (d, targetLId) => {
-          const evName = typeof d.eventName === "string" ? d.eventName.trim() : ""
-          const resolvedLayerId =
-            targetLId || (typeof d.layerId === "string" ? d.layerId : "")
-          if (resolvedLayerId && evName) {
-            luaExtensionBridgeRef.current?.dispatchElementEvent(resolvedLayerId, evName, d)
-          }
-          luaWorkerHostRef.current?.dispatchEvent({
-            ...(resolvedLayerId && resolvedLayerId !== "__scene__" && resolvedLayerId !== "__board__"
-              ? { targetNodeId: resolvedLayerId }
-              : {}),
-            eventName: evName || "custom",
-            payloadJson: JSON.stringify(d),
-          })
-        },
-        onRunInlineScript: (code, targetId, event, rule) => {
-          luaExtensionBridgeRef.current?.runInlineScript(code, { targetId, event, rule })
-        },
-        onControl3dPopup: control3dPopup,
-        onFullscreenControl: handleFullscreenControl,
-        onRecordNodeState: (slotId, nodeId, stateName) => {
-          if (stateName.trim().toLowerCase().startsWith("toggle:") || nodeId.endsWith("*")) return
-          const targetBoardId = boardIdRef.current
-          const key = `${slotId}::${nodeId}`
-          setNodeStateOverridesByBoard((prev) => {
-            const prevBoard = prev[targetBoardId] ?? {}
-            if (prevBoard[key] === stateName) return prev
-            return {
-              ...prev,
-              [targetBoardId]: {
-                ...prevBoard,
-                [key]: stateName,
-              },
-            }
-          })
-        },
-        activeEvents: activeCustomEventsRef.current,
-      })
+      if (detail.internalDispatched === true || isDuplicateHostPointerForKit(detail)) return
+      dispatchPreviewCustomEventRules(detail, buildPreviewEventDeps())
     }
 
     const handleControlPopupEvent = (evt: Event) => {
@@ -2844,10 +3300,62 @@ export function ProjectPreview({
         payload?: string
         nodeId?: string
         event?: { nodeId?: string }
+        fromHostPointerTrigger?: boolean
+        sourceLayerId?: string
       } | undefined>).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       const rawTargetId = typeof detail?.targetId === "string" ? detail.targetId : ""
-      const matchedLayer = rawTargetId ? getPreviewLayerEntry(rawTargetId)?.layer : undefined
-      if (matchedLayer && !isWhaleTwinLayer(matchedLayer) && !matchedLayer.twinScene) {
+      const matchedEntry = rawTargetId ? getPreviewLayerEntry(rawTargetId) : undefined
+      const matchedLayer = matchedEntry?.layer
+      if (matchedEntry && matchedLayer && !isWhaleTwinLayer(matchedLayer) && !matchedLayer.twinScene) {
+        if (
+          detail?.fromHostPointerTrigger === true
+          && typeof detail.sourceLayerId === "string"
+          && detail.sourceLayerId
+          && getPreviewLayerEntry(detail.sourceLayerId)?.layer.kit
+        ) {
+          // Kit layers execute 2D `control-popup` inside `applyKitClick` on the exact same click.
+          return
+        }
+        const mode = (detail?.payload ?? "").trim().toLowerCase()
+        if (matchedLayer.kit?.widgetType === "widget.group.popup") {
+          setKitOverridesByBoard((prev) => {
+            const prevOv = prev[matchedEntry.boardId] ?? {}
+            const currentlyOpen =
+              prevOv.popupOpenByLayerId?.[rawTargetId]
+              ?? matchedLayer.kit?.popupOpen
+              ?? !matchedLayer.hidden
+            const openNext =
+              mode === "close" || mode === "hide"
+                ? false
+                : mode === "open" || mode === "show"
+                  ? true
+                  : !currentlyOpen
+            return {
+              ...prev,
+              [matchedEntry.boardId]: {
+                ...prevOv,
+                popupOpenByLayerId: { ...prevOv.popupOpenByLayerId, [rawTargetId]: openNext },
+                hiddenByLayerId: { ...prevOv.hiddenByLayerId, [rawTargetId]: !openNext },
+              },
+            }
+          })
+          return
+        }
+        const nextHidden =
+          mode === "close" || mode === "hide"
+            ? true
+            : mode === "open" || mode === "show"
+              ? false
+              : !(matchedLayer.hidden === true)
+        applyPreviewLayerPatch(rawTargetId, { hidden: nextHidden })
+        if (!nextHidden) {
+          const boardCuboids =
+            previewScenesRef.current.find((s) => s.id === matchedEntry.boardId)?.cuboids ?? []
+          for (const dId of collectPopupRevealDescendantIds(boardCuboids, rawTargetId)) {
+            applyPreviewLayerPatch(dId, { hidden: false })
+          }
+        }
         return
       }
       const targetId = matchedLayer ? "" : rawTargetId
@@ -2858,12 +3366,190 @@ export function ProjectPreview({
       control3dPopup(targetId, detail?.payload, hintNodeId)
     }
 
+    const handleRunScriptEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<
+          {
+            targetId?: string
+            payload?: string
+            event?: ChartElementEventPayload
+            fromHostPointerTrigger?: boolean
+            sourceLayerId?: string
+          } | undefined
+        >
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      const code = detail?.payload
+      if (!code?.trim()) return
+      const targetId = detail?.targetId || "__board__"
+      const payloadEvent: ChartElementEventPayload = detail?.event ?? {
+        layerId: targetId,
+        seriesIndex: 0,
+        dataIndex: 0,
+        category: "",
+      }
+      luaExtensionBridgeRef.current?.runInlineScript(code, {
+        targetId,
+        event: payloadEvent,
+        rule: {
+          id: "window-run-script",
+          enabled: true,
+          trigger: "click",
+          action: "run-script",
+          target: targetId,
+          actionPayload: code,
+          delayMs: 0,
+        },
+      })
+    }
+
+    const handleControlCarouselEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          targetId?: string
+          payload?: string
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      const rawTargetId = typeof detail?.targetId === "string" ? detail.targetId.trim() : ""
+      const mode = (detail?.payload ?? "").trim().toLowerCase()
+      const found =
+        rawTargetId && rawTargetId !== "__board__" && rawTargetId !== "__self__"
+          ? getPreviewLayerEntry(rawTargetId)
+          : undefined
+      if (found?.layer.chart) {
+        const dataObj = found.layer.chart.data as Record<string, unknown>
+        const nextCarousel =
+          mode === "stop" || mode === "pause"
+            ? false
+            : mode === "start" || mode === "play"
+              ? true
+              : !(dataObj.tBarRowCarousel === true)
+        applyPreviewLayerPatch(rawTargetId, {
+          chart: {
+            ...found.layer.chart,
+            data: { ...found.layer.chart.data, tBarRowCarousel: nextCarousel },
+          },
+        })
+        return
+      }
+      if (mode === "next" || mode === "下一张") {
+        stepBoard(1)
+        return
+      }
+      if (mode === "prev" || mode === "previous" || mode === "上一张") {
+        stepBoard(-1)
+        return
+      }
+      const nextPlaying =
+        mode === "stop" || mode === "pause"
+          ? false
+          : mode === "start" || mode === "play"
+            ? true
+            : !carouselPlayingRef.current
+      setCarouselPlaying(nextPlaying)
+    }
+
+    const handleUpdateParamEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          key?: string
+          value?: unknown
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      const key = typeof detail?.key === "string" ? detail.key.trim() : ""
+      if (!key) return
+      const value = String(detail?.value ?? "")
+      localProjectVarsRef.current[key] = value
+      const merged: Record<string, string> = {}
+      for (const p of previewCallbacksRef.current.projectParams ?? []) {
+        if (p.key) merged[p.key] = String(p.value ?? "")
+      }
+      Object.assign(merged, localProjectVarsRef.current)
+      previewCallbacksRef.current.host?.setProjectParams?.(merged)
+      previewCallbacksRef.current.onUpdateParam?.(key, value)
+    }
+
+    const handlePayloadWriteEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          sourceId?: string
+          payload?: unknown
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      if (!detail?.sourceId) return
+      previewCallbacksRef.current.onPayloadWrite?.(detail.sourceId, detail.payload)
+    }
+
+    const handleClearPayloadEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          sourceId?: string
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      if (!detail?.sourceId) return
+      previewCallbacksRef.current.onClearPayload?.(detail.sourceId)
+    }
+
+    const handleGuestLogoutEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          internalDispatched?: boolean
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (detail?.internalDispatched || isDuplicateHostPointerForKit(detail)) return
+      try {
+        window.localStorage.removeItem("dt:guest-session")
+        window.sessionStorage.removeItem("dt:guest-session")
+      } catch {
+        // ignore storage errors
+      }
+      previewCallbacksRef.current.onGuestLogout?.()
+    }
+
+    const handleNavigateBoardEvent = (evt: Event) => {
+      const detail = (
+        evt as CustomEvent<{
+          boardId?: string
+          boardName?: string
+          index?: number
+          fromHostPointerTrigger?: boolean
+          sourceLayerId?: string
+        } | undefined>
+      ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
+      if (typeof detail?.index === "number") {
+        const targetId = orderedBoardIdsRef.current[detail.index]
+        if (targetId) navigateRef.current(targetId)
+      } else if (detail?.boardId) {
+        navigateRef.current(detail.boardId)
+      } else if (detail?.boardName) {
+        navigateRef.current(detail.boardName)
+      }
+    }
+
     const handleSwitchStateEvent = (evt: Event) => {
       const detail = (evt as CustomEvent<{
         stateId?: string
         targetId?: string
         slotId?: string
+        fromHostPointerTrigger?: boolean
+        sourceLayerId?: string
       } | undefined>).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       const targetId = typeof detail?.targetId === "string" ? detail.targetId.trim() : ""
       const stateId = typeof detail?.stateId === "string" ? detail.stateId.trim() : "default"
       const slotId = typeof detail?.slotId === "string" ? detail.slotId.trim() : ""
@@ -2902,7 +3588,10 @@ export function ProjectPreview({
         nodeId?: string
         targetId?: string
         durationSec?: number
+        fromHostPointerTrigger?: boolean
+        sourceLayerId?: string
       } | undefined>).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       const slotId = typeof detail?.slotId === "string" ? detail.slotId.trim() : ""
       const nodeId =
         typeof detail?.nodeId === "string" && detail.nodeId.trim()
@@ -2920,8 +3609,17 @@ export function ProjectPreview({
 
     const handleLayerVisibilityEvent = (evt: Event) => {
       const detail = (
-        evt as CustomEvent<{ targetId?: string; hidden?: boolean } | undefined>
+        evt as CustomEvent<
+          | {
+              targetId?: string
+              hidden?: boolean
+              fromHostPointerTrigger?: boolean
+              sourceLayerId?: string
+            }
+          | undefined
+        >
       ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       if (!detail?.targetId || typeof detail.hidden !== "boolean") return
       applyPreviewLayerPatch(detail.targetId, { hidden: detail.hidden })
     }
@@ -2935,10 +3633,13 @@ export function ProjectPreview({
               nodeId?: string
               payload?: string
               event?: { layerId?: string }
+              fromHostPointerTrigger?: boolean
+              sourceLayerId?: string
             }
           | undefined
         >
       ).detail
+      if (isDuplicateHostPointerForKit(detail)) return
       if (!detail?.action || !isTwin3dFxAction(detail.action)) return
       const action: Twin3dFxAction = detail.action
       const target = detail.slotId
@@ -2999,6 +3700,13 @@ export function ProjectPreview({
     window.addEventListener("dt:dev-event", dispatchCustomInteractionEvent)
     window.addEventListener("dt:interaction-event", dispatchCustomInteractionEvent)
     window.addEventListener("dt:control-popup", handleControlPopupEvent)
+    window.addEventListener("dt:run-script", handleRunScriptEvent)
+    window.addEventListener("dt:control-carousel", handleControlCarouselEvent)
+    window.addEventListener("dt:update-param", handleUpdateParamEvent)
+    window.addEventListener("dt:payload-write", handlePayloadWriteEvent)
+    window.addEventListener("dt:clear-payload", handleClearPayloadEvent)
+    window.addEventListener("dt:guest-logout", handleGuestLogoutEvent)
+    window.addEventListener("dt:navigate-board", handleNavigateBoardEvent)
     window.addEventListener("dt:switch-state", handleSwitchStateEvent)
     window.addEventListener("dt:focus-object-view", handleFocusObjectViewEvent)
     window.addEventListener("dt:layer-visibility", handleLayerVisibilityEvent)
@@ -3043,6 +3751,13 @@ export function ProjectPreview({
       window.removeEventListener("dt:dev-event", dispatchCustomInteractionEvent)
       window.removeEventListener("dt:interaction-event", dispatchCustomInteractionEvent)
       window.removeEventListener("dt:control-popup", handleControlPopupEvent)
+      window.removeEventListener("dt:run-script", handleRunScriptEvent)
+      window.removeEventListener("dt:control-carousel", handleControlCarouselEvent)
+      window.removeEventListener("dt:update-param", handleUpdateParamEvent)
+      window.removeEventListener("dt:payload-write", handlePayloadWriteEvent)
+      window.removeEventListener("dt:clear-payload", handleClearPayloadEvent)
+      window.removeEventListener("dt:guest-logout", handleGuestLogoutEvent)
+      window.removeEventListener("dt:navigate-board", handleNavigateBoardEvent)
       window.removeEventListener("dt:switch-state", handleSwitchStateEvent)
       window.removeEventListener("dt:focus-object-view", handleFocusObjectViewEvent)
       window.removeEventListener("dt:layer-visibility", handleLayerVisibilityEvent)
@@ -3051,11 +3766,13 @@ export function ProjectPreview({
     }
   }, [
     applyPreviewLayerPatch,
+    buildPreviewEventDeps,
     control3dPopup,
     getPreviewLayerEntry,
     getPreviewScriptRegistry,
-    handleFullscreenControl,
+    isDuplicateHostPointerForKit,
     markPatchedTwinNodes,
+    stepBoard,
   ])
 
   const remoteScreenState: RemoteScreenStateSync = useMemo(() => {
@@ -3419,7 +4136,7 @@ export function ProjectPreview({
       targetSceneId: string | null,
       clickedLayerId: string | null,
       clickOpts: KitClickOptions | string,
-    ) => {
+    ): boolean => {
       const isOutside = typeof clickOpts === "object" && Boolean(clickOpts.outside)
       const scenes = previewScenesRef.current
       const targetScene = targetSceneId ? scenes.find((s) => s.id === targetSceneId) : undefined
@@ -3450,6 +4167,7 @@ export function ProjectPreview({
         }
         return next
       })
+      return Boolean(clickedLayer?.kit && !isOutside)
     }
 
     const unsubscribeEvents = host.addEventListener((event) => {
@@ -3480,6 +4198,125 @@ export function ProjectPreview({
       if (event.type === "chartElementClicked") {
         applyKitClick(null, null, { outside: true })
         dispatchPreviewClickToLua(event, event.layerId)
+        // DEF-BOARD-14 & DEF-BOARD-17 & DEF-LINK-01: chart->chart toggleable linkage + selectionPass in preview.
+        if (event.layerId && event.category) {
+          const clickKey = `${event.seriesIndex}:${event.dataIndex}:${event.category}`
+          const prevKey = lastChartClickKeyByLayerRef.current.get(event.layerId)
+          const cancelled = prevKey === clickKey
+          if (cancelled) lastChartClickKeyByLayerRef.current.delete(event.layerId)
+          else lastChartClickKeyByLayerRef.current.set(event.layerId, clickKey)
+
+          const clickedScene = previewScenesRef.current.find((s) =>
+            s.cuboids.some((l) => l.id === event.layerId),
+          )
+          const clickedChartLayer = clickedScene?.cuboids.find((l) => l.id === event.layerId)
+          const chartData = (clickedChartLayer?.chart?.data ?? {}) as Record<string, unknown>
+          const linkageCfg = chartData.linkage as { broadcastEnabled?: boolean } | undefined
+          if (linkageCfg?.broadcastEnabled) {
+            if (cancelled) {
+              previewCallbacksRef.current.onWithdrawLinkage?.(undefined, event.layerId)
+            } else {
+              const fieldBindings = (chartData.fieldBindings ?? {}) as Record<string, Array<{ field?: string }>>
+              const chartFieldsObj = (chartData.chartFields ?? chartData.tBarFields ?? {}) as Record<string, unknown>
+              const chartInputCols = ((chartData.chartInput as Record<string, unknown> | undefined)?.columns ?? {}) as Record<string, unknown>
+              const colNames = (chartData.chartColumnNames ?? {}) as Record<string, unknown>
+              const rowsArr = Array.isArray(chartData.rows) ? chartData.rows : []
+              const firstRow =
+                rowsArr[0] && typeof rowsArr[0] === "object"
+                  ? (rowsArr[0] as Record<string, unknown>)
+                  : undefined
+              const categoryField =
+                (typeof fieldBindings.name?.[0]?.field === "string" && fieldBindings.name[0].field) ||
+                (typeof chartFieldsObj.category === "string" && chartFieldsObj.category) ||
+                (typeof chartInputCols.name === "string" && chartInputCols.name) ||
+                (firstRow && Object.hasOwn(firstRow, "name") ? "name" : undefined) ||
+                (typeof colNames.name === "string" ? colNames.name : "name")
+              previewCallbacksRef.current.onApplyLinkage?.(
+                undefined,
+                [{ name: categoryField, value: event.category }],
+                event.layerId,
+              )
+            }
+          }
+          // Selection transfer (`DEF-LINK-01` / `DEF-BOARD-17`): paramName write + visual selection propagation
+          const selPass = chartData.selectionPass as
+            | { enabled?: boolean; selectionOut?: boolean; paramName?: string; field?: string }
+            | undefined
+          if (selPass && (selPass.selectionOut || selPass.enabled)) {
+            let passVal = event.category
+            const rowsArr = Array.isArray(chartData.rows) ? chartData.rows : []
+            const matchedRow =
+              rowsArr[event.dataIndex] && typeof rowsArr[event.dataIndex] === "object"
+                ? (rowsArr[event.dataIndex] as Record<string, unknown>)
+                : undefined
+            if (selPass.field && selPass.field !== "name" && matchedRow && Object.hasOwn(matchedRow, selPass.field)) {
+              passVal = String(matchedRow[selPass.field] ?? "")
+            }
+            if (selPass.paramName && !cancelled) {
+              localProjectVarsRef.current[selPass.paramName] = passVal
+              const merged: Record<string, string> = {}
+              for (const p of previewCallbacksRef.current.projectParams ?? []) {
+                if (p.key) merged[p.key] = String(p.value ?? "")
+              }
+              Object.assign(merged, localProjectVarsRef.current)
+              host?.setProjectParams?.(merged)
+              previewCallbacksRef.current.onUpdateParam?.(selPass.paramName, passVal)
+            }
+            if (clickedScene && clickedChartLayer) {
+              const selObj: Record<string, unknown> | null = cancelled
+                ? null
+                : {
+                    name: event.category,
+                    value: passVal,
+                    ...(selPass.field ? { [selPass.field]: passVal } : {}),
+                    ...matchedRow,
+                  }
+              const propagated = propagateSelectionTransfer({
+                sourceLayer: clickedChartLayer,
+                selection: selObj,
+                allLayers: clickedScene.cuboids,
+              })
+              for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+                const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+                const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+                const keyVal = propagated.activeKeyByLayerId.get(recvId)
+                const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+                applyPreviewLayerPatch(recvId, {
+                  widgetConfig: {
+                    activeSelectionTransfer:
+                      mapFocus !== undefined && transfer
+                        ? { ...transfer, __mapFocusQuery: mapFocus }
+                        : transfer,
+                    ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
+                  } as EditableLayer["widgetConfig"],
+                })
+                if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
+                  setKitOverridesByBoard((prev) => {
+                    const cur = prev[clickedScene.id] ?? {}
+                    const nextTab = { ...cur.tabByLayerId }
+                    const nextIdx = { ...cur.activeIndexByLayerId }
+                    const nextKey = { ...cur.activeKeyByLayerId }
+                    if (typeof tabIdx === "number") nextTab[recvId] = tabIdx
+                    else if (tabIdx === null) delete nextTab[recvId]
+                    if (typeof rowIdx === "number") nextIdx[recvId] = rowIdx
+                    else if (rowIdx === null) delete nextIdx[recvId]
+                    if (typeof keyVal === "string") nextKey[recvId] = keyVal
+                    else if (keyVal === null) delete nextKey[recvId]
+                    return {
+                      ...prev,
+                      [clickedScene.id]: {
+                        ...cur,
+                        tabByLayerId: nextTab,
+                        activeIndexByLayerId: nextIdx,
+                        activeKeyByLayerId: nextKey,
+                      },
+                    }
+                  })
+                }
+              }
+            }
+          }
+        }
         if (host && event.category) {
           const curScene = boardSceneRef.current
           let matched = curScene?.nodes
@@ -3981,21 +4818,45 @@ export function ProjectPreview({
                 luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, evName, parsed)
               }
               const mapTarget = getPreviewLayerEntry(event.layerId)?.layer
+              const mapTriggers = resolveMap2dInteractionTriggers(parsed, evName)
+              if (mapTarget && mapTriggers.length > 0) {
+                for (const trig of mapTriggers) {
+                  executePreviewWidgetInteractionRules({
+                    layer: mapTarget,
+                    kind: trig,
+                    value: typeof parsed.name === "string" ? parsed.name : event.layerId,
+                    handledByKit: false,
+                    skipRules: false,
+                    deps: buildPreviewEventDepsRef.current(),
+                  })
+                }
+              }
               const drilledName = typeof parsed.name === "string" ? parsed.name.trim() : ""
-              if (mapTarget?.widgetConfig?.linkageOut && drilledName) {
+              if (mapTarget?.widgetConfig?.linkageOut) {
                 const mCfg = readWhaleMap2dConfig(mapTarget)
                 const depth = typeof parsed.depth === "number" ? parsed.depth : 0
-                const levelField =
-                  depth === 0
-                    ? mCfg.dataBindings?.baseProvinceField || "一级地点"
-                    : depth === 1
-                      ? mCfg.dataBindings?.baseCityField || "二级地点"
-                      : mCfg.dataBindings?.baseDistrictField || "三级地点"
-                previewCallbacksRef.current.onApplyLinkage?.(
-                  undefined,
-                  [{ name: levelField, value: drilledName }],
-                  event.layerId,
+                const binding = resolveMap2dLinkageBindingForDrill(depth, mCfg.dataBindings)
+                appendPreviewDevLog(
+                  "info",
+                  "map2d-drill",
+                  `adcode=${String(parsed.adcode ?? "")} depth=${depth} field=${binding?.field ?? "withdraw"} value=${drilledName || "(全国)"}`,
                 )
+                if (!binding || !drilledName) {
+                  previewCallbacksRef.current.onWithdrawLinkage?.(undefined, event.layerId)
+                } else {
+                  previewCallbacksRef.current.onApplyLinkage?.(
+                    undefined,
+                    [
+                      {
+                        name: binding.field,
+                        value: drilledName,
+                        ...(binding.publicSourceId ? { publicSourceId: binding.publicSourceId } : {}),
+                        ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                      } as LinkageConditionItem,
+                    ],
+                    event.layerId,
+                  )
+                }
               }
             } else if (parsed.event === "backClicked") {
               map2dDrillTrackerRef.current.armBackDrillUp(event.layerId)
@@ -4007,33 +4868,57 @@ export function ProjectPreview({
               )
               const mapTarget = getPreviewLayerEntry(event.layerId)?.layer
               const regionName = typeof parsed.name === "string" ? parsed.name.trim() : ""
-              if (mapTarget?.widgetConfig?.linkageOut && regionName) {
-                const mCfg = readWhaleMap2dConfig(mapTarget)
-                const adcode = String(mCfg.activeAdcode ?? "100000")
-                const levelField =
-                  !adcode || adcode === "100000"
-                    ? mCfg.dataBindings?.baseProvinceField || "一级地点"
-                    : adcode.endsWith("0000")
-                      ? mCfg.dataBindings?.baseCityField || "二级地点"
-                      : mCfg.dataBindings?.baseDistrictField || "三级地点"
-                previewCallbacksRef.current.onApplyLinkage?.(
-                  undefined,
-                  [{ name: levelField, value: regionName }],
-                  event.layerId,
-                )
+              if (mapTarget) {
+                for (const trig of resolveMap2dInteractionTriggers(parsed)) {
+                  executePreviewWidgetInteractionRules({
+                    layer: mapTarget,
+                    kind: trig,
+                    value: regionName || event.layerId,
+                    handledByKit: false,
+                    skipRules: false,
+                    deps: buildPreviewEventDepsRef.current(),
+                  })
+                }
               }
-            } else if (parsed.event === "markerClicked") {
-              luaExtensionBridgeRef.current?.dispatchElementEvent(
-                event.layerId,
-                "map-marker-click",
-                parsed,
-              )
-            } else if (parsed.event === "elementClicked") {
-              luaExtensionBridgeRef.current?.dispatchElementEvent(
-                event.layerId,
-                "map-element-click",
-                parsed,
-              )
+              if (mapTarget?.widgetConfig?.linkageOut) {
+                if (!regionName) {
+                  previewCallbacksRef.current.onWithdrawLinkage?.(undefined, event.layerId)
+                } else {
+                  const mCfg = readWhaleMap2dConfig(mapTarget)
+                  const binding = resolveMap2dLinkageBindingForRegion(
+                    mCfg.activeAdcode,
+                    mCfg.dataBindings,
+                  )
+                  previewCallbacksRef.current.onApplyLinkage?.(
+                    undefined,
+                    [
+                      {
+                        name: binding.field,
+                        value: regionName,
+                        ...(binding.publicSourceId ? { publicSourceId: binding.publicSourceId } : {}),
+                        ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                      } as LinkageConditionItem,
+                    ],
+                    event.layerId,
+                  )
+                }
+              }
+            } else if (parsed.event === "markerClicked" || parsed.event === "elementClicked") {
+              const luaEv = parsed.event === "markerClicked" ? "map-marker-click" : "map-element-click"
+              luaExtensionBridgeRef.current?.dispatchElementEvent(event.layerId, luaEv, parsed)
+              const mapTarget = getPreviewLayerEntry(event.layerId)?.layer
+              if (mapTarget) {
+                for (const trig of resolveMap2dInteractionTriggers(parsed)) {
+                  executePreviewWidgetInteractionRules({
+                    layer: mapTarget,
+                    kind: trig,
+                    value: typeof parsed.name === "string" ? parsed.name : event.layerId,
+                    handledByKit: false,
+                    skipRules: false,
+                    deps: buildPreviewEventDepsRef.current(),
+                  })
+                }
+              }
             }
             if (isClickEvent) {
               dispatchPreviewClickToLua({ ...parsed, layerId: event.layerId }, event.layerId)
@@ -4083,19 +4968,35 @@ export function ProjectPreview({
               host.focusMarkerView(first3d.slotLayerId, first3d.nodeId, 0.8)
             }
           }
+          if (event.kind === "switch") {
+            applyPreviewLayerPatch(layer.id, {
+              widgetConfig: { checked: event.value === "true" } as EditableLayer["widgetConfig"],
+            })
+          } else if (event.kind === "tabs" || event.kind === "select") {
+            const opts = layer.widgetConfig?.options ?? []
+            const optIdx = opts.indexOf(event.value)
+            if (optIdx >= 0) {
+              applyPreviewLayerPatch(layer.id, {
+                widgetConfig: { activeOption: optIdx, value: event.value } as EditableLayer["widgetConfig"],
+              })
+            }
+          }
           const dedupe =
-            event.kind === "kit"
-              ? kitClickDeduper.consume(event.layerId, "kit", event.value)
-              : event.kind === "layer-click" && layer.kit
+            event.kind === "kit" || event.kind === "button"
+              ? kitClickDeduper.consume(event.layerId, event.kind, event.value)
+              : event.kind === "layer-click"
                 ? kitClickDeduper.consume(event.layerId, "layer-click")
                 : null
-          if (dedupe?.skipKit) return
-          const clickOpts = resolveKitWidgetClickOptions(layer, event.kind, event.value)
-          if (clickOpts !== null) {
-            applyKitClick(s.id, event.layerId, clickOpts)
-          } else if (event.kind !== "layer-dblclick") {
-            applyKitClick(null, null, { outside: true })
-          }
+          const clickOpts = dedupe?.skipKit
+            ? null
+            : resolveKitWidgetClickOptions(layer, event.kind, event.value)
+          const handledByKit = dedupe?.skipKit
+            ? Boolean(layer.kit)
+            : clickOpts !== null
+              ? applyKitClick(s.id, event.layerId, clickOpts)
+              : event.kind !== "layer-dblclick"
+                ? applyKitClick(null, null, { outside: true })
+                : false
           // Propagate selection transfer for Dropdown / Menu / Table / Tabs clicks
           if (event.kind === "kit" || event.kind === "select" || event.kind === "tabs") {
             const rawLabel =
@@ -4103,34 +5004,42 @@ export function ProjectPreview({
                 ? (layer.control?.items[Math.floor(Number(event.value.slice(5)))]?.label ?? event.value)
                 : event.value
             if (rawLabel) {
+              const allActiveLayers = scenes.flatMap((sc) => sc.cuboids)
               const selObj: Record<string, unknown> = { value: rawLabel, name: rawLabel }
               const firstSelField = layer.widgetConfig?.selectionFields?.[0]
               if (firstSelField) selObj[firstSelField] = rawLabel
               const propagated = propagateSelectionTransfer({
                 sourceLayer: layer,
                 selection: selObj,
-                allLayers: s.cuboids,
+                allLayers: allActiveLayers,
               })
               for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
                 const tabIdx = propagated.tabIndexByLayerId.get(recvId)
                 const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
                 const keyVal = propagated.activeKeyByLayerId.get(recvId)
+                const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+                const recvSceneId =
+                  scenes.find((sc) => sc.cuboids.some((l) => l.id === recvId))?.id ?? s.id
                 applyPreviewLayerPatch(recvId, {
                   widgetConfig: {
-                    activeSelectionTransfer: transfer,
-                    ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                    activeSelectionTransfer:
+                      mapFocus !== undefined && transfer
+                        ? { ...transfer, __mapFocusQuery: mapFocus }
+                        : transfer,
+                    ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
                   } as EditableLayer["widgetConfig"],
                 })
                 if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
                   setKitOverridesByBoard((prev) => {
-                    const cur = prev[s.id] ?? {}
+                    const cur = prev[recvSceneId] ?? {}
+                    const nextTab = { ...cur.tabByLayerId }
+                    if (typeof tabIdx === "number") nextTab[recvId] = tabIdx
+                    else if (tabIdx === null) delete nextTab[recvId]
                     return {
                       ...prev,
-                      [s.id]: {
+                      [recvSceneId]: {
                         ...cur,
-                        ...(tabIdx !== undefined
-                          ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
-                          : {}),
+                        ...(tabIdx !== undefined ? { tabByLayerId: nextTab } : {}),
                         ...(rowIdx !== undefined && rowIdx !== null
                           ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
                           : {}),
@@ -4143,6 +5052,27 @@ export function ProjectPreview({
                 }
               }
             }
+          }
+          // Execute layer.interactions rules for widget controls & actions not handled by LayerInteractionRuntime
+          const ranRules = executePreviewWidgetInteractionRules({
+            layer,
+            kind: event.kind,
+            value: event.value,
+            handledByKit,
+            skipRules: Boolean(dedupe?.skipRules),
+            deps: buildPreviewEventDepsRef.current(),
+          })
+          if (event.kind === "layer-click" && dedupe?.skipRules) {
+            // The trailing `layer-click` from the same click has finished its host-pointer suppression;
+            // clear the guard immediately so a rapid second click (< 350ms) is never swallowed.
+            lastKitRulesRunRef.current.delete(event.layerId)
+          }
+          if (
+            !dedupe?.skipRules &&
+            (ranRules > 0 || (handledByKit && !dedupe?.skipKit)) &&
+            (event.kind === "kit" || event.kind === "button")
+          ) {
+            lastKitRulesRunRef.current.set(layer.id, Date.now())
           }
           break
         }
@@ -4161,13 +5091,16 @@ export function ProjectPreview({
       setInteractionNotice(`${kind}: ${value}`)
       noticeTimerRef.current = window.setTimeout(() => setInteractionNotice(null), 2200)
     })
+    const lastKitRulesRun = lastKitRulesRunRef.current
     return () => {
       unsubscribeEvents()
       kitClickDeduper.clear()
+      lastKitRulesRun.clear()
       host.setWidgetNotice(undefined)
       if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current)
     }
   }, [
+    appendPreviewDevLog,
     applyElevatorCommandToPreviewBoard,
     applyPreviewLayerPatch,
     dispatchPreviewClickToLua,
@@ -4281,87 +5214,318 @@ export function ProjectPreview({
     }
   }, [baseSettings.carouselAnimation, baseSettings.carouselDurationSec, board.id, documentInput, host])
 
-  // Lua 5.4 Web Worker 生命周期：置于 host.update 之后，并等待宿主 WASM 异步初始化完成，
-  // 避免 on_init 在 RenderMode::Preview 尚未提交或 TwinCanvas 尚未就绪时被静默丢弃。
+  // DEF-BOARD-43: push latest live projectParams into TwinCanvasHost on every change.
   useEffect(() => {
-    if (
-      !luaScriptsSerialized ||
-      !host ||
-      !isLuaHostReady ||
-      !isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id) ||
-      typeof Worker === "undefined"
-    ) {
+    if (!host?.setProjectParams) return
+    const dict: Record<string, string> = {}
+    for (const p of projectParams ?? []) {
+      if (p.key) dict[p.key] = String(p.value ?? "")
+    }
+    Object.assign(dict, localProjectVarsRef.current)
+    host.setProjectParams(dict)
+  }, [host, projectParams])
+
+  // DEF-BOARD-31 & DEF-BOARD-32: run `board-enter` / `board-leave` / `componentEnter` / `componentLeave` /
+  // edge-triggered `data-condition` rules in preview, honoring `delayMs` and cancelling timers on board switch.
+  const previewCondStatesRef = useRef<Map<string, boolean>>(new Map())
+  const previewEnteredBoardRef = useRef<{ id: string; boardRules: InteractionRule[]; layers: EditableLayer[] } | null>(null)
+  const prevVisibleLayerIdsRef = useRef<Map<string, boolean>>(new Map())
+
+  useEffect(() => {
+    return () => {
+      boardInteractionAbortRef.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hostReady) return
+    const boardRules = (Array.isArray(board.scene.interactions) ? board.scene.interactions : []).map(
+      (r) => (r && typeof r === "object" ? twinInteractionRuleToLayerRule(r) : r),
+    ) as InteractionRule[]
+    const allPreviewLayers = previewScenes.flatMap((s) => s.cuboids)
+    const cc = conditionContext
+    const readMergedParams = (): Record<string, string> => {
+      const dict: Record<string, string> = {}
+      for (const p of previewCallbacksRef.current.projectParams ?? []) {
+        if (p.key) dict[p.key] = String(p.value ?? "")
+      }
+      Object.assign(dict, localProjectVarsRef.current)
+      return dict
+    }
+    const execRule = (rule: InteractionRule, layerId: string) => {
+      executeChartInteractionAction(
+        rule,
+        { layerId, seriesIndex: 0, dataIndex: 0, category: layerId },
+        {
+          getLayer: (id) => previewScenesRef.current.flatMap((s) => s.cuboids).find((l) => l.id === id),
+          updateLayer: (id, patch) => applyPreviewLayerPatch(id, patch),
+          switchState: (sid, tid) => previewCallbacksRef.current.onSwitchState?.(sid, tid),
+          updateParam: (k, v) => {
+            localProjectVarsRef.current[k] = v
+            previewCallbacksRef.current.host?.setProjectParams?.(readMergedParams())
+            onUpdateParamRef.current?.(k, v)
+          },
+          getProjectParams: readMergedParams,
+          navigateBoard: (bid) => {
+            navigateRef.current(bid)
+          },
+          refreshData: (sid) => {
+            window.dispatchEvent(new CustomEvent("dt:refresh-data", { detail: { sourceId: sid } }))
+          },
+          controlPopup: (tid, payload) => {
+            window.dispatchEvent(new CustomEvent("dt:control-popup", { detail: { targetId: tid, payload } }))
+          },
+          controlCarousel: (tid, payload) => {
+            window.dispatchEvent(new CustomEvent("dt:control-carousel", { detail: { targetId: tid, payload } }))
+          },
+          payloadWrite: (sid, payload) => previewCallbacksRef.current.onPayloadWrite?.(sid, payload),
+          clearPayload: (sid) => previewCallbacksRef.current.onClearPayload?.(sid),
+          triggerDevEvent: (evName, payload, tid, implicitSelf) => {
+            window.dispatchEvent(
+              new CustomEvent("dt:dev-event", {
+                detail: {
+                  layerId: tid,
+                  eventName: evName,
+                  payload,
+                  ...(implicitSelf ? { implicitSelf: true } : {}),
+                },
+              }),
+            )
+          },
+          runScript: (tid, payload) => {
+            window.dispatchEvent(new CustomEvent("dt:run-script", { detail: { targetId: tid, payload } }))
+          },
+          widgetCustom: (tid, payload) => {
+            window.dispatchEvent(new CustomEvent("dt:control-custom", { detail: { targetId: tid, payload } }))
+          },
+          onLog: (msg) => appendPreviewDevLog("info", "__interaction__", msg),
+        },
+      )
+    }
+    if (previewEnteredBoardRef.current?.id !== board.id) {
+      // DEF-BOARD-32: cancel prior board's pending delayed timers & fire board-leave rules before entering new board.
+      boardInteractionAbortRef.current?.abort()
+      const prevBoard = previewEnteredBoardRef.current
+      if (prevBoard) {
+        const leaveRules = collectBoardLeaveRules(prevBoard.boardRules)
+        if (leaveRules.length > 0) {
+          void executeInteractionRulesWithOrder(leaveRules, (r) => execRule(r, "__board__"))
+        }
+      }
+      const nextAbort = new AbortController()
+      boardInteractionAbortRef.current = nextAbort
+      previewEnteredBoardRef.current = { id: board.id, boardRules, layers: allPreviewLayers }
+      prevVisibleLayerIdsRef.current = new Map(allPreviewLayers.map((l) => [l.id, !l.hidden]))
+
+      const enterRules = collectBoardEnterRules(boardRules)
+      if (enterRules.length > 0) {
+        void executeInteractionRulesWithOrder(enterRules, (r) => execRule(r, "__board__"), {
+          signal: nextAbort.signal,
+        })
+      }
+      for (const l of allPreviewLayers) {
+        const compEnter = collectComponentEnterRules(l)
+        if (compEnter.length > 0) {
+          void executeInteractionRulesWithOrder(compEnter, (r) => execRule(r, l.id), {
+            signal: nextAbort.signal,
+          })
+        }
+      }
+    } else {
+      previewEnteredBoardRef.current = { id: board.id, boardRules, layers: allPreviewLayers }
+      // DEF-BOARD-32: detect visible -> hidden transitions and trigger `componentLeave` (and hidden -> visible `componentEnter`).
+      const prevVis = prevVisibleLayerIdsRef.current
+      const signal = boardInteractionAbortRef.current?.signal
+      for (const l of allPreviewLayers) {
+        const wasVisible = prevVis.get(l.id)
+        const isVisible = !l.hidden
+        if (wasVisible === true && !isVisible) {
+          const leave = collectComponentLeaveRules(l)
+          if (leave.length > 0) {
+            void executeInteractionRulesWithOrder(leave, (r) => execRule(r, l.id), { signal })
+          }
+        } else if (wasVisible === false && isVisible) {
+          const enter = collectComponentEnterRules(l)
+          if (enter.length > 0) {
+            void executeInteractionRulesWithOrder(enter, (r) => execRule(r, l.id), { signal })
+          }
+        }
+        prevVis.set(l.id, isVisible)
+      }
+    }
+    if (cc) {
+      const signal = boardInteractionAbortRef.current?.signal
+      evaluateBoardDataConditionRules({
+        boardId: board.id,
+        projectInteractions: boardRules,
+        layers: allPreviewLayers,
+        conditionContext: cc,
+        defaultRows: [],
+        stateMap: previewCondStatesRef.current,
+        getLayerRows: (layer) => {
+          const chartRows = (layer.chart?.data as Record<string, unknown> | undefined)?.rows
+          if (Array.isArray(chartRows) && chartRows.length > 0) {
+            return chartRows as Record<string, unknown>[]
+          }
+          const wcRows = layer.widgetConfig?.textRows
+          const wcCols = layer.widgetConfig?.textColumns
+          if (Array.isArray(wcRows) && Array.isArray(wcCols) && wcCols.length > 0) {
+            return wcRows.map((cells) => {
+              const obj: Record<string, unknown> = {}
+              wcCols.forEach((col, i) => {
+                obj[col] = cells[i] ?? ""
+              })
+              return obj
+            })
+          }
+          const pd = layer.kit?.source?.privateData as Record<string, unknown> | undefined
+          const pdRows = Array.isArray(pd?.rows) ? pd.rows : Array.isArray(pd?.data) ? pd.data : undefined
+          if (pdRows && pdRows.length > 0) {
+            return pdRows.filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+          }
+          return []
+        },
+        runRule: (rule, lid) => {
+          void executeInteractionRulesWithOrder([rule], (r) => execRule(r, lid), { signal })
+        },
+      })
+    }
+  }, [appendPreviewDevLog, applyPreviewLayerPatch, board.id, board.scene.interactions, conditionContext, hostReady, previewScenes])
+
+  // Lua 5.4 Web Worker 生命周期：持久化复用 Worker（与发布页 publishedBoard 对齐），
+  // 切板或脚本卸载时先在存活 Worker 内派发 `destroy` 再同步 `syncAll({})` + `loadScripts(...)`，
+  // 避免同步 `worker.terminate()` 吞掉 `destroy()` 生命周期；仅在预览卸载或宿主切换时终止 Worker。
+  useEffect(() => {
+    return () => {
+      jsExtHostRef.current?.dispose()
+      jsExtHostRef.current = null
+      previewCallbacksRef.current.host?.clearLayerEcharts()
       luaExtensionBridgeRef.current?.notifyLifecyclePhase("destroy")
       luaExtensionBridgeRef.current?.dispose()
       luaExtensionBridgeRef.current = null
       luaWorkerHostRef.current?.dispose()
       luaWorkerHostRef.current = null
+      loadedPreviewLuaKeyRef.current = null
+    }
+  }, [host, isLuaHostReady])
+
+  useEffect(() => {
+    if (
+      !host ||
+      !isLuaHostReady ||
+      !isHostSyncedForPreviewBoard(syncedHostBoardRef.current, host, board.id) ||
+      typeof Worker === "undefined"
+    ) {
+      return
+    }
+    const nextLoadKey = `${board.id}\0${luaScriptsSerialized}`
+    if (loadedPreviewLuaKeyRef.current === nextLoadKey) {
+      return
+    }
+    const hadLoaded = loadedPreviewLuaKeyRef.current !== null
+    if (hadLoaded) {
+      jsExtHostRef.current?.dispose()
+      jsExtHostRef.current = null
+      previewCallbacksRef.current.host?.clearLayerEcharts()
+      luaExtensionBridgeRef.current?.notifyLifecyclePhase("destroy")
+    }
+    if (!luaScriptsSerialized) {
+      if (luaWorkerHostRef.current && luaExtensionBridgeRef.current) {
+        luaExtensionBridgeRef.current.syncAll({})
+        luaWorkerHostRef.current.loadScripts([])
+      }
+      loadedPreviewLuaKeyRef.current = nextLoadKey
       return
     }
     const { sources: scripts, scriptMeta } = JSON.parse(luaScriptsSerialized) as {
-      sources: ReturnType<typeof collectLua54ExtensionScriptsFromScene>["sources"]
+      sources: ReturnType<typeof collectLua54ExtensionScriptsFromScenes>["sources"]
       scriptMeta: Record<string, LuaExtensionScriptMeta>
     }
-    let extensionBridge: LuaExtensionBridge | null = null
-    const workerHost = new LuaScriptWorkerHost({
-      fixedHz: 5,
-      getNodeSnapshots: () => collectLuaNodeSnapshotsFromScene(boardSceneRef.current),
-      getCanvasHost: () => previewCallbacksRef.current.host,
-      onExtensionRpc: (rpc) => {
-        extensionBridge?.handleRpc(rpc)
-      },
-      onAlarm: (alarm) => {
-        setInteractionNotice(`[Lua 5.4 告警:${alarm.code}] ${alarm.message}`)
-        window.dispatchEvent(new CustomEvent("dt:lua-alarm", { detail: alarm }))
-      },
-      onEmitEvent: (ev) => {
-        window.dispatchEvent(
-          new CustomEvent("dt:dev-event", {
-            detail: {
-              eventName: ev.eventName,
-              payload: ev.payloadJson,
-              layerId: ev.targetNodeId ?? "__scene__",
+    let workerHost = luaWorkerHostRef.current
+    let extensionBridge = luaExtensionBridgeRef.current
+    let created = false
+    if (!workerHost || !extensionBridge) {
+      workerHost = new LuaScriptWorkerHost({
+        fixedHz: 5,
+        getNodeSnapshots: () =>
+          collectLuaNodeSnapshotsFromScenes([
+            boardSceneRef.current,
+            foreboardSceneRef.current,
+            backboardSceneRef.current,
+          ]),
+        getCanvasHost: () => previewCallbacksRef.current.host,
+        onExtensionRpc: (rpc) => {
+          luaExtensionBridgeRef.current?.handleRpc(rpc)
+        },
+        onAlarm: (alarm) => {
+          setInteractionNotice(`[Lua 5.4 告警:${alarm.code}] ${alarm.message}`)
+          window.dispatchEvent(new CustomEvent("dt:lua-alarm", { detail: alarm }))
+        },
+        onEmitEvent: (ev) => {
+          window.dispatchEvent(
+            new CustomEvent("dt:dev-event", {
+              detail: {
+                eventName: ev.eventName,
+                payload: ev.payloadJson,
+                layerId: ev.targetNodeId ?? "__scene__",
+              },
+            }),
+          )
+        },
+        onLog: (log) => {
+          if (log.level === "error") {
+            console.error(`[preview-lua54:${log.scriptId}] ${log.message}`)
+          } else if (log.level === "warn") {
+            console.warn(`[preview-lua54:${log.scriptId}] ${log.message}`)
+          } else {
+            console.info(`[preview-lua54:${log.scriptId}] ${log.message}`)
+          }
+          appendPreviewDevLog(log.level, log.scriptId, log.message)
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("dt:lua-log", { detail: log }))
+          }
+        },
+        onError: (err) => {
+          console.warn(`[preview-lua54:${err.scriptId}] (${err.errorKind}) ${err.message}`)
+          appendPreviewDevLog("error", err.scriptId, `(${err.errorKind}) ${err.message}`)
+          setInteractionNotice(`[Lua 5.4 脚本异常] ${err.message}`)
+          setExtensionError(`[Lua 5.4 脚本异常] ${err.message}`)
+        },
+      })
+      extensionBridge = new LuaExtensionBridge(wrapLuaWorkerHostDispatch(workerHost), {
+        getProjectSnapshot: () => ({
+          id: boardIdRef.current,
+          name: projectNameRef.current || "山海鲸可视化项目",
+          title: projectNameRef.current || "山海鲸可视化项目",
+          currentBoardId: boardIdRef.current,
+          currentBoardName: boardNameRef.current,
+          variables: { ...localProjectVarsRef.current },
+        }),
+        getSceneNodesSnapshot: () => {
+          const allCuboids = previewScenesRef.current.flatMap((s) => s.cuboids)
+          const combinedNodes3d = [
+            ...(boardSceneRef.current?.nodes ?? []),
+            ...(foreboardSceneRef.current?.nodes ?? []),
+            ...(backboardSceneRef.current?.nodes ?? []),
+          ]
+          return buildLuaSceneNodesSnapshot(
+            allCuboids.length > 0
+              ? allCuboids
+              : ((boardSceneRef.current?.cuboids ?? []) as EditableLayer[]),
+            {
+              boundRowsByNode: boundRowsByNodeRef.current,
+              nodes3d: combinedNodes3d,
             },
-          }),
-        )
-      },
-      onLog: (log) => {
-        appendPreviewDevLog(log.level, log.scriptId, log.message)
-      },
-      onError: (err) => {
-        console.warn(`[preview-lua54:${err.scriptId}] (${err.errorKind}) ${err.message}`)
-        appendPreviewDevLog("error", err.scriptId, `(${err.errorKind}) ${err.message}`)
-        setInteractionNotice(`[Lua 5.4 脚本异常] ${err.message}`)
-        setExtensionError(`[Lua 5.4 脚本异常] ${err.message}`)
-      },
-    })
-    extensionBridge = new LuaExtensionBridge(wrapLuaWorkerHostDispatch(workerHost), {
-      getProjectSnapshot: () => ({
-        id: boardIdRef.current,
-        name: projectNameRef.current || "山海鲸可视化项目",
-        title: projectNameRef.current || "山海鲸可视化项目",
-        currentBoardId: boardIdRef.current,
-        currentBoardName: board.name,
-        variables: { ...localProjectVarsRef.current },
-      }),
-      getSceneNodesSnapshot: () => {
-        const activeScene = previewScenesRef.current.find((s) => s.id === boardIdRef.current)
-        return buildLuaSceneNodesSnapshot(
-          activeScene?.cuboids ?? ((boardSceneRef.current?.cuboids ?? []) as EditableLayer[]),
-          {
-            boundRowsByNode: boundRowsByNodeRef.current,
-            nodes3d: boardSceneRef.current?.nodes,
-          },
-        )
-      },
-      readLayerOption: (targetId, path) =>
-        getPreviewScriptRegistry().resolveElementByTarget(targetId).getOption(path),
-      writeLayerOption: (targetId, path, value) => {
-        const el = getPreviewScriptRegistry().resolveElementByTarget(targetId)
-        const prevVal = el.getOption(path)
-        el.setOption(path, value)
-        extensionBridge?.notifyOptionChanged(targetId, path, value, prevVal)
-      },
+          )
+        },
+        readLayerOption: (targetId, path) =>
+          getPreviewScriptRegistry().resolveElementByTarget(targetId).getOption(path),
+        writeLayerOption: (targetId, path, value) => {
+          const el = getPreviewScriptRegistry().resolveElementByTarget(targetId)
+          const prevVal = el.getOption(path)
+          el.setOption(path, value)
+          luaExtensionBridgeRef.current?.notifyOptionChanged(targetId, path, value, prevVal)
+        },
       setVariable: (varName, val) => {
         const nextStr = String(val ?? "")
         localProjectVarsRef.current[varName] = nextStr
@@ -4396,32 +5560,41 @@ export function ProjectPreview({
         )
         const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
         if (targetScene && srcLayer) {
+          const allActiveLayers = previewScenesRef.current.flatMap((s) => s.cuboids)
           const propagated = propagateSelectionTransfer({
             sourceLayer: srcLayer,
             selection: selectionRecord,
-            allLayers: targetScene.cuboids,
+            allLayers: allActiveLayers,
             forceAllowOutgoing: true,
           })
           for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
             const tabIdx = propagated.tabIndexByLayerId.get(recvId)
             const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
             const keyVal = propagated.activeKeyByLayerId.get(recvId)
+            const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+            const recvSceneId =
+              previewScenesRef.current.find((s) => s.cuboids.some((l) => l.id === recvId))?.id ??
+              targetScene.id
             applyPreviewLayerPatch(recvId, {
               widgetConfig: {
-                activeSelectionTransfer: transfer,
-                ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                activeSelectionTransfer:
+                  mapFocus !== undefined && transfer
+                    ? { ...transfer, __mapFocusQuery: mapFocus }
+                    : transfer,
+                ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
               } as EditableLayer["widgetConfig"],
             })
             if (tabIdx !== undefined || rowIdx !== undefined || keyVal !== undefined) {
               setKitOverridesByBoard((prev) => {
-                const cur = prev[targetScene.id] ?? {}
+                const cur = prev[recvSceneId] ?? {}
+                const nextTab = { ...cur.tabByLayerId }
+                if (typeof tabIdx === "number") nextTab[recvId] = tabIdx
+                else if (tabIdx === null) delete nextTab[recvId]
                 return {
                   ...prev,
-                  [targetScene.id]: {
+                  [recvSceneId]: {
                     ...cur,
-                    ...(tabIdx !== undefined
-                      ? { tabByLayerId: { ...cur.tabByLayerId, [recvId]: tabIdx } }
-                      : {}),
+                    ...(tabIdx !== undefined ? { tabByLayerId: nextTab } : {}),
                     ...(rowIdx !== undefined && rowIdx !== null
                       ? { activeIndexByLayerId: { ...cur.activeIndexByLayerId, [recvId]: rowIdx } }
                       : {}),
@@ -4444,15 +5617,48 @@ export function ProjectPreview({
         )
         const srcLayer = targetScene?.cuboids.find((l) => l.id === targetId)
         if (targetScene && srcLayer) {
+          const allActiveLayers = previewScenesRef.current.flatMap((s) => s.cuboids)
           const propagated = propagateSelectionTransfer({
             sourceLayer: srcLayer,
             selection: null,
-            allLayers: targetScene.cuboids,
+            allLayers: allActiveLayers,
             forceAllowOutgoing: true,
           })
+          const clearIdsByScene = new Map<string, string[]>()
           for (const recvId of propagated.selectionTransferByLayerId.keys()) {
             applyPreviewLayerPatch(recvId, {
               widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
+            })
+            const recvSceneId =
+              previewScenesRef.current.find((s) => s.cuboids.some((l) => l.id === recvId))?.id ??
+              targetScene.id
+            const bucket = clearIdsByScene.get(recvSceneId) ?? []
+            bucket.push(recvId)
+            clearIdsByScene.set(recvSceneId, bucket)
+          }
+          if (clearIdsByScene.size > 0) {
+            setKitOverridesByBoard((prev) => {
+              let next = prev
+              for (const [sceneId, clearIds] of clearIdsByScene) {
+                const cur = prev[sceneId]
+                if (!cur) continue
+                const nextActiveIdx = { ...cur.activeIndexByLayerId }
+                const nextActiveKey = { ...cur.activeKeyByLayerId }
+                const nextTab = { ...cur.tabByLayerId }
+                for (const recvId of clearIds) {
+                  delete nextActiveIdx[recvId]
+                  delete nextActiveKey[recvId]
+                  delete nextTab[recvId]
+                }
+                if (next === prev) next = { ...prev }
+                next[sceneId] = {
+                  ...cur,
+                  activeIndexByLayerId: nextActiveIdx,
+                  activeKeyByLayerId: nextActiveKey,
+                  tabByLayerId: nextTab,
+                }
+              }
+              return next
             })
           }
         }
@@ -4596,9 +5802,40 @@ export function ProjectPreview({
           bodyText,
         }
       },
-    })
-    luaExtensionBridgeRef.current = extensionBridge
-    workerHost.loadScripts(scripts)
+      })
+      luaWorkerHostRef.current = workerHost
+      luaExtensionBridgeRef.current = extensionBridge
+      created = true
+    }
+    const luaOnlyScripts = scripts.filter((s) => detectScriptLanguage(s.code) !== "js")
+    const jsOnlyScripts = scripts.filter((s) => detectScriptLanguage(s.code) === "js")
+    const jsExtHost =
+      jsOnlyScripts.length > 0
+        ? new JsExtensionHost({
+            adapter: {
+              getElement: (id: string) => getPreviewScriptRegistry().resolveElementByTarget(id),
+              project: getPreviewScriptRegistry().project,
+              setProjectParam: (key: string, value: string) => {
+                localProjectVarsRef.current = { ...localProjectVarsRef.current, [key]: value }
+                previewCallbacksRef.current.onUpdateParam?.(key, value)
+              },
+              getProjectParam: (key: string) => localProjectVarsRef.current[key],
+            },
+            onLog: (log) => appendPreviewDevLog(log.level, log.scriptId, `[JS] ${log.message}`),
+            onError: (err) => {
+              appendPreviewDevLog("error", err.scriptId, `[JS] ${err.message}`)
+              setExtensionError(`[JS Extension 异常] ${err.message}`)
+            },
+          })
+        : null
+    jsExtHostRef.current = jsExtHost
+    if (jsExtHost) {
+      for (const jsSrc of jsOnlyScripts) {
+        jsExtHost.loadScript(jsSrc.id, jsSrc.code, jsSrc.targetNodeId)
+      }
+    }
+    workerHost.loadScripts(luaOnlyScripts)
+    loadedPreviewLuaKeyRef.current = nextLoadKey
     const extScriptIds = Object.values(scriptMeta)
       .filter((m) => m.isExtension)
       .map((m) => m.scriptId)
@@ -4624,26 +5861,13 @@ export function ProjectPreview({
       }
       pending.clear()
     }
-    workerHost.start()
-    luaWorkerHostRef.current = workerHost
-
-    return () => {
-      previewCallbacksRef.current.host?.clearLayerEcharts()
-      extensionBridge?.notifyLifecyclePhase("destroy")
-      extensionBridge?.dispose()
-      if (luaExtensionBridgeRef.current === extensionBridge) {
-        luaExtensionBridgeRef.current = null
-      }
-      workerHost.dispose()
-      if (luaWorkerHostRef.current === workerHost) {
-        luaWorkerHostRef.current = null
-      }
+    if (created) {
+      workerHost.start()
     }
   }, [
     appendPreviewDevLog,
     applyPreviewLayerPatch,
     board.id,
-    board.name,
     getPreviewLayerEntry,
     getPreviewScriptRegistry,
     host,
@@ -4755,6 +5979,40 @@ export function ProjectPreview({
           document.exitPointerLock?.()
           host?.setPointerLock(false)
           host?.keyDown(event.code, event.ctrlKey || event.metaKey, event.shiftKey, event.altKey)
+          return
+        }
+        const hasOpenPopup = previewScenesRef.current.some((s) =>
+          s.cuboids.some(
+            (l) => l.kit?.widgetType === "widget.group.popup" && !l.hidden,
+          ),
+        )
+        if (hasOpenPopup) {
+          event.preventDefault()
+          setKitOverridesByBoard((prev) => {
+            const nextMap = { ...prev }
+            for (const s of previewScenesRef.current) {
+              const bId = s.id
+              const prevOv = nextMap[bId] ?? {}
+              const nextPopup = { ...prevOv.popupOpenByLayerId }
+              const nextHidden = { ...prevOv.hiddenByLayerId }
+              let changed = false
+              for (const l of s.cuboids) {
+                if (l.kit?.widgetType === "widget.group.popup" && !l.hidden) {
+                  nextPopup[l.id] = false
+                  nextHidden[l.id] = true
+                  changed = true
+                }
+              }
+              if (changed) {
+                nextMap[bId] = {
+                  ...prevOv,
+                  popupOpenByLayerId: nextPopup,
+                  hiddenByLayerId: nextHidden,
+                }
+              }
+            }
+            return nextMap
+          })
           return
         }
         event.preventDefault()
@@ -5342,6 +6600,26 @@ export function ProjectPreview({
             onClick={toggleFullscreen}
           >
             {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          </Button>
+
+          <Button
+            type="button"
+            variant={isFullscreen && barHidden ? "secondary" : "ghost"}
+            size="xs"
+            title="纯净全屏（全屏并自动隐藏底部预览栏，与发布态视口像素对齐）"
+            aria-label="纯净全屏"
+            className="h-7 rounded-full px-2 text-xs"
+            onClick={() => {
+              if (isFullscreen && barHidden) {
+                setBarHidden(false)
+                handleFullscreenControl("exit")
+              } else {
+                setBarHidden(true)
+                if (!isFullscreen) handleFullscreenControl("enter")
+              }
+            }}
+          >
+            纯净全屏
           </Button>
 
           <Button

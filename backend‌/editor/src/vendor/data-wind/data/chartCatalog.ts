@@ -75,7 +75,7 @@ export const DARK_ONLY_CHART_LABELS: ReadonlySet<string> = new Set([
   // 其他 (7)
   "基础玉珏图",
   "基础披萨图",
-  "Echarts二开基础示例",
+  "ECharts二开基础示例",
   "雨量关系图",
   "柱形雨量图",
   "图形柱状图",
@@ -707,7 +707,7 @@ const rawChartCatalog: ChartCatalogEntry[] = [
     tooltipNameColor: "#cccccc", tooltipTextColor: "#ffffff", tooltipShadowColor: "#4047527e",
   } },
   { kind: "barHorizontal", label: "基础子弹图", category: "其他", thumbnail: "bullet", chart: chartExamples.bullet.chart },
-  { kind: "areaStacked", label: "Echarts二开基础示例", category: "其他", thumbnail: "gradient-area-demo", chart: chartExamples.stream.chart },
+  { kind: "areaStacked", label: "ECharts二开基础示例", category: "其他", thumbnail: "gradient-area-demo", chart: chartExamples.stream.chart },
   { kind: "line", label: "路径动画", category: "其他", thumbnail: "path-animation", chart: chartExamples.pathAnimation.chart },
   { kind: "area", label: "雨量关系图", category: "其他", series: 2, thumbnail: "rain-relation", chart: chartExamples.rainRelation.chart },
   { kind: "dualAxis", label: "柱形雨量图", category: "其他", series: 3, thumbnail: "rain-bars", chart: chartExamples.rainBars.chart },

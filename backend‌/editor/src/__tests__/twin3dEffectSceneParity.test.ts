@@ -23,10 +23,14 @@ import {
   twinNodeToSchemaOptions,
 } from "../components/inspector/TwinNodeInspector"
 import { applyImportedModelToScene } from "../components/SceneEditor"
-import { TWIN_3D_PRESETS, getTwin3DSecondaryCategories, getTwin3DTertiaryTags } from "../lib/twin3dCatalog"
+import {
+  TWIN_3D_CATEGORIES,
+  TWIN_3D_PRESETS,
+  getTwin3DSecondaryCategories,
+  getTwin3DTertiaryTags,
+} from "../lib/twin3dCatalog"
 import {
   DEFAULT_BOARD_SETTINGS,
-  TWIN_3D_CATEGORIES,
   createDefaultTwinScene,
   type EditableLayer,
   type EditableScene,

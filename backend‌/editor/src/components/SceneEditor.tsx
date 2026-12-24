@@ -3,6 +3,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,7 +12,8 @@ import {
   type PointerEvent,
 } from "react"
 import { CheckCircle2, CircleAlert, X } from "lucide-react"
-import { mediaKindForPreset, defaultMediaState, type MediaKind } from "@/media/catalog"
+import { mediaKindForPreset, defaultMediaState, type MediaKind, type MediaState } from "@/media/catalog"
+import { saveBoardMedia } from "@/media/boardMedia"
 import {
   executeChartInteractionAction,
   executeInteractionRulesWithOrder,
@@ -19,28 +21,49 @@ import {
   type ChartElementEventPayload,
   type TwinCanvasHost,
 } from "@/lib/twinRenderer"
-import { MEDIA_SAMPLE_PATHS } from "@/media/mediaSamples"
 import { ShanhaibiWarningTriangleIcon } from "@/components/BoardIcons"
 import type { WhaleMap2dPlotTool } from "@/components/WhaleMap2dEditHud"
 import type { WhaleMap2dDraftPoint } from "@/components/WhaleMap2dViewportOverlay"
 import {
+  extractWhaleMap2dEffectiveRows,
   hydrateWhaleMap2dLayerData,
   buildWorldReliefGroupLayers,
   createMap2dDrillTracker,
   createShanHaiBiInitialGisConfig,
+  isWhaleMap2dLayer,
   isWhaleMap2dTilePreset,
   readWhaleMap2dConfig,
   writeWhaleMap2dConfigPatch,
   type Map2dSelectedTarget,
   type WhaleMapMilitaryPlotKind,
 } from "@/lib/whaleMap2dRuntime"
-import { propagateSelectionTransfer, resolveLinkedImageLayer } from "@/lib/linkageSelectionRuntime"
-import { evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
 import {
-  BoardTabs,
-  disableBoardDeleteRemind,
-  shouldRemindBoardDelete,
-} from "@/components/BoardTabs"
+  buildSelectionTransferLayerPatch,
+  buildSelectionWithdrawLayerPatch,
+  filterNonChartRowsByLinkage,
+  propagateSelectionTransfer,
+  resolveLinkedImageLayer,
+  resolveLinkedTableLayer,
+} from "@/lib/linkageSelectionRuntime"
+import { applyWidgetConfigRowFilter, evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
+import { sanitizeCssColorOrGradient } from "@/lib/cssPaint"
+import { BoardTabs } from "@/components/BoardTabs"
+import {
+  StationDeviceDialog, StationEnvironmentDialog, StationPipePanel, StationPositionDialog,
+  type StationPositionEdit, type StationTool,
+} from "@/components/TwinStationTools"
+import { StationTourDialog } from "@/components/modals/StationTourDialog"
+import { applyEquipment } from "@/lib/twinStationEquipment"
+import { createStationAssetNode, STATION_ASSET_PRESETS } from "@/lib/twinStationAssets"
+import { isStationPoint, nodeSpace, norm3, snapMetres, stationPortProps, stationPorts, sub3 } from "@/lib/twinStationGeometry"
+import {
+  activePipeRun, closestPipeJunction, newPipeRun, pipeDraftScenePoints, pipeNetworkPoints, pipeOwner, PIPE_MAX_POINTS,
+  readPipeNetwork, STATION_PIPE_STEEL, updatePipeRun, withPipeNetwork, type PipeDraft,
+  isPipePortSource, syncPipePorts, type PipePort,
+} from "@/lib/twinStationPipes"
+import { applyStationEnvironment, packageDevice, repositionPort } from "@/lib/twinStationScene"
+import { applyLayout } from "@/lib/twinStationLayout"
+import { commitStationTour } from "@/lib/twinStationTour"
 import { ComponentRail } from "@/components/ComponentRail"
 import type { CanvasLoadingStage } from "@/components/CanvasLoadingOverlay"
 import { EditorShellSkeleton } from "@/components/EditorSkeletons"
@@ -67,6 +90,10 @@ import type {
 } from "@/components/GisImportDialog"
 import type { ModelManifest } from "@/lib/modelImport"
 
+const StationEquipmentDialog = lazy(() => import("@/components/modals/StationEquipmentDialog"))
+const StationLayoutDialog = lazy(() => import("@/components/modals/StationLayoutDialog"))
+const StationLedgerDialog = lazy(() => import("@/components/modals/StationLedgerDialog"))
+const StationLogicDialog = lazy(() => import("@/components/modals/StationLogicDialog"))
 const AIModelGenerateDialog = lazy(() =>
   import("@/components/AIModelGenerateDialog").then((m) => ({
     default: m.AIModelGenerateDialog,
@@ -146,18 +173,19 @@ import {
 } from "@/components/modals/DataSourceModal"
 import {
   DataRefreshManager,
+  applyDataSourceReplacement,
   boardHasRowCarousel,
   buildConditionContext,
   computeDataSourceConfigFingerprint,
   evaluateStateConditions,
   extractLinkageBroadcastInfo,
+  findResolvedTableByIdOrName,
+  hydrateParamsFromSearch,
   isEmptyWebhookPollPayload,
   mergeStreamLiveTables,
   normalizeRequestConcurrency,
-  parseCsvTextLocal,
-  parsePayloadToTables,
   resolveLayerChartState,
-  resolveStateLayer,
+  resolveStaticSourceTables,
   type ActiveLinkageSelection,
   type ResolvedTable,
 } from "@/lib/dataEngine"
@@ -165,13 +193,13 @@ import {
   buildAutoSwitchConfigList,
   extractLayerRowsForStateEval,
   resolveBoardStateView,
-  resolveLayerEffectiveStateId,
+  resolveLayerWithStateAndHydration,
   type BoardStateOverridesMap,
   type StateConfigEntry,
 } from "@/lib/componentStates"
 import {
-  resolveSceneWithTwinDataBindings,
-  type TwinBindingTweenState,
+  resolveSceneWithTwinDataBindingsForSession,
+  disposeTwinBindingTweenSession,
 } from "@/lib/twinDataBinding"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import {
@@ -232,6 +260,15 @@ import {
   type ProjectWithExtras,
 } from "@/lib/api"
 import {
+  JsExtensionHost,
+  detectScriptLanguage,
+} from "@/lib/jsExtensionRuntime"
+import {
+  reattachTopologyConnectors,
+  snapConnectorEndpointsToPorts,
+  isTopologyConnectorLayer,
+} from "@/lib/topologyRuntime"
+import {
   LuaScriptWorkerHost,
   collectChangedBoundRowsLuaTelemetry,
   collectLua54ExtensionScriptsFromScene,
@@ -262,7 +299,11 @@ import {
   type PipeRouteMode,
   type PipeStyleKind,
 } from "@/kits/pipeConnect"
-import { collectKitDescendantIds, deriveLayerFromKitSource } from "@/kits/runtime"
+import {
+  collectKitDescendantIds,
+  deriveLayerFromKitSource,
+  hydrateKitLayerPublicData,
+} from "@/kits/runtime"
 import { buildTopologyLayersForPreset } from "@/lib/topologyCatalog"
 import { loadWorkspaceSettings, recordLocalHistorySnapshot } from "@/lib/workspaceSettings"
 import {
@@ -281,7 +322,24 @@ import type { Row } from "@/lib/data/tableParser"
 import { matchEditorShortcut } from "@/lib/editorShortcuts"
 import { layerDeletionTargets } from "@/lib/layerDeletion"
 import { collectLayerDescendants, expandLayerSelection, isBoardGroupPanel, resolveLayerEffectiveStates, resolveLayerParents, splitLayersForBoardMove } from "@/lib/layerHierarchy"
-import { boardPanelContentTranslation, moveLayersIntoBoardPanel, ungroupBoardPanels, wrapLayersInBoardPanel } from "@/lib/boardGroupPanels"
+import {
+  boardPanelContentTranslation,
+  moveLayersIntoBoardPanel,
+  reparentAndReorderBoardLayer,
+  ungroupBoardPanels,
+  wrapLayersInBoardPanel,
+  type BoardLayerDropPosition,
+} from "@/lib/boardGroupPanels"
+import {
+  extractStyleControlStyles,
+  extractStyleKitOptions,
+  extractStyleWidgetConfig,
+} from "@/lib/layerStyleCopy"
+import {
+  resolveMap2dInteractionTriggers,
+  resolveMap2dLinkageBindingForDrill,
+  resolveMap2dLinkageBindingForRegion,
+} from "@/lib/boardLifecycleTriggers"
 import {
   CLIPBOARD_STORAGE_KEY,
   cloneLayersForPaste,
@@ -290,6 +348,7 @@ import {
   groupSelectedLayers,
   moveLayersIntoGroup,
   prepareCrossProjectPasteResult,
+  readClipboardFromIndexedDb,
   readPersistedClipboard,
   renameLayerGroup,
   shouldPromptCrossProjectDataSourcePaste,
@@ -316,7 +375,6 @@ import {
   COMPONENT_PRESETS,
   DEFAULT_BOARD_SETTINGS,
   DEFAULT_EDITOR_STATES,
-  TWIN_3D_PRESETS,
   colorHex,
   computeAlignedCenters,
   computeDistributedCenters,
@@ -342,6 +400,7 @@ import {
   type Twin3DPreset,
   type TwinSelectedTarget,
 } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import {
   buildTwinFxOrSceneCreationResult,
   canDeleteTwinCamera,
@@ -383,6 +442,10 @@ import {
   type Map3dGeoPack,
   type Map3dOriginPromptState,
 } from "@/lib/twinMap3dAuthoring"
+import { findInteractionNode } from "@/lib/twinTargets"
+import { acknowledgeAlarms, needsReadingClock, saveReadingSettings, type AlarmBook, type AlarmEvent, type ReadingEdit } from "@/lib/twinMeasurements"
+import { readAlarmHistory, recoverAlarmEvents, writeAlarmHistory } from "@/lib/twinAlarmHistory"
+import { commitSceneView, VIEW_ACTION } from "@/lib/twinSceneViews"
 import {
   applyTwin3dFxActionToBoardScene,
   cloneLayerInteractions,
@@ -455,8 +518,9 @@ import {
   persistCuboidAssets,
   persistProjectAssets,
   persistTwinCameraAssets,
-  persistTwinNodeAssets,
 } from "@/lib/projectAssets"
+import { TwinAssetDialog } from "@/components/modals/TwinAssetDialog"
+import { collectTwinAsset, instantiateTwinAsset, isTwinAssetBundle, type TwinAssetBundle } from "@/lib/twinAssetBundle"
 import type { Project, ProjectBoard, Scene, Vector } from "@/lib/projects"
 import { compilePublishedProject, compilePublishedProjectBytes } from "@/lib/publishedProject"
 import { upgradeTwinScene } from "@/lib/twinSceneMigration"
@@ -528,21 +592,27 @@ type SceneEditorProps = {
 
 const REMOTE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+const LAYER_DELETE_SKIP_CONFIRM_KEY = "dt:skip-layer-delete-confirm"
+
 function readSkipDeleteConfirm(): boolean {
   if (typeof window !== "undefined") {
     try {
-      if (window.localStorage.getItem("DELETE_CONFIRM") === "false") {
+      if (
+        window.localStorage.getItem(LAYER_DELETE_SKIP_CONFIRM_KEY) === "true" ||
+        window.localStorage.getItem("DELETE_CONFIRM") === "false"
+      ) {
         return true
       }
     } catch {
       // Ignore storage read restrictions.
     }
   }
-  return !shouldRemindBoardDelete()
+  return false
 }
 
 /** Actions natively executed by LayerInteractions.run() in preview mode on layer-click. */
 const PREVIEW_LAYER_CLICK_HOST_ACTIONS = new Set([
+  VIEW_ACTION,
   "navigate-board",
   "open-url",
   "select-marker",
@@ -677,6 +747,7 @@ type HistorySnapshot = HistoryMeta & {
   foreboard: EditableBoard | null
   backboard: EditableBoard | null
   activeRole: ActiveRole
+  interactions?: InteractionRule[]
 }
 
 type ResizerDrag = {
@@ -786,22 +857,11 @@ function editableScene(scene: Scene | null, isNestedTwin = false): EditableScene
 }
 
 function sanitizeSixHex(color: string | null | undefined): string | undefined {
-  if (!color) return undefined
-  const trimmed = color.trim()
-  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase()
-  if (/^#[0-9a-fA-F]{8}$/.test(trimmed)) return trimmed.slice(0, 7).toLowerCase()
-  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
-    const [, r, g, b] = trimmed
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase()
-  }
-  return undefined
+  return sanitizeCssColorOrGradient(color)
 }
 
 function sanitizeHexRgba(color: string | null | undefined): string | undefined {
-  if (!color) return undefined
-  const trimmed = color.trim()
-  if (/^#[0-9a-fA-F]{8}$/.test(trimmed)) return trimmed.toLowerCase()
-  return sanitizeSixHex(trimmed)
+  return sanitizeCssColorOrGradient(color)
 }
 
 export function serializeSceneData(scene: EditableScene, settings?: BoardSettings): Scene {
@@ -864,6 +924,12 @@ export function serializeSceneData(scene: EditableScene, settings?: BoardSetting
           : {}),
         ...(layer.panelBackgroundBlur !== undefined && layer.panelBackgroundBlur !== 0
           ? { panelBackgroundBlur: layer.panelBackgroundBlur }
+          : {}),
+        ...(layer.panelBackgroundNinePatch !== undefined
+          ? { panelBackgroundNinePatch: layer.panelBackgroundNinePatch }
+          : {}),
+        ...(Array.isArray(layer.panelBackgroundNinePatchInsets)
+          ? { panelBackgroundNinePatchInsets: layer.panelBackgroundNinePatchInsets }
           : {}),
         ...(layer.fontSize !== undefined && layer.fontSize !== 14 ? { fontSize: layer.fontSize } : {}),
         ...(layer.widgetConfig !== undefined ? { widgetConfig: layer.widgetConfig } : {}),
@@ -944,7 +1010,7 @@ function placeLayer3D(objects: EditableLayer[], size: Vector): Vector {
   return [0, y, 0]
 }
 
-function uniqueLayerName(layers: EditableLayer[], baseName: string): string {
+function uniqueLayerName(layers: readonly { name?: string }[], baseName: string): string {
   const existing = new Set(layers.map((layer) => layer.name?.trim()).filter(Boolean))
   if (!existing.has(baseName)) return baseName
   let index = 2
@@ -986,17 +1052,6 @@ function parseStoredLayerBoard(
       ? { ...DEFAULT_BOARD_SETTINGS, ...(candidate.settings as Partial<BoardSettings>) }
       : { ...DEFAULT_BOARD_SETTINGS }
   return { id, name, scene: { ...parsedScene, view: "board" }, settings }
-}
-
-/** 内置示例地址（山海鲸零外链程序化示例）。 */
-function mediaSampleSrcs(kind: MediaKind): string[] {
-  if (kind === "carousel") return [...MEDIA_SAMPLE_PATHS.carousel]
-  if (kind === "carouselVideo") return [...MEDIA_SAMPLE_PATHS.carouselVideo]
-  if (kind === "audio") return [MEDIA_SAMPLE_PATHS.audio]
-  if (kind === "video") return [MEDIA_SAMPLE_PATHS.video]
-  if (kind === "monitor") return [MEDIA_SAMPLE_PATHS.monitor]
-  if (kind === "pdf") return [MEDIA_SAMPLE_PATHS.pdf]
-  return [MEDIA_SAMPLE_PATHS.image]
 }
 
 export function createImportedModelLayerAndNode(params: {
@@ -2757,7 +2812,9 @@ export function SceneEditor({
   const externalDeployment =
     project.projectSettings?.deployment ?? project.deployment ?? project.settings?.deployment
   const projectSettingsRef = useRef(projectSettings)
-  projectSettingsRef.current = projectSettings
+  useLayoutEffect(() => {
+    projectSettingsRef.current = projectSettings
+  }, [projectSettings])
   const prevExternalDeploymentRef = useRef(externalDeployment)
   useEffect(() => {
     if (!externalDeployment || prevExternalDeploymentRef.current === externalDeployment) return
@@ -2810,8 +2867,35 @@ export function SceneEditor({
   const [plottingDiagnostics, setPlottingDiagnostics] = useState<
     Array<{ layerId: string; nodeId: string; code: number; message: string }>
   >([])
-  const twinTweenStateRef = useRef<TwinBindingTweenState>(new Map())
   const [twinTweenTick, setTwinTweenTick] = useState(0)
+  const twinTweenSessionId = useId()
+  useEffect(() => () => disposeTwinBindingTweenSession(twinTweenSessionId), [twinTweenSessionId])
+  // Hoisted refs/state referenced by earlier `function` handlers so React Compiler preserves ref/setter identity.
+  const engineHostRef = useRef<TwinCanvasHost | null>(null)
+  const [engineHost, setEngineHost] = useState<TwinCanvasHost | null>(null)
+  const [engineReady, setEngineReady] = useState(false)
+  const editLuaWorkerRef = useRef<LuaScriptWorkerHost | null>(null)
+  const editLuaBridgeRef = useRef<LuaExtensionBridge | null>(null)
+  const editLuaReplWorkerRef = useRef<LuaScriptWorkerHost | null>(null)
+  const editLuaReplBridgeRef = useRef<LuaExtensionBridge | null>(null)
+  const [editLuaReloadRequestTick, setEditLuaReloadRequestTick] = useState(0)
+  const pendingImmediateReloadRef = useRef(false)
+  const editLuaBoundSigsRef = useRef<Map<string, string>>(new Map())
+  const editLuaDataSigsRef = useRef<Map<string, string>>(new Map())
+  const [editEchartsOverlayLayerIds, setEditEchartsOverlayLayerIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
+  const editEchartsByScriptRef = useRef<Map<string, Set<string>>>(new Map())
+  const disposedEchartsScriptsRef = useRef<Set<string>>(new Set())
+  const effectiveProjectParamsRef = useRef<NonNullable<ProjectSettings["params"]>>([])
+  const lastChartElementKeyRef = useRef<Map<string, string>>(new Map())
+  const recentChartLayerClickRef = useRef<Set<string>>(new Set())
+  const resolvedSceneRef = useRef<EditableScene>({ view: "board", cuboids: [] })
+  const makeChartInteractionCallbacksRef = useRef<(() => ReturnType<typeof makeChartInteractionCallbacks>) | null>(null)
+  const editLuaBundleRef = useRef<{
+    sources: ReturnType<typeof collectLua54ExtensionScriptsFromScene>["sources"]
+    scriptMeta: Record<string, LuaExtensionScriptMeta>
+  }>({ sources: [], scriptMeta: {} })
   const [previewParamOverrides, setPreviewParamOverrides] = useState<Record<string, string>>({})
   const [previewPayloadOverrides, setPreviewPayloadOverrides] = useState<Record<string, unknown>>({})
   const [previewLayerPatches, setPreviewLayerPatches] = useState<
@@ -2882,6 +2966,39 @@ export function SceneEditor({
     [materialPaintScopeKey],
   )
   const [surfaceAuthoring, setSurfaceAuthoring] = useState<SurfaceAuthoringState | null>(null)
+  const stationScopeKey = `${editingTwinId ?? ""}:${editingBoard.id}`
+  const [stationToolEntry, setStationToolEntry] = useState<{
+    scope: string
+    tool: Exclude<StationTool, "pipe"> | null
+  }>({ scope: stationScopeKey, tool: null })
+  const [stationPipeDraftEntry, setStationPipeDraftEntry] = useState<{
+    scope: string
+    draft: PipeDraft | null
+  }>({ scope: stationScopeKey, draft: null })
+  const stationTool = stationToolEntry.scope === stationScopeKey ? stationToolEntry.tool : null
+  const stationPipeDraft =
+    stationPipeDraftEntry.scope === stationScopeKey ? stationPipeDraftEntry.draft : null
+  const setStationTool = useCallback(
+    (next: Exclude<StationTool, "pipe"> | null) => {
+      setStationToolEntry({ scope: stationScopeKey, tool: next })
+    },
+    [stationScopeKey],
+  )
+  const setStationPipeDraft = useCallback(
+    (
+      next:
+        | PipeDraft
+        | null
+        | ((prev: PipeDraft | null) => PipeDraft | null),
+    ) => {
+      setStationPipeDraftEntry((prev) => {
+        const current = prev.scope === stationScopeKey ? prev.draft : null
+        const resolved = typeof next === "function" ? next(current) : next
+        return { scope: stationScopeKey, draft: resolved }
+      })
+    },
+    [stationScopeKey],
+  )
   const [plottingAuthoring, setPlottingAuthoring] = useState<PlottingAuthoringState | null>(null)
   const [pathAuthoring, setPathAuthoring] = useState<PathAuthoringState | null>(null)
   const [particleAuthoring, setParticleAuthoring] = useState<ParticleAuthoringState | null>(null)
@@ -2972,7 +3089,7 @@ export function SceneEditor({
       return
     }
     setSelectedIds(idOrIds ? [idOrIds] : [])
-  }, [])
+  }, [setSelectedIds])
   const [liveTransform, setLiveTransform] = useState<{
     id: string
     center: Vector
@@ -2996,6 +3113,23 @@ export function SceneEditor({
   const hasCustomGuides = customGuides.vertical.length > 0 || customGuides.horizontal.length > 0
   const [preview, setPreview] = useState(false)
   const [previewInteraction, setPreviewInteraction] = useState<{ layerId: string; rule: InteractionRule }>()
+
+  const effectiveProjectParams = useMemo(() => {
+    const base = hydrateParamsFromSearch(
+      projectSettings.params ?? [],
+      typeof window !== "undefined" ? window.location.search : "",
+    )
+    if (!preview) return base
+    const entries = Object.entries(previewParamOverrides)
+    if (entries.length === 0) return base
+    const next = [...base]
+    for (const [key, value] of entries) {
+      const idx = next.findIndex((p) => p.key === key)
+      if (idx >= 0) next[idx] = { ...next[idx]!, value }
+      else next.push({ key, value, type: "string" })
+    }
+    return next
+  }, [preview, projectSettings.params, previewParamOverrides])
   const [pending, setPending] = useState<"save" | "publish" | null>(null)
   const [error, setError] = useState("")
   const [infoToast, setInfoToast] = useState("")
@@ -3009,6 +3143,16 @@ export function SceneEditor({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveAsOpen, setSaveAsOpen] = useState(false)
   const [assetRefreshKey, setAssetRefreshKey] = useState(0)
+  const [pendingTwinAsset, setPendingTwinAsset] = useState<{
+    bundle: TwinAssetBundle
+    name: string
+    center?: Vector
+  } | null>(null)
+  const assetContext = useMemo(() => ({
+    scene, slotId: editingTwinLayer?.id,
+    hostLayers: editingTwinLayer ? boardScene.cuboids : [],
+    sources: dataSources, conditions: dataConditions,
+  }), [scene, editingTwinLayer, boardScene.cuboids, dataSources, dataConditions])
   const [pendingMap3dOriginPrompt, setPendingMap3dOriginPrompt] =
     useState<Map3dOriginPromptState | null>(null)
   const map3dOriginDecisionHandledRef = useRef(false)
@@ -3057,14 +3201,72 @@ export function SceneEditor({
   const [copiedStyle, setCopiedStyle] = useState<{
     color: Vector
     opacity?: number
+    borderColor?: string | null
+    borderWidth?: number
+    borderRadius?: number
+    borderStyle?: EditableLayer["borderStyle"]
+    fontSize?: number
+    panelBackground?: string | null
+    panelBackgroundImage?: string
+    panelBackgroundFillMode?: EditableLayer["panelBackgroundFillMode"]
+    panelBackgroundBlur?: number
+    panelBackgroundNinePatch?: boolean
+    panelBackgroundNinePatchInsets?: [number, number, number, number]
+    rotateX?: number
+    rotateY?: number
+    mediaKind?: MediaKind
+    mediaStyle?: Partial<MediaState>
+    controlStyle?: { boxStyle?: unknown; selectStyle?: unknown }
     kitOptions?: Record<string, unknown>
     widgetConfig?: Partial<NonNullable<EditableLayer["widgetConfig"]>>
     chartOptions?: Record<string, unknown>
+    copiedAt?: number
   } | null>(null)
   const [copiedLayerInteractions, setCopiedLayerInteractions] = useState<InteractionRule[] | null>(null)
   const lastCopyKindRef = useRef<
     "layer" | "layerStyle" | "layerInteraction" | "boardStyle" | "boardInteraction"
   >("layer")
+  const lastLocalCopyAtRef = useRef<number>(0)
+
+  useEffect(() => {
+    let active = true
+    const hydrateClipboard = () => {
+      const persisted = readPersistedClipboard()
+      if (persisted) setClipboard(persisted)
+      if (
+        !persisted ||
+        (persisted.hasDataFieldOrConditionRefs &&
+          (!persisted.referencedDataSources || persisted.referencedDataSources.length === 0))
+      ) {
+        void readClipboardFromIndexedDb().then((idbPayload) => {
+          if (!active || !idbPayload) return
+          setClipboard((prev) => {
+            if (!prev) return idbPayload
+            const prevAt = prev.copiedAt ?? 0
+            const idbAt = idbPayload.copiedAt ?? 0
+            if (idbAt > prevAt) return idbPayload
+            if (
+              idbAt === prevAt &&
+              (idbPayload.referencedDataSources?.length ?? 0) > (prev.referencedDataSources?.length ?? 0)
+            ) {
+              return idbPayload
+            }
+            return prev
+          })
+        })
+      }
+    }
+    hydrateClipboard()
+    const syncPersistedClipboard = (event: StorageEvent) => {
+      if (event.key !== CLIPBOARD_STORAGE_KEY && event.key !== null) return
+      hydrateClipboard()
+    }
+    window.addEventListener("storage", syncPersistedClipboard)
+    return () => {
+      active = false
+      window.removeEventListener("storage", syncPersistedClipboard)
+    }
+  }, [])
   const [pendingCrossProjectPaste, setPendingCrossProjectPaste] = useState<{
     pastedLayers: EditableLayer[]
     payload: EditorClipboardPayload
@@ -3153,6 +3355,7 @@ export function SceneEditor({
       foreboard,
       backboard,
       activeRole: resolvedRole,
+      interactions,
     },
     ...future.slice().reverse(),
   ]
@@ -3171,12 +3374,20 @@ export function SceneEditor({
         window.dispatchEvent(new CustomEvent("dt:lua-dev-log", { detail: entry }))
       }
     },
-    [],
+    [setDebugLogs],
   )
 
   const showToast = useCallback((message: string) => {
     setInfoToast(message)
-  }, [])
+  }, [setInfoToast])
+
+  const invalidPipe = isTwinEditMode ? scene.nodes?.find(n => n.props?.stationPipeIssue) : undefined
+  const pipeNotice = invalidPipe ? invalidPipe.name + "保留了上次的路径。" + invalidPipe.props?.stationPipeIssue : ""
+  useEffect(() => {
+    if (!pipeNotice) return
+    const timer = window.setTimeout(() => showToast(pipeNotice), 250)
+    return () => window.clearTimeout(timer)
+  }, [pipeNotice, showToast])
 
   const evictStaleLiveCacheForSources = useCallback((nextSources: readonly DataSourceDef[]) => {
     const nextFpById = new Map<string, string>()
@@ -3233,14 +3444,14 @@ export function SceneEditor({
       }
       return changed ? next : prev
     })
-  }, [])
+  }, [setLiveSourceCache, setPreviewPayloadOverrides])
 
   const applyDataSourcesChange = useCallback(
     (nextSources: DataSourceDef[]) => {
       setDataSources(nextSources)
       evictStaleLiveCacheForSources(nextSources)
     },
-    [evictStaleLiveCacheForSources],
+    [evictStaleLiveCacheForSources, setDataSources],
   )
 
   // M4 数据源与数据条件弹窗同步事件钩子
@@ -3398,7 +3609,7 @@ export function SceneEditor({
       },
     )
     manager.syncSources(dataSources, {
-      projectParams: projectSettings.params ?? [],
+      projectParams: effectiveProjectParams,
       autoRefresh: true,
       playbackOnly: true,
       isPlayback: preview,
@@ -3417,7 +3628,7 @@ export function SceneEditor({
     dataSources,
     sourceFingerprintsById,
     preview,
-    projectSettings.params,
+    effectiveProjectParams,
     projectSettings.otherSettings?.requestConcurrency,
     projectSettings.requestConcurrency,
   ])
@@ -3471,7 +3682,6 @@ export function SceneEditor({
   const previewSceneTransientRef = useRef<
     (updater: (currentScene: EditableScene) => EditableScene) => void
   >(() => {})
-  previewSceneTransientRef.current = previewSceneTransient
   const replaceSceneRef = useRef<
     (
       updater: (currentScene: EditableScene) => EditableScene,
@@ -3479,7 +3689,10 @@ export function SceneEditor({
       nextSelection?: string | string[],
     ) => void
   >(() => {})
-  replaceSceneRef.current = replaceScene
+  useLayoutEffect(() => {
+    previewSceneTransientRef.current = previewSceneTransient
+    replaceSceneRef.current = replaceScene
+  })
   useEffect(() => {
     if (preview) return
     function handleEditorTwin3dFx(evt: Event) {
@@ -3615,6 +3828,7 @@ export function SceneEditor({
     activeId: string
     activeRole: ActiveRole
     selection: string | string[] | undefined
+    interactions: InteractionRule[]
     currentHistoryMeta: HistoryMeta
   } | null>(null)
   useLayoutEffect(() => {
@@ -3625,6 +3839,7 @@ export function SceneEditor({
       activeId,
       activeRole: resolvedRole,
       selection: selectedIds.length > 1 ? selectedIds : selection,
+      interactions,
       currentHistoryMeta,
     }
   })
@@ -3638,6 +3853,7 @@ export function SceneEditor({
         activeId,
         activeRole: resolvedRole,
         selection: selectedIds.length > 1 ? selectedIds : selection,
+        interactions,
         currentHistoryMeta,
       }
     )
@@ -3658,6 +3874,7 @@ export function SceneEditor({
       activeId?: string
       activeRole?: ActiveRole
       selection?: string | string[]
+      interactions?: InteractionRule[]
     },
     label: string,
   ) {
@@ -3681,6 +3898,7 @@ export function SceneEditor({
           ? "back"
           : "board"
     const nextSelection = "selection" in next ? next.selection : live.selection
+    const nextInteractions = next.interactions !== undefined ? next.interactions : live.interactions
     commitLiveStateRef.current = {
       boards: nextBoards,
       foreboard: nextForeboard,
@@ -3688,6 +3906,7 @@ export function SceneEditor({
       activeId: nextActiveId,
       activeRole: nextResolvedRole,
       selection: nextSelection,
+      interactions: nextInteractions,
       currentHistoryMeta: nextMeta,
     }
 
@@ -3701,6 +3920,7 @@ export function SceneEditor({
         foreboard: live.foreboard,
         backboard: live.backboard,
         activeRole: live.activeRole,
+        interactions: live.interactions,
       },
     ])
     setFuture([])
@@ -3713,6 +3933,9 @@ export function SceneEditor({
     }
     if ("backboard" in next && next.backboard !== undefined) {
       setBackboard(next.backboard)
+    }
+    if (next.interactions !== undefined) {
+      setInteractions(next.interactions)
     }
     if (next.activeId !== undefined) {
       if (next.activeId !== live.activeId) {
@@ -3751,6 +3974,7 @@ export function SceneEditor({
     if (targetIndex < 0 || targetIndex >= timeline.length || targetIndex === past.length) return
     const target = timeline[targetIndex]
     const nextMeta = { id: target.id, label: target.label, time: target.time }
+    const targetInteractions = target.interactions ?? readLiveCommitState().interactions
     commitLiveStateRef.current = {
       boards: target.boards,
       foreboard: target.foreboard,
@@ -3758,6 +3982,7 @@ export function SceneEditor({
       activeId: target.activeId,
       activeRole: target.activeRole,
       selection: target.selection,
+      interactions: targetInteractions,
       currentHistoryMeta: nextMeta,
     }
     setPast(timeline.slice(0, targetIndex))
@@ -3769,6 +3994,9 @@ export function SceneEditor({
     setActiveId(target.activeId)
     setActiveRole(target.activeRole)
     setSelection(target.selection)
+    if (target.interactions !== undefined) {
+      setInteractions(target.interactions)
+    }
     if (editingTwinId) {
       const targetBoard =
         target.activeRole === "fore" && target.foreboard
@@ -3999,6 +4227,28 @@ export function SceneEditor({
     setSelectedIds([target.id])
   }
 
+  function runPreviewMapTrigger(layerId: string, triggerName: string, payload: Record<string, unknown>) {
+    const cb = makeChartInteractionCallbacks()
+    const target = cb.getLayer(layerId)
+    if (!target || !Array.isArray(target.interactions)) return
+    const rules = target.interactions.filter((r) => r.enabled && r.trigger === triggerName)
+    if (rules.length === 0) return
+    const event: ChartElementEventPayload = {
+      layerId,
+      seriesIndex: 0,
+      dataIndex: 0,
+      category: typeof payload.name === "string" ? payload.name : layerId,
+      row: payload,
+    }
+    void executeInteractionRulesWithOrder(rules, (rule) => {
+      executeChartInteractionAction(rule, event, {
+        ...cb,
+        getProjectParams: () =>
+          Object.fromEntries(effectiveProjectParamsRef.current.map((p) => [p.key, String(p.value ?? "")])),
+      })
+    })
+  }
+
   function openBackgroundSettings() {
     selectLayer(undefined)
     setInspectorTab("style")
@@ -4089,7 +4339,24 @@ export function SceneEditor({
     if (!backboard) return
     const nextRole: ActiveRole = resolvedRole === "back" ? "board" : resolvedRole
     const nextSelection = resolvedRole === "back" ? active.scene.cuboids[0]?.id : selection
-    commitSnapshot({ backboard: null, activeRole: nextRole, selection: nextSelection }, "删除背景看板")
+    const restoredBoards = boards.map((item) => {
+      const nextSettings: BoardSettings = {
+        ...(item.settings ?? DEFAULT_BOARD_SETTINGS),
+        backgroundEnabled: true,
+      }
+      return {
+        ...item,
+        settings: nextSettings,
+        scene: {
+          ...item.scene,
+          settings: nextSettings,
+        },
+      }
+    })
+    commitSnapshot(
+      { boards: restoredBoards, backboard: null, activeRole: nextRole, selection: nextSelection },
+      "删除背景看板",
+    )
     appendLog("system", "warn", "已删除背景看板")
   }
 
@@ -4097,11 +4364,12 @@ export function SceneEditor({
     updater: (currentScene: EditableScene) => EditableScene,
     label = "更新画布",
     nextSelection?: string | string[],
+    options?: { addHostLayers?: EditableLayer[]; editBoard?: boolean },
   ) {
     let changed = false
     const applyTarget = (currentBoardScene: EditableScene): EditableScene => {
-      if (!editingTwinLayer) {
-        const nextScene = updater(currentBoardScene)
+      if (!editingTwinLayer || options?.editBoard) {
+        const nextScene = syncPipePorts(currentBoardScene, updater(currentBoardScene), newObjectId)
         if (nextScene !== currentBoardScene) changed = true
         return nextScene
       }
@@ -4109,7 +4377,7 @@ export function SceneEditor({
       const nextCuboids = currentBoardScene.cuboids.map((layer) => {
         if (layer.id !== editingTwinLayer.id) return layer
         const baseTwin = resolveLayerTwinScene(layer)
-        const nextTwin = updater(baseTwin)
+        const nextTwin = syncPipePorts(baseTwin, updater(baseTwin), newObjectId)
         if (nextTwin === baseTwin) return layer
         layerChanged = true
         return {
@@ -4121,7 +4389,7 @@ export function SceneEditor({
       changed = true
       return {
         ...currentBoardScene,
-        cuboids: nextCuboids,
+        cuboids: options?.addHostLayers?.length ? [...nextCuboids, ...options.addHostLayers] : nextCuboids,
       }
     }
     const { live, targetBoardId } = resolveLiveBoardTarget()
@@ -4173,7 +4441,7 @@ export function SceneEditor({
     let changed = false
     const applyTarget = (currentBoardScene: EditableScene): EditableScene => {
       if (!editingTwinLayer) {
-        const nextScene = updater(currentBoardScene)
+        const nextScene = syncPipePorts(currentBoardScene, updater(currentBoardScene), newObjectId)
         if (nextScene !== currentBoardScene) changed = true
         return nextScene
       }
@@ -4181,7 +4449,7 @@ export function SceneEditor({
       const nextCuboids = currentBoardScene.cuboids.map((layer) => {
         if (layer.id !== editingTwinLayer.id) return layer
         const baseTwin = resolveLayerTwinScene(layer)
-        const nextTwin = updater(baseTwin)
+        const nextTwin = syncPipePorts(baseTwin, updater(baseTwin), newObjectId)
         if (nextTwin === baseTwin) return layer
         layerChanged = true
         return {
@@ -4226,7 +4494,7 @@ export function SceneEditor({
   function previewSceneTransient(updater: (currentScene: EditableScene) => EditableScene) {
     const applyTarget = (currentBoardScene: EditableScene): EditableScene => {
       if (!editingTwinLayer) {
-        return updater(currentBoardScene)
+        return syncPipePorts(currentBoardScene, updater(currentBoardScene), newObjectId)
       }
       return {
         ...currentBoardScene,
@@ -4235,7 +4503,7 @@ export function SceneEditor({
           const baseTwin = resolveLayerTwinScene(layer)
           return {
             ...layer,
-            twinScene: { ...updater(baseTwin), view: "scene" },
+            twinScene: { ...syncPipePorts(baseTwin, updater(baseTwin), newObjectId), view: "scene" },
           }
         }),
       }
@@ -4257,12 +4525,18 @@ export function SceneEditor({
 
   function updateBoardSettings(patch: Partial<BoardSettings>, customLabel?: string) {
     const { live, targetBoardId } = resolveLiveBoardTarget()
+    const sizeSyncPatch: Partial<BoardSettings> = {}
+    if (patch.widthPx !== undefined) sizeSyncPatch.widthPx = patch.widthPx
+    if (patch.heightPx !== undefined) sizeSyncPatch.heightPx = patch.heightPx
+    const hasSizeSync = Object.keys(sizeSyncPatch).length > 0
     if (live.activeRole === "fore" && live.foreboard) {
+      const nextForeSettings = { ...(live.foreboard.settings ?? DEFAULT_BOARD_SETTINGS), ...patch }
       commitSnapshot(
         {
           foreboard: {
             ...live.foreboard,
-            settings: { ...(live.foreboard.settings ?? DEFAULT_BOARD_SETTINGS), ...patch },
+            settings: nextForeSettings,
+            scene: { ...live.foreboard.scene, settings: nextForeSettings },
           },
         },
         customLabel ?? "修改前景看板设置",
@@ -4270,24 +4544,56 @@ export function SceneEditor({
       return
     }
     if (live.activeRole === "back" && live.backboard) {
+      const nextBackSettings = { ...(live.backboard.settings ?? DEFAULT_BOARD_SETTINGS), ...patch }
       commitSnapshot(
         {
           backboard: {
             ...live.backboard,
-            settings: { ...(live.backboard.settings ?? DEFAULT_BOARD_SETTINGS), ...patch },
+            settings: nextBackSettings,
+            scene: { ...live.backboard.scene, settings: nextBackSettings },
           },
         },
         customLabel ?? "修改背景看板设置",
       )
       return
     }
-    commitBoards(
-      (current) =>
-        current.map((item) =>
-          item.id === targetBoardId
-            ? { ...item, settings: { ...(item.settings ?? DEFAULT_BOARD_SETTINGS), ...patch } }
-            : item,
-        ),
+    const nextBoards = live.boards.map((item) => {
+      if (item.id !== targetBoardId) return item
+      const nextSettings = { ...(item.settings ?? DEFAULT_BOARD_SETTINGS), ...patch }
+      return {
+        ...item,
+        settings: nextSettings,
+        scene: { ...item.scene, settings: nextSettings },
+      }
+    })
+    const nextForeboard =
+      hasSizeSync && live.foreboard
+        ? (() => {
+            const nextSettings = { ...(live.foreboard.settings ?? DEFAULT_BOARD_SETTINGS), ...sizeSyncPatch }
+            return {
+              ...live.foreboard,
+              settings: nextSettings,
+              scene: { ...live.foreboard.scene, settings: nextSettings },
+            }
+          })()
+        : undefined
+    const nextBackboard =
+      hasSizeSync && live.backboard
+        ? (() => {
+            const nextSettings = { ...(live.backboard.settings ?? DEFAULT_BOARD_SETTINGS), ...sizeSyncPatch }
+            return {
+              ...live.backboard,
+              settings: nextSettings,
+              scene: { ...live.backboard.scene, settings: nextSettings },
+            }
+          })()
+        : undefined
+    commitSnapshot(
+      {
+        boards: nextBoards,
+        ...(nextForeboard ? { foreboard: nextForeboard } : {}),
+        ...(nextBackboard ? { backboard: nextBackboard } : {}),
+      },
       customLabel ?? "修改看板设置",
     )
   }
@@ -4331,18 +4637,70 @@ export function SceneEditor({
     const source = boards[index]
     const nextName = `${Array.from(source.name).slice(0, 117).join("")} 副本`
     const clonedIds = new Map(source.scene.cuboids.map((layer) => [layer.id, newObjectId()]))
-    const clonedCuboids = source.scene.cuboids.map((layer) => ({
-      ...layer,
-      id: clonedIds.get(layer.id) ?? layer.id,
-      interactions: cloneLayerInteractions(layer.interactions, clonedIds),
-    }))
+    const clonedGroupIds = new Map<string, string>()
+    const remapGroupId = (gid: string | null | undefined): string | null | undefined => {
+      if (!gid) return gid
+      const existing = clonedGroupIds.get(gid)
+      if (existing) return existing
+      const next = newObjectId()
+      clonedGroupIds.set(gid, next)
+      return next
+    }
+    const clonedKitUids = new Map<string, string>()
+    const remapKitUid = (uid: string | undefined): string | undefined => {
+      if (!uid) return uid
+      const existing = clonedKitUids.get(uid)
+      if (existing) return existing
+      const next = newObjectId()
+      clonedKitUids.set(uid, next)
+      return next
+    }
+    for (const layer of source.scene.cuboids) {
+      if (layer.kit?.sourceUid) remapKitUid(layer.kit.sourceUid)
+      if (layer.kit?.source?.uid) remapKitUid(layer.kit.source.uid)
+    }
+    const clonedCuboids = source.scene.cuboids.map((layer) => {
+      const clonedLayer = structuredClone(layer)
+      const nextId = clonedIds.get(layer.id) ?? layer.id
+      const nextParentId =
+        clonedLayer.parentId && clonedIds.has(clonedLayer.parentId)
+          ? clonedIds.get(clonedLayer.parentId)
+          : clonedLayer.parentId
+      const nextGroupId = remapGroupId(clonedLayer.groupId)
+      const nextGroupStack = Array.isArray(clonedLayer.groupStack)
+        ? clonedLayer.groupStack.map((entry) => ({
+            ...entry,
+            id: remapGroupId(entry.id) ?? entry.id,
+          }))
+        : clonedLayer.groupStack
+      if (clonedLayer.kit) {
+        if (clonedLayer.kit.sourceUid) {
+          clonedLayer.kit.sourceUid = remapKitUid(clonedLayer.kit.sourceUid)
+        }
+        if (clonedLayer.kit.parentUid && clonedKitUids.has(clonedLayer.kit.parentUid)) {
+          clonedLayer.kit.parentUid = clonedKitUids.get(clonedLayer.kit.parentUid)
+        }
+        if (clonedLayer.kit.source?.uid) {
+          clonedLayer.kit.source.uid = remapKitUid(clonedLayer.kit.source.uid) ?? clonedLayer.kit.source.uid
+        }
+      }
+      return {
+        ...clonedLayer,
+        id: nextId,
+        ...(nextParentId !== undefined ? { parentId: nextParentId } : {}),
+        ...(nextGroupId !== undefined ? { groupId: nextGroupId } : {}),
+        ...(nextGroupStack !== undefined ? { groupStack: nextGroupStack } : {}),
+        interactions: cloneLayerInteractions(layer.interactions, clonedIds),
+      }
+    })
+    const clonedSettings = structuredClone(source.settings ?? DEFAULT_BOARD_SETTINGS)
     insertBoard(
       {
         ...source,
         id: crypto.randomUUID(),
         name: nextName,
-        scene: { ...source.scene, cuboids: clonedCuboids },
-        settings: { ...(source.settings ?? DEFAULT_BOARD_SETTINGS) },
+        scene: { ...structuredClone(source.scene), cuboids: clonedCuboids, settings: clonedSettings },
+        settings: clonedSettings,
       },
       index + 1,
       `复制子看板「${source.name}」`,
@@ -5188,6 +5546,163 @@ export function SceneEditor({
     appendLog("dev", "info", `已为「${targetName}」(${targetId}) 赋予材质「${mat.name}」`)
   }
 
+  function stationPickedNode() {
+    const id = selectedTwinTarget?.kind === "node" || selectedTwinTarget?.kind === "cuboid"
+      ? selectedTwinTarget.id : undefined
+    const nodes = scene.nodes ?? []
+    const selected = nodes.find(n => n.id === id || n.props?.sourceLayerId === id && id !== undefined)
+    return pipeOwner(nodes, selected?.id) ?? selected
+  }
+
+  function openStationTool(tool: StationTool) {
+    if (tool !== "pipe") {
+      if (stationPipeDraft?.picking) setStationPipeDraft({ ...stationPipeDraft, picking: false })
+      setStationTool(tool)
+      return
+    }
+    if (stationPipeDraft) return
+    setStationTool(null)
+    const owner = pipeOwner(scene.nodes ?? [], stationPickedNode()?.id)
+    const existing = readPipeNetwork(owner)
+    const networkId = owner?.id ?? newObjectId()
+    const network = existing ?? {
+      name: uniqueLayerName(scene.nodes ?? [], "管网"),
+      runs: [newPipeRun("main", "主管")],
+    }
+    const first = network.runs[0]
+    setStationPipeDraft({
+      networkId, network, runId: first.id, picking: !existing,
+      error: typeof owner?.props?.stationPipeIssue === "string" ? owner.props.stationPipeIssue : undefined,
+      planeY: first.points[0] ? nodeSpace(scene.nodes ?? [], networkId).toWorld(first.points[0])[1] : .45,
+      gridStep: scene.sceneSettings?.grid?.step || .5,
+      snap: scene.sceneSettings?.grid?.enabled ?? false,
+    })
+  }
+
+  function addStationPipePoint(position: Vector | null, typed = false) {
+    setStationPipeDraft(draft => {
+      if (!draft) return draft
+      if (!position || !isStationPoint(position)) return { ...draft, error: "未拾取到当前高程。请调整到俯视角度或输入坐标。" }
+      const run = activePipeRun(draft)
+      if (!run || run.points.length >= PIPE_MAX_POINTS) return { ...draft, error: "这一段管线的点数已达上限。" }
+      const nodes = scene.nodes ?? []
+      const space = nodeSpace(nodes, draft.networkId)
+      const local = space.toLocal(position)
+      if (draft.attachTo) {
+        const parent = draft.network.runs.find(candidate => candidate.id === draft.attachTo)
+        try {
+          const line = pipeNetworkPoints(draft.network).get(draft.attachTo)
+          const fit = parent && line ? closestPipeJunction(line, parent, local) : undefined
+          if (!fit || fit.distance > Math.max(.65, (parent?.diameter ?? .3) * 2.5)) {
+            return { ...draft, error: "请在主管直管段附近选择接点。" }
+          }
+          return { ...updatePipeRun(draft, { points: [fit.point], junction: fit.junction }), attachTo: undefined }
+        } catch (cause) {
+          return { ...draft, error: cause instanceof Error ? cause.message : "无法读取这个接点。" }
+        }
+      }
+      let target = position
+      let portLink: PipePort | undefined
+      if (draft.snap && !typed) {
+        const step = draft.gridStep
+        target = [snapMetres(position[0], step), position[1], snapMetres(position[2], step)]
+        let best = Math.min(1, step)
+        for (const node of nodes) {
+          if (node.visible === false || node.id === draft.networkId) continue
+          const ports = stationPorts(node)
+          if (!ports.length) continue
+          const portSpace = nodeSpace(nodes, node.id)
+          for (const [index,port] of ports.entries()) {
+            const at = portSpace.toWorld(port.point)
+            const distance = norm3(sub3(position, at))
+            if (distance < best) {
+              best = distance
+              target = at
+              portLink = isPipePortSource(node) ? { nodeId: node.id, name: port.name, index } : undefined
+            }
+          }
+        }
+      }
+      const point = space.toLocal(target)
+      const previous = run.points.at(run.endPort ? -2 : -1)
+      if ((previous && norm3(sub3(point, previous)) < .02) ||
+        (run.endPort && norm3(sub3(point, run.points.at(-1)!)) < .02)) {
+        return { ...draft, error: "选点与上一点重合，请调整坐标或网格步长。" }
+      }
+      if (run.endPort) {
+        return updatePipeRun(draft, { points: [...run.points.slice(0, -1), point, run.points.at(-1)!] })
+      }
+      return updatePipeRun(draft, {
+        points: [...run.points, point],
+        ...(portLink && (run.points.length ? { endPort: portLink } : { startPort: portLink })),
+      })
+    })
+  }
+
+  function saveStationPipe() {
+    const draft = stationPipeDraft
+    if (!draft) return
+    const partId = newObjectId()
+    const apply = (current: EditableScene) => {
+      let index = 0
+      return {
+        ...current,
+        nodes: withPipeNetwork(current.nodes ?? [], draft.networkId, draft.network, () => partId + "-" + ++index),
+        materials: current.materials?.some(mat => mat.id === STATION_PIPE_STEEL.id)
+          ? current.materials : [...(current.materials ?? []), STATION_PIPE_STEEL],
+      }
+    }
+    try {
+      apply(scene)
+      replaceScene(apply, "保存参数化管网", [])
+      setSelectedTwinTarget({ kind: "node", id: draft.networkId })
+      setStationPipeDraft(null)
+      showToast("管网已保存")
+    } catch (cause) {
+      setStationPipeDraft({ ...draft, error: cause instanceof Error ? cause.message : "无法生成管网。" })
+    }
+  }
+
+  function saveStationPosition(edit: StationPositionEdit) {
+    const apply = (current: EditableScene): EditableScene => {
+      let nodes = current.nodes ?? []
+      let cuboids = current.cuboids
+      if (edit.nodeId) {
+        nodes = nodes.map(node => {
+          if (node.id !== edit.nodeId) return node
+          const props = edit.addPort ? { ...node.props, ...stationPortProps([...stationPorts(node), edit.addPort]) } : node.props
+          const layerId = typeof node.props?.sourceLayerId === "string" ? node.props.sourceLayerId : undefined
+          if (layerId && edit.position) cuboids = cuboids.map(layer => layer.id === layerId ? { ...layer, center: edit.position! } : layer)
+          return { ...node, position: edit.position ?? node.position, scale: edit.scale ?? node.scale, props }
+        })
+      }
+      if (edit.nodeId && edit.align) {
+        const { sourcePort, targetId, targetPort } = edit.align
+        const aligned = repositionPort(nodes, edit.nodeId, sourcePort, targetId, targetPort)
+        nodes = nodes.map(node => node.id === aligned.id ? { ...node, position: aligned.position } : node)
+        const node = nodes.find(item => item.id === aligned.id)
+        if (node?.props?.sourceLayerId) cuboids = cuboids.map(layer => layer.id === node.props?.sourceLayerId
+          ? { ...layer, center: aligned.position } : layer)
+      }
+      return { ...current, nodes, cuboids, sceneSettings: {
+        ...current.sceneSettings, grid: { enabled: edit.showGrid, step: edit.step, size: edit.gridSize },
+      } }
+    }
+    try {
+      const checked = apply({
+        ...scene,
+        cuboids: [...scene.cuboids],
+        nodes: scene.nodes ? [...scene.nodes] : undefined,
+      })
+      if (!checked) return
+      replaceScene(apply, "设置米制网格与接口")
+      setStationTool(null)
+      showToast(edit.align ? "接口位置已对齐" : "尺寸与吸附已更新")
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : "无法对齐接口")
+    }
+  }
+
   function addPreset(
     preset: ComponentPreset,
     explicitCenter?: Vector,
@@ -5211,6 +5726,19 @@ export function SceneEditor({
     }
     if (!board && is3DModelPreset) {
       const twinPreset = preset as Partial<Twin3DPreset>
+      if (STATION_ASSET_PRESETS.some(item => item.id === preset.id)) {
+        const gridStep = scene.sceneSettings?.grid?.enabled ? scene.sceneSettings.grid.step : undefined
+        const point: Vector = explicitCenter ?? [scene.camera?.target[0] ?? 0, 0, scene.camera?.target[2] ?? 0]
+        const position: Vector = gridStep && gridStep > 0
+          ? [snapMetres(point[0], gridStep), point[1], snapMetres(point[2], gridStep)] : point
+        const model = createStationAssetNode(newObjectId(), preset.id, position, uniqueLayerName(scene.nodes ?? [], preset.name))
+        if (!model) return
+        replaceScene(current => ({ ...current, nodes: [...(current.nodes ?? []), model] }), "添加场站模型", [])
+        setSelectedTwinTarget({ kind: "node", id: model.id })
+        setModelViewportTool("none")
+        showToast("已添加「" + model.name + "」")
+        return
+      }
       if (isTwinSurfacePresetId(preset.id)) {
         if (modelViewportTool === "library-add") {
           setModelViewportTool("none")
@@ -6305,7 +6833,7 @@ export function SceneEditor({
         }
       })() : {}),
       ...(mediaKindForPreset(preset.id) && board
-        ? { media: defaultMediaState(mediaKindForPreset(preset.id)!, mediaSampleSrcs(mediaKindForPreset(preset.id)!)) }
+        ? { media: defaultMediaState(mediaKindForPreset(preset.id)!, []) }
         : {}),
     }
 
@@ -6813,9 +7341,36 @@ export function SceneEditor({
     }
   }
 
+  function insertTwinAsset(bundle: TwinAssetBundle, name: string, center: Vector | undefined,
+    includeLogic: boolean, links: Map<string, string>) {
+    const { root, append } = instantiateTwinAsset(bundle, { name, center, includeLogic, links, nextId: newObjectId })
+    replaceScene(append, `复用三维资产「${name}」`, [])
+    setSelectedTwinTarget({ kind: "node", id: root.id })
+    setSelectedIds([])
+    setPendingTwinAsset(null)
+    showToast(`已添加「${name}」`)
+  }
+
   function insertAssetTemplate(asset: AssetTemplate, explicitCenter?: Vector) {
     if (atCapacity) return
     const payload = asset.payload ?? {}
+    if (!board && payload.__twinBundle) {
+      const bundle = payload.__twinBundle
+      if (!isTwinAssetBundle(bundle)) {
+        setError("三维资产格式不完整或版本不兼容")
+        return
+      }
+      const base = asset.name.trim() || "三维资产"
+      const names = new Set(scene.nodes?.map(n => n.name))
+      let name = base
+      for (let i = 2; names.has(name); i++) name = `${base} ${i}`
+      if (bundle.interactions.length || bundle.dataBindings.length || bundle.references.length) {
+        setPendingTwinAsset({ bundle, name, center: explicitCenter })
+      } else {
+        insertTwinAsset(bundle, name, explicitCenter, false, new Map())
+      }
+      return
+    }
     if (!board && payload.__twinCamera && typeof payload.__twinCamera === "object") {
       const srcCam = structuredClone(payload.__twinCamera) as TwinCameraDef
       const camId = `cam-${newObjectId()}`
@@ -7003,8 +7558,8 @@ export function SceneEditor({
   }
 
   async function saveLayerToAssetLibrary(layerId: string, folderId?: string | null) {
-    const target = scene.cuboids.find((l) => l.id === layerId)
-    const twinNode = !target ? scene.nodes?.find((n) => n.id === layerId) : undefined
+    const twinNode = !board ? scene.nodes?.find(n => n.id === layerId || n.props?.sourceLayerId === layerId) : undefined
+    const target = !twinNode ? scene.cuboids.find(l => l.id === layerId) : undefined
     const twinCamera = !target && !twinNode ? scene.cameras?.find((c) => c.id === layerId) : undefined
     if (!target && !twinNode && !twinCamera) return
     const targetFolderId =
@@ -7052,16 +7607,23 @@ export function SceneEditor({
       return
     }
     if (!target && twinNode) {
-      let cloned = structuredClone(twinNode) as TwinSceneNode
-      delete cloned.parentId
+      const bundle = collectTwinAsset(twinNode.id, assetContext)
       try {
-        cloned = await persistTwinNodeAssets(cloned, uploadedAssets.current)
+        const [persisted] = await persistProjectAssets([{
+          id: "__asset__", name: "三维资产", scene: {
+            nodes: bundle.nodes, cuboids: bundle.cuboids, materials: bundle.materials,
+          },
+        }], uploadedAssets.current)
+        bundle.nodes = persisted.scene.nodes ?? bundle.nodes
+        bundle.materials = persisted.scene.materials ?? bundle.materials
+        bundle.cuboids = (persisted.scene.cuboids ?? bundle.cuboids) as EditableLayer[]
       } catch (cause) {
         const msg = cause instanceof Error ? cause.message : "上传节点关联素材失败"
         setError(msg)
         appendLog("system", "error", msg)
         return
       }
+      const cloned = bundle.nodes[0]
       const presetId =
         typeof cloned.props?.presetId === "string" ? cloned.props.presetId : undefined
       const capturedThumb = await capture3dAssetThumbnail()
@@ -7079,7 +7641,9 @@ export function SceneEditor({
           description: `3d · ${twinNode.name || twinNode.id}`,
           ...(capturedThumb ? { thumbnailDataUrl: capturedThumb } : {}),
           ...(thumbUrl ? { thumbnailUrl: thumbUrl } : {}),
-          payload: { __twinNode: cloned },
+          payload: cloned.kind === "panorama" && bundle.nodes.length === 1 &&
+            !bundle.interactions.length && !bundle.dataBindings.length && !bundle.references.length
+            ? { __twinNode: cloned } : { __twinBundle: bundle },
         })
         setAssetRefreshKey((k) => k + 1)
         showToast("已保存到资产库！")
@@ -8440,12 +9004,27 @@ export function SceneEditor({
           return changed ? next : layer
         })
 
+        const withPipeBounds = syncConnectedPipeBounds(mappedCuboids)
+        const withTopo =
+          patch.center !== undefined || patch.size !== undefined || patch.rotation !== undefined
+            ? (() => {
+                const updatedLayer = withPipeBounds.find((l) => l.id === id)
+                if (updatedLayer && isTopologyConnectorLayer(updatedLayer)) {
+                  const snapped = snapConnectorEndpointsToPorts(updatedLayer, withPipeBounds)
+                  return snapped === updatedLayer
+                    ? withPipeBounds
+                    : withPipeBounds.map((l) => (l.id === id ? snapped : l))
+                }
+                return reattachTopologyConnectors(withPipeBounds, [id])
+              })()
+            : withPipeBounds
+
         return {
           ...current,
           ...(nextNodes !== current.nodes ? { nodes: nextNodes } : {}),
           ...(nextCameras !== current.cameras ? { cameras: nextCameras } : {}),
           ...(nextMaterials !== current.materials ? { materials: nextMaterials } : {}),
-          cuboids: syncConnectedPipeBounds(mappedCuboids),
+          cuboids: withTopo,
         }
       },
       label,
@@ -8574,32 +9153,82 @@ export function SceneEditor({
     updateLayer(id, patch, label || "调整组件尺寸")
   }
 
+  function expandCentersWithPanelDescendants(
+    cuboids: readonly EditableLayer[],
+    nextCentersById: ReadonlyMap<string, Vector>,
+    clampToBounds: boolean,
+  ): Map<string, Vector> {
+    const expanded = new Map<string, Vector>()
+    const clampPos = (pos: Vector): Vector =>
+      clampToBounds
+        ? board
+          ? [
+              clamp(pos[0], -boardWidth / 2, boardWidth / 2),
+              pos[1],
+              clamp(pos[2], -boardHeight / 2, boardHeight / 2),
+            ]
+          : [
+              clamp(pos[0], -10_000, 10_000),
+              clamp(pos[1], -10_000, 10_000),
+              clamp(pos[2], -10_000, 10_000),
+            ]
+        : pos
+    for (const [id, pos] of nextCentersById) {
+      expanded.set(id, clampPos(pos))
+    }
+    if (!board) return expanded
+    const byId = new Map(cuboids.map((layer) => [layer.id, layer]))
+    for (const [id, nextPos] of nextCentersById) {
+      const movedLayer = byId.get(id)
+      if (!movedLayer) continue
+      const clampedNext = expanded.get(id) ?? nextPos
+      const dx = clampedNext[0] - movedLayer.center[0]
+      const dz = clampedNext[2] - movedLayer.center[2]
+      if (Math.abs(dx) < 1e-6 && Math.abs(dz) < 1e-6) continue
+      const descendants = isBoardGroupPanel(movedLayer)
+        ? collectLayerDescendants(cuboids, movedLayer.id)
+        : movedLayer.kit
+          ? collectKitDescendantIds(cuboids, movedLayer.id)
+          : new Set<string>()
+      for (const descId of descendants) {
+        if (expanded.has(descId)) continue
+        const desc = byId.get(descId)
+        if (!desc) continue
+        expanded.set(descId, [
+          Number((desc.center[0] + dx).toFixed(3)),
+          desc.center[1],
+          Number((desc.center[2] + dz).toFixed(3)),
+        ])
+      }
+    }
+    return expanded
+  }
+
   function handleMultiMoveLayers(moves: { id: string; center: Vector }[], label: string) {
     if (moves.length === 0) return
-    const map = new Map(moves.map((m) => [m.id, m.center]))
+    const rawMap = new Map(moves.map((m) => [m.id, m.center]))
     replaceScene(
       (current) => {
+        const effectiveStates = board ? resolveLayerEffectiveStates(current.cuboids) : null
+        const unlockedMap = new Map<string, Vector>()
+        for (const [id, pos] of rawMap) {
+          const layer = current.cuboids.find((item) => item.id === id)
+          if (!layer) continue
+          if (effectiveStates?.get(id)?.locked ?? layer.locked) continue
+          unlockedMap.set(id, pos)
+        }
+        if (unlockedMap.size === 0) return current
+        const finalCenters = expandCentersWithPanelDescendants(current.cuboids, unlockedMap, true)
         let nextNodes = current.nodes
         const nextCuboids = current.cuboids.map((layer) => {
-          const next = map.get(layer.id)
+          const next = finalCenters.get(layer.id)
           if (!next) return layer
-          const clampedCenter: Vector = board
-            ? [
-                clamp(next[0], -boardWidth / 2, boardWidth / 2),
-                next[1],
-                clamp(next[2], -boardHeight / 2, boardHeight / 2),
-              ]
-            : [
-                clamp(next[0], -10_000, 10_000),
-                clamp(next[1], -10_000, 10_000),
-                clamp(next[2], -10_000, 10_000),
-              ]
           if (current.view === "scene" || isTwinEditMode) {
             nextNodes = syncPairedTwinNodesForLayerPatch(nextNodes, layer.id, layer, {
-              center: clampedCenter,
+              center: next,
             })
           }
-          return { ...layer, center: clampedCenter }
+          return { ...layer, center: next }
         })
         return {
           ...current,
@@ -8693,6 +9322,11 @@ export function SceneEditor({
   }
 
   function handleGroupSelection() {
+    if (board && !isTwinEditMode) {
+      if (selectedIds.length === 0) return
+      handleWrapInGroup(selectedIds)
+      return
+    }
     const grouped = groupSelectedLayers(scene.cuboids, selectedIds, newObjectId)
     if (!grouped) return
     replaceScene(
@@ -9065,9 +9699,9 @@ export function SceneEditor({
     }
     if (skipDeleteConfirmDraft) {
       setSkipDeleteConfirm(true)
-      disableBoardDeleteRemind()
       if (typeof window !== "undefined") {
         try {
+          window.localStorage.setItem(LAYER_DELETE_SKIP_CONFIRM_KEY, "true")
           window.localStorage.setItem("DELETE_CONFIRM", "false")
         } catch {
           // Ignore storage write restrictions.
@@ -9082,11 +9716,102 @@ export function SceneEditor({
   function moveLayer(id: string, target: number) {
     const index = scene.cuboids.findIndex((layer) => layer.id === id)
     const layer = scene.cuboids[index]
-    if (!layer || layer.locked || index === target || target < 0 || target >= scene.cuboids.length) return
+    const effLocked = board
+      ? (resolveLayerEffectiveStates(scene.cuboids).get(id)?.locked ?? Boolean(layer?.locked))
+      : Boolean(layer?.locked)
+    if (!layer || effLocked || index === target || target < 0 || target >= scene.cuboids.length) return
+    const expandedIds = board && !isTwinEditMode
+      ? expandLayerSelection(scene.cuboids, [id]).map((l) => l.id)
+      : [id]
+    if (expandedIds.length > 1) {
+      const movingSet = new Set(expandedIds)
+      const moving = scene.cuboids.filter((l) => movingSet.has(l.id))
+      const rest = scene.cuboids.filter((l) => !movingSet.has(l.id))
+      const insertAt = Math.max(0, Math.min(rest.length, target > index ? target - moving.length + 1 : target))
+      const cuboids = [...rest.slice(0, insertAt), ...moving, ...rest.slice(insertAt)]
+      replaceScene((current) => ({ ...current, cuboids }), `调整图层顺序「${layer.name ?? layer.id}」`)
+      return
+    }
     const cuboids = scene.cuboids.slice()
     cuboids.splice(index, 1)
     cuboids.splice(target, 0, layer)
     replaceScene((current) => ({ ...current, cuboids }), `调整图层顺序「${layer.name ?? layer.id}」`)
+  }
+
+  function reorderBoardLayer(
+    draggedId: string,
+    targetId: string | null,
+    position: BoardLayerDropPosition,
+  ) {
+    const dragged = scene.cuboids.find((l) => l.id === draggedId)
+    if (!dragged) return
+    const prevParentId = dragged.parentId
+    replaceScene((current) => {
+      const next = reparentAndReorderBoardLayer(current.cuboids, draggedId, targetId, position)
+      return next === current.cuboids ? current : { ...current, cuboids: next }
+    }, position === "inside"
+      ? `拖入分组「${dragged.name ?? dragged.id}」`
+      : targetId === null && prevParentId
+        ? `移出分组「${dragged.name ?? dragged.id}」`
+        : `调整图层顺序「${dragged.name ?? dragged.id}」`)
+  }
+
+  function moveLayers(ids: string[], action: "top" | "bottom" | "up" | "down") {
+    if (ids.length === 0) return
+    const effectiveStates = board ? resolveLayerEffectiveStates(scene.cuboids) : null
+    const unlockedInputIds = ids.filter(
+      (id) => !(effectiveStates?.get(id)?.locked ?? Boolean(scene.cuboids.find((l) => l.id === id)?.locked)),
+    )
+    if (unlockedInputIds.length === 0) return
+    const expandedIds = board && !isTwinEditMode
+      ? expandLayerSelection(scene.cuboids, unlockedInputIds).map((l) => l.id)
+      : unlockedInputIds
+    const unlockedSet = new Set(expandedIds)
+    if (unlockedSet.size === 0) return
+    const isFluid = board && boardSettings.layoutMode === "fluid"
+    const effectiveAction: "top" | "bottom" | "up" | "down" = isFluid
+      ? action === "top"
+        ? "bottom"
+        : action === "bottom"
+          ? "top"
+          : action === "up"
+            ? "down"
+            : "up"
+      : action
+    const cuboids = scene.cuboids.slice()
+    let next: typeof cuboids
+    if (effectiveAction === "top") {
+      next = [
+        ...cuboids.filter((l) => !unlockedSet.has(l.id)),
+        ...cuboids.filter((l) => unlockedSet.has(l.id)),
+      ]
+    } else if (effectiveAction === "bottom") {
+      next = [
+        ...cuboids.filter((l) => unlockedSet.has(l.id)),
+        ...cuboids.filter((l) => !unlockedSet.has(l.id)),
+      ]
+    } else if (effectiveAction === "up") {
+      next = cuboids
+      for (let i = next.length - 2; i >= 0; i -= 1) {
+        if (unlockedSet.has(next[i]!.id) && !unlockedSet.has(next[i + 1]!.id)) {
+          const tmp = next[i]!
+          next[i] = next[i + 1]!
+          next[i + 1] = tmp
+        }
+      }
+    } else {
+      next = cuboids
+      for (let i = 1; i < next.length; i += 1) {
+        if (unlockedSet.has(next[i]!.id) && !unlockedSet.has(next[i - 1]!.id)) {
+          const tmp = next[i]!
+          next[i] = next[i - 1]!
+          next[i - 1] = tmp
+        }
+      }
+    }
+    if (next.every((l, idx) => l.id === scene.cuboids[idx]?.id)) return
+    const labelMap = { top: "置于顶层", bottom: "置于底层", up: "上移一层", down: "下移一层" } as const
+    replaceScene((current) => ({ ...current, cuboids: next }), `批量${labelMap[action]}`)
   }
 
   function copySelected() {
@@ -9100,19 +9825,22 @@ export function SceneEditor({
       : directTargets
     if (targets.length === 0) return
     const deps = collectClipboardDataDependencies(targets, dataSources)
+    const copiedAt = Date.now()
+    lastLocalCopyAtRef.current = copiedAt
+    lastCopyKindRef.current = "layer"
     const payload: EditorClipboardPayload = {
       mode: board ? "2d" : "3d",
       layers: targets.map((layer) => structuredClone(layer)),
       sourceProjectId: project.id,
-      copiedAt: Date.now(),
+      copiedAt,
       referencedDataSources: deps.referencedDataSources,
       hasDataFieldOrConditionRefs: deps.hasDataFieldOrConditionRefs,
     }
-    lastCopyKindRef.current = "layer"
     setClipboard(payload)
-    writePersistedClipboard(payload)
-    const message =
-      targets.length === 1
+    const persistRes = writePersistedClipboard(payload)
+    const message = persistRes.quotaExceeded
+      ? `已复制组件（体积超过 5MB，跨标签页已切换至 IndexedDB 剪贴板）`
+      : targets.length === 1
         ? `已复制组件「${targets[0].name ?? targets[0].id}」`
         : `已复制 ${targets.length} 个组件`
     showToast(message)
@@ -9216,7 +9944,11 @@ export function SceneEditor({
       ...structuredClone(rule),
       id: newObjectId(),
     }))
-    setInteractions((prev) => [...prev, ...cloned])
+    const live = readLiveCommitState()
+    commitSnapshot(
+      { interactions: [...live.interactions, ...cloned] },
+      "粘贴看板交互配置",
+    )
     showToast(`已粘贴看板交互配置到「${editingBoard.name}」`)
     appendLog("system", "info", `已粘贴看板交互配置到「${editingBoard.name}」`)
   }
@@ -9238,65 +9970,133 @@ export function SceneEditor({
     showToast(`已粘贴交互配置到「${target.name ?? id}」`)
   }
 
-  function pasteLayerStyleTo(id: string) {
+  function pasteLayerStyleTo(idOrIds: string | string[]) {
     if (!copiedStyle) return
-    const target = scene.cuboids.find((layer) => layer.id === id)
-    const effectiveLocked = board ? Boolean(resolveLayerEffectiveStates(scene.cuboids).get(id)?.locked) : false
-    if (!target || target.locked || effectiveLocked) return
-    updateLayer(
-      id,
-      {
-        color: [...copiedStyle.color] as Vector,
-        ...(copiedStyle.opacity !== undefined ? { opacity: copiedStyle.opacity } : {}),
-        ...(copiedStyle.widgetConfig
-          ? {
-              widgetConfig: {
-                ...target.widgetConfig,
-                ...structuredClone(copiedStyle.widgetConfig),
-              },
-            }
-          : {}),
-        ...(copiedStyle.chartOptions && target.chart
-          ? {
-              chart: {
-                ...target.chart,
-                data: {
-                  ...target.chart.data,
+    const ids = Array.isArray(idOrIds) ? idOrIds : [idOrIds]
+    const effectiveStates = board ? resolveLayerEffectiveStates(scene.cuboids) : null
+    const validTargets = ids
+      .map((id) => scene.cuboids.find((layer) => layer.id === id))
+      .filter((target): target is EditableLayer => {
+        if (!target || target.locked) return false
+        if (effectiveStates?.get(target.id)?.locked) return false
+        return true
+      })
+    if (validTargets.length === 0) return
+    const targetIdSet = new Set(validTargets.map((t) => t.id))
+    replaceScene(
+      (current) => ({
+        ...current,
+        cuboids: current.cuboids.map((target) => {
+          if (!targetIdSet.has(target.id)) return target
+          return {
+            ...target,
+            color: [...copiedStyle.color] as Vector,
+            ...(copiedStyle.opacity !== undefined ? { opacity: copiedStyle.opacity } : {}),
+            ...(copiedStyle.borderColor !== undefined ? { borderColor: copiedStyle.borderColor } : {}),
+            ...(copiedStyle.borderWidth !== undefined ? { borderWidth: copiedStyle.borderWidth } : {}),
+            ...(copiedStyle.borderRadius !== undefined ? { borderRadius: copiedStyle.borderRadius } : {}),
+            ...(copiedStyle.borderStyle !== undefined ? { borderStyle: copiedStyle.borderStyle } : {}),
+            ...(copiedStyle.fontSize !== undefined ? { fontSize: copiedStyle.fontSize } : {}),
+            ...(copiedStyle.panelBackground !== undefined ? { panelBackground: copiedStyle.panelBackground } : {}),
+            ...(copiedStyle.panelBackgroundImage !== undefined ? { panelBackgroundImage: copiedStyle.panelBackgroundImage } : {}),
+            ...(copiedStyle.panelBackgroundFillMode !== undefined ? { panelBackgroundFillMode: copiedStyle.panelBackgroundFillMode } : {}),
+            ...(copiedStyle.panelBackgroundBlur !== undefined ? { panelBackgroundBlur: copiedStyle.panelBackgroundBlur } : {}),
+            ...(copiedStyle.panelBackgroundNinePatch !== undefined ? { panelBackgroundNinePatch: copiedStyle.panelBackgroundNinePatch } : {}),
+            ...(copiedStyle.panelBackgroundNinePatchInsets !== undefined ? { panelBackgroundNinePatchInsets: [...copiedStyle.panelBackgroundNinePatchInsets] as [number, number, number, number] } : {}),
+            ...(copiedStyle.rotateX !== undefined ? { rotateX: copiedStyle.rotateX } : {}),
+            ...(copiedStyle.rotateY !== undefined ? { rotateY: copiedStyle.rotateY } : {}),
+            ...(copiedStyle.mediaStyle && target.media && copiedStyle.mediaKind === target.media.kind
+              ? {
+                  media: {
+                    ...target.media,
+                    ...structuredClone(copiedStyle.mediaStyle),
+                    srcs: target.media.srcs,
+                    srcNames: target.media.srcNames,
+                    selectedSrc: target.media.selectedSrc,
+                    coverDataUrl: target.media.coverDataUrl,
+                    ...(target.media.kind === "monitor"
+                      ? {
+                          hlsSrc: target.media.hlsSrc,
+                          rtspSrc: target.media.rtspSrc,
+                          rtmpSrc: target.media.rtmpSrc,
+                          flvSrc: target.media.flvSrc,
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+            ...(copiedStyle.controlStyle && target.control
+              ? {
+                  control: {
+                    ...target.control,
+                    ...(copiedStyle.controlStyle.boxStyle !== undefined
+                      ? { boxStyle: structuredClone(copiedStyle.controlStyle.boxStyle) as typeof target.control.boxStyle }
+                      : {}),
+                    ...(copiedStyle.controlStyle.selectStyle !== undefined
+                      ? { selectStyle: structuredClone(copiedStyle.controlStyle.selectStyle) as typeof target.control.selectStyle }
+                      : {}),
+                  },
+                }
+              : {}),
+            ...(copiedStyle.widgetConfig
+              ? {
+                  widgetConfig: {
+                    ...target.widgetConfig,
+                    ...structuredClone(copiedStyle.widgetConfig),
+                  },
+                }
+              : {}),
+            ...(copiedStyle.chartOptions && target.chart
+              ? {
                   chart: {
-                    ...(target.chart.data.chart as Record<string, unknown> | undefined),
-                    ...structuredClone(copiedStyle.chartOptions),
+                    ...target.chart,
+                    data: {
+                      ...target.chart.data,
+                      chart: {
+                        ...(target.chart.data.chart as Record<string, unknown> | undefined),
+                        ...structuredClone(copiedStyle.chartOptions),
+                      },
+                    },
                   },
-                },
-              },
-            }
-          : {}),
-        ...(copiedStyle.kitOptions && target.kit?.source
-          ? {
-              kit: {
-                ...target.kit,
-                source: {
-                  ...target.kit.source,
-                  options: {
-                    ...(target.kit.source.options as Record<string, unknown> | undefined),
-                    ...structuredClone(copiedStyle.kitOptions),
+                }
+              : {}),
+            ...(copiedStyle.kitOptions && target.kit?.source
+              ? {
+                  kit: {
+                    ...target.kit,
+                    source: {
+                      ...target.kit.source,
+                      options: {
+                        ...(target.kit.source.options as Record<string, unknown> | undefined),
+                        ...structuredClone(copiedStyle.kitOptions),
+                      },
+                    },
                   },
-                },
-              },
-            }
-          : {}),
-      },
+                }
+              : {}),
+          }
+        }),
+      }),
       "粘贴样式",
     )
-    showToast(`已粘贴样式到「${target.name ?? id}」`)
+    showToast(
+      validTargets.length === 1
+        ? `已粘贴样式到「${validTargets[0]!.name ?? validTargets[0]!.id}」`
+        : `已粘贴样式到 ${validTargets.length} 个组件`,
+    )
   }
 
-  function pasteLayerClipboard() {
+  function pasteLayerClipboard(): boolean {
     const persisted = readPersistedClipboard()
     const effectiveClipboard =
-      persisted && (!clipboard || (persisted.copiedAt ?? 0) >= (clipboard.copiedAt ?? 0))
+      persisted &&
+      (!clipboard ||
+        (persisted.copiedAt ?? 0) > (clipboard.copiedAt ?? 0) ||
+        ((persisted.copiedAt ?? 0) === (clipboard.copiedAt ?? 0) &&
+          (persisted.referencedDataSources?.length ?? 0) >= (clipboard.referencedDataSources?.length ?? 0)))
         ? persisted
         : clipboard ?? persisted
-    if (!effectiveClipboard || effectiveClipboard.layers.length === 0 || atCapacity) return
+    if (!effectiveClipboard || effectiveClipboard.layers.length === 0 || atCapacity) return false
     const currentMode: "2d" | "3d" = board ? "2d" : "3d"
     if (effectiveClipboard.mode !== currentMode) {
       setError(
@@ -9304,7 +10104,7 @@ export function SceneEditor({
           ? "二维看板图层不能粘贴 3D 模型，请先进入鲸孪生组件的 3D 模型图层"
           : "3D 模型图层不能粘贴二维看板组件，请退出 3D 编辑后再粘贴",
       )
-      return
+      return true
     }
     const pastedLayers = cloneLayersForPaste(effectiveClipboard.layers, scene.cuboids, {
       isBoard: board,
@@ -9316,33 +10116,52 @@ export function SceneEditor({
       uniqueName: uniqueLayerName,
       cloneInteractions: cloneLayerInteractions,
     })
-    if (pastedLayers.length === 0) return
+    if (pastedLayers.length === 0) return false
 
     if (shouldPromptCrossProjectDataSourcePaste(effectiveClipboard, project.id)) {
       setPendingCrossProjectPaste({ pastedLayers, payload: effectiveClipboard })
-      return
+      return true
     }
     commitPastedLayers(pastedLayers)
+    return true
   }
 
-  function pasteClipboard() {
+  function pasteClipboard(): boolean {
+    const persisted = readPersistedClipboard()
+    const persistedAt = persisted?.copiedAt ?? 0
+    if (persisted && persisted.layers.length > 0 && persistedAt > lastLocalCopyAtRef.current) {
+      return pasteLayerClipboard()
+    }
     if (lastCopyKindRef.current === "layerStyle" && copiedStyle) {
-      if (selected) pasteLayerStyleTo(selected.id)
-      return
+      const targetIds = selectedIds.length > 0 ? selectedIds : selected ? [selected.id] : []
+      if (targetIds.length > 0) {
+        pasteLayerStyleTo(targetIds)
+        return true
+      }
+      return false
     }
     if (lastCopyKindRef.current === "layerInteraction" && copiedLayerInteractions) {
-      if (selected) pasteLayerInteractionTo(selected.id)
-      return
+      if (selected) {
+        pasteLayerInteractionTo(selected.id)
+        return true
+      }
+      return false
     }
     if (lastCopyKindRef.current === "boardStyle" && copiedBoardStyle) {
-      if (!selected) pasteBoardStyle()
-      return
+      if (!selected) {
+        pasteBoardStyle()
+        return true
+      }
+      return false
     }
     if (lastCopyKindRef.current === "boardInteraction" && copiedBoardInteractions) {
-      if (!selected) pasteBoardInteraction()
-      return
+      if (!selected) {
+        pasteBoardInteraction()
+        return true
+      }
+      return false
     }
-    pasteLayerClipboard()
+    return pasteLayerClipboard()
   }
 
   function deleteSelected() {
@@ -9538,11 +10357,32 @@ export function SceneEditor({
     return out
   }
 
+  function handleSaveReading(edit: ReadingEdit) {
+    if (!editingTwinLayer) return
+    const layers = edit.newLayers
+    for (const layer of layers ?? []) {
+      layer.name = uniqueLayerName(boardScene.cuboids, layer.name || "测点组件")
+    }
+    replaceScene(current => saveReadingSettings(current, edit), "配置测点显示与报警", undefined, { addHostLayers: layers })
+    if (layers?.length) showToast(`已在看板添加 ${layers.length} 个联动组件，可退出三维编辑后调整布局`)
+  }
+
   function handleUpdateTwinScene(
     updater: (prev: TwinSceneDocument) => TwinSceneDocument,
     label = "更新三维场景",
   ) {
-    if (!editingTwinLayer) return
+    if (!editingTwinLayer) {
+      // DEF-BOARD-19: allow 2D board-level Lua 5.4 extensions (`__board__`) to persist on `board.scene.extensions`.
+      replaceScene(
+        (current) =>
+          updater({
+            ...current,
+            schemaVersion: current.schemaVersion ?? 2,
+          }) as EditableScene,
+        label,
+      )
+      return
+    }
     const transformScene = (current: EditableScene): EditableScene => {
       const curRawNodes = current.nodes ?? []
       const rawIds = new Set(curRawNodes.map((n) => n.id))
@@ -10061,7 +10901,11 @@ export function SceneEditor({
       return
     }
 
-    const moveSet = new Set(unlockedTargets.map((item) => item.id))
+    const expandedOrderIds =
+      board && !isTwinEditMode
+        ? expandLayerSelection(scene.cuboids, unlockedTargets.map((item) => item.id)).map((l) => l.id)
+        : unlockedTargets.map((item) => item.id)
+    const moveSet = new Set(expandedOrderIds)
     const cuboids = scene.cuboids.slice()
     if (effectiveAction === "top") {
       const kept = cuboids.filter((item) => !moveSet.has(item.id))
@@ -10111,6 +10955,7 @@ export function SceneEditor({
     const unlockedTargets = targets.filter(
       (layer) => !(boardEffectiveStates?.get(layer.id)?.locked ?? layer.locked),
     )
+    if (unlockedTargets.length === 0) return
     if (
       board &&
       (action === "center-h" || action === "center-v") &&
@@ -10126,46 +10971,62 @@ export function SceneEditor({
             ? [Number(parent.center[0].toFixed(3)), only.center[1], only.center[2]]
             : [only.center[0], only.center[1], Number(parent.center[2].toFixed(3))]
         replaceScene(
-          (current) => ({
-            ...current,
-            cuboids: current.cuboids.map((layer) =>
-              layer.id === only.id ? { ...layer, center: nextCenter } : layer,
-            ),
-          }),
+          (current) => {
+            const expanded = expandCentersWithPanelDescendants(
+              current.cuboids,
+              new Map([[only.id, nextCenter]]),
+              false,
+            )
+            return {
+              ...current,
+              cuboids: current.cuboids.map((layer) => {
+                const pos = expanded.get(layer.id)
+                return pos ? { ...layer, center: pos } : layer
+              }),
+            }
+          },
           action === "center-h" ? "水平居中" : "垂直居中",
         )
         return
       }
     }
-    const aligned = computeAlignedCenters(targets, action, board, boardWidth, boardHeight)
+    const aligned = computeAlignedCenters(unlockedTargets, action, board, boardWidth, boardHeight)
     if (aligned.size === 0) return
     replaceScene(
-      (current) => ({
-        ...current,
-        cuboids: current.cuboids.map((layer) => {
-          const nextCenter = aligned.get(layer.id)
-          return nextCenter ? { ...layer, center: nextCenter } : layer
-        }),
-      }),
+      (current) => {
+        const expanded = expandCentersWithPanelDescendants(current.cuboids, aligned, false)
+        return {
+          ...current,
+          cuboids: current.cuboids.map((layer) => {
+            const nextCenter = expanded.get(layer.id)
+            return nextCenter ? { ...layer, center: nextCenter } : layer
+          }),
+        }
+      },
       "对齐组件",
     )
   }
 
   function handleDistribute(action: DistributeAction) {
-    const unlockedSelected = unlockedSelectedLayers.filter((layer) => !layer.hidden)
+    const unlockedSelected = unlockedSelectedLayers.filter(
+      (layer) => !(boardEffectiveStates?.get(layer.id)?.hidden ?? layer.hidden),
+    )
     if (unlockedSelected.length < 3) return
 
     const distributed = computeDistributedCenters(unlockedSelected, action)
     if (distributed.size === 0) return
 
     replaceScene(
-      (current) => ({
-        ...current,
-        cuboids: current.cuboids.map((layer) => {
-          const nextCenter = distributed.get(layer.id)
-          return nextCenter ? { ...layer, center: nextCenter } : layer
-        }),
-      }),
+      (current) => {
+        const expanded = expandCentersWithPanelDescendants(current.cuboids, distributed, false)
+        return {
+          ...current,
+          cuboids: current.cuboids.map((layer) => {
+            const nextCenter = expanded.get(layer.id)
+            return nextCenter ? { ...layer, center: nextCenter } : layer
+          }),
+        }
+      },
       "等距排列组件",
     )
     appendLog("system", "info", `已按 ${action} 等距排列 ${distributed.size} 个组件`)
@@ -10499,6 +11360,7 @@ export function SceneEditor({
   }
 
   async function handleExportDtpj(opts: {
+    portable?: import("@/lib/portableProject").PortableOptions
     convertDynamicToStatic: boolean
     filename: string
   }): Promise<void> {
@@ -10531,6 +11393,7 @@ export function SceneEditor({
     await projectsApi.exportDtpj(project.id, {
       convertDynamicToStatic: opts.convertDynamicToStatic,
       filename: opts.filename,
+      portable: opts.portable,
       dtpjSnapshot,
     })
     recordLocalHistorySnapshot({
@@ -10649,37 +11512,38 @@ export function SceneEditor({
           const schemaBoards = await persistProjectAssets(latestBoards, uploadedAssets.current)
           latestBoards = schemaBoards
           try {
+            const uploadCoverDataUri = async (dataUri: string, filenamePrefix: string): Promise<string | undefined> => {
+              const cached = uploadedAssets.current.get(dataUri)
+              if (cached && cached.startsWith("/api/project-assets/")) return cached
+              const resp = await fetch(dataUri)
+              const blob = await resp.blob()
+              if (blob.size <= 0 || blob.size > 4 * 1024 * 1024) return undefined
+              const ext = blob.type === "image/svg+xml" ? "svg" : "webp"
+              const uploaded = await projectsApi.uploadAsset(blob, `${filenamePrefix}.${ext}`)
+              if (uploaded.url.startsWith("/api/project-assets/")) {
+                uploadedAssets.current.set(dataUri, uploaded.url)
+                return uploaded.url
+              }
+              return undefined
+            }
+            for (let bi = 0; bi < schemaBoards.length; bi += 1) {
+              const boardItem = schemaBoards[bi]
+              const boardCover = boardItem?.scene?.settings?.coverDataUrl?.trim() ?? ""
+              if (boardCover.startsWith("data:image/")) {
+                const uploadedUrl = await uploadCoverDataUri(boardCover, `board-cover-${bi}`)
+                if (uploadedUrl && boardItem?.scene?.settings) {
+                  boardItem.scene.settings.coverDataUrl = uploadedUrl
+                }
+              }
+            }
             const manualCover = schemaBoards[0]?.scene?.settings?.coverDataUrl?.trim() ?? ""
             if (manualCover.startsWith("/api/project-assets/")) {
               resolvedCoverUrl = manualCover
-            } else if (manualCover.startsWith("data:image/")) {
-              const cached = uploadedAssets.current.get(manualCover)
-              if (cached && cached.startsWith("/api/project-assets/")) {
-                resolvedCoverUrl = cached
-              } else {
-                const resp = await fetch(manualCover)
-                const blob = await resp.blob()
-                if (blob.size > 0 && blob.size <= 4 * 1024 * 1024) {
-                  const ext = blob.type === "image/svg+xml" ? "svg" : "webp"
-                  const uploaded = await projectsApi.uploadAsset(blob, `project-cover.${ext}`)
-                  if (uploaded.url.startsWith("/api/project-assets/")) {
-                    uploadedAssets.current.set(manualCover, uploaded.url)
-                    resolvedCoverUrl = uploaded.url
-                  }
-                }
-              }
             } else {
               const autoCover = captureBoardCover()
               if (autoCover.startsWith("data:image/")) {
-                const resp = await fetch(autoCover)
-                const blob = await resp.blob()
-                if (blob.size > 0 && blob.size <= 4 * 1024 * 1024) {
-                  const ext = blob.type === "image/svg+xml" ? "svg" : "webp"
-                  const uploaded = await projectsApi.uploadAsset(blob, `project-cover.${ext}`)
-                  if (uploaded.url.startsWith("/api/project-assets/")) {
-                    resolvedCoverUrl = uploaded.url
-                  }
-                }
+                const uploadedUrl = await uploadCoverDataUri(autoCover, "project-cover")
+                if (uploadedUrl) resolvedCoverUrl = uploadedUrl
               }
             }
           } catch {
@@ -10857,13 +11721,14 @@ export function SceneEditor({
     for (const target of targets) {
       if (target.locked || effectiveStates?.get(target.id)?.locked) continue
       expandedSet.add(target.id)
-      if (target.kit) {
-        const descendants = board && isBoardGroupPanel(target)
-          ? collectLayerDescendants(scene.cuboids, target.id)
-          : collectKitDescendantIds(scene.cuboids, target.id)
-        for (const descId of descendants) {
+      if (board && isBoardGroupPanel(target)) {
+        for (const descId of collectLayerDescendants(scene.cuboids, target.id)) {
           expandedSet.add(descId)
-          if (board && isBoardGroupPanel(target)) physicalDescendants.add(descId)
+          physicalDescendants.add(descId)
+        }
+      } else if (target.kit) {
+        for (const descId of collectKitDescendantIds(scene.cuboids, target.id)) {
+          expandedSet.add(descId)
         }
       }
     }
@@ -10938,22 +11803,14 @@ export function SceneEditor({
     })
   }
 
-  useEffect(() => {
-    function handleClipboardStorage(event: StorageEvent) {
-      if (event.key !== CLIPBOARD_STORAGE_KEY) return
-      setClipboard(readPersistedClipboard())
-    }
-    window.addEventListener("storage", handleClipboardStorage)
-    return () => window.removeEventListener("storage", handleClipboardStorage)
-  }, [])
-
   const activeTwinCamera = isTwinEditMode
     ? ((scene.sceneSettings?.mainCameraId
         ? scene.cameras?.find((c) => c.id === scene.sceneSettings?.mainCameraId)
         : undefined) ?? scene.cameras?.[0])
     : undefined
   const suppressEscapeForFpsPointerLock = Boolean(
-    activeTwinCamera?.kind === "fps" && activeTwinCamera.collision?.lockPointer,
+    (activeTwinCamera?.kind === "fps" || activeTwinCamera?.kind === "walk") &&
+      activeTwinCamera.collision?.lockPointer,
   )
   const lastPointerUnlockAtRef = useRef(0)
 
@@ -10986,6 +11843,21 @@ export function SceneEditor({
     suppressEscapeForFpsPointerLock,
     cancelAuthoringOnEscape,
     popSurfaceAuthoringPointOnBackspace,
+    drillUpMap2dOnBackspace: (): boolean => {
+      const target = activeEditingMap2dId
+        ? scene.cuboids.find((l) => l.id === activeEditingMap2dId)
+        : selected && isWhaleMap2dLayer(selected)
+          ? selected
+          : undefined
+      if (!target || !isWhaleMap2dLayer(target)) return false
+      const cfg = readWhaleMap2dConfig(target)
+      const rootAdcode = cfg.regionScope && cfg.regionScope !== "china" ? cfg.regionScope : "100000"
+      const isDrilled = Boolean(cfg.activeAdcode && cfg.activeAdcode !== rootAdcode)
+      if (!isDrilled) return false
+      map2dDrillTrackerRef.current.armBackDrillUp(target.id)
+      engineHostRef.current?.map2dDrillBack(target.id)
+      return true
+    },
     handleSurfaceAuthoringKey,
     exitTwin3D,
   })
@@ -11020,6 +11892,21 @@ export function SceneEditor({
       suppressEscapeForFpsPointerLock,
       cancelAuthoringOnEscape,
       popSurfaceAuthoringPointOnBackspace,
+      drillUpMap2dOnBackspace: (): boolean => {
+        const target = activeEditingMap2dId
+          ? scene.cuboids.find((l) => l.id === activeEditingMap2dId)
+          : selected && isWhaleMap2dLayer(selected)
+            ? selected
+            : undefined
+        if (!target || !isWhaleMap2dLayer(target)) return false
+        const cfg = readWhaleMap2dConfig(target)
+        const rootAdcode = cfg.regionScope && cfg.regionScope !== "china" ? cfg.regionScope : "100000"
+        const isDrilled = Boolean(cfg.activeAdcode && cfg.activeAdcode !== rootAdcode)
+        if (!isDrilled) return false
+        map2dDrillTrackerRef.current.armBackDrillUp(target.id)
+        engineHostRef.current?.map2dDrillBack(target.id)
+        return true
+      },
       handleSurfaceAuthoringKey,
       exitTwin3D,
     }
@@ -11184,12 +12071,18 @@ export function SceneEditor({
           handlers.copySelected()
           break
         }
-        case "paste":
-          event.preventDefault()
-          handlers.pasteClipboard()
+        case "paste": {
+          if (handlers.pasteClipboard()) {
+            event.preventDefault()
+          }
           break
+        }
         case "delete":
           if (event.key === "Backspace" && handlers.popSurfaceAuthoringPointOnBackspace()) {
+            event.preventDefault()
+            break
+          }
+          if (event.key === "Backspace" && handlers.drillUpMap2dOnBackspace()) {
             event.preventDefault()
             break
           }
@@ -11242,6 +12135,73 @@ export function SceneEditor({
     }
   }, [])
 
+  // 山海鲸官方文档「图片」1. 提示：在 2D 看板中 Ctrl+V 粘贴剪贴板本地图片，保持原始分辨率创建图片组件
+  const handleClipboardImagePasteRef = useRef<(file: File) => Promise<void>>(async () => {})
+  useEffect(() => {
+    handleClipboardImagePasteRef.current = async (file: File) => {
+      if (!board || atCapacity) return
+      try {
+        const record = await saveBoardMedia(file)
+        let widthPx = 200
+        let heightPx = 200
+        if (typeof createImageBitmap === "function") {
+          const bitmap = await createImageBitmap(file)
+          widthPx = Math.max(16, Math.min(3840, bitmap.width || 200))
+          heightPx = Math.max(16, Math.min(2160, bitmap.height || 200))
+          bitmap.close?.()
+        }
+        const layerId = newObjectId()
+        const nextLayer: EditableLayer = {
+          id: layerId,
+          name: uniqueLayerName(scene.cuboids, "图片"),
+          category: "media",
+          presetId: "media-image",
+          color: [1, 1, 1],
+          opacity: 1,
+          center: [0, 0, 0],
+          size: [widthPx / boardPixelsPerUnit, 1, heightPx / boardPixelsPerUnit],
+          rotation: 0,
+          rotateX: 0,
+          rotateY: 0,
+          media: {
+            ...defaultMediaState("image", [`dt-media://${record.id}`]),
+            srcNames: [record.name],
+          },
+        }
+        replaceScene(
+          (cur) => ({ ...cur, cuboids: [...cur.cuboids, nextLayer] }),
+          "粘贴本地图片",
+          layerId,
+        )
+        showToast(`已粘贴图片「${record.name}」 (${widthPx}×${heightPx}px)`)
+      } catch (cause) {
+        showToast(cause instanceof Error ? cause.message : "粘贴图片失败")
+      }
+    }
+  })
+
+  useEffect(() => {
+    function handleWindowPaste(event: ClipboardEvent) {
+      if (!shortcutHandlersRef.current.isBoard) return
+      if (isEditableTarget(event.target)) return
+      const files = Array.from(event.clipboardData?.files ?? [])
+      let imageFile = files.find((file) => file.type.startsWith("image/"))
+      if (!imageFile && event.clipboardData?.items) {
+        for (const item of Array.from(event.clipboardData.items)) {
+          if (item.kind === "file" && item.type.startsWith("image/")) {
+            imageFile = item.getAsFile() ?? undefined
+            if (imageFile) break
+          }
+        }
+      }
+      if (!imageFile) return
+      event.preventDefault()
+      void handleClipboardImagePasteRef.current(imageFile)
+    }
+    window.addEventListener("paste", handleWindowPaste)
+    return () => window.removeEventListener("paste", handleWindowPaste)
+  }, [])
+
   useEffect(() => {
     function handleWindowDragEnd() {
       pendingDragRef.current = null
@@ -11250,22 +12210,6 @@ export function SceneEditor({
     return () => window.removeEventListener("dragend", handleWindowDragEnd)
   }, [])
 
-  const engineHostRef = useRef<TwinCanvasHost | null>(null)
-  const [engineHost, setEngineHost] = useState<TwinCanvasHost | null>(null)
-  const [engineReady, setEngineReady] = useState(false)
-  const editLuaWorkerRef = useRef<LuaScriptWorkerHost | null>(null)
-  const editLuaBridgeRef = useRef<LuaExtensionBridge | null>(null)
-  const editLuaReplWorkerRef = useRef<LuaScriptWorkerHost | null>(null)
-  const editLuaReplBridgeRef = useRef<LuaExtensionBridge | null>(null)
-  const [editLuaReloadRequestTick, setEditLuaReloadRequestTick] = useState(0)
-  const pendingImmediateReloadRef = useRef(false)
-  const editLuaBoundSigsRef = useRef<Map<string, string>>(new Map())
-  const editLuaDataSigsRef = useRef<Map<string, string>>(new Map())
-  const [editEchartsOverlayLayerIds, setEditEchartsOverlayLayerIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
-  const editEchartsByScriptRef = useRef<Map<string, Set<string>>>(new Map())
-  const disposedEchartsScriptsRef = useRef<Set<string>>(new Set())
   const [initialViewportSettled, setInitialViewportSettled] = useState(false)
   const [initialBootStage, setInitialBootStage] = useState<CanvasLoadingStage>("opening")
   const handleViewportBootStatusChange = useCallback((status: EditorViewportBootStatus) => {
@@ -11276,7 +12220,7 @@ export function SceneEditor({
     if (status.ready || Boolean(status.error) || status.deferBootForPrompt) {
       setInitialViewportSettled(true)
     }
-  }, [])
+  }, [setEngineReady])
   const hasPrepassLightConflict = useMemo(() => {
     if (!isTwinEditMode || !scene.sceneSettings?.quality?.disablePrepass) return false
     const hasNodeLight = (scene.nodes ?? []).some(
@@ -11345,20 +12289,6 @@ export function SceneEditor({
     autoSaveRef.current = () => save("save", { silent: true })
   })
 
-  const effectiveProjectParams = useMemo(() => {
-    const base = projectSettings.params ?? []
-    if (!preview) return base
-    const entries = Object.entries(previewParamOverrides)
-    if (entries.length === 0) return base
-    const next = [...base]
-    for (const [key, value] of entries) {
-      const idx = next.findIndex((p) => p.key === key)
-      if (idx >= 0) next[idx] = { ...next[idx]!, value }
-      else next.push({ key, value, type: "string" })
-    }
-    return next
-  }, [preview, projectSettings.params, previewParamOverrides])
-
   const effectiveDataSources = useMemo(
     () =>
       dataSources.map((ds) => {
@@ -11383,9 +12313,28 @@ export function SceneEditor({
     [dataSources, liveSourceCache, sourceFingerprintsById, preview, previewPayloadOverrides],
   )
 
+  // Collect layers across ALL project boards (active + sibling boards + foreboard/backboard)
+  // so DataSourceModal's used-source badges and ReplaceDataSourceView cover the full project (`DEF-DATA-07`).
+  const allProjectLayers = useMemo(() => {
+    const combined: EditableLayer[] = [...scene.cuboids]
+    for (const b of boards) {
+      if (b.id === activeId && activeRole === "board") continue
+      if (Array.isArray(b.scene?.cuboids)) {
+        combined.push(...b.scene.cuboids)
+      }
+    }
+    if (foreboard && activeRole !== "fore" && Array.isArray(foreboard.scene?.cuboids)) {
+      combined.push(...foreboard.scene.cuboids)
+    }
+    if (backboard && activeRole !== "back" && Array.isArray(backboard.scene?.cuboids)) {
+      combined.push(...backboard.scene.cuboids)
+    }
+    return combined
+  }, [scene.cuboids, boards, foreboard, backboard, activeId, activeRole])
+
   const usedSourceTableKeys = useMemo(
-    () => collectUsedSourceTableKeys(scene.cuboids, effectiveDataSources, dataConditions),
-    [scene.cuboids, effectiveDataSources, dataConditions],
+    () => collectUsedSourceTableKeys(allProjectLayers, effectiveDataSources, dataConditions),
+    [allProjectLayers, effectiveDataSources, dataConditions],
   )
 
   const resolvedTablesBySourceId = useMemo(() => {
@@ -11401,25 +12350,7 @@ export function SceneEditor({
       if (!hasPreviewOverride && liveMatches && live?.tables?.length) {
         map.set(ds.id, live.tables)
       } else {
-        let payload: unknown = ds.config?.cachedData
-        if (payload === undefined && ds.sampleJson) {
-          const conn = ds.connectorType ?? ds.type
-          const trimmed = ds.sampleJson.trim()
-          if (conn === "csv" && trimmed && !trimmed.startsWith("[") && !trimmed.startsWith("{")) {
-            payload = parseCsvTextLocal(
-              ds.sampleJson,
-              typeof ds.config?.delimiter === "string" && ds.config.delimiter ? ds.config.delimiter : ",",
-              ds.config?.headerRow !== false,
-            )
-          } else {
-            try {
-              payload = JSON.parse(ds.sampleJson)
-            } catch {
-              payload = []
-            }
-          }
-        }
-        map.set(ds.id, parsePayloadToTables(payload ?? [], ds))
+        map.set(ds.id, resolveStaticSourceTables(ds))
       }
     }
     return map
@@ -11450,12 +12381,18 @@ export function SceneEditor({
     if (activeChartLayer?.chart) {
       const cd = activeChartLayer.chart.data as Record<string, unknown>
       if (cd.sourceMode === "public" || cd.dataSourceMode === "public") {
+        const rawPubId = typeof cd.publicSourceId === "string" && cd.publicSourceId ? cd.publicSourceId : undefined
         const effSrcId =
-          typeof cd.publicSourceId === "string" && cd.publicSourceId && resolvedTablesBySourceId.has(cd.publicSourceId)
-            ? cd.publicSourceId
+          rawPubId &&
+          (resolvedTablesBySourceId.has(rawPubId) || effectiveDataSources.some((d) => d.id === rawPubId))
+            ? rawPubId
             : effectiveDataSources[0]?.id
+        const ds = effSrcId ? effectiveDataSources.find((d) => d.id === effSrcId) : undefined
         const tables = effSrcId ? resolvedTablesBySourceId.get(effSrcId) : undefined
-        const table = (typeof cd.publicTableId === "string" ? tables?.find((t) => t.id === cd.publicTableId) : undefined) ?? tables?.[0]
+        const pubTableId = typeof cd.publicTableId === "string" ? cd.publicTableId : undefined
+        const table =
+          (tables?.length ? findResolvedTableByIdOrName(tables, pubTableId, ds) : undefined) ??
+          (ds ? findResolvedTableByIdOrName(resolveStaticSourceTables(ds), pubTableId, ds) : undefined)
         if (table) rows = table.rows
       } else if (Array.isArray(cd.rows)) {
         rows = cd.rows.filter(
@@ -11464,7 +12401,10 @@ export function SceneEditor({
       }
     }
     if (rows.length === 0 && effectiveDataSources[0]) {
-      rows = resolvedTablesBySourceId.get(effectiveDataSources[0].id)?.[0]?.rows ?? []
+      rows =
+        resolvedTablesBySourceId.get(effectiveDataSources[0].id)?.[0]?.rows ??
+        resolveStaticSourceTables(effectiveDataSources[0])[0]?.rows ??
+        []
     }
 
     if (stateMode !== "default" || stateConfigsObj[stateMode]?.locked) {
@@ -11503,71 +12443,126 @@ export function SceneEditor({
     boundRowsByNode,
     hasActiveTwinTweens,
   } = useMemo(() => {
-    void twinTweenTick
     const missing = new Set<string>()
     const linkedMap = new Map<string, number[]>()
     const nextCuboids =
       scene.cuboids.length === 0
         ? scene.cuboids
         : scene.cuboids.map((layer) => {
-      const layerRows = extractLayerRowsForStateEval(
-        layer,
-        defaultStateRows,
-        effectiveDataSources,
-        resolvedTablesBySourceId,
-      )
-      const layerStateId = resolveLayerEffectiveStateId({
+      const res = resolveLayerWithStateAndHydration({
         layer,
         boardStateId: effectiveStateMode,
-        conditionContext,
-        rows: layerRows,
         preferEditorActiveState: true,
-      })
-      if (!layer.chart) {
-        const hydrated =
-          layer.category === "map"
-            ? hydrateWhaleMap2dLayerData(layer, {
-                dataSources: effectiveDataSources,
-                resolvedTablesBySourceId,
-                linkageSelections,
-                conditionContext,
-              })
-            : resolveLinkedImageLayer(
-                layer,
-                linkageSelections,
-                scene.cuboids,
-                effectiveDataSources,
-                resolvedTablesBySourceId,
-              )
-        const withState = resolveStateLayer(hydrated, layerStateId)
-        return evaluateOptionRoleOverrides(withState, {
-          dataSources: effectiveDataSources,
-          resolvedTablesBySourceId,
-          dataConditions,
-          conditionContext,
-          layerRows,
-        })
-      }
-      const resolved = resolveLayerChartState(layer, {
+        defaultStateRows,
         dataSources: effectiveDataSources,
         resolvedTablesBySourceId,
-        dataConditions,
-        projectParams: projectSettings.params ?? [],
-        linkageSelections,
-        allLayers: scene.cuboids,
-      })
-      if (resolved.missingRequiredSlots) missing.add(layer.id)
-      if (resolved.linked && resolved.linked.length > 0) linkedMap.set(layer.id, resolved.linked)
-      const withState = resolveStateLayer({ ...layer, chart: resolved.chartState }, layerStateId)
-      return evaluateOptionRoleOverrides(withState, {
-        dataSources: effectiveDataSources,
-        resolvedTablesBySourceId,
-        dataConditions,
         conditionContext,
-        layerRows,
+        hydrateLayer: (stateLayer) => {
+          if (stateLayer.chart) {
+            const resolved = resolveLayerChartState(stateLayer, {
+              dataSources: effectiveDataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              projectParams: projectSettings.params ?? [],
+              linkageSelections,
+              allLayers: scene.cuboids,
+            })
+            return {
+              layer: { ...stateLayer, chart: resolved.chartState },
+              effectiveRows: resolved.resolvedRows,
+              alreadyFiltered: true,
+              missingRequiredSlots: resolved.missingRequiredSlots,
+              linked: resolved.linked,
+            }
+          }
+          const withKitData = stateLayer.kit
+            ? hydrateKitLayerPublicData(stateLayer, effectiveDataSources, resolvedTablesBySourceId, conditionContext)
+            : stateLayer
+          if (withKitData.category === "map") {
+            const mapCtx = {
+              dataSources: effectiveDataSources,
+              resolvedTablesBySourceId,
+              linkageSelections,
+              conditionContext,
+            }
+            const mapHydrated = hydrateWhaleMap2dLayerData(withKitData, mapCtx)
+            const mapBindings = readWhaleMap2dConfig(mapHydrated).dataBindings
+            const hasMapBindings = Boolean(
+              mapBindings &&
+                Object.values(mapBindings).some((v) => typeof v === "string" && v.trim().length > 0),
+            )
+            if (hasMapBindings) {
+              return {
+                layer: mapHydrated,
+                effectiveRows: extractWhaleMap2dEffectiveRows(mapHydrated, mapCtx),
+                alreadyFiltered: true,
+              }
+            }
+            const rawRows = extractLayerRowsForStateEval(
+              mapHydrated,
+              defaultStateRows,
+              effectiveDataSources,
+              resolvedTablesBySourceId,
+            )
+            const filteredRows = applyWidgetConfigRowFilter(mapHydrated, rawRows, {
+              dataSources: effectiveDataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              conditionContext,
+            })
+            return {
+              layer: mapHydrated,
+              effectiveRows: [...filteredRows],
+              alreadyFiltered: true,
+            }
+          }
+          const withLinkedImg = resolveLinkedImageLayer(
+            withKitData,
+            linkageSelections,
+            scene.cuboids,
+            effectiveDataSources,
+            resolvedTablesBySourceId,
+          )
+          const hydrated = resolveLinkedTableLayer(withLinkedImg, linkageSelections, scene.cuboids)
+          const rawRows = extractLayerRowsForStateEval(
+            hydrated,
+            defaultStateRows,
+            effectiveDataSources,
+            resolvedTablesBySourceId,
+          )
+          const { rows: linkageFilteredRows } = filterNonChartRowsByLinkage(
+            hydrated,
+            rawRows,
+            linkageSelections,
+            scene.cuboids,
+          )
+          const filteredRows = applyWidgetConfigRowFilter(hydrated, linkageFilteredRows, {
+            dataSources: effectiveDataSources,
+            resolvedTablesBySourceId,
+            dataConditions,
+            conditionContext,
+          })
+          return {
+            layer: hydrated,
+            effectiveRows: [...filteredRows],
+            alreadyFiltered: true,
+          }
+        },
+        evaluateOptionRoles: (hydratedLayer, effectiveRows, alreadyFiltered, layerConditionContext) =>
+          evaluateOptionRoleOverrides(hydratedLayer, {
+            dataSources: effectiveDataSources,
+            resolvedTablesBySourceId,
+            dataConditions,
+            conditionContext: layerConditionContext,
+            layerRows: effectiveRows,
+            layerRowsAlreadyFiltered: alreadyFiltered,
+          }),
       })
+      if (res.missingRequiredSlots) missing.add(layer.id)
+      if (res.linked && res.linked.length > 0) linkedMap.set(layer.id, res.linked)
+      return res.layer
     })
-    const twinRes = resolveSceneWithTwinDataBindings(
+    const twinRes = resolveSceneWithTwinDataBindingsForSession(
       {
         ...scene,
         ...(resolvedEditorBoardView.background !== undefined
@@ -11583,7 +12578,8 @@ export function SceneEditor({
         linkageSelections,
         allLayers: nextCuboids,
       },
-      twinTweenStateRef.current,
+      twinTweenSessionId,
+      twinTweenTick,
     )
     const fluidAppliedScene =
       board && !isTwinEditMode && resolvedEditorBoardView.settings.layoutMode === "fluid"
@@ -11602,8 +12598,9 @@ export function SceneEditor({
       boundRowsByNode: twinRes.boundRowsByNode,
       hasActiveTwinTweens: twinRes.activeTweens,
     }
-  }, [scene, board, isTwinEditMode, resolvedEditorBoardView, effectiveDataSources, resolvedTablesBySourceId, dataConditions, projectSettings.params, linkageSelections, effectiveStateMode, conditionContext, defaultStateRows, twinTweenTick])
+  }, [scene, board, isTwinEditMode, resolvedEditorBoardView, effectiveDataSources, resolvedTablesBySourceId, dataConditions, projectSettings.params, linkageSelections, effectiveStateMode, conditionContext, defaultStateRows, twinTweenSessionId, twinTweenTick])
 
+  const resolvedSceneCuboids = resolvedScene.cuboids
   const twinUiScene = useMemo(() => {
     if (!isTwinEditMode) return scene
     const hasDataParticles = (resolvedScene.nodes ?? []).some(
@@ -11624,8 +12621,11 @@ export function SceneEditor({
     )
   }, [preview, previewActiveBoardId, boards, active])
 
+  const [previewAlarmBook, setPreviewAlarmBook] = useState<AlarmBook>(() => new Map())
+  const storedPreviewAlarms = useMemo(() => preview ? readAlarmHistory(project.id, "preview") : undefined, [preview, project.id])
   const {
     resolvedPreviewBoards,
+    nextAlarmBook,
     resolvedPreviewForeboard,
     resolvedPreviewBackboard,
     previewLinkedByLayerMap,
@@ -11634,21 +12634,20 @@ export function SceneEditor({
     previewBoundRowsByNode,
     hasActivePreviewTwinTweens,
   } = useMemo(() => {
-    void twinTweenTick
     const linkedMap = new Map<string, number[]>()
     if (!preview) {
       return {
+        nextAlarmBook: previewAlarmBook.size ? new Map() : previewAlarmBook,
         resolvedPreviewBoards: previewBoards,
         resolvedPreviewForeboard: serializedForeboard,
         resolvedPreviewBackboard: serializedBackboard,
         previewLinkedByLayerMap: linkedMap,
-        previewLookupLayers: resolvedScene.cuboids,
+        previewLookupLayers: resolvedSceneCuboids,
         previewResolvedBoard: null as EditableBoard | null,
         previewBoundRowsByNode: new Map<string, Row[]>(),
         hasActivePreviewTwinTweens: false,
       }
     }
-    let previewTweens = false
     const applyPreviewNodePatches = (
       nodes: TwinSceneNode[] | undefined,
       slotPrefix?: string,
@@ -11656,11 +12655,8 @@ export function SceneEditor({
       if (!nodes || nodes.length === 0) return nodes
       let mutated = false
       const next = nodes.map((n) => {
-        const direct = previewLayerPatches[n.id]
-        const scoped = slotPrefix ? previewLayerPatches[`${slotPrefix}::${n.id}`] : undefined
-        const sourceId = typeof n.props?.sourceLayerId === "string" ? n.props.sourceLayerId : undefined
-        const paired = sourceId ? previewLayerPatches[sourceId] : undefined
-        const hiddenVal = scoped?.hidden ?? direct?.hidden ?? paired?.hidden
+        const key = slotPrefix ? `${slotPrefix}::${n.id}` : n.id
+        const hiddenVal = previewLayerPatches[key]?.hidden
         if (hiddenVal === undefined) return n
         const nextVisible = !hiddenVal
         if ((n.visible !== false) === nextVisible) return n
@@ -11689,75 +12685,140 @@ export function SceneEditor({
     }
     const resolveBoard = (
       b: EditableBoard,
-    ): { board: EditableBoard; boundRowsByNode: Map<string, Row[]> } => {
+    ): {
+      board: EditableBoard
+      boundRowsByNode: Map<string, Row[]>
+      alarmEvents: readonly AlarmEvent[]
+      activeTweens: boolean
+    } => {
       const patchedCuboids = b.scene.cuboids.map(applyPreviewPatch)
       const patchedTopNodes = applyPreviewNodePatches(b.scene.nodes)
       const resolvedCuboids = patchedCuboids.map((layer) => {
-        const layerRows = extractLayerRowsForStateEval(
-          layer,
-          defaultStateRows,
-          effectiveDataSources,
-          resolvedTablesBySourceId,
-        )
-        const layerStateMode = resolveLayerEffectiveStateId({
+        const res = resolveLayerWithStateAndHydration({
           layer,
           boardStateId: effectiveStateMode,
           manualLayerStateId: previewLayerStateOverrides[layer.id],
-          conditionContext,
-          rows: layerRows,
-        })
-        if (!layer.chart) {
-          const hydrated =
-            layer.category === "map"
-              ? hydrateWhaleMap2dLayerData(layer, {
-                  dataSources: effectiveDataSources,
-                  resolvedTablesBySourceId,
-                  linkageSelections,
-                  conditionContext,
-                })
-              : resolveLinkedImageLayer(
-                  layer,
-                  linkageSelections,
-                  patchedCuboids,
-                  effectiveDataSources,
-                  resolvedTablesBySourceId,
-                )
-          const withState = resolveStateLayer(hydrated, layerStateMode)
-          return evaluateOptionRoleOverrides(withState, {
-            dataSources: effectiveDataSources,
-            resolvedTablesBySourceId,
-            dataConditions,
-            conditionContext,
-            layerRows,
-          })
-        }
-        const resolved = resolveLayerChartState(layer, {
+          defaultStateRows,
           dataSources: effectiveDataSources,
           resolvedTablesBySourceId,
-          dataConditions,
-          projectParams: effectiveProjectParams,
-          linkageSelections,
-          allLayers: patchedCuboids,
-          rowCarouselTick,
-        })
-        if (resolved.linked && resolved.linked.length > 0) linkedMap.set(layer.id, resolved.linked)
-        const withState = resolveStateLayer({ ...layer, chart: resolved.chartState }, layerStateMode)
-        return evaluateOptionRoleOverrides(withState, {
-          dataSources: effectiveDataSources,
-          resolvedTablesBySourceId,
-          dataConditions,
           conditionContext,
-          layerRows,
+          hydrateLayer: (stateLayer) => {
+            if (stateLayer.chart) {
+              const resolved = resolveLayerChartState(stateLayer, {
+                dataSources: effectiveDataSources,
+                resolvedTablesBySourceId,
+                dataConditions,
+                projectParams: effectiveProjectParams,
+                linkageSelections,
+                allLayers: patchedCuboids,
+                rowCarouselTick,
+              })
+              return {
+                layer: { ...stateLayer, chart: resolved.chartState },
+                effectiveRows: resolved.resolvedRows,
+                alreadyFiltered: true,
+                missingRequiredSlots: resolved.missingRequiredSlots,
+                linked: resolved.linked,
+              }
+            }
+            const withKitData = stateLayer.kit
+              ? hydrateKitLayerPublicData(stateLayer, effectiveDataSources, resolvedTablesBySourceId, conditionContext)
+              : stateLayer
+            if (withKitData.category === "map") {
+              const mapCtx = {
+                dataSources: effectiveDataSources,
+                resolvedTablesBySourceId,
+                linkageSelections,
+                conditionContext,
+              }
+              const mapHydrated = hydrateWhaleMap2dLayerData(withKitData, mapCtx)
+              const mapBindings = readWhaleMap2dConfig(mapHydrated).dataBindings
+              const hasMapBindings = Boolean(
+                mapBindings &&
+                  Object.values(mapBindings).some((v) => typeof v === "string" && v.trim().length > 0),
+              )
+              if (hasMapBindings) {
+                return {
+                  layer: mapHydrated,
+                  effectiveRows: extractWhaleMap2dEffectiveRows(mapHydrated, mapCtx),
+                  alreadyFiltered: true,
+                }
+              }
+              const rawRows = extractLayerRowsForStateEval(
+                mapHydrated,
+                defaultStateRows,
+                effectiveDataSources,
+                resolvedTablesBySourceId,
+              )
+              const filteredRows = applyWidgetConfigRowFilter(mapHydrated, rawRows, {
+                dataSources: effectiveDataSources,
+                resolvedTablesBySourceId,
+                dataConditions,
+                conditionContext,
+              })
+              return {
+                layer: mapHydrated,
+                effectiveRows: [...filteredRows],
+                alreadyFiltered: true,
+              }
+            }
+            const withLinkedImg = resolveLinkedImageLayer(
+              withKitData,
+              linkageSelections,
+              patchedCuboids,
+              effectiveDataSources,
+              resolvedTablesBySourceId,
+            )
+            const hydrated = resolveLinkedTableLayer(withLinkedImg, linkageSelections, patchedCuboids)
+            const rawRows = extractLayerRowsForStateEval(
+              hydrated,
+              defaultStateRows,
+              effectiveDataSources,
+              resolvedTablesBySourceId,
+            )
+            const { rows: linkageFilteredRows } = filterNonChartRowsByLinkage(
+              hydrated,
+              rawRows,
+              linkageSelections,
+              patchedCuboids,
+            )
+            const filteredRows = applyWidgetConfigRowFilter(hydrated, linkageFilteredRows, {
+              dataSources: effectiveDataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              conditionContext,
+            })
+            return {
+              layer: hydrated,
+              effectiveRows: [...filteredRows],
+              alreadyFiltered: true,
+            }
+          },
+          evaluateOptionRoles: (hydratedLayer, effectiveRows, alreadyFiltered, layerConditionContext) =>
+            evaluateOptionRoleOverrides(hydratedLayer, {
+              dataSources: effectiveDataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              conditionContext: layerConditionContext,
+              layerRows: effectiveRows,
+              layerRowsAlreadyFiltered: alreadyFiltered,
+            }),
         })
+        if (res.linked && res.linked.length > 0) linkedMap.set(layer.id, res.linked)
+        return res.layer
       })
-      const baseBoardSettings = { ...DEFAULT_BOARD_SETTINGS, ...b.scene.settings }
+      const baseBoardSettings = {
+        ...DEFAULT_BOARD_SETTINGS,
+        ...b.scene.settings,
+        ...b.settings,
+      }
       const previewBoardView = resolveBoardStateView(
         baseBoardSettings,
         b.scene.background,
         effectiveStateMode,
         allBoardStateOverrides[b.id],
       )
-      const twinRes = resolveSceneWithTwinDataBindings(
+      const twinRes = resolveSceneWithTwinDataBindingsForSession(
         {
           ...b.scene,
           ...(patchedTopNodes ? { nodes: patchedTopNodes } : {}),
@@ -11772,32 +12833,32 @@ export function SceneEditor({
           projectParams: effectiveProjectParams,
           linkageSelections,
           allLayers: resolvedCuboids,
+          alarmEvents: previewAlarmBook.get(b.id) ?? recoverAlarmEvents(storedPreviewAlarms?.get(b.id), b.scene),
         },
-        twinTweenStateRef.current,
+        twinTweenSessionId,
+        twinTweenTick,
       )
-      if (twinRes.activeTweens) previewTweens = true
       const bSettings = previewBoardView.settings
-      const fluidScene =
-        bSettings.layoutMode === "fluid"
-          ? {
-              ...twinRes.scene,
-              cuboids: applyFluidBoardLayout(twinRes.scene.cuboids, bSettings),
-            }
-          : twinRes.scene
-      const groupScene = { ...fluidScene, cuboids: applyFluidGroupLayouts(fluidScene.cuboids, bSettings.widthPx, bSettings.heightPx) }
       return {
         board: {
           ...b,
           settings: bSettings,
-          scene: groupScene,
+          scene: twinRes.scene,
         },
         boundRowsByNode: twinRes.boundRowsByNode,
+        alarmEvents: twinRes.alarmEvents,
+        activeTweens: twinRes.activeTweens,
       }
     }
     const nextEditableEntries = boards.map(resolveBoard)
     const nextEditable = nextEditableEntries.map((entry) => entry.board)
     const resolvedForeEntry = foreboard ? resolveBoard(foreboard) : null
     const resolvedBackEntry = backboard ? resolveBoard(backboard) : null
+    const entries = [...nextEditableEntries, resolvedForeEntry, resolvedBackEntry]
+    const updates = entries.flatMap(entry =>
+      entry?.alarmEvents.length && entry.alarmEvents !== previewAlarmBook.get(entry.board.id)
+        ? [[entry.board.id, entry.alarmEvents] as const] : [])
+    const nextAlarmBook = updates.length ? new Map([...previewAlarmBook, ...updates]) : previewAlarmBook
     const nextForeboard = resolvedForeEntry?.board ?? null
     const nextBackboard = resolvedBackEntry?.board ?? null
     const activeResolvedEntry =
@@ -11820,6 +12881,7 @@ export function SceneEditor({
       ...(nextBackboard?.scene.cuboids ?? []),
     ]
     return {
+      nextAlarmBook,
       resolvedPreviewBoards: toProjectBoards(nextEditable, nextForeboard, nextBackboard),
       resolvedPreviewForeboard: nextForeboard ? (toProjectBoards([nextForeboard])[0] ?? null) : null,
       resolvedPreviewBackboard: nextBackboard ? (toProjectBoards([nextBackboard])[0] ?? null) : null,
@@ -11827,9 +12889,26 @@ export function SceneEditor({
       previewLookupLayers: lookupLayers,
       previewResolvedBoard: activeResolved,
       previewBoundRowsByNode: mergedPreviewBoundRowsByNode,
-      hasActivePreviewTwinTweens: previewTweens,
+      hasActivePreviewTwinTweens: entries.some(entry => entry?.activeTweens),
     }
-  }, [preview, previewBoards, serializedForeboard, serializedBackboard, resolvedScene.cuboids, boards, foreboard, backboard, currentPreviewEditableBoard.id, previewLayerPatches, previewLayerStateOverrides, effectiveDataSources, resolvedTablesBySourceId, dataConditions, effectiveProjectParams, linkageSelections, effectiveStateMode, conditionContext, defaultStateRows, allBoardStateOverrides, rowCarouselTick, twinTweenTick])
+  }, [preview, previewAlarmBook, storedPreviewAlarms, previewBoards, serializedForeboard, serializedBackboard, resolvedSceneCuboids, boards, foreboard, backboard, currentPreviewEditableBoard.id, previewLayerPatches, previewLayerStateOverrides, effectiveDataSources, resolvedTablesBySourceId, dataConditions, effectiveProjectParams, linkageSelections, effectiveStateMode, conditionContext, defaultStateRows, allBoardStateOverrides, rowCarouselTick, twinTweenSessionId, twinTweenTick])
+
+  // Reconcile only event transitions, before the user can acknowledge a new alarm.
+  if (nextAlarmBook !== previewAlarmBook) setPreviewAlarmBook(nextAlarmBook)
+
+  useEffect(() => {
+    if (preview && !writeAlarmHistory(project.id, "preview", nextAlarmBook)) {
+      const warning = window.requestAnimationFrame(() => showToast("本机存储不可用，报警记录仅保留在本次预览。"))
+      return () => window.cancelAnimationFrame(warning)
+    }
+  }, [preview, project.id, nextAlarmBook, showToast])
+
+  const readingClock = [scene, currentPreviewEditableBoard.scene, foreboard?.scene, backboard?.scene].some(needsReadingClock)
+  useEffect(() => {
+    if (!readingClock) return
+    const timer = window.setInterval(() => setTwinTweenTick(tick => tick + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [readingClock])
 
   useEffect(() => {
     if (!hasActiveTwinTweens && !hasActivePreviewTwinTweens) return
@@ -11855,10 +12934,14 @@ export function SceneEditor({
     return () => window.clearInterval(timer)
   }, [preview, currentPreviewEditableBoard.scene, foreboard?.scene, backboard?.scene])
 
-  const effectiveProjectParamsRef = useRef(effectiveProjectParams)
   useEffect(() => {
     effectiveProjectParamsRef.current = effectiveProjectParams
-  }, [effectiveProjectParams])
+    const dict: Record<string, string> = {}
+    for (const p of effectiveProjectParams) {
+      if (p.key) dict[p.key] = String(p.value ?? "")
+    }
+    engineHostRef.current?.setProjectParams(dict)
+  }, [effectiveProjectParams, engineHost])
 
   useEffect(() => {
     if (!preview) return
@@ -11920,18 +13003,18 @@ export function SceneEditor({
     }
   }, [preview, currentPreviewEditableBoard.scene.cuboids, foreboard, backboard, effectiveDataSources, resolvedTablesBySourceId, dataConditions])
 
-  const lastChartElementKeyRef = useRef<Map<string, string>>(new Map())
-  const recentChartLayerClickRef = useRef<Set<string>>(new Set())
   const updateLayerRef = useRef(updateLayer)
-  updateLayerRef.current = updateLayer
   const previewLookupLayersRef = useRef(previewLookupLayers)
-  previewLookupLayersRef.current = previewLookupLayers
   const previewLayerPatchesRef = useRef(previewLayerPatches)
-  previewLayerPatchesRef.current = previewLayerPatches
   const previewLookupNodesRef = useRef<TwinSceneNode[]>(
     previewResolvedBoard?.scene.nodes ?? scene.nodes ?? [],
   )
-  previewLookupNodesRef.current = previewResolvedBoard?.scene.nodes ?? scene.nodes ?? []
+  useLayoutEffect(() => {
+    updateLayerRef.current = updateLayer
+    previewLookupLayersRef.current = previewLookupLayers
+    previewLayerPatchesRef.current = previewLayerPatches
+    previewLookupNodesRef.current = previewResolvedBoard?.scene.nodes ?? scene.nodes ?? []
+  })
 
   const makeChartInteractionCallbacks = useCallback(() => ({
     switchState: (stateId: string, targetLayerId?: string) => {
@@ -11950,40 +13033,32 @@ export function SceneEditor({
     getLayer: (targetId: string) => {
       const direct = previewLookupLayersRef.current.find((l) => l.id === targetId)
       if (direct) return direct
-      const sepIdx = targetId.indexOf("::")
-      const slotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
-      const nodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
-      const patches = previewLayerPatchesRef.current
-      const patchHidden = patches[targetId]?.hidden ?? patches[nodeId]?.hidden
-      if (patchHidden !== undefined) {
-        return { id: targetId, hidden: patchHidden } as EditableLayer
-      }
-      const searchLayers = previewLookupLayersRef.current
-      if (slotId) {
-        const slot = searchLayers.find((l) => l.id === slotId)
-        const hit = slot?.twinScene?.nodes?.find((n) => n.id === nodeId)
-        if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
-      } else {
-        for (const l of searchLayers) {
-          const hit = l.twinScene?.nodes?.find((n) => n.id === nodeId)
-          if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
-        }
-        const topHit = previewLookupNodesRef.current.find((n) => n.id === nodeId)
-        if (topHit) return { id: targetId, hidden: topHit.visible === false } as EditableLayer
-      }
-      return undefined
+      const hit = findInteractionNode(previewLookupLayersRef.current, targetId, previewLookupNodesRef.current)
+      if (!hit) return undefined
+      const hidden = previewLayerPatchesRef.current[hit.target]?.hidden ?? (hit.node.visible === false)
+      return { id: targetId, hidden } as EditableLayer
     },
     updateLayer: (targetId: string, patch: Partial<Omit<EditableLayer, "id">>) => {
       if (preview) {
+        const layers = previewLookupLayersRef.current
+        const key = patch.hidden === undefined || layers.some(layer => layer.id === targetId)
+          ? targetId : findInteractionNode(layers, targetId, previewLookupNodesRef.current)?.target
+        if (!key) return
         setPreviewLayerPatches((prev) => {
-          const existing = prev[targetId] ?? {}
+          const existing = prev[key] ?? {}
           return {
             ...prev,
-            [targetId]: {
+            [key]: {
               ...existing,
               ...patch,
               ...(patch.widgetConfig || existing.widgetConfig
                 ? { widgetConfig: { ...existing.widgetConfig, ...patch.widgetConfig } }
+                : {}),
+              ...(patch.kit || existing.kit
+                ? { kit: { ...existing.kit, ...patch.kit } as EditableLayer["kit"] }
+                : {}),
+              ...(patch.control || existing.control
+                ? { control: { ...existing.control, ...patch.control } as EditableLayer["control"] }
                 : {}),
             },
           }
@@ -12091,11 +13166,25 @@ export function SceneEditor({
         rule,
       })
     },
-  }), [boards, preview])
+  }), [
+    boards,
+    preview,
+    setPreviewLayerStateOverrides,
+    setStateMode,
+    setPreviewLayerPatches,
+    setPreviewActiveBoardId,
+    setActiveId,
+    setPreviewParamOverrides,
+    setProjectSettings,
+    setPreviewPayloadOverrides,
+    setDataSources,
+    setLiveSourceCache,
+  ])
 
   const shouldDeferRuleToHost = useCallback((rule: InteractionRule, _eventLayerId: string) => {
     if (!preview) return false
     return (
+      rule.action === VIEW_ACTION ||
       rule.action === "show-layer" ||
       rule.action === "hide-layer" ||
       rule.action === "toggle-layer" ||
@@ -12184,12 +13273,19 @@ export function SceneEditor({
           !shouldDeferRuleToHost(rule, event.layerId) &&
           !(alreadyRanLayerClick && rule.trigger === "click" && rule.chartClickObject !== "element"),
       )
-      const callbacks = makeChartInteractionCallbacks()
+      const callbacks = makeChartInteractionCallbacksRef.current?.()
+      if (!callbacks) return
       void executeInteractionRulesWithOrder(matched, (rule) => {
         executeChartInteractionAction(rule, event, callbacks, { cancelled })
       })
     },
-    [preview, makeChartInteractionCallbacks, shouldDeferRuleToHost],
+    [
+      preview,
+      shouldDeferRuleToHost,
+      setLinkageSelections,
+      setPreviewParamOverrides,
+      setProjectSettings,
+    ],
   )
 
   const handleChartElementCancel = useCallback(
@@ -12208,24 +13304,31 @@ export function SceneEditor({
         event.categories ?? event.category,
         true,
       ).filter((rule) => !shouldDeferRuleToHost(rule, event.layerId))
-      const callbacks = makeChartInteractionCallbacks()
+      const callbacks = makeChartInteractionCallbacksRef.current?.()
+      if (!callbacks) return
       void executeInteractionRulesWithOrder(matched, (rule) => {
         executeChartInteractionAction(rule, event, callbacks, { cancelled: true })
       })
     },
-    [makeChartInteractionCallbacks, shouldDeferRuleToHost],
+    [shouldDeferRuleToHost],
   )
 
   const handleChartLayerClick = useCallback(
     (event: { layerId: string; value?: string }) => {
       if (!preview) return
       const layer = previewLookupLayersRef.current.find((item) => item.id === event.layerId)
-      if (!layer || !layer.chart) return
+      if (!layer) return
+      const now = Date.now()
+      const owner = [currentPreviewEditableBoard, foreboard, backboard].find(board =>
+        board?.scene.cuboids.some(l => l.id === event.layerId))
+      if (owner) setPreviewAlarmBook(current => acknowledgeAlarms(current, event.layerId, now, owner.id))
+      if (!layer.chart) return
       recentChartLayerClickRef.current.add(event.layerId)
       queueMicrotask(() => {
         recentChartLayerClickRef.current.delete(event.layerId)
       })
-      const callbacks = makeChartInteractionCallbacks()
+      const callbacks = makeChartInteractionCallbacksRef.current?.()
+      if (!callbacks) return
       const matched = matchChartComponentClickRules(layer, callbacks.getLayer)
       if (matched.length === 0) return
       const payload = {
@@ -12238,7 +13341,7 @@ export function SceneEditor({
         executeChartInteractionAction(rule, payload, callbacks)
       })
     },
-    [preview, makeChartInteractionCallbacks],
+    [preview, currentPreviewEditableBoard, foreboard, backboard],
   )
 
   const deleteConfirmTargetNames = (deleteConfirmIds ?? []).map((id) => {
@@ -12284,12 +13387,9 @@ export function SceneEditor({
     }
   }, [baseViewportTarget, editEchartsOverlayLayerIds, preview])
 
-  const editLuaBundle = useMemo(() => {
-    if (preview) {
-      return { sources: [], scriptMeta: {} as Record<string, LuaExtensionScriptMeta> }
-    }
-    return collectLua54ExtensionScriptsFromScene(resolvedScene, { extensionsOnly: true })
-  }, [preview, resolvedScene])
+  const editLuaBundle = preview
+    ? { sources: [], scriptMeta: {} as Record<string, LuaExtensionScriptMeta> }
+    : collectLua54ExtensionScriptsFromScene(resolvedScene, { extensionsOnly: true })
   const editLuaSourcesKey = useMemo(() => {
     if (editLuaBundle.sources.length === 0) return ""
     return JSON.stringify(
@@ -12357,20 +13457,19 @@ export function SceneEditor({
       window.removeEventListener("dt:lua-ext-reload", onReload)
     }
   }, [appendLog])
-  const editLuaBundleRef = useRef(editLuaBundle)
-  editLuaBundleRef.current = editLuaBundle
-  const resolvedSceneRef = useRef(resolvedScene)
-  resolvedSceneRef.current = resolvedScene
   const boundRowsByNodeRef = useRef(boundRowsByNode)
-  boundRowsByNodeRef.current = boundRowsByNode
   const editingBoardRef = useRef(editingBoard)
-  editingBoardRef.current = editingBoard
   const projectNameRef = useRef(name)
-  projectNameRef.current = name
-  const projectParamsRef = useRef(projectSettings.params)
-  projectParamsRef.current = projectSettings.params
-  const makeChartInteractionCallbacksRef = useRef(makeChartInteractionCallbacks)
-  makeChartInteractionCallbacksRef.current = makeChartInteractionCallbacks
+  const projectParamsRef = useRef(effectiveProjectParams)
+  useLayoutEffect(() => {
+    editLuaBundleRef.current = editLuaBundle
+    resolvedSceneRef.current = resolvedScene
+    boundRowsByNodeRef.current = boundRowsByNode
+    editingBoardRef.current = editingBoard
+    projectNameRef.current = name
+    projectParamsRef.current = effectiveProjectParams
+    makeChartInteractionCallbacksRef.current = makeChartInteractionCallbacks
+  })
 
   // Listen for interaction noop payload logs and write full JSON to 系统信息输出
   useEffect(() => {
@@ -12395,7 +13494,7 @@ export function SceneEditor({
     ) => {
       if (conditions.length === 0) return
       const effSourceId = sourceLayerId || targetLayerId || "__script__"
-      const layersList = resolvedSceneRef.current.cuboids ?? []
+      const layersList = previewLookupLayersRef.current ?? resolvedSceneRef.current.cuboids ?? []
       const srcLayer = layersList.find((l) => l.id === effSourceId)
       const srcData = ((srcLayer?.chart?.data ?? {}) as Record<string, unknown>)
       const sourceMode: "local" | "public" =
@@ -12421,7 +13520,7 @@ export function SceneEditor({
         })),
       ])
     },
-    [],
+    [setLinkageSelections],
   )
 
   const withdrawExtensionLinkageSelection = useCallback(
@@ -12438,7 +13537,7 @@ export function SceneEditor({
         return prev.filter((s) => s.sourceLayerId !== effSourceId)
       })
     },
-    [],
+    [setLinkageSelections],
   )
 
   const buildEditLuaHostAdapter = useCallback(
@@ -12468,11 +13567,12 @@ export function SceneEditor({
         const prevVal = readExtendedLayerOption(layer, path)
         const patch = buildExtendedLayerOptionPatch(layer, path, value)
         if (!patch) return
-        makeChartInteractionCallbacksRef.current().updateLayer(targetId, patch)
+        makeChartInteractionCallbacksRef.current?.().updateLayer(targetId, patch)
         getBridge()?.notifyOptionChanged(targetId, path, value, prevVal)
       },
       map2dDrillTo: (targetId: string, adcode: string, name?: string) => {
-        const cb = makeChartInteractionCallbacksRef.current()
+        const cb = makeChartInteractionCallbacksRef.current?.()
+        if (!cb) return
         const target = cb.getLayer(targetId)
         if (target) {
           const cfg = readWhaleMap2dConfig(target)
@@ -12493,7 +13593,7 @@ export function SceneEditor({
         engineHostRef.current?.map2dFlyTo(targetId, lon, lat, zoom, durationMs)
       },
       setVariable: (varName: string, val: unknown) => {
-        makeChartInteractionCallbacksRef.current().updateParam(varName, String(val ?? ""))
+        makeChartInteractionCallbacksRef.current?.().updateParam(varName, String(val ?? ""))
       },
       applyLinkage: (targetId: string, conditions: LinkageConditionItem[]) => {
         applyExtensionLinkageSelection(
@@ -12517,7 +13617,8 @@ export function SceneEditor({
           selection && typeof selection === "object"
             ? (selection as Record<string, unknown>)
             : { value: selection }
-        const cb = makeChartInteractionCallbacksRef.current()
+        const cb = makeChartInteractionCallbacksRef.current?.()
+        if (!cb) return
         cb.updateLayer(targetId, {
           widgetConfig: {
             ...layer.widgetConfig,
@@ -12537,29 +13638,26 @@ export function SceneEditor({
           if (!recv) continue
           const tabIdx = propagated.tabIndexByLayerId.get(recvId)
           const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
-          cb.updateLayer(recvId, {
-            widgetConfig: {
-              ...recv.widgetConfig,
-              activeSelectionTransfer: transfer,
-              ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
-            } as EditableLayer["widgetConfig"],
-            ...(recv.kit && (tabIdx !== undefined || rowIdx !== undefined)
-              ? {
-                  kit: {
-                    ...recv.kit,
-                    ...(tabIdx !== undefined ? { activeTabIndex: tabIdx } : {}),
-                    ...(rowIdx !== undefined && rowIdx !== null ? { activeItemIndex: rowIdx } : {}),
-                  },
-                }
-              : {}),
-          })
+          const keyVal = propagated.activeKeyByLayerId.get(recvId)
+          const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+          cb.updateLayer(
+            recvId,
+            buildSelectionTransferLayerPatch(recv, {
+              transfer,
+              tabIdx,
+              rowIdx,
+              keyVal,
+              mapFocus,
+            }),
+          )
         }
       },
       withdrawSelection: (targetId: string) => {
         const layers = resolvedSceneRef.current.cuboids ?? []
         const layer = layers.find((l) => l.id === targetId)
         if (!layer) return
-        const cb = makeChartInteractionCallbacksRef.current()
+        const cb = makeChartInteractionCallbacksRef.current?.()
+        if (!cb) return
         cb.updateLayer(targetId, {
           widgetConfig: {
             ...layer.widgetConfig,
@@ -12575,13 +13673,14 @@ export function SceneEditor({
         for (const recvId of propagated.selectionTransferByLayerId.keys()) {
           const recv = layers.find((l) => l.id === recvId)
           if (!recv) continue
-          cb.updateLayer(recvId, {
-            widgetConfig: {
-              ...recv.widgetConfig,
-              activeSelectionTransfer: undefined,
-            } as EditableLayer["widgetConfig"],
-            ...(recv.kit ? { kit: { ...recv.kit, activeItemIndex: undefined } } : {}),
-          })
+          cb.updateLayer(
+            recvId,
+            buildSelectionWithdrawLayerPatch(recv, {
+              tabCleared: propagated.tabIndexByLayerId.get(recvId) === null,
+              rowCleared: propagated.activeRowIndexByLayerId.get(recvId) === null,
+              keyCleared: propagated.activeKeyByLayerId.get(recvId) === null,
+            }),
+          )
         }
       },
       emitElementEvent: (targetId: string, eventName: string, payload: unknown) => {
@@ -12649,14 +13748,14 @@ export function SceneEditor({
       removeElement: (targetId: string) => {
         const layer = resolvedSceneRef.current.cuboids.find((l) => l.id === targetId)
         if (!layer) return false
-        makeChartInteractionCallbacksRef.current().updateLayer(targetId, { hidden: true })
+        makeChartInteractionCallbacksRef.current?.().updateLayer(targetId, { hidden: true })
         return true
       },
       switchBoard: (boardTarget: string) => {
-        makeChartInteractionCallbacksRef.current().navigateBoard?.(boardTarget)
+        makeChartInteractionCallbacksRef.current?.().navigateBoard?.(boardTarget)
       },
       switchState: (stateId: string, targetId?: string) =>
-        makeChartInteractionCallbacksRef.current().switchState(stateId || "default", targetId),
+        makeChartInteractionCallbacksRef.current?.().switchState(stateId || "default", targetId),
       proxyFetch: async (req: {
         url: string
         method?: string
@@ -12690,7 +13789,13 @@ export function SceneEditor({
         }
       },
     }),
-    [applyExtensionLinkageSelection, effectiveDataSources, resolvedTablesBySourceId, withdrawExtensionLinkageSelection],
+    [
+      applyExtensionLinkageSelection,
+      effectiveDataSources,
+      resolvedTablesBySourceId,
+      withdrawExtensionLinkageSelection,
+      setEditEchartsOverlayLayerIds,
+    ],
   )
 
   const ensureEditLuaReplBridge = useCallback((): LuaExtensionBridge | null => {
@@ -12790,8 +13895,41 @@ export function SceneEditor({
       buildEditLuaHostAdapter(() => bridge),
     )
 
+    const luaSources = sources.filter((s) => detectScriptLanguage(s.code) !== "js")
+    const jsSources = sources.filter((s) => detectScriptLanguage(s.code) === "js")
+    const editJsHost =
+      jsSources.length > 0
+        ? new JsExtensionHost({
+            adapter: {
+              getElement: () => null,
+              project: null,
+              applyLinkageSelection: (targetId, conditions, srcId) =>
+                applyExtensionLinkageSelection(targetId, conditions, srcId),
+              withdrawLinkageSelection: (targetId, srcId, names) =>
+                withdrawExtensionLinkageSelection(targetId, srcId, names),
+              setProjectParam: (key, value) => {
+                setProjectSettings((prev) => ({
+                  ...prev,
+                  params: [
+                    ...(prev.params ?? []).filter((p) => p.key !== key),
+                    { key, value },
+                  ],
+                }))
+              },
+              getProjectParam: (key) =>
+                projectParamsRef.current.find((p) => p.key === key)?.value,
+            },
+            onLog: (log) => appendLog("dev", log.level, `[JS:${log.scriptId}] ${log.message}`),
+            onError: (err) => appendLog("dev", "error", `[JS:${err.scriptId}] ${err.message}`),
+          })
+        : null
+    if (editJsHost) {
+      for (const jsSrc of jsSources) {
+        editJsHost.loadScript(jsSrc.id, jsSrc.code, jsSrc.targetNodeId)
+      }
+    }
     editLuaBridgeRef.current = bridge
-    workerHost.loadScripts(sources)
+    workerHost.loadScripts(luaSources)
     const extIds = Object.values(scriptMeta)
       .filter((m) => m.isExtension)
       .map((m) => m.scriptId)
@@ -12862,6 +14000,7 @@ export function SceneEditor({
     window.addEventListener("dt:lua-ext-enabled", onExtEnabledChanged)
 
     return () => {
+      editJsHost?.dispose()
       window.clearTimeout(clearOverlayTimer)
       window.removeEventListener("dt:lua-ext-prop-changed", onExtPropChanged)
       window.removeEventListener("dt:lua-ext-enabled", onExtEnabledChanged)
@@ -12880,6 +14019,7 @@ export function SceneEditor({
     }
   }, [
     appendLog,
+    applyExtensionLinkageSelection,
     buildEditLuaHostAdapter,
     editLuaLoadState.key,
     editLuaLoadState.nonce,
@@ -12887,6 +14027,7 @@ export function SceneEditor({
     engineHost,
     engineReady,
     preview,
+    withdrawExtensionLinkageSelection,
   ])
 
   useEffect(() => {
@@ -13009,13 +14150,19 @@ export function SceneEditor({
       engineHostRef.current?.reloadChart(id)
       return
     }
+    if (target.media) {
+      engineHostRef.current?.reloadMedia(id)
+      appendLog("system", "info", `已重新加载媒体图层「${target.name ?? id}」`)
+      showToast(`已重新加载「${target.name ?? id}」`)
+      return
+    }
     const prev = target.widgetConfig?.shouldLoad !== false
     updateLayer(id, {
       widgetConfig: { ...target.widgetConfig, shouldLoad: prev },
     })
   }
 
-  const handleWrapInGroup = (ids: string[]) => {
+  function handleWrapInGroup(ids: string[]) {
     if (board) {
       if (atCapacity) {
         showToast("组件数量已达到上限")
@@ -13199,6 +14346,8 @@ export function SceneEditor({
   const handleCopyLayerStyle = (id: string) => {
     const target = scene.cuboids.find((layer) => layer.id === id)
     if (!target) return
+    const copiedAt = Date.now()
+    lastLocalCopyAtRef.current = copiedAt
     lastCopyKindRef.current = "layerStyle"
     const rawChartOpts = target.chart?.data?.chart
     const chartOptions =
@@ -13212,16 +14361,45 @@ export function SceneEditor({
             return clonedOpts
           })()
         : undefined
+    const mediaStyle = target.media
+      ? (() => {
+          const cloned = structuredClone(target.media) as Partial<MediaState>
+          delete cloned.srcs
+          delete cloned.srcNames
+          delete cloned.selectedSrc
+          delete cloned.coverDataUrl
+          delete cloned.hlsSrc
+          delete cloned.rtspSrc
+          delete cloned.rtmpSrc
+          delete cloned.flvSrc
+          return cloned
+        })()
+      : undefined
+    const controlStyle = extractStyleControlStyles(target.control)
     setCopiedStyle({
       color: [...target.color] as Vector,
       opacity: target.opacity,
-      kitOptions: target.kit?.source?.options
-        ? structuredClone(target.kit.source.options as Record<string, unknown>)
-        : undefined,
-      widgetConfig: target.widgetConfig
-        ? structuredClone(target.widgetConfig)
-        : undefined,
+      borderColor: target.borderColor ?? null,
+      borderWidth: target.borderWidth,
+      borderRadius: target.borderRadius,
+      borderStyle: target.borderStyle,
+      fontSize: target.fontSize,
+      panelBackground: target.panelBackground ?? null,
+      ...(target.panelBackgroundImage !== undefined ? { panelBackgroundImage: target.panelBackgroundImage } : {}),
+      ...(target.panelBackgroundFillMode !== undefined ? { panelBackgroundFillMode: target.panelBackgroundFillMode } : {}),
+      ...(target.panelBackgroundBlur !== undefined ? { panelBackgroundBlur: target.panelBackgroundBlur } : {}),
+      ...(target.panelBackgroundNinePatch !== undefined ? { panelBackgroundNinePatch: target.panelBackgroundNinePatch } : {}),
+      ...(Array.isArray(target.panelBackgroundNinePatchInsets) ? { panelBackgroundNinePatchInsets: [...target.panelBackgroundNinePatchInsets] as [number, number, number, number] } : {}),
+      rotateX: target.rotateX,
+      rotateY: target.rotateY,
+      ...(target.media ? { mediaKind: target.media.kind, mediaStyle } : {}),
+      ...(controlStyle ? { controlStyle } : {}),
+      kitOptions: extractStyleKitOptions(
+        target.kit?.source?.options as Record<string, unknown> | undefined,
+      ),
+      widgetConfig: extractStyleWidgetConfig(target.widgetConfig),
       ...(chartOptions ? { chartOptions } : {}),
+      copiedAt,
     })
     showToast(`已复制「${target.name ?? id}」样式`)
     appendLog("system", "info", `已复制图层「${target.name ?? id}」样式`)
@@ -13284,6 +14462,11 @@ export function SceneEditor({
           hasSelection={Boolean(selected)}
           selectedCount={selectedIds.length > 0 ? selectedIds.length : selected ? 1 : 0}
           unlockedSelectedCount={unlockedSelectedLayers.length}
+          visibleUnlockedSelectedCount={
+            unlockedSelectedLayers.filter(
+              (layer) => !(boardEffectiveStates?.get(layer.id)?.hidden ?? layer.hidden),
+            ).length
+          }
           canPaste={
             Boolean(clipboard && clipboard.layers.length > 0) ||
             Boolean(copiedStyle && selected) ||
@@ -13310,6 +14493,9 @@ export function SceneEditor({
           onSaveProjectSettings={handleSaveProjectSettings}
           onSaveAs={handleSaveAs}
           onExportDtpj={handleExportDtpj}
+          getExportProject={() => ({
+            name, boards: toProjectBoards(boards, foreboard, backboard), dataSources, projectSettings,
+          })}
           onJumpToLayer={jumpToLayer}
           onReplaceAsset={handleReplaceProjectAsset}
           onRestoredHistory={(restored) => {
@@ -13517,6 +14703,8 @@ export function SceneEditor({
               onRemove={(id) => requestDeleteLayers([id])}
               onRemoveMany={(ids) => requestDeleteLayers(ids)}
               onMove={moveLayer}
+              onReorderLayer={reorderBoardLayer}
+              onMoveMany={moveLayers}
               onEnterTwin3D={enterTwin3D}
               onExitTwin3D={exitTwin3D}
               onEnterMap2dEdit={enterMap2dEdit}
@@ -14043,45 +15231,73 @@ export function SceneEditor({
                   if (evName) {
                     editLuaBridgeRef.current?.dispatchElementEvent(layerId, evName, payload)
                   }
+                  const mapTriggers = resolveMap2dInteractionTriggers(payload, evName)
+                  if (preview && mapTriggers.length > 0) {
+                    for (const trig of mapTriggers) {
+                      runPreviewMapTrigger(layerId, trig, payload)
+                    }
+                  }
                   const targetForLink = cb.getLayer(layerId)
                   const linkName = typeof payload.name === "string" ? payload.name.trim() : ""
-                  if (targetForLink?.widgetConfig?.linkageOut && linkName) {
+                  if (targetForLink?.widgetConfig?.linkageOut) {
                     const mCfg = readWhaleMap2dConfig(targetForLink)
                     const depth = typeof payload.depth === "number" ? payload.depth : 0
-                    const levelField =
-                      depth === 0
-                        ? mCfg.dataBindings?.baseProvinceField || "一级地点"
-                        : depth === 1
-                          ? mCfg.dataBindings?.baseCityField || "二级地点"
-                          : mCfg.dataBindings?.baseDistrictField || "三级地点"
-                    applyExtensionLinkageSelection(
-                      undefined,
-                      [{ name: levelField, value: linkName }],
-                      layerId,
-                    )
+                    const binding = resolveMap2dLinkageBindingForDrill(depth, mCfg.dataBindings)
+                    if (!binding || !linkName) {
+                      setLinkageSelections((prev) => prev.filter((s) => s.sourceLayerId !== layerId))
+                    } else {
+                      setLinkageSelections((prev) => [
+                        ...prev.filter((s) => s.sourceLayerId !== layerId),
+                        {
+                          sourceLayerId: layerId,
+                          sourceMode: binding.publicSourceId ? "public" : "local",
+                          ...(binding.publicSourceId ? { publicSourceId: binding.publicSourceId } : {}),
+                          ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                          categoryField: binding.field,
+                          categoryValue: linkName,
+                        },
+                      ])
+                    }
                   }
                 } else if (payload.event === "backClicked") {
                   map2dDrillTrackerRef.current.armBackDrillUp(layerId)
                 } else if (payload.event === "regionSelected") {
                   editLuaBridgeRef.current?.dispatchElementEvent(layerId, "map-region-click", payload)
+                  if (preview) {
+                    for (const trig of resolveMap2dInteractionTriggers(payload)) {
+                      runPreviewMapTrigger(layerId, trig, payload)
+                    }
+                  }
                   const targetForLink = makeChartInteractionCallbacks().getLayer(layerId)
                   const regionName = typeof payload.name === "string" ? payload.name.trim() : ""
-                  if (targetForLink?.widgetConfig?.linkageOut && regionName) {
-                    const mCfg = readWhaleMap2dConfig(targetForLink)
-                    const adcode = String(mCfg.activeAdcode ?? "100000")
-                    const levelField =
-                      !adcode || adcode === "100000"
-                        ? mCfg.dataBindings?.baseProvinceField || "一级地点"
-                        : adcode.endsWith("0000")
-                          ? mCfg.dataBindings?.baseCityField || "二级地点"
-                          : mCfg.dataBindings?.baseDistrictField || "三级地点"
-                    applyExtensionLinkageSelection(
-                      undefined,
-                      [{ name: levelField, value: regionName }],
-                      layerId,
-                    )
+                  if (targetForLink?.widgetConfig?.linkageOut) {
+                    if (!regionName) {
+                      setLinkageSelections((prev) => prev.filter((s) => s.sourceLayerId !== layerId))
+                    } else {
+                      const mCfg = readWhaleMap2dConfig(targetForLink)
+                      const binding = resolveMap2dLinkageBindingForRegion(
+                        mCfg.activeAdcode,
+                        mCfg.dataBindings,
+                      )
+                      setLinkageSelections((prev) => [
+                        ...prev.filter((s) => s.sourceLayerId !== layerId),
+                        {
+                          sourceLayerId: layerId,
+                          sourceMode: binding.publicSourceId ? "public" : "local",
+                          ...(binding.publicSourceId ? { publicSourceId: binding.publicSourceId } : {}),
+                          ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                          categoryField: binding.field,
+                          categoryValue: regionName,
+                        },
+                      ])
+                    }
                   }
                 } else if (payload.event === "markerClicked") {
+                  if (preview) {
+                    for (const trig of resolveMap2dInteractionTriggers(payload)) {
+                      runPreviewMapTrigger(layerId, trig, payload)
+                    }
+                  }
                   if (activeEditingMap2dId === layerId) {
                     const markerId =
                       typeof payload.markerId === "string"
@@ -14095,6 +15311,11 @@ export function SceneEditor({
                   }
                   editLuaBridgeRef.current?.dispatchElementEvent(layerId, "map-marker-click", payload)
                 } else if (payload.event === "elementClicked") {
+                  if (preview) {
+                    for (const trig of resolveMap2dInteractionTriggers(payload)) {
+                      runPreviewMapTrigger(layerId, trig, payload)
+                    }
+                  }
                   if (activeEditingMap2dId === layerId) {
                     const elementId =
                       typeof payload.elementId === "string"
@@ -14809,6 +16030,27 @@ export function SceneEditor({
               onCameraChange={handleCameraChange}
               onEmbeddedCameraChange={handleEmbeddedCameraChange}
               onTelemetry={setEngineTelemetry}
+              onStationTool={isTwinEditMode && !editingTwinLayer?.locked ? openStationTool : undefined}
+              stationPipe={isTwinEditMode && stationPipeDraft ? {
+                planeY: stationPipeDraft.planeY, picking: stationPipeDraft.picking,
+                activeId: stationPipeDraft.runId, paths: pipeDraftScenePoints(stationPipeDraft, scene.nodes ?? []),
+                onPoint: point => addStationPipePoint(point),
+              } : undefined}
+              stationPanel={isTwinEditMode && stationPipeDraft && <StationPipePanel draft={stationPipeDraft} nodes={scene.nodes ?? []}
+                update={patch => setStationPipeDraft(draft => draft && { ...draft, ...patch })}
+                patchRun={patch => setStationPipeDraft(draft => draft && updatePipeRun(draft, patch))}
+                append={addStationPipePoint}
+                branch={() => setStationPipeDraft(draft => {
+                  if (!draft) return draft
+                  const parent = activePipeRun(draft)
+                  if (!parent || parent.points.length < 2) return draft
+                  const id = newObjectId()
+                  const run = newPipeRun(id, "支线 " + draft.network.runs.length, parent)
+                  return { ...draft, runId: id, attachTo: parent.id, picking: true, error: undefined,
+                    network: { ...draft.network, runs: [...draft.network.runs, run] },
+                  }
+                })}
+                finish={saveStationPipe} close={() => setStationPipeDraft(null)} />}
               onDropPresetAt={dropPresetAt}
               onDropKitAt={handleDropKitAt}
               onZoomChange={setZoom}
@@ -14931,6 +16173,21 @@ export function SceneEditor({
               boards={boards.map((b) => ({ id: b.id, name: b.name, scene: b.scene }))}
               boardName={isTwinEditMode && editingTwinLayer ? (editingTwinLayer.name ?? "鲸孪生") : editingBoard.name}
               scene={twinUiScene}
+              hostLayers={isTwinEditMode ? editingBoard.scene.cuboids : undefined}
+              ownerSlotId={isTwinEditMode ? editingTwinLayer?.id : undefined}
+              onSaveReading={isTwinEditMode ? handleSaveReading : undefined}
+              pickInteractionTarget={(x, y, layersOnly) => {
+                const rect = canvasRef.current?.getBoundingClientRect()
+                if (!rect || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) return
+                return engineHostRef.current?.pickInteractionTarget(x - rect.left, y - rect.top, layersOnly)
+              }}
+              onOpenStationTour={!isTwinEditMode && boardScene.cuboids.some(layer => layer.twinScene && !layer.locked)
+                ? () => openStationTool("tour") : undefined}
+              onCommitSceneView={edit => {
+                const ruleId = newObjectId()
+                replaceScene(current => commitSceneView(current, edit, ruleId),
+                  edit.remove ? "删除场景视图" : "绑定场景视图", undefined, { editBoard: true })
+              }}
               settings={boardSettings}
               selectedLayer={selected ?? null}
               resolvedLayers={resolvedScene.cuboids}
@@ -15434,6 +16691,24 @@ export function SceneEditor({
               <AlertDialogDescription>
                 当前粘贴组件已设置数据字段/数据条件，是否粘贴相关数据源？
               </AlertDialogDescription>
+              {pendingCrossProjectPaste ? (() => {
+                const refs = pendingCrossProjectPaste.payload.referencedDataSources ?? []
+                const existingIdSet = new Set(dataSources.map((d) => d.id))
+                const collidingCount = refs.filter((d) => existingIdSet.has(d.id)).length
+                return (
+                  <div className="mt-2 space-y-1 rounded border border-border bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground">
+                    {refs.length > 0 ? (
+                      <div>
+                        将随组件复制 <span className="font-medium text-foreground">{refs.length}</span> 个数据源：
+                        {refs.slice(0, 4).map((d) => d.name).join("、")}
+                        {refs.length > 4 ? ` 等 ${refs.length} 项` : ""}
+                        {collidingCount > 0 ? `（其中 ${collidingCount} 项与当前项目 ID 同名，将自动重命名防串源）` : ""}
+                      </div>
+                    ) : null}
+                    <div>原项目的本地数据条件与跨看板交互引用将自动剥离。</div>
+                  </div>
+                )
+              })() : null}
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel onClick={() => finalizeCrossProjectPaste(false)}>
@@ -15550,6 +16825,102 @@ export function SceneEditor({
             />
           </Suspense>
         )}
+        {stationTool === "logic" && isTwinEditMode && editingTwinLayer && (
+          <Suspense fallback={null}>
+            <StationLogicDialog scene={scene} selectedId={stationPickedNode()?.id} newId={newObjectId}
+              projectId={project.id} boardId={editingBoard.id} slotId={editingTwinLayer.id}
+              hostLayers={boardScene.cuboids} dataSources={effectiveDataSources} resolvedTablesBySourceId={resolvedTablesBySourceId}
+              onClose={() => setStationTool(null)} onSave={(bindings, layers) => {
+                if (boardScene.cuboids.length + layers.length > MAX_CUBOIDS) throw Error("当前看板没有空间添加联动组件。")
+                const changes = new Map(bindings.map(b => [b.id, b]))
+                for (const layer of layers) layer.name = uniqueLayerName(boardScene.cuboids, layer.name || "报警组件")
+                replaceScene(current => ({
+                  ...current, dataBindings: current.dataBindings?.map(b => changes.get(b.id) ?? b),
+                }), "更新联动与报警", undefined, { addHostLayers: layers })
+                setStationTool(null)
+                showToast(layers.length ? "已添加联动组件，可退出三维编辑后调整布局" : "已更新联动规则")
+              }} />
+          </Suspense>
+        )}
+        {stationTool === "ledger" && isTwinEditMode && (
+          <Suspense fallback={null}>
+            <StationLedgerDialog scene={scene} selectedId={stationPickedNode()?.id} newId={newObjectId}
+              dataSources={effectiveDataSources} resolvedTablesBySourceId={resolvedTablesBySourceId}
+              onClose={() => setStationTool(null)} onSave={(next, count) => {
+                replaceScene(() => next, "更新设备台账", [])
+                setStationTool(null)
+                showToast("已更新 " + count + " 个测点")
+              }} />
+          </Suspense>
+        )}
+        {stationTool === "layout" && isTwinEditMode && (
+          <Suspense fallback={null}>
+            <StationLayoutDialog scene={scene} selectedId={stationPickedNode()?.id} newId={newObjectId}
+              onClose={() => setStationTool(null)} onSave={edit => {
+                replaceScene(current => applyLayout(current, edit), "应用场站布局", [])
+                setStationTool(null)
+                showToast("已更新场站布局")
+              }} />
+          </Suspense>
+        )}
+        {stationTool === "equipment" && isTwinEditMode && (
+          <Suspense fallback={null}>
+            <StationEquipmentDialog scene={scene} selected={stationPickedNode()} onClose={() => setStationTool(null)}
+              onSave={edit => {
+                const id = edit.target?.id ?? newObjectId()
+                const name = edit.target ? edit.name : uniqueLayerName(scene.nodes ?? [], edit.name)
+                const apply = (current: EditableScene) => applyEquipment(current, id, { ...edit, name })
+                apply(scene)
+                replaceScene(apply, edit.target ? "调整设备参数" : "添加参数化设备", [])
+                setSelectedTwinTarget({ kind: "node", id })
+                setStationTool(null)
+                showToast(edit.target ? "已更新设备与接口" : "已添加参数化设备")
+              }} />
+          </Suspense>
+        )}
+        {stationTool === "device" && isTwinEditMode && <StationDeviceDialog scene={scene}
+          selectedId={stationPickedNode()?.id} onClose={() => setStationTool(null)}
+          onSave={fields => {
+            const id = newObjectId()
+            const options = { ...fields, id, markerId: fields.markerId || newObjectId(), bindingId: newObjectId() }
+            const apply = (current: EditableScene) => packageDevice(current, options)
+            try {
+              apply(scene)
+              replaceScene(apply, "封装设备与测点", [])
+              setSelectedTwinTarget({ kind: "node", id })
+              setStationTool(null)
+              showToast("设备已封装，可保存至资产库")
+            } catch (cause) { showToast(cause instanceof Error ? cause.message : "无法封装设备") }
+          }} />}
+        {stationTool === "position" && isTwinEditMode && <StationPositionDialog scene={scene}
+          selected={stationPickedNode()} onClose={() => setStationTool(null)} onSave={saveStationPosition} />}
+        {stationTool === "environment" && isTwinEditMode && <StationEnvironmentDialog scene={scene}
+          onClose={() => setStationTool(null)} onSave={edit => {
+            const id = newObjectId()
+            replaceScene(current => applyStationEnvironment(current, edit, () => id), "应用场站环境预设")
+            setStationTool(null)
+            showToast("场站环境已更新")
+          }} />}
+        {stationTool === "tour" && <StationTourDialog layers={boardScene.cuboids}
+          initialSlotId={editingTwinLayer?.id}
+          initialSourceId={!isTwinEditMode && selected && !selected.twinScene ? selected.id : undefined}
+          currentPose={isTwinEditMode ? scene.camera ?? undefined : undefined} close={() => setStationTool(null)}
+          save={tour => {
+            if (!tour.sourceId && boardScene.cuboids.length >= MAX_CUBOIDS) throw Error("当前看板没有空间添加播放按钮。")
+            const id = newObjectId()
+            const apply = (current: EditableScene) => commitStationTour(current, tour, () => id)
+            apply(boardScene)
+            replaceScene(apply, "编辑巡航时间轴", undefined, { editBoard: true })
+            setStationTool(null)
+            showToast("巡航已保存，预览时点击播放组件")
+          }} />}
+        {pendingTwinAsset && (
+          <TwinAssetDialog context={assetContext} bundle={pendingTwinAsset.bundle} initialName={pendingTwinAsset.name}
+            dataSources={dataSources}
+            onCancel={() => setPendingTwinAsset(null)}
+            onInsert={(bundle, name, includeLogic, links) =>
+              insertTwinAsset(bundle, name, pendingTwinAsset.center, includeLogic, links)} />
+        )}
         {modelImportDialogOpen && (
           <Suspense fallback={null}>
             <ModelImportDialog
@@ -15584,17 +16955,83 @@ export function SceneEditor({
           projectId={project.id}
           projectSettings={projectSettings}
           onUpdateProjectSettings={(next) => setProjectSettings(next)}
-          layers={scene.cuboids}
+          layers={allProjectLayers}
           dataConditions={dataConditions}
           usedSourceTableKeys={usedSourceTableKeys}
           onSave={(nextSources) => applyDataSourcesChange(nextSources)}
           onCommitAll={(payload) => {
             applyDataSourcesChange(payload.dataSources)
-            if (payload.layers) {
+            if (payload.replacementPlan && payload.replacementPlan.length > 0) {
+              const plan = payload.replacementPlan
+              const activeRes = applyDataSourceReplacement({
+                layers: scene.cuboids,
+                plan,
+                sources: effectiveDataSources,
+                stateConfigs: (projectSettings as Record<string, unknown>).stateConfigs as
+                  | Record<string, unknown>
+                  | undefined,
+              })
               replaceScene(
-                (current) => ({ ...current, cuboids: payload.layers! }),
+                (current) => ({ ...current, cuboids: activeRes.layers }),
                 "替换数据源",
               )
+              setBoards((prev) =>
+                prev.map((b) => {
+                  if (b.id === activeId && activeRole === "board") {
+                    return { ...b, scene: { ...b.scene, cuboids: activeRes.layers } }
+                  }
+                  const otherRes = applyDataSourceReplacement({
+                    layers: b.scene.cuboids,
+                    plan,
+                    sources: effectiveDataSources,
+                  })
+                  return otherRes.replacedLayerCount > 0
+                    ? { ...b, scene: { ...b.scene, cuboids: otherRes.layers } }
+                    : b
+                }),
+              )
+              if (foreboard) {
+                if (activeRole === "fore") {
+                  setForeboard((prev) =>
+                    prev ? { ...prev, scene: { ...prev.scene, cuboids: activeRes.layers } } : prev,
+                  )
+                } else {
+                  const fbRes = applyDataSourceReplacement({
+                    layers: foreboard.scene.cuboids,
+                    plan,
+                    sources: effectiveDataSources,
+                  })
+                  if (fbRes.replacedLayerCount > 0) {
+                    setForeboard((prev) =>
+                      prev ? { ...prev, scene: { ...prev.scene, cuboids: fbRes.layers } } : prev,
+                    )
+                  }
+                }
+              }
+              if (backboard) {
+                if (activeRole === "back") {
+                  setBackboard((prev) =>
+                    prev ? { ...prev, scene: { ...prev.scene, cuboids: activeRes.layers } } : prev,
+                  )
+                } else {
+                  const bbRes = applyDataSourceReplacement({
+                    layers: backboard.scene.cuboids,
+                    plan,
+                    sources: effectiveDataSources,
+                  })
+                  if (bbRes.replacedLayerCount > 0) {
+                    setBackboard((prev) =>
+                      prev ? { ...prev, scene: { ...prev.scene, cuboids: bbRes.layers } } : prev,
+                    )
+                  }
+                }
+              }
+              if (activeRes.stateConfigs !== undefined) {
+                setProjectSettings((prev) => ({
+                  ...prev,
+                  stateConfigs: activeRes.stateConfigs,
+                } as typeof prev))
+              }
             }
             if (payload.dataConditions) {
               setDataConditions(payload.dataConditions)

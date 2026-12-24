@@ -92,9 +92,10 @@ test("dataEngine.ts is pure TypeScript with zero React/DOM imports", () => {
   assert.ok(source.includes('typeof window !== "undefined"'))
 })
 
-test("dataEngine exports 29+ connectors across 4 categories and refresh presets", () => {
+test("dataEngine exports 28 connectors across 4 categories and refresh presets", () => {
   assert.equal(CONNECTOR_CATEGORIES.length, 4)
-  assert.ok(CONNECTOR_CATALOG.length >= 29, `Expected >=29 connectors, got ${CONNECTOR_CATALOG.length}`)
+  assert.ok(CONNECTOR_CATALOG.length >= 28, `Expected >=28 connectors, got ${CONNECTOR_CATALOG.length}`)
+  assert.ok(!CONNECTOR_CATALOG.some((c) => c.type === "washi-iot" || c.type === "banban-lowcode"))
   const apiCount = CONNECTOR_CATALOG.filter((c) => c.category === "api").length
   const fileCount = CONNECTOR_CATALOG.filter((c) => c.category === "file").length
   const dbCount = CONNECTOR_CATALOG.filter((c) => c.category === "database").length
@@ -102,7 +103,7 @@ test("dataEngine exports 29+ connectors across 4 categories and refresh presets"
   assert.ok(apiCount >= 4)
   assert.ok(fileCount >= 3)
   assert.ok(dbCount >= 20)
-  assert.ok(otherCount >= 3)
+  assert.ok(otherCount >= 1)
   assert.equal(getConnectorMeta("mysql").category, "database")
   assert.equal(getConnectorMeta("api").label, "API")
   assert.equal(REFRESH_FREQUENCY_OPTIONS.length, 8)
@@ -483,13 +484,13 @@ test("wire.ts funnelLabelUnitColor and twinRenderer.ts FlatBuffer WidgetStyle pa
   assert.equal(layer1Style.borderWidth(), 0)
   assert.equal(layer1Style.borderStyle(), WidgetBorderStyle.None)
 
-  // Cache-buster checks
+  // Cache-buster checks (standalone digitaltwin_charts WASM was removed)
   const rendererSrc = fs.readFileSync(path.resolve(process.cwd(), "backend\u200c/editor/src/charts/renderer.ts"), "utf8")
-  assert.ok(rendererSrc.includes("?chart=14"))
+  assert.equal(rendererSrc.includes("digitaltwin_charts"), false)
   const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), "backend\u200c/editor/src/components/SceneCanvas.tsx"), "utf8")
   assert.ok(canvasSrc.includes("?wire=3"))
   const twinSrc = fs.readFileSync(path.resolve(process.cwd(), "backend\u200c/editor/src/lib/twinRenderer.ts"), "utf8")
-  assert.ok(twinSrc.includes("?twin=29"))
+  assert.ok(twinSrc.includes("?twin=33"))
 })
 
 test("M4 R2 Fix 1-3 & 9: bar3dFaceColors/Highlights, colorConditions, Echarts kitSections, and boxFills", () => {

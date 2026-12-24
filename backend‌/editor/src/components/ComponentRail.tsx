@@ -121,11 +121,7 @@ import {
   COMPONENT_SUBCATEGORIES,
   LIGHT_CHART_SUBCATEGORIES,
   LIGHT_TEXT_SUBCATEGORIES,
-  TWIN_3D_CATEGORIES,
-  TWIN_3D_PRESETS,
   colorHex,
-  getTwin3DSecondaryCategories,
-  getTwin3DTertiaryTags,
   type ComponentCategoryId,
   type ComponentPreset,
   type ComponentPresetTheme,
@@ -133,6 +129,12 @@ import {
   type Twin3DCategoryId,
   type Twin3DPreset,
 } from "@/lib/editorTypes"
+import {
+  TWIN_3D_CATEGORIES,
+  TWIN_3D_PRESETS,
+  getTwin3DSecondaryCategories,
+  getTwin3DTertiaryTags,
+} from "@/lib/twin3dCatalog"
 import { TOPOLOGY_ROLE_TAGS, type TopologyPresetMeta } from "@/lib/topologyCatalog"
 import {
   Twin3DCardThumb,
@@ -2827,7 +2829,10 @@ export function ComponentRail({
       is3DMode,
     )
     if (!is3DMode) {
-      const suitePool = themeTab === "light" ? [] : SUITE_KIT_CATALOG
+      const suitePool =
+        themeTab === "light"
+          ? SUITE_KIT_CATALOG.filter((entry) => entry.familyId === "light")
+          : SUITE_KIT_CATALOG
       const topologyKitPool = themeTab === "light" ? [] : WASTEWATER_TOPOLOGY_KITS
       const kitCount = countMatchingKits({ query: normalizedQuery }, suitePool)
       const topologyKitCount = countMatchingKits({ query: normalizedQuery }, topologyKitPool)
@@ -2842,7 +2847,10 @@ export function ComponentRail({
   }, [themeTab, assetTemplates, normalizedQuery, is3DMode])
 
   const visibleKitFamilies = useMemo(
-    () => (themeTab === "light" ? [] : SUITE_KIT_FAMILIES),
+    () =>
+      themeTab === "light"
+        ? SUITE_KIT_FAMILIES.filter((family) => family.id === "light")
+        : SUITE_KIT_FAMILIES,
     [themeTab],
   )
 
@@ -2852,7 +2860,10 @@ export function ComponentRail({
   )
 
   const filteredKits = useMemo(() => {
-    const kitPool = themeTab === "light" ? [] : SUITE_KIT_CATALOG
+    const kitPool =
+      themeTab === "light"
+        ? SUITE_KIT_CATALOG.filter((entry) => entry.familyId === "light")
+        : SUITE_KIT_CATALOG
     if (normalizedQuery) {
       return filterKitEntries({ category: kitCategory, query: normalizedQuery }, kitPool)
     }

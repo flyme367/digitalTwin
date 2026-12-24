@@ -51,15 +51,17 @@ pub use materials::{
     TerrainFrameSliceBudgetState, apply_alpha_index_to_transparent_3d,
     compute_alpha_index_sort_depth_bias, resolve_node_material,
 };
-pub use models::ModelsPlugin;
+pub use models::{ModelsPlugin, register_gltf_reflect_types};
 pub use overlay2d::{
-    is_3d_only_map_rgba_key, paint_surface_2d, project_3d_gizmo, project_selected_3d_boxes,
+    is_3d_only_map_rgba_key, paint_surface_2d, paint_surface_2d_split, project_3d_gizmo,
+    project_selected_3d_boxes,
 };
 pub use plotting::PlottingPlugin;
 pub use postfx::{
-    BinaryLutRegistry, CameraPostFxSyncInput, Light3dEvalContext, Light3dRuntimeState,
-    PostFxPlugin, PostFxRenderSettings, PrepassRuntimeState, SceneRuntimeClock, SlotPrepassStatus,
-    is_mobile_browser_ua, sync_camera_postfx_and_quality,
+    BackdropBlurRect, BackdropBlurUniform, BinaryLutRegistry, CameraPostFxSyncInput,
+    ForeboardBackdropBlurSettings, Light3dEvalContext, Light3dRuntimeState, PostFxPlugin,
+    PostFxRenderSettings, PrepassRuntimeState, SceneRuntimeClock, SlotPrepassStatus,
+    is_mobile_browser_ua, resolve_foreboard_backdrop_blur, sync_camera_postfx_and_quality,
 };
 pub use registry::{NodeHighlightMeta, NodeVisualRecord, NodeVisualRegistry, NodeWorldBounds};
 pub use scene3d::{
@@ -89,6 +91,7 @@ pub struct TwinScene3dPlugin;
 
 impl Plugin for TwinScene3dPlugin {
     fn build(&self, app: &mut App) {
+        register_gltf_reflect_types(app);
         let mem_dir = app
             .world()
             .get_resource::<MemoryAssetDir>()

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
-  Activity, ArrowDownWideNarrow, BarChart3, BookOpen, Box, ChevronRight, CircleAlert,
-  CopyPlus, Database, Download, Ellipsis, Eye, FileDown, FileUp, Folder, FolderOpen, FolderPlus,
-  Globe2, Headphones, Layers, LayoutGrid, LayoutPanelTop, LogOut, Maximize2, MessageSquare,
-  EllipsisVertical, Pencil, Pin, Plus, Replace, RotateCcw, Search, Send, Settings, Sparkles, Tag,
-  Trash2, User, Video,
+  Activity, ArrowDownWideNarrow, BarChart3, Box, ChevronDown, ChevronRight, CircleAlert,
+  Clock, CopyPlus, Database, Ellipsis, EllipsisVertical, Eye, FileDown, FileUp, Folder,
+  FolderOpen, FolderPlus, Globe2, Layers, LayoutGrid, LayoutPanelTop, List, LogOut,
+  Maximize2, Pencil, Pin, Plus, Replace, RotateCcw, Search, Send, Settings,
+  Sparkles, Trash2, User,
 } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -19,10 +19,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
+import { Kbd } from "@/components/ui/kbd"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { AuthAccountDialog } from "@/components/AuthAccountDialog"
 import { WorkspaceGridSkeleton } from "@/components/EditorSkeletons"
-import { ClientDownloadDialog, QuickStartGuide } from "@/components/QuickStartGuide"
 import { SceneCanvas } from "@/components/SceneCanvas"
 import { WorkspaceAssetsView } from "@/components/WorkspaceAssetsView"
 import { WorkspaceSettingsView } from "@/components/WorkspaceSettingsView"
@@ -33,7 +35,6 @@ import {
   editorUrl,
   folderTrail,
   folderUrl,
-  projectsApi,
   publishedUrl,
   type Project,
   type ProjectTemplate,
@@ -162,13 +163,6 @@ const plazaCategories: Array<{ key: "all" | ProjectTemplateCategory; label: stri
   { key: "bi_report", label: "BI报表看板", icon: BarChart3 },
 ]
 
-const supportLinks = [
-  { label: "图文教程", href: "https://www.shanhaibi.com/docs/v1/mwynbm/", icon: BookOpen },
-  { label: "视频教程", href: "https://www.shanhaibi.com/docs/v1/mwynbm/", icon: Video },
-  { label: "人工客服", href: "https://www.shanhaibi.com/", icon: Headphones },
-  { label: "问答社区", href: "https://www.shanhaibi.com/", icon: MessageSquare },
-]
-
 function ItemMenu({ item, pending, onAction }: {
   item: Project
   pending: boolean
@@ -259,11 +253,44 @@ function resolveProjectCoverSrc(item: Project): string {
   return ""
 }
 
-function EmptyBoardGlyph() {
+function formatRelativeUpdated(iso: string): string {
+  const ts = new Date(iso).valueOf()
+  if (!Number.isFinite(ts)) return ""
+  const diffMin = Math.floor((Date.now() - ts) / 60_000)
+  if (diffMin >= 0 && diffMin < 1) return "刚刚"
+  if (diffMin >= 1 && diffMin < 60) return `${diffMin} 分钟前`
+  const diffHr = Math.floor(diffMin / 60)
+  if (diffHr >= 1 && diffHr < 24) return `${diffHr} 小时前`
+  const diffDay = Math.floor(diffHr / 24)
+  if (diffDay >= 1 && diffDay < 7) return `${diffDay} 天前`
+  return timeFormat.format(new Date(ts))
+}
+
+function EmptyBoardGlyph({ published = false }: { published?: boolean }) {
   return (
-    <div className="project-preview-empty-v2" aria-hidden="true">
-      <div className="project-empty-stack" />
+    <div className={cn("project-preview-empty-v2", published && "is-live-tint")} aria-hidden="true">
+      <svg viewBox="0 0 112 68" fill="none">
+        <rect x="6" y="6" width="100" height="56" rx="5" stroke="currentColor" strokeWidth="1.2" fill="currentColor" fillOpacity="0.06" />
+        <line x1="6" y1="18" x2="106" y2="18" stroke="currentColor" strokeWidth="1" opacity="0.55" />
+        <circle cx="14" cy="12" r="1.6" fill="currentColor" opacity="0.65" />
+        <circle cx="21" cy="12" r="1.6" fill="currentColor" opacity="0.45" />
+        <circle cx="28" cy="12" r="1.6" fill="currentColor" opacity="0.3" />
+        <rect x="14" y="25" width="24" height="29" rx="2.5" stroke="currentColor" strokeWidth="1" fill="currentColor" fillOpacity="0.08" opacity="0.8" />
+        <rect x="44" y="25" width="54" height="17" rx="2.5" stroke="currentColor" strokeWidth="1" fill="currentColor" fillOpacity="0.1" opacity="0.9" />
+        <rect x="44" y="47" width="24" height="7" rx="2" fill="currentColor" fillOpacity="0.16" />
+        <rect x="74" y="47" width="24" height="7" rx="2" fill="currentColor" fillOpacity="0.12" />
+      </svg>
     </div>
+  )
+}
+
+function BrandGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 3.2 4.5 7.4v9.2L12 20.8l7.5-4.2V7.4L12 3.2Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M4.5 7.4 12 11.6l7.5-4.2M12 11.6v9.2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" opacity="0.88" />
+      <circle cx="12" cy="11.6" r="1.8" fill="currentColor" />
+    </svg>
   )
 }
 
@@ -276,6 +303,7 @@ function ProjectCard({ item, pending, onAction }: {
   const coverSrc = resolveProjectCoverSrc(item)
   const isPublished = Boolean(item.publishedSlug)
   const isPinned = Boolean(item.pinnedAt)
+  const updatedLabel = formatRelativeUpdated(item.updatedAt)
 
   return (
     <Card className={cn("project-card project-card-v2 group", isPinned && "is-pinned")}>
@@ -301,25 +329,42 @@ function ProjectCard({ item, pending, onAction }: {
           >
             <Trash2 />
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`导出 ${item.name}`}
+            title="导出项目 (.dtpj)"
+            className="text-muted-foreground hover:text-foreground"
+            disabled={pending}
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              onAction({ kind: "export-dtpj", project: item })
+            }}
+          >
+            <FileDown />
+          </Button>
           <ItemMenu item={item} pending={pending} onAction={onAction} />
         </div>
       </div>
 
-      <CardContent className="project-card-visual px-3 pb-0">
+      <CardContent className="p-0">
         <div className="project-preview project-preview-v2">
           {coverSrc ? (
             <img
               src={coverSrc}
               alt={item.name}
               loading="lazy"
-              className="h-full w-full object-cover"
+              className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
           ) : (
-            <EmptyBoardGlyph />
+            <EmptyBoardGlyph published={isPublished} />
           )}
           {isPublished && (
-            <Badge variant="default" className="project-state rounded-[3px] text-[10px]">
-              <Globe2 />已发布
+            <Badge variant="outline" className="project-state project-badge-live rounded-full px-2 text-[10px] font-medium">
+              <span className="project-badge-live-dot" aria-hidden="true" />
+              已发布
             </Badge>
           )}
           <div className="project-preview-open project-preview-overlay-v2">
@@ -337,23 +382,35 @@ function ProjectCard({ item, pending, onAction }: {
                 </Button>
               </>
             ) : (
-              <a href={url} className="inline-flex items-center gap-1.5 text-sm text-foreground">
-                <Pencil className="size-3.5" aria-hidden="true" />进入编辑
-              </a>
+              <Button size="sm" variant="default" asChild>
+                <a href={url}>
+                  <Pencil data-icon="inline-start" />进入编辑
+                </a>
+              </Button>
             )}
           </div>
         </div>
       </CardContent>
 
+      <div className="project-card-meta-row">
+        <span className="inline-flex min-w-0 items-center gap-1 tabular-nums">
+          <Clock className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+          <span className="truncate">{updatedLabel || "未记录"}</span>
+        </span>
+        <span className="shrink-0 text-[10px] uppercase tracking-wider opacity-65">
+          {isPublished ? "LIVE" : "DRAFT"}
+        </span>
+      </div>
+
       <CardFooter className="project-card-footer project-card-footer-v2">
         <div className="project-tags">
           {item.tags.slice(0, 2).map((tag) => (
-            <Badge key={tag} title={tag} variant="outline" className="rounded-[3px] text-[11px]">
+            <Badge key={tag} title={tag} variant="outline" className="h-5 rounded px-1.5 text-[10px] font-normal">
               {tag}
             </Badge>
           ))}
           {item.tags.length > 2 && (
-            <Badge variant="outline" className="rounded-[3px] text-[11px]">
+            <Badge variant="outline" className="h-5 rounded px-1.5 text-[10px] font-normal">
               +{item.tags.length - 2}
             </Badge>
           )}
@@ -363,21 +420,22 @@ function ProjectCard({ item, pending, onAction }: {
             type="button"
             aria-label={`编辑 ${item.name} 的标签`}
             title="编辑标签"
+            className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground"
             disabled={pending}
             onClick={() => onAction({ kind: "tags", project: item })}
           >
-            <Tag data-icon="inline-start" />
+            <Plus data-icon="inline-start" />
             {!item.tags.length && "添加标签"}
           </Button>
         </div>
         <Button
-          variant={isPublished ? "default" : "ghost"}
-          size="sm"
+          variant={isPublished ? "default" : "outline"}
+          size="xs"
           type="button"
           disabled={pending}
           className={cn(
-            "project-publish-btn text-xs",
-            isPublished ? "is-published" : "text-muted-foreground hover:text-primary",
+            "project-publish-btn text-[11px] font-medium",
+            isPublished ? "is-published" : "border-[var(--card-border)] bg-transparent hover:border-primary/60 hover:text-primary",
           )}
           aria-label={`发布 ${item.name}`}
           onClick={() => onAction({ kind: "publish", project: item })}
@@ -389,6 +447,127 @@ function ProjectCard({ item, pending, onAction }: {
   )
 }
 
+function ProjectListRow({ item, pending, onAction }: {
+  item: Project
+  pending: boolean
+  onAction: WorkspaceProps["onAction"]
+}) {
+  const url = editorUrl(item.id)
+  const coverSrc = resolveProjectCoverSrc(item)
+  const isPublished = Boolean(item.publishedSlug)
+  const isPinned = Boolean(item.pinnedAt)
+  const updatedLabel = formatRelativeUpdated(item.updatedAt)
+
+  return (
+    <div className={cn("project-list-row group", isPinned && "bg-primary/[0.03]")}>
+      <a href={url} className="relative aspect-video w-full overflow-hidden rounded border border-[var(--card-border)] bg-[var(--preview-empty-bg)]">
+        {coverSrc ? (
+          <img src={coverSrc} alt={item.name} loading="lazy" className="size-full object-cover" />
+        ) : (
+          <EmptyBoardGlyph published={isPublished} />
+        )}
+      </a>
+
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <a href={url} className="project-title flex items-center gap-1.5 text-[13.5px] font-medium" title={item.name}>
+          {isPinned && <Pin className="size-3 shrink-0 text-primary" aria-label="已置顶" />}
+          <span className="truncate">{item.name}</span>
+        </a>
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+          <Clock className="size-3 opacity-70" aria-hidden="true" />
+          <span>{updatedLabel || "未记录"}</span>
+        </div>
+      </div>
+
+      <div className="project-tags hidden md:flex">
+        {item.tags.slice(0, 3).map((tag) => (
+          <Badge key={tag} title={tag} variant="outline" className="h-5 rounded px-1.5 text-[10px] font-normal">
+            {tag}
+          </Badge>
+        ))}
+        <Button
+          variant="ghost"
+          size={item.tags.length ? "icon-xs" : "xs"}
+          type="button"
+          aria-label={`编辑 ${item.name} 的标签`}
+          className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground hover:text-foreground"
+          disabled={pending}
+          onClick={() => onAction({ kind: "tags", project: item })}
+        >
+          <Plus data-icon="inline-start" />
+          {!item.tags.length && "添加标签"}
+        </Button>
+      </div>
+
+      <div>
+        {isPublished ? (
+          <Badge variant="outline" className="project-badge-live rounded-full px-2 text-[10px] font-medium">
+            <span className="project-badge-live-dot" aria-hidden="true" />
+            已发布
+          </Badge>
+        ) : (
+          <Badge variant="secondary" className="rounded-full px-2 text-[10px] font-normal text-muted-foreground">
+            草稿
+          </Badge>
+        )}
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <Button
+          variant={isPublished ? "default" : "outline"}
+          size="xs"
+          type="button"
+          disabled={pending}
+          className={cn("project-publish-btn text-[11px]", isPublished && "is-published")}
+          aria-label={`发布 ${item.name}`}
+          onClick={() => onAction({ kind: "publish", project: item })}
+        >
+          <Send data-icon="inline-start" />发布
+        </Button>
+      </div>
+
+      <div className="flex items-center justify-end gap-1">
+        {isPublished && item.publishedSlug && (
+          <Button size="icon-xs" variant="ghost" title="全屏查看" asChild>
+            <a href={publishedUrl(item.publishedSlug)} target="_blank" rel="noopener noreferrer" aria-label={`全屏查看 ${item.name}`}>
+              <Maximize2 />
+            </a>
+          </Button>
+        )}
+        <Button size="icon-xs" variant="ghost" title="进入编辑" asChild>
+          <a href={url} aria-label={`进入编辑 ${item.name}`}>
+            <Pencil />
+          </a>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title="导出项目 (.dtpj)"
+          aria-label={`导出 ${item.name}`}
+          disabled={pending}
+          onClick={() => onAction({ kind: "export-dtpj", project: item })}
+        >
+          <FileDown />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title="删除"
+          aria-label={`删除 ${item.name}`}
+          className="text-muted-foreground hover:text-destructive"
+          disabled={pending}
+          onClick={() => onAction({ kind: "delete", project: item })}
+        >
+          <Trash2 />
+        </Button>
+        <ItemMenu item={item} pending={pending} onAction={onAction} />
+      </div>
+    </div>
+  )
+}
+
 function TrashCard({ item, pending, onAction }: {
   item: Project
   pending: boolean
@@ -397,50 +576,54 @@ function TrashCard({ item, pending, onAction }: {
   const coverSrc = resolveProjectCoverSrc(item)
   const deletedDate = item.deletedAt ? new Date(item.deletedAt) : new Date(item.updatedAt)
   return (
-    <Card className="project-card">
-      <CardContent className="project-card-visual">
-        <div className="project-preview">
+    <Card className="project-card project-card-v2 group">
+      <div className="project-card-head-v2">
+        <span className="project-title" title={item.name}>{item.name}</span>
+        <Badge variant="secondary" className="h-5 shrink-0 rounded-[3px] px-1.5 text-[10px] font-normal">
+          {item.kind === "folder" ? "文件夹" : "已删除"}
+        </Badge>
+      </div>
+      <CardContent className="p-0">
+        <div className="project-preview project-preview-v2">
           {coverSrc ? (
-            <img src={coverSrc} alt={item.name} loading="lazy" className="h-full w-full object-cover" />
+            <img src={coverSrc} alt={item.name} loading="lazy" className="size-full object-cover opacity-80" />
           ) : (
-            <div className="project-preview-empty">
-              {item.kind === "folder" ? <Folder /> : <Box />}
+            <div className="project-preview-empty-v2">
+              {item.kind === "folder" ? (
+                <Folder className="size-10 text-muted-foreground/60" aria-hidden="true" />
+              ) : (
+                <EmptyBoardGlyph />
+              )}
             </div>
           )}
         </div>
-        <Badge variant="secondary" className="project-state rounded-[3px]">
-          {item.kind === "folder" ? "文件夹" : "已删除"}
-        </Badge>
       </CardContent>
-      <CardHeader>
-        <CardTitle className="min-w-0 text-sm font-medium">
-          <span className="project-title" title={item.name}>{item.name}</span>
-        </CardTitle>
-        <CardDescription className="text-xs">
-          <time dateTime={deletedDate.toISOString()}>{timeFormat.format(deletedDate)} 删除</time>
-        </CardDescription>
-      </CardHeader>
-      <CardFooter className="project-card-footer justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          onClick={() => onAction({ kind: "restore", project: item })}
-        >
-          <RotateCcw data-icon="inline-start" />
-          恢复
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={pending}
-          onClick={() => onAction({ kind: "purge", project: item })}
-        >
-          <Trash2 data-icon="inline-start" />
-          删除
-        </Button>
+      <CardFooter className="project-card-footer project-card-footer-v2 mt-2.5 h-auto">
+        <time dateTime={deletedDate.toISOString()} className="truncate text-[11px] text-muted-foreground">
+          {timeFormat.format(deletedDate)} 删除
+        </time>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={pending}
+            onClick={() => onAction({ kind: "restore", project: item })}
+          >
+            <RotateCcw data-icon="inline-start" />
+            恢复
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="xs"
+            disabled={pending}
+            onClick={() => onAction({ kind: "purge", project: item })}
+          >
+            <Trash2 data-icon="inline-start" />
+            删除
+          </Button>
+        </div>
       </CardFooter>
     </Card>
   )
@@ -472,18 +655,39 @@ export function Workspace({
 }: WorkspaceProps) {
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<Sort>("newest")
+  const [projectFilter, setProjectFilter] = useState<"all" | "published" | "draft" | "pinned">("all")
+  const [layoutMode, setLayoutMode] = useState<"grid" | "list">("grid")
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [clientDialogOpen, setClientDialogOpen] = useState(false)
   const [plazaCategory, setPlazaCategory] = useState<"all" | ProjectTemplateCategory>("all")
   const [plazaIndustry, setPlazaIndustry] = useState<PlazaIndustryFilter>("all")
   const [detailTemplate, setDetailTemplate] = useState<ProjectTemplate | null>(null)
   const [cloningId, setCloningId] = useState<string | null>(null)
-  const [starterBusy, setStarterBusy] = useState(false)
   const [authSession, setAuthSession] = useState<AuthSessionWireResult | null>(null)
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
+  const topbarSearchRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     initWorkbenchTheme()
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      event.preventDefault()
+      topbarSearchRef.current?.focus()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
   useEffect(() => {
@@ -526,7 +730,17 @@ export function Workspace({
     return sort === "oldest" ? -delta : delta
   })
   const visibleFolders = visible.filter((item) => item.kind === "folder")
-  const visibleProjects = visible.filter((item) => item.kind === "project")
+  const allDirectProjects = visible.filter((item) => item.kind === "project")
+  const directProjectsAll = direct.filter((item) => item.kind === "project")
+  const publishedCount = directProjectsAll.filter((item) => Boolean(item.publishedSlug)).length
+  const draftCount = directProjectsAll.length - publishedCount
+  const pinnedCount = directProjectsAll.filter((item) => Boolean(item.pinnedAt)).length
+  const visibleProjects = allDirectProjects.filter((item) => {
+    if (projectFilter === "published") return Boolean(item.publishedSlug)
+    if (projectFilter === "draft") return !item.publishedSlug
+    if (projectFilter === "pinned") return Boolean(item.pinnedAt)
+    return true
+  })
   const visibleTrash = (trashItems ?? [])
     .filter((item) => matches(item, query))
     .sort((left, right) => {
@@ -548,6 +762,28 @@ export function Workspace({
     )
   })
 
+  const categoryCounts = new Map<"all" | ProjectTemplateCategory, number>()
+  categoryCounts.set("all", templates?.length ?? 0)
+  const industryCounts = new Map<PlazaIndustryFilter, number>()
+  industryCounts.set("all", templates?.length ?? 0)
+  for (const tpl of templates ?? []) {
+    categoryCounts.set(tpl.category, (categoryCounts.get(tpl.category) ?? 0) + 1)
+    for (const tag of getTemplateIndustryTags(tpl)) {
+      industryCounts.set(tag, (industryCounts.get(tag) ?? 0) + 1)
+    }
+  }
+  const featuredPreferredNames = ["未来园区沙盘", "仓储调度模型", "基础看板布局"]
+  const withScene = (templates ?? []).filter(
+    (tpl) => (tpl.scene.cuboids?.length ?? 0) > 0 || (tpl.scene.nodes?.length ?? 0) > 0,
+  )
+  const featuredTemplates = [
+    ...featuredPreferredNames
+      .map((target) => withScene.find((tpl) => tpl.name === target))
+      .filter((tpl): tpl is ProjectTemplate => Boolean(tpl)),
+    ...withScene.filter((tpl) => !featuredPreferredNames.includes(tpl.name)),
+  ].slice(0, 3)
+  const showPlazaHero = plazaCategory === "all" && plazaIndustry === "all" && !query && featuredTemplates.length > 0
+
   const childCounts = new Map<string, number>()
   for (const item of items ?? []) {
     if (item.folderId) childCounts.set(item.folderId, (childCounts.get(item.folderId) ?? 0) + 1)
@@ -561,32 +797,6 @@ export function Workspace({
       setDetailTemplate(null)
     } finally {
       setCloningId(null)
-    }
-  }
-
-  async function handleLaunchStarterExample() {
-    if (!onCloneTemplate) {
-      onAction({ kind: "project" })
-      return
-    }
-    if (starterBusy) return
-    setStarterBusy(true)
-    try {
-      const catalog = templates?.length ? templates : await projectsApi.templates()
-      const starter =
-        catalog.find((tpl) => tpl.id === "starter-onboarding-tutorial") ??
-        catalog.find((tpl) => tpl.id === "basic-dashboard") ??
-        catalog.find((tpl) => tpl.id === "blank") ??
-        catalog[0]
-      if (starter) {
-        await onCloneTemplate(starter)
-      } else {
-        onAction({ kind: "project" })
-      }
-    } catch {
-      onAction({ kind: "project" })
-    } finally {
-      setStarterBusy(false)
     }
   }
 
@@ -604,60 +814,82 @@ export function Workspace({
             switchPrimaryView("projects")
           }
         }}>
-          <span className="brand-mark"><Box aria-hidden="true" /></span>
-          <span>数孪工作台</span>
+          <span className="brand-mark"><BrandGlyph /></span>
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span>数孪工作台</span>
+            <span className="text-[10px] font-normal tracking-wide text-muted-foreground">Digital Twin Studio</span>
+          </span>
         </a>
         <nav className="workspace-nav flex-1" aria-label="工作台">
-          <button
-            type="button"
-            className="workspace-nav-link w-full text-left"
-            aria-current={effectiveView === "projects" && !folderId ? "page" : undefined}
-            onClick={() => switchPrimaryView("projects")}
-          >
-            <LayoutGrid aria-hidden="true" />我的项目
-          </button>
-          <button
-            type="button"
-            className="workspace-nav-link w-full text-left"
-            aria-current={effectiveView === "trash" ? "page" : undefined}
-            onClick={() => switchPrimaryView("trash")}
-          >
-            <Trash2 aria-hidden="true" />回收站
-          </button>
-          <div className="my-2 border-t border-border/80" />
-          <button
-            type="button"
-            className="workspace-nav-link w-full text-left"
-            aria-current={effectiveView === "plaza" ? "page" : undefined}
-            onClick={() => switchPrimaryView("plaza")}
-          >
-            <Sparkles aria-hidden="true" />素材广场
-          </button>
-          <button
-            type="button"
-            className="workspace-nav-link w-full text-left"
-            aria-current={effectiveView === "assets" ? "page" : undefined}
-            onClick={() => switchPrimaryView("assets")}
-          >
-            <Layers aria-hidden="true" />我的资产
-          </button>
-          <button
-            type="button"
-            className="workspace-nav-link w-full text-left"
-            aria-current={effectiveView === "settings" ? "page" : undefined}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Settings aria-hidden="true" />设置中心
-          </button>
+          <p className="workspace-nav-group-label">工作区</p>
+          <div className="workspace-nav-list">
+            <button
+              type="button"
+              className="workspace-nav-link w-full text-left"
+              aria-current={effectiveView === "projects" && !folderId ? "page" : undefined}
+              onClick={() => switchPrimaryView("projects")}
+            >
+              <LayoutGrid aria-hidden="true" />
+              <span className="workspace-nav-label">我的项目</span>
+              {items && <span className="workspace-nav-count">{items.filter((i) => i.kind === "project").length}</span>}
+            </button>
+            <button
+              type="button"
+              className="workspace-nav-link w-full text-left"
+              aria-current={effectiveView === "trash" ? "page" : undefined}
+              onClick={() => switchPrimaryView("trash")}
+            >
+              <Trash2 aria-hidden="true" />
+              <span className="workspace-nav-label">回收站</span>
+              {trashItems && trashItems.length > 0 && (
+                <span className="workspace-nav-count">{trashItems.length}</span>
+              )}
+            </button>
+          </div>
+
+          <p className="workspace-nav-group-label mt-4">资源与配置</p>
+          <div className="workspace-nav-list">
+            <button
+              type="button"
+              className="workspace-nav-link w-full text-left"
+              aria-current={effectiveView === "plaza" ? "page" : undefined}
+              onClick={() => switchPrimaryView("plaza")}
+            >
+              <Sparkles aria-hidden="true" />
+              <span className="workspace-nav-label">素材广场</span>
+              {templates && templates.length > 0 && (
+                <span className="workspace-nav-count">{templates.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="workspace-nav-link w-full text-left"
+              aria-current={effectiveView === "assets" ? "page" : undefined}
+              onClick={() => switchPrimaryView("assets")}
+            >
+              <Layers aria-hidden="true" />
+              <span className="workspace-nav-label">我的资产</span>
+            </button>
+            <button
+              type="button"
+              className="workspace-nav-link w-full text-left"
+              aria-current={effectiveView === "settings" ? "page" : undefined}
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings aria-hidden="true" />
+              <span className="workspace-nav-label">设置中心</span>
+            </button>
+          </div>
           {effectiveView === "projects" && rootFolders.length > 0 && (
             <div className="workspace-nav-folders">
-              <p>文件夹</p>
+              <p className="workspace-nav-group-label">文件夹</p>
               <ul>
                 {rootFolders.map((folder) => (
                   <li key={folder.id}>
                     <a className="workspace-nav-link" href={folderUrl(folder.id)} title={folder.name}
                       aria-current={folderId === folder.id ? "page" : trail[0]?.id === folder.id ? "location" : undefined}>
-                      <Folder aria-hidden="true" /><span>{folder.name}</span>
+                      <Folder aria-hidden="true" />
+                      <span className="workspace-nav-label">{folder.name}</span>
                     </a>
                   </li>
                 ))}
@@ -665,29 +897,14 @@ export function Workspace({
             </div>
           )}
         </nav>
-
-        <div className="mt-auto border-t border-border px-2.5 pt-2.5 pb-3">
-          <ul className="grid grid-cols-2 gap-x-1 gap-y-0.5">
-            {supportLinks.map(({ label, href, icon: Icon }) => (
-              <li key={label}>
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 rounded px-1.5 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{label}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
       </aside>
       <div className="workspace-shell">
         <header className="workspace-topbar">
           <InputGroup className="workspace-topbar-search">
             <InputGroupInput
+              ref={topbarSearchRef}
+              id="workspace-topbar-search"
+              name="workspace-topbar-search"
               type="search"
               aria-label="搜索模板"
               placeholder="输入关键词搜索模板"
@@ -708,36 +925,39 @@ export function Workspace({
             <InputGroupAddon>
               <Search aria-hidden="true" />
             </InputGroupAddon>
-            {search && (
-              <InputGroupAddon align="inline-end">
+            <InputGroupAddon align="inline-end">
+              {search ? (
                 <InputGroupButton type="button" size="xs" onClick={() => setSearch("")}>
                   清除
                 </InputGroupButton>
-              </InputGroupAddon>
-            )}
+              ) : (
+                <Kbd className="hidden sm:inline-flex">/</Kbd>
+              )}
+            </InputGroupAddon>
           </InputGroup>
           <div className="ml-auto flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => setClientDialogOpen(true)}
-            >
-              <Download data-icon="inline-start" aria-hidden="true" />
-              下载客户端
-            </Button>
             {authSession?.authenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 text-xs">
-                    <User className="size-3.5" aria-hidden="true" />
-                    <span className="max-w-32 truncate">
-                      {authSession.displayName ?? authSession.username}
+                  <button
+                    type="button"
+                    className="flex items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-[var(--sidebar-link-hover)] focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary ring-1 ring-primary/30">
+                      {(authSession.displayName ?? authSession.username ?? "U").slice(0, 1).toUpperCase()}
                     </span>
-                  </Button>
+                    <span className="flex min-w-0 flex-col items-start gap-0.5">
+                      <span className="max-w-32 truncate text-[13px] leading-none font-semibold text-foreground">
+                        {authSession.displayName ?? authSession.username}
+                      </span>
+                      <span className="text-[10px] leading-none text-muted-foreground">
+                        本地工作空间
+                      </span>
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuContent align="end" className="min-w-44">
                   <DropdownMenuGroup>
                     <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
                       <Settings />设置中心
@@ -760,7 +980,7 @@ export function Workspace({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs"
+                className="h-8 rounded-md border-[var(--topbar-btn-border)] bg-transparent px-3 text-[12.5px] font-medium text-[var(--card-title)] hover:bg-[var(--sidebar-link-hover)] hover:text-foreground"
                 onClick={() => setAuthDialogOpen(true)}
               >
                 <User data-icon="inline-start" aria-hidden="true" />
@@ -781,43 +1001,6 @@ export function Workspace({
           </nav>
         )}
 
-        {effectiveView === "projects" && !invalidFolder && (
-          <QuickStartGuide
-            pending={pending}
-            starterBusy={starterBusy}
-            onOpenCreateProject={() => onAction({ kind: "project" })}
-            onOpenPlaza={() => switchPrimaryView("plaza")}
-            onLaunchStarterExample={() => { void handleLaunchStarterExample() }}
-          />
-        )}
-
-        {effectiveView === "projects" && (
-          <div className="workspace-actions">
-            <Button size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "project" })}>
-              <Plus data-icon="inline-start" />新建项目
-            </Button>
-            <Button variant="outline" size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "folder" })}>
-              <FolderPlus data-icon="inline-start" />新建文件夹
-            </Button>
-            <Button variant="outline" size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "import-dtpj" })}>
-              <FileUp data-icon="inline-start" />导入
-            </Button>
-          </div>
-        )}
-
-        {effectiveView === "trash" && (
-          <div className="workspace-actions">
-            <Button
-              variant="destructive"
-              size="lg"
-              disabled={pending || !trashItems || trashItems.length === 0}
-              onClick={() => onAction({ kind: "empty-trash" })}
-            >
-              <Trash2 data-icon="inline-start" />清空
-            </Button>
-          </div>
-        )}
-
         {error && effectiveView !== "settings" && (
           <Alert variant="destructive" className="mb-5">
             <CircleAlert /><AlertTitle>{items ? "操作失败" : "无法加载工作台"}</AlertTitle>
@@ -829,10 +1012,30 @@ export function Workspace({
           <WorkspaceSettingsView />
         ) : effectiveView === "trash" ? (
           <>
-            <header className="workspace-toolbar">
-              <div className="workspace-heading">
+            <header className="workspace-page-head">
+              <div className="workspace-page-title-group">
                 <h1>回收站</h1>
-                {trashItems && <p>{trashItems.length} 个已删除条目</p>}
+                <p className="workspace-page-subtitle">
+                  <span>{trashItems ? `${trashItems.length} 个已删除条目` : "加载中…"}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>支持一键恢复或永久清理</span>
+                </p>
+              </div>
+              <div className="workspace-actions">
+                <Button
+                  variant="destructive"
+                  size="lg"
+                  disabled={pending || !trashItems || trashItems.length === 0}
+                  onClick={() => onAction({ kind: "empty-trash" })}
+                >
+                  <Trash2 data-icon="inline-start" />清空
+                </Button>
+              </div>
+            </header>
+
+            <div className="workspace-toolbar">
+              <div className="workspace-tab-heading">
+                <span className="text-[13.5px] font-medium">已删除列表</span>
               </div>
               <div className="workspace-filters">
                 <Select value={sort} onValueChange={(value: Sort) => setSort(value)}>
@@ -846,7 +1049,7 @@ export function Workspace({
                   </SelectContent>
                 </Select>
                 <InputGroup className="workspace-search">
-                  <InputGroupInput type="search" aria-label="搜索项目" placeholder="搜索项目或标签"
+                  <InputGroupInput id="workspace-trash-search" name="workspace-trash-search" type="search" aria-label="搜索项目" placeholder="搜索项目或标签"
                     value={search} onChange={(event) => setSearch(event.target.value)} />
                   <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
                   {search && (
@@ -856,7 +1059,7 @@ export function Workspace({
                   )}
                 </InputGroup>
               </div>
-            </header>
+            </div>
 
             {!trashItems && !error && <WorkspaceGridSkeleton />}
 
@@ -885,14 +1088,18 @@ export function Workspace({
           <WorkspaceAssetsView />
         ) : effectiveView === "plaza" ? (
           <>
-            <header className="workspace-toolbar">
-              <div className="workspace-heading">
+            <header className="workspace-page-head">
+              <div className="workspace-page-title-group">
                 <h1>素材广场</h1>
-                {templates && <p>{templates.length} 个精选模板与场景套件</p>}
+                <p className="workspace-page-subtitle">
+                  <span>{templates ? `${templates.length} 个精选模板与场景套件` : "正在加载模板库…"}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>点击卡片查看详情或一键套用创建项目</span>
+                </p>
               </div>
-              <div className="workspace-filters">
+              <div className="workspace-filters pb-0">
                 <InputGroup className="workspace-search">
-                  <InputGroupInput type="search" aria-label="搜索项目" placeholder="搜索模板名称或行业类型"
+                  <InputGroupInput id="workspace-plaza-search" name="workspace-plaza-search" type="search" aria-label="搜索项目" placeholder="搜索模板名称或行业类型"
                     value={search} onChange={(event) => setSearch(event.target.value)} />
                   <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
                   {search && (
@@ -904,140 +1111,265 @@ export function Workspace({
               </div>
             </header>
 
-            <fieldset className="m-0 mb-3 flex flex-wrap gap-2 border-0 p-0" aria-label="模板主分类">
-              {plazaCategories.map(({ key, label, icon: Icon }) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  variant={plazaCategory === key ? "default" : "outline"}
-                  onClick={() => setPlazaCategory(key)}
-                >
-                  <Icon data-icon="inline-start" aria-hidden="true" />
-                  {label}
-                </Button>
-              ))}
-            </fieldset>
-
-            <fieldset className="m-0 mb-4 flex flex-wrap items-center gap-1.5 border-0 p-0" aria-label="行业与特性筛选">
-              <span className="mr-1 text-xs text-muted-foreground">行业标签：</span>
-              {PLAZA_INDUSTRY_FILTERS.map(({ key, label }) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="xs"
-                  variant={plazaIndustry === key ? "secondary" : "ghost"}
-                  onClick={() => setPlazaIndustry(key)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </fieldset>
-
-            {!templates && !error && <WorkspaceGridSkeleton />}
-
-            {visibleTemplates.length > 0 && (
-              <section className="workspace-section" aria-labelledby="plaza-section">
-                <h2 id="plaza-section">精选模板库（{visibleTemplates.length}）</h2>
-                <div className="workspace-grid">
-                  {visibleTemplates.map((tpl) => {
-                    const hasScene =
-                      (tpl.scene.cuboids?.length ?? 0) > 0 || (tpl.scene.nodes?.length ?? 0) > 0
-                    const sizeKb = formatTemplateBytes(tpl.dtpjByteLength)
-                    const industryTags = getTemplateIndustryTags(tpl)
+            <div className="grid items-start gap-5 lg:grid-cols-[208px_minmax(0,1fr)]">
+              <aside
+                aria-label="素材筛选"
+                className="flex flex-col gap-3 rounded-lg border border-[var(--card-border)] bg-card p-3 lg:sticky lg:top-[4.75rem]"
+              >
+                <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" aria-label="模板主分类">
+                  <legend className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
+                    模板分类
+                  </legend>
+                  {plazaCategories.map(({ key, label, icon: Icon }) => {
+                    const isActive = plazaCategory === key
+                    const count = categoryCounts.get(key) ?? 0
                     return (
-                      <Card key={tpl.id} className="project-card">
-                        <CardContent className="project-card-visual">
-                          <button
-                            type="button"
-                            className="project-preview w-full text-left"
-                            aria-label={`查看 ${tpl.name} 详情`}
-                            onClick={() => setDetailTemplate(tpl)}
-                          >
-                            {hasScene ? (
-                              <SceneCanvas scene={tpl.scene} decorative />
-                            ) : (
-                              <div className="project-preview-empty"><Box /></div>
-                            )}
-                            <span className="project-preview-open"><Eye />查看详情</span>
-                          </button>
-                          <Badge variant="secondary" className="project-state rounded-[3px]">
-                            {templateCategoryLabels[tpl.category]}
-                          </Badge>
-                        </CardContent>
-                        <CardHeader>
-                          <CardTitle className="min-w-0 text-sm font-medium">
-                            <button
-                              type="button"
-                              className="project-title w-full text-left"
-                              title={tpl.name}
-                              onClick={() => setDetailTemplate(tpl)}
-                            >
-                              {tpl.name}
-                            </button>
-                          </CardTitle>
-                          <CardDescription className="line-clamp-2 text-xs">
-                            {tpl.description}
-                          </CardDescription>
-                        </CardHeader>
-                        <CardFooter className="project-card-footer">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="text-[11px] text-muted-foreground">大小 {sizeKb}</span>
-                            {industryTags[0] && (
-                              <Badge variant="outline" className="rounded-[3px] text-[10px]">
-                                {industryTags[0]}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setDetailTemplate(tpl)}
-                            >
-                              详情
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={pending || cloningId === tpl.id}
-                              onClick={() => void handleClone(tpl)}
-                            >
-                              <Plus data-icon="inline-start" />
-                              {cloningId === tpl.id ? "创建中..." : "使用模板"}
-                            </Button>
-                          </div>
-                        </CardFooter>
-                      </Card>
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPlazaCategory(key)}
+                        className={cn(
+                          "flex h-8 w-full items-center justify-between gap-2 rounded-[4px] px-2 text-[13px] transition-colors",
+                          isActive
+                            ? "bg-primary/15 font-medium text-primary"
+                            : "text-[var(--card-title)] hover:bg-[var(--sidebar-link-hover)] hover:text-foreground",
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{label}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
+                            isActive
+                              ? "bg-primary/20 text-primary"
+                              : "bg-secondary text-muted-foreground",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      </button>
                     )
                   })}
-                </div>
-              </section>
-            )}
+                </fieldset>
 
-            {templates && !visibleTemplates.length && (
-              <Empty className="workspace-empty">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon"><Search /></EmptyMedia>
-                  <EmptyTitle>没有匹配的模板</EmptyTitle>
-                  <EmptyDescription>尝试切换分类、行业标签或更换搜索关键词。</EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      setPlazaCategory("all")
-                      setPlazaIndustry("all")
-                      setSearch("")
-                    }}
-                  >
-                    重置筛选条件
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            )}
+                <Separator className="bg-[var(--sidebar-divider)]" />
+
+                <fieldset className="m-0 flex flex-col gap-1 border-0 p-0" aria-label="行业与特性筛选">
+                  <legend className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
+                    行业标签
+                  </legend>
+                  {PLAZA_INDUSTRY_FILTERS.map(({ key, label }) => {
+                    const isActive = plazaIndustry === key
+                    const count = industryCounts.get(key) ?? 0
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPlazaIndustry(key)}
+                        className={cn(
+                          "flex h-7 w-full items-center justify-between gap-2 rounded-[4px] px-2 text-[12px] transition-colors",
+                          isActive
+                            ? "bg-secondary font-medium text-foreground"
+                            : "text-muted-foreground hover:bg-[var(--sidebar-link-hover)] hover:text-foreground",
+                        )}
+                      >
+                        <span className="truncate">{label}</span>
+                        <span className="rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground tabular-nums">
+                          {count}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </fieldset>
+              </aside>
+
+              <div className="flex min-w-0 flex-col gap-5">
+                {showPlazaHero && (
+                  <section aria-label="推荐专题" className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_280px]">
+                    <div className="plaza-hero-banner flex min-h-[212px] flex-col justify-between p-6">
+                      <div className="plaza-hero-grid" aria-hidden="true" />
+                      <div className="relative flex flex-col gap-2">
+                        <Badge variant="outline" className="w-fit rounded-[3px] border-primary/40 bg-primary/10 text-[11px] text-primary">
+                          开箱即用 · 场景套件
+                        </Badge>
+                        <h2 className="text-2xl leading-tight font-semibold tracking-tight text-foreground">
+                          精选数字孪生与可视化模板
+                        </h2>
+                        <p className="max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+                          覆盖大屏看板、三维孪生、物理仿真、GIS 地图与 BI 多维报表，一键套用即可进入编辑器定制数据与光影。
+                        </p>
+                      </div>
+                      <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 text-[12px] text-[var(--card-title)]">
+                          <span>大屏设计</span>
+                          <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+                          <span>三维建模</span>
+                          <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+                          <span>数据对接</span>
+                          <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+                          <span>实时发布</span>
+                        </div>
+                        <Button type="button" size="sm" onClick={() => onAction({ kind: "project" })}>
+                          <Plus data-icon="inline-start" aria-hidden="true" />
+                          新建空白项目
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      {featuredTemplates.map((tpl) => (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => setDetailTemplate(tpl)}
+                          className="group flex flex-1 items-center gap-3 rounded-[4px] border border-[var(--card-border)] bg-card p-2 text-left transition-colors hover:border-primary/60"
+                        >
+                          <div className="aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-[2px] bg-[var(--background)]">
+                            <SceneCanvas scene={tpl.scene} decorative />
+                          </div>
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <span className="truncate text-[13px] font-medium text-foreground group-hover:text-primary">
+                              {tpl.name}
+                            </span>
+                            <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                              {tpl.description}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {!templates && !error && <WorkspaceGridSkeleton count={6} />}
+
+                {visibleTemplates.length > 0 && (
+                  <section className="workspace-section" aria-labelledby="plaza-section">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h2 id="plaza-section" className="m-0 text-[14px] font-medium text-foreground">
+                        精选模板库（{visibleTemplates.length}）
+                      </h2>
+                      {(plazaCategory !== "all" || plazaIndustry !== "all" || query) && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => {
+                            setPlazaCategory("all")
+                            setPlazaIndustry("all")
+                            setSearch("")
+                          }}
+                        >
+                          重置筛选
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-4">
+                      {visibleTemplates.map((tpl) => {
+                        const hasScene =
+                          (tpl.scene.cuboids?.length ?? 0) > 0 || (tpl.scene.nodes?.length ?? 0) > 0
+                        const sizeKb = formatTemplateBytes(tpl.dtpjByteLength)
+                        const industryTags = getTemplateIndustryTags(tpl)
+                        return (
+                          <Card key={tpl.id} className="project-card group gap-0 overflow-hidden p-0">
+                            <CardContent className="project-card-visual">
+                              <button
+                                type="button"
+                                className="project-preview w-full text-left"
+                                aria-label={`查看 ${tpl.name} 详情`}
+                                onClick={() => setDetailTemplate(tpl)}
+                              >
+                                {hasScene ? (
+                                  <SceneCanvas scene={tpl.scene} decorative />
+                                ) : (
+                                  <div className="project-preview-empty"><Box /></div>
+                                )}
+                                <span className="project-preview-open"><Eye />查看详情</span>
+                              </button>
+                              <Badge variant="secondary" className="project-state rounded-[3px] text-[10px]">
+                                {templateCategoryLabels[tpl.category]}
+                              </Badge>
+                              {industryTags[0] && (
+                                <Badge
+                                  variant="outline"
+                                  className="pointer-events-none absolute top-2 right-2 rounded-[3px] border-border/80 bg-[var(--badge-live-bg)] px-1.5 text-[10px] font-normal text-foreground backdrop-blur-sm"
+                                >
+                                  {industryTags[0]}
+                                </Badge>
+                              )}
+                            </CardContent>
+                            <CardHeader className="gap-1.5 px-3.5 pt-3 pb-2.5">
+                              <CardTitle className="min-w-0 text-[13.5px] font-medium">
+                                <button
+                                  type="button"
+                                  className="project-title w-full text-left"
+                                  title={tpl.name}
+                                  onClick={() => setDetailTemplate(tpl)}
+                                >
+                                  {tpl.name}
+                                </button>
+                              </CardTitle>
+                              <CardDescription className="line-clamp-2 text-[12px] leading-snug">
+                                {tpl.description}
+                              </CardDescription>
+                            </CardHeader>
+                            <CardFooter className="mt-auto justify-between gap-2 border-t border-[var(--card-border)] bg-transparent px-3.5 py-2.5">
+                              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                                大小 {sizeKb}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => setDetailTemplate(tpl)}
+                                >
+                                  详情
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  disabled={pending || cloningId === tpl.id}
+                                  onClick={() => void handleClone(tpl)}
+                                >
+                                  <Plus data-icon="inline-start" />
+                                  {cloningId === tpl.id ? "创建中..." : "使用模板"}
+                                </Button>
+                              </div>
+                            </CardFooter>
+                          </Card>
+                        )
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {templates && !visibleTemplates.length && (
+                  <Empty className="workspace-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon"><Search /></EmptyMedia>
+                      <EmptyTitle>没有匹配的模板</EmptyTitle>
+                      <EmptyDescription>尝试切换分类、行业标签或更换搜索关键词。</EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setPlazaCategory("all")
+                          setPlazaIndustry("all")
+                          setSearch("")
+                        }}
+                      >
+                        重置筛选条件
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                )}
+              </div>
+            </div>
           </>
         ) : invalidFolder ? (
           <Empty>
@@ -1046,13 +1378,60 @@ export function Workspace({
           </Empty>
         ) : (
           <>
-            <header className="workspace-toolbar">
-              <div className="workspace-heading">
+            <header className="workspace-page-head">
+              <div className="workspace-page-title-group">
                 <h1>{name}</h1>
-                {items && (
-                  <p>{direct.length - folderCount} 个项目<span aria-hidden="true">·</span>{folderCount} 个文件夹</p>
-                )}
+                <p className="workspace-page-subtitle">
+                  {items ? (
+                    <>
+                      <span>{directProjectsAll.length} 个项目</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{publishedCount} 个已发布</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{folderCount} 个文件夹</span>
+                    </>
+                  ) : (
+                    <span>正在加载工作台…</span>
+                  )}
+                </p>
               </div>
+              <div className="workspace-actions">
+                <Button size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "project" })}>
+                  <Plus data-icon="inline-start" />新建项目
+                </Button>
+                <Button variant="outline" size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "folder" })}>
+                  <FolderPlus data-icon="inline-start" />新建文件夹
+                </Button>
+                <Button variant="outline" size="lg" disabled={pending || !items || invalidFolder} onClick={() => onAction({ kind: "import-dtpj" })}>
+                  <FileUp data-icon="inline-start" />导入
+                </Button>
+              </div>
+            </header>
+
+            <div className="workspace-toolbar">
+              <fieldset className="workspace-filter-tabs m-0 border-0 p-0" aria-label="项目状态筛选">
+                {([
+                  ["all", "全部", directProjectsAll.length],
+                  ["published", "已发布", publishedCount],
+                  ["draft", "草稿", draftCount],
+                  ["pinned", "已置顶", pinnedCount],
+                ] as const).map(([key, label, count]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={projectFilter === key}
+                    className="workspace-filter-tab"
+                    onClick={() => setProjectFilter(key)}
+                  >
+                    <span>{label}</span>
+                    {items && (
+                      <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground tabular-nums">
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </fieldset>
               <div className="workspace-filters">
                 <Select value={sort} onValueChange={(value: Sort) => setSort(value)}>
                   <SelectTrigger aria-label="项目排序">
@@ -1065,7 +1444,7 @@ export function Workspace({
                   </SelectContent>
                 </Select>
                 <InputGroup className="workspace-search">
-                  <InputGroupInput type="search" aria-label="搜索项目" placeholder="搜索项目、文件夹或标签"
+                  <InputGroupInput id="workspace-filter-search" name="workspace-filter-search" type="search" aria-label="搜索项目" placeholder="搜索项目、文件夹或标签"
                     value={search} onChange={(event) => setSearch(event.target.value)} />
                   <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
                   {search && (
@@ -1074,17 +1453,37 @@ export function Workspace({
                     </InputGroupAddon>
                   )}
                 </InputGroup>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  spacing={0}
+                  value={layoutMode}
+                  onValueChange={(value) => {
+                    if (value === "grid" || value === "list") setLayoutMode(value)
+                  }}
+                  aria-label="视图切换"
+                >
+                  <ToggleGroupItem value="grid" aria-label="网格视图" title="网格视图">
+                    <LayoutGrid aria-hidden="true" />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="list" aria-label="列表视图" title="列表视图">
+                    <List aria-hidden="true" />
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
-            </header>
+            </div>
 
             {!items && !error && <WorkspaceGridSkeleton />}
 
-            {visibleFolders.length > 0 && (
+            {visibleFolders.length > 0 && projectFilter === "all" && (
               <section className="workspace-section" aria-labelledby="folder-section">
-                <h2 id="folder-section">文件夹</h2>
-                <div className="workspace-grid">
+                <div className="workspace-section-head">
+                  <h2 id="folder-section">文件夹（{visibleFolders.length}）</h2>
+                </div>
+                <div className="workspace-folder-grid">
                   {visibleFolders.map((item) => (
-                    <div className="folder-card" key={item.id}>
+                    <div className="folder-card group" key={item.id}>
                       <a href={folderUrl(item.id)} className="folder-link">
                         <span className="folder-icon"><Folder aria-hidden="true" /></span>
                         <span className="folder-details">
@@ -1096,6 +1495,7 @@ export function Workspace({
                           </span>
                           <small>{childCounts.get(item.id) ?? 0} 个条目</small>
                         </span>
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                       </a>
                       <ItemMenu item={item} pending={pending} onAction={onAction} />
                     </div>
@@ -1106,23 +1506,48 @@ export function Workspace({
 
             {visibleProjects.length > 0 && (
               <section className="workspace-section" aria-labelledby="project-section">
-                <h2 id="project-section">项目</h2>
-                <div className="workspace-grid">
-                  {visibleProjects.map((item) => <ProjectCard key={item.id} item={item} pending={pending} onAction={onAction} />)}
+                <div className="workspace-section-head">
+                  <h2 id="project-section">项目（{visibleProjects.length}）</h2>
                 </div>
+                {layoutMode === "list" ? (
+                  <div className="overflow-hidden rounded-lg border border-[var(--card-border)] bg-card">
+                    {visibleProjects.map((item) => (
+                      <ProjectListRow key={item.id} item={item} pending={pending} onAction={onAction} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="workspace-grid">
+                    {visibleProjects.map((item) => (
+                      <ProjectCard key={item.id} item={item} pending={pending} onAction={onAction} />
+                    ))}
+                  </div>
+                )}
               </section>
             )}
 
-            {items && !visible.length && (
+            {items && visibleProjects.length === 0 && (visibleFolders.length === 0 || projectFilter !== "all") && (
               <Empty className="workspace-empty">
                 <EmptyHeader>
-                  <EmptyMedia variant="icon">{query ? <Search /> : <FolderOpen />}</EmptyMedia>
-                  <EmptyTitle>{query ? "没有匹配结果" : "这里还是空的"}</EmptyTitle>
-                  <EmptyDescription>{query ? "试试其他项目名称或标签。" : "新建项目，从空白画布或示例模板开始。"}</EmptyDescription>
+                  <EmptyMedia variant="icon">{query || projectFilter !== "all" ? <Search /> : <FolderOpen />}</EmptyMedia>
+                  <EmptyTitle>{query || projectFilter !== "all" ? "没有匹配结果" : "这里还是空的"}</EmptyTitle>
+                  <EmptyDescription>
+                    {query
+                      ? "试试其他项目名称或标签。"
+                      : projectFilter !== "all"
+                        ? "当前筛选条件下暂无项目，可切换回全部项目查看。"
+                        : "新建项目，从空白画布或示例模板开始。"}
+                  </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
-                  {query ? <Button variant="outline" onClick={() => setSearch("")}>清除搜索</Button>
-                    : <Button onClick={() => onAction({ kind: "project" })}><Plus data-icon="inline-start" />新建项目</Button>}
+                  {query || projectFilter !== "all" ? (
+                    <Button variant="outline" onClick={() => { setSearch(""); setProjectFilter("all") }}>
+                      重置筛选
+                    </Button>
+                  ) : (
+                    <Button onClick={() => onAction({ kind: "project" })}>
+                      <Plus data-icon="inline-start" />新建项目
+                    </Button>
+                  )}
                 </EmptyContent>
               </Empty>
             )}
@@ -1130,8 +1555,6 @@ export function Workspace({
         )}
       </main>
       </div>
-
-      <ClientDownloadDialog open={clientDialogOpen} onOpenChange={setClientDialogOpen} />
 
       <Dialog open={detailTemplate !== null} onOpenChange={(open) => { if (!open) setDetailTemplate(null) }}>
         <DialogContent className="w-[580px] max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-[580px]">
@@ -1153,8 +1576,8 @@ export function Workspace({
                   </span>
                 </DialogDescription>
               </DialogHeader>
-              <div className="grid gap-3 px-5 py-4 text-xs">
-                <div className="aspect-video overflow-hidden rounded border border-border bg-[#16181c]">
+              <div className="flex flex-col gap-3 px-5 py-4 text-xs">
+                <div className="aspect-video overflow-hidden rounded border border-border bg-[var(--background)]">
                   {(detailTemplate.scene.cuboids?.length ?? 0) > 0 || (detailTemplate.scene.nodes?.length ?? 0) > 0 ? (
                     <SceneCanvas scene={detailTemplate.scene} decorative />
                   ) : (

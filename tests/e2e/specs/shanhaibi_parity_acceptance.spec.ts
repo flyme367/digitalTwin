@@ -734,11 +734,9 @@ test.describe("ShanHaiBi v4.7.14 Full-Parity Acceptance Suite", () => {
         await expect(sub).toBeHidden();
       }
 
-      // Platform connectors must render dedicated Platform form (NOT DatabaseConnectorForm SQL editor)
+      // Platform connector must render dedicated Platform form (NOT DatabaseConnectorForm SQL editor)
       for (const platform of [
         { label: "山海鲸数据管家", type: "shanhaibi-manager" },
-        { label: "瓦石物联", type: "washi-iot" },
-        { label: "斑斑低代码", type: "banban-lowcode" },
       ]) {
         const platCard = mainDialog
           .locator(`[data-testid="ds-catalog"] button[data-connector-type="${platform.type}"]`)
@@ -755,6 +753,12 @@ test.describe("ShanHaiBi v4.7.14 Full-Parity Acceptance Suite", () => {
         await sub.getByRole("button", { name: /^取消$|^关闭$/ }).first().click();
         await expect(sub).toBeHidden();
       }
+      await expect(
+        mainDialog.locator('[data-testid="ds-catalog"] button[data-connector-type="washi-iot"]'),
+      ).toHaveCount(0);
+      await expect(
+        mainDialog.locator('[data-testid="ds-catalog"] button[data-connector-type="banban-lowcode"]'),
+      ).toHaveCount(0);
 
       await mainDialog.getByRole("button", { name: /^取消$|^关闭$/ }).first().click();
       await expect(mainDialog).toBeHidden();

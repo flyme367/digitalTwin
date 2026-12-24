@@ -17,6 +17,7 @@ import type {
   LuaWorkerOutboundMessage,
 } from "@/lib/luaScript.worker"
 export type { LuaWorkerInboundMessage, LuaWorkerOutboundMessage }
+import { detectScriptLanguage } from "@/lib/jsExtensionRuntime"
 import {
   maskLuaCommentsAndStrings,
   parseTwinExtensionSettingsJson,
@@ -894,22 +895,27 @@ function parseSettingsRecord(settingsJson?: string): Record<string, unknown> | u
   return undefined
 }
 
-export function collectLua54ExtensionScriptsFromScene(
-  scene?: {
-    extensions?: readonly TwinExtensionScript[] | null
-    cuboids?: ReadonlyArray<{
-      id?: string
-      twinScene?: { extensions?: readonly TwinExtensionScript[] | null } | null
-      widgetConfig?: unknown
-      chart?: { data?: unknown } | null
-    }> | null
-  } | null,
+export type LuaExtensionScriptSceneInput = {
+  extensions?: readonly TwinExtensionScript[] | null
+  cuboids?: ReadonlyArray<{
+    id?: string
+    twinScene?: { extensions?: readonly TwinExtensionScript[] | null } | null
+    widgetConfig?: unknown
+    chart?: { data?: unknown } | null
+  }> | null
+}
+
+/**
+ * Collects Lua 5.4 / JS Extension scripts across one or more scenes (e.g. active board +
+ * foreboard + backboard), preserving scene order and deduplicating by script ID.
+ */
+export function collectLua54ExtensionScriptsFromScenes(
+  scenes: ReadonlyArray<LuaExtensionScriptSceneInput | null | undefined>,
   options?: { extensionsOnly?: boolean },
 ): {
   sources: LuaScriptSource[]
   scriptMeta: Record<string, LuaExtensionScriptMeta>
 } {
-  if (!scene) return { sources: [], scriptMeta: {} }
   const sources: LuaScriptSource[] = []
   const scriptMeta: Record<string, LuaExtensionScriptMeta> = {}
   const seenIds = new Set<string>()
@@ -926,7 +932,10 @@ export function collectLua54ExtensionScriptsFromScene(
   }) => {
     if (!params.id || seenIds.has(params.id)) return
     const stripped = stripTwinExtensionHookPragma(params.code)
-    const isExtension = detectLuaExtensionScript(stripped)
+    const isJsExtension =
+      detectScriptLanguage(stripped) === "js" &&
+      /\b(?:export\s+default|class\s+[A-Za-z_$][\w$]*\s+extends\s+Extension)\b/.test(stripped)
+    const isExtension = detectLuaExtensionScript(stripped) || isJsExtension
     if (extensionsOnly && !isExtension) return
     // Keep legacy non-Extension disabled scripts unloaded; Extensions load with enabled=true
     // so toggle/lifecycle state updates live via `__shb_set_enabled__` without full reloads.
@@ -996,24 +1005,37 @@ export function collectLua54ExtensionScriptsFromScene(
     }
   }
 
-  pushExts(scene.extensions)
-  if (Array.isArray(scene.cuboids)) {
-    for (const layer of scene.cuboids) {
-      pushExts(layer?.twinScene?.extensions, layer?.id)
-      const widgetCfg =
-        layer?.widgetConfig && typeof layer.widgetConfig === "object"
-          ? (layer.widgetConfig as Record<string, unknown>)
-          : undefined
-      const chartData =
-        layer?.chart?.data && typeof layer.chart.data === "object"
-          ? (layer.chart.data as Record<string, unknown>)
-          : undefined
-      pushRawTBarScripts(widgetCfg?.tBarScripts, layer?.id)
-      pushRawTBarScripts(chartData?.tBarScripts, layer?.id)
+  for (const scene of scenes) {
+    if (!scene) continue
+    pushExts(scene.extensions)
+    if (Array.isArray(scene.cuboids)) {
+      for (const layer of scene.cuboids) {
+        pushExts(layer?.twinScene?.extensions, layer?.id)
+        const widgetCfg =
+          layer?.widgetConfig && typeof layer.widgetConfig === "object"
+            ? (layer.widgetConfig as Record<string, unknown>)
+            : undefined
+        const chartData =
+          layer?.chart?.data && typeof layer.chart.data === "object"
+            ? (layer.chart.data as Record<string, unknown>)
+            : undefined
+        pushRawTBarScripts(widgetCfg?.tBarScripts, layer?.id)
+        pushRawTBarScripts(chartData?.tBarScripts, layer?.id)
+      }
     }
   }
 
   return { sources, scriptMeta }
+}
+
+export function collectLua54ExtensionScriptsFromScene(
+  scene?: LuaExtensionScriptSceneInput | null,
+  options?: { extensionsOnly?: boolean },
+): {
+  sources: LuaScriptSource[]
+  scriptMeta: Record<string, LuaExtensionScriptMeta>
+} {
+  return collectLua54ExtensionScriptsFromScenes([scene], options)
 }
 
 /**
@@ -1239,22 +1261,27 @@ export function collectChangedBoundRowsLuaTelemetry(
   return extractLuaTelemetryFromBoundRows(changed, timestampMs)
 }
 
-/**
- * Extracts flat immutable node snapshots from a 3D scene and any embedded WhaleTwin layers
- * for downsampled binary `DTLB` `TickBatch` transfer to the Wasmoon Lua 5.4 Web Worker.
- */
-export function collectLuaNodeSnapshotsFromScene(scene?: {
+export type LuaNodeSnapshotSceneInput = {
   nodes?: readonly TwinSceneNode[] | null
   cuboids?: ReadonlyArray<{
     twinScene?: { nodes?: readonly TwinSceneNode[] | null } | null
   }> | null
-} | null): LuaNodeSnapshotEntry[] {
-  if (!scene) return []
+}
+
+/**
+ * Extracts flat immutable node snapshots across one or more scenes (e.g. active board +
+ * foreboard + backboard), deduplicating by node ID.
+ */
+export function collectLuaNodeSnapshotsFromScenes(
+  scenes: ReadonlyArray<LuaNodeSnapshotSceneInput | null | undefined>,
+): LuaNodeSnapshotEntry[] {
   const out: LuaNodeSnapshotEntry[] = []
+  const seenIds = new Set<string>()
   const pushNodes = (nodes: readonly TwinSceneNode[] | null | undefined) => {
     if (!Array.isArray(nodes)) return
     for (const node of nodes) {
-      if (!node || !node.id || isInternalTwinMetaNodeId(node.id)) continue
+      if (!node || !node.id || isInternalTwinMetaNodeId(node.id) || seenIds.has(node.id)) continue
+      seenIds.add(node.id)
       const pos = node.position ?? [0, 0, 0]
       const rot = node.rotationDeg ?? [0, 0, 0]
       const scl = node.scale ?? [1, 1, 1]
@@ -1268,13 +1295,26 @@ export function collectLuaNodeSnapshotsFromScene(scene?: {
       })
     }
   }
-  pushNodes(scene.nodes)
-  if (Array.isArray(scene.cuboids)) {
-    for (const layer of scene.cuboids) {
-      pushNodes(layer?.twinScene?.nodes)
+  for (const scene of scenes) {
+    if (!scene) continue
+    pushNodes(scene.nodes)
+    if (Array.isArray(scene.cuboids)) {
+      for (const layer of scene.cuboids) {
+        pushNodes(layer?.twinScene?.nodes)
+      }
     }
   }
   return out
+}
+
+/**
+ * Extracts flat immutable node snapshots from a 3D scene and any embedded WhaleTwin layers
+ * for downsampled binary `DTLB` `TickBatch` transfer to the Wasmoon Lua 5.4 Web Worker.
+ */
+export function collectLuaNodeSnapshotsFromScene(
+  scene?: LuaNodeSnapshotSceneInput | null,
+): LuaNodeSnapshotEntry[] {
+  return collectLuaNodeSnapshotsFromScenes([scene])
 }
 
 let validatorWorker: Worker | null = null

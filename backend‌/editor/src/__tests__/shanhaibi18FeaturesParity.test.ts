@@ -329,7 +329,7 @@ describe("Shanhaibi v4.7.14 18-Feature Board Editing Full Parity", () => {
     assert.equal(confirmedFilter?.conditionId, undefined)
     assert.equal(confirmed.layers[0]?.interactions?.length, 0)
 
-    // Decline ("否"): does NOT merge datasource, still strips local data conditions
+    // Decline ("否"): does NOT merge datasource, strips local data conditions AND clears dangling source refs (DEF-BOARD-38)
     const declined = prepareCrossProjectPasteResult({
       pastedLayers: [boundLayer],
       payload,
@@ -339,7 +339,11 @@ describe("Shanhaibi v4.7.14 18-Feature Board Editing Full Parity", () => {
     assert.equal(declined.nextDataSources.length, 0)
     assert.equal(
       (declined.layers[0]?.chart?.data as Record<string, unknown> | undefined)?.dataSourceId,
-      "ds-sales",
+      undefined,
+    )
+    assert.equal(
+      (declined.layers[0]?.chart?.data as Record<string, unknown> | undefined)?.publicSourceId,
+      undefined,
     )
   })
 

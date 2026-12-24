@@ -1,0 +1,31 @@
+# VCS, editor caches, and tooling state
+.git/
+.DS_Store
+.vite/
+.ruff_cache/
+.agents/
+.zcode/
+__pycache__/
+*.py[cod]
+*.log
+
+# Build caches and local artifacts (rebuilt inside multi-stage Docker build)
+**/target/
+**/node_modules/
+backend‌/editor/dist/
+backend‌/publish/dist/
+backend‌/editor/vendor/
+dist/
+
+# Legacy demo, docs, and test artifacts not needed at build/runtime
+frontend/
+docs/
+tests/
+playwright-report/
+test-results/
+skills-lock.json
+
+# Non-runtime 3D authoring files and large offline renders
+**/*.blend
+**/*.blend1
+backend‌/kits/smart-factory/v2/renders/*.mp4

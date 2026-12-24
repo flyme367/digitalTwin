@@ -9,5 +9,8 @@ export enum KitShapeKind {
   Ellipse = 2,
   Diamond = 3,
   Triangle = 4,
-  Line = 5
+  Line = 5,
+  Trapezoid = 6,
+  Parallelogram = 7,
+  Svg = 8
 }

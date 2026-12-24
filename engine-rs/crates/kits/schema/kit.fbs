@@ -80,7 +80,10 @@ enum KitShapeKind : ubyte {
   Ellipse = 2,
   Diamond = 3,
   Triangle = 4,
-  Line = 5
+  Line = 5,
+  Trapezoid = 6,
+  Parallelogram = 7,
+  Svg = 8
 }
 
 struct KitNinePatch {
@@ -302,6 +305,10 @@ table KitSnapshot {
   cal_days_in_month: ubyte = 30;
   cal_today: ubyte = 1;
   scene3d: KitScene3d;
+  shape_svg_path: string;
+  shape_line_arrow_start: bool = false;
+  shape_line_arrow_end: bool = false;
+  shape_anim_kind: ubyte = 0;
 }
 
 root_type KitSnapshot;

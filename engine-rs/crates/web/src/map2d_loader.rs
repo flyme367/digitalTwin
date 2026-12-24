@@ -53,6 +53,24 @@ impl TwinCanvas {
         Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
+    /// Registers a raw or gzipped Mapbox Vector Tile v2 (`.pbf`/`.mvt`) payload (`DEF-MAP2D-07`).
+    ///
+    /// # Errors
+    /// Returns a JS error if the payload cannot be decoded as MVT v2 protobuf.
+    pub fn map2d_register_mvt_tile(
+        &self,
+        cache_key: &str,
+        bytes: &[u8],
+    ) -> Result<u32, JsValue> {
+        let mut state = self.state.borrow_mut();
+        let count = state
+            .map2d
+            .register_mvt_tile(cache_key, bytes)
+            .map_err(js_err)?;
+        state.dirty_draw = true;
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    }
+
     /// Registers a decoded RGBA tile texture for `cache_key`, applying Rust 7-theme color-grading
     /// and the 8-field `地图滤镜` encoded in `cache_key` before uploading to `egui`.
     ///

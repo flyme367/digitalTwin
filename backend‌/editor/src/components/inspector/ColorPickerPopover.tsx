@@ -1,7 +1,13 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Pipette } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  angleDegToDirectionKey,
+  parseCssPaint,
+  parseCssSolidRgba,
+  rgbaToHexa,
+} from "@/lib/cssPaint"
 import { cn } from "@/lib/utils"
 
 /* ------------------------------------------------------------------ */
@@ -139,37 +145,61 @@ export function buildGradientCss(
   return `linear-gradient(${dirMeta.cssAngle}, ${stopParts})`
 }
 
-function parseInitialValue(raw: string): {
+export function parseColorPickerValue(raw: string): {
   stops: GradientStop[]
   direction: GradientDirectionKey
 } {
   const trimmed = (raw ?? "").trim()
-  if (isCssGradientColor(trimmed)) {
-    const isRadial = trimmed.toLowerCase().startsWith("radial-gradient(")
-    let direction: GradientDirectionKey = isRadial ? "radial" : "to bottom"
-    if (!isRadial) {
-      for (const d of GRADIENT_DIRECTIONS_3X3) {
-        if (d.key !== "radial" && trimmed.includes(d.cssAngle)) {
-          direction = d.key
-          break
-        }
-      }
-    }
-    const matches = [...trimmed.matchAll(/(#[\da-fA-F]{3,8})(?:\s+(\d+(?:\.\d+)?)%)?/g)]
-    if (matches.length >= 2) {
-      const stops: GradientStop[] = matches.map((m, idx) => ({
-        id: `stop-${idx}`,
-        hexa: toHexa(parseHex(m[1]!)),
-        pos: m[2] !== undefined ? Number(m[2]) : Math.round((idx / (matches.length - 1)) * 100),
-      }))
-      return { stops, direction }
-    }
+  const parsed = parseCssPaint(trimmed)
+  if (parsed && (parsed.kind === "linear" || parsed.kind === "radial")) {
+    const direction: GradientDirectionKey =
+      parsed.kind === "radial" ? "radial" : angleDegToDirectionKey(parsed.angleDeg)
+    const stops: GradientStop[] = parsed.stops.map((s, idx) => ({
+      id: `stop-${idx}`,
+      hexa: s.hexa,
+      pos: Math.round(s.position * 100),
+    }))
+    return { stops, direction }
   }
-  const hexa = toHexa(parseHex(trimmed || "#000000FF"))
+  const solid = parseCssSolidRgba(trimmed)
+  const hexa = solid ? rgbaToHexa(solid) : toHexa(parseHex(trimmed || "#000000FF"))
   return {
     stops: [{ id: "stop-0", pos: 0, hexa }],
     direction: "to bottom",
   }
+}
+
+const RECENT_COLORS_STORAGE_KEY = "dt:color-picker:recent:v1"
+const MAX_RECENT_COLORS = 10
+
+function readRecentColors(): string[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return []
+    const raw = window.localStorage.getItem(RECENT_COLORS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is string => typeof item === "string" && /^#[\da-fA-F]{6,8}$/.test(item))
+      .slice(0, MAX_RECENT_COLORS)
+  } catch {
+    return []
+  }
+}
+
+function recordRecentColor(hexa: string): string[] {
+  const normalized = hexa.trim().toUpperCase()
+  if (!/^#[\da-fA-F]{6,8}$/.test(normalized)) return readRecentColors()
+  const prev = readRecentColors().filter((c) => c.toUpperCase() !== normalized)
+  const next = [normalized, ...prev].slice(0, MAX_RECENT_COLORS)
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(RECENT_COLORS_STORAGE_KEY, JSON.stringify(next))
+    }
+  } catch {
+    // Ignore quota/private mode errors
+  }
+  return next
 }
 
 const CHECKER_STYLE: React.CSSProperties = {
@@ -178,15 +208,15 @@ const CHECKER_STYLE: React.CSSProperties = {
   backgroundSize: "8px 8px",
 }
 
-/* 山海鲸官方 12 预设主色 + 虚线下方 2×10 主题/扩展色板（对应 step_20_shot_1_color_picker.png） */
+/* 山海鲸官方 12 预设主色 + 虚线下方 2×10 主题/扩展色板（上排主题扩展色，下排默认补充+最近使用色） */
 export const SHANHAIBI_PRESET_ROW_1 = [
   "#409EFF", "#59C7F9", "#C12E34", "#FF0000", "#E6A23C", "#FFFF00",
   "#91CC75", "#009844", "#00B294", "#0089FF", "#0E2C66", "#7339AB",
 ] as const
 
 export const SHANHAIBI_THEME_SWATCHES_2X10 = [
-  "#409EFF", "#59C7F9", "#C12E34", "#FF0000", "#E6A23C", "#FFFF00", "#91CC75", "#009844", "#00B294", "#0089FF",
-  "#409EFF", "#59C7F9", "#C12E34", "#FF0000", "#E6A23C", "#FFFF00", "#91CC75", "#009844", "#00B294", "#0089FF",
+  "#FFFFFF", "#E2E8F0", "#94A3B8", "#475569", "#1E293B", "#0F172A", "#000000", "#38BDF8", "#22D3EE", "#34D399",
+  "#F87171", "#FB923C", "#FBBF24", "#A3E635", "#4ADE80", "#2DD4BF", "#60A5FA", "#818CF8", "#A78BFA", "#F472B6",
 ] as const
 
 /* ------------------------------------------------------------------ */
@@ -197,15 +227,20 @@ export function ColorPickerPopover({
   value,
   onChange,
   onConfirm,
+  allowGradient = true,
 }: {
   value: string
   onChange: (colorOrGradient: string) => void
   onConfirm?: () => void
+  allowGradient?: boolean
 }) {
-  const [parsedInit] = useState(() => parseInitialValue(value))
-  const [stops, setStops] = useState<GradientStop[]>(parsedInit.stops)
+  const [parsedInit] = useState(() => parseColorPickerValue(value))
+  const [stops, setStops] = useState<GradientStop[]>(
+    allowGradient ? parsedInit.stops : [parsedInit.stops[0]!],
+  )
   const [activeStopId, setActiveStopId] = useState<string>(parsedInit.stops[0]!.id)
   const [direction, setDirection] = useState<GradientDirectionKey>(parsedInit.direction)
+  const [recentColors, setRecentColors] = useState<string[]>(() => readRecentColors())
 
   const activeStop = stops.find((s) => s.id === activeStopId) ?? stops[0]!
   const [hsv, setHsv] = useState<Hsv>(() => {
@@ -214,6 +249,23 @@ export function ColorPickerPopover({
     return { h: conv.h, s: conv.s, v: conv.v, a: c.a }
   })
   const [hexDraft, setHexDraft] = useState<string | null>(null)
+  const lastEmittedRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (lastEmittedRef.current !== null && value === lastEmittedRef.current) {
+      return
+    }
+    const nextParsed = parseColorPickerValue(value)
+    const nextStops = allowGradient ? nextParsed.stops : [nextParsed.stops[0]!]
+    setStops(nextStops)
+    setDirection(nextParsed.direction)
+    const first = nextStops[0]!
+    setActiveStopId(first.id)
+    const c = parseHex(first.hexa)
+    const conv = rgbToHsv(c.r, c.g, c.b)
+    setHsv({ h: conv.h, s: conv.s, v: conv.v, a: c.a })
+    setHexDraft(null)
+  }, [value, allowGradient])
 
   const svRef = useRef<HTMLDivElement>(null)
   const hueRef = useRef<HTMLDivElement>(null)
@@ -224,10 +276,14 @@ export function ColorPickerPopover({
   const rgba: Rgba = { ...rgb, a: hsv.a }
   const hexa = toHexa(rgba)
   const hueColor = `hsl(${hsv.h} 100% 50%)`
+  const solidRgbCss = `rgb(${rgba.r}, ${rgba.g}, ${rgba.b})`
 
   const emitWithStops = (nextStops: GradientStop[], nextDir: GradientDirectionKey) => {
-    setStops(nextStops)
-    onChange(buildGradientCss(nextStops, nextDir))
+    const effectiveStops = allowGradient ? nextStops : [nextStops[0]!]
+    setStops(effectiveStops)
+    const out = buildGradientCss(effectiveStops, nextDir)
+    lastEmittedRef.current = out
+    onChange(out)
   }
 
   const emitHsv = (next: Hsv) => {
@@ -246,9 +302,20 @@ export function ColorPickerPopover({
   }
 
   function applyHex(text: string) {
-    const parsed = parseHex(text)
+    const normalized = text.trim()
+    const withHash = normalized.startsWith("#") ? normalized : `#${normalized}`
+    const parsed = parseCssSolidRgba(withHash) ?? parseHex(withHash)
     const converted = rgbToHsv(parsed.r, parsed.g, parsed.b)
     emitHsv({ h: converted.h, s: converted.s, v: converted.v, a: parsed.a })
+  }
+
+  function commitHexDraft(text: string) {
+    const trimmed = text.trim()
+    const candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`
+    if (/^#[\da-fA-F]{3,4}$/.test(candidate) || /^#[\da-fA-F]{6}([\da-fA-F]{2})?$/.test(candidate)) {
+      applyHex(candidate)
+    }
+    setHexDraft(null)
   }
 
   async function pickWithEyedropper() {
@@ -369,7 +436,7 @@ export function ColorPickerPopover({
         >
           <span
             className="pointer-events-none absolute inset-0 rounded-full"
-            style={{ background: `linear-gradient(to bottom, ${hueColor}, transparent)` }}
+            style={{ background: `linear-gradient(to bottom, ${solidRgbCss}, transparent)` }}
           />
           <span
             className="pointer-events-none absolute left-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_3px_rgba(0,0,0,0.75)]"
@@ -389,19 +456,28 @@ export function ColorPickerPopover({
             onChange={(event) => {
               const next = event.target.value
               setHexDraft(next)
-              if (/^#[\da-fA-F]{6}([\da-fA-F]{2})?$/.test(next.trim())) applyHex(next)
-              else if (/^#[\da-fA-F]{3,4}$/.test(next.trim())) applyHex(next)
+              const trimmed = next.trim()
+              const candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`
+              if (/^#[\da-fA-F]{6}([\da-fA-F]{2})?$/.test(candidate)) applyHex(candidate)
+              else if (/^#[\da-fA-F]{3,4}$/.test(candidate)) applyHex(candidate)
             }}
-            onBlur={() => setHexDraft(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && hexDraft !== null) {
+                commitHexDraft(hexDraft)
+              }
+            }}
+            onBlur={() => {
+              if (hexDraft !== null) commitHexDraft(hexDraft)
+            }}
           />
           <span className="text-[11px] text-muted-foreground">HEXA</span>
         </div>
         {([
-          ["R", rgba.r, 255, (r: number) => emitHsv({ ...hsv, ...rgbToHsv(r, rgba.g, rgba.b) })],
-          ["G", rgba.g, 255, (g: number) => emitHsv({ ...hsv, ...rgbToHsv(rgba.r, g, rgba.b) })],
-          ["B", rgba.b, 255, (b: number) => emitHsv({ ...hsv, ...rgbToHsv(rgba.r, rgba.g, b) })],
-          ["A", Math.round(hsv.a * 100) / 100, 1, (a: number) => emitHsv({ ...hsv, a })],
-        ] as const).map(([label, val, max, apply]) => (
+          ["R", rgba.r, 255],
+          ["G", rgba.g, 255],
+          ["B", rgba.b, 255],
+          ["A", Math.round(hsv.a * 100) / 100, 1],
+        ] as const).map(([label, val, max]) => (
           <div key={label} className="flex flex-col items-center gap-1">
             <Input
               type="number"
@@ -413,7 +489,11 @@ export function ColorPickerPopover({
               className="h-7 rounded-[2px] border-[#454647] bg-[#1a1b1d] px-0.5 text-center text-[11px] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
               onChange={(event) => {
                 const next = Number(event.target.value)
-                if (Number.isFinite(next) && next >= 0 && next <= max) apply(next)
+                if (!Number.isFinite(next) || next < 0 || next > max) return
+                if (label === "R") emitHsv({ ...hsv, ...rgbToHsv(next, rgba.g, rgba.b) })
+                else if (label === "G") emitHsv({ ...hsv, ...rgbToHsv(rgba.r, next, rgba.b) })
+                else if (label === "B") emitHsv({ ...hsv, ...rgbToHsv(rgba.r, rgba.g, next) })
+                else emitHsv({ ...hsv, a: next })
               }}
             />
             <span className="text-[11px] text-muted-foreground">{label}</span>
@@ -422,105 +502,139 @@ export function ColorPickerPopover({
       </div>
 
       {/* 3. 渐变色标条 + 3×3 九宫格渐变方向选择器 + 实时颜色/渐变预览块 */}
-      <div className="flex items-center gap-2.5">
-        <div
-          ref={gradBarRef}
-          className="relative h-6 min-w-0 flex-1 rounded-[2px] border border-[#454647]"
-          style={CHECKER_STYLE}
-        >
-          <button
-            type="button"
-            aria-label="渐变色标条"
-            title="点击添加渐变节点，双击节点可移除"
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              const pos =
-                rect.width > 0
-                  ? Math.round(
-                      Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100)),
-                    )
-                  : 50
-              const baseStops =
-                stops.length === 1 ? [{ ...stops[0]!, pos: 0 }] : [...stops]
-              const newStop: GradientStop = {
-                id: `stop-${Date.now().toString(36)}`,
-                pos,
-                hexa,
-              }
-              const nextStops = [...baseStops, newStop]
-              setActiveStopId(newStop.id)
-              emitWithStops(nextStops, direction)
-            }}
-            className="absolute inset-0 cursor-copy rounded-[1px] border-0 p-0"
-            style={{ background: barPreviewCss }}
-          />
-          {stops.length > 1 &&
-            stops.map((stop) => {
-              const isSelected = stop.id === activeStop.id
+      {allowGradient ? (
+        <div className="flex items-center gap-2.5">
+          <div
+            ref={gradBarRef}
+            className="relative h-6 min-w-0 flex-1 rounded-[2px] border border-[#454647]"
+            style={CHECKER_STYLE}
+          >
+            <button
+              type="button"
+              aria-label="渐变色标条"
+              title="点击添加渐变节点，拖拽可调整位置，双击节点可移除"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect()
+                const pos =
+                  rect.width > 0
+                    ? Math.round(
+                        Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100)),
+                      )
+                    : 50
+                const baseStops =
+                  stops.length === 1 ? [{ ...stops[0]!, pos: 0 }] : [...stops]
+                const newStop: GradientStop = {
+                  id: `stop-${Date.now().toString(36)}`,
+                  pos,
+                  hexa,
+                }
+                const nextStops = [...baseStops, newStop]
+                setActiveStopId(newStop.id)
+                emitWithStops(nextStops, direction)
+              }}
+              className="absolute inset-0 cursor-copy rounded-[1px] border-0 p-0"
+              style={{ background: barPreviewCss }}
+            />
+            {stops.length > 1 &&
+              stops.map((stop) => {
+                const isSelected = stop.id === activeStop.id
+                const updateStopPos = (clientX: number) => {
+                  const bar = gradBarRef.current
+                  if (!bar) return
+                  const rect = bar.getBoundingClientRect()
+                  if (rect.width <= 0) return
+                  const pos = Math.round(
+                    Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)),
+                  )
+                  const nextStops = stops.map((s) => (s.id === stop.id ? { ...s, pos } : s))
+                  emitWithStops(nextStops, direction)
+                }
+                return (
+                  <button
+                    key={stop.id}
+                    type="button"
+                    aria-label={`渐变节点 ${Math.round(stop.pos)}%`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      selectStop(stop)
+                      e.currentTarget.setPointerCapture(e.pointerId)
+                    }}
+                    onPointerMove={(e) => {
+                      if (!(e.buttons & 1)) return
+                      e.stopPropagation()
+                      updateStopPos(e.clientX)
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      selectStop(stop)
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation()
+                      if (stops.length <= 1) return
+                      const remaining = stops.filter((s) => s.id !== stop.id)
+                      selectStop(remaining[0]!)
+                      emitWithStops(remaining, direction)
+                    }}
+                    style={{ left: `${stop.pos}%`, backgroundColor: stop.hexa }}
+                    className={cn(
+                      "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-[2px] border shadow",
+                      isSelected ? "z-10 scale-110 border-2 border-white" : "border-black/70",
+                    )}
+                  />
+                )
+              })}
+          </div>
+
+          {/* 3×3 九宫格渐变方向选择器（默认底部居中「向下渐变」白框高亮） */}
+          <fieldset
+            aria-label="渐变方向"
+            className="m-0 grid shrink-0 grid-cols-3 gap-1 border-0 p-0"
+          >
+            {GRADIENT_DIRECTIONS_3X3.map((dir) => {
+              const active = direction === dir.key
               return (
                 <button
-                  key={stop.id}
+                  key={dir.key}
                   type="button"
-                  aria-label={`渐变节点 ${Math.round(stop.pos)}%`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    selectStop(stop)
+                  aria-pressed={active}
+                  aria-label={dir.label}
+                  title={dir.label}
+                  onClick={() => {
+                    setDirection(dir.key)
+                    emitWithStops(stops, dir.key)
                   }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation()
-                    if (stops.length <= 1) return
-                    const remaining = stops.filter((s) => s.id !== stop.id)
-                    selectStop(remaining[0]!)
-                    emitWithStops(remaining, direction)
-                  }}
-                  style={{ left: `${stop.pos}%`, backgroundColor: stop.hexa }}
                   className={cn(
-                    "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border shadow",
-                    isSelected ? "z-10 scale-110 border-2 border-white" : "border-black/70",
+                    "size-3 rounded-[1px] border transition-colors",
+                    active
+                      ? "border-white bg-[#4b4d52]"
+                      : "border-[#555658] bg-[#36373a] hover:border-muted-foreground",
                   )}
                 />
               )
             })}
-        </div>
+          </fieldset>
 
-        {/* 3×3 九宫格渐变方向选择器（默认底部居中「向下渐变」白框高亮） */}
-        <fieldset
-          aria-label="渐变方向"
-          className="m-0 grid shrink-0 grid-cols-3 gap-1 border-0 p-0"
-        >
-          {GRADIENT_DIRECTIONS_3X3.map((dir) => {
-            const active = direction === dir.key
-            return (
-              <button
-                key={dir.key}
-                type="button"
-                aria-pressed={active}
-                aria-label={dir.label}
-                title={dir.label}
-                onClick={() => {
-                  setDirection(dir.key)
-                  emitWithStops(stops, dir.key)
-                }}
-                className={cn(
-                  "size-3 rounded-[1px] border transition-colors",
-                  active
-                    ? "border-white bg-[#4b4d52]"
-                    : "border-[#555658] bg-[#36373a] hover:border-muted-foreground",
-                )}
-              />
-            )
-          })}
-        </fieldset>
-
-        {/* 右侧实时颜色/渐变预览方块 */}
-        <div
-          aria-label="当前颜色预览"
-          className="relative size-10 shrink-0 overflow-hidden rounded-[2px] border border-[#454647]"
-          style={CHECKER_STYLE}
-        >
-          <span className="absolute inset-0" style={{ background: previewCss }} />
+          {/* 右侧实时颜色/渐变预览方块 */}
+          <div
+            aria-label="当前颜色预览"
+            className="relative size-10 shrink-0 overflow-hidden rounded-[2px] border border-[#454647]"
+            style={CHECKER_STYLE}
+          >
+            <span className="absolute inset-0" style={{ background: previewCss }} />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2.5">
+          <span className="text-[11px] text-muted-foreground">当前仅支持纯色与透明度</span>
+          <div
+            aria-label="当前颜色预览"
+            className="relative size-8 shrink-0 overflow-hidden rounded-[2px] border border-[#454647]"
+            style={CHECKER_STYLE}
+          >
+            <span className="absolute inset-0" style={{ background: hexa }} />
+          </div>
+        </div>
+      )}
 
       {/* 4. 第一排 12 个官方预设色块 */}
       <div className="grid grid-cols-12 gap-1.5">
@@ -551,16 +665,23 @@ export function ColorPickerPopover({
           <Pipette className="size-5" aria-hidden="true" />
         </button>
         <div className="grid min-w-0 flex-1 grid-cols-10 gap-1.5">
-          {SHANHAIBI_THEME_SWATCHES_2X10.map((color, idx) => (
-            <button
-              key={`theme-${idx}-${color}`}
-              type="button"
-              aria-label={`主题颜色 ${idx + 1} ${color}`}
-              className="aspect-square w-full rounded-[1px] border border-white/15 transition-transform hover:scale-110"
-              style={{ backgroundColor: color }}
-              onClick={() => applyHex(color)}
-            />
-          ))}
+          {[
+            ...SHANHAIBI_THEME_SWATCHES_2X10.slice(0, 10),
+            ...recentColors,
+            ...SHANHAIBI_THEME_SWATCHES_2X10.slice(10 + recentColors.length),
+          ]
+            .slice(0, 20)
+            .map((color, idx) => (
+              <button
+                key={`theme-${idx}-${color}`}
+                type="button"
+                aria-label={idx >= 10 && idx < 10 + recentColors.length ? `最近使用颜色 ${idx - 9} ${color}` : `主题颜色 ${idx + 1} ${color}`}
+                title={idx >= 10 && idx < 10 + recentColors.length ? `最近使用 ${color}` : color}
+                className="aspect-square w-full rounded-[1px] border border-white/15 transition-transform hover:scale-110"
+                style={{ backgroundColor: color }}
+                onClick={() => applyHex(color)}
+              />
+            ))}
         </div>
       </div>
 
@@ -570,7 +691,10 @@ export function ColorPickerPopover({
           type="button"
           size="xs"
           className="h-7 rounded-[2px] px-4 text-xs"
-          onClick={() => onConfirm?.()}
+          onClick={() => {
+            setRecentColors(recordRecentColor(hexa))
+            onConfirm?.()
+          }}
         >
           确定
         </Button>

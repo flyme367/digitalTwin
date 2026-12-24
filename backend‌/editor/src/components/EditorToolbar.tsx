@@ -1,4 +1,7 @@
 import { useId, useState, type FormEvent } from "react"
+import { ProjectPackageField, useProjectPackage } from "@/components/ProjectPackageField"
+import type { InspectProject } from "@/lib/projectDependencies"
+import type { PortableOptions } from "@/lib/portableProject"
 import {
   AlignCenterHorizontal,
   BarChart3,
@@ -145,6 +148,7 @@ export type EditorToolbarProps = {
   hasSelection?: boolean
   selectedCount?: number
   unlockedSelectedCount?: number
+  visibleUnlockedSelectedCount?: number
   canPaste?: boolean
   canGroup?: boolean
   canUngroup?: boolean
@@ -164,7 +168,8 @@ export type EditorToolbarProps = {
   onName: (name: string) => void
   onSaveProjectSettings?: (nextSettings: ProjectSettings, nextProjectName?: string) => void | Promise<void>
   onSaveAs?: (nextName: string) => Promise<ProjectWithExtras | null | undefined>
-  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string }) => Promise<void>
+  getExportProject?: InspectProject
+  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string; portable?: PortableOptions }) => Promise<void>
   onJumpToLayer?: (boardId: string, role: AssetBoardRole, layerId?: string) => void
   onReplaceAsset?: AssetCheckModalProps["onReplaceAsset"]
   onRestoredHistory?: (project: ProjectWithExtras) => void
@@ -268,6 +273,7 @@ export function EditorToolbar({
   hasSelection = false,
   selectedCount,
   unlockedSelectedCount,
+  visibleUnlockedSelectedCount,
   canPaste = false,
   canGroup = false,
   canUngroup = false,
@@ -288,6 +294,7 @@ export function EditorToolbar({
   onSaveProjectSettings,
   onSaveAs,
   onExportDtpj,
+  getExportProject,
   onJumpToLayer,
   onReplaceAsset,
   onRestoredHistory,
@@ -366,6 +373,7 @@ export function EditorToolbar({
   const layerMutateDisabled = busy || !hasSelection || effectiveLocked
   const effectiveUnlockedCount =
     unlockedSelectedCount ?? selectedCount ?? (hasSelection && !effectiveLocked ? 1 : 0)
+  const effectiveDistributeCount = visibleUnlockedSelectedCount ?? effectiveUnlockedCount
   const isMac = isMacPlatform()
   const showAlignToolbar = !isTwinEditMode && effectiveUnlockedCount >= 2
   const saveStateLabel = pending ? "保存中" : dirty ? "未保存" : "已保存"
@@ -641,7 +649,7 @@ export function EditorToolbar({
                     </MenubarSubContent>
                   </MenubarSub>
                   <MenubarSub>
-                    <MenubarSubTrigger disabled={busy || effectiveUnlockedCount < 3}>
+                    <MenubarSubTrigger disabled={busy || effectiveDistributeCount < 3}>
                       <OpDistributeIcon />
                       排列
                     </MenubarSubTrigger>
@@ -858,7 +866,7 @@ export function EditorToolbar({
               <div
                 className={cn(
                   "distribute flex items-center",
-                  effectiveUnlockedCount >= 3 && "active",
+                  effectiveDistributeCount >= 3 && "active",
                 )}
               >
                 {DISTRIBUTE_TOOLBAR_ITEMS.map(({ action, label, Icon }) => (
@@ -868,7 +876,7 @@ export function EditorToolbar({
                         type="button"
                         aria-label={label}
                         title={label}
-                        disabled={busy || effectiveUnlockedCount < 3}
+                        disabled={busy || effectiveDistributeCount < 3}
                         onClick={() => onDistribute?.(action)}
                         className="btn-wrapper flex h-[28px] w-[30px] items-center justify-center rounded-[2px] text-foreground transition-colors hover:bg-secondary hover:text-primary disabled:cursor-not-allowed disabled:text-muted-foreground/45 disabled:hover:bg-transparent"
                       >
@@ -1031,6 +1039,7 @@ export function EditorToolbar({
                 onClose={() => setSaveAsOpen(false)}
                 onSaveAs={onSaveAs}
                 onExportDtpj={onExportDtpj}
+                getExportProject={getExportProject}
                 onFallbackExport={onExport}
               />
             )}
@@ -1092,17 +1101,20 @@ function SaveAsDialogBody({
   onClose,
   onSaveAs,
   onExportDtpj,
+  getExportProject,
   onFallbackExport,
 }: {
   projectName: string
   initialName: string
   onClose: () => void
   onSaveAs?: (nextName: string) => Promise<ProjectWithExtras | null | undefined>
-  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string }) => Promise<void>
+  getExportProject?: InspectProject
+  onExportDtpj?: (opts: { convertDynamicToStatic: boolean; filename: string; portable?: PortableOptions }) => Promise<void>
   onFallbackExport?: () => void
 }) {
   const saveAsInputId = useId()
   const exportStaticId = useId()
+  const packageState = useProjectPackage()
   const exportFilenameId = useId()
   const [mode, setMode] = useState<"export" | "clone">("export")
   const [convertDynamicToStatic, setConvertDynamicToStatic] = useState(false)
@@ -1138,16 +1150,18 @@ function SaveAsDialogBody({
           await onExportDtpj({
             convertDynamicToStatic,
             filename: finalFilename,
+            portable: packageState.options,
           })
         } else {
           await projectsApi.exportDtpj(editorId, {
             convertDynamicToStatic,
             filename: finalFilename,
+            portable: packageState.options,
           })
         }
         onClose()
       } catch (cause) {
-        setSaveAsError(cause instanceof Error ? cause.message : "导出 .dtpj 文件失败，请重试。")
+        setSaveAsError(cause instanceof Error ? cause.message : "项目导出失败，请重试。")
       } finally {
         setSaveAsPending(false)
       }
@@ -1212,10 +1226,10 @@ function SaveAsDialogBody({
       <DialogHeader className="shrink-0 gap-1 border-b border-border px-5 py-3.5 pr-11">
         <DialogTitle className="text-sm font-semibold">项目另存为</DialogTitle>
         <DialogDescription className="text-xs">
-          导出为可移植的 .dtpj 项目文件，或另存为工作台新项目副本。
+          导出工程文件、含本地素材的 ZIP，或保存工作台副本。
         </DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-3.5 px-5 py-4 text-xs">
+      <div className="flex min-h-0 flex-col gap-3.5 overflow-y-auto px-5 py-4 text-xs">
         <div className="grid grid-cols-2 gap-1.5 rounded-md border border-border bg-muted/40 p-1">
           <Button
             type="button"
@@ -1228,7 +1242,7 @@ function SaveAsDialogBody({
               setSaveAsError("")
             }}
           >
-            导出项目文件 (.dtpj)
+            {packageState.includeAssets ? "导出工程包 (.zip)" : "导出项目文件 (.dtpj)"}
           </Button>
           <Button
             type="button"
@@ -1264,6 +1278,7 @@ function SaveAsDialogBody({
               />
               {saveAsInvalid && <FieldError className="text-xs">请输入 1 到 120 个字符。</FieldError>}
             </Field>
+            <ProjectPackageField state={packageState} disabled={saveAsPending} getProject={getExportProject} />
             <label
               htmlFor={exportStaticId}
               className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-background/60 p-3 text-xs"
@@ -1316,7 +1331,7 @@ function SaveAsDialogBody({
         </DialogClose>
         <Button type="submit" size="sm" disabled={saveAsPending}>
           {mode === "export" && <Download data-icon="inline-start" />}
-          {saveAsPending ? (mode === "export" ? "导出中…" : "保存中…") : (mode === "export" ? "导出 .dtpj" : "确认另存为")}
+          {saveAsPending ? (mode === "export" ? "导出中…" : "保存中…") : (mode === "export" ? packageState.includeAssets ? "导出 .zip" : "导出 .dtpj" : "确认另存为")}
         </Button>
       </DialogFooter>
     </form>

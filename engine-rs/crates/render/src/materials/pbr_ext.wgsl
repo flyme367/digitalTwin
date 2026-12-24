@@ -67,6 +67,16 @@ struct PbrExtUniform {
     holo_liquid_params: vec4<f32>,
     // xyz: linear liquid/meniscus emissive RGB, w: time_sec
     holo_liquid_color: vec4<f32>,
+    // Extra VideoFusion projector matrices (slots 1..=3, up to 4 simultaneous projectors).
+    vf_extra_view_projs: array<mat4x4<f32>, 3>,
+    // Extra VideoFusion metadata (vf_active, vf_alpha, vf_depth_bias, 0.0) for slots 1..=3.
+    vf_extra_metas: array<vec4<f32>, 3>,
+    // UV atlas sub-rectangles (u_min, v_min, u_scale, v_scale) for VideoFusion slots 0..=3.
+    vf_uv_rects: array<vec4<f32>, 4>,
+    // xyz: active directional light / sun direction (towards light), w: SSS scattering strength.
+    sss_sun_dir: vec4<f32>,
+    // x: per_object_motion_blur (1.0 = per-object + camera velocity, 0.0 = camera-only velocity).
+    motion_and_extra: vec4<f32>,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> pbr_ext: PbrExtUniform;
@@ -92,6 +102,45 @@ fn discard_clipped_pbr(world_pos: vec3<f32>) {
             discard;
         }
     }
+}
+
+fn apply_video_fusion_slot(
+    world_pos: vec3<f32>,
+    surf_n: vec3<f32>,
+    view_proj: mat4x4<f32>,
+    vf_alpha: f32,
+    depth_bias: f32,
+    uv_rect: vec4<f32>,
+    base_rgb: vec3<f32>,
+) -> vec3<f32> {
+    if uv_rect.z <= 0.0 || uv_rect.w <= 0.0 {
+        return base_rgb;
+    }
+    let clip_pos = view_proj * vec4<f32>(world_pos, 1.0);
+    if clip_pos.w <= 0.0001 {
+        return base_rgb;
+    }
+    let clip_offset = view_proj * vec4<f32>(world_pos + surf_n * 0.05, 1.0);
+    let facing_delta = clip_pos.w - clip_offset.w;
+    if facing_delta < -0.002 {
+        return base_rgb;
+    }
+    let facing_fade = smoothstep(-0.002, 0.008, facing_delta);
+    let ndc = clip_pos.xyz / clip_pos.w;
+    let local_uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if local_uv.x < 0.0
+        || local_uv.x > 1.0
+        || local_uv.y < 0.0
+        || local_uv.y > 1.0
+        || ndc.z < -depth_bias
+        || ndc.z > 1.0
+    {
+        return base_rgb;
+    }
+    let sample_uv = uv_rect.xy + local_uv * uv_rect.zw;
+    let vf_tex = textureSampleLevel(ext_vf_texture, ext_vf_sampler, sample_uv, 0.0);
+    let blend_a = clamp(vf_tex.a * vf_alpha * facing_fade, 0.0, 1.0);
+    return mix(base_rgb, vf_tex.rgb, blend_a);
 }
 
 fn evaluate_ao_region_mask(world_pos: vec3<f32>) -> f32 {
@@ -413,33 +462,33 @@ fn fragment(
         }
     }
 
-    // VideoFusion projective texture receiver (`receive_video_fusion`) with backface through-wall guard.
+    // VideoFusion projective texture receiver (`receive_video_fusion`) with backface guard — up to 4 simultaneous projectors.
     if pbr_ext.params1.w > 0.5 && pbr_ext.clip_and_vf_meta.y > 0.5 {
-        let clip_pos = pbr_ext.vf_view_proj * vec4<f32>(in.world_position.xyz, 1.0);
-        if clip_pos.w > 0.0001 {
-            let surf_n = normalize(pbr_input.world_normal);
-            let clip_offset = pbr_ext.vf_view_proj * vec4<f32>(in.world_position.xyz + surf_n * 0.05, 1.0);
-            let facing_delta = clip_pos.w - clip_offset.w;
-            if facing_delta >= -0.002 {
-                let facing_fade = smoothstep(-0.002, 0.008, facing_delta);
-                let ndc = clip_pos.xyz / clip_pos.w;
-                let vf_uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-                if vf_uv.x >= 0.0
-                    && vf_uv.x <= 1.0
-                    && vf_uv.y >= 0.0
-                    && vf_uv.y <= 1.0
-                    && ndc.z >= -pbr_ext.clip_and_vf_meta.w
-                    && ndc.z <= 1.0
-                {
-                    let vf_tex = textureSampleLevel(ext_vf_texture, ext_vf_sampler, vf_uv, 0.0);
-                    let blend_a = clamp(vf_tex.a * pbr_ext.clip_and_vf_meta.z * facing_fade, 0.0, 1.0);
-                    pbr_input.material.base_color = vec4<f32>(
-                        mix(pbr_input.material.base_color.rgb, vf_tex.rgb, blend_a),
-                        pbr_input.material.base_color.a,
-                    );
-                }
+        let surf_n = normalize(pbr_input.world_normal);
+        var vf_rgb = apply_video_fusion_slot(
+            in.world_position.xyz,
+            surf_n,
+            pbr_ext.vf_view_proj,
+            pbr_ext.clip_and_vf_meta.z,
+            pbr_ext.clip_and_vf_meta.w,
+            pbr_ext.vf_uv_rects[0],
+            pbr_input.material.base_color.rgb,
+        );
+        for (var vf_i: i32 = 0; vf_i < 3; vf_i = vf_i + 1) {
+            let vf_meta = pbr_ext.vf_extra_metas[vf_i];
+            if vf_meta.x > 0.5 {
+                vf_rgb = apply_video_fusion_slot(
+                    in.world_position.xyz,
+                    surf_n,
+                    pbr_ext.vf_extra_view_projs[vf_i],
+                    vf_meta.y,
+                    vf_meta.z,
+                    pbr_ext.vf_uv_rects[vf_i + 1],
+                    vf_rgb,
+                );
             }
         }
+        pbr_input.material.base_color = vec4<f32>(vf_rgb, pbr_input.material.base_color.a);
     }
 
     // Weather wetness / puddle receiver.
@@ -476,9 +525,29 @@ fn fragment(
         );
     }
 
-    // Subtle subsurface tint boost when SSS is configured.
+    // Real-time view- and light-dependent Subsurface Scattering (wrap diffuse + backlit transmission + grazing rim).
     if pbr_ext.sss_and_flags.w > 0.5 {
-        pbr_input.material.emissive += vec4<f32>(pbr_ext.sss_and_flags.rgb * 0.08, 0.0);
+        let sss_n = normalize(pbr_input.N);
+        let sss_v = normalize(pbr_input.V);
+        let raw_l = pbr_ext.sss_sun_dir.xyz;
+        let sss_l = select(
+            normalize(vec3<f32>(0.4, 0.78, 0.48)),
+            normalize(raw_l),
+            dot(raw_l, raw_l) > 1e-4,
+        );
+        let sss_strength = clamp(pbr_ext.sss_sun_dir.w, 0.1, 4.0);
+        let ndotl = dot(sss_n, sss_l);
+        let wrap = 0.55;
+        let wrap_diffuse = clamp((ndotl + wrap) / (1.0 + wrap), 0.0, 1.0);
+        let terminator_band = clamp(wrap_diffuse - max(ndotl, 0.0), 0.0, 1.0);
+        let half_back = normalize(sss_l + sss_n * 0.35);
+        let v_dot_back = clamp(dot(sss_v, -half_back), 0.0, 1.0);
+        let backlit = pow(v_dot_back, 3.0) * 0.65;
+        let rim_fresnel = pow(1.0 - clamp(abs(dot(sss_n, sss_v)), 0.0, 1.0), 2.5);
+        let sky_fill = clamp(sss_l.y * 0.5 + 0.5, 0.15, 1.0);
+        let sss_term = (terminator_band * 0.42 + backlit * sky_fill + rim_fresnel * 0.18 * wrap_diffuse) * sss_strength;
+        let scatter_tint = pbr_ext.sss_and_flags.rgb * mix(vec3<f32>(1.0), pbr_input.material.base_color.rgb, 0.35);
+        pbr_input.material.emissive += vec4<f32>(scatter_tint * sss_term, 0.0);
     }
 
     // City Builder white-box vertical architectural gradient + upward tech scanline (`白模扫光`).

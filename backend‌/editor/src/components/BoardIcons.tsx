@@ -312,3 +312,73 @@ export function ShanhaibiSelectCheckIcon({ className }: IconProps) {
     </svg>
   )
 }
+
+/** 山海鲸「看板图层」7 种媒体组件专属矢量图标（1:1 匹配实机 basic_image/video/monitor/carousel/videos/pdf/audio）。 */
+export function ShanhaibiMediaImageIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" />
+      <path d="M4.5 17.5l4.8-4.8a1 1 0 0 1 1.4 0l2.8 2.8 2-2a1 1 0 0 1 1.4 0l2.6 2.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaVideoIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M10 9.5l5 2.5-5 2.5v-5z" fill="currentColor" />
+      <path d="M7 5v2.5M12 5v2.5M17 5v2.5M7 16.5V19M12 16.5V19M17 16.5V19" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaMonitorIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <path d="M4 9l10-3 4 4.5-10 3L4 9z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M16 11l4 2v-3.5l-2.5.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7 14v5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaCarouselIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <rect x="7" y="5" width="10" height="14" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M4.5 7.5v9M19.5 7.5v9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaCarouselVideoIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <rect x="6.5" y="5.5" width="11" height="13" rx="1.6" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M10.5 9.8l4 2.2-4 2.2V9.8z" fill="currentColor" />
+      <path d="M3.5 8v8M20.5 8v8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaPdfIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <path d="M6 3h8l4 4v14H6V3z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M14 3v4h4" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <text x="12" y="16.5" textAnchor="middle" fill="currentColor" fontSize="6.4" fontWeight="700" fontFamily="ui-sans-serif, system-ui, sans-serif">
+        PDF
+      </text>
+    </svg>
+  )
+}
+
+export function ShanhaibiMediaAudioIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={cn("size-3.5 shrink-0", className)} aria-hidden="true">
+      <path d="M11 5v11.2a2.8 2.8 0 1 1-1.6-2.5V6.6l7.6-1.8v8.6a2.8 2.8 0 1 1-1.6-2.5V6.9L11 8V5z" fill="currentColor" />
+    </svg>
+  )
+}

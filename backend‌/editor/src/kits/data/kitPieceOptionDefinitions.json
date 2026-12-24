@@ -291,14 +291,14 @@
       "defaultValue": "never"
     },
     "fast3d-cache-bytes": {
-      "label": "轻3D缓存预算",
+      "label": "轻3D缓存预算 (MB)",
       "group": "渲染",
       "tab": "style",
       "type": "number",
       "defaultValue": 512,
       "visibleWhen": {
         "key": "fast3d-mode",
-        "equals": "always"
+        "notEquals": "never"
       },
       "min": 256,
       "max": 2048,
@@ -315,7 +315,7 @@
         "equals": "performance"
       },
       "min": 0,
-      "max": 100000,
+      "max": 100,
       "step": 1
     },
     "anti-aliasing": {

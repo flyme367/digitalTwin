@@ -2502,32 +2502,47 @@ pub(crate) async fn publish(
     };
     let revision = Uuid::new_v4().to_string();
 
-    let canonical_pub = scene::rewrite_dtpj(
+    let published_at_ms = publications::now_millis();
+    let canonical_vault = scene::rewrite_dtpj(
         &bytes,
         Some(&record.name),
         Some(&record.id),
         record.draft_revision.as_deref(),
         Some(&slug),
         Some(&revision),
-        publications::now_millis(),
+        published_at_ms,
         Some(RenderMode::Published),
         false,
         None,
     )?;
-    let snapshot_hash = object_store::content_hash(&canonical_pub);
+    let sync_mode = scene::validate_dtpj(&canonical_vault)?
+        .deployment()
+        .map_or(0, |dep| dep.sync_mode().0);
+    let canonical_public = scene::sanitize_dtpj_for_public_viewer(&canonical_vault)?;
+    let snapshot_hash = object_store::content_hash(&canonical_public);
     validate_published_hash_conflict(
         record.published_snapshot.as_deref(),
         expected_hash.as_deref(),
         &snapshot_hash,
     )?;
 
-    let canonical_pub = Bytes::from(canonical_pub);
+    let canonical_vault = Bytes::from(canonical_vault);
+    let canonical_public = Bytes::from(canonical_public);
+    let stored_vault_hash = state
+        .storage
+        .put_immutable(
+            "publications_vault",
+            "dtpj",
+            canonical_vault.clone(),
+            publications::CONTENT_TYPE,
+        )
+        .await?;
     let stored_hash = state
         .storage
         .put_immutable(
             "publications",
             "dtpj",
-            canonical_pub.clone(),
+            canonical_public.clone(),
             publications::CONTENT_TYPE,
         )
         .await?;
@@ -2535,14 +2550,15 @@ pub(crate) async fn publish(
     sqlx::query(
         "UPDATE projects
          SET published_slug = ?, published_revision = ?, published_name = ?,
-             published_snapshot = ?, published_scene = NULL, published_boards = NULL,
-             published_settings = NULL, updated_at = CURRENT_TIMESTAMP(6)
+             published_snapshot = ?, published_vault_snapshot = ?, published_scene = NULL,
+             published_boards = NULL, published_settings = NULL, updated_at = CURRENT_TIMESTAMP(6)
          WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(&slug)
     .bind(&revision)
     .bind(&record.name)
     .bind(&stored_hash)
+    .bind(&stored_vault_hash)
     .bind(&id)
     .execute(&mut *tx)
     .await?;
@@ -2554,9 +2570,19 @@ pub(crate) async fn publish(
     let _: redis::RedisResult<()> = redis
         .set_ex(
             publications::cache_key(&stored_hash),
-            canonical_pub.as_ref(),
+            canonical_public.as_ref(),
             300,
         )
+        .await;
+    let etag = format!("\"{stored_hash}\"");
+    state.realtime.invalidate_ingest_secrets(&id);
+    state.realtime.invalidate_slug_caches(&slug);
+    let _ = state
+        .realtime
+        .register_dtpj_symbol_dict(&slug, &revision, &canonical_vault);
+    state
+        .realtime
+        .publish_revision_updated(&slug, &revision, &etag, sync_mode, published_at_ms)
         .await;
 
     let (draft_dtpj, rev) = load_or_hydrate_project_dtpj(&state, &updated).await?;

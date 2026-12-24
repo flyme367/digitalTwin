@@ -18,7 +18,7 @@ use bevy_egui::egui::{
 use crate::model::{
     KitAlign, KitBorderStyle, KitButtonStateStyle, KitFillStyle, KitGradientStop, KitImageFit,
     KitItem, KitKind, KitNinePatch, KitShapeKind, KitTabPosition, KitTextStyle, KitVAlign,
-    KitVisual,
+    KitVisual, is_radial_gradient_angle,
 };
 
 static EMPTY_FILL: KitFillStyle = KitFillStyle {
@@ -143,36 +143,44 @@ pub fn draw_with_time(
     match kit.kind {
         KitKind::Panel => {
             draw_fill_style(&painter, &kit.fill, rect, scale, alpha, textures);
-            if !kit.subtext.is_empty() && kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
-                let dash_col = unpack_color(0x1087_e4aa, alpha);
-                let stroke = Stroke::new((1.0 * scale).max(0.75), dash_col);
-                let dash = (6.0 * scale).max(3.0);
-                let gap = (4.0 * scale).max(2.0);
-                for (a, b) in [
-                    (rect.left_top(), rect.right_top()),
-                    (rect.right_top(), rect.right_bottom()),
-                    (rect.right_bottom(), rect.left_bottom()),
-                    (rect.left_bottom(), rect.left_top()),
-                ] {
-                    let delta = b - a;
-                    let len = delta.length();
-                    if len > 1.0 {
-                        let dir = delta / len;
-                        let mut d = 0.0;
-                        while d < len {
-                            let end = (d + dash).min(len);
-                            painter.line_segment([a + dir * d, a + dir * end], stroke);
-                            d += dash + gap;
+            if !kit.subtext.is_empty() {
+                let inset = if kit.fill.border_width > 0.0 {
+                    (kit.fill.border_width * scale + 2.0 * scale).min(rect.width() * 0.1)
+                } else {
+                    0.0
+                };
+                let guide = rect.shrink(inset);
+                if guide.is_positive() {
+                    let dash_col = unpack_color(0x1087_e4aa, alpha);
+                    let stroke = Stroke::new((1.0 * scale).max(0.75), dash_col);
+                    let dash = (6.0 * scale).max(3.0);
+                    let gap = (4.0 * scale).max(2.0);
+                    for (a, b) in [
+                        (guide.left_top(), guide.right_top()),
+                        (guide.right_top(), guide.right_bottom()),
+                        (guide.right_bottom(), guide.left_bottom()),
+                        (guide.left_bottom(), guide.left_top()),
+                    ] {
+                        let delta = b - a;
+                        let len = delta.length();
+                        if len > 1.0 {
+                            let dir = delta / len;
+                            let mut d = 0.0;
+                            while d < len {
+                                let end = (d + dash).min(len);
+                                painter.line_segment([a + dir * d, a + dir * end], stroke);
+                                d += dash + gap;
+                            }
                         }
                     }
+                    painter.text(
+                        guide.center(),
+                        Align2::CENTER_CENTER,
+                        &kit.subtext,
+                        FontId::proportional((12.0 * scale).max(8.0)),
+                        unpack_color(0x94a3_b8e6, alpha),
+                    );
                 }
-                painter.text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    &kit.subtext,
-                    FontId::proportional((12.0 * scale).max(8.0)),
-                    unpack_color(0x94a3_b8e6, alpha),
-                );
             }
             if !kit.text.is_empty() {
                 draw_styled_text(&painter, &kit.text_style, rect, &kit.text, scale, alpha);
@@ -187,37 +195,58 @@ pub fn draw_with_time(
             draw_fill_style(&painter, &kit.fill, rect, scale, alpha, textures);
             let header_h = (38.0 * scale).min(rect.height() * 0.28);
             let header_rect = Rect::from_min_size(rect.min, vec2(rect.width(), header_h));
-            let title_text = if kit.text.is_empty() {
-                "弹窗的标题"
-            } else {
-                kit.text.as_str()
-            };
-            let title_rect = Rect::from_min_max(
-                pos2(header_rect.left() + 16.0 * scale, header_rect.top()),
-                pos2(
-                    (header_rect.right() - 40.0 * scale).max(header_rect.left() + 24.0 * scale),
-                    header_rect.bottom(),
-                ),
-            );
-            let mut title_style = kit.text_style;
-            title_style.align = KitAlign::Left;
-            if title_style.size <= 0.0 {
-                title_style.size = 15.0;
+            let has_child_header = (kit.control_flags & 8) != 0;
+            if !has_child_header || !kit.text.is_empty() {
+                let title_text = if kit.text.is_empty() {
+                    "弹窗的标题"
+                } else {
+                    kit.text.as_str()
+                };
+                let title_rect = Rect::from_min_max(
+                    pos2(header_rect.left() + 16.0 * scale, header_rect.top()),
+                    pos2(
+                        (header_rect.right() - 40.0 * scale).max(header_rect.left() + 24.0 * scale),
+                        header_rect.bottom(),
+                    ),
+                );
+                let mut title_style = kit.text_style;
+                title_style.align = KitAlign::Left;
+                if title_style.size <= 0.0 {
+                    title_style.size = 15.0;
+                }
+                draw_styled_text(&painter, &title_style, title_rect, title_text, scale, alpha);
+                let divider_col = unpack_color(
+                    if kit.table_grid_color != 0 {
+                        kit.table_grid_color
+                    } else {
+                        0x1087_e499
+                    },
+                    alpha,
+                );
+                painter.line_segment(
+                    [
+                        pos2(rect.left() + 12.0 * scale, header_rect.bottom()),
+                        pos2(rect.right() - 12.0 * scale, header_rect.bottom()),
+                    ],
+                    Stroke::new((1.0 * scale).max(0.75), divider_col),
+                );
             }
-            draw_styled_text(&painter, &title_style, title_rect, title_text, scale, alpha);
-            painter.line_segment(
-                [
-                    pos2(rect.left() + 12.0 * scale, header_rect.bottom()),
-                    pos2(rect.right() - 12.0 * scale, header_rect.bottom()),
-                ],
-                Stroke::new((1.0 * scale).max(0.75), unpack_color(0x1087_e499, alpha)),
-            );
+            let mut close_clicked = false;
             if (kit.control_flags & 4) != 0 {
                 let close_sz = (kit.control_size * scale).clamp(8.0 * scale, 28.0 * scale);
                 let cx = rect.right() - kit.control_offset_x.max(8.0) * scale - close_sz * 0.5;
-                let cy = header_rect.center().y;
+                let cy = rect.top()
+                    + (kit.control_offset_y.max(8.0) * scale + close_sz * 0.5)
+                        .min(header_rect.center().y.max(rect.top() + close_sz * 0.5));
                 let half = close_sz * 0.38;
-                let close_col = unpack_color(0xcbd5_e1ff, alpha);
+                let close_col = unpack_color(
+                    if kit.table_even_bg != 0 {
+                        kit.table_even_bg
+                    } else {
+                        0xcbd5_e1ff
+                    },
+                    alpha,
+                );
                 let close_stroke = Stroke::new((1.5 * scale).max(1.0), close_col);
                 painter.line_segment(
                     [pos2(cx - half, cy - half), pos2(cx + half, cy + half)],
@@ -227,8 +256,20 @@ pub fn draw_with_time(
                     [pos2(cx + half, cy - half), pos2(cx - half, cy + half)],
                     close_stroke,
                 );
+                let close_hit = Rect::from_center_size(
+                    pos2(cx, cy),
+                    vec2((close_sz + 8.0 * scale).max(18.0 * scale), (close_sz + 8.0 * scale).max(18.0 * scale)),
+                );
+                close_clicked = interactive_ptr.is_some_and(|p| p.clicked)
+                    && interactive_ptr
+                        .and_then(|p| p.position)
+                        .is_some_and(|pos| close_hit.contains(pos));
             }
-            clicked_self.then(|| "click".to_owned())
+            if close_clicked {
+                Some("close".to_owned())
+            } else {
+                clicked_self.then(|| "click".to_owned())
+            }
         }
         KitKind::Card => {
             draw_fill_style(&painter, &kit.fill, rect, scale, alpha, textures);
@@ -301,7 +342,7 @@ pub fn draw_with_time(
             draw_list(&painter, kit, rect, scale, alpha, textures, interactive_ptr)
         }
         KitKind::Graphical => {
-            draw_graphical(&painter, kit, rect, scale, alpha, textures);
+            draw_graphical(&painter, kit, rect, scale, alpha, textures, elapsed_sec);
             clicked_self.then(|| "click".to_owned())
         }
         KitKind::Scene3D => {
@@ -534,6 +575,8 @@ pub fn draw_fill_style(
         if bg.a() > 0 {
             painter.rect_filled(rect, radius, bg);
         }
+    } else if is_radial_gradient_angle(fill.gradient_angle_deg) {
+        draw_radial_gradient(painter, rect, radius, &fill.gradient_stops, alpha);
     } else {
         draw_linear_gradient(
             painter,
@@ -622,6 +665,122 @@ pub fn draw_fill_style(
             border_col,
             fill.border_style,
         );
+    }
+}
+
+fn sample_gradient_stops(stops: &[KitGradientStop], t: f32, alpha: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let Some(first) = stops.first() else {
+        return Color32::TRANSPARENT;
+    };
+    if t <= first.position {
+        return unpack_color(first.color, alpha);
+    }
+    for pair in stops.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        if t <= b.position {
+            let span = (b.position - a.position).max(1e-5);
+            let frac = ((t - a.position) / span).clamp(0.0, 1.0);
+            return mix_color(
+                unpack_color(a.color, alpha),
+                unpack_color(b.color, alpha),
+                frac,
+            );
+        }
+    }
+    stops
+        .last()
+        .map_or(Color32::TRANSPARENT, |s| unpack_color(s.color, alpha))
+}
+
+/// Renders a smooth multi-stop radial gradient inside a (possibly rounded) rectangle (`DEF-BOARD-24`).
+fn draw_radial_gradient(
+    painter: &Painter,
+    rect: Rect,
+    radius: f32,
+    stops: &[KitGradientStop],
+    alpha: f32,
+) {
+    if !rect.is_positive() || stops.is_empty() {
+        return;
+    }
+    let center = rect.center();
+    let max_r = (rect.width() * 0.5).hypot(rect.height() * 0.5).max(1.0);
+    let outline = if radius > 0.5 {
+        rounded_rect_polygon(rect, radius)
+    } else {
+        // Subdivide rectangle perimeter so radial falloff along edges interpolates accurately.
+        let mut pts = Vec::with_capacity(32);
+        let segs = 8_usize;
+        for i in 0..segs {
+            let u = i as f32 / segs as f32;
+            pts.push(pos2(rect.left() + rect.width() * u, rect.top()));
+        }
+        for i in 0..segs {
+            let u = i as f32 / segs as f32;
+            pts.push(pos2(rect.right(), rect.top() + rect.height() * u));
+        }
+        for i in 0..segs {
+            let u = i as f32 / segs as f32;
+            pts.push(pos2(rect.right() - rect.width() * u, rect.bottom()));
+        }
+        for i in 0..segs {
+            let u = i as f32 / segs as f32;
+            pts.push(pos2(rect.left(), rect.bottom() - rect.height() * u));
+        }
+        pts
+    };
+    let n = outline.len();
+    if n < 3 {
+        return;
+    }
+
+    // Build concentric rings from center -> outline for accurate multi-stop color interpolation.
+    let rings: usize = 10;
+    let mut mesh = Mesh::default();
+    let center_color = sample_gradient_stops(stops, 0.0, alpha);
+    mesh.vertices.push(Vertex {
+        pos: center,
+        uv: WHITE_UV,
+        color: center_color,
+    });
+
+    for ring in 1..=rings {
+        let frac = ring as f32 / rings as f32;
+        for &edge_pt in &outline {
+            let pt = center + (edge_pt - center) * frac;
+            let dist = (pt - center).length() / max_r;
+            mesh.vertices.push(Vertex {
+                pos: pt,
+                uv: WHITE_UV,
+                color: sample_gradient_stops(stops, dist, alpha),
+            });
+        }
+    }
+
+    let n_u32 = n as u32;
+    // Inner fan (center -> ring 1)
+    for i in 0..n_u32 {
+        let next = (i + 1) % n_u32;
+        mesh.indices.extend_from_slice(&[0, 1 + i, 1 + next]);
+    }
+    // Outer ring quads (ring r -> ring r+1)
+    for ring in 1..rings {
+        let base_a = 1 + ((ring - 1) as u32) * n_u32;
+        let base_b = 1 + (ring as u32) * n_u32;
+        for i in 0..n_u32 {
+            let next = (i + 1) % n_u32;
+            let a0 = base_a + i;
+            let a1 = base_a + next;
+            let b0 = base_b + i;
+            let b1 = base_b + next;
+            mesh.indices.extend_from_slice(&[a0, b0, b1, a0, b1, a1]);
+        }
+    }
+
+    if !mesh.vertices.is_empty() && !mesh.indices.is_empty() {
+        painter.add(Shape::mesh(mesh));
     }
 }
 
@@ -767,14 +926,14 @@ fn append_nine_patch_mesh(
     // ShanhaiBi nine-patch margins are stored as percentages (0..100) of the source texture.
     let mut lp = nine_patch.left.clamp(0.0, 100.0);
     let mut rp = nine_patch.right.clamp(0.0, 100.0);
-    if lp + rp > 100.0 && lp + rp > 0.0 {
+    if lp + rp > 100.0 {
         let f = 100.0 / (lp + rp);
         lp *= f;
         rp *= f;
     }
     let mut tp = nine_patch.top.clamp(0.0, 100.0);
     let mut bp = nine_patch.bottom.clamp(0.0, 100.0);
-    if tp + bp > 100.0 && tp + bp > 0.0 {
+    if tp + bp > 100.0 {
         let f = 100.0 / (tp + bp);
         tp *= f;
         bp *= f;
@@ -1879,9 +2038,40 @@ fn draw_table(
         if !row_rect.is_positive() {
             continue;
         }
-        let row_bg = if row_idx % 2 == 0 { even_col } else { odd_col };
-        if row_bg.a() > 0 {
-            painter.rect_filled(row_rect, 0.0, row_bg);
+        let row_selected = row_idx == kit.active_index
+            && (kit.show_selected
+                || kit
+                    .active_style
+                    .as_ref()
+                    .and_then(|s| s.fill.as_ref())
+                    .is_some_and(|f| f.bg_color != 0));
+        if row_selected {
+            let packed = kit
+                .active_style
+                .as_ref()
+                .and_then(|s| s.fill.as_ref())
+                .map(|f| f.bg_color)
+                .filter(|&c| c != 0)
+                .unwrap_or(0x38bd_f8ff);
+            let accent = unpack_color(packed, alpha);
+            let fill_alpha = ((f32::from(accent.a()) / 255.0) * 96.0)
+                .round()
+                .clamp(16.0, 220.0) as u8;
+            painter.rect_filled(
+                row_rect,
+                0.0,
+                Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), fill_alpha),
+            );
+            let accent_bar = Rect::from_min_size(
+                row_rect.left_top(),
+                vec2((3.0 * scale).max(2.0), row_rect.height()),
+            );
+            painter.rect_filled(accent_bar, 0.0, accent);
+        } else {
+            let row_bg = if row_idx % 2 == 0 { even_col } else { odd_col };
+            if row_bg.a() > 0 {
+                painter.rect_filled(row_rect, 0.0, row_bg);
+            }
         }
         for col_idx in 0..col_count {
             let cell = Rect::from_min_size(
@@ -2126,12 +2316,48 @@ fn draw_list(
                 .and_then(|p| p.position)
                 .is_some_and(|pos| row_rect.contains(pos));
             let selected = item.selected || idx == kit.active_index;
-            if selected || hovered {
+            if selected {
+                let custom_packed = kit
+                    .active_style
+                    .as_ref()
+                    .and_then(|s| s.fill.as_ref())
+                    .map(|f| f.bg_color)
+                    .filter(|&c| c != 0);
+                if let Some(packed) = custom_packed {
+                    let accent = unpack_color(packed, alpha);
+                    let fill_alpha = ((f32::from(accent.a()) / 255.0) * 110.0)
+                        .round()
+                        .clamp(18.0, 220.0) as u8;
+                    painter.rect_filled(
+                        row_rect,
+                        2.0 * scale,
+                        Color32::from_rgba_unmultiplied(
+                            accent.r(),
+                            accent.g(),
+                            accent.b(),
+                            fill_alpha,
+                        ),
+                    );
+                    let accent_bar = Rect::from_min_size(
+                        row_rect.left_top(),
+                        vec2((3.0 * scale).max(2.0), row_rect.height()),
+                    );
+                    painter.rect_filled(accent_bar, 0.0, accent);
+                } else {
+                    let bg = Color32::from_rgba_unmultiplied(
+                        44,
+                        107,
+                        178,
+                        (110.0 * alpha).round() as u8,
+                    );
+                    painter.rect_filled(row_rect, 2.0 * scale, bg);
+                }
+            } else if hovered {
                 let bg = Color32::from_rgba_unmultiplied(
                     44,
                     107,
                     178,
-                    ((if selected { 110.0 } else { 55.0 }) * alpha).round() as u8,
+                    (55.0 * alpha).round() as u8,
                 );
                 painter.rect_filled(row_rect, 2.0 * scale, bg);
             }
@@ -2210,24 +2436,109 @@ fn draw_list(
 fn draw_graphical(
     painter: &Painter,
     kit: &KitVisual,
-    rect: Rect,
+    raw_rect: Rect,
     scale: f32,
     alpha: f32,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
+    elapsed_sec: f64,
 ) {
-    let mut fill_col = unpack_color(kit.fill.bg_color, alpha);
+    let phase = (elapsed_sec as f32 * std::f32::consts::TAU * 0.5).max(0.0);
+    let (rect, eff_alpha, rot_angle, dash_offset) = match kit.shape_anim_kind {
+        1 => {
+            let s = 1.0 + 0.06 * phase.sin();
+            (
+                Rect::from_center_size(raw_rect.center(), raw_rect.size() * s),
+                alpha,
+                0.0_f32,
+                0.0_f32,
+            )
+        }
+        2 => (raw_rect, (alpha * (0.6 + 0.4 * (0.5 + 0.5 * phase.sin()))).clamp(0.0, 1.0), 0.0, 0.0),
+        3 => (raw_rect, if phase.sin() >= 0.0 { alpha } else { alpha * 0.25 }, 0.0, 0.0),
+        4 => (raw_rect, alpha, (elapsed_sec as f32 * 0.8) % std::f32::consts::TAU, 0.0),
+        5 => (raw_rect, alpha, 0.0, (elapsed_sec as f32 * 24.0 * scale)),
+        _ => (raw_rect, alpha, 0.0, 0.0),
+    };
+    let rotate_pt = |pt: Pos2| -> Pos2 {
+        if rot_angle.abs() <= 1e-4 {
+            return pt;
+        }
+        let d = pt - rect.center();
+        let (s, c) = rot_angle.sin_cos();
+        rect.center() + vec2(d.x * c - d.y * s, d.x * s + d.y * c)
+    };
+    let mut fill_col = unpack_color(kit.fill.bg_color, eff_alpha);
     if fill_col.a() == 0
         && let Some(first_stop) = kit.fill.gradient_stops.first()
     {
-        fill_col = unpack_color(first_stop.color, alpha);
+        fill_col = unpack_color(first_stop.color, eff_alpha);
     }
-    let border_col = unpack_color(kit.fill.border_color, alpha);
+    let border_col = unpack_color(kit.fill.border_color, eff_alpha);
     let border_w = (kit.fill.border_width * scale).clamp(0.0, 24.0);
-    let stroke = if border_w > 0.0 && border_col.a() > 0 {
+    let stroke = if border_w > 0.0 && border_col.a() > 0 && kit.fill.border_style != KitBorderStyle::None {
         Stroke::new(border_w, border_col)
     } else {
         Stroke::NONE
     };
+    let draw_styled_polyline = |pts: &[Pos2], closed: bool, st: Stroke| {
+        if st == Stroke::NONE || pts.len() < 2 {
+            return;
+        }
+        let transformed: Vec<Pos2> = pts.iter().copied().map(rotate_pt).collect();
+        match kit.fill.border_style {
+            KitBorderStyle::Dashed | KitBorderStyle::Dotted => {
+                let dash = if kit.fill.border_style == KitBorderStyle::Dotted {
+                    (st.width * 1.5).max(2.0 * scale)
+                } else {
+                    (st.width * 3.5).max(6.0 * scale)
+                };
+                let gap = (dash * 0.7).max(2.0 * scale);
+                let period = dash + gap;
+                let seg_count = if closed { transformed.len() } else { transformed.len() - 1 };
+                let mut dist_acc = dash_offset;
+                for i in 0..seg_count {
+                    let a = transformed[i];
+                    let b = transformed[(i + 1) % transformed.len()];
+                    let delta = b - a;
+                    let len = delta.length();
+                    if len <= 1e-3 {
+                        continue;
+                    }
+                    let dir = delta / len;
+                    let mut pos = 0.0_f32;
+                    while pos < len {
+                        let phase_d = (dist_acc + pos).rem_euclid(period);
+                        if phase_d < dash {
+                            let end = (pos + (dash - phase_d)).min(len);
+                            painter.line_segment([a + dir * pos, a + dir * end], st);
+                            pos = end;
+                        } else {
+                            pos += period - phase_d;
+                        }
+                    }
+                    dist_acc += len;
+                }
+            }
+            _ => {
+                if closed {
+                    painter.add(Shape::closed_line(transformed, st));
+                } else {
+                    painter.add(Shape::line(transformed, st));
+                }
+            }
+        }
+    };
+    // Optional texture fill behind shape geometry
+    if !kit.fill.bg_image_key.is_empty()
+        && let Some((tex_id, _)) = textures.get(&kit.fill.bg_image_key)
+    {
+        painter.image(
+            *tex_id,
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * eff_alpha).round() as u8),
+        );
+    }
     match kit.shape_kind {
         KitShapeKind::Circle => {
             let r = rect.width().min(rect.height()) * 0.5;
@@ -2245,10 +2556,11 @@ fn draw_graphical(
                 .map(|i| {
                     let a = (i as f32 / 32.0) * std::f32::consts::TAU;
                     let (s, c) = a.sin_cos();
-                    pos2(rect.center().x + c * rx, rect.center().y + s * ry)
+                    rotate_pt(pos2(rect.center().x + c * rx, rect.center().y + s * ry))
                 })
                 .collect();
-            painter.add(Shape::convex_polygon(pts, fill_col, stroke));
+            painter.add(Shape::convex_polygon(pts.clone(), fill_col, Stroke::NONE));
+            draw_styled_polyline(&pts, true, stroke);
         }
         KitShapeKind::Diamond => {
             let pts = vec![
@@ -2257,7 +2569,9 @@ fn draw_graphical(
                 pos2(rect.center().x, rect.bottom()),
                 pos2(rect.left(), rect.center().y),
             ];
-            painter.add(Shape::convex_polygon(pts, fill_col, stroke));
+            let rpts: Vec<Pos2> = pts.iter().copied().map(rotate_pt).collect();
+            painter.add(Shape::convex_polygon(rpts, fill_col, Stroke::NONE));
+            draw_styled_polyline(&pts, true, stroke);
         }
         KitShapeKind::Triangle => {
             let pts = vec![
@@ -2265,7 +2579,72 @@ fn draw_graphical(
                 rect.right_bottom(),
                 rect.left_bottom(),
             ];
-            painter.add(Shape::convex_polygon(pts, fill_col, stroke));
+            let rpts: Vec<Pos2> = pts.iter().copied().map(rotate_pt).collect();
+            painter.add(Shape::convex_polygon(rpts, fill_col, Stroke::NONE));
+            draw_styled_polyline(&pts, true, stroke);
+        }
+        KitShapeKind::Trapezoid => {
+            let inset = rect.width() * 0.18;
+            let pts = vec![
+                pos2(rect.left() + inset, rect.top()),
+                pos2(rect.right() - inset, rect.top()),
+                rect.right_bottom(),
+                rect.left_bottom(),
+            ];
+            let rpts: Vec<Pos2> = pts.iter().copied().map(rotate_pt).collect();
+            painter.add(Shape::convex_polygon(rpts, fill_col, Stroke::NONE));
+            draw_styled_polyline(&pts, true, stroke);
+        }
+        KitShapeKind::Parallelogram => {
+            let skew = rect.width() * 0.2;
+            let pts = vec![
+                pos2(rect.left() + skew, rect.top()),
+                pos2(rect.right(), rect.top()),
+                pos2(rect.right() - skew, rect.bottom()),
+                pos2(rect.left(), rect.bottom()),
+            ];
+            let rpts: Vec<Pos2> = pts.iter().copied().map(rotate_pt).collect();
+            painter.add(Shape::convex_polygon(rpts, fill_col, Stroke::NONE));
+            draw_styled_polyline(&pts, true, stroke);
+        }
+        KitShapeKind::Svg => {
+            let subpaths = parse_svg_path_subpaths(&kit.shape_svg_path);
+            if subpaths.is_empty() {
+                draw_fill_style(painter, &kit.fill, rect, scale, eff_alpha, textures);
+            } else {
+                let mut min_x = f32::INFINITY;
+                let mut min_y = f32::INFINITY;
+                let mut max_x = f32::NEG_INFINITY;
+                let mut max_y = f32::NEG_INFINITY;
+                for (pts, _) in &subpaths {
+                    for p in pts {
+                        min_x = min_x.min(p.x);
+                        min_y = min_y.min(p.y);
+                        max_x = max_x.max(p.x);
+                        max_y = max_y.max(p.y);
+                    }
+                }
+                let span_x = (max_x - min_x).max(1.0);
+                let span_y = (max_y - min_y).max(1.0);
+                let pad = border_w.max(2.0 * scale);
+                let inner = rect.shrink(pad).intersect(rect);
+                let s_fit = (inner.width() / span_x).min(inner.height() / span_y).max(1e-3);
+                let ox = inner.center().x - (min_x + span_x * 0.5) * s_fit;
+                let oy = inner.center().y - (min_y + span_y * 0.5) * s_fit;
+                let line_col = if border_col.a() > 0 { border_col } else { fill_col };
+                let svg_stroke = Stroke::new(border_w.max(1.5 * scale), line_col);
+                for (pts, closed) in subpaths {
+                    let mapped: Vec<Pos2> = pts
+                        .into_iter()
+                        .map(|p| pos2(ox + p.x * s_fit, oy + p.y * s_fit))
+                        .collect();
+                    if closed && mapped.len() >= 3 && fill_col.a() > 0 {
+                        let rpts: Vec<Pos2> = mapped.iter().copied().map(rotate_pt).collect();
+                        painter.add(Shape::convex_polygon(rpts, fill_col, Stroke::NONE));
+                    }
+                    draw_styled_polyline(&mapped, closed, svg_stroke);
+                }
+            }
         }
         KitShapeKind::Line => {
             let line_col = if border_col.a() > 0 {
@@ -2275,14 +2654,196 @@ fn draw_graphical(
             };
             let line_w = border_w.max(1.5 * scale);
             if line_col.a() > 0 {
-                painter.line_segment(
-                    [rect.left_center(), rect.right_center()],
-                    Stroke::new(line_w, line_col),
-                );
+                let st = Stroke::new(line_w, line_col);
+                let p0 = rect.left_center();
+                let p1 = rect.right_center();
+                draw_styled_polyline(&[p0, p1], false, st);
+                let head = (line_w * 3.5).clamp(6.0 * scale, 18.0 * scale);
+                if kit.shape_line_arrow_end {
+                    let tip = rotate_pt(p1);
+                    let base_l = rotate_pt(pos2(p1.x - head, p1.y - head * 0.55));
+                    let base_r = rotate_pt(pos2(p1.x - head, p1.y + head * 0.55));
+                    painter.add(Shape::convex_polygon(
+                        vec![tip, base_l, base_r],
+                        line_col,
+                        Stroke::NONE,
+                    ));
+                }
+                if kit.shape_line_arrow_start {
+                    let tip = rotate_pt(p0);
+                    let base_l = rotate_pt(pos2(p0.x + head, p0.y - head * 0.55));
+                    let base_r = rotate_pt(pos2(p0.x + head, p0.y + head * 0.55));
+                    painter.add(Shape::convex_polygon(
+                        vec![tip, base_l, base_r],
+                        line_col,
+                        Stroke::NONE,
+                    ));
+                }
             }
         }
-        _ => draw_fill_style(painter, &kit.fill, rect, scale, alpha, textures),
+        _ => draw_fill_style(painter, &kit.fill, rect, scale, eff_alpha, textures),
     }
+}
+
+/// Parses SVG path `d` commands (`M/m/L/l/H/h/V/v/C/c/Q/q/Z/z`) into polylines (`DEF-SHAPE-01`).
+pub(crate) fn parse_svg_path_subpaths(d: &str) -> Vec<(Vec<Pos2>, bool)> {
+    let mut tokens: Vec<&str> = Vec::new();
+    let bytes = d.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let ch = bytes[i] as char;
+        if ch.is_ascii_whitespace() || ch == ',' {
+            i += 1;
+            continue;
+        }
+        if ch.is_ascii_alphabetic() {
+            tokens.push(&d[i..=i]);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        if ch == '-' || ch == '+' {
+            i += 1;
+        }
+        let mut saw_dot = false;
+        while i < bytes.len() {
+            let b = bytes[i] as char;
+            if b.is_ascii_digit() {
+                i += 1;
+            } else if b == '.' && !saw_dot {
+                saw_dot = true;
+                i += 1;
+            } else if (b == 'e' || b == 'E') && i > start {
+                i += 1;
+                if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+                    i += 1;
+                }
+            } else {
+                break;
+            }
+        }
+        if i > start {
+            tokens.push(&d[start..i]);
+        } else {
+            i += 1;
+        }
+    }
+
+    let mut out: Vec<(Vec<Pos2>, bool)> = Vec::new();
+    let mut cur_pts: Vec<Pos2> = Vec::new();
+    let mut cur = Pos2::ZERO;
+    let mut start_pt = Pos2::ZERO;
+    let mut cmd = 'M';
+    let mut idx = 0;
+    let next_f = |k: &mut usize| -> Option<f32> {
+        let tok = tokens.get(*k)?;
+        let val = tok.parse::<f32>().ok()?;
+        *k += 1;
+        val.is_finite().then_some(val)
+    };
+    while idx < tokens.len() {
+        let tok = tokens[idx];
+        if tok.len() == 1 && tok.as_bytes()[0].is_ascii_alphabetic() {
+            cmd = tok.as_bytes()[0] as char;
+            idx += 1;
+            if matches!(cmd, 'Z' | 'z') {
+                if !cur_pts.is_empty() {
+                    out.push((std::mem::take(&mut cur_pts), true));
+                }
+                cur = start_pt;
+                continue;
+            }
+        }
+        match cmd {
+            'M' | 'm' => {
+                let (Some(x), Some(y)) = (next_f(&mut idx), next_f(&mut idx)) else {
+                    break;
+                };
+                if !cur_pts.is_empty() {
+                    out.push((std::mem::take(&mut cur_pts), false));
+                }
+                cur = if cmd == 'm' { pos2(cur.x + x, cur.y + y) } else { pos2(x, y) };
+                start_pt = cur;
+                cur_pts.push(cur);
+                cmd = if cmd == 'm' { 'l' } else { 'L' };
+            }
+            'L' | 'l' => {
+                let (Some(x), Some(y)) = (next_f(&mut idx), next_f(&mut idx)) else {
+                    break;
+                };
+                cur = if cmd == 'l' { pos2(cur.x + x, cur.y + y) } else { pos2(x, y) };
+                cur_pts.push(cur);
+            }
+            'H' | 'h' => {
+                let Some(x) = next_f(&mut idx) else { break };
+                cur.x = if cmd == 'h' { cur.x + x } else { x };
+                cur_pts.push(cur);
+            }
+            'V' | 'v' => {
+                let Some(y) = next_f(&mut idx) else { break };
+                cur.y = if cmd == 'v' { cur.y + y } else { y };
+                cur_pts.push(cur);
+            }
+            'Q' | 'q' => {
+                let (Some(x1), Some(y1), Some(x), Some(y)) = (
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                ) else {
+                    break;
+                };
+                let p0 = cur;
+                let p1 = if cmd == 'q' { pos2(p0.x + x1, p0.y + y1) } else { pos2(x1, y1) };
+                let p2 = if cmd == 'q' { pos2(p0.x + x, p0.y + y) } else { pos2(x, y) };
+                for s in 1..=8 {
+                    let t = s as f32 / 8.0;
+                    let mt = 1.0 - t;
+                    cur_pts.push(pos2(
+                        mt * mt * p0.x + 2.0 * mt * t * p1.x + t * t * p2.x,
+                        mt * mt * p0.y + 2.0 * mt * t * p1.y + t * t * p2.y,
+                    ));
+                }
+                cur = p2;
+            }
+            'C' | 'c' => {
+                let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x), Some(y)) = (
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                    next_f(&mut idx),
+                ) else {
+                    break;
+                };
+                let p0 = cur;
+                let p1 = if cmd == 'c' { pos2(p0.x + x1, p0.y + y1) } else { pos2(x1, y1) };
+                let p2 = if cmd == 'c' { pos2(p0.x + x2, p0.y + y2) } else { pos2(x2, y2) };
+                let p3 = if cmd == 'c' { pos2(p0.x + x, p0.y + y) } else { pos2(x, y) };
+                for s in 1..=10 {
+                    let t = s as f32 / 10.0;
+                    let mt = 1.0 - t;
+                    cur_pts.push(pos2(
+                        mt * mt * mt * p0.x
+                            + 3.0 * mt * mt * t * p1.x
+                            + 3.0 * mt * t * t * p2.x
+                            + t * t * t * p3.x,
+                        mt * mt * mt * p0.y
+                            + 3.0 * mt * mt * t * p1.y
+                            + 3.0 * mt * t * t * p2.y
+                            + t * t * t * p3.y,
+                    ));
+                }
+                cur = p3;
+            }
+            _ => break,
+        }
+    }
+    if !cur_pts.is_empty() {
+        out.push((cur_pts, false));
+    }
+    out
 }
 
 fn draw_scene_3d(
@@ -3428,5 +3989,124 @@ mod tests {
         // Left cap width = 0.16 * 546 * (36 / 108) = 29.12px (not clamped to 184 * 87/524)
         let left_cap_max_x = mesh.vertices[1].pos.x;
         assert!((left_cap_max_x - 29.12).abs() < 0.05, "left_cap_max_x={left_cap_max_x}");
+    }
+
+    #[test]
+    fn radial_gradient_fill_tessellates_concentric_rings_cleanly() {
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 120.0));
+        let fill = KitFillStyle {
+            gradient_angle_deg: crate::model::RADIAL_GRADIENT_ANGLE_SENTINEL,
+            gradient_stops: vec![
+                KitGradientStop {
+                    color: 0xff00_00ff,
+                    position: 0.0,
+                },
+                KitGradientStop {
+                    color: 0x0000_ffff,
+                    position: 1.0,
+                },
+            ],
+            border_radius: 12.0,
+            ..KitFillStyle::default()
+        };
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        super::draw_fill_style(&painter, &fill, rect, 1.0, 1.0, &HashMap::new());
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        let mesh_count = frame
+            .shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, Shape::Mesh(m) if !m.vertices.is_empty() && !m.indices.is_empty()))
+            .count();
+        assert!(mesh_count >= 1, "radial gradient must emit non-empty mesh");
+    }
+
+    #[test]
+    fn kit_table_and_list_use_custom_active_style_selection_highlight_color() {
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(320.0, 180.0));
+        let custom_style = KitButtonStateStyle {
+            fill: Some(KitFillStyle {
+                bg_color: 0xf43f_5eff,
+                ..KitFillStyle::default()
+            }),
+            ..KitButtonStateStyle::default()
+        };
+
+        let table_kit = KitVisual {
+            kind: KitKind::Table,
+            show_selected: true,
+            active_index: 1,
+            active_style: Some(custom_style.clone()),
+            table_columns: vec!["城市".into(), "值".into()],
+            table_rows: vec![
+                crate::model::KitTableRow {
+                    cells: vec!["北京".into(), "10".into()],
+                },
+                crate::model::KitTableRow {
+                    cells: vec!["上海".into(), "20".into()],
+                },
+            ],
+            ..KitVisual::default()
+        };
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        let _ = super::draw(&painter, &table_kit, rect, 1.0, 1.0, &HashMap::new(), None);
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        let has_rose_table_accent = frame.shapes.iter().any(|cs| {
+            matches!(
+                &cs.shape,
+                Shape::Rect(r) if r.fill.r() == 0xf4 && r.fill.g() == 0x3f && r.fill.b() == 0x5e
+            )
+        });
+        assert!(
+            has_rose_table_accent,
+            "KitKind::Table must highlight active row with custom active_style color"
+        );
+
+        let list_kit = KitVisual {
+            kind: KitKind::List,
+            show_selected: true,
+            active_index: 1,
+            active_style: Some(custom_style),
+            items: vec![
+                KitItem {
+                    label: "北京".into(),
+                    ..KitItem::default()
+                },
+                KitItem {
+                    label: "上海".into(),
+                    ..KitItem::default()
+                },
+            ],
+            ..KitVisual::default()
+        };
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        let _ = super::draw(&painter, &list_kit, rect, 1.0, 1.0, &HashMap::new(), None);
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        let has_rose_list_accent = frame.shapes.iter().any(|cs| {
+            matches!(
+                &cs.shape,
+                Shape::Rect(r) if r.fill.r() == 0xf4 && r.fill.g() == 0x3f && r.fill.b() == 0x5e
+            )
+        });
+        assert!(
+            has_rose_list_accent,
+            "KitKind::List must highlight active row with custom active_style color"
+        );
     }
 }

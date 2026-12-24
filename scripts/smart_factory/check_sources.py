@@ -53,16 +53,42 @@ def check_gate(scene):
     hinge = scene.objects["gate_hinge"]
     truck = scene.objects["gate_truck"]
 
-    def sample(frame):
-        scene.frame_set(frame)
-        return hinge.matrix_local.to_euler().y, truck.matrix_local.translation.y
+    # Derive forward from the physical meshes. A correct root trajectory can
+    # still carry a backwards-facing truck through the gate.
+    cab = scene.objects["shuttle_truck_cab"]
+    trailer = scene.objects["shuttle_truck_trailer"]
+    def center(obj):
+        return obj.matrix_local @ (sum(map(Vector, obj.bound_box), Vector()) / 8)
 
-    start = sample(0)
-    entering, docked, leaving, end = map(sample, (60, 119, 211, 288))
-    assert math.dist(start, end) < 0.001, "Gate cycle does not loop"
-    assert abs(start[0]) < 0.02 and abs(docked[0]) < 0.02, "Barrier must close"
-    assert entering[0] < -0.5 and leaving[0] < -0.5, "Barrier must open both ways"
-    assert docked[1] - start[1] > 6.0, "Truck did not reach the apron"
+    forward = center(cab) - center(trailer)
+    forward.z = 0
+    forward.normalize()
+    corners = [obj.matrix_local @ Vector(p) for obj in (cab, trailer) for p in obj.bound_box]
+    previous = None
+    openings = crossings = 0
+    was_open = False
+    for frame in range(scene.frame_end + 1):
+        scene.frame_set(frame)
+        angle = hinge.matrix_local.to_euler().y
+        opened = angle < -0.02
+        openings += opened and not was_open
+        was_open = opened
+        pose = truck.matrix_local
+        pos = pose.translation.copy()
+        ys = [(pose @ p).y for p in corners]
+        if min(ys) <= -0.2 and max(ys) >= -0.31:
+            assert angle < -0.60, f"Barrier crossing occupied lane at {frame}"
+        if previous is None:
+            assert not opened and max(ys) < -0.31, "Truck must wait outside"
+        else:
+            step = pos - previous
+            assert step.dot(pose.to_quaternion() @ forward) >= -1e-5, f"Reversing at {frame}"
+            crossings += previous.y < -0.255 <= pos.y
+            if frame > 264:
+                assert not opened and step.length < 1e-5, "Truck must stay parked"
+        previous = pos
+    assert openings == crossings == 1, (openings, crossings)
+    assert pos.x < -4 and pos.y > 3, "Truck must finish inside beside the lobby"
 
 
 def check_scene(name, manifest):

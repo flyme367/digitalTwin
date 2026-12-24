@@ -132,15 +132,17 @@ export function WorkspaceSettingsView() {
   }
 
   return (
-    <section aria-label="设置中心" className="grid gap-4">
-      <header className="workspace-toolbar">
-        <div className="workspace-heading">
+    <section aria-label="设置中心" className="flex max-w-5xl flex-col gap-4">
+      <header className="workspace-page-head mb-0">
+        <div className="workspace-page-title-group">
           <h1>设置中心</h1>
-          <p>工作台全局偏好、默认发布策略、二次开发扩展与协议版本信息</p>
+          <p className="workspace-page-subtitle">
+            工作台全局偏好、默认发布策略、二次开发扩展与协议版本信息
+          </p>
         </div>
         <div className="flex items-center gap-2">
           {savedNotice && (
-            <Badge variant="outline" className="gap-1 rounded-[3px] text-xs text-emerald-500">
+            <Badge variant="outline" className="gap-1 rounded-full px-2.5 text-xs text-primary">
               <CheckCircle2 className="size-3.5" aria-hidden="true" />
               {savedNotice}
             </Badge>
@@ -153,9 +155,9 @@ export function WorkspaceSettingsView() {
       </header>
 
       {settings.showAccountInfo && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--card-border)] bg-card px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <span className="inline-flex size-9 items-center justify-center rounded-full bg-primary/15 text-primary ring-1 ring-primary/25">
               <User className="size-4" aria-hidden="true" />
             </span>
             <div>
@@ -166,10 +168,10 @@ export function WorkspaceSettingsView() {
                     <span className="text-xs font-normal text-muted-foreground">
                       @{authSession.username}
                     </span>
-                    <Badge variant="outline" className="rounded-[3px] text-[10px]">
+                    <Badge variant="outline" className="rounded px-1.5 text-[10px]">
                       租户：{authSession.tenantId}
                     </Badge>
-                    <Badge variant="secondary" className="rounded-[3px] text-[10px] text-emerald-500">
+                    <Badge variant="secondary" className="rounded px-1.5 text-[10px] text-primary">
                       已绑定鉴权
                     </Badge>
                   </>
@@ -241,7 +243,7 @@ export function WorkspaceSettingsView() {
         </TabsList>
 
         <TabsContent value="basic" className="grid gap-3">
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">主题</h2>
@@ -272,7 +274,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">显示账户信息：</h2>
@@ -288,7 +290,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">删除提示：</h2>
@@ -304,7 +306,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">开启自动保存项目：</h2>
@@ -353,7 +355,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">保存时进行历史记录截图：</h2>
@@ -387,7 +389,7 @@ export function WorkspaceSettingsView() {
             )}
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-medium text-foreground">资产工作空间隔离（Scope）：</h2>
@@ -425,7 +427,7 @@ export function WorkspaceSettingsView() {
             {scopeError && <p className="mt-2 text-xs text-destructive">{scopeError}</p>}
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
@@ -504,7 +506,7 @@ export function WorkspaceSettingsView() {
         </TabsContent>
 
         <TabsContent value="publish" className="grid gap-3">
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <span className="text-xs font-medium text-foreground">默认更新同步方式</span>
@@ -560,7 +562,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="grid gap-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -620,7 +622,7 @@ export function WorkspaceSettingsView() {
         </TabsContent>
 
         <TabsContent value="extensions" className="grid gap-3">
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -644,7 +646,7 @@ export function WorkspaceSettingsView() {
             </div>
           </div>
 
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -680,7 +682,7 @@ export function WorkspaceSettingsView() {
         </TabsContent>
 
         <TabsContent value="version" className="grid gap-3">
-          <div className="rounded-md border border-border bg-card p-4">
+          <div className="rounded-lg border border-[var(--card-border)] bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">

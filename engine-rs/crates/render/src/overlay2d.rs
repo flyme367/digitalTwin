@@ -1,9 +1,14 @@
 //! Manual Bevy `EguiContext` 2D dashboard & HUD overlay pass plus 3D bounding-box,
 //! marker label, leader-line, and linked popup anchor projection.
 
-use std::collections::HashMap;
+use std::collections::HashMap as StdHashMap;
 
-use bevy::{camera::CameraOutputMode, prelude::*, render::render_resource::BlendState};
+use bevy::{
+    camera::CameraOutputMode,
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+    render::render_resource::BlendState,
+};
 use bevy_egui::{EguiContext, EguiFullOutput, egui};
 use digitaltwin_scene::{
     BoardLayerStack, CameraPose, CameraProjectionParams, CanvasDocument, GizmoHandle, GizmoMode,
@@ -14,8 +19,8 @@ use digitaltwin_scene::{
     resolve_projection_params,
 };
 use digitaltwin_widgets::{
-    Projected3DGizmo, RenderContextData, artboard::find_embedded_twin,
-    components::draw_layer_widget, draw_document,
+    BoardPaintPass, Projected3DGizmo, RenderContextData, artboard::find_embedded_twin,
+    components::draw_layer_widget, draw_document_with_pass,
 };
 use egui::{
     Align2, Color32, CornerRadius, FontId, LayerId, Pos2, Rect, Stroke, StrokeKind, TextureOptions,
@@ -45,7 +50,7 @@ use crate::{
         },
     },
     postfx::{effective_plot_scale, parse_hex_color},
-    surface::{PopupCloseHitRect, TwinSurfaceState},
+    surface::{MarkerBillboards, MarkerLabelHit, PopupCloseHitRect, TwinSurfaceState},
 };
 
 /// Returns `true` when `key` belongs strictly to a 3D map/kit texture that `egui` never draws.
@@ -78,7 +83,7 @@ pub fn project_selected_3d_boxes(
         [1.0, 1.0, 1.0],
         [-1.0, 1.0, 1.0],
     ];
-    let mut visited = std::collections::HashSet::new();
+    let mut visited = HashSet::new();
     let mut boxes = Vec::new();
     for id in state
         .doc
@@ -458,6 +463,40 @@ pub fn paint_surface_2d(
     egui_ctx: &mut EguiContext,
     egui_output: &mut EguiFullOutput,
 ) {
+    paint_surface_2d_split(
+        state,
+        window_width,
+        window_height,
+        scale_factor,
+        now_ms,
+        unix_time_sec,
+        projected_3d_boxes,
+        projected_3d_gizmo,
+        cam2d,
+        egui_ctx,
+        egui_output,
+        None,
+    );
+}
+
+/// Runs one frame of 2D/overlay painting, optionally splitting the `foreboard` onto a separate
+/// `foreboard_target` `Camera2d` + `EguiContext` that composites on top of the WebGPU
+/// foreground backdrop-blur render pass.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_surface_2d_split(
+    state: &mut TwinSurfaceState,
+    window_width: f32,
+    window_height: f32,
+    scale_factor: f32,
+    now_ms: f64,
+    unix_time_sec: f64,
+    projected_3d_boxes: &[(String, [Pos2; 8], bool)],
+    projected_3d_gizmo: Option<&Projected3DGizmo>,
+    cam2d: &mut Camera,
+    egui_ctx: &mut EguiContext,
+    egui_output: &mut EguiFullOutput,
+    foreboard_target: Option<(&mut Camera, &mut EguiContext, &mut EguiFullOutput)>,
+) {
     let rect = Rect::from_min_size(
         Pos2::ZERO,
         vec2(window_width.max(1.0), window_height.max(1.0)),
@@ -508,7 +547,8 @@ pub fn paint_surface_2d(
         }
         if w > 0 && h > 0 && rgba.len() == (w as usize) * (h as usize) * 4 {
             let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
-            let tex_options = if key.starts_with("map2d:") && !key.starts_with("map2d:icon:") {
+            let is_map2d_tile = key.starts_with("map2d:") && !key.starts_with("map2d:icon:");
+            let tex_options = if is_map2d_tile {
                 TextureOptions {
                     magnification: egui::TextureFilter::Linear,
                     minification: egui::TextureFilter::Linear,
@@ -518,12 +558,19 @@ pub fn paint_surface_2d(
             } else {
                 TextureOptions::LINEAR
             };
-            let handle = ctx.load_texture(key.clone(), image, tex_options);
+            let img_arc = std::sync::Arc::new(image);
+            let handle = ctx.load_texture(key.clone(), (*img_arc).clone(), tex_options);
             let tex_id = handle.id();
             state
                 .textures
                 .insert(key.clone(), (tex_id, [w as f32, h as f32]));
-            state.owned_egui_textures.insert(key, handle);
+            state.owned_egui_textures.insert(key.clone(), handle);
+            // Retain pixel source for non-tile Managed textures so the secondary WebGPU
+            // foreboard `EguiContext` can mirror translucent PNGs/SVGs/icons cleanly.
+            if !is_map2d_tile {
+                state.managed_egui_sources.insert(key.clone(), (img_arc, tex_options));
+                state.fore_owned_egui_textures.remove(&key);
+            }
         }
     }
     if state.has_world_relief_layer()
@@ -532,35 +579,53 @@ pub fn paint_surface_2d(
             .contains_key(digitaltwin_media::world_relief::WORLD_CLOUD_ATLAS_KEY)
     {
         let (w, h, rgba) = digitaltwin_media::world_relief::generate_world_cloud_atlas_rgba();
-        let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+        let img_arc = std::sync::Arc::new(egui::ColorImage::from_rgba_unmultiplied(
+            [w as usize, h as usize],
+            &rgba,
+        ));
         let key = digitaltwin_media::world_relief::WORLD_CLOUD_ATLAS_KEY.to_owned();
-        let handle = ctx.load_texture(key.clone(), image, TextureOptions::LINEAR);
+        let handle = ctx.load_texture(key.clone(), (*img_arc).clone(), TextureOptions::LINEAR);
         let tex_id = handle.id();
         state
             .textures
             .insert(key.clone(), (tex_id, [w as f32, h as f32]));
-        state.owned_egui_textures.insert(key, handle);
+        state.owned_egui_textures.insert(key.clone(), handle);
+        state
+            .managed_egui_sources
+            .insert(key, (img_arc, TextureOptions::LINEAR));
     }
-    let mut input = egui::RawInput {
-        screen_rect: Some(rect),
-        time: Some(now_ms / 1000.0),
-        ..Default::default()
+    let build_raw_input = || {
+        let mut input = egui::RawInput {
+            screen_rect: Some(rect),
+            time: Some(now_ms / 1000.0),
+            ..Default::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(scale_factor);
+        input
     };
-    input
-        .viewports
-        .entry(egui::ViewportId::ROOT)
-        .or_default()
-        .native_pixels_per_point = Some(scale_factor);
 
     let pointer = state.pointer_pos2();
     let press = state.chart_pointer_press();
     let clicked = std::mem::take(&mut state.clicked_this_frame);
+    let marker_click = state.marker_click_pos.take();
+    let map2d_click = state.map2d_click_pos.take();
     let double_clicked = std::mem::take(&mut state.map2d_double_clicked_this_frame);
+    let doc_pointer = map2d_click.filter(|_| clicked).map(Pos2::from).or(pointer);
+    let map2d_click_moved_away = map2d_click.is_some() && clicked && doc_pointer != pointer;
     let elapsed_sec = ((now_ms - state.started_at_ms) / 1000.0).max(0.0);
     let hud_3d = state.hud_3d_state();
     let mut widget_events = Vec::new();
+    let primary_pass = if foreboard_target.is_some() {
+        BoardPaintPass::UNDERLAY_ONLY
+    } else {
+        BoardPaintPass::FULL
+    };
 
-    ctx.begin_pass(input);
+    ctx.begin_pass(build_raw_input());
     #[cfg(feature = "map2d")]
     state.map2d.begin_frame();
     let transform = {
@@ -574,9 +639,10 @@ pub fn paint_surface_2d(
             textures: &state.textures,
             chart_interactions: &mut state.chart_interactions,
             pointer_press: press.as_ref().map(|(id, point)| (id.as_str(), *point)),
-            pointer,
+            pointer: doc_pointer,
             editor_hovered_layer: state.overlay.hovered_id.as_deref(),
             clicked,
+            primary_down: state.primary_pointer_down,
             double_clicked,
             map2d_editing_layer_id: state.map2d_editing_layer_id.as_deref(),
             elapsed_sec,
@@ -588,43 +654,141 @@ pub fn paint_surface_2d(
             #[cfg(feature = "map2d")]
             map2d: Some(&mut state.map2d),
         };
-        draw_document(ctx, &state.doc, rect, &state.overlay, &mut render_data)
+        draw_document_with_pass(ctx, &state.doc, rect, &state.overlay, &mut render_data, primary_pass)
     };
 
-    if has_3d_underlay {
+    if !has_3d_underlay {
+        state.marker_label_hits.clear();
+        state.marker_billboards = None;
+    } else {
+        // A board control also sets clicked_this_frame. Only a click released
+        // inside the embedded scene can activate its markers, even if the
+        // control disappears or the mouse moves before this frame is drawn.
+        let scene_clicked = clicked && (!state.is_runtime_board() || marker_click.is_some());
         paint_plotting_2d_overlays_and_triggers(
             ctx,
             state,
             rect,
             transform,
-            clicked,
+            scene_clicked,
             now_ms,
             elapsed_sec,
             unix_time_sec,
-            pointer,
+            marker_click
+                .filter(|_| scene_clicked)
+                .map(Pos2::from)
+                .or(pointer),
             press.as_ref().map(|(id, pt)| (id.as_str(), *pt)),
             &mut widget_events,
         );
     }
 
     let output = ctx.end_pass();
+    egui_output.0 = Some(output);
+
+    // Optional second pass: render crisp foreboard layers & editor overlays on top of the
+    // WebGPU-blurred composited underlay texture. Share `User` textures directly via
+    // `EguiUserTextures` and lazily mirror retained `Managed` translucent/SVG/desktop textures
+    // onto `fore_ctx` so zero foreboard images disappear while GPU backdrop blur is active.
+    if let Some((fore_cam, fore_egui_ctx, fore_egui_output)) = foreboard_target {
+        fore_cam.output_mode = CameraOutputMode::Write {
+            blend_state: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            clear_color: ClearColorConfig::None,
+        };
+        fore_cam.clear_color = ClearColorConfig::Custom(Color::NONE);
+
+        let fore_ctx = fore_egui_ctx.get_mut();
+        let mut fore_textures: StdHashMap<String, (egui::TextureId, [f32; 2])> =
+            StdHashMap::with_capacity(state.textures.len());
+        state.fore_owned_egui_textures.retain(|k, _| {
+            matches!(state.textures.get(k), Some((egui::TextureId::Managed(_), _)))
+                && state.managed_egui_sources.contains_key(k)
+        });
+        ensure_builtin_popup_egui_textures(
+            fore_ctx,
+            &mut fore_textures,
+            &mut state.fore_owned_egui_textures,
+        );
+        for (key, (tid, size)) in &state.textures {
+            match tid {
+                egui::TextureId::User(_) => {
+                    fore_textures.insert(key.clone(), (*tid, *size));
+                }
+                egui::TextureId::Managed(_) => {
+                    if let Some((img_arc, opts)) = state.managed_egui_sources.get(key) {
+                        let handle = state
+                            .fore_owned_egui_textures
+                            .entry(key.clone())
+                            .or_insert_with(|| {
+                                fore_ctx.load_texture(key.clone(), (**img_arc).clone(), *opts)
+                            });
+                        fore_textures.insert(key.clone(), (handle.id(), *size));
+                    }
+                }
+            }
+        }
+        fore_ctx.begin_pass(build_raw_input());
+        {
+            let mut fore_render_data = RenderContextData {
+                charts: &state.charts,
+                controls: &state.controls,
+                media: &state.media,
+                kits: &state.kits,
+                media_runtimes: &state.media_runtimes,
+                media_views: &mut state.media_views,
+                textures: &fore_textures,
+                chart_interactions: &mut state.chart_interactions,
+                pointer_press: press.as_ref().map(|(id, point)| (id.as_str(), *point)),
+                pointer: doc_pointer,
+                editor_hovered_layer: state.overlay.hovered_id.as_deref(),
+                clicked,
+                primary_down: state.primary_pointer_down,
+                double_clicked,
+                map2d_editing_layer_id: state.map2d_editing_layer_id.as_deref(),
+                elapsed_sec,
+                unix_time_sec,
+                projected_3d_boxes,
+                projected_3d_gizmo,
+                hud_3d,
+                widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: Some(&mut state.map2d),
+            };
+            draw_document_with_pass(
+                fore_ctx,
+                &state.doc,
+                rect,
+                &state.overlay,
+                &mut fore_render_data,
+                BoardPaintPass::FOREBOARD_WITH_GPU_BLUR,
+            );
+        }
+        fore_egui_output.0 = Some(fore_ctx.end_pass());
+    } else if !state.fore_owned_egui_textures.is_empty() {
+        state.fore_owned_egui_textures.clear();
+    }
+
     #[cfg(feature = "map2d")]
     state.map2d.end_frame();
 
     state.last_transform = transform;
     #[cfg(feature = "map2d")]
     {
-        state.dirty_draw =
-            state.map2d.has_active_animation() || state.has_active_world_relief_animation();
+        state.dirty_draw = state.map2d.has_active_animation()
+            || state.has_active_world_relief_animation()
+            || map2d_click_moved_away;
         for evicted_key in state.map2d.drain_evicted_tile_keys() {
             state.pending_images.remove(&evicted_key);
             state.textures.remove(&evicted_key);
             state.owned_egui_textures.remove(&evicted_key);
+            state.managed_egui_sources.remove(&evicted_key);
+            state.fore_owned_egui_textures.remove(&evicted_key);
         }
     }
     #[cfg(not(feature = "map2d"))]
     {
-        state.dirty_draw = state.has_active_world_relief_animation();
+        state.dirty_draw =
+            state.has_active_world_relief_animation() || map2d_click_moved_away;
     }
     state.chart_hit_synced_pos = state.pointer_pos;
     #[cfg(feature = "map2d")]
@@ -642,7 +806,6 @@ pub fn paint_surface_2d(
     if !widget_events.is_empty() {
         state.push_widget_feedback(widget_events);
     }
-    egui_output.0 = Some(output);
 }
 
 struct Active3dOverlayTarget<'a> {
@@ -682,7 +845,7 @@ fn resolve_active_3d_overlay_target<'a>(
 
 fn ensure_builtin_popup_egui_textures(
     ctx: &egui::Context,
-    textures: &mut HashMap<String, (egui::TextureId, [f32; 2])>,
+    textures: &mut StdHashMap<String, (egui::TextureId, [f32; 2])>,
     owned_textures: &mut HashMap<String, egui::TextureHandle>,
 ) {
     if !textures.contains_key(BUILTIN_VEHICLE_POPUP_BG_URI) {
@@ -753,7 +916,7 @@ fn find_bound_popup_tree(
         else {
             continue;
         };
-        let mut owned_ids = std::collections::HashSet::new();
+        let mut owned_ids = HashSet::new();
         owned_ids.insert(root.id.as_str());
         let mut changed = true;
         while changed {
@@ -915,6 +1078,111 @@ struct LabelDrawItem {
     cam_dist: f32,
     depth_m: f32,
     cluster_enabled: bool,
+    avoid_text_overlap: bool,
+}
+
+/// Reserve space above an embedded scene for visible board controls, tables and media.
+/// A pass-through frame with no panel fill must leave the scene available.
+fn marker_board_obstacles(
+    doc: &CanvasDocument,
+    transform: digitaltwin_scene::ArtboardTransform,
+    target: &Active3dOverlayTarget<'_>,
+) -> Vec<Rect> {
+    let mut rects = Vec::new();
+    if target.layer_id.is_empty() {
+        return rects;
+    }
+    for board in [
+        doc.foreboard.as_ref(),
+        Some(&doc.active_board),
+        doc.backboard.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        for layer in board.layers.iter().rev() {
+            if layer.id == target.layer_id {
+                return rects;
+            }
+            if (layer.widget_config.mouse_through
+                && !layer
+                    .style
+                    .panel_background
+                    .is_some_and(|color| color[3] > 0))
+                || layer.style.opacity <= 0.005
+                || digitaltwin_scene::is_layer_effectively_hidden(layer, &board.layers)
+            {
+                continue;
+            }
+            let rect = transform.board_rect_to_viewport(layer_rect_on_board(
+                layer,
+                board.settings.width_px,
+                board.settings.height_px,
+            ));
+            let (sin, cos) = layer.style.rotation_deg.to_radians().sin_cos();
+            let size = vec2(
+                rect.w * cos.abs() + rect.h * sin.abs(),
+                rect.h * cos.abs() + rect.w * sin.abs(),
+            );
+            let area = Rect::from_center_size(pos2(rect.center_x(), rect.center_y()), size);
+            if area.intersects(target.vp_rect) {
+                rects.push(area);
+            }
+        }
+    }
+    rects
+}
+
+/// Embedded readouts use the board's design pixels. Keep text isotropic in stretch
+/// mode and limit the scale for very small thumbnails and deep editor zooms.
+fn marker_label_scale(transform: digitaltwin_scene::ArtboardTransform, embedded: bool) -> f32 {
+    if !embedded {
+        return 1.0;
+    }
+    transform.scale_x.min(transform.scale_y).clamp(0.5, 2.0)
+}
+
+/// A readout can move to avoid a panel or another label, but its measurement
+/// point must still be visible. Off-screen points must not pile up on an edge.
+fn marker_anchor_visible(anchor: Pos2, viewport: Rect, panels: &[Rect]) -> bool {
+    viewport.contains(anchor) && !panels.iter().any(|r| r.contains(anchor))
+}
+
+/// Find a free label position without moving the measured point or its hit target.
+/// Limit the search so a crowded view does not pull a label far from its anchor.
+fn place_marker_label(preferred: Rect, viewport: Rect, occupied: &[Rect]) -> Option<Rect> {
+    let bounds = viewport.shrink(3.0);
+    if preferred.width() > bounds.width() || preferred.height() > bounds.height() {
+        return None;
+    }
+    let step = preferred.height() + 5.0;
+    let side = preferred.width() * 0.55;
+    let centers = Rect::from_min_max(
+        bounds.min + preferred.size() * 0.5,
+        bounds.max - preferred.size() * 0.5,
+    );
+    let origin = centers.clamp(preferred.center());
+    for offset in [
+        vec2(0.0, 0.0),
+        vec2(0.0, -step),
+        vec2(0.0, step),
+        vec2(side, -step),
+        vec2(-side, -step),
+        vec2(side, step),
+        vec2(-side, step),
+        vec2(0.0, -2.0 * step),
+        vec2(0.0, 2.0 * step),
+        vec2(0.0, -3.0 * step),
+        vec2(0.0, 3.0 * step),
+    ] {
+        let center = centers.clamp(origin + offset);
+        let rect = Rect::from_center_size(center, preferred.size());
+        let padded = rect.expand(2.0);
+        if !occupied.iter().any(|other| padded.intersects(*other)) {
+            return Some(rect);
+        }
+    }
+    None
 }
 
 fn node_extra_vec2(node: &TwinSceneNode, keys: &[&str], def: [f32; 2]) -> [f32; 2] {
@@ -1154,8 +1422,11 @@ fn paint_3d_editor_scene_fx_helpers(
 
         let cam_selected = selected_ids.iter().any(|id| id == &cam.id);
         if cam.kind == TwinCameraKind::ThirdPerson && (cam.spatial_detection || cam_selected) {
-            let meta_id = format!("__cam_meta_{}", cam.id);
-            let meta_node = target.twin_doc.nodes.iter().find(|n| n.id == meta_id);
+            let meta_node = target
+                .twin_doc
+                .nodes
+                .iter()
+                .find(|n| n.id.strip_prefix("__cam_meta_") == Some(cam.id.as_str()));
             let col_half = cam
                 .collision
                 .as_ref()
@@ -1201,12 +1472,11 @@ fn paint_3d_editor_scene_fx_helpers(
         {
             continue;
         }
-        let meta_id = format!("__cam_meta_{}", cam.id);
         let cam_hidden = target
             .twin_doc
             .nodes
             .iter()
-            .find(|n| n.id == meta_id)
+            .find(|n| n.id.strip_prefix("__cam_meta_") == Some(cam.id.as_str()))
             .is_some_and(|m| {
                 matches!(
                     m.extra_props.get("cameraHidden"),
@@ -2054,14 +2324,17 @@ fn paint_3d_editor_scene_fx_helpers(
                         phys_stroke,
                     );
                 }
-                crate::models::ModelColliderShape::Cylinder => {
+                crate::models::ModelColliderShape::Cylinder
+                | crate::models::ModelColliderShape::Capsule => {
                     let r = half.x.max(half.z);
                     let top = world_anchor + Vec3::Y * half.y;
                     let bot = world_anchor - Vec3::Y * half.y;
                     paint_wire_ring(&wire_ctx, top, [Vec3::X, Vec3::Z], r, 16, phys_stroke);
                     paint_wire_ring(&wire_ctx, bot, [Vec3::X, Vec3::Z], r, 16, phys_stroke);
                 }
-                crate::models::ModelColliderShape::Box => {
+                crate::models::ModelColliderShape::Box
+                | crate::models::ModelColliderShape::ConvexHull
+                | crate::models::ModelColliderShape::Mesh => {
                     let local_rot = Quat::from_euler(
                         EulerRot::YXZ,
                         node.rotation_deg[1].to_radians(),
@@ -3000,6 +3273,8 @@ fn paint_plotting_2d_overlays_and_triggers(
     widget_events: &mut Vec<digitaltwin_widgets::WidgetClickFeedback>,
 ) {
     let Some(target) = resolve_active_3d_overlay_target(state, rect, transform) else {
+        state.marker_label_hits.clear();
+        state.marker_billboards = None;
         return;
     };
     let vp_wh = [
@@ -3054,6 +3329,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             let show_text =
                 node_extra_bool(node, &["showText", "show-text", "mark-show-text"], true);
             let follow_text = show_text && node_extra_bool(node, &["mark-follow-text"], true);
+            let avoid_text_overlap = node_extra_bool(node, &["mark-avoid-text-overlap"], false);
             let cfg = resolve_marker_config(node, &target.twin_doc.scene_settings.world_origin);
             let validated = deduplicate_marker_keys(&cfg.items, 0, &node.id);
             let items = resolve_effective_marker_items(node, &validated.items);
@@ -3191,6 +3467,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                     cam_dist: dist,
                     depth_m: (world_pt - cam_pos).dot(cam_fwd).max(0.1),
                     cluster_enabled,
+                    avoid_text_overlap,
                 });
             }
         } else if let Some(popup) = &node.popup
@@ -3262,6 +3539,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                 cam_dist: cam_pos.distance(world_pt),
                 depth_m: depth_m.max(0.1),
                 cluster_enabled: false,
+                avoid_text_overlap: false,
             });
         } else if let Some(badge_text) = node_extra_str(node, &["__lua_badge_text"])
             && !badge_text.is_empty()
@@ -3324,17 +3602,42 @@ fn paint_plotting_2d_overlays_and_triggers(
                 cam_dist: cam_pos.distance(base_anchor),
                 depth_m: depth_m.max(0.1),
                 cluster_enabled: false,
+                avoid_text_overlap: false,
             });
         }
     }
+    drop(follow_mesh_lookup);
 
-    let local_pointer = state.pointer_pos.and_then(|[px, py]| {
-        let pos = pos2(px, py);
-        target
-            .vp_rect
-            .contains(pos)
-            .then_some([px - target.vp_rect.left(), py - target.vp_rect.top()])
+    let mut occupied_label_rects = marker_board_obstacles(&state.doc, transform, &target);
+    let panel_count = occupied_label_rects.len();
+    let local_pointer = pointer.and_then(|pos| {
+        (target.vp_rect.contains(pos) && !occupied_label_rects.iter().any(|r| r.contains(pos)))
+            .then_some([pos.x - target.vp_rect.left(), pos.y - target.vp_rect.top()])
     });
+
+    // Pressed labels and billboards may have moved before this pass. Keep the
+    // item the user clicked if it still exists, without dropping other hit shapes.
+    let previous_hit = pointer.and_then(|pos| {
+        if clicked {
+            state.marker_at(&target.layer_id, pos.x, pos.y)
+        } else {
+            state
+                .marker_label_at(&target.layer_id, pos.x, pos.y)
+                .map(|label| (label.node_id.as_str(), label.item_key.as_str()))
+        }
+    });
+    let (candidates, marker_pointer) = match (previous_hit, local_pointer) {
+        (Some((node_id, key)), Some(_)) => {
+            let current = hit_candidates
+                .iter()
+                .find(|item| item.node_id == node_id && item.item_key == key);
+            match current {
+                Some(item) => (std::slice::from_ref(item), Some(item.screen_xy)),
+                None => (&[][..], None),
+            }
+        }
+        _ => (hit_candidates.as_slice(), local_pointer),
+    };
 
     let mut emitted_events = Vec::new();
     let mut interaction_snap: OverlayInteractionSnapshot<'_> = step_surface_triggers_and_markers(
@@ -3345,10 +3648,10 @@ fn paint_plotting_2d_overlays_and_triggers(
             camera_pose: target.camera_pose,
             proj_params: &proj_params,
             viewport_wh: vp_wh,
-            local_pointer,
-            clicked_this_frame: clicked && local_pointer.is_some(),
+            local_pointer: marker_pointer,
+            clicked_this_frame: clicked && marker_pointer.is_some(),
             now_ms,
-            marker_candidates: &hit_candidates,
+            marker_candidates: candidates,
             node_bounds: &state.node_world_bounds,
             selected_markers: &state.selected_markers,
         },
@@ -3394,13 +3697,13 @@ fn paint_plotting_2d_overlays_and_triggers(
     let legend_click = paint_map3d_legend_hud(&painter, state, &target, clicked);
     let legend_target_layer_id = target.layer_id.clone();
 
-    let mut occupied_label_rects: Vec<Rect> = Vec::new();
-    let mut cluster_buckets: std::collections::HashMap<(i32, i32), ([f32; 2], u32)> =
-        std::collections::HashMap::new();
+    let mut label_hits = Vec::new();
+    let mut cluster_buckets: HashMap<(i32, i32), ([f32; 2], u32)> = HashMap::new();
     let mut bound_popup_jobs: Vec<BoundPopupPaintJob> = Vec::new();
     let mut fallback_popup_jobs: Vec<FallbackPopupPaintJob> = Vec::new();
     let target_vp_rect = target.vp_rect;
     let target_scope_key = target.scope_key.clone();
+    let board_label_scale = marker_label_scale(transform, !target.layer_id.is_empty());
 
     for item in &draw_items {
         if item.hide_unselected_on_select
@@ -3415,6 +3718,10 @@ fn paint_plotting_2d_overlays_and_triggers(
         }
 
         let anchor = pos2(item.anchor_px[0], item.anchor_px[1]);
+        let panels = &occupied_label_rects[..panel_count];
+        if item.avoid_text_overlap && !marker_anchor_visible(anchor, target_vp_rect, panels) {
+            continue;
+        }
         let is_selected = item.item_key.as_deref().is_some_and(|k| {
             interaction_snap
                 .selected_by_node
@@ -3446,7 +3753,12 @@ fn paint_plotting_2d_overlays_and_triggers(
         }
 
         if !item.text.is_empty() {
-            let label_pos = pos2(anchor.x + item.offset_2d[0], anchor.y + item.offset_2d[1]);
+            let scale = if item.avoid_text_overlap {
+                board_label_scale
+            } else {
+                1.0
+            };
+            let label_pos = anchor + vec2(item.offset_2d[0], item.offset_2d[1]) * scale;
             let rendered_text = if item.vertical {
                 item.text
                     .chars()
@@ -3456,19 +3768,68 @@ fn paint_plotting_2d_overlays_and_triggers(
             } else {
                 item.text.clone()
             };
-            let font = FontId::proportional(item.font_size);
-            let bg_pad = if item.bold { 6.0 } else { 4.0 };
+            let font = FontId::proportional(item.font_size * scale);
+            let bg_pad = if item.avoid_text_overlap {
+                9.0 * scale
+            } else if item.bold {
+                6.0
+            } else {
+                4.0
+            };
             let galley =
                 painter.layout_no_wrap(rendered_text.clone(), font.clone(), item.text_color);
+            let vertical_pad = if item.avoid_text_overlap {
+                10.0 * scale
+            } else {
+                4.0
+            };
             let label_rect =
-                Rect::from_center_size(label_pos, galley.size() + vec2(bg_pad * 2.0, 4.0));
-            let overlaps_existing = !is_selected
-                && occupied_label_rects
+                Rect::from_center_size(label_pos, galley.size() + vec2(bg_pad * 2.0, vertical_pad));
+            let placement = if item.avoid_text_overlap {
+                place_marker_label(label_rect, target_vp_rect, &occupied_label_rects).or_else(
+                    || {
+                        (is_selected && !panels.iter().any(|r| r.intersects(label_rect)))
+                            .then_some(label_rect)
+                    },
+                )
+            } else {
+                let overlaps = occupied_label_rects[panel_count..]
                     .iter()
                     .any(|r| r.expand(2.0).intersects(label_rect));
-            if !overlaps_existing {
+                (is_selected || !overlaps).then_some(label_rect)
+            };
+            if let Some(label_rect) = placement {
+                let label_pos = label_rect.center();
+                if item.avoid_text_overlap && !label_rect.contains(anchor) {
+                    painter.line_segment(
+                        [anchor, label_rect.clamp(anchor)],
+                        Stroke::new(1.0, item.text_color),
+                    );
+                    painter.circle_filled(anchor, 2.5 * scale, item.text_color);
+                }
                 occupied_label_rects.push(label_rect);
-                if is_selected && item.popup.is_none() {
+                if item.avoid_text_overlap
+                    && let Some(key) = &item.item_key
+                {
+                    label_hits.push(MarkerLabelHit {
+                        layer_id: target.layer_id.clone(),
+                        node_id: item.node_id.clone(),
+                        item_key: key.clone(),
+                        rect: label_rect,
+                    });
+                    let accent = if is_selected {
+                        Color32::from_rgb(0xfb, 0xbf, 0x24)
+                    } else {
+                        item.text_color
+                    };
+                    painter.rect(
+                        label_rect,
+                        CornerRadius::same((4.0 * scale).round() as u8),
+                        Color32::from_rgba_unmultiplied(4, 22, 37, 235),
+                        Stroke::new(if is_selected { 1.5 } else { 0.75 }, accent),
+                        StrokeKind::Inside,
+                    );
+                } else if is_selected && item.popup.is_none() {
                     painter.rect(
                         label_rect,
                         CornerRadius::same(3),
@@ -3874,6 +4235,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                     pointer,
                     editor_hovered_layer: editor_hovered_layer_owned.as_deref(),
                     clicked,
+                    primary_down: state.primary_pointer_down,
                     double_clicked: false,
                     map2d_editing_layer_id: None,
                     elapsed_sec,
@@ -3885,6 +4247,77 @@ fn paint_plotting_2d_overlays_and_triggers(
                     #[cfg(feature = "map2d")]
                     map2d: Some(&mut state.map2d),
                 };
+                let popup_click_outside =
+                    allow_interact && clicked && pointer.is_some_and(|pt| !popup_clip.contains(pt));
+                let popup_top_occluder: Option<usize> = if allow_interact
+                    && clicked
+                    && !popup_click_outside
+                {
+                    pointer.and_then(|pt| {
+                        job.descendants
+                            .iter()
+                            .enumerate()
+                            .rev()
+                            .find_map(|(idx, child)| {
+                                if child.hidden
+                                    || child.widget_config.mouse_through
+                                    || state.kits.get(&child.id).is_some_and(|k| k.pass_through)
+                                {
+                                    return None;
+                                }
+                                let child_alpha = if child.style.opacity.is_finite() {
+                                    child.style.opacity.clamp(0.0, 1.0) * root_alpha
+                                } else {
+                                    root_alpha
+                                };
+                                if child_alpha <= 0.005 {
+                                    return None;
+                                }
+                                let child_orig =
+                                    layer_rect_on_board(child, job.board_w, job.board_h);
+                                let child_rect = Rect::from_min_size(
+                                    pos2(
+                                        job.popup_rect.left() + (child_orig.x - orig_rect.x) * sx,
+                                        job.popup_rect.top() + (child_orig.y - orig_rect.y) * sy,
+                                    ),
+                                    vec2(
+                                        (child_orig.w * sx).max(1.0),
+                                        (child_orig.h * sy).max(1.0),
+                                    ),
+                                );
+                                let child_clip = child_rect.intersect(popup_clip);
+                                if !child_clip.is_positive() {
+                                    return None;
+                                }
+                                let rotation = egui::emath::Rot2::from_angle(
+                                    -child.style.rotation_deg.to_radians(),
+                                );
+                                let local_pt =
+                                    child_rect.center() + rotation * (pt - child_rect.center());
+                                let hits = if let Some(media) = state.media.get(&child.id) {
+                                    let draw_rect =
+                                        digitaltwin_widgets::components::foreshorten_3d_rect(
+                                            child_rect,
+                                            child.style.rotate_x_deg,
+                                            child.style.rotate_y_deg,
+                                        );
+                                    draw_rect.contains(local_pt)
+                                        || digitaltwin_media::paint::hit_test_outside_controls(
+                                            media, draw_rect, scale, local_pt,
+                                        )
+                                        || (state.kits.contains_key(&child.id)
+                                            && child_rect.contains(local_pt))
+                                } else {
+                                    child_rect.contains(local_pt)
+                                };
+                                hits.then_some(idx)
+                            })
+                    })
+                } else {
+                    None
+                };
+                render_data.clicked =
+                    clicked && !popup_click_outside && popup_top_occluder.is_none();
                 draw_layer_widget(
                     &popup_painter,
                     &unclipped_popup,
@@ -3895,7 +4328,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                     allow_interact,
                     &mut render_data,
                 );
-                for child in &job.descendants {
+                for (child_idx, child) in job.descendants.iter().enumerate() {
                     if child.hidden {
                         continue;
                     }
@@ -3918,6 +4351,9 @@ fn paint_plotting_2d_overlays_and_triggers(
                     };
                     let child_painter =
                         ctx.layer_painter(popup_layer_id).with_clip_rect(child_clip);
+                    render_data.clicked = clicked
+                        && !popup_click_outside
+                        && !popup_top_occluder.is_some_and(|top_idx| child_idx < top_idx);
                     draw_layer_widget(
                         &child_painter,
                         &unclipped_popup,
@@ -4036,6 +4472,7 @@ fn paint_plotting_2d_overlays_and_triggers(
         state.popup_close_hit_rects = close_hits;
     }
 
+    state.marker_label_hits = label_hits;
     if let Some((poi_node_id, marker_id, poi_name)) = poi_click {
         let already_sel = state
             .selected_markers
@@ -4161,6 +4598,13 @@ fn paint_plotting_2d_overlays_and_triggers(
         }
         state.outgoing_events.extend(emitted_events);
     }
+    occupied_label_rects.truncate(panel_count);
+    state.marker_billboards = (!hit_candidates.is_empty()).then_some(MarkerBillboards {
+        layer_id: legend_target_layer_id,
+        viewport: target_vp_rect,
+        panels: occupied_label_rects,
+        candidates: hit_candidates,
+    });
 }
 
 #[cfg(test)]
@@ -4174,6 +4618,65 @@ mod tests {
     };
 
     use crate::plotting::triggers::clear_surface_trigger_ledger;
+
+    #[test]
+    fn readout_scale_tracks_board_size_without_distorting_text_or_standalone_markers() {
+        let mut t = digitaltwin_scene::ArtboardTransform {
+            origin_x: 0.0,
+            origin_y: 0.0,
+            scale_x: 0.3,
+            scale_y: 0.8,
+            fit_percent: 30.0,
+        };
+        assert_eq!(marker_label_scale(t, false), 1.0);
+        assert_eq!(marker_label_scale(t, true), 0.5);
+        t.scale_x = 1.0;
+        assert_eq!(marker_label_scale(t, true), 0.8);
+        t.scale_y = 1.0;
+        assert_eq!(marker_label_scale(t, true), 1.0);
+        t.scale_x = 4.0;
+        t.scale_y = 4.0;
+        assert_eq!(marker_label_scale(t, true), 2.0);
+    }
+
+    #[test]
+    fn readouts_follow_visible_anchors_without_pinning_offscreen_points_to_edges() {
+        let viewport = Rect::from_min_max(pos2(100.0, 90.0), pos2(800.0, 620.0));
+        let panel = Rect::from_center_size(viewport.center(), vec2(110.0, 42.0));
+        assert!(marker_anchor_visible(viewport.min, viewport, &[panel]));
+        assert!(!marker_anchor_visible(
+            viewport.center(),
+            viewport,
+            &[panel]
+        ));
+        for point in [
+            pos2(99.0, 100.0),
+            pos2(816.0, 400.0),
+            pos2(180.0, -40.0),
+            pos2(100.0, 980.0),
+        ] {
+            assert!(!marker_anchor_visible(point, viewport, &[]));
+        }
+    }
+
+    #[test]
+    fn marker_labels_avoid_neighbours_and_stay_in_the_viewport() {
+        let viewport = Rect::from_min_max(pos2(5.0, 0.0), pos2(340.0, 240.0));
+        let preferred = Rect::from_center_size(pos2(160.0, 80.0), vec2(120.0, 36.0));
+        assert_eq!(
+            place_marker_label(preferred, viewport, &[]),
+            Some(preferred)
+        );
+        let moved = place_marker_label(preferred, viewport, &[preferred])
+            .expect("the second marker has room above the first");
+        assert!(!moved.expand(2.0).intersects(preferred));
+        let edge = Rect::from_center_size(pos2(7.0, 3.0), preferred.size());
+        let clamped = place_marker_label(edge, viewport, &[preferred, moved])
+            .expect("an edge marker should move into the viewport");
+        assert!(viewport.contains_rect(clamped));
+        assert_eq!(place_marker_label(preferred, viewport, &[viewport]), None);
+        assert_eq!(place_marker_label(viewport, preferred, &[]), None);
+    }
 
     #[test]
     fn paint_surface_2d_ignores_markers_behind_camera() {
@@ -4234,7 +4737,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
 
@@ -4378,7 +4881,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
         // Pointer at center of 800x600 viewport where (0,0,0) projects
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
@@ -4456,6 +4959,13 @@ mod tests {
         twin_doc.scene_settings.world_origin.lon = 120.0;
         twin_doc.scene_settings.world_origin.lat = 30.0;
         twin_doc.scene_settings.world_origin.alt = 0.0;
+        kit_marker
+            .extra_props
+            .insert("mark-avoid-text-overlap".into(), TwinPropValue::Bool(true));
+        kit_marker.extra_props.insert(
+            "mark-text-offset".into(),
+            TwinPropValue::FloatList(vec![160.0, -100.0]),
+        );
         twin_doc.nodes.push(kit_marker);
 
         let doc = CanvasDocument {
@@ -4482,7 +4992,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
 
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
@@ -4516,6 +5026,30 @@ mod tests {
         if let Some(mut out) = egui_output.0.take() {
             out.textures_delta.clear();
         }
+        let label = state.marker_label_hits[0].rect.center();
+        assert!(label.distance(pos2(400.0, 300.0)) > 120.0);
+        state.outgoing_events.clear();
+        state.marker_click_pos = Some([label.x, label.y]);
+        state.pointer_pos = Some([3.0, 3.0]);
+        state.clicked_this_frame = true;
+        paint_surface_2d(
+            &mut state,
+            800.0,
+            600.0,
+            1.0,
+            200.0,
+            200.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_output,
+        );
+        assert!(state.outgoing_events.iter().any(|e| matches!(
+            e,
+            CanvasEvent::MarkerClicked { node_id, marker_id, .. }
+            if node_id == "kit-marker" && marker_id == "kit-mk"
+        )));
         clear_surface_trigger_ledger(scope);
     }
 
@@ -4525,6 +5059,17 @@ mod tests {
         clear_surface_trigger_ledger(scope);
 
         let mut twin_doc = TwinSceneDocument::default();
+        // A large model bounding box overlaps the projected icon. Its click rule
+        // must not fire together with the marker's own drill-down.
+        twin_doc.nodes.push(TwinSceneNode {
+            id: "equipment".into(),
+            kind: TwinNodeKind::GltfModel,
+            position: [0.0, 0.7, 0.0],
+            scale: [3.0, 3.0, 3.0],
+            visible: true,
+            selectable: true,
+            ..Default::default()
+        });
         twin_doc.nodes.push(TwinSceneNode {
             id: "marker-b1".into(),
             name: "B1 研发中心标记".into(),
@@ -4618,7 +5163,7 @@ mod tests {
         doc.active_board.settings.width_px = 1280.0;
         doc.active_board.settings.height_px = 720.0;
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
         let mut cam2d = Camera::default();
         let mut egui_ctx = EguiContext::default();
         let mut egui_output = EguiFullOutput::default();
@@ -4641,6 +5186,56 @@ mod tests {
             out.textures_delta.clear();
         }
 
+        let viewport = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
+        let obstacles = |state: &TwinSurfaceState| {
+            let target = resolve_active_3d_overlay_target(state, viewport, state.last_transform)
+                .expect("embedded scene");
+            marker_board_obstacles(&state.doc, state.last_transform, &target)
+        };
+        let mut panel = state.doc.active_board.layers[0].clone();
+        panel.id = "table".into();
+        panel.twin_scene = None;
+        panel.category = digitaltwin_scene::WidgetCategory::Text;
+        panel.preset_id = Some("text-table".into());
+        panel.widget_config.mouse_through = true;
+        panel.style.panel_background = None;
+        state.doc.active_board.layers.push(panel);
+        assert!(obstacles(&state).is_empty());
+        state.doc.active_board.layers[1].style.panel_background = Some([3, 12, 27, 230]);
+        assert!(obstacles(&state)[0].contains(viewport.center()));
+        state.doc.active_board.layers[1].hidden = true;
+        assert!(obstacles(&state).is_empty());
+        // A flyout can close before the next draw. Moving onto a marker while
+        // the menu closes must not turn a button click into a second action.
+        state.doc.active_board.layers[1].hidden = false;
+        state.doc.active_board.layers[1].widget_config.mouse_through = false;
+        state.outgoing_events.clear();
+        state.pointer_down(820.0, 325.0, 0, false, false, false);
+        state.pointer_up(820.0, 325.0, true);
+        assert!(state.clicked_this_frame && state.marker_click_pos.is_none());
+        state.doc.active_board.layers.pop();
+        state.pointer_move(640.0, 360.0, false, false);
+        paint_surface_2d(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            75.0,
+            75.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_output,
+        );
+        if let Some(mut out) = egui_output.0.take() {
+            out.textures_delta.clear();
+        }
+        assert!(!state.outgoing_events.iter().any(|e| matches!(
+            e,
+            CanvasEvent::MarkerClicked { .. } | CanvasEvent::MarkerSelected { .. }
+        )));
+
         // Click on billboard midpoint `(640, 360)` (0.7m above base `[0, 0, 0]`, which is ~98px above base)
         state.outgoing_events.clear();
         state.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -4649,6 +5244,9 @@ mod tests {
             state.clicked_this_frame,
             "EmbeddedOrbit3D short click must set clicked_this_frame"
         );
+        assert!(!state.outgoing_events.iter().any(|e| matches!(
+            e, CanvasEvent::ObjectClicked { node_id, .. } if node_id == "equipment"
+        )));
 
         paint_surface_2d(
             &mut state,
@@ -4933,8 +5531,8 @@ mod tests {
         for mode in [RenderMode::Preview, RenderMode::Editor] {
             let mut state = TwinSurfaceState::new(
                 make_vehicle_doc(mode),
-                HashMap::new(),
-                HashMap::new(),
+                StdHashMap::new(),
+                StdHashMap::new(),
                 1000.0,
             );
             let mut cam2d = Camera::default();
@@ -4969,7 +5567,7 @@ mod tests {
             let close_rect_a = state.popup_close_hit_rects[0].rect;
 
             // Moving the car via live_node_positions must shift the projected popup right.
-            let mut poses = HashMap::new();
+            let mut poses = StdHashMap::new();
             poses.insert("car-piece-1".to_owned(), ([18.0, 0.0, 0.0], 0.0));
             state.sync_live_animation_poses(poses, HashMap::new());
             paint_frame(&mut state, 1016.0);
@@ -5147,7 +5745,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 1000.0);
         let mut cam2d = Camera::default();
         let mut egui_ctx = EguiContext::default();
         let mut egui_out = EguiFullOutput::default();
@@ -5243,7 +5841,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 1000.0);
         state.media.insert(
             "wr-bg-1".to_owned(),
             digitaltwin_media::Media {
@@ -5333,5 +5931,145 @@ mod tests {
             !state.dirty_draw,
             "hidden world relief layer must not spin idle redraws"
         );
+    }
+
+    #[test]
+    fn split_foreboard_mirrors_managed_translucent_textures_and_clears_on_blur_off() {
+        let mut img_layer = digitaltwin_scene::LayerNode {
+            id: "fore-img".into(),
+            name: "前景透明图标".into(),
+            group_id: None,
+            parent_id: None,
+            category: digitaltwin_scene::WidgetCategory::Shape,
+            preset_id: None,
+            center: [0.0, 0.0, 0.0],
+            size: [4.0, 1.0, 2.0],
+            color: [1.0, 1.0, 1.0],
+            hidden: false,
+            locked: false,
+            style: digitaltwin_scene::WidgetStyle {
+                opacity: 1.0,
+                panel_background_media_key: Some("fore-logo.png".into()),
+                panel_background_blur_px: 14.0,
+                ..digitaltwin_scene::WidgetStyle::default()
+            },
+            widget_config: digitaltwin_scene::WidgetConfig::default(),
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        img_layer.style.panel_background = Some([255, 255, 255, 40]);
+        let doc = CanvasDocument {
+            mode: RenderMode::Preview,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-3d".into(),
+                name: "3D场景".into(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: None,
+            },
+            foreboard: Some(BoardLayerStack {
+                id: "fore".into(),
+                name: "前景看板".into(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings {
+                    width_px: 1920.0,
+                    height_px: 1080.0,
+                    background_enabled: true,
+                    background_blur_px: 16.0,
+                    ..BoardSettings::default()
+                },
+                layers: vec![img_layer],
+                twin_scene_doc: None,
+            }),
+            backboard: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: digitaltwin_scene::ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+            transition: None,
+        };
+
+        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        // Translucent 2x2 RGBA texture registered through pending_images (Managed texture path).
+        state.pending_images.insert(
+            "fore-logo.png".into(),
+            (2, 2, [255, 80, 120, 180].repeat(4)),
+        );
+
+        let mut cam2d = Camera::default();
+        let mut egui_ctx = EguiContext::default();
+        let mut egui_out = EguiFullOutput::default();
+        let mut fore_cam = Camera::default();
+        let mut fore_ctx = EguiContext::default();
+        let mut fore_out = EguiFullOutput::default();
+
+        paint_surface_2d_split(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            100.0,
+            1_764_200_000.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_out,
+            Some((&mut fore_cam, &mut fore_ctx, &mut fore_out)),
+        );
+
+        assert!(
+            state.fore_owned_egui_textures.contains_key("fore-logo.png"),
+            "secondary foreboard context must mirror Managed texture handles"
+        );
+        let fore_mesh_uses_managed = fore_out
+            .0
+            .as_ref()
+            .is_some_and(|out| {
+                out.shapes.iter().any(|cs| {
+                    matches!(
+                        &cs.shape,
+                        egui::Shape::Mesh(m)
+                            if m.texture_id == state.fore_owned_egui_textures["fore-logo.png"].id()
+                    )
+                })
+            });
+        assert!(
+            fore_mesh_uses_managed,
+            "foreboard layer must paint a textured mesh using the mirrored Managed texture ID"
+        );
+        if let Some(mut out) = egui_out.0.take() {
+            out.textures_delta.clear();
+        }
+        if let Some(mut out) = fore_out.0.take() {
+            out.textures_delta.clear();
+        }
+
+        // Turning GPU blur off clears secondary handles cleanly without losing the retained source.
+        paint_surface_2d_split(
+            &mut state,
+            1280.0,
+            720.0,
+            1.0,
+            116.0,
+            1_764_200_000.0,
+            &[],
+            None,
+            &mut cam2d,
+            &mut egui_ctx,
+            &mut egui_out,
+            None,
+        );
+        assert!(state.fore_owned_egui_textures.is_empty());
+        assert!(state.managed_egui_sources.contains_key("fore-logo.png"));
+        if let Some(mut out) = egui_out.0.take() {
+            out.textures_delta.clear();
+        }
     }
 }

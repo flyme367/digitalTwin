@@ -243,7 +243,7 @@ export function createDefaultSourceForConnector(
       const linkId = generateAlphanumericId(12)
       return {
         ...base,
-        name: "postMessageTips2",
+        name: "PostMessage消息",
         tables: [
           {
             id: tableId,
@@ -321,7 +321,7 @@ export function createDefaultSourceForConnector(
     case "sqlserver":
       return {
         ...base,
-        name: "新的SqlSever",
+        name: "新的SQL Server",
         config: {
           ...base.config,
           host: "localhost",
@@ -514,7 +514,7 @@ function resolveTablesFromSourceDefs(source: DataSourceDef): ResolvedTable[] {
       columnSchemas: t.columnSchemas,
       rows,
     }
-    return applyColumnSchemasToTable(base, t.columnSchemas ?? source.columnSchemas)
+    return applyColumnSchemasToTable(base, t.columnSchemas ?? source.columnSchemas, t.transforms)
   })
 }
 
@@ -685,6 +685,8 @@ export function ensureTrailingEmptyVariableRow(rows: VariableRow[]): VariableRow
 export const STREAM_FIELD_TYPE_OPTIONS: readonly { value: DataColumnType; label: string }[] = [
   { value: "string", label: "字符串" },
   { value: "number", label: "数字" },
+  { value: "date", label: "日期/时间" },
+  { value: "boolean", label: "布尔" },
   { value: "array", label: "数组" },
 ]
 

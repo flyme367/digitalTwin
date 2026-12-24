@@ -33,6 +33,84 @@ export const SHANHAIBI_RESPONSIVE_Y_OPTIONS: readonly (readonly [ShanhaibiRespon
   ["scale", "垂直缩放"],
 ] as const
 
+export const SHANHAIBI_RESPONSIVE_X_SELECT_OPTIONS: readonly {
+  value: ShanhaibiResponsiveX
+  label: string
+}[] = SHANHAIBI_RESPONSIVE_X_OPTIONS.map(([value, label]) => ({ value, label }))
+
+export const SHANHAIBI_RESPONSIVE_Y_SELECT_OPTIONS: readonly {
+  value: ShanhaibiResponsiveY
+  label: string
+}[] = SHANHAIBI_RESPONSIVE_Y_OPTIONS.map(([value, label]) => ({ value, label }))
+
+/** 响应式布局可视化约束小窗预览（类似 Figma Constraints 示意图，直观展示当前 X/Y 锚定边与缩放方向） */
+export function ResponsiveConstraintsPreview({
+  modeX,
+  modeY,
+}: {
+  modeX: unknown
+  modeY: unknown
+}) {
+  const x = normalizeResponsiveX(modeX)
+  const y = normalizeResponsiveY(modeY)
+  const pinLeft = x === "left" || x === "both"
+  const pinRight = x === "right" || x === "both"
+  const pinTop = y === "top" || y === "both"
+  const pinBottom = y === "bottom" || y === "both"
+  return (
+    <div
+      aria-label={`响应式约束预览 ${x}/${y}`}
+      className="flex items-center gap-2.5 rounded-[2px] border border-border/60 bg-background/60 px-2 py-1.5"
+    >
+      <svg
+        width="48"
+        height="34"
+        viewBox="0 0 48 34"
+        className="shrink-0 rounded-[2px] border border-border bg-[#131416]"
+        aria-hidden="true"
+      >
+        {/* Inner component box */}
+        <rect
+          x="15"
+          y="10"
+          width="18"
+          height="14"
+          rx="1.5"
+          fill={x === "scale" || y === "scale" ? "rgba(56,189,248,0.22)" : "rgba(56,189,248,0.12)"}
+          stroke="#38bdf8"
+          strokeWidth="1.2"
+        />
+        {/* X constraints */}
+        {pinLeft && <line x1="2" y1="17" x2="15" y2="17" stroke="#38bdf8" strokeWidth="1.4" />}
+        {pinRight && <line x1="33" y1="17" x2="46" y2="17" stroke="#38bdf8" strokeWidth="1.4" />}
+        {x === "center" && (
+          <line x1="24" y1="2" x2="24" y2="32" stroke="#94a3b8" strokeDasharray="2 2" strokeWidth="1" />
+        )}
+        {x === "scale" && (
+          <line x1="17" y1="17" x2="31" y2="17" stroke="#f59e0b" strokeDasharray="2 1.5" strokeWidth="1.4" />
+        )}
+        {/* Y constraints */}
+        {pinTop && <line x1="24" y1="2" x2="24" y2="10" stroke="#38bdf8" strokeWidth="1.4" />}
+        {pinBottom && <line x1="24" y1="24" x2="24" y2="32" stroke="#38bdf8" strokeWidth="1.4" />}
+        {y === "middle" && (
+          <line x1="2" y1="17" x2="46" y2="17" stroke="#94a3b8" strokeDasharray="2 2" strokeWidth="1" />
+        )}
+        {y === "scale" && (
+          <line x1="24" y1="12" x2="24" y2="22" stroke="#f59e0b" strokeDasharray="2 1.5" strokeWidth="1.4" />
+        )}
+      </svg>
+      <div className="min-w-0 flex-1 text-[10px] leading-tight text-muted-foreground">
+        <div>
+          横向：{SHANHAIBI_RESPONSIVE_X_OPTIONS.find(([v]) => v === x)?.[1] ?? "左间距固定"}
+        </div>
+        <div className="mt-0.5">
+          纵向：{SHANHAIBI_RESPONSIVE_Y_OPTIONS.find(([v]) => v === y)?.[1] ?? "上间距固定"}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function normalizeResponsiveX(raw: unknown): ShanhaibiResponsiveX {
   switch (String(raw ?? "").trim()) {
     case "right":
@@ -246,7 +324,7 @@ export function computeResponsiveLayerRect(
   return { leftPx, topPx, widthPx, heightPx }
 }
 
-/** 计算「流式布局」看板/分组容器下顶层可见子组件的流式排布位置 */
+/** 计算「流式布局」看板/分组容器下顶层可见子组件的流式排布位置，并递归平移分组面板子孙（DEF-LAYOUT-02 / DEF-BOARD-47） */
 export function applyFluidBoardLayout<T extends Cuboid>(
   layers: readonly T[],
   settings: Pick<
@@ -261,31 +339,41 @@ export function applyFluidBoardLayout<T extends Cuboid>(
     | "fluidAlignY"
     | "fluidPadding"
   >,
+  viewportSize?: { widthPx: number; heightPx: number },
 ): T[] {
   if (settings.layoutMode !== "fluid" || layers.length === 0) {
     return layers as T[]
   }
-  const boardW = Math.max(1, settings.widthPx)
-  const boardH = Math.max(1, settings.heightPx)
+  const designW = Math.max(1, settings.widthPx)
+  const designH = Math.max(1, settings.heightPx)
+  const targetW = Math.max(1, viewportSize?.widthPx ?? designW)
+  const targetH = Math.max(1, viewportSize?.heightPx ?? designH)
   const [padTop, padBottom, padLeft, padRight] = settings.fluidPadding ?? [2, 2, 2, 2]
-  const innerW = Math.max(1, boardW - padLeft - padRight)
-  const innerH = Math.max(1, boardH - padTop - padBottom)
+  const innerW = Math.max(1, targetW - padLeft - padRight)
+  const innerH = Math.max(1, targetH - padTop - padBottom)
   const direction = settings.fluidDirection ?? "vertical"
   const gapMode = settings.fluidGapMode ?? "fixed"
   const fixedGap = Math.max(0, settings.fluidGapPx ?? 10)
   const alignX = settings.fluidAlignX ?? "left"
   const alignY = settings.fluidAlignY ?? "top"
 
+  const parents = resolveLayerParents(layers as readonly EditableLayer[])
   const flowIndices: number[] = []
   const rects: LayerPixelRect[] = layers.map((layer, idx) => {
-    const r = layerToPixelRect(layer, boardW, boardH)
-    if (!layer.hidden && !layer.groupId && !layer.parentId) {
+    const r = layerToPixelRect(layer, designW, designH)
+    const id = layer.id
+    const hasParent = Boolean(layer.parentId || (id && parents.has(id)))
+    if (!layer.hidden && !layer.groupId && !hasParent) {
       flowIndices.push(idx)
     }
     return r
   })
 
   if (flowIndices.length === 0) return layers as T[]
+
+  const result = [...layers]
+  // Track pixel delta `(dxPx, dyPx)` per moved top-level container id so descendants follow accurately.
+  const containerDeltaPx = new Map<string, { dxPx: number; dyPx: number }>()
 
   if (direction === "horizontal") {
     const totalItemW = flowIndices.reduce((acc, i) => acc + rects[i]!.widthPx, 0)
@@ -301,8 +389,8 @@ export function applyFluidBoardLayout<T extends Cuboid>(
           ? padLeft + innerW - totalSpanW
           : padLeft
 
-    return layers.map((layer, idx) => {
-      if (!flowIndices.includes(idx)) return layer
+    for (const idx of flowIndices) {
+      const layer = layers[idx]!
       const r = rects[idx]!
       const topPx =
         alignY === "middle"
@@ -310,49 +398,100 @@ export function applyFluidBoardLayout<T extends Cuboid>(
           : alignY === "bottom"
             ? padTop + innerH - r.heightPx
             : padTop
-      const nextGeom = pixelRectToLayerGeometry(
-        { leftPx: cursorX, topPx, widthPx: r.widthPx, heightPx: r.heightPx },
-        layer,
-        boardW,
-        boardH,
-      )
+      const nextRect: LayerPixelRect = {
+        leftPx: cursorX,
+        topPx,
+        widthPx: r.widthPx,
+        heightPx: r.heightPx,
+      }
+      const nextGeom = pixelRectToLayerGeometry(nextRect, layer, targetW, targetH)
+      result[idx] = { ...layer, ...nextGeom }
+      if (layer.id) {
+        containerDeltaPx.set(layer.id, {
+          dxPx: nextRect.leftPx - r.leftPx,
+          dyPx: nextRect.topPx - r.topPx,
+        })
+      }
       cursorX += r.widthPx + gap
-      return { ...layer, ...nextGeom }
-    })
+    }
+  } else {
+    // vertical
+    const totalItemH = flowIndices.reduce((acc, i) => acc + rects[i]!.heightPx, 0)
+    const gap =
+      gapMode === "auto" && flowIndices.length > 1
+        ? Math.max(0, (innerH - totalItemH) / (flowIndices.length - 1))
+        : fixedGap
+    const totalSpanH = totalItemH + gap * Math.max(0, flowIndices.length - 1)
+    let cursorY =
+      alignY === "middle"
+        ? padTop + (innerH - totalSpanH) / 2
+        : alignY === "bottom"
+          ? padTop + innerH - totalSpanH
+          : padTop
+
+    for (const idx of flowIndices) {
+      const layer = layers[idx]!
+      const r = rects[idx]!
+      const leftPx =
+        alignX === "center"
+          ? padLeft + (innerW - r.widthPx) / 2
+          : alignX === "right"
+            ? padLeft + innerW - r.widthPx
+            : padLeft
+      const nextRect: LayerPixelRect = {
+        leftPx,
+        topPx: cursorY,
+        widthPx: r.widthPx,
+        heightPx: r.heightPx,
+      }
+      const nextGeom = pixelRectToLayerGeometry(nextRect, layer, targetW, targetH)
+      result[idx] = { ...layer, ...nextGeom }
+      if (layer.id) {
+        containerDeltaPx.set(layer.id, {
+          dxPx: nextRect.leftPx - r.leftPx,
+          dyPx: nextRect.topPx - r.topPx,
+        })
+      }
+      cursorY += r.heightPx + gap
+    }
   }
 
-  // vertical
-  const totalItemH = flowIndices.reduce((acc, i) => acc + rects[i]!.heightPx, 0)
-  const gap =
-    gapMode === "auto" && flowIndices.length > 1
-      ? Math.max(0, (innerH - totalItemH) / (flowIndices.length - 1))
-      : fixedGap
-  const totalSpanH = totalItemH + gap * Math.max(0, flowIndices.length - 1)
-  let cursorY =
-    alignY === "middle"
-      ? padTop + (innerH - totalSpanH) / 2
-      : alignY === "bottom"
-        ? padTop + innerH - totalSpanH
-        : padTop
+  // Translate every descendant of a moved top-level container (including nested group panels)
+  // AND re-project non-flow layers cleanly when viewportSize differs from design size.
+  const flowSet = new Set(flowIndices)
+  const findTopAncestorDelta = (layer: T): { dxPx: number; dyPx: number } | undefined => {
+    const id = layer.id
+    let cur = id ? (parents.get(id) ?? layer.parentId) : layer.parentId
+    const seen = new Set<string>(id ? [id] : [])
+    while (cur && !seen.has(cur)) {
+      seen.add(cur)
+      const hit = containerDeltaPx.get(cur)
+      if (hit) return hit
+      cur = parents.get(cur)
+    }
+    return undefined
+  }
 
-  return layers.map((layer, idx) => {
-    if (!flowIndices.includes(idx)) return layer
-    const r = rects[idx]!
-    const leftPx =
-      alignX === "center"
-        ? padLeft + (innerW - r.widthPx) / 2
-        : alignX === "right"
-          ? padLeft + innerW - r.widthPx
-          : padLeft
-    const nextGeom = pixelRectToLayerGeometry(
-      { leftPx, topPx: cursorY, widthPx: r.widthPx, heightPx: r.heightPx },
-      layer,
-      boardW,
-      boardH,
-    )
-    cursorY += r.heightPx + gap
-    return { ...layer, ...nextGeom }
-  })
+  const viewportChanged =
+    Math.abs(targetW - designW) >= 0.5 || Math.abs(targetH - designH) >= 0.5
+
+  for (let i = 0; i < result.length; i += 1) {
+    if (flowSet.has(i)) continue
+    const layer = result[i]!
+    const delta = findTopAncestorDelta(layer)
+    if (!delta && !viewportChanged) continue
+    const origRect = rects[i]!
+    const nextRect: LayerPixelRect = {
+      leftPx: origRect.leftPx + (delta?.dxPx ?? 0),
+      topPx: origRect.topPx + (delta?.dyPx ?? 0),
+      widthPx: origRect.widthPx,
+      heightPx: origRect.heightPx,
+    }
+    const nextGeom = pixelRectToLayerGeometry(nextRect, layer, targetW, targetH)
+    result[i] = { ...layer, ...nextGeom }
+  }
+
+  return result
 }
 
 /** Whether a saved board contains a physical group whose children need reflow. */
@@ -506,8 +645,8 @@ export function isFullBleedWhaleTwinBoard(
 /**
  * 解析预览/发布页实际生效的全屏显示模式：
  * - 用户在预览/发布栏主动切换时，严格以 `displayModeOverride` 为准；
- * - 对整屏 3D 鲸孪生看板（含旧版默认保存为 `contain` 的 3D 项目），默认以 `stretch`
- *   铺满视口，3D 相机按物理视口宽高比自动透视投影，消除左右/上下黑边。
+ * - 旧版整屏三维看板默认保存为 contain，延续铺满视口的兼容行为。
+ * - 共享视图和测点看板已支持设计比例。按保存的模式显示，避免拉伸叠加面板。
  */
 export function resolvePreviewDisplayMode(
   scene: Pick<Scene, "view" | "cuboids"> | null | undefined,
@@ -517,14 +656,20 @@ export function resolvePreviewDisplayMode(
   if (displayModeOverride) return displayModeOverride
   if (
     settings.displayMode === "contain" &&
-    isFullBleedWhaleTwinBoard(scene, settings.widthPx, settings.heightPx)
+    isFullBleedWhaleTwinBoard(scene, settings.widthPx, settings.heightPx) &&
+    !scene?.cuboids?.some(layer =>
+      !layer.hidden && (layer.widgetConfig?.sceneViews?.length ||
+        layer.twinScene?.dataBindings?.some(binding => {
+          const mode = binding.fieldMap?.readingMode
+          return mode === "source" || mode === "sample"
+        })))
   ) {
     return "stretch"
   }
   return settings.displayMode
 }
 
-/** 计算「全屏显示模式: 响应式自适应」下所有子组件在目标视口尺寸下的几何位置 */
+/** 计算「全屏显示模式: 响应式自适应」下所有子组件（含嵌套分组面板内部子组件）在目标视口尺寸下的几何位置 */
 export function applyResponsiveBoardLayout<T extends Cuboid>(
   layers: readonly T[],
   designW: number,
@@ -538,24 +683,80 @@ export function applyResponsiveBoardLayout<T extends Cuboid>(
   ) {
     return layers as T[]
   }
-  return layers.map((layer) => {
-    const rect = layerToPixelRect(layer, designW, designH)
+  const parents = resolveLayerParents(layers as readonly EditableLayer[])
+  const oldRects = new Map<string, LayerPixelRect>()
+  const newRects = new Map<string, LayerPixelRect>()
+  const layerIds = layers.map((layer, idx) => layer.id ?? `__idx_${idx}`)
+  layers.forEach((layer, idx) => {
+    oldRects.set(layerIds[idx]!, layerToPixelRect(layer, designW, designH))
+  })
+  const depthOf = (id: string): number => {
+    let depth = 0
+    let cur = parents.get(id)
+    const seen = new Set<string>([id])
+    while (cur && !seen.has(cur)) {
+      seen.add(cur)
+      depth += 1
+      cur = parents.get(cur)
+    }
+    return depth
+  }
+  const order = layers
+    .map((_, idx) => idx)
+    .sort((a, b) => depthOf(layerIds[a]!) - depthOf(layerIds[b]!))
+
+  const result = [...layers]
+  for (const idx of order) {
+    const layer = layers[idx]!
+    const id = layerIds[idx]!
+    const rect = oldRects.get(id)!
     const explicit = readExplicitResponsiveModes(layer)
     const fullBleed3d = isFullBleedWhaleTwinLayer(layer, designW, designH)
     const modeX: ShanhaibiResponsiveX = explicit.x ?? (fullBleed3d ? "both" : "left")
     const modeY: ShanhaibiResponsiveY = explicit.y ?? (fullBleed3d ? "both" : "top")
-    const nextRect = computeResponsiveLayerRect(
-      rect,
-      modeX,
-      modeY,
-      designW,
-      designH,
-      containerW,
-      containerH,
-    )
+    const parentId = parents.get(id)
+    const parentOld = parentId ? oldRects.get(parentId) : undefined
+    const parentNew = parentId ? newRects.get(parentId) : undefined
+
+    let nextRect: LayerPixelRect
+    if (parentOld && parentNew) {
+      const localRect: LayerPixelRect = {
+        leftPx: rect.leftPx - parentOld.leftPx,
+        topPx: rect.topPx - parentOld.topPx,
+        widthPx: rect.widthPx,
+        heightPx: rect.heightPx,
+      }
+      const nextLocal = computeResponsiveLayerRect(
+        localRect,
+        modeX,
+        modeY,
+        parentOld.widthPx,
+        parentOld.heightPx,
+        parentNew.widthPx,
+        parentNew.heightPx,
+      )
+      nextRect = {
+        leftPx: parentNew.leftPx + nextLocal.leftPx,
+        topPx: parentNew.topPx + nextLocal.topPx,
+        widthPx: nextLocal.widthPx,
+        heightPx: nextLocal.heightPx,
+      }
+    } else {
+      nextRect = computeResponsiveLayerRect(
+        rect,
+        modeX,
+        modeY,
+        designW,
+        designH,
+        containerW,
+        containerH,
+      )
+    }
+    newRects.set(id, nextRect)
     const nextGeom = pixelRectToLayerGeometry(nextRect, layer, containerW, containerH)
-    return { ...layer, ...nextGeom }
-  })
+    result[idx] = { ...layer, ...nextGeom }
+  }
+  return result
 }
 
 /* ------------------------------------------------------------------ */

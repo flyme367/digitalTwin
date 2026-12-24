@@ -553,7 +553,9 @@ fn normalize_rule(
     } else {
         raw.value
     };
-    let index = raw.index.map(|i| i.clamp(1, 1_000_000));
+    // Preserve non-positive indices (e.g. `index: 0`) so out-of-bounds index rules evaluate to
+    // `matched: false` matching frontend `sanitizeOutOfBoundsIndexForVendor` (`DEF-DATA-19`).
+    let index = raw.index.map(|i| i.clamp(-1_000_000, 1_000_000));
 
     Ok(DataConditionRuleDto {
         id,
@@ -3735,6 +3737,47 @@ mod tests {
             home.get("__dtcdRuntimeStub"),
             Some(&Value::Bool(true)),
             "rewriting runtime JSON on a runtime-less DTPJ must mark the synthesized stub so DTCD layers are preserved"
+        );
+    }
+
+    #[test]
+    fn def_data_19_out_of_bounds_index_zero_evaluates_false_instead_of_clamping_to_row_1() {
+        let raw_rule = DataConditionRuleDto {
+            id: "r-idx-0".to_owned(),
+            source_id: "ds-1".to_owned(),
+            selector: "index".to_owned(),
+            index: Some(0),
+            field: "val".to_owned(),
+            operator: "eq".to_owned(),
+            value: "123".to_owned(),
+        };
+        let norm_rule = super::normalize_rule(raw_rule, 0).expect("normalize index=0 rule");
+        assert_eq!(norm_rule.index, Some(0), "index=0 must not be clamped to 1");
+
+        let cond = DataConditionDto {
+            id: "cond-idx-zero".to_owned(),
+            name: "越界行号0".to_owned(),
+            groups: vec![DataConditionGroupDto {
+                id: "g1".to_owned(),
+                rules: vec![norm_rule],
+            }],
+            ..Default::default()
+        };
+        let mut row1 = Map::new();
+        row1.insert("val".to_owned(), Value::from(123));
+        let mut source_tables = HashMap::new();
+        source_tables.insert("ds-1".to_owned(), vec![row1]);
+        let params = HashMap::new();
+        let ctx = ConditionEvalContext {
+            current_rows: &[],
+            current_source_id: None,
+            source_tables: &source_tables,
+            project_params: &params,
+        };
+        let res = super::evaluate_condition_dto(&cond, &ctx);
+        assert!(
+            !res.matched,
+            "index=0 must evaluate matched=false even when row 1 equals 123"
         );
     }
 }

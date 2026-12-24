@@ -256,10 +256,9 @@ fn is_camera_hidden_in_doc(doc: &TwinSceneDocument, cam_id: &str, is_main: bool)
     if is_main {
         return false;
     }
-    let meta_id = format!("__cam_meta_{cam_id}");
     doc.nodes
         .iter()
-        .find(|n| n.id == meta_id)
+        .find(|n| n.id.strip_prefix("__cam_meta_") == Some(cam_id))
         .is_some_and(|meta| {
             matches!(
                 meta.extra_props.get("cameraHidden"),

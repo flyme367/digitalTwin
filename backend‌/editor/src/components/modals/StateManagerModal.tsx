@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select"
 import { HelpTip } from "@/components/inspector/primitives"
 import { ShanhaibiStateCopyIcon } from "@/components/inspector/StateMenuPopover"
-import type { DataConditionDef } from "@/lib/api"
+import type { DataConditionDef, DataSourceDef } from "@/lib/api"
 import {
   SHANHAIBI_CONDITION_FIELD_OPERATORS,
   SHANHAIBI_CURRENT_CONDITION_FIELD_TOOLTIP,
@@ -49,7 +49,12 @@ export type StateManagerModalProps = {
   stateConfigs: Readonly<Record<string, StateConfigEntry>>
   boardStates?: readonly EditorStateItem[]
   projectDataConditions: readonly DataConditionDef[]
+  dataSources?: readonly DataSourceDef[]
   conditionFieldOptions?: { configuredFields: string[]; tableFields: string[] }
+  /** 运行态/编辑态实时命中的状态 ID（Opt Cat 3 可观测性徽标） */
+  liveMatchedStateId?: string
+  /** 各状态当前实时条件布尔命中表 */
+  liveConditionHits?: Readonly<Record<string, boolean>>
   disabled?: boolean
   onOpenDataConditionsModal?: () => void
   onCommit: (payload: StateManagerCommitPayload) => void
@@ -129,7 +134,10 @@ function StateManagerModalBody({
   stateConfigs,
   boardStates = [],
   projectDataConditions,
+  dataSources = [],
   conditionFieldOptions = { configuredFields: [], tableFields: [] },
+  liveMatchedStateId,
+  liveConditionHits,
   disabled = false,
   onOpenDataConditionsModal,
   onCommit,
@@ -519,12 +527,85 @@ function StateManagerModalBody({
                 </div>
 
                 {useCurrentField ? (
-                  /* 开启「使用当前数据条件字段」：条件字段 + 运算符 + 条件值 (`step_201_shot_6`) */
+                  /* 开启「使用当前数据条件字段」：数据源/子表(多Sheet) + 条件字段 + 运算符 + 条件值 (`DEF-BOARD-30`) */
                   <div className="flex flex-col gap-3 pt-0.5">
+                    {dataSources.length > 0 ? (
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-card-foreground">数据表 / Sheet：</span>
+                        <Select
+                          value={activeCfg.dataSourceId || "$current"}
+                          disabled={disabled}
+                          onValueChange={(val) =>
+                            updateDraftConfig(activeDraftState.id, {
+                              dataSourceId: val === "$current" ? undefined : val,
+                              autoSwitchMode: "data-field",
+                              useCurrentConditionField: true,
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="状态条件数据表"
+                            className="h-8 rounded-[2px] border-input bg-transparent px-2 text-xs text-card-foreground"
+                          >
+                            <SelectValue placeholder="当前组件数据" />
+                          </SelectTrigger>
+                          <SelectContent className="z-[56]">
+                            <SelectGroup>
+                              <SelectItem value="$current" className="text-xs">
+                                当前组件数据
+                              </SelectItem>
+                              {dataSources.flatMap((ds) => {
+                                const tables = Array.isArray(ds.tables) ? ds.tables : []
+                                if (tables.length > 1) {
+                                  return tables.map((tbl) => (
+                                    <SelectItem
+                                      key={`${ds.id}:${tbl.id}`}
+                                      value={`${ds.id}:${tbl.id}`}
+                                      className="text-xs"
+                                    >
+                                      {ds.name} / {tbl.name || tbl.id}
+                                    </SelectItem>
+                                  ))
+                                }
+                                return [
+                                  <SelectItem key={ds.id} value={ds.id} className="text-xs">
+                                    {ds.name}
+                                  </SelectItem>,
+                                ]
+                              })}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor={fieldInputId} className="text-xs text-card-foreground">
-                        条件字段：
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor={fieldInputId} className="text-xs text-card-foreground">
+                          条件字段：
+                        </label>
+                        {liveConditionHits && activeDraftState.id in liveConditionHits ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px]",
+                              liveConditionHits[activeDraftState.id]
+                                ? "bg-emerald-500/15 text-emerald-400"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                liveConditionHits[activeDraftState.id]
+                                  ? "bg-emerald-400"
+                                  : "bg-muted-foreground/60",
+                              )}
+                            />
+                            {liveConditionHits[activeDraftState.id] ? "当前命中" : "未命中"}
+                            {liveMatchedStateId === activeDraftState.id ? " · 生效中" : ""}
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="flex items-center gap-2.5">
                         {allKnownFields.length > 0 && !customFieldEntry && isFieldInKnown ? (
                           <Select

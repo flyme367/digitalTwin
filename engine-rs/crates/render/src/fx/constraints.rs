@@ -367,7 +367,7 @@ mod tests {
     use super::*;
     use crate::env::SlotSurfaceModifiers;
     use digitaltwin_scene::{TwinNodeKind, TwinPropValue, TwinSceneDocument};
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     fn make_constraint_node(id: &str, ctype: &str, body_a: &str, target_b: &str) -> TwinSceneNode {
         let mut node = TwinSceneNode {

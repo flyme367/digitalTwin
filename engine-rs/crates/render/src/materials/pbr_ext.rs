@@ -1,7 +1,5 @@
 //! 10-Section PBR `ExtendedMaterial` (`PbrSurfaceExtension`), `Lightmap`, and environmental receivers (`F13.1`, `F13.3`).
 
-use std::collections::HashMap;
-
 use bevy::{
     asset::uuid_handle,
     core_pipeline::core_3d::{Transparent3d, TransparentSortingInfo3d},
@@ -11,6 +9,7 @@ use bevy::{
         ExtendedMaterial, Lightmap, MaterialExtension, MaterialExtensionKey,
         MaterialExtensionPipeline, PreparedMaterial, RenderMaterialInstances, StandardMaterial,
     },
+    platform::collections::HashMap,
     prelude::*,
     render::{
         RenderApp,
@@ -27,8 +26,8 @@ use bevy::{
     shader::ShaderRef,
 };
 use digitaltwin_scene::{
-    TwinAlphaBlendMode, TwinNodePayload, TwinPbrMaterialConfig, TwinPrimitiveShape, TwinPropValue,
-    TwinSceneNode, TwinTransparencyMode,
+    TwinAlphaBlendMode, TwinMaterialDef, TwinNodePayload, TwinPbrMaterialConfig,
+    TwinPrimitiveShape, TwinPropValue, TwinSceneNode, TwinTransparencyMode,
 };
 
 use crate::{
@@ -108,6 +107,16 @@ pub struct PbrExtUniform {
     pub holo_liquid_params: Vec4,
     /// `(r, g, b, time_sec)` linear liquid-level/meniscus emissive color & animation clock.
     pub holo_liquid_color: Vec4,
+    /// Extra VideoFusion projector `view_proj` matrices (projectors 1..=3, up to 4 simultaneous projectors).
+    pub vf_extra_view_projs: [Mat4; 3],
+    /// Extra VideoFusion projector metadata `(vf_active, vf_alpha, vf_depth_bias, 0.0)` for slots 1..=3.
+    pub vf_extra_metas: [Vec4; 3],
+    /// UV atlas sub-rectangles `(u_min, v_min, u_scale, v_scale)` for VideoFusion projectors 0..=3.
+    pub vf_uv_rects: [Vec4; 4],
+    /// `(sun_dir_x, sun_dir_y, sun_dir_z, sss_strength)` for view/light-dependent PBR subsurface scattering.
+    pub sss_sun_dir: Vec4,
+    /// `(motion_blur_per_object [0/1], 0.0, 0.0, 0.0)` per-slot motion vector prepass control (`DEF-TWIN-23`).
+    pub motion_and_extra: Vec4,
 }
 
 impl Default for PbrExtUniform {
@@ -136,6 +145,11 @@ impl Default for PbrExtUniform {
             holo_fresnel_color: Vec4::new(0.0, 0.0, 0.0, 2.2),
             holo_liquid_params: Vec4::ZERO,
             holo_liquid_color: Vec4::ZERO,
+            vf_extra_view_projs: [Mat4::IDENTITY; 3],
+            vf_extra_metas: [Vec4::ZERO; 3],
+            vf_uv_rects: [Vec4::new(0.0, 0.0, 1.0, 1.0); 4],
+            sss_sun_dir: Vec4::new(0.4, 0.78, 0.48, 1.0),
+            motion_and_extra: Vec4::new(1.0, 0.0, 0.0, 0.0),
         }
     }
 }
@@ -574,6 +588,24 @@ pub fn material_requests_wireframe(mat: &digitaltwin_scene::TwinMaterialDef) -> 
     mat_prop_bool(&mat.extra_props, &["wireframe"]).unwrap_or(false)
 }
 
+/// Returns whether a material's baked appearance changes at the day/night boundary.
+pub(crate) fn material_requires_night_sync(material: &TwinMaterialDef) -> bool {
+    material
+        .pbr
+        .as_ref()
+        .is_some_and(|pbr| pbr.emissive_night_only || pbr.lightmap_night_only)
+        || material_daytime_reflection_only(&material.extra_props)
+}
+
+fn material_daytime_reflection_only(
+    extra_props: &std::collections::BTreeMap<String, TwinPropValue>,
+) -> bool {
+    mat_prop_bool(
+        extra_props,
+        &["reflection-at-daytime", "reflectionAtDaytime"],
+    ) == Some(true)
+}
+
 /// Applies extended ShanHaiBi PBR parameters stored in `TwinMaterialDef::extra_props`
 /// (`wireframe`, `specularIntensity`, `reflectionColor`, `reflection-at-daytime`,
 /// `refractionEnabled`, `refractionIntensity`, `refraction-link-alpha`) onto `std_mat`.
@@ -594,12 +626,7 @@ pub fn apply_material_extra_props(
         let clamped = spec.clamp(0.0, 4.0);
         std_mat.reflectance = (std_mat.reflectance * clamped.sqrt()).clamp(0.0, 1.0);
     }
-    if mat_prop_bool(
-        extra_props,
-        &["reflection-at-daytime", "reflectionAtDaytime"],
-    ) == Some(true)
-        && is_night
-    {
+    if is_night && material_daytime_reflection_only(extra_props) {
         std_mat.reflectance = 0.0;
         std_mat.clearcoat = 0.0;
     }
@@ -891,6 +918,19 @@ pub fn apply_material_ext_uniform_props(
         )
         .unwrap_or(false);
         ext.uniforms.weather_params.z = if from_rgb { -alpha_lvl } else { alpha_lvl };
+    }
+    if let Some(sss_strength) = mat_prop_f32(
+        extra_props,
+        &[
+            "subsurfaceIntensity",
+            "subsurface-intensity",
+            "sssIntensity",
+            "sss-intensity",
+            "translucencyIntensity",
+            "translucency-intensity",
+        ],
+    ) {
+        ext.uniforms.sss_sun_dir.w = sss_strength.clamp(0.1, 4.0);
     }
 }
 
@@ -1568,6 +1608,27 @@ pub fn build_pbr_extended_material(opts: &PbrBuildOptions<'_>) -> PbrExtendedMat
                 holo_fresnel_color: Vec4::new(0.0, 0.0, 0.0, 2.2),
                 holo_liquid_params: Vec4::ZERO,
                 holo_liquid_color: Vec4::ZERO,
+                vf_extra_view_projs: [Mat4::IDENTITY; 3],
+                vf_extra_metas: [Vec4::ZERO; 3],
+                vf_uv_rects: [Vec4::new(0.0, 0.0, 1.0, 1.0); 4],
+                sss_sun_dir: Vec4::new(
+                    0.4,
+                    0.78,
+                    0.48,
+                    mat_prop_f32(
+                        &opts.node.extra_props,
+                        &[
+                            "subsurfaceIntensity",
+                            "subsurface-intensity",
+                            "sssIntensity",
+                            "sss-intensity",
+                            "translucencyIntensity",
+                        ],
+                    )
+                    .unwrap_or(1.0)
+                    .clamp(0.1, 4.0),
+                ),
+                motion_and_extra: Vec4::new(1.0, 0.0, 0.0, 0.0),
             },
             alpha_texture,
             lightmap_texture,
@@ -1674,7 +1735,7 @@ pub fn build_lightmap_component_with_props(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     use bevy::asset::io::memory::Dir;
     use digitaltwin_scene::{TwinNormalSpace, TwinSceneNode};
@@ -2726,5 +2787,295 @@ mod tests {
         assert!((ext.uniforms.holo_liquid_params.y - 0.45).abs() < 1e-5);
         assert!((ext.uniforms.holo_liquid_params.z - 1.0).abs() < 1e-5);
         assert!((ext.uniforms.holo_liquid_params.w - 9.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn pbr_ext_and_prepass_shaders_compile_through_wesl_across_webgpu_webgl2_and_motion_vectors() {
+        use bevy::{
+            asset::uuid::Uuid,
+            render::render_resource::ShaderSize,
+            shader::{ShaderCache, ShaderCacheSource, ShaderDefVal, ValidateShader},
+        };
+
+        // Verify strict 16-byte WebGL2 std140 uniform layout (1072 bytes = 67 × vec4<f32>).
+        PbrExtUniform::assert_uniform_compat();
+        assert_eq!(
+            PbrExtUniform::SHADER_SIZE.get(),
+            1072,
+            "PbrExtUniform GPU layout must stay exactly 1072 bytes (16-byte aligned)"
+        );
+
+        let mut cache: ShaderCache<String, ()> = ShaderCache::new(
+            (),
+            |_dev, source, _validate: &ValidateShader| match source {
+                ShaderCacheSource::Wgsl(wgsl) => Ok(wgsl),
+                ShaderCacheSource::SpirV(_) => Ok(String::new()),
+            },
+        );
+        let stub_modules: &[(&str, &str)] = &[
+            (
+                "embedded://bevy_render/bindless.wesl",
+                r#"
+@group(2) @binding(1) var bindless_samplers_filtering: binding_array<sampler>;
+@group(2) @binding(2) var bindless_textures_2d: binding_array<texture_2d<f32>>;
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/pbr_types.wesl",
+                r#"
+const STANDARD_MATERIAL_FLAGS_BASE_COLOR_TEXTURE_BIT: u32 = 1u;
+const STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT: u32 = 2u;
+const STANDARD_MATERIAL_FLAGS_UNLIT_BIT: u32 = 4u;
+struct StandardMaterial {
+    base_color: vec4<f32>,
+    emissive: vec4<f32>,
+    perceptual_roughness: f32,
+    reflectance: vec3<f32>,
+    flags: u32,
+    alpha_cutoff: f32,
+    uv_transform: mat3x3<f32>,
+}
+struct PbrInput {
+    material: StandardMaterial,
+    N: vec3<f32>,
+    V: vec3<f32>,
+    world_position: vec4<f32>,
+    world_normal: vec3<f32>,
+    diffuse_occlusion: vec3<f32>,
+    specular_occlusion: f32,
+    flags: u32,
+}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/pbr_bindings.wesl",
+                r#"
+import bevy_pbr::render::pbr_types::StandardMaterial;
+struct MaterialIndices {
+    material: u32,
+    base_color_texture: u32,
+    base_color_sampler: u32,
+    normal_map_texture: u32,
+    normal_map_sampler: u32,
+}
+@group(2) @binding(0) var<uniform> material: StandardMaterial;
+@group(2) @binding(1) var base_color_texture: texture_2d<f32>;
+@group(2) @binding(2) var base_color_sampler: sampler;
+@group(2) @binding(3) var normal_map_texture: texture_2d<f32>;
+@group(2) @binding(4) var normal_map_sampler: sampler;
+@group(2) @binding(5) var<storage> material_array: array<StandardMaterial>;
+@group(2) @binding(6) var<storage> material_indices: array<MaterialIndices>;
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/mesh_bindings.wesl",
+                r#"
+struct Mesh {
+    flags: u32,
+    material_and_lightmap_bind_group_slot: u32,
+}
+@group(1) @binding(0) var<storage> mesh: array<Mesh>;
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/mesh_view_bindings.wesl",
+                r#"
+struct View {
+    mip_bias: f32,
+}
+@group(0) @binding(0) var<uniform> view: View;
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/mesh_functions.wesl",
+                r#"
+fn mesh_normal_local_to_world(normal: vec3<f32>, instance_index: u32) -> vec3<f32> { return normal; }
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/pbr_functions.wesl",
+                r#"
+import bevy_pbr::render::pbr_types::PbrInput;
+struct SampleBias { mip_bias: f32 }
+fn alpha_discard(flags: u32, alpha_cutoff: f32, color: vec4<f32>) -> vec4<f32> { return color; }
+fn apply_pbr_lighting(in_pbr: PbrInput) -> vec4<f32> { return in_pbr.material.base_color; }
+fn main_pass_post_lighting_processing(in_pbr: PbrInput, color: vec4<f32>) -> vec4<f32> { return color; }
+fn winding_corrected_front_facing(flags: u32, is_front: bool) -> bool { return is_front; }
+fn prepare_world_normal(n: vec3<f32>, double_sided: bool, is_front: bool) -> vec3<f32> { return n; }
+fn calculate_tbn_mikktspace(n: vec3<f32>, tangent: vec4<f32>) -> mat3x3<f32> { return mat3x3<f32>(); }
+fn apply_normal_mapping(flags: u32, tbn: mat3x3<f32>, double_sided: bool, is_front: bool, nt: vec3<f32>) -> vec3<f32> { return nt; }
+fn visibility_range_dither(pos: vec4<f32>, level: i32) {}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/forward_io.wesl",
+                r#"
+struct VertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @if(VERTEX_UVS_A) @location(2) uv: vec2<f32>,
+    @if(VERTEX_UVS_B) @location(3) uv_b: vec2<f32>,
+    @if(VERTEX_TANGENTS) @location(4) world_tangent: vec4<f32>,
+    @location(6) @interpolate(flat) instance_index: u32,
+}
+struct FragmentOutput {
+    @location(0) color: vec4<f32>,
+}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/prepass/io.wesl",
+                r#"
+struct VertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @if(VERTEX_UVS_A) @location(2) uv: vec2<f32>,
+    @if(VERTEX_UVS_B) @location(3) uv_b: vec2<f32>,
+    @if(VERTEX_TANGENTS) @location(4) world_tangent: vec4<f32>,
+    @if(MOTION_VECTOR_PREPASS) @location(5) previous_world_position: vec4<f32>,
+    @location(6) @interpolate(flat) instance_index: u32,
+    @if(VISIBILITY_RANGE_DITHER) @location(7) @interpolate(flat) visibility_range_dither: i32,
+    @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) @location(8) unclipped_depth: f32,
+}
+struct FragmentOutput {
+    @if(NORMAL_PREPASS) @location(0) normal: vec4<f32>,
+    @if(MOTION_VECTOR_PREPASS) @location(1) motion_vector: vec2<f32>,
+    @location(2) deferred: vec4<u32>,
+    @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) @builtin(frag_depth) frag_depth: f32,
+}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/pbr_prepass_functions.wesl",
+                r#"
+fn prepass_alpha_discard(flags: u32, alpha_cutoff: f32, color: vec4<f32>) {}
+fn calculate_motion_vector(world_pos: vec4<f32>, prev_world_pos: vec4<f32>) -> vec2<f32> {
+    return (world_pos.xy - prev_world_pos.xy);
+}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/render/pbr_fragment.wesl",
+                r#"
+import bevy_pbr::render::pbr_types::PbrInput;
+@if(PREPASS_PIPELINE)
+import bevy_pbr::prepass::io::VertexOutput;
+@else
+import bevy_pbr::render::forward_io::VertexOutput;
+fn pbr_input_from_standard_material(in_v: VertexOutput, is_front: bool) -> PbrInput {
+    var out: PbrInput;
+    return out;
+}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/decal/clustered.wesl",
+                r#"
+import bevy_pbr::render::pbr_types::PbrInput;
+fn apply_decals(pbr_input: ptr<function, PbrInput>) {}
+"#,
+            ),
+            (
+                "embedded://bevy_pbr/deferred/functions.wesl",
+                r#"
+import bevy_pbr::render::pbr_types::PbrInput;
+import bevy_pbr::prepass::io::{VertexOutput, FragmentOutput};
+fn deferred_output(in_v: VertexOutput, pbr_input: PbrInput) -> FragmentOutput {
+    var out: FragmentOutput;
+    return out;
+}
+"#,
+            ),
+        ];
+        for (idx, (path, stub_src)) in stub_modules.iter().enumerate() {
+            let id = AssetId::Uuid {
+                uuid: Uuid::from_u128(0x7062_725f_6578_745f_7374_7562_0000_0001 + idx as u128),
+            };
+            cache.set_shader(id, Shader::from_wesl(*stub_src, *path));
+        }
+        let main_id = PBR_EXT_SHADER_HANDLE.id();
+        cache.set_shader(
+            main_id,
+            Shader::from_wesl(include_str!("pbr_ext.wgsl"), "materials/pbr_ext.wgsl"),
+        );
+        let prepass_id = PBR_EXT_PREPASS_SHADER_HANDLE.id();
+        cache.set_shader(
+            prepass_id,
+            Shader::from_wesl(
+                include_str!("pbr_ext_prepass.wesl"),
+                "materials/pbr_ext_prepass.wesl",
+            ),
+        );
+
+        let common_defs = || {
+            vec![
+                ShaderDefVal::UInt("MATERIAL_BIND_GROUP".into(), 2),
+                ShaderDefVal::from("VERTEX_UVS_A"),
+                ShaderDefVal::from("VERTEX_UVS"),
+                ShaderDefVal::from("VERTEX_TANGENTS"),
+                ShaderDefVal::from("STANDARD_MATERIAL_NORMAL_MAP"),
+            ]
+        };
+
+        // 1. Forward WebGL2 (!BINDLESS) pbr_ext.wgsl
+        let webgl2_wgsl = (*cache
+            .get(1, main_id, &common_defs())
+            .expect("pbr_ext.wgsl WebGL2 forward compile"))
+        .clone();
+        assert!(webgl2_wgsl.contains("apply_video_fusion_slot"));
+        assert!(webgl2_wgsl.contains("vf_extra_view_projs"));
+        assert!(webgl2_wgsl.contains("sss_sun_dir"));
+        assert!(webgl2_wgsl.contains("uv_rect.z <= 0.0 || uv_rect.w <= 0.0"));
+
+        // 2. Forward WebGPU (BINDLESS) pbr_ext.wgsl
+        let mut webgpu_defs = common_defs();
+        webgpu_defs.push(ShaderDefVal::from("BINDLESS"));
+        let webgpu_wgsl = (*cache
+            .get(2, main_id, &webgpu_defs)
+            .expect("pbr_ext.wgsl WebGPU BINDLESS compile"))
+        .clone();
+        assert!(webgpu_wgsl.contains("vf_uv_rects"));
+
+        // 3. Deferred (PREPASS_PIPELINE + BINDLESS) pbr_ext.wgsl
+        let mut deferred_defs = webgpu_defs.clone();
+        deferred_defs.push(ShaderDefVal::from("PREPASS_PIPELINE"));
+        let deferred_wgsl = (*cache
+            .get(3, main_id, &deferred_defs)
+            .expect("pbr_ext.wgsl deferred compile"))
+        .clone();
+        assert!(deferred_wgsl.contains("deferred_output"));
+
+        // 4. Prepass WebGL2 (!BINDLESS + PREPASS_FRAGMENT + MOTION_VECTOR_PREPASS + NORMAL_PREPASS + MAY_DISCARD)
+        let mut prepass_webgl2_defs = common_defs();
+        prepass_webgl2_defs.push(ShaderDefVal::from("PREPASS_FRAGMENT"));
+        prepass_webgl2_defs.push(ShaderDefVal::from("MOTION_VECTOR_PREPASS"));
+        prepass_webgl2_defs.push(ShaderDefVal::from("NORMAL_PREPASS"));
+        prepass_webgl2_defs.push(ShaderDefVal::from("MAY_DISCARD"));
+        let prepass_webgl2 = (*cache
+            .get(4, prepass_id, &prepass_webgl2_defs)
+            .expect("pbr_ext_prepass.wesl WebGL2 motion-vector prepass compile"))
+        .clone();
+        assert!(prepass_webgl2.contains("pbr_ext.motion_and_extra.x > 0.5"));
+        assert!(prepass_webgl2.contains("previous_world_position"));
+
+        // 5. Prepass WebGPU (BINDLESS + PREPASS_FRAGMENT + MOTION_VECTOR_PREPASS + MAY_DISCARD)
+        let mut prepass_webgpu_defs = prepass_webgl2_defs;
+        prepass_webgpu_defs.push(ShaderDefVal::from("BINDLESS"));
+        let prepass_webgpu = (*cache
+            .get(5, prepass_id, &prepass_webgpu_defs)
+            .expect("pbr_ext_prepass.wesl WebGPU BINDLESS motion-vector prepass compile"))
+        .clone();
+        assert!(prepass_webgpu.contains("calculate_motion_vector"));
+
+        // 6. Depth-only prepass (!PREPASS_FRAGMENT + MAY_DISCARD)
+        let mut depth_only_defs = common_defs();
+        depth_only_defs.push(ShaderDefVal::from("MAY_DISCARD"));
+        let depth_only = (*cache
+            .get(6, prepass_id, &depth_only_defs)
+            .expect("pbr_ext_prepass.wesl depth-only prepass compile"))
+        .clone();
+        assert!(depth_only.contains("prepass_alpha_discard_pbr_ext"));
     }
 }

@@ -1,0 +1,124 @@
+name: digitaltwin-prod
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ..
+      dockerfile: "backend\u200c/Dockerfile"
+    restart: unless-stopped
+    ports:
+      - "${WT_UDP_PORT:-4433}:4433/udp"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: redis://redis:6379/
+      S3_ENDPOINT: http://rustfs:9000
+      S3_REGION: ${S3_REGION:-cn-east-1}
+      S3_BUCKET: ${S3_BUCKET:-digitaltwin}
+      S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+      HTTP_ADDR: 0.0.0.0:8080
+      WT_ADDR: 0.0.0.0:4433
+      WT_PUBLIC_URL: ${WT_PUBLIC_URL:-https://127.0.0.1:4433/dt/realtime}
+      WT_CERT_HOSTS: ${WT_CERT_HOSTS:-}
+      WT_TLS_CERT: ${WT_TLS_CERT:-}
+      WT_TLS_KEY: ${WT_TLS_KEY:-}
+      AUTH_SIGNING_SECRET: ${AUTH_SIGNING_SECRET:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      DT_REALTIME_INGEST_TOKEN: ${DT_REALTIME_INGEST_TOKEN:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    sysctls:
+      net.core.rmem_max: "7500000"
+      net.core.wmem_max: "7500000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  mysql:
+    image: mysql:5.6.51
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-digitaltwin}
+      MYSQL_USER: ${MYSQL_USER:-digitaltwin}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      TZ: UTC
+    command:
+      [
+        "--character-set-server=utf8mb4",
+        "--collation-server=utf8mb4_unicode_ci",
+        "--default-time-zone=+00:00",
+        "--max-allowed-packet=128M",
+        "--innodb-log-file-size=256M",
+      ]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1
+          -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e 'SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY is required}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY is required}
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  caddy-data:
+  caddy-config:
+  mysql-data:
+  redis-data:
+  rustfs-data:

@@ -305,13 +305,15 @@ test.describe("Full Parity R1+R2+R3 (Manual Order: 快速入门 -> 项目管理 
 
         // Expand collapsible board size section and select 3840×2160 preset
         const sizeToggle = createDlg.getByRole("button", { name: /看板尺寸：/ });
-        if (await sizeToggle.isVisible()) {
+        await expect(sizeToggle).toBeVisible();
+        if ((await sizeToggle.getAttribute("aria-expanded")) === "false") {
           await sizeToggle.click();
         }
         const sizeCombo = createDlg.locator("#new-project-board-size");
         await sizeCombo.click();
         await page.getByRole("option", { name: /3840×2160/ }).click();
-        await expect(createDlg.getByText(/3840\s*×\s*2160/)).toBeVisible();
+        await expect(sizeToggle).toContainText(/3840\s*×\s*2160/);
+        await expect(sizeCombo).toContainText(/3840\s*×\s*2160/);
 
         const projectName = `e2e-m1-4k-${Date.now().toString(36)}`;
         await createDlg.locator("#new-project-name").fill(projectName);
@@ -669,8 +671,8 @@ test.describe("Full Parity R1+R2+R3 (Manual Order: 快速入门 -> 项目管理 
 
         // 2) MSSQL happy-path TDS wire mock
         await dialog.getByRole("button", { name: /添加新数据/ }).first().click();
-        await selectConnectorCard(dialog, /SqlSever数据库/);
-        const mssqlDlg = getSubDialog(page, /连接SqlSever/);
+        await selectConnectorCard(dialog, /SQL Server数据库/);
+        const mssqlDlg = getSubDialog(page, /连接SQL Server/);
         await fillFieldByLabel(mssqlDlg, /连接名称/, "实测MSSQL线协议");
         await fillFieldByLabel(mssqlDlg, /主机号/, mssqlMock.host);
         await fillFieldByLabel(mssqlDlg, /端口号/, String(mssqlMock.port));

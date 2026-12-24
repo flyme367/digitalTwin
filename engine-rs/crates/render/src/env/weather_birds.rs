@@ -1,8 +1,6 @@
 //! Weather precipitation (`weather.wgsl`), ground wetness/snow modifiers, lightning modulation,
 //! and procedural Boid bird flock simulation (`F6.5`, `F7.4`).
 
-use std::collections::HashMap;
-
 use bevy::{
     asset::{RenderAssetUsages, uuid_handle},
     camera::visibility::{NoFrustumCulling, RenderLayers},
@@ -10,6 +8,7 @@ use bevy::{
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
         AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,

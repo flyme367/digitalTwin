@@ -131,8 +131,8 @@ pub use clipping::{
 };
 pub use gltf_loader::{
     GltfPreheatWarmup, GltfSurfaceMetadata, NeedsBoundsSync, PendingGltfModel, flip_cull_mode,
-    on_gltf_world_instance_ready, poll_pending_gltf_models, spawn_gltf_model_node,
-    sync_gltf_world_bounds, tick_gltf_preheat_warmup,
+    on_gltf_world_instance_ready, poll_pending_gltf_models, register_gltf_reflect_types,
+    spawn_gltf_model_node, sync_gltf_world_bounds, tick_gltf_preheat_warmup,
 };
 pub use instancing::{
     InstancedDrawBatchKey, LodDistanceCull, PendingInstancedMesh, build_parametric_line_mesh,
@@ -862,10 +862,14 @@ fn spawn_transform_group_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
     local_transform.scale = sanitized_node_scale(ctx.node.scale);
 
     let clip_cfg = resolve_valid_transform_group_clipping(ctx.node, &ctx.twin_doc.nodes);
-    let visibility = if clip_cfg
-        .as_ref()
-        .and_then(|cfg| cfg.cutter_opacity)
-        .is_some_and(|op| op <= 0.001)
+    let gis_folder_hidden = crate::gis::is_gis_layer_folder_node(ctx.node)
+        && (!ctx.node.visible
+            || !crate::node_props::prop_bool(ctx.node, &["enable", "enabled"], true));
+    let visibility = if gis_folder_hidden
+        || clip_cfg
+            .as_ref()
+            .and_then(|cfg| cfg.cutter_opacity)
+            .is_some_and(|op| op <= 0.001)
     {
         Visibility::Hidden
     } else {
@@ -1077,7 +1081,7 @@ mod tests {
         TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPrimitiveShape, TwinPropValue,
         TwinSceneDocument, TwinSceneNode,
     };
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     #[test]
     fn spawn_node_handles_all_five_m31_kinds_and_enforces_e5_leaf_only() {
@@ -1904,7 +1908,8 @@ mod tests {
     #[test]
     fn state_transform_tween_interpolates_and_updates_rotated_child_world_bounds() {
         use crate::registry::NodeTransformTarget;
-        use std::{collections::HashMap, time::Duration};
+        use bevy::platform::collections::HashMap;
+        use std::time::Duration;
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, TransformPlugin));

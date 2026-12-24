@@ -2,7 +2,7 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::HashMap as StdHashMap,
     rc::Rc,
     sync::OnceLock,
 };
@@ -16,7 +16,7 @@ use bevy::{
             memory::{Dir, MemoryAssetReader},
         },
     },
-    camera::{Projection, RenderTarget, visibility::RenderLayers},
+    camera::{ImageRenderTarget, Projection, RenderTarget, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     ecs::{
@@ -25,14 +25,17 @@ use bevy::{
     },
     log::LogPlugin,
     pbr::DefaultOpaqueRendererMethod,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::{
         Render, RenderApp,
+        render_resource::{TextureFormat, TextureUsages},
         renderer::RenderAdapterInfo,
         sync_world::MainEntity,
         view::window::{ExtractedWindow, prepare_windows},
     },
-    window::{CompositeAlphaMode, ExitCondition, PrimaryWindow, WindowRef},
+    window::{CompositeAlphaMode, ExitCondition, PrimaryWindow, RequestRedraw, WindowRef},
+    winit::{EventLoopProxy, EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent},
 };
 use bevy_egui::{
     EguiContext, EguiContextSettings, EguiFullOutput, EguiGlobalSettings, EguiPlugin,
@@ -45,7 +48,8 @@ use digitaltwin_media::{Media, decode_media, decode_media_runtime};
 use digitaltwin_protocol::{decode_canvas_document_borrowed, encode_canvas_event};
 use digitaltwin_render::{
     AoRegionRegistry, BinaryAssetHub, BinaryLutRegistry, CameraPostFxSyncInput,
-    EnvAtmospherePlugin, EnvSyncParams, FrameTelemetryInput, FxInteractionSignals,
+    EnvAtmospherePlugin, EnvSyncParams, ForeboardBackdropBlurSettings, FrameTelemetryInput,
+    FxInteractionSignals,
     Light3dBackdropQuad, Light3dBackdropSyncInput, Light3dEvalContext, Light3dRuntimeState,
     MemoryAssetDir, NODE_PATCH_OPACITY, NODE_PATCH_POSITION, NODE_PATCH_ROTATION_DEG,
     NODE_PATCH_SCALE, NODE_PATCH_VISIBLE, NODE_PATCH_VISIBLE_VALUE, NodeLivePatch,
@@ -60,17 +64,17 @@ use digitaltwin_render::{
     gis::{GisVectorLabelRegistry, MonomerZoneEntity},
     is_3d_only_map_rgba_key, look_at_stable,
     models::room_culling::RoomCullingState,
-    paint_surface_2d,
+    paint_surface_2d_split,
     plotting::markers::MarkerRuntimeState,
     postfx::{BackendCapabilities, is_projection_perspective, resolve_quality_profile},
-    project_3d_gizmo, project_selected_3d_boxes, sync_camera_postfx_and_quality,
+    project_3d_gizmo, project_selected_3d_boxes, resolve_foreboard_backdrop_blur,
+    sync_camera_postfx_and_quality,
     sync_camera_projection, sync_scene_cameras_and_avatars_with_live, sync_slot_3d_with_context,
     sync_slot_env, sync_slot_light3d_backdrop,
 };
 use digitaltwin_scene::{
-    BoardLayerStack, CameraViewPreset, CarouselAnimation, GizmoMode, GizmoSpace,
-    TwinDayNightSettings, TwinExposureMode, TwinLight3dSettings, TwinSkySettings,
-    TwinViewportShading,
+    BoardLayerStack, CameraViewPreset, CarouselAnimation, GizmoMode, GizmoSpace, TwinExposureMode,
+    TwinLight3dSettings, TwinSkySettings, TwinViewportShading,
 };
 use digitaltwin_scripting::{
     SandboxPolicy, ScriptCommand, ScriptInput, ScriptRuntimeHandle, TickBatchSnapshot,
@@ -89,14 +93,29 @@ use crate::{
         schedule_render_copy,
     },
 };
+#[cfg(feature = "publish-realtime")]
+use crate::realtime_wasm::{
+    ConnectRealtimeArgs, RealtimeTelemetryState, SharedRealtimeState, spawn_wasm_realtime,
+};
 
 static FONTS: OnceLock<egui::FontDefinitions> = OnceLock::new();
 const STARTUP_TIMEOUT_MS: f64 = 25_000.0;
 const IDLE_EXIT_FRAMES: u32 = 30;
 const MAX_SLOTS: usize = 32;
+const FRAME_PACING_COOLDOWN_MS: f64 = 1_500.0;
+const IDLE_HEARTBEAT_FOCUSED: std::time::Duration = std::time::Duration::from_millis(250);
+const IDLE_HEARTBEAT_UNFOCUSED: std::time::Duration = std::time::Duration::from_millis(1_000);
 
 type SharedSurface = Rc<RefCell<TwinSurfaceState>>;
 type SharedLuaRuntime = Rc<RefCell<Option<ScriptRuntimeHandle>>>;
+
+struct PendingPick {
+    surface_id: u32,
+    x: f32,
+    y: f32,
+    layers_only: bool,
+    resolve: Function,
+}
 
 struct PendingCreate {
     id: u32,
@@ -111,8 +130,53 @@ thread_local! {
     static NEXT_ID: Cell<u32> = const { Cell::new(1) };
     static SLOT_MASK: Cell<u32> = const { Cell::new(0) };
     static OPS: RefCell<Vec<CanvasOp>> = const { RefCell::new(Vec::new()) };
-    static READY: RefCell<HashSet<Entity>> = RefCell::new(HashSet::new());
+    static READY: RefCell<HashSet<Entity>> = const { RefCell::new(HashSet::new()) };
+    static PENDING_PICKS: RefCell<Vec<PendingPick>> = const { RefCell::new(Vec::new()) };
     static PENDING_CREATES: RefCell<Vec<PendingCreate>> = const { RefCell::new(Vec::new()) };
+    static WAKE_PROXY: RefCell<Option<EventLoopProxy<WinitUserEvent>>> =
+        const { RefCell::new(None) };
+    static LAST_ACTIVITY_MS: Cell<f64> = const { Cell::new(0.0) };
+}
+
+pub(crate) fn wake_canvas_activity() {
+    mark_activity();
+}
+
+fn mark_activity() {
+    LAST_ACTIVITY_MS.with(|ts| ts.set(Date::now()));
+    WAKE_PROXY.with_borrow(|proxy| {
+        if let Some(proxy) = proxy.as_ref() {
+            let _ = proxy.send_event(WinitUserEvent::WakeUp);
+        }
+    });
+}
+
+fn page_is_hidden() -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .is_some_and(|d| d.hidden())
+}
+
+fn compute_web_update_modes(active: bool, page_hidden: bool) -> (UpdateMode, UpdateMode) {
+    if page_hidden {
+        let low = UpdateMode::reactive_low_power(IDLE_HEARTBEAT_UNFOCUSED);
+        return (low, low);
+    }
+    if active {
+        // Keep both focused and unfocused modes continuous while the tab is visible:
+        // `surface_window()` starts with `focused: false` and publish/overlay pages often
+        // interact without focusing the `<canvas>` DOM element, so throttling `unfocused_mode`
+        // to `reactive_low_power(100ms)` would cap active animations/videos at 10 FPS.
+        (UpdateMode::Continuous, UpdateMode::Continuous)
+    } else {
+        let idle = UpdateMode::Reactive {
+            wait: IDLE_HEARTBEAT_FOCUSED,
+            react_to_device_events: false,
+            react_to_user_events: true,
+            react_to_window_events: true,
+        };
+        (idle, idle)
+    }
 }
 
 enum CanvasOp {
@@ -122,6 +186,8 @@ enum CanvasOp {
         canvas: HtmlCanvasElement,
         state: SharedSurface,
         lua_runtime: SharedLuaRuntime,
+        #[cfg(feature = "publish-realtime")]
+        realtime_state: SharedRealtimeState,
         on_event: Function,
         window_out: Rc<Cell<Option<Entity>>>,
         cancelled: Rc<Cell<bool>>,
@@ -136,15 +202,27 @@ struct SurfaceCamera3d(u32);
 #[derive(Component)]
 struct SurfaceCamera2d(u32);
 
+#[derive(Component)]
+struct SurfaceBackdropBlurCamera2d;
+
+#[derive(Component)]
+struct SurfaceForeboardCamera2d;
+
 struct ActiveSurface {
     slot: usize,
     canvas: HtmlCanvasElement,
     window: Entity,
     cam3d: Entity,
     cam2d: Entity,
+    blur_cam2d: Entity,
+    fore_cam2d: Option<Entity>,
+    backdrop_blur_active: bool,
+    underlay_target: Option<(UVec2, f32, Handle<Image>)>,
     lights: Vec<Entity>,
     pub(crate) state: SharedSurface,
     lua_runtime: SharedLuaRuntime,
+    #[cfg(feature = "publish-realtime")]
+    realtime_state: SharedRealtimeState,
     on_event: Function,
     cancelled: Rc<Cell<bool>>,
     is_mobile_browser: bool,
@@ -164,10 +242,32 @@ pub struct TwinCanvas {
     original_id: String,
     window_entity: Rc<Cell<Option<Entity>>>,
     pending_uploads: RefCell<BinaryUploadStaging>,
+    #[cfg(feature = "publish-realtime")]
+    realtime_state: SharedRealtimeState,
+}
+
+impl TwinCanvas {
+    /// Map a CSS offset to the same logical viewport that painted the last frame.
+    /// A browser can report a device-pixel content box that differs from CSS size
+    /// times devicePixelRatio, especially in scaled or emulated browser windows.
+    fn surface_point(&self, x: f32, y: f32) -> [f32; 2] {
+        let [width, height] = self.state.borrow().viewport_size;
+        let css_width = self.canvas.client_width();
+        let css_height = self.canvas.client_height();
+        if css_width <= 0 || css_height <= 0 {
+            return [x, y];
+        }
+        [
+            x * (width / css_width as f32),
+            y * (height / css_height as f32),
+        ]
+    }
 }
 
 impl Drop for TwinCanvas {
     fn drop(&mut self) {
+        #[cfg(feature = "publish-realtime")]
+        self.realtime_state.borrow_mut().cancel_connection();
         self.pending_uploads.borrow_mut().clear();
         *self.lua_runtime.borrow_mut() = None;
         PENDING_CREATES.with_borrow_mut(|pending| {
@@ -265,6 +365,9 @@ impl TwinCanvas {
         let window_entity = Rc::new(Cell::new(None));
         let cancelled = Rc::new(Cell::new(false));
         let lua_runtime: SharedLuaRuntime = Rc::new(RefCell::new(None));
+        #[cfg(feature = "publish-realtime")]
+        let realtime_state: SharedRealtimeState =
+            Rc::new(RefCell::new(RealtimeTelemetryState::default()));
 
         let instance = Self {
             id,
@@ -275,6 +378,8 @@ impl TwinCanvas {
             original_id,
             window_entity: Rc::clone(&window_entity),
             pending_uploads: RefCell::new(BinaryUploadStaging::default()),
+            #[cfg(feature = "publish-realtime")]
+            realtime_state: Rc::clone(&realtime_state),
         };
 
         PENDING_CREATES.with_borrow_mut(|pending| {
@@ -293,6 +398,8 @@ impl TwinCanvas {
                 canvas: instance.canvas.clone(),
                 state,
                 lua_runtime,
+                #[cfg(feature = "publish-realtime")]
+                realtime_state,
                 on_event,
                 window_out: window_entity,
                 cancelled: Rc::clone(&cancelled),
@@ -352,12 +459,17 @@ impl TwinCanvas {
             blobs.media,
             blobs.kits,
         );
+        mark_activity();
         Ok(())
     }
 
     /// Restarts one chart without changing its data or configuration.
     pub fn reload_chart(&self, id: &str) -> bool {
-        self.state.borrow_mut().reload_chart(id)
+        let reloaded = self.state.borrow_mut().reload_chart(id);
+        if reloaded {
+            mark_activity();
+        }
+        reloaded
     }
 
     /// Updates one runtime kit widget from a verified `DTKT` snapshot.
@@ -369,6 +481,7 @@ impl TwinCanvas {
         if !self.state.borrow_mut().update_kit(id, kit) {
             return Err(js_err("套件不存在"));
         }
+        mark_activity();
         Ok(())
     }
 
@@ -385,6 +498,8 @@ impl TwinCanvas {
             .ok_or_else(|| js_err("控件不存在"))?;
         *target = control;
         state.dirty_draw = true;
+        drop(state);
+        mark_activity();
         Ok(())
     }
 
@@ -395,6 +510,7 @@ impl TwinCanvas {
     pub fn update_media_runtime(&self, id: &str, snapshot: &[u8]) -> Result<(), JsValue> {
         let runtime = decode_media_runtime(snapshot).map_err(js_err)?;
         self.state.borrow_mut().update_media_runtime(id, runtime);
+        mark_activity();
         Ok(())
     }
 
@@ -421,6 +537,8 @@ impl TwinCanvas {
         )
         .map_err(js_err)?;
         state.dirty_draw = true;
+        drop(state);
+        mark_activity();
         Ok(())
     }
 
@@ -460,6 +578,7 @@ impl TwinCanvas {
             },
             &mut self.state.borrow_mut().pending_images,
         );
+        mark_activity();
         Ok(())
     }
 
@@ -495,6 +614,7 @@ impl TwinCanvas {
             },
             &mut self.state.borrow_mut().pending_images,
         );
+        mark_activity();
         Ok(())
     }
 
@@ -532,49 +652,62 @@ impl TwinCanvas {
             },
             &mut self.state.borrow_mut().pending_images,
         );
+        mark_activity();
         Ok(())
     }
 
-    /// Forwards a pointer-down event in logical canvas coordinates.
+    /// Forwards a pointer-down event in canvas-local CSS pixels.
     pub fn pointer_down(&self, x: f32, y: f32, button: u8, shift: bool, ctrl: bool, space: bool) {
+        let [x, y] = self.surface_point(x, y);
         self.state
             .borrow_mut()
             .pointer_down(x, y, button, shift, ctrl, space);
+        mark_activity();
     }
 
-    /// Forwards a pointer-move event in logical canvas coordinates.
+    /// Forwards a pointer-move event in canvas-local CSS pixels.
     pub fn pointer_move(&self, x: f32, y: f32, shift: bool, space: bool) {
+        let [x, y] = self.surface_point(x, y);
         self.state.borrow_mut().pointer_move(x, y, shift, space);
+        mark_activity();
     }
 
     /// Forwards relative pointer movement deltas (`movementX`, `movementY`) for pointer-locked mouse look.
     pub fn pointer_move_delta(&self, dx: f32, dy: f32) {
         self.state.borrow_mut().pointer_move_delta(dx, dy);
+        mark_activity();
     }
 
     /// Forwards a pointer-up or cancel event.
     pub fn pointer_up(&self, x: f32, y: f32, commit: bool) {
+        let [x, y] = self.surface_point(x, y);
         self.state.borrow_mut().pointer_up(x, y, commit);
+        mark_activity();
     }
 
     /// Notifies that the pointer left the canvas element.
     pub fn pointer_leave(&self) {
         self.state.borrow_mut().pointer_leave();
+        mark_activity();
     }
 
     /// Forwards a mouse wheel zoom or pan gesture.
     pub fn wheel(&self, x: f32, y: f32, dx: f32, dy: f32, ctrl: bool, shift: bool) {
+        let [x, y] = self.surface_point(x, y);
         self.state.borrow_mut().wheel(x, y, dx, dy, ctrl, shift);
+        mark_activity();
     }
 
     /// Sets explicit zoom mode (`fit` or percentage).
     pub fn set_zoom(&self, fit: bool, percent: f32) {
         self.state.borrow_mut().set_zoom(fit, percent);
+        mark_activity();
     }
 
     /// Recenters the artboard pan offset.
     pub fn center_viewport(&self) {
         self.state.borrow_mut().center_viewport();
+        mark_activity();
     }
 
     /// Sets the active 3D transform gizmo mode (`0=Orbit, 1=Translate, 2=Rotate, 3=Scale`).
@@ -582,6 +715,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .set_gizmo_mode(GizmoMode::from_u8(mode));
+        mark_activity();
     }
 
     /// Sets the active 3D transform gizmo coordinate space (`false=Global, true=Local`).
@@ -591,11 +725,13 @@ impl TwinCanvas {
         } else {
             GizmoSpace::Global
         });
+        mark_activity();
     }
 
     /// Enables or disables 3D gizmo grid/angle snapping.
     pub fn set_gizmo_snap(&self, enabled: bool) {
         self.state.borrow_mut().set_gizmo_snap(enabled);
+        mark_activity();
     }
 
     /// Updates 2D board smart guide visibility and custom ruler guide coordinates (board px).
@@ -603,11 +739,13 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .set_2d_guides(visible, vertical, horizontal);
+        mark_activity();
     }
 
     /// Frames the currently selected 3D model(s) in the 3D viewport camera.
     pub fn frame_selected(&self) {
         self.state.borrow_mut().frame_selected();
+        mark_activity();
     }
 
     /// Snaps the 3D camera to a standard orientation preset (`0=Persp, 1=+X, 2=-X, 3=+Y, 4=-Y, 5=+Z, 6=-Z`).
@@ -615,6 +753,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .set_camera_view(CameraViewPreset::from_u8(preset));
+        mark_activity();
     }
 
     /// Starts a board carousel transition from a `DTCD` FlatBuffers snapshot.
@@ -649,22 +788,31 @@ impl TwinCanvas {
             anim,
             duration_sec,
         );
+        mark_activity();
         Ok(())
     }
 
     /// Forwards a browser `keydown` (`KeyboardEvent.code`) to the surface input state.
     pub fn key_down(&self, code: &str, ctrl: bool, shift: bool, alt: bool) {
         self.state.borrow_mut().key_down(code, ctrl, shift, alt);
+        mark_activity();
     }
 
     /// Forwards a browser `keyup` (`KeyboardEvent.code`) to the surface input state.
     pub fn key_up(&self, code: &str) {
         self.state.borrow_mut().key_up(code);
+        mark_activity();
     }
 
     /// Updates browser pointer-lock state on the surface.
     pub fn set_pointer_lock(&self, locked: bool) {
         self.state.borrow_mut().set_pointer_lock(locked);
+    }
+
+    /// Sets the measured client GPU capability score (`0..=100`) from `gpuCapabilities.ts` (`DEF-TWIN-20`).
+    pub fn set_gpu_score(&self, score: u32) {
+        self.state.borrow_mut().gpu_score_override = Some(score.min(100));
+        mark_activity();
     }
 
     /// Registers a binary asset payload (`.glb`, `.hdr`, `.3dl`, `.cube`, etc.) under `key`.
@@ -686,6 +834,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .queue_binary_asset(key.to_owned(), mime.to_owned(), bytes);
+        mark_activity();
         Ok(())
     }
 
@@ -741,6 +890,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .queue_binary_asset(committed.key, committed.mime, committed.bytes);
+        mark_activity();
         Ok(())
     }
 
@@ -754,10 +904,7 @@ impl TwinCanvas {
     /// # Errors
     /// Returns an error if no 3D scene is active or the camera ID does not exist.
     pub fn set_active_camera(&self, camera_id: &str) -> Result<(), JsValue> {
-        self.state
-            .borrow_mut()
-            .set_active_camera(camera_id)
-            .map_err(js_err)
+        self.state.borrow_mut().set_active_camera(camera_id).map_err(js_err).inspect(|_| mark_activity())
     }
 
     /// Flies the target camera (or active camera when `camera_id` is empty) to `preset_id`.
@@ -775,6 +922,7 @@ impl TwinCanvas {
             .borrow_mut()
             .fly_to_camera_preset(camera_id, preset_id, dur)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Flies the target camera to `preset_id` with explicit easing (`"none" | "easeIn" | "easeOut" | "easeInOut"`).
@@ -794,6 +942,7 @@ impl TwinCanvas {
             .borrow_mut()
             .fly_to_camera_preset_eased(camera_id, preset_id, dur, parsed)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Starts or restarts spline walk patrol on `camera_id` (or the active camera when empty).
@@ -802,6 +951,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .start_walk_patrol(camera_id, loop_patrol);
+        mark_activity();
     }
 
     /// Synchronizes an external CesiumJS camera pose into the active 3D scene camera.
@@ -817,6 +967,7 @@ impl TwinCanvas {
         self.state
             .borrow_mut()
             .set_cesium_camera_pose([pos_x, pos_y, pos_z], [target_x, target_y, target_z]);
+        mark_activity();
     }
 
     /// Imperatively highlights/selects one or more 3D nodes in-place without rebuilding the scene.
@@ -829,6 +980,7 @@ impl TwinCanvas {
             .map(str::to_owned)
             .collect();
         self.state.borrow_mut().set_selected_3d_nodes(slot_id, &ids);
+        mark_activity();
     }
 
     /// Applies O(K) high-frequency partial updates (`position`, `rotation_deg`, `scale`, `visible`,
@@ -882,6 +1034,241 @@ impl TwinCanvas {
             .borrow_mut()
             .patch_3d_nodes(slot_id, &patches)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
+    }
+
+    /// Connects the publish-only WASM realtime transport (`web-transport-wasm` with 300ms
+    /// automatic fallback to `tokio-tungstenite-wasm` Binary WebSocket `dtdf.v2`).
+    ///
+    /// `config_json` expects a JSON object:
+    /// `{ "wsUrl": string, "wtUrl"?: string, "certSha256Hex"?: string, "slug": string,
+    ///    "revision"?: string, "guestToken"?: string, "boardId"?: string,
+    ///    "sourceIds"?: string[], "params"?: [string, string][], "remoteRoomId"?: string }`.
+    ///
+    /// # Errors
+    /// Returns an error if `config_json` is invalid or `wsUrl`/`slug` is empty.
+    #[cfg(feature = "publish-realtime")]
+    pub fn connect_realtime(
+        &self,
+        config_json: &str,
+        on_frame: Option<Function>,
+        on_status: Option<Function>,
+    ) -> Result<(), JsValue> {
+        let parsed: serde_json::Value = serde_json::from_str(config_json)
+            .map_err(|err| js_err(format!("invalid realtime config JSON: {err}")))?;
+        let obj = parsed
+            .as_object()
+            .ok_or_else(|| js_err("realtime config must be a JSON object"))?;
+        let str_opt = |key: &str| -> Option<String> {
+            obj.get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let ws_url = str_opt("wsUrl").ok_or_else(|| js_err("wsUrl must be non-empty"))?;
+        let slug = str_opt("slug").ok_or_else(|| js_err("slug must be non-empty"))?;
+        let source_ids: Vec<String> = obj
+            .get("sourceIds")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let params: Vec<(String, String)> = obj
+            .get("params")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        let pair = item.as_array()?;
+                        let k = pair.first()?.as_str()?.trim();
+                        let v = match pair.get(1) {
+                            Some(serde_json::Value::String(s)) => s.clone(),
+                            Some(serde_json::Value::Null) | None => String::new(),
+                            Some(other) => other.to_string(),
+                        };
+                        (!k.is_empty()).then(|| (k.to_owned(), v))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        spawn_wasm_realtime(
+            Rc::clone(&self.state),
+            Rc::clone(&self.realtime_state),
+            ConnectRealtimeArgs {
+                ws_url,
+                wt_url: str_opt("wtUrl"),
+                cert_sha256_hex: str_opt("certSha256Hex"),
+                slug,
+                revision: str_opt("revision"),
+                guest_token: str_opt("guestToken"),
+                board_id: str_opt("boardId"),
+                source_ids,
+                params,
+                remote_room_id: str_opt("remoteRoomId"),
+                on_frame,
+                on_status,
+            },
+        );
+        Ok(())
+    }
+
+    /// Sends a dynamic `RealtimeSubscribe` update over the active publish-only WASM transport.
+    ///
+    /// # Errors
+    /// Returns an error if `subscribe_json` is invalid or encoding fails.
+    #[cfg(feature = "publish-realtime")]
+    pub fn send_realtime_subscribe(&self, subscribe_json: &str) -> Result<(), JsValue> {
+        let parsed: serde_json::Value = serde_json::from_str(subscribe_json)
+            .map_err(|err| js_err(format!("invalid subscribe JSON: {err}")))?;
+        let obj = parsed
+            .as_object()
+            .ok_or_else(|| js_err("subscribe payload must be a JSON object"))?;
+        let board_id = obj
+            .get("boardId")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        let source_ids = obj
+            .get("sourceIds")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            });
+        let params = obj
+            .get("params")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        let pair = item.as_array()?;
+                        let k = pair.first()?.as_str()?.trim();
+                        let v = match pair.get(1) {
+                            Some(serde_json::Value::String(s)) => s.clone(),
+                            Some(serde_json::Value::Null) | None => String::new(),
+                            Some(other) => other.to_string(),
+                        };
+                        (!k.is_empty()).then(|| (k.to_owned(), v))
+                    })
+                    .collect()
+            });
+        let remote_room_id = obj
+            .get("remoteRoomId")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        self.realtime_state
+            .borrow_mut()
+            .enqueue_subscribe(board_id, source_ids, params, remote_room_id)
+            .map_err(js_err)
+    }
+
+    /// Sends a `ControlActionRequest` (`"refresh"` / `"writeback"`) over the active publish-only
+    /// WASM transport.
+    ///
+    /// # Errors
+    /// Returns an error if `request_id` or `action` is empty or encoding fails.
+    #[cfg(feature = "publish-realtime")]
+    pub fn send_realtime_control_action(
+        &self,
+        request_id: &str,
+        action: &str,
+        source_id: Option<String>,
+        target_id: Option<String>,
+        payload_json: Option<String>,
+    ) -> Result<(), JsValue> {
+        if request_id.trim().is_empty() || action.trim().is_empty() {
+            return Err(js_err("request_id and action must be non-empty"));
+        }
+        self.realtime_state
+            .borrow_mut()
+            .enqueue_control_action(
+                request_id.trim(),
+                action.trim(),
+                source_id.as_deref(),
+                target_id.as_deref(),
+                payload_json.as_deref(),
+            )
+            .map_err(js_err)
+    }
+
+    /// Sends a `RemoteRoomFrame` over the active publish-only WASM transport.
+    ///
+    /// # Errors
+    /// Returns an error if `room_id` or `role` is empty or encoding fails.
+    #[cfg(feature = "publish-realtime")]
+    pub fn send_realtime_remote_room(
+        &self,
+        room_id: &str,
+        role: &str,
+        payload_json: &str,
+    ) -> Result<(), JsValue> {
+        if room_id.trim().is_empty() || role.trim().is_empty() {
+            return Err(js_err("room_id and role must be non-empty"));
+        }
+        self.realtime_state
+            .borrow_mut()
+            .enqueue_remote_room(room_id.trim(), role.trim(), payload_json)
+            .map_err(js_err)
+    }
+
+    /// Cancels any active publish-only WASM realtime connection owned by this canvas.
+    #[cfg(feature = "publish-realtime")]
+    pub fn disconnect_realtime(&self) {
+        self.realtime_state.borrow_mut().cancel_connection();
+    }
+
+    /// Returns `[symbol_nodes, telemetry_frames_applied, telemetry_poses_applied, telemetry_datagrams_rx]`
+    /// for publish-page diagnostics and end-to-end verification.
+    #[cfg(feature = "publish-realtime")]
+    #[must_use]
+    pub fn realtime_stats(&self) -> Vec<u32> {
+        self.realtime_state.borrow().stats_snapshot()
+    }
+
+    /// Sets the Lua telemetry coalescing flush rate in Hz (clamped to `1.0..=10.0`, default `5.0`).
+    #[cfg(feature = "publish-realtime")]
+    pub fn set_realtime_lua_hz(&self, hz: f64) {
+        self.realtime_state.borrow_mut().set_lua_flush_hz(hz);
+    }
+
+    /// Registers `u64 -> (slot_id, symbol)` entries from a `DTDF v2` `SymbolDictionaryFrame`
+    /// so subsequent [`Self::apply_realtime_telemetry`] frames require zero string allocations.
+    ///
+    /// # Errors
+    /// Returns an error if `dtdf_bytes` is not a valid `DTDF v2` `SymbolDictionaryFrame`.
+    #[cfg(feature = "publish-realtime")]
+    pub fn register_realtime_symbols(&self, dtdf_bytes: &[u8]) -> Result<u32, JsValue> {
+        self.realtime_state
+            .borrow_mut()
+            .register_symbols_from_dtdf(dtdf_bytes)
+            .map_err(js_err)
+    }
+
+    /// Zero-copy fast lane applying a `DTDF v2` `TwinTelemetryFrame` directly to
+    /// `TwinSurfaceState::patch_3d_nodes` / `switch_node_state` and coalescing metric samples for
+    /// 1–10Hz Lua 5.4 dispatch without allocating JS objects or rebuilding `DTCD`.
+    ///
+    /// # Errors
+    /// Returns an error if `dtdf_bytes` is not a valid `DTDF v2` `TwinTelemetryFrame`.
+    #[cfg(feature = "publish-realtime")]
+    pub fn apply_realtime_telemetry(&self, dtdf_bytes: &[u8]) -> Result<u32, JsValue> {
+        let mut state = self.state.borrow_mut();
+        self.realtime_state
+            .borrow_mut()
+            .apply_telemetry_frame(&mut state, dtdf_bytes)
+            .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Imperatively selects a 3D marker item and emits `MarkerSelected`/`MarkerDeselected` `DTEV` events.
@@ -893,6 +1280,7 @@ impl TwinCanvas {
             .borrow_mut()
             .select_marker(slot_id, marker_id)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Imperatively deselects a 3D marker item (or all markers when `marker_id` is empty).
@@ -904,6 +1292,7 @@ impl TwinCanvas {
             .borrow_mut()
             .deselect_marker(slot_id, marker_id)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Smoothly flies the active camera to focus on the specified 3D marker.
@@ -920,6 +1309,7 @@ impl TwinCanvas {
             .borrow_mut()
             .focus_marker_view(slot_id, marker_id, duration_sec)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Switches the active state of a 3D node or marker item (`node_id` or `"node_id::item_key"`).
@@ -936,11 +1326,31 @@ impl TwinCanvas {
             .borrow_mut()
             .switch_node_state(slot_id, node_id, state_name)
             .map_err(js_err)
+            .inspect(|_| mark_activity())
+    }
+
+    /// Pick a board layer or nested 3D target without changing the current editor selection.
+    pub fn pick_interaction_target(&self, x: f32, y: f32, layers_only: bool) -> Promise {
+        let [x, y] = self.surface_point(x, y);
+        let promise = Promise::new(&mut |resolve, _| {
+            PENDING_PICKS.with_borrow_mut(|pending| {
+                pending.push(PendingPick {
+                    surface_id: self.id,
+                    x,
+                    y,
+                    layers_only,
+                    resolve,
+                });
+            });
+        });
+        mark_activity();
+        promise
     }
 
     /// Ray-picks the nearest visible 3D material-capable node under viewport `(x, y)` CSS pixels.
     #[must_use]
     pub fn pick_3d_node_at(&self, x: f32, y: f32, include_non_selectable: bool) -> Option<String> {
+        let [x, y] = self.surface_point(x, y);
         self.state
             .borrow()
             .pick_3d_node_at(x, y, include_non_selectable)
@@ -949,6 +1359,7 @@ impl TwinCanvas {
     /// Ray-picks the exact 3D terrain mesh surface point `[x, y, z]` under viewport `(x, y)` CSS pixels.
     #[must_use]
     pub fn pick_3d_terrain_point(&self, x: f32, y: f32, include_holes: bool) -> Option<Vec<f32>> {
+        let [x, y] = self.surface_point(x, y);
         self.state
             .borrow()
             .pick_3d_terrain_point(x, y, include_holes)
@@ -1043,6 +1454,9 @@ impl TwinCanvas {
     pub fn apply_lua_command_batch(&self, bytes: &[u8]) -> Result<u32, JsValue> {
         let commands = decode_script_commands(bytes).map_err(|err| js_err(err.to_string()))?;
         let outcome = apply_script_commands_to_surface(&mut self.state.borrow_mut(), &commands);
+        if outcome.patched_node_count > 0 || outcome.applied_command_count > 0 {
+            mark_activity();
+        }
         Ok(outcome
             .patched_node_count
             .saturating_add(outcome.applied_command_count))
@@ -1158,19 +1572,19 @@ fn decode_blobs(
     media_blobs: &[(&str, &[u8])],
     kit_blobs: &[(&str, &[u8])],
 ) -> Result<Blobs, JsValue> {
-    let mut charts = HashMap::with_capacity(chart_blobs.len());
+    let mut charts = StdHashMap::with_capacity(chart_blobs.len());
     for &(key, bytes) in chart_blobs {
         charts.insert(key.to_owned(), decode_chart(bytes).map_err(js_err)?);
     }
-    let mut controls = HashMap::with_capacity(control_blobs.len());
+    let mut controls = StdHashMap::with_capacity(control_blobs.len());
     for &(key, bytes) in control_blobs {
         controls.insert(key.to_owned(), decode_control(bytes).map_err(js_err)?);
     }
-    let mut media = HashMap::with_capacity(media_blobs.len());
+    let mut media = StdHashMap::with_capacity(media_blobs.len());
     for &(key, bytes) in media_blobs {
         media.insert(key.to_owned(), decode_media(bytes).map_err(js_err)?);
     }
-    let mut kits = HashMap::with_capacity(kit_blobs.len());
+    let mut kits = StdHashMap::with_capacity(kit_blobs.len());
     for &(key, bytes) in kit_blobs {
         kits.insert(key.to_owned(), decode_kit(bytes).map_err(js_err)?);
     }
@@ -1184,10 +1598,10 @@ fn decode_blobs(
 
 /// Decoded per-layer blobs extracted from a `DTCD` document snapshot.
 struct Blobs {
-    charts: HashMap<String, Chart>,
-    controls: HashMap<String, Control>,
-    media: HashMap<String, Media>,
-    kits: HashMap<String, KitVisual>,
+    charts: StdHashMap<String, Chart>,
+    controls: StdHashMap<String, Control>,
+    media: StdHashMap<String, Media>,
+    kits: StdHashMap<String, KitVisual>,
 }
 
 fn js_err(message: impl AsRef<str>) -> JsValue {
@@ -1242,27 +1656,12 @@ fn start_app(first_canvas_id: &str) -> Result<(), JsValue> {
     app.add_plugins(EnvAtmospherePlugin);
     app.add_plugins(ExternalTextureCopyPlugin);
     app.add_plugins(TwinScene3dPlugin);
-    // Explicitly register glTF/animation & generic scene components for WASM `WorldAssetSpawner`
-    // alongside `bevy/reflect_auto_register`.
-    app.register_type::<Name>()
-        .register_type::<Transform>()
-        .register_type::<GlobalTransform>()
-        .register_type::<Visibility>()
-        .register_type::<InheritedVisibility>()
-        .register_type::<ViewVisibility>()
-        .register_type::<bevy::camera::visibility::VisibilityClass>()
-        .register_type::<Mesh3d>()
-        .register_type::<MeshMaterial3d<StandardMaterial>>()
-        .register_type::<AnimationPlayer>()
-        .register_type::<AnimationTransitions>()
-        .register_type::<Children>()
-        .register_type::<ChildOf>()
-        .register_type::<bevy::gltf::GltfMeshName>()
-        .register_type::<bevy::gltf::GltfMaterialName>()
-        .register_type::<bevy::gltf::GltfExtras>()
-        .register_type::<bevy::gltf::GltfSceneExtras>()
-        .register_type::<bevy::gltf::GltfMeshExtras>()
-        .register_type::<bevy::gltf::GltfMaterialExtras>();
+    app.insert_resource(WinitSettings {
+        focused_mode: UpdateMode::Continuous,
+        unfocused_mode: UpdateMode::Continuous,
+    });
+    // `TwinScene3dPlugin` explicitly registers all glTF/animation/transform reflect types
+    // required by `WorldAssetSpawner` without `bevy/reflect_auto_register`.
     app.world_mut().insert_non_send(Surfaces::default());
     app.world_mut().insert_non_send(SyncedRevisions::default());
     app.add_systems(First, sync_surfaces);
@@ -1283,6 +1682,7 @@ fn start_app(first_canvas_id: &str) -> Result<(), JsValue> {
                 .after(digitaltwin_render::plotting::markers::step_marker_auto_select)
                 .after(digitaltwin_render::plotting::triggers::step_plotting_triggers)
                 .after(digitaltwin_render::plotting::flush_pending_plotting_diagnostics),
+            update_adaptive_frame_pacing.after(paint_2d_overlays),
         ),
     );
     app.add_systems(
@@ -1290,8 +1690,18 @@ fn start_app(first_canvas_id: &str) -> Result<(), JsValue> {
         sync_post_update_terrain_colliders
             .after(digitaltwin_render::materials::terrain::resolve_pending_terrain_heightmaps),
     );
+    app.add_systems(
+        PostUpdate,
+        resolve_interaction_picks
+            .after(TransformSystems::Propagate)
+            .after(sync_post_update_terrain_colliders),
+    );
     app.sub_app_mut(RenderApp)
         .add_systems(Render, ready_surfaces.after(prepare_windows));
+    if let Some(proxy) = app.world().get_resource::<EventLoopProxyWrapper>() {
+        WAKE_PROXY.with_borrow_mut(|slot| *slot = Some((**proxy).clone()));
+    }
+    LAST_ACTIVITY_MS.with(|ts| ts.set(Date::now()));
     app.world_mut()
         .run_system_once(sync_surfaces)
         .map_err(|err| js_err(err.to_string()))?;
@@ -1323,6 +1733,7 @@ struct SyncSurfacesParams<'w, 's> {
     commands: Commands<'w, 's>,
     surfaces: NonSendMut<'w, Surfaces>,
     revisions: NonSendMut<'w, SyncedRevisions>,
+    clock: ResMut<'w, SceneRuntimeClock>,
     visual_registry: ResMut<'w, NodeVisualRegistry>,
     binary_hub: Option<ResMut<'w, BinaryAssetHub>>,
     ao_registry: Option<ResMut<'w, AoRegionRegistry>>,
@@ -1336,6 +1747,7 @@ struct SyncSurfacesParams<'w, 's> {
 fn close_surface(surface: ActiveSurface, params: &mut SyncSurfacesParams<'_, '_>) {
     clear_slot_uploads(surface.slot);
     params.revisions.remove_slot(surface.slot);
+    params.clock.clear_slot(surface.slot);
     params.visual_registry.clear_slot(surface.slot);
     params.visual_registry.clear_slot_interaction(surface.slot);
     params.visual_registry.clear_gis_layer_config(surface.slot);
@@ -1375,6 +1787,10 @@ fn close_surface(surface: ActiveSurface, params: &mut SyncSurfacesParams<'_, '_>
     for light in surface.lights {
         params.commands.entity(light).try_despawn();
     }
+    if let Some(fore_cam2d) = surface.fore_cam2d {
+        params.commands.entity(fore_cam2d).try_despawn();
+    }
+    params.commands.entity(surface.blur_cam2d).try_despawn();
     params.commands.entity(surface.cam2d).try_despawn();
     params.commands.entity(surface.cam3d).try_despawn();
     params.commands.entity(surface.window).try_despawn();
@@ -1394,6 +1810,8 @@ fn sync_surfaces(
                 canvas,
                 state,
                 lua_runtime,
+                #[cfg(feature = "publish-realtime")]
+                realtime_state,
                 on_event,
                 window_out,
                 cancelled,
@@ -1508,6 +1926,24 @@ fn sync_surfaces(
                     ))
                     .id();
 
+                let blur_cam2d = params
+                    .commands
+                    .spawn((
+                        Camera2d,
+                        Camera {
+                            order: 2,
+                            is_active: false,
+                            clear_color: ClearColorConfig::Custom(Color::BLACK),
+                            ..default()
+                        },
+                        RenderTarget::Window(WindowRef::Entity(window)),
+                        RenderLayers::none(),
+                        Msaa::Off,
+                        Tonemapping::None,
+                        SurfaceBackdropBlurCamera2d,
+                    ))
+                    .id();
+
                 window_out.set(Some(window));
                 params.surfaces.0.insert(
                     id,
@@ -1517,9 +1953,15 @@ fn sync_surfaces(
                         window,
                         cam3d,
                         cam2d,
+                        blur_cam2d,
+                        fore_cam2d: None,
+                        backdrop_blur_active: false,
+                        underlay_target: None,
                         lights,
                         state,
                         lua_runtime,
+                        #[cfg(feature = "publish-realtime")]
+                        realtime_state,
                         on_event,
                         cancelled,
                         is_mobile_browser,
@@ -1585,12 +2027,57 @@ fn sync_surfaces(
             STARTED.with(|started| started.set(false));
             ANY_READY_EVER.with(|any| any.set(false));
             READY.with_borrow_mut(HashSet::clear);
+            WAKE_PROXY.with_borrow_mut(|slot| *slot = None);
             *idle_frames = 0;
             app_exit.write(AppExit::Success);
         }
     } else {
         *idle_frames = 0;
     }
+}
+
+fn update_adaptive_frame_pacing(
+    surfaces: NonSend<Surfaces>,
+    binary_hub: Option<Res<BinaryAssetHub>>,
+    event_loop_proxy: Option<Res<EventLoopProxyWrapper>>,
+    mut winit_settings: ResMut<WinitSettings>,
+    mut redraw_writer: MessageWriter<RequestRedraw>,
+    mut was_active: Local<bool>,
+) {
+    if let Some(proxy) = event_loop_proxy.as_deref() {
+        WAKE_PROXY.with_borrow_mut(|slot| {
+            if slot.is_none() {
+                *slot = Some((**proxy).clone());
+            }
+        });
+    }
+    let now_ms = Date::now();
+    let in_startup = !ANY_READY_EVER.with(Cell::get);
+    let has_pending_ops = OPS.with_borrow(|ops| !ops.is_empty())
+        || PENDING_CREATES.with_borrow(|pending| !pending.is_empty())
+        || PENDING_PICKS.with_borrow(|pending| !pending.is_empty());
+    let hub_loading = binary_hub
+        .as_deref()
+        .is_some_and(|hub| hub.decode_summary().loading > 0);
+    let in_cooldown = now_ms - LAST_ACTIVITY_MS.with(Cell::get) < FRAME_PACING_COOLDOWN_MS;
+    let surface_active = surfaces
+        .0
+        .values()
+        .any(|surface| surface.state.borrow().has_active_frame_activity(now_ms));
+
+    let active = in_startup || has_pending_ops || hub_loading || in_cooldown || surface_active;
+    let page_hidden = page_is_hidden();
+    let (next_focused, next_unfocused) = compute_web_update_modes(active, page_hidden);
+    if winit_settings.focused_mode != next_focused
+        || winit_settings.unfocused_mode != next_unfocused
+    {
+        winit_settings.focused_mode = next_focused;
+        winit_settings.unfocused_mode = next_unfocused;
+    }
+    if (!page_hidden && active) || *was_active {
+        redraw_writer.write(RequestRedraw);
+    }
+    *was_active = !page_hidden && active;
 }
 
 fn ready_surfaces(_main_thread: NonSendMarker, surfaces: Query<(&MainEntity, &ExtractedWindow)>) {
@@ -1766,6 +2253,45 @@ fn sync_surface_registry_snapshots(
     }
 }
 
+// Resolve clicks when the world is available, without duplicating model buffers
+// into the surface or testing geometry on every frame.
+fn resolve_interaction_picks(
+    surfaces: NonSend<Surfaces>,
+    registry: Res<NodeVisualRegistry>,
+    children: Query<&Children>,
+    meshes: Res<Assets<Mesh>>,
+    instances: Query<(&Mesh3d, &GlobalTransform, Option<&InheritedVisibility>)>,
+) {
+    for pick in PENDING_PICKS.take() {
+        let target = surfaces.0.get(&pick.surface_id).and_then(|surface| {
+            let refine = |id: &str, origin, direction, distance| {
+                let Some(root) = registry.get(surface.slot, id).and_then(|v| v.root_entity) else {
+                    return Some(distance);
+                };
+                let mut ray = digitaltwin_render::registry::ModelRaycast::default();
+                for entity in std::iter::once(root).chain(children.iter_descendants(root)) {
+                    if let Ok((handle, transform, visibility)) = instances.get(entity)
+                        && visibility.is_none_or(|v| v.get())
+                        && let Some(mesh) = meshes.get(&handle.0)
+                    {
+                        ray.test(mesh, transform, origin, direction);
+                    }
+                }
+                ray.distance_or_bounds(distance)
+            };
+            surface.state.borrow().pick_interaction_target(
+                pick.x,
+                pick.y,
+                pick.layers_only,
+                &refine,
+            )
+        });
+        let _ = pick
+            .resolve
+            .call1(&JsValue::UNDEFINED, &JsValue::from(target));
+    }
+}
+
 fn sync_post_update_terrain_colliders(
     surfaces: NonSend<Surfaces>,
     visual_registry: Res<NodeVisualRegistry>,
@@ -1882,7 +2408,7 @@ fn sync_3d_scenes(
         runtime_info.caches.sw_rasterizer = Some((has_adapter_info, is_sw));
         is_sw
     };
-    let gpu_score: u32 = if software_rasterizer { 20 } else { 90 };
+    let fallback_gpu_score: u32 = if software_rasterizer { 20 } else { 90 };
 
     asset_params
         .binary_hub
@@ -2001,6 +2527,8 @@ fn sync_3d_scenes(
                             .textures
                             .insert(key.clone(), (tex_id, [w as f32, h as f32]));
                         state.owned_egui_textures.remove(&key);
+                        state.managed_egui_sources.remove(&key);
+                        state.fore_owned_egui_textures.remove(&key);
                         state.dirty_draw = true;
                     }
                 }
@@ -2027,6 +2555,8 @@ fn sync_3d_scenes(
                         .textures
                         .insert(key.clone(), (tex_id, [w as f32, h as f32]));
                     state.owned_egui_textures.remove(&key);
+                    state.managed_egui_sources.remove(&key);
+                    state.fore_owned_egui_textures.remove(&key);
                     state.dirty_draw = true;
                 } else if !state.owned_egui_textures.contains_key(&key)
                     && state.textures.remove(&key).is_some()
@@ -2037,9 +2567,19 @@ fn sync_3d_scenes(
             }
             let current_fps = fps_override.unwrap_or(state.current_fps);
             let default_l3d = TwinLight3dSettings::default();
+            let active_cam_id = state
+                .active_camera_id
+                .as_deref()
+                .or(state.camera_solver.active_camera_id.as_deref());
+            let has_valid_snapshot = state
+                .active_twin_settings()
+                .is_some_and(|t| {
+                    digitaltwin_scene::twin_doc_has_valid_light3d_snapshot(t, active_cam_id)
+                });
             let l3d_cfg = state
                 .active_twin_settings()
                 .map_or(&default_l3d, |t| &t.scene_settings.light3d);
+            let effective_gpu_score = state.gpu_score_override.unwrap_or(fallback_gpu_score);
             let slot_light3d = postfx_params.light3d_state.evaluate_slot(
                 surface.slot,
                 l3d_cfg,
@@ -2047,14 +2587,26 @@ fn sync_3d_scenes(
                     software_rasterizer,
                     is_mobile_browser: surface.is_mobile_browser,
                     current_fps,
-                    gpu_score,
+                    gpu_score: effective_gpu_score,
+                    has_valid_snapshot,
                 },
             );
+            asset_params
+                .binary_hub
+                .set_light3d_cache_budget(postfx_params.light3d_state.cache_budget_bytes(surface.slot));
             state.light3d_active = slot_light3d;
             if let Some(lua_handle) = surface.lua_runtime.borrow().as_ref() {
+                #[cfg(feature = "publish-realtime")]
+                surface
+                    .realtime_state
+                    .borrow_mut()
+                    .flush_telemetry_if_due(lua_handle, now_ms);
                 let mut drained: Vec<ScriptCommand> = Vec::new();
                 if lua_handle.drain_commands(1_024, &mut drained) > 0 {
-                    let _ = apply_script_commands_to_surface(&mut state, &drained);
+                    let outcome = apply_script_commands_to_surface(&mut state, &drained);
+                    if outcome.patched_node_count > 0 || outcome.applied_command_count > 0 {
+                        mark_activity();
+                    }
                 }
             }
             let dt = ((now_ms - state.last_tick_ms) / 1000.0).clamp(0.0, 0.25) as f32;
@@ -2073,7 +2625,9 @@ fn sync_3d_scenes(
         };
 
         let state = surface.state.borrow();
-        let active_twin = state.active_twin_settings();
+        let active_cam_ctx = state.active_3d_board_and_camera_context();
+        let active_3d_board = active_cam_ctx.map(|(board, _, _)| board);
+        let active_twin = active_3d_board.and_then(|board| board.twin_scene_doc.as_ref());
         if let Some(shading) = asset_params.shading_state.as_deref_mut() {
             let mode = active_twin.map_or(TwinViewportShading::Rendered, |doc| {
                 doc.scene_settings.viewport_shading
@@ -2133,14 +2687,20 @@ fn sync_3d_scenes(
                 }
             }
         }
-        let default_dn = TwinDayNightSettings::default();
         let default_sky = TwinSkySettings::default();
-        let dn_cfg = active_twin.map_or(&default_dn, |t| &t.scene_settings.day_night);
         let sky_cfg = active_twin.map_or(&default_sky, |t| &t.sky);
 
-        let _solar_hour = postfx_params
-            .clock
-            .update_slot(surface.slot, dn_cfg, dt_sec, unix_sec);
+        if let (Some(board), Some(twin)) = (active_3d_board, active_twin) {
+            postfx_params.clock.set_slot_board(surface.slot, &board.id);
+            postfx_params.clock.update_slot(
+                surface.slot,
+                &twin.scene_settings.day_night,
+                dt_sec,
+                unix_sec,
+            );
+        } else {
+            postfx_params.clock.clear_slot(surface.slot);
+        }
         let weather_mods = env_params.weather_state.step_slot(
             surface.slot,
             &sky_cfg.weather,
@@ -2248,22 +2808,33 @@ fn sync_3d_scenes(
             active_twin.is_some_and(|doc| doc.scene_settings.quality.disable_prepass);
 
         let empty_board = BoardLayerStack::default();
-        let active_cam_ctx = state.active_3d_board_and_camera_context();
         let live_focus_distance = active_cam_ctx.map(|(board, _, _)| {
             Vec3::from_array(board.camera.position).distance(Vec3::from_array(board.camera.target))
         });
         let (cam_board, active_cam_override, is_3d_editor) =
             active_cam_ctx.unwrap_or((&empty_board, None, false));
 
+        let warmup_file_loaded = active_twin
+            .and_then(|doc| doc.scene_settings.quality.warmup_file.as_deref())
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .is_some_and(|u| {
+                asset_params.binary_hub.mem_asset_byte_len(u).is_some()
+                    || asset_params.binary_hub.get_json_blob(u).is_some()
+                    || asset_params.binary_hub.get_geometry_blob(u).is_some()
+            });
+
         sync_camera_postfx_and_quality(
             CameraPostFxSyncInput {
                 slot: surface.slot,
                 twin_doc: active_twin,
                 viewport_phys,
+                screen_phys: Some(window_phys),
                 time_sec: elapsed_time_sec,
                 is_perspective: is_projection_perspective(Some(&*projection)),
                 cam_entity,
                 live_focus_distance,
+                warmup_file_loaded,
             },
             &mut commands,
             &mut cam3d,
@@ -2391,7 +2962,7 @@ fn sync_3d_scenes(
 #[derive(SystemParam)]
 struct Paint2dAssetParams<'w> {
     meshes: Res<'w, Assets<Mesh>>,
-    images: Res<'w, Assets<Image>>,
+    images: ResMut<'w, Assets<Image>>,
     visual_registry: Res<'w, NodeVisualRegistry>,
     pending_3d_events: ResMut<'w, Pending3dEvents>,
     fx_diagnostics: Option<ResMut<'w, digitaltwin_render::fx::FxDiagnostics>>,
@@ -2399,6 +2970,42 @@ struct Paint2dAssetParams<'w> {
     gis_labels: Option<Res<'w, GisVectorLabelRegistry>>,
     egui_managed_textures: Option<Res<'w, bevy_egui::EguiManagedTextures>>,
     binary_hub: Option<Res<'w, BinaryAssetHub>>,
+}
+
+type BlurCamFilter = (
+    With<SurfaceBackdropBlurCamera2d>,
+    Without<SurfaceCamera3d>,
+    Without<SurfaceCamera2d>,
+    Without<SurfaceForeboardCamera2d>,
+);
+
+type ForeCamFilter = (
+    With<SurfaceForeboardCamera2d>,
+    Without<SurfaceCamera3d>,
+    Without<SurfaceCamera2d>,
+    Without<SurfaceBackdropBlurCamera2d>,
+);
+
+type PrimaryCam2dFilter = (
+    Without<SurfaceCamera3d>,
+    Without<SurfaceBackdropBlurCamera2d>,
+    Without<SurfaceForeboardCamera2d>,
+);
+
+#[derive(SystemParam)]
+struct ForeboardBlurPassParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    blur_cameras: Query<'w, 's, &'static mut Camera, BlurCamFilter>,
+    fore_cameras: Query<
+        'w,
+        's,
+        (
+            &'static mut Camera,
+            &'static mut EguiContext,
+            &'static mut EguiFullOutput,
+        ),
+        ForeCamFilter,
+    >,
 }
 
 fn to_proto_fx_diag_code(
@@ -2434,7 +3041,7 @@ fn to_proto_fx_diag_code(
 
 #[allow(clippy::too_many_arguments)]
 fn paint_2d_overlays(
-    surfaces: NonSend<Surfaces>,
+    mut surfaces: NonSendMut<Surfaces>,
     windows: Query<&Window>,
     diagnostics: Option<Res<DiagnosticsStore>>,
     adapter_info: Option<Res<RenderAdapterInfo>>,
@@ -2450,16 +3057,18 @@ fn paint_2d_overlays(
             &mut EguiContext,
             &mut EguiFullOutput,
         ),
-        Without<SurfaceCamera3d>,
+        PrimaryCam2dFilter,
     >,
+    mut foreboard_blur: ForeboardBlurPassParams<'_, '_>,
 ) {
     let now_ms = Date::now();
     let unix_sec = now_ms / 1000.0;
     let fps_override = smoothed_fps(diagnostics.as_deref());
     let mut cached_global_telemetry: Option<(u32, usize, String, bool)> = None;
+    let is_webgpu = cfg!(any(feature = "webgpu", not(target_arch = "wasm32")));
 
     for (marker, mut cam2d, mut egui_ctx, mut egui_output) in &mut cameras_2d {
-        let Some(surface) = surfaces.0.get(&marker.0) else {
+        let Some(surface) = surfaces.0.get_mut(&marker.0) else {
             continue;
         };
         let Ok(window) = windows.get(surface.window) else {
@@ -2570,19 +3179,185 @@ fn paint_2d_overlays(
                     );
                 }
             }
-            paint_surface_2d(
-                &mut state,
-                window.width(),
-                window.height(),
-                window.scale_factor(),
-                now_ms,
-                unix_sec,
-                &projected_boxes,
-                projected_gizmo.as_ref(),
-                &mut cam2d,
-                &mut egui_ctx,
-                &mut egui_output,
-            );
+            let scale_factor = window.scale_factor().max(0.1);
+            let map2d_edit_isolating = state.doc.mode == digitaltwin_scene::RenderMode::Editor
+                && state.map2d_editing_layer_id.is_some();
+            let blur_uniform = if is_webgpu && !map2d_edit_isolating {
+                resolve_foreboard_backdrop_blur(
+                    &state.doc,
+                    [window.width().max(1.0), window.height().max(1.0)],
+                    scale_factor,
+                )
+            } else {
+                Default::default()
+            };
+            let want_gpu_blur = is_webgpu && blur_uniform.is_active();
+            if want_gpu_blur {
+                if surface.fore_cam2d.is_none() {
+                    let mut fore_context = EguiContext::default();
+                    if let Some(fonts) = FONTS.get() {
+                        fore_context.get_mut().set_fonts(fonts.clone());
+                    }
+                    let init_out = {
+                        let fctx = fore_context.get_mut();
+                        fctx.begin_pass(egui::RawInput::default());
+                        fctx.end_pass()
+                    };
+                    let fore_e = foreboard_blur
+                        .commands
+                        .spawn((
+                            Camera2d,
+                            Camera {
+                                order: 3,
+                                is_active: false,
+                                clear_color: ClearColorConfig::Custom(Color::NONE),
+                                ..default()
+                            },
+                            RenderTarget::Window(WindowRef::Entity(surface.window)),
+                            RenderLayers::none(),
+                            Msaa::Off,
+                            Tonemapping::None,
+                            fore_context,
+                            EguiContextSettings {
+                                run_manually: true,
+                                enable_ime: false,
+                                ..default()
+                            },
+                            EguiFullOutput(Some(init_out)),
+                            SurfaceForeboardCamera2d,
+                        ))
+                        .id();
+                    surface.fore_cam2d = Some(fore_e);
+                    state.dirty_draw = true;
+                }
+                if let Some(fore_e) = surface.fore_cam2d
+                    && let Ok((mut fore_cam, mut fore_ctx, mut fore_out)) =
+                        foreboard_blur.fore_cameras.get_mut(fore_e)
+                {
+                    let phys_size = UVec2::new(
+                        window.physical_width().max(1),
+                        window.physical_height().max(1),
+                    );
+                    let mut need_rebind = !surface.backdrop_blur_active;
+                    let underlay_handle = match surface.underlay_target.as_ref() {
+                        Some((sz, sf, handle))
+                            if *sz == phys_size && (*sf - scale_factor).abs() < 1e-4 =>
+                        {
+                            handle.clone()
+                        }
+                        _ => {
+                            let mut img = Image::new_target_texture(
+                                phys_size.x,
+                                phys_size.y,
+                                TextureFormat::Rgba8UnormSrgb,
+                                None,
+                            );
+                            img.texture_descriptor.usage |=
+                                TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
+                            let handle = assets.images.add(img);
+                            surface.underlay_target =
+                                Some((phys_size, scale_factor, handle.clone()));
+                            need_rebind = true;
+                            handle
+                        }
+                    };
+                    if need_rebind {
+                        let img_target = RenderTarget::Image(ImageRenderTarget {
+                            handle: underlay_handle.clone(),
+                            scale_factor,
+                        });
+                        foreboard_blur
+                            .commands
+                            .entity(surface.cam3d)
+                            .insert(img_target.clone());
+                        foreboard_blur
+                            .commands
+                            .entity(surface.cam2d)
+                            .insert(img_target);
+                        surface.backdrop_blur_active = true;
+                    }
+                    if let Ok(mut blur_cam) =
+                        foreboard_blur.blur_cameras.get_mut(surface.blur_cam2d)
+                    {
+                        blur_cam.is_active = true;
+                    }
+                    foreboard_blur
+                        .commands
+                        .entity(surface.blur_cam2d)
+                        .insert(ForeboardBackdropBlurSettings {
+                            uniform: blur_uniform,
+                            underlay_image: underlay_handle,
+                        });
+                    fore_cam.is_active = true;
+                    paint_surface_2d_split(
+                        &mut state,
+                        window.width(),
+                        window.height(),
+                        scale_factor,
+                        now_ms,
+                        unix_sec,
+                        &projected_boxes,
+                        projected_gizmo.as_ref(),
+                        &mut cam2d,
+                        &mut egui_ctx,
+                        &mut egui_output,
+                        Some((&mut fore_cam, &mut fore_ctx, &mut fore_out)),
+                    );
+                } else {
+                    paint_surface_2d_split(
+                        &mut state,
+                        window.width(),
+                        window.height(),
+                        scale_factor,
+                        now_ms,
+                        unix_sec,
+                        &projected_boxes,
+                        projected_gizmo.as_ref(),
+                        &mut cam2d,
+                        &mut egui_ctx,
+                        &mut egui_output,
+                        None,
+                    );
+                }
+            } else {
+                if surface.backdrop_blur_active {
+                    let win_target = RenderTarget::Window(WindowRef::Entity(surface.window));
+                    foreboard_blur
+                        .commands
+                        .entity(surface.cam3d)
+                        .insert(win_target.clone());
+                    foreboard_blur
+                        .commands
+                        .entity(surface.cam2d)
+                        .insert(win_target);
+                    foreboard_blur
+                        .commands
+                        .entity(surface.blur_cam2d)
+                        .remove::<ForeboardBackdropBlurSettings>();
+                    surface.backdrop_blur_active = false;
+                    surface.underlay_target = None;
+                }
+                if let Some(fore_e) = surface.fore_cam2d.take() {
+                    foreboard_blur.commands.entity(fore_e).try_despawn();
+                }
+                if let Ok(mut blur_cam) = foreboard_blur.blur_cameras.get_mut(surface.blur_cam2d) {
+                    blur_cam.is_active = false;
+                }
+                paint_surface_2d_split(
+                    &mut state,
+                    window.width(),
+                    window.height(),
+                    scale_factor,
+                    now_ms,
+                    unix_sec,
+                    &projected_boxes,
+                    projected_gizmo.as_ref(),
+                    &mut cam2d,
+                    &mut egui_ctx,
+                    &mut egui_output,
+                    None,
+                );
+            }
             if !extra_3d.is_empty() || !extra_fx.is_empty() {
                 let emb_layer_id =
                     if state.doc.active_board.view == digitaltwin_scene::SceneView::Board {

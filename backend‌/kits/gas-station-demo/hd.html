@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青岚燃气站 · 全站空间版</title>
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#061c29}
+main{width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--fit,1))}
+iframe{display:block;width:100%;height:100%;border:0}
+aside{position:fixed;bottom:0;right:0;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;font:13px system-ui,sans-serif;color:#91c0ce;opacity:0;transition:opacity .2s ease}
+aside:hover,aside:focus-within,aside.show,aside.saving{opacity:1}
+button,a{font:inherit;color:#d7f8fb;background:#0a3345;border:1px solid #276477;border-radius:5px;padding:7px 12px;cursor:pointer;text-decoration:none;white-space:nowrap}
+button:hover,button:focus-visible,a:hover,a:focus-visible{background:#135669}
+button:disabled{cursor:progress}
+button[aria-pressed="true"]{color:#fff1ea;border-color:#ffa08a;background:#832c25}
+aside.active{opacity:1}
+aside.active a,aside.active #quality{display:none}
+@media(max-width:620px){aside{font-size:11px;gap:4px;padding:8px 6px}button,a{padding:6px 8px}output{margin-right:0}}
+output{margin-right:6px;text-shadow:0 1px 3px #001627}
+@media (pointer:coarse){aside:not(.show):not(.active){opacity:.74;padding:3px 4px}aside:not(.show):not(.active)>:not(#full){display:none}}
+</style>
+</head>
+<body>
+<main><iframe title="青岚燃气站原生数字孪生演示，使用模拟数据" allow="fullscreen" allowfullscreen></iframe></main>
+<aside aria-label="预览工具">
+  <output aria-live="polite"></output>
+  <a id="compare" href="?version=1" target="_blank" rel="noopener">对照初版</a>
+  <button id="quality" type="button" title="切换三维画布分辨率，4K 需要更强的显卡">切换到 4K</button>
+  <button id="save" type="button">保存高清画面</button>
+  <button id="record" type="button" aria-pressed="false" title="仅录制本页的三维画布，不含声音，最长两分钟">录制演示</button>
+  <button id="full" type="button">全屏</button>
+</aside>
+<script>
+const frame=document.querySelector('iframe')
+const parameters=new URLSearchParams(location.search)
+const previous=parameters.get('version')==='1'
+let uhd=parameters.get('quality')==='4k'
+if(previous){
+  document.title='青岚燃气站 · 初版场地'
+  const compare=document.querySelector('#compare')
+  compare.href='?version=2'
+  compare.textContent='查看新版'
+}
+const main=document.querySelector('main')
+const bar=document.querySelector('aside')
+const full=document.querySelector('#full')
+const quality=document.querySelector('#quality')
+const save=document.querySelector('#save')
+const statusText=document.querySelector('output')
+function fit(){
+  const width=uhd?3840:1920, height=uhd?2160:1080
+  main.style.width=width+'px'
+  main.style.height=height+'px'
+  quality.textContent=uhd?'切换到 1080p':'切换到 4K'
+  const scale=Math.min(innerWidth/width,innerHeight/height)
+  document.documentElement.style.setProperty('--fit',scale)
+  bar.classList.toggle('show',innerHeight-scale*height>116)
+}
+addEventListener('resize',fit)
+fit()
+frame.src='/publish/?manifest=/kits/gas-station-demo/'+(previous?'station.dtpj':'v2/editable.dtpj')
+quality.onclick=()=>{
+  uhd=!uhd
+  if(uhd)parameters.set('quality','4k')
+  else parameters.delete('quality')
+  history.replaceState(null,'',location.pathname+(parameters.size?'?'+parameters:''))
+  statusText.value=''
+  fit()
+}
+if(!document.fullscreenEnabled)full.hidden=true
+document.addEventListener('fullscreenchange',()=>{
+  full.textContent=document.fullscreenElement?'退出全屏':'全屏'
+})
+full.onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch{statusText.value='浏览器未启用全屏'}
+}
+function download(blob,name){
+  const href=URL.createObjectURL(blob)
+  const a=document.createElement('a')
+  a.href=href
+  a.download=name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(href),30000)
+}
+const record=document.querySelector('#record')
+const recordingFormat=large=>window.MediaRecorder&&[
+  large?'video/mp4;codecs=avc1.420033':'video/mp4;codecs=avc1.42002a',
+  'video/webm;codecs=vp9','video/webm;codecs=vp8'
+].find(type=>MediaRecorder.isTypeSupported(type))
+if(!recordingFormat(false)||!HTMLCanvasElement.prototype.captureStream)record.hidden=true
+let recorder
+record.onclick=()=>{
+  if(recorder?.state==='recording'){
+    recorder.stop()
+    return
+  }
+  let stream
+  let timer
+  const restore=()=>{
+    clearInterval(timer)
+    stream?.getTracks().forEach(t=>t.stop())
+    record.setAttribute('aria-pressed','false')
+    bar.classList.remove('active')
+    record.textContent='录制演示'
+    recorder=null
+  }
+  try{
+    const canvas=frame.contentDocument.querySelector('canvas.scene')
+    if(!canvas||!canvas.width||!canvas.height)throw Error()
+    const large=canvas.width>1920||canvas.height>1080
+    const format=recordingFormat(large)
+    if(!format){statusText.value='请切换到 1080p 后录制';return}
+    stream=canvas.captureStream(30)
+    const chunks=[]
+    const ext=format.includes('mp4')?'mp4':'webm'
+    recorder=new MediaRecorder(stream,{mimeType:format,videoBitsPerSecond:large?34000000:10500000})
+    recorder.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data)}
+    recorder.onstop=()=>{
+      restore()
+      if(!chunks.length){statusText.value='暂无画面';return}
+      download(new Blob(chunks,{type:format.split(';')[0]}),'Qinglan-demo-'+Date.now()+'.'+ext)
+      statusText.value=canvas.width+' × '+canvas.height
+    }
+    recorder.onerror=()=>{restore();statusText.value='浏览器无法编码'}
+    recorder.start()
+    record.setAttribute('aria-pressed','true')
+    bar.classList.add('active')
+    record.textContent='停止并保存'
+    const start=performance.now()
+    statusText.value='录制中  0 s'
+    timer=setInterval(()=>{
+      const elapsed=Math.floor((performance.now()-start)/1000)
+      statusText.value='录制中  '+elapsed+' s'
+      if(elapsed>=120&&recorder?.state==='recording')recorder.stop()
+    },1000)
+  }catch{restore();statusText.value='画布暂时无法录制'}
+}
+const nextPaint=()=>new Promise(resolve=>frame.contentWindow.requestAnimationFrame(resolve))
+async function readyCanvas(){
+  // The canvas attributes change before the renderer submits a frame of that
+  // size. Keep the user's request across the resize instead of saving the old view.
+  const width=uhd?3840:1920, height=uhd?2160:1080
+  const until=performance.now()+7000
+  while(performance.now()<until){
+    const canvas=frame.contentDocument?.querySelector('canvas.scene')
+    if(canvas?.width===width&&canvas.height===height){
+      await nextPaint()
+      await nextPaint()
+      if(canvas.isConnected&&canvas.width===width&&canvas.height===height)return canvas
+    }
+    await nextPaint()
+  }
+  throw Error('画布还未就绪')
+}
+
+async function readSubmittedFrame(canvas,accept){
+  if(!canvas.captureStream||!(window.MediaStreamTrackProcessor||window.ImageCapture))return false
+  let track, reader, timer
+  try{
+    track=canvas.captureStream(30).getVideoTracks()[0]
+    // A newly allocated swap chain can yield a black first frame. Keep reading
+    // the same stream until a frame passes both the size and pixel checks.
+    if(window.MediaStreamTrackProcessor){
+      try{reader=new MediaStreamTrackProcessor({track,maxBufferSize:1}).readable.getReader()}
+      catch{/* Some browsers only allow a processor in a worker. */}
+    }
+    const camera=reader?null:new ImageCapture(track)
+    const stop=new Promise(resolve=>{timer=setTimeout(resolve,4500)})
+    for(let i=0;i<36;i++){
+      track.requestFrame?.()
+      const framePromise=reader?reader.read().then(r=>r.value):camera.grabFrame()
+      const bitmap=await Promise.race([framePromise,stop])
+      if(!bitmap){
+        framePromise.then(late=>late?.close(),()=>{})
+        return false
+      }
+      try{
+        const w=bitmap.displayWidth??bitmap.width,h=bitmap.displayHeight??bitmap.height
+        if(w===canvas.width&&h===canvas.height&&accept(bitmap))return true
+      }finally{bitmap.close()}
+      if(!reader)await nextPaint()
+    }
+  }catch{/* The direct canvas path below works without a media stream. */}
+  finally{
+    clearTimeout(timer)
+    reader?.cancel().catch(()=>{})
+    track?.stop()
+  }
+  return false
+}
+
+save.onclick=async()=>{
+  save.disabled=quality.disabled=true
+  bar.classList.add('saving')
+  if(!recorder)statusText.value='正在保存…'
+  try{
+    const canvas=await readyCanvas()
+    const still=window.OffscreenCanvas?new OffscreenCanvas(canvas.width,canvas.height):document.createElement('canvas')
+    still.width=canvas.width
+    still.height=canvas.height
+    const copy=still.getContext('2d',{willReadFrequently:true})
+    const sample=document.createElement('canvas')
+    sample.width=16
+    sample.height=9
+    const probe=sample.getContext('2d',{willReadFrequently:true})
+    // WebGL may clear its drawing buffer between submitted frames. A blank
+    // 4K PNG can be over 150 KB, so file size alone cannot validate a still.
+    const accept=source=>{
+      probe.clearRect(0,0,16,9)
+      probe.drawImage(source,0,0,16,9)
+      const pixels=probe.getImageData(0,0,16,9).data
+      if(!pixels.some((v,k)=>k%4!==3&&v>8))return false
+      copy.drawImage(source,0,0)
+      return true
+    }
+    let copied=await readSubmittedFrame(canvas,accept)
+    for(let i=0;!copied&&i<24;i++){
+      await nextPaint()
+      copied=accept(canvas)
+    }
+    if(!copied)throw Error('等待有效画面超时')
+    const image=still.convertToBlob
+      ? await still.convertToBlob({type:'image/png'})
+      : await new Promise(resolve=>still.toBlob(resolve,'image/png'))
+    if(!image)throw Error()
+    download(image,'Qinglan-'+still.width+'x'+still.height+'-'+Date.now()+'.png')
+    statusText.value=still.width+' × '+still.height
+  }catch{statusText.value='画面暂不可用，请稍后重试'}
+  finally{save.disabled=quality.disabled=false;bar.classList.remove('saving')}
+}
+</script>
+</body>
+</html>

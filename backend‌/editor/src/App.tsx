@@ -58,7 +58,6 @@ import {
   type ProjectTemplate,
   type ProjectWithExtras,
 } from "@/lib/api"
-import { compilePublishedProject } from "@/lib/publishedProject"
 import { initWorkbenchTheme } from "@/lib/workspaceSettings"
 
 function nonEmptyString(value: unknown): string | undefined {
@@ -250,6 +249,7 @@ function ProjectWorkspace() {
             ? { ...draft.projectSettings, deployment: effectiveDeployment }
             : draft.projectSettings
           const expectedHash = draft.publishedHash ?? null
+          const { compilePublishedProject } = await import("@/lib/publishedProject")
           result = await projectsApi.publish(
             draft.id,
             compilePublishedProject({
@@ -389,7 +389,8 @@ function ProjectWorkspace() {
           location={["我的项目", ...folderTrail(folders, folderId).map((folder) => folder.name)].join(" / ")}
           onClose={() => setAction(null)}
           onCreate={async (name, templateId) => {
-            const created = await projectsApi.create({ kind: "project", folderId, name, templateId })
+            const { createFromTemplate } = await import("@/lib/stationTemplates")
+            const created = await createFromTemplate(name, templateId, folderId)
             store(created)
             return created
           }}
@@ -678,7 +679,7 @@ function EditorRoute({ id }: { id: string }) {
           action={{ kind: "publish", project: publishing }}
           destinations={[]}
           onClose={() => setPublishing(null)}
-          onExportDeployment={async (nextDeployment) => {
+          onExportDeployment={async (nextDeployment, portable) => {
             const activeBoards = publishing.boards?.length
               ? publishing.boards
               : project.boards ?? []
@@ -691,6 +692,7 @@ function EditorRoute({ id }: { id: string }) {
               deployment: nextDeployment,
             }
             await deploymentApi.download(id, {
+              portable,
               name: publishing.name || project.name,
               boards: activeBoards,
               settings: nextSettings,
@@ -723,6 +725,7 @@ function EditorRoute({ id }: { id: string }) {
               ...(effectiveDeployment ? { deployment: effectiveDeployment } : {}),
             }
             const expectedHash = target.publishedHash ?? project.publishedHash ?? null
+            const { compilePublishedProject } = await import("@/lib/publishedProject")
             const published = await projectsApi.publish(id, compilePublishedProject(target), expectedHash)
             serverRevisionRef.current = published.draftRevision
 

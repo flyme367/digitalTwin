@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ComponentType } from "react"
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -60,6 +60,13 @@ import {
 import {
   ShanhaibiCirclePlusIcon,
   ShanhaibiCopyDocumentIcon,
+  ShanhaibiMediaAudioIcon,
+  ShanhaibiMediaCarouselIcon,
+  ShanhaibiMediaCarouselVideoIcon,
+  ShanhaibiMediaImageIcon,
+  ShanhaibiMediaMonitorIcon,
+  ShanhaibiMediaPdfIcon,
+  ShanhaibiMediaVideoIcon,
   ShanhaibiMoveWidgetIcon,
   ShanhaibiSubBoardIcon,
 } from "@/components/BoardIcons"
@@ -78,6 +85,7 @@ import {
   resolveBoardLayerGroupMenuState,
   type BoardLayerGroupMenuState,
 } from "@/lib/canvasContextMenu"
+import { canDropBoardLayer, type BoardLayerDropPosition } from "@/lib/boardGroupPanels"
 import { listBoardLayerGroups } from "@/lib/layerGroups"
 import { isBoardGroupPanel, resolveLayerEffectiveStates, resolveLayerParents } from "@/lib/layerHierarchy"
 import { RenameDialog } from "@/components/RenameDialog"
@@ -279,6 +287,12 @@ export type LayerListProps = {
   onRemove: (id: string) => void
   onRemoveMany?: (ids: string[]) => void
   onMove: (id: string, target: number) => void
+  onReorderLayer?: (
+    draggedId: string,
+    targetId: string | null,
+    position: BoardLayerDropPosition,
+  ) => void
+  onMoveMany?: (ids: string[], action: "top" | "bottom" | "up" | "down") => void
   onEnterTwin3D?: (id: string) => void
   onExitTwin3D?: () => void
   onGroupSelection?: () => void
@@ -329,7 +343,23 @@ const CATEGORY_ICONS: Record<Exclude<ComponentCategoryId, "all">, LucideIcon> = 
   suite: LayoutTemplate,
 }
 
-function getLayerIcon(layer: EditableLayer, board: boolean): LucideIcon {
+type LayerIconComponent = LucideIcon | ComponentType<{ className?: string }>
+
+function getMediaLayerIcon(layer: EditableLayer): LayerIconComponent | null {
+  const kind = layer.media?.kind
+  if (kind === "image" || layer.presetId === "media-image") return ShanhaibiMediaImageIcon
+  if (kind === "video" || layer.presetId === "media-video") return ShanhaibiMediaVideoIcon
+  if (kind === "monitor" || layer.presetId === "media-monitor") return ShanhaibiMediaMonitorIcon
+  if (kind === "carousel" || layer.presetId === "media-carousel") return ShanhaibiMediaCarouselIcon
+  if (kind === "carouselVideo" || layer.presetId === "media-carousel-video") return ShanhaibiMediaCarouselVideoIcon
+  if (kind === "pdf" || layer.presetId === "media-pdf") return ShanhaibiMediaPdfIcon
+  if (kind === "audio" || layer.presetId === "media-audio") return ShanhaibiMediaAudioIcon
+  return null
+}
+
+function getLayerIcon(layer: EditableLayer, board: boolean): LayerIconComponent {
+  const mediaIcon = getMediaLayerIcon(layer)
+  if (mediaIcon) return mediaIcon
   if (layer.category && layer.category !== "all") {
     return CATEGORY_ICONS[layer.category]
   }
@@ -440,6 +470,8 @@ export function LayerList({
   onRemove,
   onRemoveMany,
   onMove,
+  onReorderLayer,
+  onMoveMany,
   onEnterTwin3D,
   onExitTwin3D,
   onGroupSelection,
@@ -522,10 +554,27 @@ export function LayerList({
     twinKind?: "node" | "camera" | "material" | "group"
     pairedLayerId?: string
   } | null>(null)
+  const [inlineBoardRename, setInlineBoardRename] = useState<{
+    id: string
+    draft: string
+  } | null>(null)
+  const commitInlineBoardRename = () => {
+    if (!inlineBoardRename) return
+    const nextName = inlineBoardRename.draft.trim()
+    const targetId = inlineBoardRename.id
+    setInlineBoardRename(null)
+    if (!nextName) return
+    const existing = layers.find((item) => item.id === targetId)
+    if (!existing || existing.name === nextName) return
+    onUpdate(targetId, { name: nextName })
+  }
   const existingBoardGroups = useMemo(() => listBoardLayerGroups(layers), [layers])
   const [moveGroupDialog, setMoveGroupDialog] = useState<GroupMergeDialogState | null>(null)
   const [transferBoardDialog, setTransferBoardDialog] = useState<BoardTransferDialogState | null>(null)
-  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{
+    id: string | "__root__"
+    position: BoardLayerDropPosition
+  } | null>(null)
   const dragId = useRef<string | null>(null)
   const [twinDropTarget, setTwinDropTarget] = useState<string | null>(null)
   const [materialDropTarget, setMaterialDropTarget] = useState<string | null>(null)
@@ -907,7 +956,21 @@ export function LayerList({
     function matchesSelf(node: LayerTreeNode): boolean {
       const { layer, index } = node
       const name = layer.name?.trim() || `${objectLabel} ${index + 1}`
-      return name.toLocaleLowerCase().includes(query)
+      if (name.toLocaleLowerCase().includes(query)) return true
+      if (layer.groupName?.toLocaleLowerCase().includes(query)) return true
+      if (layer.groupStack?.some((entry) => entry.name?.toLocaleLowerCase().includes(query))) {
+        return true
+      }
+      if (layer.category?.toLocaleLowerCase().includes(query)) return true
+      if (layer.presetId?.toLocaleLowerCase().includes(query)) return true
+      if (layer.chart?.kind?.toLocaleLowerCase().includes(query)) return true
+      if (layer.kit?.widgetType?.toLocaleLowerCase().includes(query)) return true
+      if (layer.kit?.label?.toLocaleLowerCase().includes(query)) return true
+      if (layer.hidden && (query === "隐藏" || query === "hidden")) return true
+      if (!layer.hidden && (query === "显示" || query === "visible")) return true
+      if (layer.locked && (query === "锁定" || query === "locked")) return true
+      if (!layer.locked && (query === "未锁定" || query === "unlocked")) return true
+      return false
     }
 
     function filterNode(node: LayerTreeNode): VisibleTreeNode | null {
@@ -1986,13 +2049,48 @@ export function LayerList({
                   aria-expanded={expanded}
                   aria-selected={rootSelected}
                   data-selected={rootSelected || undefined}
+                  data-drop-target={dropTarget?.id === "__root__" ? "root" : undefined}
+                  onDragOver={(event) => {
+                    if (isTwinEditMode || !board || !onReorderLayer || !dragId.current) return
+                    if (!canDropBoardLayer(layers, dragId.current, null, "before")) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = "move"
+                    setDropTarget((cur) =>
+                      cur?.id === "__root__" && cur.position === "before"
+                        ? cur
+                        : { id: "__root__", position: "before" },
+                    )
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      event.relatedTarget instanceof Node &&
+                      event.currentTarget.contains(event.relatedTarget)
+                    ) {
+                      return
+                    }
+                    setDropTarget((cur) => (cur?.id === "__root__" ? null : cur))
+                  }}
+                  onDrop={(event) => {
+                    if (isTwinEditMode || !board || !onReorderLayer || !dragId.current) return
+                    const srcId = dragId.current
+                    event.preventDefault()
+                    onReorderLayer(srcId, null, "before")
+                    finishDrag()
+                  }}
                   className={cn(
-                    "flex h-7 items-center gap-1 px-2 transition-colors",
+                    "relative flex h-7 items-center gap-1 px-2 transition-colors",
                     rootSelected
                       ? "bg-primary text-primary-foreground"
-                      : "text-card-foreground hover:bg-secondary"
+                      : "text-card-foreground hover:bg-secondary",
+                    dropTarget?.id === "__root__" && "ring-1 ring-primary ring-inset",
                   )}
                 >
+                  {dropTarget?.id === "__root__" && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-1 bottom-0 left-3 h-0.5 bg-primary"
+                    />
+                  )}
                   {(isTwinEditMode || layers.length > 0) ? (
                     <button
                       type="button"
@@ -5029,7 +5127,10 @@ export function LayerList({
                 const { layer, index } = node
                 const name = displayName(layer, index)
                 const isSelected = selectedSet.has(layer.id)
-                const isDropTarget = dropTarget === layer.id
+                const activeDropPosition =
+                  dropTarget?.id === layer.id ? dropTarget.position : null
+                const isDropTarget = activeDropPosition !== null
+                const isGroupPanelRow = board && isBoardGroupPanel(layer)
                 const isTop = index === layers.length - 1
                 const isBottom = index === 0
                 const effectiveHidden = effectiveStates.get(layer.id)?.hidden ?? Boolean(layer.hidden)
@@ -5094,7 +5195,11 @@ export function LayerList({
                         aria-expanded={hasVisibleChildren ? isNodeExpanded : undefined}
                         aria-selected={isSelected}
                         data-selected={isSelected || undefined}
+                        data-layer-id={layer.id}
+                        data-parent-id={parentIdById.get(layer.id) ?? ""}
+                        data-group-panel={isGroupPanelRow || undefined}
                         data-drop-target={isDropTarget || undefined}
+                        data-drop-position={activeDropPosition ?? undefined}
                         onContextMenu={() => {
                           if (!disabled && !selectedSet.has(layer.id)) applySelection([layer.id])
                         }}
@@ -5106,18 +5211,71 @@ export function LayerList({
                           event.dataTransfer.setData("text/plain", layer.id)
                         }}
                         onDragOver={(event) => {
-                          if (!dragId.current || dragId.current === layer.id) return
+                          const srcId = dragId.current
+                          if (!srcId || srcId === layer.id) return
+                          const rect = event.currentTarget.getBoundingClientRect()
+                          const relY = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5
+                          let position: BoardLayerDropPosition
+                          if (board && onReorderLayer && isGroupPanelRow) {
+                            position = relY < 0.25 ? "before" : relY > 0.75 ? "after" : "inside"
+                          } else {
+                            position = relY < 0.5 ? "before" : "after"
+                          }
+                          if (board && onReorderLayer && !canDropBoardLayer(layers, srcId, layer.id, position)) {
+                            setDropTarget((cur) => (cur?.id === layer.id ? null : cur))
+                            return
+                          }
                           event.preventDefault()
                           event.dataTransfer.dropEffect = "move"
-                          setDropTarget(layer.id)
+                          setDropTarget((cur) =>
+                            cur?.id === layer.id && cur.position === position
+                              ? cur
+                              : { id: layer.id, position },
+                          )
                         }}
-                        onDragLeave={() => {
-                          setDropTarget((current) => (current === layer.id ? null : current))
+                        onDragLeave={(event) => {
+                          if (
+                            event.relatedTarget instanceof Node &&
+                            event.currentTarget.contains(event.relatedTarget)
+                          ) {
+                            return
+                          }
+                          setDropTarget((current) => (current?.id === layer.id ? null : current))
                         }}
                         onDrop={(event) => {
-                          if (!dragId.current) return
+                          const srcId = dragId.current
+                          if (!srcId) return
                           event.preventDefault()
-                          onMove(dragId.current, index)
+                          let pos: BoardLayerDropPosition
+                          if (dropTarget?.id === layer.id) {
+                            pos = dropTarget.position
+                          } else {
+                            const rect = event.currentTarget.getBoundingClientRect()
+                            if (rect.height > 0 && event.clientY > 0) {
+                              const relY = (event.clientY - rect.top) / rect.height
+                              pos = isGroupPanelRow
+                                ? relY < 0.25
+                                  ? "before"
+                                  : relY > 0.75
+                                    ? "after"
+                                    : "inside"
+                                : relY < 0.5
+                                  ? "before"
+                                  : "after"
+                            } else {
+                              pos = isGroupPanelRow ? "inside" : "before"
+                            }
+                          }
+                          if (board && onReorderLayer) {
+                            if (canDropBoardLayer(layers, srcId, layer.id, pos)) {
+                              onReorderLayer(srcId, layer.id, pos)
+                              if (pos === "inside") {
+                                toggleNodeExpanded(layer.id, true)
+                              }
+                            }
+                          } else {
+                            onMove(srcId, index)
+                          }
                           finishDrag()
                         }}
                         onDragEnd={finishDrag}
@@ -5126,13 +5284,29 @@ export function LayerList({
                           isSelected
                             ? "bg-primary text-primary-foreground"
                             : "text-card-foreground hover:bg-secondary",
+                          activeDropPosition === "inside" &&
+                            "bg-primary/15 ring-1 ring-primary ring-inset",
                         )}
                       >
-                        {isDropTarget && (
+                        {(activeDropPosition === "before" || activeDropPosition === "after") && (
                           <span
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-1 top-0 h-0.5 bg-primary"
-                          />
+                            style={{ left: 12 + depth * 12 }}
+                            className={cn(
+                              "pointer-events-none absolute right-1 z-10 h-0.5 bg-primary",
+                              activeDropPosition === "before" ? "top-0" : "bottom-0",
+                            )}
+                          >
+                            <span className="absolute -top-[3px] -left-1 size-2 rounded-full bg-primary" />
+                          </span>
+                        )}
+                        {activeDropPosition === "inside" && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute right-2 z-10 rounded-[2px] bg-primary px-1 py-px text-[9px] leading-tight text-primary-foreground"
+                          >
+                            放入分组
+                          </span>
                         )}
 
                         {hasVisibleChildren || enterEditMode ? (
@@ -5184,6 +5358,45 @@ export function LayerList({
                           <span className="size-4 shrink-0" aria-hidden="true" />
                         )}
 
+                        {inlineBoardRename?.id === layer.id ? (
+                          <div className="flex h-full min-w-0 flex-1 items-center gap-1.5">
+                            <LayerIcon
+                              className={cn(
+                                "size-3.5 shrink-0",
+                                isSelected ? "text-primary-foreground" : "text-muted-foreground",
+                              )}
+                              aria-hidden="true"
+                            />
+                            <input
+                              ref={(el) => {
+                                if (el && document.activeElement !== el) {
+                                  el.focus()
+                                  el.select()
+                                }
+                              }}
+                              type="text"
+                              value={inlineBoardRename.draft}
+                              aria-label={`重命名 ${name}`}
+                              className="widget-name-input h-5 min-w-0 flex-1 rounded-[2px] border border-primary bg-background px-1 text-xs text-foreground outline-none"
+                              onClick={(event) => event.stopPropagation()}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                              onChange={(event) =>
+                                setInlineBoardRename({ id: layer.id, draft: event.target.value })
+                              }
+                              onBlur={commitInlineBoardRename}
+                              onKeyDown={(event) => {
+                                event.stopPropagation()
+                                if (event.key === "Enter") {
+                                  event.preventDefault()
+                                  commitInlineBoardRename()
+                                } else if (event.key === "Escape") {
+                                  event.preventDefault()
+                                  setInlineBoardRename(null)
+                                }
+                              }}
+                            />
+                          </div>
+                        ) : (
                         <button
                           type="button"
                           disabled={disabled}
@@ -5205,7 +5418,12 @@ export function LayerList({
                               enterEditMode()
                               return
                             }
-                            if (!effectiveLocked) setRenaming({ id: layer.id, name })
+                            if (effectiveLocked) return
+                            if (board) {
+                              setInlineBoardRename({ id: layer.id, draft: name })
+                            } else {
+                              setRenaming({ id: layer.id, name })
+                            }
                           }}
                           className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none"
                         >
@@ -5220,6 +5438,7 @@ export function LayerList({
                             {name}
                           </span>
                         </button>
+                        )}
 
                         <div
                           className={cn(
@@ -5331,7 +5550,16 @@ export function LayerList({
                       <ContextMenuGroup>
                         <ContextMenuItem
                           disabled={layer.locked}
-                          onSelect={() => setRenaming({ id: layer.id, name })}
+                          onSelect={() => {
+                            if (effectiveLocked) return
+                            if (board) {
+                              window.setTimeout(() => {
+                                setInlineBoardRename({ id: layer.id, draft: name })
+                              }, 0)
+                            } else {
+                              setRenaming({ id: layer.id, name })
+                            }
+                          }}
                         >
                           <Pencil aria-hidden="true" />
                           重命名
@@ -5585,29 +5813,73 @@ export function LayerList({
                       <ContextMenuSeparator />
                       <ContextMenuGroup>
                         <ContextMenuItem
-                          disabled={isMultiMenuTarget || isTop || layer.locked}
-                          onSelect={() => onMove(layer.id, layers.length - 1)}
+                          disabled={
+                            isMultiMenuTarget
+                              ? !onMoveMany ||
+                                menuTargetIds.every((id) => effectiveStates.get(id)?.locked ?? Boolean(layerById.get(id)?.locked))
+                              : isTop || layer.locked
+                          }
+                          onSelect={() => {
+                            if (onMoveMany) {
+                              onMoveMany(menuTargetIds, "top")
+                            } else {
+                              onMove(layer.id, layers.length - 1)
+                            }
+                          }}
                         >
                           <ArrowUpToLine aria-hidden="true" />
                           置于顶层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isMultiMenuTarget || isBottom || layer.locked}
-                          onSelect={() => onMove(layer.id, 0)}
+                          disabled={
+                            isMultiMenuTarget
+                              ? !onMoveMany ||
+                                menuTargetIds.every((id) => effectiveStates.get(id)?.locked ?? Boolean(layerById.get(id)?.locked))
+                              : isBottom || layer.locked
+                          }
+                          onSelect={() => {
+                            if (onMoveMany) {
+                              onMoveMany(menuTargetIds, "bottom")
+                            } else {
+                              onMove(layer.id, 0)
+                            }
+                          }}
                         >
                           <ArrowDownToLine aria-hidden="true" />
                           置于底层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isMultiMenuTarget || isTop || layer.locked}
-                          onSelect={() => onMove(layer.id, index + 1)}
+                          disabled={
+                            isMultiMenuTarget
+                              ? !onMoveMany ||
+                                menuTargetIds.every((id) => effectiveStates.get(id)?.locked ?? Boolean(layerById.get(id)?.locked))
+                              : isTop || layer.locked
+                          }
+                          onSelect={() => {
+                            if (onMoveMany) {
+                              onMoveMany(menuTargetIds, "up")
+                            } else {
+                              onMove(layer.id, index + 1)
+                            }
+                          }}
                         >
                           <ArrowUp aria-hidden="true" />
                           上移一层
                         </ContextMenuItem>
                         <ContextMenuItem
-                          disabled={isMultiMenuTarget || isBottom || layer.locked}
-                          onSelect={() => onMove(layer.id, index - 1)}
+                          disabled={
+                            isMultiMenuTarget
+                              ? !onMoveMany ||
+                                menuTargetIds.every((id) => effectiveStates.get(id)?.locked ?? Boolean(layerById.get(id)?.locked))
+                              : isBottom || layer.locked
+                          }
+                          onSelect={() => {
+                            if (onMoveMany) {
+                              onMoveMany(menuTargetIds, "down")
+                            } else {
+                              onMove(layer.id, index - 1)
+                            }
+                          }}
                         >
                           <ArrowDown aria-hidden="true" />
                           下移一层

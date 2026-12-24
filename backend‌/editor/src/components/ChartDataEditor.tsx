@@ -41,7 +41,9 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { SubGroup } from "@/components/inspector/ChartConfigPanel"
-import { InspectorSection, PropertyRow, ValidatedNumberInput } from "@/components/inspector/primitives"
+import { ColorPickerRow, InspectorSection, PropertyRow, ValidatedNumberInput } from "@/components/inspector/primitives"
+import { buildSelectionHighlightColorPatch } from "@/components/inspector/SelectionTransferStyleSection"
+import { DEFAULT_SELECTION_HIGHLIGHT_COLOR } from "@/lib/editorTypes"
 import { normalizeChartDocument } from "@/lib/chartDocuments"
 import type {
   DataColumnSchema,
@@ -764,14 +766,30 @@ export function ChartDataEditor({
         <>
           <PropertyRow label="数据表" disabled={disabled}>
             <Select
-              value={cfg.directSourceId || "$current"}
-              disabled={disabled}
-              onValueChange={(directSourceId) =>
-                onCommit({
-                  ...cfg,
-                  directSourceId: directSourceId === "$current" ? "" : directSourceId,
-                })
+              value={
+                cfg.directSourceId
+                  ? cfg.directTableId
+                    ? `${cfg.directSourceId}:${cfg.directTableId}`
+                    : cfg.directSourceId
+                  : "$current"
               }
+              disabled={disabled}
+              onValueChange={(rawVal) => {
+                if (rawVal === "$current") {
+                  onCommit({ ...cfg, directSourceId: "", directTableId: "" })
+                  return
+                }
+                const colonIdx = rawVal.indexOf(":")
+                if (colonIdx > 0) {
+                  onCommit({
+                    ...cfg,
+                    directSourceId: rawVal.slice(0, colonIdx),
+                    directTableId: rawVal.slice(colonIdx + 1),
+                  })
+                } else {
+                  onCommit({ ...cfg, directSourceId: rawVal, directTableId: "" })
+                }
+              }}
             >
               <SelectTrigger
                 size="sm"
@@ -785,11 +803,25 @@ export function ChartDataEditor({
                   <SelectItem value="$current" className="text-xs">
                     当前组件数据
                   </SelectItem>
-                  {dataSources.map((ds) => (
-                    <SelectItem key={ds.id} value={ds.id} className="text-xs">
-                      {ds.name}
-                    </SelectItem>
-                  ))}
+                  {dataSources.flatMap((ds) => {
+                    const tables = Array.isArray(ds.tables) ? ds.tables : []
+                    if (tables.length > 1) {
+                      return tables.map((tbl) => (
+                        <SelectItem
+                          key={`${ds.id}:${tbl.id}`}
+                          value={`${ds.id}:${tbl.id}`}
+                          className="text-xs"
+                        >
+                          {ds.name} / {tbl.name}
+                        </SelectItem>
+                      ))
+                    }
+                    return [
+                      <SelectItem key={ds.id} value={ds.id} className="text-xs">
+                        {ds.name}
+                      </SelectItem>,
+                    ]
+                  })}
                 </SelectGroup>
               </SelectContent>
             </Select>
@@ -818,7 +850,7 @@ export function ChartDataEditor({
                     请选择...
                   </SelectItem>
                   {(cfg.directSourceId
-                    ? inferColumnsMeta(getRowsForSource(cfg.directSourceId)).columns
+                    ? inferColumnsMeta(getRowsForSource(cfg.directSourceId, cfg.directTableId || undefined)).columns
                     : columnNames
                   ).map((col) => (
                     <SelectItem key={col} value={col} className="text-xs">
@@ -896,10 +928,13 @@ export function ChartDataEditor({
     const cols = meta.columns
     if (cols.length === 0) return {}
     const nonNumCols = cols.filter((c) => meta.columnTypes[c] !== "number")
-    const numCols = cols.filter((c) => meta.columnTypes[c] === "number")
+    const numColsRaw = cols.filter((c) => meta.columnTypes[c] === "number")
+    const nonPkNumCols = numColsRaw.filter((c) => !/^_?id$/i.test(c))
+    const numCols = nonPkNumCols.length > 0 ? nonPkNumCols : numColsRaw
     let needsRemap = false
     const nextBindings: Record<string, SlotBindingItem[]> = {}
     let usedNum = 0
+    let usedNonNum = 0
     for (const slot of schema.slots) {
       const cur = slotBindings[slot.key] ?? []
       const validCur = cur.filter((b) => cols.includes(b.field))
@@ -913,10 +948,13 @@ export function ChartDataEditor({
       }
       needsRemap = true
       if (!slot.numeric) {
-        const picked =
-          ["name", "category", "分类", "label", "title"].find((k) => cols.includes(k)) ??
-          nonNumCols[0] ??
-          cols[0]
+        const pool = nonNumCols.length > 0 ? nonNumCols : cols
+        const preferred =
+          usedNonNum === 0
+            ? ["name", "category", "分类", "label", "title"].find((k) => cols.includes(k))
+            : undefined
+        const picked = preferred ?? pool[usedNonNum] ?? pool[usedNonNum % pool.length]
+        usedNonNum += 1
         nextBindings[slot.key] = picked ? [{ field: picked, aggregation: "none" }] : []
       } else if (slot.key === "value" && slot.multi) {
         const pool =
@@ -947,11 +985,16 @@ export function ChartDataEditor({
         (typeof chartData.publicSourceId === "string" && chartData.publicSourceId) ||
         dataSources[0]?.id ||
         ""
+      const preservedTableId =
+        firstId && firstId === chartData.publicSourceId && typeof chartData.publicTableId === "string"
+          ? chartData.publicTableId
+          : ""
       const autoPatch = firstId ? computeAutoMappedBindingsPatch(getRowsForSource(firstId)) : {}
       patchChartData({
         sourceMode: "public",
         dataSourceMode: "public",
         ...(firstId ? { publicSourceId: firstId } : {}),
+        ...(preservedTableId ? { publicTableId: preservedTableId } : {}),
         ...autoPatch,
       })
     } else {
@@ -1550,12 +1593,212 @@ export function ChartDataEditor({
                           </PopoverContent>
                         </Popover>
                       </PropertyRow>
+                      <PropertyRow label="字段匹配" disabled={linkageDisabled}>
+                        <Select
+                          value={
+                            linkageCfg.matchMode === "auto" ||
+                            linkageCfg.matchMode === "sameSource" ||
+                            linkageCfg.matchMode === "crossSource"
+                              ? linkageCfg.matchMode
+                              : "auto"
+                          }
+                          disabled={linkageDisabled}
+                          onValueChange={(v) =>
+                            patchChartData({
+                              linkage: {
+                                ...linkageCfg,
+                                advancedEnabled: true,
+                                matchMode: v as "auto" | "sameSource" | "crossSource",
+                              },
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label="联动字段匹配模式"
+                            className="h-6 min-w-0 flex-1 rounded-[2px] text-xs data-[size=sm]:h-6"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="auto" className="text-xs">自动（优先同源）</SelectItem>
+                              <SelectItem value="sameSource" className="text-xs">仅同数据源匹配</SelectItem>
+                              <SelectItem value="crossSource" className="text-xs">跨源同名字段匹配</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </PropertyRow>
                     </SubGroup>
                   ) : null}
+                  <p className="px-0.5 text-[10px] leading-snug text-muted-foreground">
+                    数据联动会按点击项筛选目标组件的数据行；若仅需同步高亮选中态请使用下方「选中传递」。
+                  </p>
                 </>
               )
             })()}
           </div>
+        </InspectorSection>
+
+        {/* 3b. 选中传递 (DEF-LINK-01) */}
+        <InspectorSection
+          title="选中传递"
+          open={openSections.selectionPass ?? false}
+          onOpenChange={(open) => toggleSection("selectionPass", open)}
+          onReset={() => patchChartData({ selectionPass: {} })}
+        >
+          {(() => {
+            const rawSelPass = chartData.selectionPass
+            const selPass = (
+              rawSelPass && typeof rawSelPass === "object" && !Array.isArray(rawSelPass)
+                ? rawSelPass
+                : {}
+            ) as Record<string, unknown>
+            const selOut = Boolean(selPass.selectionOut ?? selPass.enabled)
+            const selIn = Boolean(selPass.selectionIn ?? selPass.enabled)
+            const selMode = (typeof selPass.mode === "string" ? selPass.mode : "all") as "all" | "include" | "exclude"
+            const selElements = Array.isArray(selPass.elements)
+              ? selPass.elements.filter((id): id is string => typeof id === "string")
+              : []
+            const selParam = typeof selPass.paramName === "string" ? selPass.paramName : ""
+            const selField = typeof selPass.field === "string" ? selPass.field : ""
+            const selHighlight =
+              (typeof layer.widgetConfig?.selectionHighlightColor === "string" &&
+                layer.widgetConfig.selectionHighlightColor.trim()) ||
+              (typeof selPass.highlightColor === "string" && selPass.highlightColor.trim()) ||
+              ""
+            const patchSelPass = (patch: Record<string, unknown>) =>
+              patchChartData({
+                selectionPass: {
+                  ...selPass,
+                  ...patch,
+                },
+              })
+            return (
+              <div className="panel-body">
+                <p className="px-0.5 text-[10px] leading-snug text-muted-foreground">
+                  仅同步目标组件的高亮/激活态（不删减数据行），点击已选中项可撤回。
+                </p>
+                <PropertyRow label="传递选中给其他组件" switchRow disabled={disabled}>
+                  <Switch
+                    size="sm"
+                    checked={selOut}
+                    disabled={disabled}
+                    aria-label="传递选中给其他组件"
+                    onCheckedChange={(checked) => patchSelPass({ selectionOut: checked, enabled: checked || selIn })}
+                  />
+                </PropertyRow>
+                <PropertyRow label="接收其他组件选中" switchRow disabled={disabled}>
+                  <Switch
+                    size="sm"
+                    checked={selIn}
+                    disabled={disabled}
+                    aria-label="接收其他组件选中"
+                    onCheckedChange={(checked) => patchSelPass({ selectionIn: checked, enabled: selOut || checked })}
+                  />
+                </PropertyRow>
+                {(selOut || selIn) && (
+                  <>
+                    <PropertyRow label="传递模式" disabled={disabled}>
+                      <Select
+                        value={selMode}
+                        disabled={disabled}
+                        onValueChange={(v) => patchSelPass({ mode: v })}
+                      >
+                        <SelectTrigger size="sm" aria-label="选中传递模式" className="h-6 min-w-0 flex-1 rounded-[2px] text-xs data-[size=sm]:h-6">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="all" className="text-xs">全部组件</SelectItem>
+                            <SelectItem value="include" className="text-xs">白名单模式</SelectItem>
+                            <SelectItem value="exclude" className="text-xs">黑名单模式</SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </PropertyRow>
+                    {selMode !== "all" && (
+                      <PropertyRow label="组件名单" disabled={disabled}>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              aria-label="选中传递组件名单"
+                              className="flex h-6 min-w-0 flex-1 items-center justify-between rounded-[2px] border border-[#383b42] bg-[#161719] px-2 text-xs text-foreground"
+                            >
+                              <span className="truncate">
+                                {selElements.length > 0 ? `已选 ${selElements.length} 个组件` : "请选择..."}
+                              </span>
+                              <ChevronDown className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent align="end" className="w-52 p-1.5">
+                            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                              {otherChartLayers.map((target) => {
+                                const checked = selElements.includes(target.id)
+                                return (
+                                  <label key={target.id} className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-muted">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={(e) => {
+                                        const next = e.target.checked
+                                          ? [...selElements, target.id]
+                                          : selElements.filter((id) => id !== target.id)
+                                        patchSelPass({ elements: next })
+                                      }}
+                                    />
+                                    <span className="truncate">{target.name ?? target.id}</span>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      </PropertyRow>
+                    )}
+                    <PropertyRow label="选中字段" disabled={disabled}>
+                      <Input
+                        value={selField}
+                        disabled={disabled}
+                        aria-label="选中传递字段"
+                        placeholder="如 name"
+                        className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
+                        onChange={(e) => patchSelPass({ field: e.target.value })}
+                      />
+                    </PropertyRow>
+                    <PropertyRow label="写入参数" disabled={disabled}>
+                      <Input
+                        value={selParam}
+                        disabled={disabled}
+                        aria-label="选中传递参数名"
+                        placeholder="可选项目参数名"
+                        className="h-6 min-w-0 flex-1 rounded-[2px] px-1.5 text-xs"
+                        onChange={(e) => patchSelPass({ paramName: e.target.value })}
+                      />
+                    </PropertyRow>
+                    {selIn && (
+                      <ColorPickerRow
+                        id={`chart-sel-highlight-${layer.id}`}
+                        label="高亮颜色"
+                        value={selHighlight || DEFAULT_SELECTION_HIGHLIGHT_COLOR}
+                        fallbackHex={DEFAULT_SELECTION_HIGHLIGHT_COLOR}
+                        disabled={disabled}
+                        canReset={Boolean(selHighlight)}
+                        onChange={(hex) =>
+                          onUpdateLayer(layer.id, buildSelectionHighlightColorPatch(layer, hex))
+                        }
+                        onReset={() =>
+                          onUpdateLayer(layer.id, buildSelectionHighlightColorPatch(layer, undefined))
+                        }
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            )
+          })()}
         </InspectorSection>
 
         {/* 4. 数据筛选 */}
@@ -1616,7 +1859,11 @@ export function ChartDataEditor({
                 setDragOverSlotKey(null)
                 const droppedField = e.dataTransfer.getData("text/plain")
                 if (!droppedField || conditionDisabled) return
-                const name = displayColumnName(droppedField)
+                // DEF-CHART-04: preserve raw column name so condition evaluation resolves it reliably.
+                const rawName = droppedField.trim()
+                const name = columnsMeta.some((c) => c.name === rawName)
+                  ? rawName
+                  : displayColumnName(rawName)
                 if (conditionFields.some((cf) => cf.name === name)) return
                 patchChartData({
                   conditionFields: [
@@ -1660,6 +1907,7 @@ export function ChartDataEditor({
                       >
                         <SelectTrigger
                           size="sm"
+                          aria-label={`选择${cf.name}的数据条件`}
                           className="h-5 w-auto gap-0 border-0 bg-transparent px-0.5 text-[10px] text-muted-foreground shadow-none data-[size=sm]:h-5"
                         >
                           <ChevronDown className="size-3" aria-hidden="true" />

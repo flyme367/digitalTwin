@@ -353,12 +353,13 @@ export function ApiConnectorForm({
   onConfirm,
   onCancel,
   onToast,
-}: ConnectorFormProps) {
+  initialRequestTab = "params",
+}: ConnectorFormProps & { initialRequestTab?: string }) {
   const [draft, setDraft] = useState<DataSourceDef>(() =>
     initialSource ? structuredClone(initialSource) : createDefaultSourceForConnector(connectorType, projectId),
   )
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [activeRequestTab, setActiveRequestTab] = useState<string>("params")
+  const [activeRequestTab, setActiveRequestTab] = useState<string>(initialRequestTab)
   const [activeScriptTab, setActiveScriptTab] = useState<"pre" | "post">("pre")
   const [urlError, setUrlError] = useState("")
   const [sending, setSending] = useState(false)
@@ -484,7 +485,16 @@ export function ApiConnectorForm({
           elapsedMs: res.elapsedMs,
           error: res.error,
         })
-        setResponseText(res.rawText || res.error)
+        const trimmedRaw = typeof res.rawText === "string" ? res.rawText.trim() : ""
+        let errorDisplay = trimmedRaw || res.error
+        if (trimmedRaw) {
+          try {
+            errorDisplay = JSON.stringify(JSON.parse(trimmedRaw), null, 2)
+          } catch {
+            errorDisplay = trimmedRaw
+          }
+        }
+        setResponseText(errorDisplay)
         onToast(res.error, "error")
         return false
       }
@@ -953,6 +963,7 @@ export function ApiConnectorForm({
                     let nextAuth: DataSourceAuth = { type: "none" }
                     if (nextType === "basic") nextAuth = { type: "basic", username: "", password: "" }
                     else if (nextType === "bearer") nextAuth = { type: "bearer", token: "" }
+                    else if (nextType === "apiKey") nextAuth = { type: "apiKey", header: "X-API-Key", value: "" }
                     else if (nextType === "jwt") nextAuth = defaultJwtAuth()
                     else if (nextType === "oauth1") nextAuth = defaultOAuth1Auth()
                     setDraft((prev) => ({ ...prev, auth: nextAuth }))
@@ -962,6 +973,7 @@ export function ApiConnectorForm({
                   <option value="none">No Auth</option>
                   <option value="basic">Basic Auth</option>
                   <option value="bearer">Bearer Token</option>
+                  <option value="apiKey">API Key (自定义请求头)</option>
                   <option value="jwt">JWT Bearer</option>
                   <option value="oauth1">OAuth 1.0</option>
                 </select>
@@ -1036,6 +1048,54 @@ export function ApiConnectorForm({
                     placeholder="Bearer Token 或 {{token}}"
                     className="h-7 rounded-[2px] font-mono text-xs"
                   />
+                </div>
+              ) : null}
+
+              {draft.auth?.type === "apiKey" ? (
+                <div className="grid grid-cols-1 gap-2 rounded-[2px] border border-border p-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="api-key-header" className="text-xs">
+                      Header Name
+                    </Label>
+                    <Input
+                      id="api-key-header"
+                      value={draft.auth.header}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          auth: {
+                            type: "apiKey",
+                            header: e.target.value,
+                            value: prev.auth?.type === "apiKey" ? prev.auth.value : "",
+                          },
+                        }))
+                      }
+                      placeholder="X-API-Key"
+                      className="h-7 rounded-[2px] font-mono text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="api-key-value" className="text-xs">
+                      API Key Value
+                    </Label>
+                    <Input
+                      id="api-key-value"
+                      type="password"
+                      value={draft.auth.value}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          auth: {
+                            type: "apiKey",
+                            header: prev.auth?.type === "apiKey" ? prev.auth.header : "X-API-Key",
+                            value: e.target.value,
+                          },
+                        }))
+                      }
+                      placeholder="输入密钥或 {{apiKey}}"
+                      className="h-7 rounded-[2px] font-mono text-xs"
+                    />
+                  </div>
                 </div>
               ) : null}
 

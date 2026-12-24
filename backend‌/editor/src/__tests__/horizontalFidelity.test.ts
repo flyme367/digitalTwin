@@ -18,7 +18,7 @@ function presetSnapshot(label: string, overrides: Record<string, unknown> = {}, 
 }
 
 test("horizontal bubble presets bind the original values, spacing and textures", () => {
-  for (const name of ["琉璃金-条形气泡图1", "春江蓝-条形图气泡1"]) {
+  for (const name of ["琉璃金-条形气泡图1", "春江蓝-条形气泡图1"]) {
     const { snapshot, images } = presetSnapshot(name)
     assert.equal(snapshot.layout(), ChartLayout.HorizontalBubbles)
     assert.deepEqual(Array.from({ length: snapshot.rowsLength() }, (_, index) => snapshot.rows(index)?.values(0)),

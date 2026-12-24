@@ -74,11 +74,6 @@ fn export_white_key() -> egui::Id {
     egui::Id::new("digitaltwin-chart-export-white")
 }
 
-#[cfg(all(feature = "browser", target_arch = "wasm32", target_os = "unknown"))]
-pub(crate) fn set_transparent_surface(context: &egui::Context) {
-    context.data_mut(|data| data.insert_temp(transparent_surface_key(), true));
-}
-
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub(crate) fn set_export_white(context: &egui::Context) {
     context.data_mut(|data| data.insert_temp(export_white_key(), true));

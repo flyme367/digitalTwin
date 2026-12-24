@@ -59,11 +59,25 @@ pub fn prefers_2x_raster_tiles(cfg: &WhaleMap2dConfig, pixels_per_point: f32) ->
         1.0
     };
     let supports_2x = matches!(cfg.imagery_protocol, ImageryProtocol::MapboxMvt)
+        && !is_mapbox_vector_pbf_url(cfg)
         || (matches!(
             cfg.imagery_protocol,
             ImageryProtocol::UrlTemplate | ImageryProtocol::Arcgis | ImageryProtocol::Supermap
         ) && cfg.custom_service_url.contains("{r}"));
     supports_2x && (ppp * res) >= 1.5
+}
+
+/// Returns true when `MapboxMvt` is configured to fetch real `.pbf`/`.mvt` vector tiles rather
+/// than Mapbox Styles raster PNGs (`DEF-MAP2D-07`).
+#[must_use]
+pub fn is_mapbox_vector_pbf_url(cfg: &WhaleMap2dConfig) -> bool {
+    let raw = if !cfg.custom_service_url.trim().is_empty() {
+        cfg.custom_service_url.trim()
+    } else {
+        cfg.mapbox_style_url.trim()
+    };
+    let lower = raw.to_ascii_lowercase();
+    lower.contains(".pbf") || lower.contains(".mvt") || lower.starts_with("mapbox://v4/")
 }
 
 /// Builds the canonical cache key for one tile coordinate + config signature (default DPR 1.0).
@@ -168,33 +182,60 @@ pub fn expand_tile_url_hidpi(
                 cfg.wmts_tile_matrix_set.as_str()
             };
             let tk = url_encode(cfg.tianditu_key.trim());
+            let td_node = (x.wrapping_add(y)) % 8;
             format!(
-                "https://t0.tianditu.gov.cn/{layer}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER={base}&STYLE={style}&TILEMATRIXSET={matrix}&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}"
+                "https://t{td_node}.tianditu.gov.cn/{layer}/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER={base}&STYLE={style}&TILEMATRIXSET={matrix}&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk={tk}"
             )
         }
         ImageryProtocol::MapboxMvt => {
-            let raw_style = if cfg.mapbox_style_url.trim().is_empty() {
-                "mapbox://styles/mapbox/dark-v11"
+            if is_mapbox_vector_pbf_url(cfg) {
+                let raw_vec = if !cfg.custom_service_url.trim().is_empty() {
+                    cfg.custom_service_url.trim()
+                } else {
+                    cfg.mapbox_style_url.trim()
+                };
+                let token = url_encode(cfg.mapbox_access_token.trim());
+                if let Some(tileset_id) = raw_vec.strip_prefix("mapbox://v4/") {
+                    let clean = tileset_id.trim_matches('/');
+                    format!(
+                        "https://api.mapbox.com/v4/{clean}/{z}/{x}/{y}.vector.pbf?access_token={token}"
+                    )
+                } else {
+                    raw_vec
+                        .replace("{z}", &z.to_string())
+                        .replace("{x}", &x.to_string())
+                        .replace("{y}", &y.to_string())
+                        .replace("{token}", &token)
+                }
             } else {
-                cfg.mapbox_style_url.trim()
-            };
-            let style_path = raw_style
-                .strip_prefix("mapbox://styles/")
-                .or_else(|| raw_style.strip_prefix("https://api.mapbox.com/styles/v1/"))
-                .unwrap_or(raw_style);
-            let token = url_encode(cfg.mapbox_access_token.trim());
-            format!(
-                "https://api.mapbox.com/styles/v1/{style_path}/tiles/256/{z}/{x}/{y}{retina_suffix}?access_token={token}"
-            )
+                let raw_style = if cfg.mapbox_style_url.trim().is_empty() {
+                    "mapbox://styles/mapbox/dark-v11"
+                } else {
+                    cfg.mapbox_style_url.trim()
+                };
+                let style_path = raw_style
+                    .strip_prefix("mapbox://styles/")
+                    .or_else(|| raw_style.strip_prefix("https://api.mapbox.com/styles/v1/"))
+                    .unwrap_or(raw_style);
+                let token = url_encode(cfg.mapbox_access_token.trim());
+                format!(
+                    "https://api.mapbox.com/styles/v1/{style_path}/tiles/256/{z}/{x}/{y}{retina_suffix}?access_token={token}"
+                )
+            }
         }
         ImageryProtocol::UrlTemplate | ImageryProtocol::Arcgis | ImageryProtocol::Supermap => {
             let tmpl = cfg.custom_service_url.trim();
             if tmpl.is_empty() {
                 return format!("/api/map2d/tile/{}/{z}/{x}/{y}", cfg.theme.api_slug());
             }
-            tmpl.replace("{z}", &z.to_string())
+            let sub = ["a", "b", "c"][((x.wrapping_add(y)) % 3) as usize];
+            tmpl.replace("{s}", sub)
+                .replace("{z}", &z.to_string())
+                .replace("{level}", &z.to_string())
                 .replace("{x}", &x.to_string())
+                .replace("{col}", &x.to_string())
                 .replace("{y}", &y.to_string())
+                .replace("{row}", &y.to_string())
                 .replace("{-y}", &rev_y.to_string())
                 .replace("{r}", retina_suffix)
                 .replace("{token}", &url_encode(cfg.tianditu_key.trim()))
@@ -569,4 +610,40 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
     hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expands_mapbox_mvt_pbf_without_2x_and_preserves_styles_raster() {
+        let pbf_cfg = WhaleMap2dConfig {
+            imagery_protocol: ImageryProtocol::MapboxMvt,
+            mapbox_style_url: "mapbox://v4/mapbox.mapbox-streets-v8".to_owned(),
+            mapbox_access_token: "tok".to_owned(),
+            ..Default::default()
+        };
+        assert!(!prefers_2x_raster_tiles(&pbf_cfg, 2.0));
+        let pbf_url = expand_tile_url_hidpi(&pbf_cfg, 4, 13, 6, 2.0);
+        assert!(pbf_url.contains(".vector.pbf"), "expected pbf url, got {pbf_url}");
+        assert!(!pbf_url.contains("%402x") && !pbf_url.contains("@2x"));
+
+        let custom_pbf = WhaleMap2dConfig {
+            imagery_protocol: ImageryProtocol::MapboxMvt,
+            custom_service_url: "https://tiles.example.com/{z}/{x}/{y}.pbf".to_owned(),
+            ..Default::default()
+        };
+        let custom_url = expand_tile_url_hidpi(&custom_pbf, 5, 10, 12, 2.0);
+        assert!(custom_url.contains("5%2F10%2F12.pbf") || custom_url.contains("5/10/12.pbf"));
+
+        let style_cfg = WhaleMap2dConfig {
+            imagery_protocol: ImageryProtocol::MapboxMvt,
+            mapbox_style_url: "mapbox://styles/mapbox/dark-v11".to_owned(),
+            ..Default::default()
+        };
+        assert!(prefers_2x_raster_tiles(&style_cfg, 2.0));
+        let style_url = expand_tile_url_hidpi(&style_cfg, 5, 10, 12, 2.0);
+        assert!(style_url.contains("tiles%2F256%2F5%2F10%2F12%402x") || style_url.contains("/tiles/256/5/10/12@2x"));
+    }
 }

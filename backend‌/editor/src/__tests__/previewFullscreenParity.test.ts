@@ -224,6 +224,20 @@ describe("Preview fullscreen & responsive layout parity", () => {
       ),
       "contain",
     )
+    // Saving a layout with shared views or readouts must not warp its controls on a narrow host.
+    const contain = { displayMode: "contain" as const, widthPx: 1920, heightPx: 1080 }
+    const overlays: Partial<EditableLayer>[] = [
+      { widgetConfig: { sceneViews: [{ id: "all", name: "全览", panels: [], nodes: [] }] } },
+      { twinScene: { view: "scene", cuboids: [], dataBindings: [
+        { id: "read", targetNodeId: "meter", mode: "space", fieldMap: { readingMode: "source" } },
+      ] } },
+    ]
+    for (const overlay of overlays) {
+      const authored = { ...twinScene, cuboids: [{ ...unconfiguredWhaleTwin, ...overlay }] }
+      assert.equal(resolvePreviewDisplayMode(authored, contain, null), "contain")
+      assert.equal(resolvePreviewDisplayMode(authored, contain, "stretch"), "stretch")
+      assert.equal(resolvePreviewDisplayMode(authored, { ...contain, displayMode: "cover" }, null), "cover")
+    }
     // Pure 2D board explicitly configured as "contain" remains "contain"
     assert.equal(isFullBleedWhaleTwinBoard(pure2dScene, 1920, 1080), false)
     assert.equal(

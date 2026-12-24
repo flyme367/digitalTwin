@@ -15,14 +15,14 @@ import {
   Twin3DCategoryIcon,
   Twin3DResourceThumbSvg,
 } from "@/components/Twin3DMenuIcons"
+import { type Twin3DCategoryId } from "@/lib/editorTypes"
 import {
   TWIN_3D_CATEGORIES,
   TWIN_3D_CATEGORY_TREE,
   TWIN_3D_PRESETS,
   getTwin3DSecondaryCategories,
   getTwin3DTertiaryTags,
-  type Twin3DCategoryId,
-} from "@/lib/editorTypes"
+} from "@/lib/twin3dCatalog"
 
 const noop = () => {}
 const editorRoot = path.resolve(import.meta.dirname, "../..")
@@ -30,14 +30,14 @@ const kitsAssetsDir = path.resolve(editorRoot, "../kits/assets")
 const kitsModelLibDir = path.resolve(editorRoot, "../kits/modellib")
 
 describe("Shanhaibi 3D Editor Menu Styling, Content & Multi-Level Categories Parity", () => {
-  it("defines exact 8 primary categories and 56 secondary categories for 3D editor menu", () => {
+  it("defines 8 primary categories and 57 secondary categories including the station library", () => {
     assert.deepEqual(
       TWIN_3D_CATEGORIES.map((c) => c.label),
       ["全部", "模型", "GIS", "地表", "标绘", "材质", "动效", "场景"],
     )
 
     const expectedCounts: Record<Exclude<Twin3DCategoryId, "all">, number> = {
-      model: 25,
+      model: 26,
       gis: 4,
       terrain: 2,
       marker: 9,
@@ -52,7 +52,7 @@ describe("Shanhaibi 3D Editor Menu Styling, Content & Multi-Level Categories Par
       assert.equal(list.length, expected, `Expected ${expected} secondary categories under ${catId}`)
       totalSecondary += list.length
     }
-    assert.equal(totalSecondary, 56)
+    assert.equal(totalSecondary, 57)
 
     const modelSubs = TWIN_3D_CATEGORY_TREE.model
     assert.equal(modelSubs[0]?.label, "导入模型")
@@ -74,6 +74,7 @@ describe("Shanhaibi 3D Editor Menu Styling, Content & Multi-Level Categories Par
         "人和动物",
         "环境",
         "3D地图",
+        "燃气场站",
         "商品样品",
         "精灵图",
         "全景天空",
@@ -94,7 +95,7 @@ describe("Shanhaibi 3D Editor Menu Styling, Content & Multi-Level Categories Par
     )
   })
 
-  it("populates every secondary category and all 18 tertiary-tagged subcategories with insertable presets", () => {
+  it("populates every secondary category and all 19 tertiary-tagged subcategories with insertable presets", () => {
     let taggedSubCount = 0
     for (const cat of TWIN_3D_CATEGORIES) {
       if (cat.id === "all") continue
@@ -138,7 +139,7 @@ describe("Shanhaibi 3D Editor Menu Styling, Content & Multi-Level Categories Par
         }
       }
     }
-    assert.equal(taggedSubCount, 18)
+    assert.equal(taggedSubCount, 19)
   })
 
   it("matches all 7 add-mold dashed action labels, unique preset IDs, and disk existence for all /kits/assets and /kits/modellib files", () => {

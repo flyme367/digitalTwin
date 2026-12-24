@@ -5,7 +5,10 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { Rgba, RgbaT } from './rgba.js';
 import { TextAlign } from './text-align.js';
+import { TextReportCellStyle, TextReportCellStyleT } from './text-report-cell-style.js';
+import { TextReportMerge, TextReportMergeT } from './text-report-merge.js';
 import { TextRow, TextRowT } from './text-row.js';
 import { TextWord, TextWordT } from './text-word.js';
 
@@ -170,8 +173,403 @@ coverMediaKey(optionalEncoding?:any):string|Uint8Array|null {
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
+fontFamily():string|null
+fontFamily(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+fontFamily(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 44);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+fontSpacing():number {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+fontIndent():number {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+italic():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+textOverflow():string|null
+textOverflow(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+textOverflow(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 52);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+vAlign():string|null
+vAlign(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+vAlign(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 54);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+glowColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 56);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+glowBlur():number {
+  const offset = this.bb!.__offset(this.bb_pos, 58);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+glowOffsetX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 60);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+glowOffsetY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 62);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+shadowColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 64);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+shadowBlur():number {
+  const offset = this.bb!.__offset(this.bb_pos, 66);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+shadowOffsetX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 68);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+shadowOffsetY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 70);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+playAnimation():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 72);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+animationType():string|null
+animationType(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+animationType(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 74);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+animationDurationSec():number {
+  const offset = this.bb!.__offset(this.bb_pos, 76);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+animationDelaySec():number {
+  const offset = this.bb!.__offset(this.bb_pos, 78);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+animationLoop():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 80);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : true;
+}
+
+lineHeight():number {
+  const offset = this.bb!.__offset(this.bb_pos, 82);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+textColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 84);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+titleColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 86);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+titleFontSize():number {
+  const offset = this.bb!.__offset(this.bb_pos, 88);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+unitColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 90);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+unitFontSize():number {
+  const offset = this.bb!.__offset(this.bb_pos, 92);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+unitPosition():string|null
+unitPosition(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+unitPosition(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 94);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+numberGrouping():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 96);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+numberDecimals():number {
+  const offset = this.bb!.__offset(this.bb_pos, 98);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : -1;
+}
+
+numberPrefix():string|null
+numberPrefix(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+numberPrefix(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 100);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+numberSuffix():string|null
+numberSuffix(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+numberSuffix(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 102);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+trendUpColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 104);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+trendFlatColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 106);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+trendDownColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 108);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+trendUpIcon():string|null
+trendUpIcon(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+trendUpIcon(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 110);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+trendFlatIcon():string|null
+trendFlatIcon(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+trendFlatIcon(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 112);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+trendDownIcon():string|null
+trendDownIcon(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+trendDownIcon(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 114);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+tableIndexHeader():string|null
+tableIndexHeader(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+tableIndexHeader(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 116);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+tableIndexStart():number {
+  const offset = this.bb!.__offset(this.bb_pos, 118);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 1;
+}
+
+tableIndexWidth():number {
+  const offset = this.bb!.__offset(this.bb_pos, 120);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+tableHeaderBg(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 122);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableHeaderColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 124);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableRowBg(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 126);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableOddRowBg(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 128);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableRowColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 130);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableBorderColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 132);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+tableShowGrid():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 134);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+tableShowSummary():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 136);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+tableSummaryLabel():string|null
+tableSummaryLabel(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+tableSummaryLabel(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 138);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+tableShowCheckbox():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 140);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+tableActionLabel():string|null
+tableActionLabel(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+tableActionLabel(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 142);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+tablePageSize():number {
+  const offset = this.bb!.__offset(this.bb_pos, 144);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+tableCurrentPage():number {
+  const offset = this.bb!.__offset(this.bb_pos, 146);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+tableColAligns(index: number):TextAlign|null {
+  const offset = this.bb!.__offset(this.bb_pos, 148);
+  return offset ? this.bb!.readUint8(this.bb!.__vector(this.bb_pos + offset) + index) : null;
+}
+
+tableColAlignsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 148);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+tableColAlignsArray():Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 148);
+  return offset ? new Uint8Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+reportMerges(index: number, obj?:TextReportMerge):TextReportMerge|null {
+  const offset = this.bb!.__offset(this.bb_pos, 150);
+  return offset ? (obj || new TextReportMerge()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+reportMergesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 150);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+reportCellStyles(index: number, obj?:TextReportCellStyle):TextReportCellStyle|null {
+  const offset = this.bb!.__offset(this.bb_pos, 152);
+  return offset ? (obj || new TextReportCellStyle()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+reportCellStylesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 152);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+cloudColors(index: number, obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 154);
+  return offset ? (obj || new Rgba()).__init(this.bb!.__vector(this.bb_pos + offset) + index * 4, this.bb!) : null;
+}
+
+cloudColorsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 154);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+cloudShape():string|null
+cloudShape(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+cloudShape(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 156);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+cloudPadding():number {
+  const offset = this.bb!.__offset(this.bb_pos, 158);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+cloudShowTooltip():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 160);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : true;
+}
+
+cloudAngleMode():string|null
+cloudAngleMode(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+cloudAngleMode(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 162);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+flipCardBg(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 164);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+flipCardBorder(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 166);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+flipCardRadius():number {
+  const offset = this.bb!.__offset(this.bb_pos, 168);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+flipCardGap():number {
+  const offset = this.bb!.__offset(this.bb_pos, 170);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+flipAnimDurationMs():number {
+  const offset = this.bb!.__offset(this.bb_pos, 172);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 350;
+}
+
+flipShowCard():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 174);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : true;
+}
+
+tableActiveRow():number {
+  const offset = this.bb!.__offset(this.bb_pos, 176);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : -1;
+}
+
+selectionHighlightColor(obj?:Rgba):Rgba|null {
+  const offset = this.bb!.__offset(this.bb_pos, 178);
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
 static startWidgetConfig(builder:flatbuffers.Builder) {
-  builder.startObject(20);
+  builder.startObject(88);
 }
 
 static addTitle(builder:flatbuffers.Builder, titleOffset:flatbuffers.Offset) {
@@ -302,35 +700,323 @@ static addCoverMediaKey(builder:flatbuffers.Builder, coverMediaKeyOffset:flatbuf
   builder.addFieldOffset(19, coverMediaKeyOffset, 0);
 }
 
+static addFontFamily(builder:flatbuffers.Builder, fontFamilyOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(20, fontFamilyOffset, 0);
+}
+
+static addFontSpacing(builder:flatbuffers.Builder, fontSpacing:number) {
+  builder.addFieldFloat32(21, fontSpacing, 0.0);
+}
+
+static addFontIndent(builder:flatbuffers.Builder, fontIndent:number) {
+  builder.addFieldFloat32(22, fontIndent, 0.0);
+}
+
+static addItalic(builder:flatbuffers.Builder, italic:boolean) {
+  builder.addFieldInt8(23, +italic, +false);
+}
+
+static addTextOverflow(builder:flatbuffers.Builder, textOverflowOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(24, textOverflowOffset, 0);
+}
+
+static addVAlign(builder:flatbuffers.Builder, vAlignOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(25, vAlignOffset, 0);
+}
+
+static addGlowColor(builder:flatbuffers.Builder, glowColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(26, glowColorOffset, 0);
+}
+
+static addGlowBlur(builder:flatbuffers.Builder, glowBlur:number) {
+  builder.addFieldFloat32(27, glowBlur, 0.0);
+}
+
+static addGlowOffsetX(builder:flatbuffers.Builder, glowOffsetX:number) {
+  builder.addFieldFloat32(28, glowOffsetX, 0.0);
+}
+
+static addGlowOffsetY(builder:flatbuffers.Builder, glowOffsetY:number) {
+  builder.addFieldFloat32(29, glowOffsetY, 0.0);
+}
+
+static addShadowColor(builder:flatbuffers.Builder, shadowColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(30, shadowColorOffset, 0);
+}
+
+static addShadowBlur(builder:flatbuffers.Builder, shadowBlur:number) {
+  builder.addFieldFloat32(31, shadowBlur, 0.0);
+}
+
+static addShadowOffsetX(builder:flatbuffers.Builder, shadowOffsetX:number) {
+  builder.addFieldFloat32(32, shadowOffsetX, 0.0);
+}
+
+static addShadowOffsetY(builder:flatbuffers.Builder, shadowOffsetY:number) {
+  builder.addFieldFloat32(33, shadowOffsetY, 0.0);
+}
+
+static addPlayAnimation(builder:flatbuffers.Builder, playAnimation:boolean) {
+  builder.addFieldInt8(34, +playAnimation, +false);
+}
+
+static addAnimationType(builder:flatbuffers.Builder, animationTypeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(35, animationTypeOffset, 0);
+}
+
+static addAnimationDurationSec(builder:flatbuffers.Builder, animationDurationSec:number) {
+  builder.addFieldFloat32(36, animationDurationSec, 0.0);
+}
+
+static addAnimationDelaySec(builder:flatbuffers.Builder, animationDelaySec:number) {
+  builder.addFieldFloat32(37, animationDelaySec, 0.0);
+}
+
+static addAnimationLoop(builder:flatbuffers.Builder, animationLoop:boolean) {
+  builder.addFieldInt8(38, +animationLoop, +true);
+}
+
+static addLineHeight(builder:flatbuffers.Builder, lineHeight:number) {
+  builder.addFieldFloat32(39, lineHeight, 0.0);
+}
+
+static addTextColor(builder:flatbuffers.Builder, textColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(40, textColorOffset, 0);
+}
+
+static addTitleColor(builder:flatbuffers.Builder, titleColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(41, titleColorOffset, 0);
+}
+
+static addTitleFontSize(builder:flatbuffers.Builder, titleFontSize:number) {
+  builder.addFieldFloat32(42, titleFontSize, 0.0);
+}
+
+static addUnitColor(builder:flatbuffers.Builder, unitColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(43, unitColorOffset, 0);
+}
+
+static addUnitFontSize(builder:flatbuffers.Builder, unitFontSize:number) {
+  builder.addFieldFloat32(44, unitFontSize, 0.0);
+}
+
+static addUnitPosition(builder:flatbuffers.Builder, unitPositionOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(45, unitPositionOffset, 0);
+}
+
+static addNumberGrouping(builder:flatbuffers.Builder, numberGrouping:boolean) {
+  builder.addFieldInt8(46, +numberGrouping, +false);
+}
+
+static addNumberDecimals(builder:flatbuffers.Builder, numberDecimals:number) {
+  builder.addFieldInt32(47, numberDecimals, -1);
+}
+
+static addNumberPrefix(builder:flatbuffers.Builder, numberPrefixOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(48, numberPrefixOffset, 0);
+}
+
+static addNumberSuffix(builder:flatbuffers.Builder, numberSuffixOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(49, numberSuffixOffset, 0);
+}
+
+static addTrendUpColor(builder:flatbuffers.Builder, trendUpColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(50, trendUpColorOffset, 0);
+}
+
+static addTrendFlatColor(builder:flatbuffers.Builder, trendFlatColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(51, trendFlatColorOffset, 0);
+}
+
+static addTrendDownColor(builder:flatbuffers.Builder, trendDownColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(52, trendDownColorOffset, 0);
+}
+
+static addTrendUpIcon(builder:flatbuffers.Builder, trendUpIconOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(53, trendUpIconOffset, 0);
+}
+
+static addTrendFlatIcon(builder:flatbuffers.Builder, trendFlatIconOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(54, trendFlatIconOffset, 0);
+}
+
+static addTrendDownIcon(builder:flatbuffers.Builder, trendDownIconOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(55, trendDownIconOffset, 0);
+}
+
+static addTableIndexHeader(builder:flatbuffers.Builder, tableIndexHeaderOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(56, tableIndexHeaderOffset, 0);
+}
+
+static addTableIndexStart(builder:flatbuffers.Builder, tableIndexStart:number) {
+  builder.addFieldInt32(57, tableIndexStart, 1);
+}
+
+static addTableIndexWidth(builder:flatbuffers.Builder, tableIndexWidth:number) {
+  builder.addFieldFloat32(58, tableIndexWidth, 0.0);
+}
+
+static addTableHeaderBg(builder:flatbuffers.Builder, tableHeaderBgOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(59, tableHeaderBgOffset, 0);
+}
+
+static addTableHeaderColor(builder:flatbuffers.Builder, tableHeaderColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(60, tableHeaderColorOffset, 0);
+}
+
+static addTableRowBg(builder:flatbuffers.Builder, tableRowBgOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(61, tableRowBgOffset, 0);
+}
+
+static addTableOddRowBg(builder:flatbuffers.Builder, tableOddRowBgOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(62, tableOddRowBgOffset, 0);
+}
+
+static addTableRowColor(builder:flatbuffers.Builder, tableRowColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(63, tableRowColorOffset, 0);
+}
+
+static addTableBorderColor(builder:flatbuffers.Builder, tableBorderColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(64, tableBorderColorOffset, 0);
+}
+
+static addTableShowGrid(builder:flatbuffers.Builder, tableShowGrid:boolean) {
+  builder.addFieldInt8(65, +tableShowGrid, +false);
+}
+
+static addTableShowSummary(builder:flatbuffers.Builder, tableShowSummary:boolean) {
+  builder.addFieldInt8(66, +tableShowSummary, +false);
+}
+
+static addTableSummaryLabel(builder:flatbuffers.Builder, tableSummaryLabelOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(67, tableSummaryLabelOffset, 0);
+}
+
+static addTableShowCheckbox(builder:flatbuffers.Builder, tableShowCheckbox:boolean) {
+  builder.addFieldInt8(68, +tableShowCheckbox, +false);
+}
+
+static addTableActionLabel(builder:flatbuffers.Builder, tableActionLabelOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(69, tableActionLabelOffset, 0);
+}
+
+static addTablePageSize(builder:flatbuffers.Builder, tablePageSize:number) {
+  builder.addFieldInt32(70, tablePageSize, 0);
+}
+
+static addTableCurrentPage(builder:flatbuffers.Builder, tableCurrentPage:number) {
+  builder.addFieldInt32(71, tableCurrentPage, 0);
+}
+
+static addTableColAligns(builder:flatbuffers.Builder, tableColAlignsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(72, tableColAlignsOffset, 0);
+}
+
+static createTableColAlignsVector(builder:flatbuffers.Builder, data:TextAlign[]):flatbuffers.Offset {
+  builder.startVector(1, data.length, 1);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt8(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startTableColAlignsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(1, numElems, 1);
+}
+
+static addReportMerges(builder:flatbuffers.Builder, reportMergesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(73, reportMergesOffset, 0);
+}
+
+static createReportMergesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startReportMergesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addReportCellStyles(builder:flatbuffers.Builder, reportCellStylesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(74, reportCellStylesOffset, 0);
+}
+
+static createReportCellStylesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startReportCellStylesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addCloudColors(builder:flatbuffers.Builder, cloudColorsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(75, cloudColorsOffset, 0);
+}
+
+static startCloudColorsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 1);
+}
+
+static addCloudShape(builder:flatbuffers.Builder, cloudShapeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(76, cloudShapeOffset, 0);
+}
+
+static addCloudPadding(builder:flatbuffers.Builder, cloudPadding:number) {
+  builder.addFieldFloat32(77, cloudPadding, 0.0);
+}
+
+static addCloudShowTooltip(builder:flatbuffers.Builder, cloudShowTooltip:boolean) {
+  builder.addFieldInt8(78, +cloudShowTooltip, +true);
+}
+
+static addCloudAngleMode(builder:flatbuffers.Builder, cloudAngleModeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(79, cloudAngleModeOffset, 0);
+}
+
+static addFlipCardBg(builder:flatbuffers.Builder, flipCardBgOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(80, flipCardBgOffset, 0);
+}
+
+static addFlipCardBorder(builder:flatbuffers.Builder, flipCardBorderOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(81, flipCardBorderOffset, 0);
+}
+
+static addFlipCardRadius(builder:flatbuffers.Builder, flipCardRadius:number) {
+  builder.addFieldFloat32(82, flipCardRadius, 0.0);
+}
+
+static addFlipCardGap(builder:flatbuffers.Builder, flipCardGap:number) {
+  builder.addFieldFloat32(83, flipCardGap, 0.0);
+}
+
+static addFlipAnimDurationMs(builder:flatbuffers.Builder, flipAnimDurationMs:number) {
+  builder.addFieldInt32(84, flipAnimDurationMs, 350);
+}
+
+static addFlipShowCard(builder:flatbuffers.Builder, flipShowCard:boolean) {
+  builder.addFieldInt8(85, +flipShowCard, +true);
+}
+
+static addTableActiveRow(builder:flatbuffers.Builder, tableActiveRow:number) {
+  builder.addFieldInt32(86, tableActiveRow, -1);
+}
+
+static addSelectionHighlightColor(builder:flatbuffers.Builder, selectionHighlightColorOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(87, selectionHighlightColorOffset, 0);
+}
+
 static endWidgetConfig(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createWidgetConfig(builder:flatbuffers.Builder, titleOffset:flatbuffers.Offset, subtitleOffset:flatbuffers.Offset, valueOffset:flatbuffers.Offset, unitOffset:flatbuffers.Offset, trendOffset:flatbuffers.Offset, contentOffset:flatbuffers.Offset, textAlign:TextAlign, optionsOffset:flatbuffers.Offset, activeOption:number, checked:boolean, buttonTextOffset:flatbuffers.Offset, timeFormatOffset:flatbuffers.Offset, animate:boolean, textColumnsOffset:flatbuffers.Offset, textRowsOffset:flatbuffers.Offset, textWordsOffset:flatbuffers.Offset, textShowValue:boolean, mouseThrough:boolean, shouldLoad:boolean, coverMediaKeyOffset:flatbuffers.Offset):flatbuffers.Offset {
-  WidgetConfig.startWidgetConfig(builder);
-  WidgetConfig.addTitle(builder, titleOffset);
-  WidgetConfig.addSubtitle(builder, subtitleOffset);
-  WidgetConfig.addValue(builder, valueOffset);
-  WidgetConfig.addUnit(builder, unitOffset);
-  WidgetConfig.addTrend(builder, trendOffset);
-  WidgetConfig.addContent(builder, contentOffset);
-  WidgetConfig.addTextAlign(builder, textAlign);
-  WidgetConfig.addOptions(builder, optionsOffset);
-  WidgetConfig.addActiveOption(builder, activeOption);
-  WidgetConfig.addChecked(builder, checked);
-  WidgetConfig.addButtonText(builder, buttonTextOffset);
-  WidgetConfig.addTimeFormat(builder, timeFormatOffset);
-  WidgetConfig.addAnimate(builder, animate);
-  WidgetConfig.addTextColumns(builder, textColumnsOffset);
-  WidgetConfig.addTextRows(builder, textRowsOffset);
-  WidgetConfig.addTextWords(builder, textWordsOffset);
-  WidgetConfig.addTextShowValue(builder, textShowValue);
-  WidgetConfig.addMouseThrough(builder, mouseThrough);
-  WidgetConfig.addShouldLoad(builder, shouldLoad);
-  WidgetConfig.addCoverMediaKey(builder, coverMediaKeyOffset);
-  return WidgetConfig.endWidgetConfig(builder);
-}
 
 unpack(): WidgetConfigT {
   return new WidgetConfigT(
@@ -353,7 +1039,75 @@ unpack(): WidgetConfigT {
     this.textShowValue(),
     this.mouseThrough(),
     this.shouldLoad(),
-    this.coverMediaKey()
+    this.coverMediaKey(),
+    this.fontFamily(),
+    this.fontSpacing(),
+    this.fontIndent(),
+    this.italic(),
+    this.textOverflow(),
+    this.vAlign(),
+    (this.glowColor() !== null ? this.glowColor()!.unpack() : null),
+    this.glowBlur(),
+    this.glowOffsetX(),
+    this.glowOffsetY(),
+    (this.shadowColor() !== null ? this.shadowColor()!.unpack() : null),
+    this.shadowBlur(),
+    this.shadowOffsetX(),
+    this.shadowOffsetY(),
+    this.playAnimation(),
+    this.animationType(),
+    this.animationDurationSec(),
+    this.animationDelaySec(),
+    this.animationLoop(),
+    this.lineHeight(),
+    (this.textColor() !== null ? this.textColor()!.unpack() : null),
+    (this.titleColor() !== null ? this.titleColor()!.unpack() : null),
+    this.titleFontSize(),
+    (this.unitColor() !== null ? this.unitColor()!.unpack() : null),
+    this.unitFontSize(),
+    this.unitPosition(),
+    this.numberGrouping(),
+    this.numberDecimals(),
+    this.numberPrefix(),
+    this.numberSuffix(),
+    (this.trendUpColor() !== null ? this.trendUpColor()!.unpack() : null),
+    (this.trendFlatColor() !== null ? this.trendFlatColor()!.unpack() : null),
+    (this.trendDownColor() !== null ? this.trendDownColor()!.unpack() : null),
+    this.trendUpIcon(),
+    this.trendFlatIcon(),
+    this.trendDownIcon(),
+    this.tableIndexHeader(),
+    this.tableIndexStart(),
+    this.tableIndexWidth(),
+    (this.tableHeaderBg() !== null ? this.tableHeaderBg()!.unpack() : null),
+    (this.tableHeaderColor() !== null ? this.tableHeaderColor()!.unpack() : null),
+    (this.tableRowBg() !== null ? this.tableRowBg()!.unpack() : null),
+    (this.tableOddRowBg() !== null ? this.tableOddRowBg()!.unpack() : null),
+    (this.tableRowColor() !== null ? this.tableRowColor()!.unpack() : null),
+    (this.tableBorderColor() !== null ? this.tableBorderColor()!.unpack() : null),
+    this.tableShowGrid(),
+    this.tableShowSummary(),
+    this.tableSummaryLabel(),
+    this.tableShowCheckbox(),
+    this.tableActionLabel(),
+    this.tablePageSize(),
+    this.tableCurrentPage(),
+    this.bb!.createScalarList<TextAlign>(this.tableColAligns.bind(this), this.tableColAlignsLength()),
+    this.bb!.createObjList<TextReportMerge, TextReportMergeT>(this.reportMerges.bind(this), this.reportMergesLength()),
+    this.bb!.createObjList<TextReportCellStyle, TextReportCellStyleT>(this.reportCellStyles.bind(this), this.reportCellStylesLength()),
+    this.bb!.createObjList<Rgba, RgbaT>(this.cloudColors.bind(this), this.cloudColorsLength()),
+    this.cloudShape(),
+    this.cloudPadding(),
+    this.cloudShowTooltip(),
+    this.cloudAngleMode(),
+    (this.flipCardBg() !== null ? this.flipCardBg()!.unpack() : null),
+    (this.flipCardBorder() !== null ? this.flipCardBorder()!.unpack() : null),
+    this.flipCardRadius(),
+    this.flipCardGap(),
+    this.flipAnimDurationMs(),
+    this.flipShowCard(),
+    this.tableActiveRow(),
+    (this.selectionHighlightColor() !== null ? this.selectionHighlightColor()!.unpack() : null)
   );
 }
 
@@ -379,6 +1133,74 @@ unpackTo(_o: WidgetConfigT): void {
   _o.mouseThrough = this.mouseThrough();
   _o.shouldLoad = this.shouldLoad();
   _o.coverMediaKey = this.coverMediaKey();
+  _o.fontFamily = this.fontFamily();
+  _o.fontSpacing = this.fontSpacing();
+  _o.fontIndent = this.fontIndent();
+  _o.italic = this.italic();
+  _o.textOverflow = this.textOverflow();
+  _o.vAlign = this.vAlign();
+  _o.glowColor = (this.glowColor() !== null ? this.glowColor()!.unpack() : null);
+  _o.glowBlur = this.glowBlur();
+  _o.glowOffsetX = this.glowOffsetX();
+  _o.glowOffsetY = this.glowOffsetY();
+  _o.shadowColor = (this.shadowColor() !== null ? this.shadowColor()!.unpack() : null);
+  _o.shadowBlur = this.shadowBlur();
+  _o.shadowOffsetX = this.shadowOffsetX();
+  _o.shadowOffsetY = this.shadowOffsetY();
+  _o.playAnimation = this.playAnimation();
+  _o.animationType = this.animationType();
+  _o.animationDurationSec = this.animationDurationSec();
+  _o.animationDelaySec = this.animationDelaySec();
+  _o.animationLoop = this.animationLoop();
+  _o.lineHeight = this.lineHeight();
+  _o.textColor = (this.textColor() !== null ? this.textColor()!.unpack() : null);
+  _o.titleColor = (this.titleColor() !== null ? this.titleColor()!.unpack() : null);
+  _o.titleFontSize = this.titleFontSize();
+  _o.unitColor = (this.unitColor() !== null ? this.unitColor()!.unpack() : null);
+  _o.unitFontSize = this.unitFontSize();
+  _o.unitPosition = this.unitPosition();
+  _o.numberGrouping = this.numberGrouping();
+  _o.numberDecimals = this.numberDecimals();
+  _o.numberPrefix = this.numberPrefix();
+  _o.numberSuffix = this.numberSuffix();
+  _o.trendUpColor = (this.trendUpColor() !== null ? this.trendUpColor()!.unpack() : null);
+  _o.trendFlatColor = (this.trendFlatColor() !== null ? this.trendFlatColor()!.unpack() : null);
+  _o.trendDownColor = (this.trendDownColor() !== null ? this.trendDownColor()!.unpack() : null);
+  _o.trendUpIcon = this.trendUpIcon();
+  _o.trendFlatIcon = this.trendFlatIcon();
+  _o.trendDownIcon = this.trendDownIcon();
+  _o.tableIndexHeader = this.tableIndexHeader();
+  _o.tableIndexStart = this.tableIndexStart();
+  _o.tableIndexWidth = this.tableIndexWidth();
+  _o.tableHeaderBg = (this.tableHeaderBg() !== null ? this.tableHeaderBg()!.unpack() : null);
+  _o.tableHeaderColor = (this.tableHeaderColor() !== null ? this.tableHeaderColor()!.unpack() : null);
+  _o.tableRowBg = (this.tableRowBg() !== null ? this.tableRowBg()!.unpack() : null);
+  _o.tableOddRowBg = (this.tableOddRowBg() !== null ? this.tableOddRowBg()!.unpack() : null);
+  _o.tableRowColor = (this.tableRowColor() !== null ? this.tableRowColor()!.unpack() : null);
+  _o.tableBorderColor = (this.tableBorderColor() !== null ? this.tableBorderColor()!.unpack() : null);
+  _o.tableShowGrid = this.tableShowGrid();
+  _o.tableShowSummary = this.tableShowSummary();
+  _o.tableSummaryLabel = this.tableSummaryLabel();
+  _o.tableShowCheckbox = this.tableShowCheckbox();
+  _o.tableActionLabel = this.tableActionLabel();
+  _o.tablePageSize = this.tablePageSize();
+  _o.tableCurrentPage = this.tableCurrentPage();
+  _o.tableColAligns = this.bb!.createScalarList<TextAlign>(this.tableColAligns.bind(this), this.tableColAlignsLength());
+  _o.reportMerges = this.bb!.createObjList<TextReportMerge, TextReportMergeT>(this.reportMerges.bind(this), this.reportMergesLength());
+  _o.reportCellStyles = this.bb!.createObjList<TextReportCellStyle, TextReportCellStyleT>(this.reportCellStyles.bind(this), this.reportCellStylesLength());
+  _o.cloudColors = this.bb!.createObjList<Rgba, RgbaT>(this.cloudColors.bind(this), this.cloudColorsLength());
+  _o.cloudShape = this.cloudShape();
+  _o.cloudPadding = this.cloudPadding();
+  _o.cloudShowTooltip = this.cloudShowTooltip();
+  _o.cloudAngleMode = this.cloudAngleMode();
+  _o.flipCardBg = (this.flipCardBg() !== null ? this.flipCardBg()!.unpack() : null);
+  _o.flipCardBorder = (this.flipCardBorder() !== null ? this.flipCardBorder()!.unpack() : null);
+  _o.flipCardRadius = this.flipCardRadius();
+  _o.flipCardGap = this.flipCardGap();
+  _o.flipAnimDurationMs = this.flipAnimDurationMs();
+  _o.flipShowCard = this.flipShowCard();
+  _o.tableActiveRow = this.tableActiveRow();
+  _o.selectionHighlightColor = (this.selectionHighlightColor() !== null ? this.selectionHighlightColor()!.unpack() : null);
 }
 }
 
@@ -403,7 +1225,75 @@ constructor(
   public textShowValue: boolean = false,
   public mouseThrough: boolean = false,
   public shouldLoad: boolean = true,
-  public coverMediaKey: string|Uint8Array|null = null
+  public coverMediaKey: string|Uint8Array|null = null,
+  public fontFamily: string|Uint8Array|null = null,
+  public fontSpacing: number = 0.0,
+  public fontIndent: number = 0.0,
+  public italic: boolean = false,
+  public textOverflow: string|Uint8Array|null = null,
+  public vAlign: string|Uint8Array|null = null,
+  public glowColor: RgbaT|null = null,
+  public glowBlur: number = 0.0,
+  public glowOffsetX: number = 0.0,
+  public glowOffsetY: number = 0.0,
+  public shadowColor: RgbaT|null = null,
+  public shadowBlur: number = 0.0,
+  public shadowOffsetX: number = 0.0,
+  public shadowOffsetY: number = 0.0,
+  public playAnimation: boolean = false,
+  public animationType: string|Uint8Array|null = null,
+  public animationDurationSec: number = 0.0,
+  public animationDelaySec: number = 0.0,
+  public animationLoop: boolean = true,
+  public lineHeight: number = 0.0,
+  public textColor: RgbaT|null = null,
+  public titleColor: RgbaT|null = null,
+  public titleFontSize: number = 0.0,
+  public unitColor: RgbaT|null = null,
+  public unitFontSize: number = 0.0,
+  public unitPosition: string|Uint8Array|null = null,
+  public numberGrouping: boolean = false,
+  public numberDecimals: number = -1,
+  public numberPrefix: string|Uint8Array|null = null,
+  public numberSuffix: string|Uint8Array|null = null,
+  public trendUpColor: RgbaT|null = null,
+  public trendFlatColor: RgbaT|null = null,
+  public trendDownColor: RgbaT|null = null,
+  public trendUpIcon: string|Uint8Array|null = null,
+  public trendFlatIcon: string|Uint8Array|null = null,
+  public trendDownIcon: string|Uint8Array|null = null,
+  public tableIndexHeader: string|Uint8Array|null = null,
+  public tableIndexStart: number = 1,
+  public tableIndexWidth: number = 0.0,
+  public tableHeaderBg: RgbaT|null = null,
+  public tableHeaderColor: RgbaT|null = null,
+  public tableRowBg: RgbaT|null = null,
+  public tableOddRowBg: RgbaT|null = null,
+  public tableRowColor: RgbaT|null = null,
+  public tableBorderColor: RgbaT|null = null,
+  public tableShowGrid: boolean = false,
+  public tableShowSummary: boolean = false,
+  public tableSummaryLabel: string|Uint8Array|null = null,
+  public tableShowCheckbox: boolean = false,
+  public tableActionLabel: string|Uint8Array|null = null,
+  public tablePageSize: number = 0,
+  public tableCurrentPage: number = 0,
+  public tableColAligns: (TextAlign)[] = [],
+  public reportMerges: (TextReportMergeT)[] = [],
+  public reportCellStyles: (TextReportCellStyleT)[] = [],
+  public cloudColors: (RgbaT)[] = [],
+  public cloudShape: string|Uint8Array|null = null,
+  public cloudPadding: number = 0.0,
+  public cloudShowTooltip: boolean = true,
+  public cloudAngleMode: string|Uint8Array|null = null,
+  public flipCardBg: RgbaT|null = null,
+  public flipCardBorder: RgbaT|null = null,
+  public flipCardRadius: number = 0.0,
+  public flipCardGap: number = 0.0,
+  public flipAnimDurationMs: number = 350,
+  public flipShowCard: boolean = true,
+  public tableActiveRow: number = -1,
+  public selectionHighlightColor: RgbaT|null = null
 ){}
 
 
@@ -421,28 +1311,116 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const textRows = WidgetConfig.createTextRowsVector(builder, builder.createObjectOffsetList(this.textRows));
   const textWords = WidgetConfig.createTextWordsVector(builder, builder.createObjectOffsetList(this.textWords));
   const coverMediaKey = (this.coverMediaKey !== null ? builder.createString(this.coverMediaKey!) : 0);
+  const fontFamily = (this.fontFamily !== null ? builder.createString(this.fontFamily!) : 0);
+  const textOverflow = (this.textOverflow !== null ? builder.createString(this.textOverflow!) : 0);
+  const vAlign = (this.vAlign !== null ? builder.createString(this.vAlign!) : 0);
+  const animationType = (this.animationType !== null ? builder.createString(this.animationType!) : 0);
+  const unitPosition = (this.unitPosition !== null ? builder.createString(this.unitPosition!) : 0);
+  const numberPrefix = (this.numberPrefix !== null ? builder.createString(this.numberPrefix!) : 0);
+  const numberSuffix = (this.numberSuffix !== null ? builder.createString(this.numberSuffix!) : 0);
+  const trendUpIcon = (this.trendUpIcon !== null ? builder.createString(this.trendUpIcon!) : 0);
+  const trendFlatIcon = (this.trendFlatIcon !== null ? builder.createString(this.trendFlatIcon!) : 0);
+  const trendDownIcon = (this.trendDownIcon !== null ? builder.createString(this.trendDownIcon!) : 0);
+  const tableIndexHeader = (this.tableIndexHeader !== null ? builder.createString(this.tableIndexHeader!) : 0);
+  const tableSummaryLabel = (this.tableSummaryLabel !== null ? builder.createString(this.tableSummaryLabel!) : 0);
+  const tableActionLabel = (this.tableActionLabel !== null ? builder.createString(this.tableActionLabel!) : 0);
+  const tableColAligns = WidgetConfig.createTableColAlignsVector(builder, this.tableColAligns);
+  const reportMerges = WidgetConfig.createReportMergesVector(builder, builder.createObjectOffsetList(this.reportMerges));
+  const reportCellStyles = WidgetConfig.createReportCellStylesVector(builder, builder.createObjectOffsetList(this.reportCellStyles));
+  const cloudColors = builder.createStructOffsetList(this.cloudColors, WidgetConfig.startCloudColorsVector);
+  const cloudShape = (this.cloudShape !== null ? builder.createString(this.cloudShape!) : 0);
+  const cloudAngleMode = (this.cloudAngleMode !== null ? builder.createString(this.cloudAngleMode!) : 0);
 
-  return WidgetConfig.createWidgetConfig(builder,
-    title,
-    subtitle,
-    value,
-    unit,
-    trend,
-    content,
-    this.textAlign,
-    options,
-    this.activeOption,
-    this.checked,
-    buttonText,
-    timeFormat,
-    this.animate,
-    textColumns,
-    textRows,
-    textWords,
-    this.textShowValue,
-    this.mouseThrough,
-    this.shouldLoad,
-    coverMediaKey
-  );
+  WidgetConfig.startWidgetConfig(builder);
+  WidgetConfig.addTitle(builder, title);
+  WidgetConfig.addSubtitle(builder, subtitle);
+  WidgetConfig.addValue(builder, value);
+  WidgetConfig.addUnit(builder, unit);
+  WidgetConfig.addTrend(builder, trend);
+  WidgetConfig.addContent(builder, content);
+  WidgetConfig.addTextAlign(builder, this.textAlign);
+  WidgetConfig.addOptions(builder, options);
+  WidgetConfig.addActiveOption(builder, this.activeOption);
+  WidgetConfig.addChecked(builder, this.checked);
+  WidgetConfig.addButtonText(builder, buttonText);
+  WidgetConfig.addTimeFormat(builder, timeFormat);
+  WidgetConfig.addAnimate(builder, this.animate);
+  WidgetConfig.addTextColumns(builder, textColumns);
+  WidgetConfig.addTextRows(builder, textRows);
+  WidgetConfig.addTextWords(builder, textWords);
+  WidgetConfig.addTextShowValue(builder, this.textShowValue);
+  WidgetConfig.addMouseThrough(builder, this.mouseThrough);
+  WidgetConfig.addShouldLoad(builder, this.shouldLoad);
+  WidgetConfig.addCoverMediaKey(builder, coverMediaKey);
+  WidgetConfig.addFontFamily(builder, fontFamily);
+  WidgetConfig.addFontSpacing(builder, this.fontSpacing);
+  WidgetConfig.addFontIndent(builder, this.fontIndent);
+  WidgetConfig.addItalic(builder, this.italic);
+  WidgetConfig.addTextOverflow(builder, textOverflow);
+  WidgetConfig.addVAlign(builder, vAlign);
+  WidgetConfig.addGlowColor(builder, (this.glowColor !== null ? this.glowColor!.pack(builder) : 0));
+  WidgetConfig.addGlowBlur(builder, this.glowBlur);
+  WidgetConfig.addGlowOffsetX(builder, this.glowOffsetX);
+  WidgetConfig.addGlowOffsetY(builder, this.glowOffsetY);
+  WidgetConfig.addShadowColor(builder, (this.shadowColor !== null ? this.shadowColor!.pack(builder) : 0));
+  WidgetConfig.addShadowBlur(builder, this.shadowBlur);
+  WidgetConfig.addShadowOffsetX(builder, this.shadowOffsetX);
+  WidgetConfig.addShadowOffsetY(builder, this.shadowOffsetY);
+  WidgetConfig.addPlayAnimation(builder, this.playAnimation);
+  WidgetConfig.addAnimationType(builder, animationType);
+  WidgetConfig.addAnimationDurationSec(builder, this.animationDurationSec);
+  WidgetConfig.addAnimationDelaySec(builder, this.animationDelaySec);
+  WidgetConfig.addAnimationLoop(builder, this.animationLoop);
+  WidgetConfig.addLineHeight(builder, this.lineHeight);
+  WidgetConfig.addTextColor(builder, (this.textColor !== null ? this.textColor!.pack(builder) : 0));
+  WidgetConfig.addTitleColor(builder, (this.titleColor !== null ? this.titleColor!.pack(builder) : 0));
+  WidgetConfig.addTitleFontSize(builder, this.titleFontSize);
+  WidgetConfig.addUnitColor(builder, (this.unitColor !== null ? this.unitColor!.pack(builder) : 0));
+  WidgetConfig.addUnitFontSize(builder, this.unitFontSize);
+  WidgetConfig.addUnitPosition(builder, unitPosition);
+  WidgetConfig.addNumberGrouping(builder, this.numberGrouping);
+  WidgetConfig.addNumberDecimals(builder, this.numberDecimals);
+  WidgetConfig.addNumberPrefix(builder, numberPrefix);
+  WidgetConfig.addNumberSuffix(builder, numberSuffix);
+  WidgetConfig.addTrendUpColor(builder, (this.trendUpColor !== null ? this.trendUpColor!.pack(builder) : 0));
+  WidgetConfig.addTrendFlatColor(builder, (this.trendFlatColor !== null ? this.trendFlatColor!.pack(builder) : 0));
+  WidgetConfig.addTrendDownColor(builder, (this.trendDownColor !== null ? this.trendDownColor!.pack(builder) : 0));
+  WidgetConfig.addTrendUpIcon(builder, trendUpIcon);
+  WidgetConfig.addTrendFlatIcon(builder, trendFlatIcon);
+  WidgetConfig.addTrendDownIcon(builder, trendDownIcon);
+  WidgetConfig.addTableIndexHeader(builder, tableIndexHeader);
+  WidgetConfig.addTableIndexStart(builder, this.tableIndexStart);
+  WidgetConfig.addTableIndexWidth(builder, this.tableIndexWidth);
+  WidgetConfig.addTableHeaderBg(builder, (this.tableHeaderBg !== null ? this.tableHeaderBg!.pack(builder) : 0));
+  WidgetConfig.addTableHeaderColor(builder, (this.tableHeaderColor !== null ? this.tableHeaderColor!.pack(builder) : 0));
+  WidgetConfig.addTableRowBg(builder, (this.tableRowBg !== null ? this.tableRowBg!.pack(builder) : 0));
+  WidgetConfig.addTableOddRowBg(builder, (this.tableOddRowBg !== null ? this.tableOddRowBg!.pack(builder) : 0));
+  WidgetConfig.addTableRowColor(builder, (this.tableRowColor !== null ? this.tableRowColor!.pack(builder) : 0));
+  WidgetConfig.addTableBorderColor(builder, (this.tableBorderColor !== null ? this.tableBorderColor!.pack(builder) : 0));
+  WidgetConfig.addTableShowGrid(builder, this.tableShowGrid);
+  WidgetConfig.addTableShowSummary(builder, this.tableShowSummary);
+  WidgetConfig.addTableSummaryLabel(builder, tableSummaryLabel);
+  WidgetConfig.addTableShowCheckbox(builder, this.tableShowCheckbox);
+  WidgetConfig.addTableActionLabel(builder, tableActionLabel);
+  WidgetConfig.addTablePageSize(builder, this.tablePageSize);
+  WidgetConfig.addTableCurrentPage(builder, this.tableCurrentPage);
+  WidgetConfig.addTableColAligns(builder, tableColAligns);
+  WidgetConfig.addReportMerges(builder, reportMerges);
+  WidgetConfig.addReportCellStyles(builder, reportCellStyles);
+  WidgetConfig.addCloudColors(builder, cloudColors);
+  WidgetConfig.addCloudShape(builder, cloudShape);
+  WidgetConfig.addCloudPadding(builder, this.cloudPadding);
+  WidgetConfig.addCloudShowTooltip(builder, this.cloudShowTooltip);
+  WidgetConfig.addCloudAngleMode(builder, cloudAngleMode);
+  WidgetConfig.addFlipCardBg(builder, (this.flipCardBg !== null ? this.flipCardBg!.pack(builder) : 0));
+  WidgetConfig.addFlipCardBorder(builder, (this.flipCardBorder !== null ? this.flipCardBorder!.pack(builder) : 0));
+  WidgetConfig.addFlipCardRadius(builder, this.flipCardRadius);
+  WidgetConfig.addFlipCardGap(builder, this.flipCardGap);
+  WidgetConfig.addFlipAnimDurationMs(builder, this.flipAnimDurationMs);
+  WidgetConfig.addFlipShowCard(builder, this.flipShowCard);
+  WidgetConfig.addTableActiveRow(builder, this.tableActiveRow);
+  WidgetConfig.addSelectionHighlightColor(builder, (this.selectionHighlightColor !== null ? this.selectionHighlightColor!.pack(builder) : 0));
+
+  return WidgetConfig.endWidgetConfig(builder);
 }
 }

@@ -4,7 +4,6 @@
 //! `go-frame` seeking, and child `kitPieceType == "animation"` nodes on `GltfModel`
 //! entities when Bevy fires `On<WorldInstanceReady>`.
 
-use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use bevy::{
@@ -20,6 +19,7 @@ use bevy::{
         Indices, PrimitiveTopology, VertexAttributeValues,
         skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
     },
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     world_serialization::WorldInstanceReady,
 };
@@ -3069,7 +3069,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -3189,7 +3189,7 @@ mod tests {
                 override_material: false,
                 is_water_material: false,
                 fallback_material: fallback_mat,
-                sub_mesh_overrides: std::collections::HashMap::new(),
+                sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
             },
         ));
         app.update();
@@ -3480,7 +3480,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -3661,7 +3661,7 @@ mod tests {
             override_material: false,
             is_water_material: false,
             fallback_material: fallback_mat.clone(),
-            sub_mesh_overrides: std::collections::HashMap::new(),
+            sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
         };
 
         let playing_root = app
@@ -4073,7 +4073,7 @@ mod tests {
                         override_material: false,
                         is_water_material: false,
                         fallback_material: fallback_mat,
-                        sub_mesh_overrides: std::collections::HashMap::new(),
+                        sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                     },
                 ))
                 .id();
@@ -4316,7 +4316,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -4498,7 +4498,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -4732,7 +4732,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -4896,7 +4896,7 @@ mod tests {
             override_material: false,
             is_water_material: false,
             fallback_material: fallback_mat.clone(),
-            sub_mesh_overrides: std::collections::HashMap::new(),
+            sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
         };
 
         // 2. Bulldozer blade (`_blade_98`) must NEVER spin as a helicopter rotor
@@ -5168,7 +5168,7 @@ mod tests {
             Indices::U16(v) => v.iter().map(|&i| i as usize).collect(),
             Indices::U32(v) => v.iter().map(|&i| i as usize).collect(),
         };
-        for tri in idx.chunks_exact(3) {
+        for tri in idx.as_chunks::<3>().0 {
             let avg_y = (pos[tri[0]][1] + pos[tri[1]][1] + pos[tri[2]][1]) / 3.0;
             if avg_y < armpit_y {
                 let arm_flags: Vec<bool> = tri

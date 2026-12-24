@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青岚燃气站 · 量距与尺度校准</title>
+<style>
+:root{--ink:#163433;--deep:#085949;--muted:#536e68;--paper:#f4f7f4;--line:#d5e2da;--mint:#bdf6d1;--code:ui-monospace,'SF Mono',monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.65 'PingFang SC','Microsoft YaHei',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#103830;color:white}
+a,p,h1,h2,figure{margin:0}
+a{color:var(--deep);text-decoration:none}
+a:hover{text-decoration:underline}
+nav,main{max-width:1670px;padding:0 clamp(18px,4vw,64px);margin:auto}
+nav,.strip,.choice,.keys,.length,.foot{display:flex;gap:12px;align-items:center}
+nav{height:72px}
+nav strong{font-size:18px;letter-spacing:.6px}
+nav span{font:12px var(--code);color:#99c9bb;letter-spacing:1.6px}
+nav a{color:white;margin-left:auto}
+main{padding-top:36px;padding-bottom:40px}
+.kicker{font:600 12px/1.6 var(--code);color:#43796c;letter-spacing:1.6px;margin-bottom:6px}
+h1{font-size:clamp(24px,2.4vw,38px);line-height:1.4;letter-spacing:-.03em}
+h2{font-size:18px}
+header+main>p{color:var(--muted);margin:9px 0 26px}
+article{display:grid;grid-template-columns:minmax(0,1fr) clamp(305px,24vw,385px);gap:22px;align-items:start}
+button,input{font:inherit;color:var(--ink)}
+button{cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:7px 13px;background:white}
+button:disabled{cursor:default;opacity:.48}
+button:not(:disabled):hover{border-color:#4f8679;background:#eaf4eb}
+button[aria-pressed=true],button[aria-pressed=true]:hover{color:white;background:var(--deep);border-color:var(--deep)}
+:focus-visible{outline:3px solid #3187b0;outline-offset:3px}
+.choice{gap:7px;flex-wrap:wrap;font-size:14px;margin-bottom:14px}
+.choice button:last-child{margin-left:auto}
+#stage{aspect-ratio:16/9;width:100%;position:relative;border-radius:9px;overflow:hidden;background:#24443d;user-select:none}
+#stage>img,#stage>svg{width:100%;height:100%;position:absolute;inset:0;display:block}
+#plane{cursor:crosshair;touch-action:none}
+#plane line{vector-effect:non-scaling-stroke;stroke-linecap:round}
+#plane [data-h]{cursor:grab}
+#plane [data-h]:active{cursor:grabbing}
+#scaleBar{position:absolute;bottom:3%;left:4%;width:10.4166667%;font:600 12px var(--code);color:white;text-shadow:0 1px 4px black;text-align:center;border-bottom:4px solid white;box-shadow:0 1px #000;pointer-events:none}
+.keys{justify-content:space-between;font-size:13px;color:var(--muted);padding:13px 0}
+.keys a{flex-shrink:0}
+.card{background:white;border:1px solid var(--line);border-radius:10px;padding:clamp(18px,1.7vw,28px)}
+.strip{justify-content:space-between;flex-wrap:wrap;margin:8px 0 20px}
+.strip strong{font-size:30px;line-height:1.3;letter-spacing:-.025em}
+.strip span{font-size:13px;color:var(--muted)}
+label{font-weight:600;font-size:14px}
+.length{border:1px solid #aec7bd;border-radius:6px;padding:10px 15px;margin:7px 0 12px}
+.length input{width:100%;min-width:0;outline:none;background:transparent;border:none;padding:0;font-size:16px}
+.length:focus-within{outline:2px solid var(--deep)}
+.length input::placeholder{font-size:14px;color:#687e78}
+dl{margin:16px 0 18px;padding:11px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+dl div{display:flex;gap:10px;justify-content:space-between;align-items:baseline;padding:5px 0}
+dd{margin:0;text-align:right;font-weight:620;overflow-wrap:anywhere}
+dt{color:var(--muted);font-size:14px;flex-shrink:0}
+#export{width:100%;background:#075444;border-color:#075444;color:white;padding:11px 6px;font-weight:600}
+#export:hover:not(:disabled){background:#09372e}
+.foot{font-size:13px;margin-top:14px;justify-content:space-between;flex-wrap:wrap}
+.link{padding:0;border:0;background:none;color:var(--deep)}
+.hint{font-size:13px;color:var(--muted);line-height:1.62}
+#status:empty{display:none}
+#status{margin-top:12px}
+#status.warn{color:#9d4528}
+.note{background:#e5efe8;border-left:3px solid #629b82;padding:15px 20px;border-radius:0 6px 6px 0;margin-top:8px;font-size:14px;color:#35554b}
+.note b{color:var(--ink)}
+@media(max-width:1080px){.choice button{padding:6px 10px}.choice button:last-child{margin-left:0}.note{grid-column:1/-1}}
+@media(max-width:900px){article{grid-template-columns:1fr;gap:8px}.note{margin-top:14px}.card{padding:20px}.choice{gap:6px}.choice button{flex:auto}.keys{align-items:start}nav span{display:none}main{padding-top:22px}}
+@media(max-width:490px){nav{height:60px;font-size:13px}nav strong{font-size:16px}.choice{font-size:13px}.keys{font-size:12px}header+main>p{font-size:14px;margin-bottom:18px}.note{font-size:13px;padding:13px}#scaleBar{font-size:9px;border-width:2px}}
+</style>
+</head>
+<body>
+<header><nav>
+<svg viewBox="0 0 34 36" width="32" height="34" aria-hidden="true"><path d="M16.9 2 32 10.5 17 19 2 10.5Z" fill="#abf3cc"/><path d="M2 16 17 24.5 32 16 M2 22 17 30.5 32 22" stroke="#abf3cc" stroke-width="2.3" fill="none"/></svg>
+<strong>青岚燃气站</strong><span> / &nbsp; DIGITAL TWIN &nbsp; 02 </span>
+<a href="Compare.html">两版空间对照 ↗</a></nav></header>
+<main>
+<div class="kicker">SITE PLAN &nbsp; / &nbsp; 01</div>
+<h1>用一段实测长度校准全站</h1>
+<p>先在正交图上选一条基准线。输入现场两点的水平距离后，可另存一份等比缩放的可编辑工程。</p>
+<article>
+<div>
+<div class="choice" role="group" aria-label="选择基准线">
+<button data-base="ew" aria-pressed="true">东西围墙</button>
+<button data-base="ns">南北围墙</button>
+<button data-base="gap">设备基础间距</button>
+<button data-base="roof">站房屋面宽</button>
+<button data-base="free">自选两点</button>
+</div>
+<figure>
+<div id="stage">
+<img alt="青岚燃气站全站版正交俯视图，图面向上为北" src="plan-v2.png" draggable="false">
+<svg id="plane" aria-label="基准线。点击两次选点，也可以拖动两端圆点" tabindex="0">
+<g id="ruler"><line id="edge" stroke="#092d29" stroke-width="6"/><line id="line" stroke="#ffda6b" stroke-width="3"/></g>
+<g data-h="0"><circle r="16" fill="transparent"/><circle r="8" fill="#ffe18d" stroke="white" stroke-width="3"/><circle r="3" fill="#103830"/></g>
+<g data-h="1"><circle r="16" fill="transparent"/><circle r="8" fill="#ffe18d" stroke="white" stroke-width="3"/><circle r="3" fill="#103830"/></g>
+<g id="flag" pointer-events="none"><rect x="-54" y="-15" width="108" height="30" fill="#103830" rx="5"/>
+<text y="5" id="measure" font-size="14" font-weight="600" font-family="system-ui" text-anchor="middle" fill="#fff4bf"></text></g>
+</svg><span id="scaleBar">10 m</span></div>
+<figcaption class="keys"><span id="guide" aria-live="polite"></span><a href="plan-v2.png" target="_blank" rel="noopener">查看原图 ↗</a></figcaption>
+</figure>
+<div class="note"><b>校准范围</b>　模型、标牌、测点坐标和所有三维机位同步缩放，画面构图保持不变。这个操作不调整设备相对布局。若第二段实测长度与推算结果不符，需要按图纸分区复核。压力读数、管径文字和监控录像仍为演示内容。</div>
+</div>
+<div class="card">
+<h2>模型水平距离</h2>
+<div class="strip"><strong id="span">—</strong><span id="basis"></span></div>
+<label for="real">对应的现场实测长度</label>
+<div class="length"><input id="real" inputmode="decimal" type="number" min="0" step="any" autocomplete="off" placeholder="请输入实测值"><span>m</span></div>
+<p class="hint">统一使用米。基准线越长，选点偏差的影响越小。</p>
+<dl aria-live="polite">
+<div><dt>等比系数</dt><dd id="factor">—</dd></div>
+<div><dt>东西向</dt><dd id="width">—</dd></div>
+<div><dt>南北向</dt><dd id="depth">—</dd></div>
+<div><dt>围合面积</dt><dd id="area">—</dd></div>
+<div><dt>设备基础间距</dt><dd id="gap">—</dd></div>
+</dl>
+<button id="export" disabled>下载校准后的工程包</button>
+<p id="status" role="status" class="hint"></p>
+<div class="foot"><button id="reset" class="link">恢复初始值</button><button id="parameter" class="link" disabled>另存建模参数 ↓</button></div>
+</div>
+</article>
+<p class="hint" style="margin-top:22px">图中尺寸按重建模型计算，初始尺度以两层站房约 8 米高估算。导出在本机完成，原文件不变。把下载的 ZIP 导入同版本的 <a href="http://127.0.0.1:8080/" target="_blank" rel="noopener">digitalTwin 工作台 ↗</a> 即可编辑。建模参数供 Blender 脚本使用。</p>
+</main>
+<script>const layout = /* LAYOUT */</script>
+<script>/* RULER */</script></body>
+</html>

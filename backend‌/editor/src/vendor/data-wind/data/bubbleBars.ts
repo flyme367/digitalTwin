@@ -6,7 +6,7 @@ export const violetBubble1Label = "幻紫-柱状气泡图1";
 export const violetBubble2Label = "幻紫-柱状气泡图2";
 export const springBlueBubble1Label = "春江蓝-柱状气泡图1";
 export const glazedGoldBarBubble1Label = "琉璃金-条形气泡图1";
-export const springBlueBarBubble1Label = "春江蓝-条形图气泡1";
+export const springBlueBarBubble1Label = "春江蓝-条形气泡图1";
 
 export const starBluePulseKitId = "star-blue-082-60b2d9942787c8a917f2cbd67f471012";
 export const starBluePulseSize = [458, 288] as const;

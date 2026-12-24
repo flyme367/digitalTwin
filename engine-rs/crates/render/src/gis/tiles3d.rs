@@ -1,11 +1,7 @@
 //! 3D Tiles (`tileset.json`, `.b3dm`/`.pnts`/`.i3dm`/`.cmpt`), ECEF->ENU & Z-up->Y-up conversion,
 //! SSE LOD traversal, lighting overrides, `TwinTilesColorRule`, and `Tiles3dRuntimeStats` (`F10.3`, `U7.4`, `E7`).
 
-use std::{
-    collections::{HashMap, VecDeque},
-    f32::consts::FRAC_PI_2,
-    path::Path,
-};
+use std::{collections::VecDeque, f32::consts::FRAC_PI_2, path::Path};
 
 use bevy::{
     asset::{AssetEvent, AssetId, LoadState, RenderAssetUsages},
@@ -15,6 +11,7 @@ use bevy::{
     light::NotShadowCaster,
     math::DMat4,
     mesh::{Indices, MeshAccessError, PrimitiveTopology},
+    platform::collections::HashMap,
     prelude::*,
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };

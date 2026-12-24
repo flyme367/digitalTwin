@@ -1,12 +1,12 @@
 //! Horizon-based heightfield Ambient Occlusion baking for `AoRegion` volumes.
 
-use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::RenderLayers},
     image::{ImageSampler, ImageSamplerDescriptor},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -824,7 +824,7 @@ mod tests {
                 "open far corner must not be uniformly darkened"
             );
             assert!(
-                bytes.chunks_exact(4).any(|px| px[0] < 215),
+                bytes.as_chunks::<4>().0.iter().any(|px| px[0] < 215),
                 "cells around building footprint must receive contact AO"
             );
             entry.signature

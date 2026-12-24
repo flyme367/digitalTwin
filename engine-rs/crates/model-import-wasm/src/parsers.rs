@@ -193,11 +193,6 @@ pub fn parse_model_input(
             "安全策略拒绝可执行程序或脚本文件上传。".to_owned(),
         ));
     }
-    if bytes.starts_with(b"Kaydara FBX Binary") {
-        return Err(ImportError::UnsupportedFormat(
-            "FBX 格式需先通过 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再导入。".to_owned(),
-        ));
-    }
     if bytes.starts_with(b"OSGB") {
         return Err(ImportError::UnsupportedFormat(
             "原始 .osgb 倾斜摄影格式暂不支持直接导入，请先使用 GISBox 转换为 3D Tiles (tileset.json)。".to_owned(),
@@ -205,10 +200,16 @@ pub fn parse_model_input(
     }
 
     let ext = extract_extension(filename);
+    if bytes.starts_with(b"Kaydara FBX Binary") || ext == "fbx" {
+        let scene = crate::fbx::parse_fbx_bytes(filename, &bytes)?;
+        return Ok(ParsedModel::Scene {
+            source_format: "fbx".to_owned(),
+            scene,
+            original_glb: None,
+        });
+    }
+
     match ext.as_str() {
-        "fbx" => Err(ImportError::UnsupportedFormat(
-            "FBX 格式需先通过 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再导入。".to_owned(),
-        )),
         "rvt" | "dta" | "udatasmith" => Err(ImportError::UnsupportedFormat(format!(
             ".{ext} 专有格式暂不支持在浏览器端直接解析，请先导出为 .glb 或 .gltf 后再导入。"
         ))),
@@ -234,7 +235,7 @@ pub fn parse_model_input(
         "ply" => parse_ply_bytes(filename, bytes),
         "splat" => parse_splat_bytes(bytes),
         other => Err(ImportError::UnsupportedFormat(format!(
-            "不支持的模型格式 .{other}，支持 .glb/.gltf/.obj/.obj3/.stl/.ply/.splat。"
+            "不支持的模型格式 .{other}，支持 .glb/.gltf/.fbx/.obj/.obj3/.stl/.ply/.splat。"
         ))),
     }
 }

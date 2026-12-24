@@ -238,7 +238,12 @@ export default defineConfig({
             {
               name: "vendor-flatbuffers",
               priority: 25,
-              test: /(node_modules[\\/]flatbuffers[\\/]|src[\\/]lib[\\/]generated[\\/]|src[\\/](charts|controls|media|kits)[\\/]protocol[\\/])/,
+              test: /(src[\\/]lib[\\/]generated[\\/](canvas-document|canvas-event|published-project|workspace-scene)[\\/]|src[\\/](charts|controls|media|kits)[\\/]protocol[\\/])/,
+            },
+            {
+              name: "vendor-flatbuffers-catalog",
+              priority: 26,
+              test: /(node_modules[\\/]flatbuffers[\\/]|src[\\/]lib[\\/]generated[\\/](project-catalog|data-feed)[\\/])/,
             },
             {
               name: "data-modellib-reference",
@@ -248,7 +253,7 @@ export default defineConfig({
             {
               name: "data-twin3d-catalogs",
               priority: 25,
-              test: /src[\\/]lib[\\/](twin3dMapCatalogData|twin3dMaterialCatalogData|twin3dModelLibCatalog|twin3dPlottingCatalogData|twin3dCatalog|twinSceneTypes)\.ts/,
+              test: /src[\\/]lib[\\/](twin3dMaterialCatalogData|twin3dModelLibCatalog|twin3dPlottingCatalogData|twin3dCatalog|twinStationAssets|twinStationGeometry)\.ts/,
             },
           ],
         },

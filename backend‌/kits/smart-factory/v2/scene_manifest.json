@@ -3,16 +3,16 @@
     "cameras": {
       "hero": {
         "pos": [
-          -89.0,
-          72.5,
-          135.0
+          -105.0,
+          79.5,
+          146.0
         ],
         "target": [
           0.0,
-          6.5,
+          8.0,
           0.0
         ],
-        "fov": 19.5
+        "fov": 16.05
       },
       "tour_low": {
         "pos": [
@@ -74,7 +74,8 @@
         24
       ],
       "clip": "GateCycle",
-      "duration": 12
+      "duration": 12,
+      "loop": false
     },
     "orange_tank": [
       -20.08,
@@ -301,16 +302,16 @@
     "cameras": {
       "hero": {
         "pos": [
-          -89.0,
-          72.5,
-          135.0
+          -105.0,
+          79.5,
+          146.0
         ],
         "target": [
           0.0,
-          6.5,
+          8.0,
           0.0
         ],
-        "fov": 19.5
+        "fov": 16.05
       },
       "tour_low": {
         "pos": [
@@ -372,7 +373,8 @@
         24
       ],
       "clip": "GateCycle",
-      "duration": 12
+      "duration": 12,
+      "loop": false
     },
     "orange_tank": [
       -20.08,

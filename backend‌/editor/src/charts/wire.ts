@@ -14,6 +14,7 @@ import {
 } from "@/vendor/data-wind/data/dataConditions"
 import type { SceneNode } from "@/vendor/data-wind/types"
 import { isTrailingSlashDirectoryUrl } from "@/lib/canvasImages"
+import { parseCssPaint, rgbaToBytes } from "@/lib/cssPaint"
 import { bubbleTextureKey } from "./bubbleAssets"
 import {
   AxisLabelPos, AxisValueFormat, Bar3dHighlightT, Bar3dOptionsT, Bar3dShape, BarShape, CalendarPeriod, CategoryOptionsT, CategoryPlaybackMode, ChartLayout as L,
@@ -80,10 +81,17 @@ function cssColor(input: unknown, fallback = 0) {
     return Number.parseInt(expanded.length === 6 ? expanded + "ff" : expanded, 16) || transparent
   }
   const rgba = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(text)
-  if (!rgba) return fallback
-  const [r, g, b] = rgba.slice(1, 4).map((part) => Math.round(Math.min(255, Number(part))))
-  const a = Math.round(Math.min(1, numeric(rgba[4], 1)) * 255)
-  return (((r! << 24) | (g! << 16) | (b! << 8) | a) >>> 0) || transparent
+  if (rgba) {
+    const [r, g, b] = rgba.slice(1, 4).map((part) => Math.round(Math.min(255, Number(part))))
+    const a = Math.round(Math.min(1, numeric(rgba[4], 1)) * 255)
+    return (((r! << 24) | (g! << 16) | (b! << 8) | a) >>> 0) || transparent
+  }
+  const paint = parseCssPaint(text)
+  if (paint && paint.kind !== "solid" && paint.stops.length > 0) {
+    const [r, g, b, a] = rgbaToBytes(paint.stops[0]!.rgba)
+    return (((r << 24) | (g << 16) | (b << 8) | a) >>> 0) || transparent
+  }
+  return fallback
 }
 
 const variants = new Map<string, L>([
@@ -237,7 +245,7 @@ function wireRows(
     entry.imageKey = chartImageKey(row.imgUrl ?? row.imageUrl ?? row.image, images)
     if (layout === L.Gantt) {
       const gantt = record(array(options.ganttStyles)[index])
-      const stops = gradientStops(gantt.finishGradient)
+      const stops = gradientStops(gantt.finishGradient).stops
       entry.color = cssColor(row.color ?? row.fill, stops.at(0)?.color ?? cssColor(gantt.finishColor, entry.color))
       entry.planColor = cssColor(row.planColor ?? gantt.planColor, entry.planColor)
       entry.gradientEnd = stops.at(-1)?.color ?? entry.gradientEnd
@@ -1689,17 +1697,42 @@ function specialStyle(options: RecordValue, layout: L, isLight: boolean) {
   } satisfies Partial<ChartStyleT>
 }
 
-function gradientStops(value: unknown) {
+function gradientStops(value: unknown): { stops: Array<{ position: number; color: number }>; angle?: number } {
+  if (typeof value === "string") {
+    const paint = parseCssPaint(value)
+    if (paint && paint.kind !== "solid" && paint.stops.length >= 2) {
+      return {
+        angle: paint.kind === "linear" ? paint.angleDeg : 180,
+        stops: paint.stops
+          .map((s) => {
+            const [r, g, b, a] = rgbaToBytes(s.rgba)
+            return { position: s.position, color: (((r << 24) | (g << 16) | (b << 8) | a) >>> 0) || 0xffffff00 }
+          })
+          .sort((a, b) => a.position - b.position),
+      }
+    }
+    return { stops: [] }
+  }
   const gradient = record(value)
-  return array(gradient.stops ?? gradient.colors).map((item) => {
-    const stop = record(item)
-    return { position: numeric(stop.position), color: cssColor(stop.color, -1) }
-  }).filter((item) => Number.isFinite(item.position) && item.color >= 0)
-    .sort((a, b) => a.position - b.position)
+  return {
+    angle: Number.isFinite(numeric(gradient.angle)) ? numeric(gradient.angle) : undefined,
+    stops: array(gradient.stops ?? gradient.colors).map((item) => {
+      const stop = record(item)
+      return { position: numeric(stop.position), color: cssColor(stop.color, -1) }
+    }).filter((item) => Number.isFinite(item.position) && item.color >= 0)
+      .sort((a, b) => a.position - b.position),
+  }
 }
 
 function wireSeries(options: RecordValue, names: unknown[], palette: number[], count: number, layout: L) {
   const styles = array(options.seriesStyles).map(record)
+  const rawPaletteEntries = array(options.colors).length
+    ? array(options.colors)
+    : Array.isArray(options.color)
+      ? options.color
+      : typeof options.color === "string" && options.color.trim()
+        ? [options.color]
+        : []
   const gradients = array(options.kitBarGradients).length && ![L.Line, L.Area, L.StackedArea, L.RangeArea, L.Stream].includes(layout)
     ? array(options.kitBarGradients) : array(options.kitLineGradients)
   const area = array(options.kitAreaGradients)
@@ -1714,15 +1747,22 @@ function wireSeries(options: RecordValue, names: unknown[], palette: number[], c
       ? `值${index + 1}` : count > 1 ? `系列 ${index + 1}` : "数值"
     const series = new ChartSeriesT(label(names[index]) || defaultName,
       cssColor(authored.color, palette[index % palette.length]))
-    const gradient = authored.gradient ?? gradients[index]
-    const stops = gradientStops(gradient)
+    const rawColorGrad =
+      typeof authored.color === "string" && parseCssPaint(authored.color)?.kind !== "solid"
+        ? authored.color
+        : typeof rawPaletteEntries[index] === "string" && parseCssPaint(rawPaletteEntries[index])?.kind !== "solid"
+          ? rawPaletteEntries[index]
+          : undefined
+    const gradient = authored.gradient ?? rawColorGrad ?? gradients[index]
+    const parsedGrad = gradientStops(gradient)
+    const stops = parsedGrad.stops
     if (stops.length >= 2) {
-      const first = stops[0]
-      const last = stops[stops.length - 1]
+      const first = stops[0]!
+      const last = stops[stops.length - 1]!
       const middle = stops.length > 2 ? stops[Math.floor(stops.length / 2)] : undefined
       series.gradientStart = first.color
       series.gradientEnd = last.color
-      series.gradientAngle = numeric(record(gradient).angle, 180)
+      series.gradientAngle = parsedGrad.angle ?? numeric(record(gradient).angle, 180)
       if (middle && last.position > first.position) {
         series.gradientMid = middle.color
         series.gradientMidPos = (middle.position - first.position) / (last.position - first.position)
@@ -1730,10 +1770,10 @@ function wireSeries(options: RecordValue, names: unknown[], palette: number[], c
     }
     const areaColors = array(options.areaColors)
     const customAreaEntry = areaColors[index]
-    const areaStops = gradientStops(authored.areaGradient ?? (typeof customAreaEntry === "object" ? customAreaEntry : undefined) ?? area[index])
+    const areaStops = gradientStops(authored.areaGradient ?? customAreaEntry ?? area[index]).stops
     if (areaStops.length >= 2) {
-      series.areaTopColor = areaStops[0].color
-      series.areaBottomColor = areaStops[areaStops.length - 1].color
+      series.areaTopColor = areaStops[0]!.color
+      series.areaBottomColor = areaStops[areaStops.length - 1]!.color
     }
     if (typeof customAreaEntry === "string" && customAreaEntry.trim()) {
       const solid = cssColor(customAreaEntry, -1)

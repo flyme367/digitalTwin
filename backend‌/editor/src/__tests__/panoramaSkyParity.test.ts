@@ -16,10 +16,10 @@ import { kitPieceOptionDefinitionsFor, resolve3dNodeSchemaType } from "@/kits/op
 import {
   DEFAULT_BOARD_SETTINGS,
   createDefaultTwinScene,
-  getTwin3DSecondaryCategories,
   type EditableScene,
   type Twin3DPreset,
 } from "@/lib/editorTypes"
+import { getTwin3DSecondaryCategories } from "@/lib/twin3dCatalog"
 import type { ProjectBoard, Scene } from "@/lib/projects"
 import { compilePublishedProjectBytes, decodePublishedProject } from "@/lib/publishedProject"
 import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"

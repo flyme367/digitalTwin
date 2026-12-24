@@ -1,7 +1,6 @@
 //! Bevy 0.20.1 3D PBR scene coordinator/router, `ChildOf` hierarchy builder,
 //! procedural digital-twin prefabs, and depth-tested ground grid.
 
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use bevy::{
@@ -10,6 +9,7 @@ use bevy::{
     ecs::system::SystemParam,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use bevy_egui::egui::{Pos2, Rect, vec2};
@@ -17,7 +17,7 @@ use digitaltwin_scene::{
     BoardLayerStack, BoardSettings, LayerNode, RenderMode, SceneView, TwinMaterialDef, TwinNodeExt,
     TwinNodeKind, TwinNodePayload, TwinPrimitiveShape, TwinPropValue, TwinSceneDocument,
     TwinSceneNode, TwinWorldOriginSettings, compute_artboard_viewport,
-    resolve_active_light3d_snapshot,
+    resolve_active_light3d_snapshot, twin_doc_has_valid_light3d_snapshot,
 };
 use digitaltwin_widgets::artboard::find_embedded_twin;
 
@@ -33,7 +33,8 @@ use crate::{
     postfx::{
         Light3dRuntimeState, SceneRuntimeClock, effective_plot_scale,
         is_light3d_plotting_or_helper_node, is_origin_compared_node, matches_city_origin,
-        parse_hex_color, resolve_node_enu_position, should_cull_node_for_light3d,
+        parse_hex_color, resolve_node_enu_position, resolve_node_enu_position_with_precision,
+        should_cull_node_for_light3d,
     },
     registry::{NodeHighlightMeta, NodeVisualRegistry, NodeWorldBounds},
     surface::TwinSurfaceState,
@@ -520,6 +521,17 @@ impl DualHashWriter {
             Some(v) => {
                 self.write_u8(1);
                 self.write_str_len(v);
+            }
+            None => self.write_u8(0),
+        }
+    }
+
+    #[inline]
+    fn write_opt_rgba(&mut self, c: Option<[u8; 4]>) {
+        match c {
+            Some(v) => {
+                self.write_u8(1);
+                self.write_bytes(&v);
             }
             None => self.write_u8(0),
         }
@@ -2017,6 +2029,7 @@ fn hash_layer_node(w: &mut DualHashWriter, layer: &LayerNode, include_transform:
         }
         None => w.write_u8(0),
     }
+    w.write_opt_str(layer.style.panel_background_gradient_css.as_deref());
     w.write_f32(layer.style.font_size);
     w.write_discriminant(&layer.style.border_style);
     w.write_opt_str(layer.style.panel_background_media_key.as_deref());
@@ -2071,6 +2084,94 @@ fn hash_layer_node(w: &mut DualHashWriter, layer: &LayerNode, include_transform:
     w.write_bool(wc.mouse_through);
     w.write_bool(wc.should_load);
     w.write_opt_str(wc.cover_media_key.as_deref());
+    w.write_opt_str(wc.font_family.as_deref());
+    w.write_f32(wc.font_spacing);
+    w.write_f32(wc.font_indent);
+    w.write_bool(wc.italic);
+    w.write_opt_str(wc.text_overflow.as_deref());
+    w.write_opt_str(wc.v_align.as_deref());
+    w.write_opt_rgba(wc.glow_color);
+    w.write_f32(wc.glow_blur);
+    w.write_f32(wc.glow_offset_x);
+    w.write_f32(wc.glow_offset_y);
+    w.write_opt_rgba(wc.shadow_color);
+    w.write_f32(wc.shadow_blur);
+    w.write_f32(wc.shadow_offset_x);
+    w.write_f32(wc.shadow_offset_y);
+    w.write_bool(wc.play_animation);
+    w.write_opt_str(wc.animation_type.as_deref());
+    w.write_f32(wc.animation_duration_sec);
+    w.write_f32(wc.animation_delay_sec);
+    w.write_bool(wc.animation_loop);
+    w.write_f32(wc.line_height);
+    w.write_opt_rgba(wc.text_color);
+    w.write_opt_rgba(wc.title_color);
+    w.write_f32(wc.title_font_size);
+    w.write_opt_rgba(wc.unit_color);
+    w.write_f32(wc.unit_font_size);
+    w.write_opt_str(wc.unit_position.as_deref());
+    w.write_bool(wc.number_grouping);
+    w.write_i32(wc.number_decimals);
+    w.write_opt_str(wc.number_prefix.as_deref());
+    w.write_opt_str(wc.number_suffix.as_deref());
+    w.write_opt_rgba(wc.trend_up_color);
+    w.write_opt_rgba(wc.trend_flat_color);
+    w.write_opt_rgba(wc.trend_down_color);
+    w.write_opt_str(wc.trend_up_icon.as_deref());
+    w.write_opt_str(wc.trend_flat_icon.as_deref());
+    w.write_opt_str(wc.trend_down_icon.as_deref());
+    w.write_opt_str(wc.table_index_header.as_deref());
+    w.write_i32(wc.table_index_start);
+    w.write_f32(wc.table_index_width);
+    w.write_opt_rgba(wc.table_header_bg);
+    w.write_opt_rgba(wc.table_header_color);
+    w.write_opt_rgba(wc.table_row_bg);
+    w.write_opt_rgba(wc.table_odd_row_bg);
+    w.write_opt_rgba(wc.table_row_color);
+    w.write_opt_rgba(wc.table_border_color);
+    w.write_bool(wc.table_show_grid);
+    w.write_bool(wc.table_show_summary);
+    w.write_opt_str(wc.table_summary_label.as_deref());
+    w.write_bool(wc.table_show_checkbox);
+    w.write_opt_str(wc.table_action_label.as_deref());
+    w.write_usize(wc.table_page_size);
+    w.write_usize(wc.table_current_page);
+    w.write_f32(wc.table_active_row as f32);
+    w.write_opt_rgba(wc.selection_highlight_color);
+    w.write_usize(wc.table_col_aligns.len());
+    for a in &wc.table_col_aligns {
+        w.write_discriminant(a);
+    }
+    w.write_usize(wc.report_merges.len());
+    for m in &wc.report_merges {
+        w.write_usize(m.row);
+        w.write_usize(m.col);
+        w.write_usize(m.row_span);
+        w.write_usize(m.col_span);
+    }
+    w.write_usize(wc.report_cell_styles.len());
+    for s in &wc.report_cell_styles {
+        w.write_usize(s.row);
+        w.write_usize(s.col);
+        w.write_opt_rgba(s.bg);
+        w.write_opt_rgba(s.color);
+        w.write_bool(s.bold);
+        w.write_discriminant(&s.text_align);
+    }
+    w.write_usize(wc.cloud_colors.len());
+    for c in &wc.cloud_colors {
+        w.write_opt_rgba(Some(*c));
+    }
+    w.write_opt_str(wc.cloud_shape.as_deref());
+    w.write_f32(wc.cloud_padding);
+    w.write_bool(wc.cloud_show_tooltip);
+    w.write_opt_str(wc.cloud_angle_mode.as_deref());
+    w.write_opt_rgba(wc.flip_card_bg);
+    w.write_opt_rgba(wc.flip_card_border);
+    w.write_f32(wc.flip_card_radius);
+    w.write_f32(wc.flip_card_gap);
+    w.write_usize(wc.flip_anim_duration_ms as usize);
+    w.write_bool(wc.flip_show_card);
     w.write_bool(layer.has_chart);
 
     match &layer.twin_scene {
@@ -2944,6 +3045,9 @@ fn compute_slot_root_transforms(
     }
 
     if let Some(twin_doc) = board_3d.twin_scene_doc.as_ref() {
+        // DEF-TWIN-02: never cull 3D nodes when the scene has no valid pre-rendered Light-3D snapshot.
+        let effective_light3d =
+            light3d_active && twin_doc_has_valid_light3d_snapshot(twin_doc, None);
         let mut world_transforms: HashMap<&str, Transform> =
             HashMap::with_capacity(twin_doc.nodes.len());
         let mut suppressed_ids: HashSet<&str> = HashSet::new();
@@ -2986,7 +3090,7 @@ fn compute_slot_root_transforms(
                 }
                 continue;
             }
-            if should_cull_node_for_light3d(light3d_active, node.kind)
+            if should_cull_node_for_light3d(effective_light3d, node.kind)
                 && !legacy_prefab_preset(node)
                     .is_some_and(|preset| preset.contains("marker") || preset.contains("plot"))
             {
@@ -3325,7 +3429,16 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
     }
 
     let is_night = clock.is_night(slot);
-    let light3d_active = light3d.is_active(slot);
+    let active_cam_id = state
+        .active_camera_id
+        .as_deref()
+        .or(state.camera_solver.active_camera_id.as_deref());
+    // DEF-TWIN-02: never activate Light-3D node culling unless a valid pre-rendered snapshot exists.
+    let has_valid_light3d_snapshot = active_3d
+        .as_ref()
+        .and_then(|(_, b, _, _, _, _)| b.twin_scene_doc.as_ref())
+        .is_some_and(|doc| twin_doc_has_valid_light3d_snapshot(doc, active_cam_id));
+    let light3d_active = light3d.is_active(slot) && has_valid_light3d_snapshot;
     let wetness_q = (weather_mods.wetness.clamp(0.0, 1.0) * 20.0).round() as u8;
     let snow_q = (weather_mods.snow_cover.clamp(0.0, 1.0) * 20.0).round() as u8;
     let (grid_size, grid_step, plot_scale) = active_3d
@@ -4276,6 +4389,15 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
         }
     }
 
+    // Environmental lighting is updated each frame. At a pure phase change, refresh
+    // only leaves with phase-dependent visibility or appearance.
+    let only_phase_changed = !force_resync
+        && !was_fp_stale
+        && was_vis_ids.is_empty()
+        && prev_key.as_ref().is_some_and(|prev| {
+            prev.is_night != current_key.is_night
+                && prev.scene_fingerprint == current_key.scene_fingerprint
+        });
     if let Some(prev) = prev_key.as_ref()
         && prev.active
         && current_key.active
@@ -4283,39 +4405,43 @@ pub fn sync_slot_3d_with_context(ctx: Scene3dSyncContext<'_, '_, '_, '_, '_, '_>
         && prev.grid_size_bits == current_key.grid_size_bits
         && prev.grid_step_bits == current_key.grid_step_bits
         && prev.plot_scale_bits == current_key.plot_scale_bits
-        && prev.is_night == current_key.is_night
+        && (prev.is_night == current_key.is_night || only_phase_changed)
         && prev.light3d_active == current_key.light3d_active
         && prev.wetness_q == current_key.wetness_q
         && prev.snow_q == current_key.snow_q
         && prev.twin_id == current_key.twin_id
-        && prev.material_asset_fingerprint == current_key.material_asset_fingerprint
+        && (prev.material_asset_fingerprint == current_key.material_asset_fingerprint
+            || (only_phase_changed && prev.binary_hub_generation == hub_generation))
         && let Some((_, board_3d, _, _, sel_ids, hovered_id)) = &active_3d
         && let Some(prev_cache) = rev_caches.get(&slot)
         && let Some(next_cache) = resolved_next_cache.as_ref()
         && let Some(reg) = reg_buf.as_deref_mut()
-        && try_incremental_leaf_respawn(IncrementalLeafContext {
-            slot,
-            board_3d,
-            is_night,
-            light3d_active,
-            plot_scale,
-            weather_mods,
-            is_editor_mode: state.doc.mode == RenderMode::Editor,
-            sel_ids,
-            hovered_id,
-            prev_cache,
-            next_cache,
-            commands: &mut *commands,
-            meshes: &mut *meshes,
-            materials: &mut *materials,
-            local_cloud_materials: &mut *local_cloud_materials,
-            existing,
-            binary_hub,
-            registry: reg,
-            fx_diagnostics: fx_diagnostics.as_deref_mut(),
-            static_batches: Some(&mut slot_live.static_batches),
-            marker_batches: Some(&mut slot_live.marker_batches),
-        })
+        && try_incremental_leaf_respawn(
+            IncrementalLeafContext {
+                slot,
+                board_3d,
+                is_night,
+                light3d_active,
+                plot_scale,
+                weather_mods,
+                is_editor_mode: state.doc.mode == RenderMode::Editor,
+                sel_ids,
+                hovered_id,
+                prev_cache,
+                next_cache,
+                commands: &mut *commands,
+                meshes: &mut *meshes,
+                materials: &mut *materials,
+                local_cloud_materials: &mut *local_cloud_materials,
+                existing,
+                binary_hub,
+                registry: reg,
+                fx_diagnostics: fx_diagnostics.as_deref_mut(),
+                static_batches: Some(&mut slot_live.static_batches),
+                marker_batches: Some(&mut slot_live.marker_batches),
+            },
+            only_phase_changed,
+        )
     {
         rev_keys.insert(slot, current_key);
         rev_tfs.insert(
@@ -4806,6 +4932,18 @@ fn apply_pending_live_node_patches(args: LivePatchApplyArgs<'_, '_, '_, '_, '_, 
             continue;
         };
         let node = &twin_doc.nodes[idx];
+        // `GisImagery` and `GisTerrain` bake `scale` / `imagePosition` into mesh geometry and
+        // synchronize draping/visibility through `PendingImageryTile` / `PendingGisTerrain` /
+        // `GisLayerConfig`. Bypassing resync via `patch_3d_nodes` would explode baked scale,
+        // clobber `center_offset`, or let `sync_gis_imagery_terrain_draping` revert visibility.
+        if matches!(
+            node.kind,
+            TwinNodeKind::GisImagery | TwinNodeKind::GisTerrain
+        ) || crate::gis::is_gis_layer_folder_node(node)
+        {
+            args.slot_live.fp_stale_from_live_patch = true;
+            return true;
+        }
         if rec.visible_seq > last_seq {
             args.slot_live.vis_patched_node_ids.insert(node.id.clone());
         }
@@ -5005,29 +5143,47 @@ fn is_node_or_ancestor_suppressed(
     false
 }
 
+struct IncrementalTopology<'a> {
+    has_children_ids: &'a HashSet<&'a str>,
+    coupled_target_ids: &'a HashSet<&'a str>,
+    spawned_ids: &'a HashSet<&'a str>,
+    node_by_id: &'a HashMap<&'a str, &'a TwinSceneNode>,
+}
+
 fn is_isolated_incremental_leaf(
     node: &TwinSceneNode,
     twin_doc: &TwinSceneDocument,
-    has_children_ids: &HashSet<&str>,
-    coupled_target_ids: &HashSet<&str>,
-    spawned_ids: &HashSet<&str>,
-    node_by_id: &HashMap<&str, &TwinSceneNode>,
+    topology: &IncrementalTopology<'_>,
     ctx: &IncrementalLeafContext<'_, '_, '_, '_, '_, '_>,
+    phase_changed: bool,
 ) -> bool {
-    if !matches!(
-        node.kind,
-        TwinNodeKind::Primitive
-            | TwinNodeKind::ParametricLine
-            | TwinNodeKind::InstancedMesh
-            | TwinNodeKind::Marker
-            | TwinNodeKind::Flyline
-            | TwinNodeKind::Fence
-            | TwinNodeKind::Pipeline
-            | TwinNodeKind::Streamer
-            | TwinNodeKind::Polygon
-            | TwinNodeKind::Heatmap
-            | TwinNodeKind::MilitaryPlot
-    ) {
+    let IncrementalTopology {
+        has_children_ids,
+        coupled_target_ids,
+        spawned_ids,
+        node_by_id,
+    } = *topology;
+    let phase_only_light = phase_changed
+        && matches!(
+            node.kind,
+            TwinNodeKind::SpotLight | TwinNodeKind::PointLight
+        );
+    if !phase_only_light
+        && !matches!(
+            node.kind,
+            TwinNodeKind::Primitive
+                | TwinNodeKind::ParametricLine
+                | TwinNodeKind::InstancedMesh
+                | TwinNodeKind::Marker
+                | TwinNodeKind::Flyline
+                | TwinNodeKind::Fence
+                | TwinNodeKind::Pipeline
+                | TwinNodeKind::Streamer
+                | TwinNodeKind::Polygon
+                | TwinNodeKind::Heatmap
+                | TwinNodeKind::MilitaryPlot
+        )
+    {
         return false;
     }
     let cid = node.id.as_str();
@@ -6112,7 +6268,9 @@ fn try_in_place_scene_lights_and_ao_update(
     } = ctx;
 
     for (node, entity, local_tf) in folder_updates {
-        let vis = if node.visible {
+        let gis_enabled = !crate::gis::is_gis_layer_folder_node(node)
+            || crate::node_props::prop_bool(node, &["enable", "enabled"], true);
+        let vis = if node.visible && gis_enabled {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -7169,7 +7327,7 @@ fn try_in_place_pbr_material_update(
         local_cloud_materials,
         binary_hub,
         registry,
-        mut fx_diagnostics,
+        fx_diagnostics,
         static_batches,
         ..
     } = ctx;
@@ -7211,7 +7369,7 @@ fn try_in_place_pbr_material_update(
                 local_cloud_materials: &mut *local_cloud_materials,
                 binary_hub,
                 visual_registry: registry,
-                fx_diagnostics: fx_diagnostics.as_deref_mut(),
+                fx_diagnostics,
             });
         }
     }
@@ -7372,9 +7530,45 @@ fn try_in_place_pbr_material_update(
     Some(next_tfs)
 }
 
-fn try_incremental_leaf_respawn(ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, '_>) -> bool {
-    let Some(twin_doc) = ctx.board_3d.twin_scene_doc.as_ref() else {
+fn node_requires_night_sync(node: &TwinSceneNode) -> bool {
+    if !node.visible {
         return false;
+    }
+    if is_node_night_hidden(node, false) || !crate::materials::node_reflection_at_daytime(node) {
+        return true;
+    }
+    let payload_emissive = match &node.payload {
+        Some(
+            TwinNodePayload::Flyline {
+                emissive_at_night, ..
+            }
+            | TwinNodePayload::Fence {
+                emissive_at_night, ..
+            }
+            | TwinNodePayload::Pipeline {
+                emissive_at_night, ..
+            },
+        ) => Some(*emissive_at_night),
+        _ => None,
+    };
+    if matches!(
+        node.kind,
+        TwinNodeKind::Flyline | TwinNodeKind::Fence | TwinNodeKind::Pipeline
+    ) && payload_emissive
+        .unwrap_or_else(|| crate::node_props::prop_bool(node, &["emissive-at-night"], false))
+    {
+        return true;
+    }
+    node.kind == TwinNodeKind::Fence
+        && crate::node_props::prop_bool(node, &["tube-emissive-at-night"], false)
+}
+
+fn try_incremental_leaf_respawn(
+    ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, '_>,
+    phase_changed: bool,
+) -> bool {
+    let Some(twin_doc) = ctx.board_3d.twin_scene_doc.as_ref() else {
+        return phase_changed;
     };
     if ctx.prev_cache.layers_header_fp != ctx.next_cache.layers_header_fp
         || ctx.prev_cache.doc_header_fp != ctx.next_cache.doc_header_fp
@@ -7384,6 +7578,29 @@ fn try_incremental_leaf_respawn(ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, 
         return false;
     }
 
+    let paired_layer_ids = collect_paired_layer_ids(Some(twin_doc));
+    if phase_changed {
+        // Material bindings may be resolved by a GLTF child or a legacy prefab at spawn.
+        // Keep their existing sync path until they can be updated in place.
+        if twin_doc
+            .materials
+            .iter()
+            .any(crate::materials::pbr_ext::material_requires_night_sync)
+            || ctx.board_3d.layers.iter().any(|layer| {
+                should_spawn_legacy_board_layer(layer, &paired_layer_ids, ctx.light3d_active)
+                    && layer.node_ext.as_ref().is_some_and(|ext| {
+                        ext.material_id.is_some()
+                            && crate::node_props::prop_map_bool(
+                                &ext.extra_props,
+                                &["reflectionAtDaytime", "reflection-at-daytime"],
+                            ) == Some(false)
+                    })
+            })
+        {
+            return false;
+        }
+    }
+
     let mut node_by_id: HashMap<&str, &TwinSceneNode> =
         HashMap::with_capacity(twin_doc.nodes.len());
     let mut changed_ids: HashSet<&str> = HashSet::new();
@@ -7391,17 +7608,20 @@ fn try_incremental_leaf_respawn(ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, 
         if node.id.is_empty() || node_by_id.insert(node.id.as_str(), node).is_some() {
             return false;
         }
-        if ctx.prev_cache.node_visual_fps.get(&node.id)
-            != ctx.next_cache.node_visual_fps.get(&node.id)
+        if (phase_changed && node_requires_night_sync(node))
+            || ctx.prev_cache.node_visual_fps.get(&node.id)
+                != ctx.next_cache.node_visual_fps.get(&node.id)
         {
             changed_ids.insert(node.id.as_str());
         }
     }
-    if changed_ids.is_empty() || changed_ids.len() > 64 {
+    if changed_ids.is_empty() {
+        return phase_changed;
+    }
+    if changed_ids.len() > 64 {
         return false;
     }
 
-    let paired_layer_ids = collect_paired_layer_ids(Some(twin_doc));
     let mut spawned_ids: HashSet<&str> = HashSet::new();
     for layer in &ctx.board_3d.layers {
         if !should_spawn_legacy_board_layer(layer, &paired_layer_ids, ctx.light3d_active) {
@@ -7416,14 +7636,18 @@ fn try_incremental_leaf_respawn(ctx: IncrementalLeafContext<'_, '_, '_, '_, '_, 
         let Some(&node) = node_by_id.get(cid) else {
             return false;
         };
+        let topology = IncrementalTopology {
+            has_children_ids: &has_children_ids,
+            coupled_target_ids: &coupled_target_ids,
+            spawned_ids: &spawned_ids,
+            node_by_id: &node_by_id,
+        };
         if !is_isolated_incremental_leaf(
             node,
             twin_doc,
-            &has_children_ids,
-            &coupled_target_ids,
-            &spawned_ids,
-            &node_by_id,
+            &topology,
             &ctx,
+            phase_changed,
         ) {
             return false;
         }
@@ -7743,7 +7967,11 @@ fn sync_twin_doc_nodes(mut sc: TwinDocSyncContext<'_, '_, '_>) {
         let local_pos = if parent_entity.is_some() && !uses_enu_root {
             Vec3::from_array(node.position)
         } else {
-            resolve_node_enu_position(node, &twin_doc.scene_settings.world_origin)
+            resolve_node_enu_position_with_precision(
+                node,
+                &twin_doc.scene_settings.world_origin,
+                twin_doc.scene_settings.quality.high_pos_precision,
+            )
         };
         let local_scale = if node.kind == TwinNodeKind::TransformGroup {
             Vec3::new(
@@ -8504,7 +8732,7 @@ fn spawn_v2_node_coordinated(
             let is_editor = ctx
                 .visual_registry
                 .slot_interaction(ctx.slot)
-                .map_or(true, |snap| snap.is_editor);
+                .is_none_or(|snap| snap.is_editor);
             let helper_vis = if is_editor && ctx.selected {
                 Visibility::Inherited
             } else {
@@ -9124,6 +9352,7 @@ fn build_grid_quads_mesh(radius_lines: i32, step: f32, half_width: f32, major_on
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
     use bevy::{asset::io::memory::Dir, ecs::system::RunSystemOnce};
     use digitaltwin_scene::{
         ActiveRole, BoardSettings, CameraPose, CanvasDocument, RenderMode, SceneView, ZoomMode,
@@ -9851,7 +10080,7 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
         state.sync_viewport_size(1280.0, 720.0);
-        let mut bounds = HashMap::new();
+        let mut bounds = super::HashMap::new();
         bounds.insert(
             "model-1".to_owned(),
             NodeWorldBounds {
@@ -9870,8 +10099,8 @@ mod tests {
         app.insert_resource(SceneRuntimeClock::default());
         app.insert_resource(Light3dRuntimeState::default());
 
-        let state_res = std::sync::Arc::new(std::sync::Mutex::new(state));
-        let revisions = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let state_res = std::sync::Arc::new(parking_lot::Mutex::new(state));
+        let revisions = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
 
         let run_sync = |app: &mut App| {
             let s_arc = state_res.clone();
@@ -9887,8 +10116,8 @@ mod tests {
                           light3d: Res<Light3dRuntimeState>,
                           binary_hub: Res<BinaryAssetHub>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
-                        let s = s_arc.lock().expect("state lock");
-                        let mut revs = r_arc.lock().expect("revs lock");
+                        let s = s_arc.lock();
+                        let mut revs = r_arc.lock();
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
                         sync_slot_3d_with_context(Scene3dSyncContext {
@@ -9944,7 +10173,7 @@ mod tests {
 
         // Simulate Preview hover + stationary left-click selection + stationary right-click deselection.
         {
-            let mut s = state_res.lock().expect("state lock");
+            let mut s = state_res.lock();
             s.dirty_draw = false;
             s.pointer_move(640.0, 360.0, false, false);
             s.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -9975,7 +10204,7 @@ mod tests {
 
         // Right-click deselection in Preview must also keep the exact entities alive.
         {
-            let mut s = state_res.lock().expect("state lock");
+            let mut s = state_res.lock();
             s.pending_fx_clicks.clear();
             s.dirty_draw = false;
             s.pointer_down(640.0, 360.0, 2, false, false, false);
@@ -10038,7 +10267,7 @@ mod tests {
         let mut meshes = Assets::<Mesh>::default();
         let mut materials = Assets::<StandardMaterial>::default();
         let mut reg = NodeVisualRegistry::default();
-        let mat_map = HashMap::new();
+        let mat_map = super::HashMap::new();
 
         let layers = [
             make_ground("g-default", -0.21, None),
@@ -10353,13 +10582,13 @@ mod tests {
         app.insert_resource(SceneRuntimeClock::default());
         app.insert_resource(Light3dRuntimeState::default());
 
-        let state_res = std::sync::Arc::new(std::sync::Mutex::new(TwinSurfaceState::new(
+        let state_res = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             make_doc(false, None),
             HashMap::new(),
             HashMap::new(),
             0.0,
         )));
-        let revisions = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let revisions = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
 
         let run_sync = |app: &mut App| {
             let s_arc = state_res.clone();
@@ -10375,8 +10604,8 @@ mod tests {
                           light3d: Res<Light3dRuntimeState>,
                           binary_hub: Res<BinaryAssetHub>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
-                        let s = s_arc.lock().expect("state lock");
-                        let mut revs = r_arc.lock().expect("revs lock");
+                        let s = s_arc.lock();
+                        let mut revs = r_arc.lock();
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
                         sync_slot_3d_with_context(Scene3dSyncContext {
@@ -10434,7 +10663,7 @@ mod tests {
 
         // Target TransformGroup (invalid non-leaf E5 target): entities & grid must stay identical!
         {
-            let mut s = state_res.lock().expect("state lock");
+            let mut s = state_res.lock();
             s.update_document(
                 make_doc(true, Some("grp-1")),
                 HashMap::new(),
@@ -10475,7 +10704,7 @@ mod tests {
 
         // Re-target leaf box-1: ClipPlaneCutter attaches, while grid entities still stay stable!
         {
-            let mut s = state_res.lock().expect("state lock");
+            let mut s = state_res.lock();
             s.update_document(
                 make_doc(true, Some("box-1")),
                 HashMap::new(),
@@ -10523,7 +10752,7 @@ mod tests {
         app.insert_resource(Light3dRuntimeState::default());
 
         let mut hub = BinaryAssetHub::with_dir(Dir::default());
-        let mut pending_rgba = HashMap::new();
+        let mut pending_rgba = super::HashMap::new();
         for key in [
             "/kits/materials/textures/brick_albedo.webp",
             "/kits/materials/textures/brick_normal.webp",
@@ -10533,7 +10762,7 @@ mod tests {
             pending_rgba.insert(key.to_owned(), (2, 2, vec![200; 16]));
         }
         hub.ingest_pending_assets(
-            &mut HashMap::new(),
+            &mut super::HashMap::new(),
             &pending_rgba,
             None,
             &mut app.world_mut().resource_mut::<Assets<Image>>(),
@@ -10882,7 +11111,7 @@ mod tests {
             HashMap::new(),
             0.0,
         ));
-        let revisions_res = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let revisions_res = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
 
         let run_sync = |app: &mut App| {
             let state_run = state.clone();
@@ -10898,7 +11127,7 @@ mod tests {
                           light3d: Res<Light3dRuntimeState>,
                           binary_hub: Res<BinaryAssetHub>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
-                        let mut rev_guard = rev_arc.lock().expect("revisions lock");
+                        let mut rev_guard = rev_arc.lock();
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
                         sync_slot_3d_with_context(Scene3dSyncContext {
@@ -10960,7 +11189,7 @@ mod tests {
         // 2. Static frame & unrelated `pending_rgba` (video / unused mat): zero respawns.
         {
             let mut images = std::mem::take(&mut *app.world_mut().resource_mut::<Assets<Image>>());
-            let mut unrelated = HashMap::new();
+            let mut unrelated = super::HashMap::new();
             unrelated.insert("video://cam1".to_owned(), (2, 2, vec![10; 16]));
             unrelated.insert(
                 "/kits/materials/textures/unused.webp".to_owned(),
@@ -10968,7 +11197,7 @@ mod tests {
             );
             app.world_mut()
                 .resource_mut::<BinaryAssetHub>()
-                .ingest_pending_assets(&mut HashMap::new(), &unrelated, None, &mut images);
+                .ingest_pending_assets(&mut super::HashMap::new(), &unrelated, None, &mut images);
             *app.world_mut().resource_mut::<Assets<Image>>() = images;
         }
         run_sync(&mut app);
@@ -10990,13 +11219,13 @@ mod tests {
         // 3. Active material RGBA textures arrive asynchronously: single respawn binds both.
         {
             let mut images = std::mem::take(&mut *app.world_mut().resource_mut::<Assets<Image>>());
-            let mut loaded = HashMap::new();
+            let mut loaded = super::HashMap::new();
             loaded.insert(albedo_url.to_owned(), (2, 2, vec![210; 16]));
             loaded.insert(normal_url.to_owned(), (2, 2, vec![128; 16]));
             loaded.insert(water_n_url.to_owned(), (2, 2, vec![128; 16]));
             app.world_mut()
                 .resource_mut::<BinaryAssetHub>()
-                .ingest_pending_assets(&mut HashMap::new(), &loaded, None, &mut images);
+                .ingest_pending_assets(&mut super::HashMap::new(), &loaded, None, &mut images);
             *app.world_mut().resource_mut::<Assets<Image>>() = images;
         }
         run_sync(&mut app);
@@ -11172,7 +11401,7 @@ mod tests {
         assert_ne!(fp_initial, (0, 0));
 
         let mut images = Assets::<Image>::default();
-        let mut pending = HashMap::new();
+        let mut pending = super::HashMap::new();
         pending.insert(
             "/kits/whaletwin/assets/building-a-trees.json".to_owned(),
             (
@@ -11180,7 +11409,7 @@ mod tests {
                 b"[[10.0, 0.0, -5.0, 45.0, 1.0]]".to_vec(),
             ),
         );
-        let pending_rgba = HashMap::new();
+        let pending_rgba = super::HashMap::new();
         hub.ingest_pending_assets(&mut pending, &pending_rgba, None, &mut images);
 
         let fp_after_json = compute_material_asset_fingerprint(&stack, Some(&hub), false);
@@ -11200,8 +11429,8 @@ mod tests {
         world.insert_resource(Assets::<StandardMaterial>::default());
         let mut images = Assets::<Image>::default();
         let mut hub = BinaryAssetHub::default();
-        let mut pending = HashMap::new();
-        let mut pending_rgba = HashMap::new();
+        let mut pending = super::HashMap::new();
+        let mut pending_rgba = super::HashMap::new();
         pending_rgba.insert("/snap/v1.webp".to_owned(), (2_u32, 2_u32, vec![255_u8; 16]));
         pending_rgba.insert("/snap/v2.webp".to_owned(), (2_u32, 2_u32, vec![128_u8; 16]));
         hub.ingest_pending_assets(&mut pending, &pending_rgba, None, &mut images);
@@ -11388,15 +11617,15 @@ mod tests {
         let mut images = Assets::<Image>::default();
         let fp_before = compute_material_asset_fingerprint(&stack, Some(&hub), false);
 
-        let mut frame1 = HashMap::new();
+        let mut frame1 = super::HashMap::new();
         frame1.insert(hud_url.clone(), (2_u32, 2_u32, vec![180_u8; 16]));
-        hub.ingest_pending_assets(&mut HashMap::new(), &frame1, None, &mut images);
+        hub.ingest_pending_assets(&mut super::HashMap::new(), &frame1, None, &mut images);
         let fp_frame1 = compute_material_asset_fingerprint(&stack, Some(&hub), false);
         assert_ne!(fp_frame1, fp_before, "first video frame must bind handle");
 
-        let mut frame2 = HashMap::new();
+        let mut frame2 = super::HashMap::new();
         frame2.insert(hud_url, (2_u32, 2_u32, vec![90_u8; 16]));
-        hub.ingest_pending_assets(&mut HashMap::new(), &frame2, None, &mut images);
+        hub.ingest_pending_assets(&mut super::HashMap::new(), &frame2, None, &mut images);
         let fp_frame2 = compute_material_asset_fingerprint(&stack, Some(&hub), false);
         assert_eq!(
             fp_frame2, fp_frame1,
@@ -11454,9 +11683,9 @@ mod tests {
         let mut images = Assets::<Image>::default();
         let fp_before = compute_material_asset_fingerprint(&stack, Some(&hub), false);
 
-        let mut pending = HashMap::new();
+        let mut pending = super::HashMap::new();
         pending.insert(secondary_tex, (2_u32, 2_u32, vec![210_u8; 16]));
-        hub.ingest_pending_assets(&mut HashMap::new(), &pending, None, &mut images);
+        hub.ingest_pending_assets(&mut super::HashMap::new(), &pending, None, &mut images);
         let fp_after = compute_material_asset_fingerprint(&stack, Some(&hub), false);
         assert_ne!(
             fp_after, fp_before,
@@ -11512,7 +11741,7 @@ mod tests {
                     local_transform: Transform::from_xyz(12.0, 1.0, -8.0),
                     world_transform: Transform::from_xyz(12.0, 1.0, -8.0),
                     render_layer: RenderLayers::layer(0),
-                    material_map: &HashMap::new(),
+                    material_map: &super::HashMap::new(),
                     is_night: false,
                     weather_mods: SlotSurfaceModifiers::default(),
                     selected: false,
@@ -11625,7 +11854,7 @@ mod tests {
             HashMap::new(),
             0.0,
         ));
-        let rev_arc = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let rev_arc = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
         app.world_mut()
             .run_system_once(
                 move |mut commands: Commands,
@@ -11636,7 +11865,7 @@ mod tests {
                       clock: Res<SceneRuntimeClock>,
                       light3d: Res<Light3dRuntimeState>,
                       existing: Query<(Entity, &TwinSceneEntity)>| {
-                    let mut rev_guard = rev_arc.lock().expect("revisions lock");
+                    let mut rev_guard = rev_arc.lock();
                     let mut cam_xf = Transform::default();
                     let mut cam = Camera::default();
                     sync_slot_3d_with_context(Scene3dSyncContext {
@@ -12316,8 +12545,8 @@ mod tests {
                     "albedo-texture".to_owned(),
                     TwinPropValue::Str("builtin://terrain-land".to_owned()),
                 );
-                let mut doc = TwinSceneDocument::default();
-                doc.nodes = vec![
+                let doc = TwinSceneDocument {
+                    nodes: vec![
                     TwinSceneNode {
                         id: "plane-1".to_owned(),
                         name: "平面".to_owned(),
@@ -12397,7 +12626,9 @@ mod tests {
                         extra_props: land_props,
                         ..TwinSceneNode::default()
                     },
-                ];
+                ],
+                ..Default::default()
+                };
                 CanvasDocument {
                     mode: RenderMode::Editor,
                     active_board: BoardLayerStack {
@@ -12724,8 +12955,8 @@ mod tests {
                 TwinPropValue::FloatList(vec![10.0, 10.0]),
             );
 
-            let mut doc = TwinSceneDocument::default();
-            doc.materials = vec![
+            let mut doc = TwinSceneDocument {
+                materials: vec![
                 TwinMaterialDef {
                     id: "mat-ocean".to_owned(),
                     name: "海洋材质".to_owned(),
@@ -12795,7 +13026,9 @@ mod tests {
                     }),
                     ..TwinMaterialDef::default()
                 },
-            ];
+            ],
+            ..Default::default()
+            };
             doc.nodes = vec![
                 TwinSceneNode {
                     id: "sibling-cube".to_owned(),
@@ -13851,8 +14084,8 @@ mod tests {
             );
             veg_props.insert("warm-strength".into(), TwinPropValue::Float(warm_strength));
 
-            let mut doc = TwinSceneDocument::default();
-            doc.nodes = vec![
+            let doc = TwinSceneDocument {
+                nodes: vec![
                 TwinSceneNode {
                     id: "sibling-box".into(),
                     name: "正方体".into(),
@@ -13918,7 +14151,9 @@ mod tests {
                     extra_props: veg_props,
                     ..TwinSceneNode::default()
                 },
-            ];
+            ],
+            ..Default::default()
+            };
             CanvasDocument {
                 mode: RenderMode::Editor,
                 active_board: BoardLayerStack {
@@ -14425,7 +14660,11 @@ mod tests {
                           clock: Res<SceneRuntimeClock>,
                           light3d: Res<Light3dRuntimeState>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
                         let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
                         let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
@@ -14517,6 +14756,29 @@ mod tests {
             Some(point_e)
         );
         assert_eq!(reg.get(0, "ao-1").and_then(|r| r.root_entity), Some(ao_e));
+
+        // Crossing the phase boundary should update only the night-only lights.
+        for is_night in [false, true] {
+            let settings = TwinDayNightSettings {
+                hour: if is_night { 0.0 } else { 12.0 },
+                ..Default::default()
+            };
+            {
+                let mut clock = app.world_mut().resource_mut::<SceneRuntimeClock>();
+                for _ in 0..6 {
+                    clock.update_slot(0, &settings, 0.1, 0.0);
+                }
+                assert_eq!(clock.is_night(0), is_night);
+            }
+            run_sync(&mut app, &state, &mut revisions);
+            let registry = app.world().resource::<NodeVisualRegistry>();
+            assert_eq!(
+                registry.get(0, "building-1").and_then(|r| r.root_entity),
+                Some(bldg_e)
+            );
+            assert_eq!(registry.get(0, "spot-1").is_some(), is_night);
+            assert_eq!(registry.get(0, "point-1").is_some(), is_night);
+        }
     }
 
     #[test]
@@ -14546,8 +14808,8 @@ mod tests {
                       metallic: f32,
                       node_opacity: f32,
                       prim_color: &str| {
-            let mut doc = TwinSceneDocument::default();
-            doc.materials = vec![
+            let mut doc = TwinSceneDocument {
+                materials: vec![
                 TwinMaterialDef {
                     id: "mat-pbr-1".into(),
                     name: "金属面板".into(),
@@ -14572,7 +14834,9 @@ mod tests {
                     }),
                     ..TwinMaterialDef::default()
                 },
-            ];
+            ],
+            ..Default::default()
+            };
             let mut prim_props = std::collections::BTreeMap::new();
             prim_props.insert("color".into(), TwinPropValue::Str(prim_color.to_owned()));
             doc.nodes = vec![
@@ -14714,7 +14978,11 @@ mod tests {
                           clock: Res<SceneRuntimeClock>,
                           light3d: Res<Light3dRuntimeState>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
                         let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
                         let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
@@ -14973,7 +15241,11 @@ mod tests {
                           clock: Res<SceneRuntimeClock>,
                           light3d: Res<Light3dRuntimeState>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
                         let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
                         let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
@@ -15198,7 +15470,11 @@ mod tests {
                           light3d: Res<Light3dRuntimeState>,
                           hub: Res<BinaryAssetHub>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
                         let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
                         let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
@@ -15442,7 +15718,11 @@ mod tests {
                           light3d: Res<Light3dRuntimeState>,
                           hub: Res<BinaryAssetHub>,
                           existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
                         let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
                         let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
@@ -15511,5 +15791,290 @@ mod tests {
         assert_eq!(runner.speed, 5.5);
         assert!(runner.show_trail);
         assert_eq!(runner.trail_size, 1.8);
+    }
+
+    #[test]
+    fn patch_3d_nodes_on_gis_imagery_and_terrain_forces_clean_resync_without_scale_explosion_or_vis_revert()
+    {
+        use crate::gis::{GisPlugin, PendingGisTerrain, PendingImageryTile};
+        use crate::surface::{NODE_PATCH_POSITION, NODE_PATCH_VISIBLE, NodeLivePatch};
+        use digitaltwin_scene::{
+            TwinGisImageryProvider, TwinGisProjection, TwinGisTerrainProvider, TwinNodePayload,
+        };
+        use std::collections::BTreeMap;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, GisPlugin));
+        app.init_resource::<Assets<Mesh>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<Assets<Image>>();
+        app.init_resource::<Assets<LocalizedCloudMaterial>>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<SceneRuntimeClock>();
+        app.init_resource::<Light3dRuntimeState>();
+        app.init_resource::<BinaryAssetHub>();
+
+        let mut img_props = BTreeMap::new();
+        img_props.insert("imageSize".to_owned(), TwinPropValue::Vec3([3200.0, 3200.0, 0.0]));
+        img_props.insert(
+            "imagePosition".to_owned(),
+            TwinPropValue::Vec3([0.0, 0.0, -320.0]),
+        );
+        let img_node = TwinSceneNode {
+            id: "gis-imagery-arcgis".to_owned(),
+            name: "ArcGIS影像".to_owned(),
+            kind: TwinNodeKind::GisImagery,
+            visible: true,
+            position: [0.0, 0.0, 0.0],
+            scale: [12.0, 1.0, 12.0],
+            extra_props: img_props,
+            payload: Some(TwinNodePayload::GisImagery {
+                provider: TwinGisImageryProvider::ArcGis,
+                preset_id: Some("arcgis".to_owned()),
+                url_template: None,
+                wmts_layer: None,
+                wmts_style: None,
+                wmts_tile_matrix_set: None,
+                asset_id: None,
+                projection: TwinGisProjection::WebMercator,
+                max_lod: 18,
+                level0_tiles_x: 1,
+                level0_tiles_y: 1,
+                west_deg: -180.0,
+                south_deg: -85.0,
+                east_deg: 180.0,
+                north_deg: 85.0,
+                opacity: 1.0,
+                brightness: 1.0,
+                contrast: 1.0,
+                hue: 0.0,
+                saturation: 1.0,
+                is_test_imagery: false,
+            }),
+            ..TwinSceneNode::default()
+        };
+        let terr_node = TwinSceneNode {
+            id: "gis-terrain-cesium".to_owned(),
+            name: "Cesium全球地形".to_owned(),
+            kind: TwinNodeKind::GisTerrain,
+            visible: true,
+            position: [0.0, -2.5, -320.0],
+            scale: [1.0, 1.0, 1.0],
+            payload: Some(TwinNodePayload::GisTerrain {
+                provider: TwinGisTerrainProvider::CesiumTerrain,
+                preset_id: None,
+                url: None,
+                asset_id: None,
+                flatten_zones: Vec::new(),
+            }),
+            ..TwinSceneNode::default()
+        };
+
+        let doc = CanvasDocument {
+            mode: RenderMode::Editor,
+            active_board: BoardLayerStack {
+                id: "b-gis-live-patch".to_owned(),
+                name: "GIS Live Patch".to_owned(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    nodes: vec![img_node, terr_node],
+                    ..TwinSceneDocument::default()
+                }),
+            },
+            foreboard: None,
+            backboard: None,
+            transition: None,
+            active_role: digitaltwin_scene::ActiveRole::Board,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut revisions = SyncedRevisions::default();
+
+        let run_sync = |app: &mut App, st: &TwinSurfaceState, revs: &mut SyncedRevisions| {
+            let st_ptr = st as *const TwinSurfaceState as usize;
+            let revs_ptr = revs as *mut SyncedRevisions as usize;
+            app.world_mut()
+                .run_system_once(
+                    move |mut commands: Commands,
+                          mut meshes: ResMut<Assets<Mesh>>,
+                          mut materials: ResMut<Assets<StandardMaterial>>,
+                          mut clouds: ResMut<Assets<LocalizedCloudMaterial>>,
+                          mut registry: ResMut<NodeVisualRegistry>,
+                          clock: Res<SceneRuntimeClock>,
+                          light3d: Res<Light3dRuntimeState>,
+                          hub: Res<BinaryAssetHub>,
+                          existing: Query<(Entity, &TwinSceneEntity)>| {
+                        // SAFETY: `st_ptr` points to the stack-local `TwinSurfaceState` borrowed
+                        // immutably for the entire synchronous `run_system_once` invocation.
+                        let st_ref = unsafe { &*(st_ptr as *const TwinSurfaceState) };
+                        // SAFETY: `revs_ptr` points to the stack-local `SyncedRevisions` accessed
+                        // exclusively by this single synchronous `run_system_once` invocation.
+                        let revs_mut = unsafe { &mut *(revs_ptr as *mut SyncedRevisions) };
+                        let mut cam_xf = Transform::default();
+                        let mut cam = Camera::default();
+                        sync_slot_3d_with_context(Scene3dSyncContext {
+                            slot: 0,
+                            state: st_ref,
+                            window_logical_size: Vec2::new(800.0, 600.0),
+                            window_phys_size: UVec2::new(800, 600),
+                            scale_factor: 1.0,
+                            clock: &clock,
+                            light3d: &light3d,
+                            weather_mods: SlotSurfaceModifiers::default(),
+                            revisions: revs_mut,
+                            commands: &mut commands,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            local_cloud_materials: &mut clouds,
+                            existing: &existing,
+                            binary_hub: Some(&hub),
+                            visual_registry: Some(&mut registry),
+                            fx_diagnostics: None,
+                            cam_transform: &mut cam_xf,
+                            cam_component: &mut cam,
+                        });
+                    },
+                )
+                .expect("run sync");
+            app.update();
+            app.update();
+        };
+
+        run_sync(&mut app, &state, &mut revisions);
+
+        // 1. Live-patch ArcGIS影像 position by +10m on X -> must NOT explode scale to [12, 1, 12]
+        //    and must preserve its `imagePosition: [0, 0, -320]` offset.
+        state
+            .patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "gis-imagery-arcgis".to_owned(),
+                    flags: NODE_PATCH_POSITION,
+                    position: [10.0, 0.0, 0.0],
+                    rotation_deg: [0.0; 3],
+                    scale: [12.0, 1.0, 12.0],
+                    visible: true,
+                    opacity: 1.0,
+                }],
+            )
+            .expect("patch imagery pos");
+        run_sync(&mut app, &state, &mut revisions);
+        let img_e = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "gis-imagery-arcgis")
+            .and_then(|r| r.root_entity)
+            .expect("imagery entity");
+        let img_tf = *app.world().entity(img_e).get::<Transform>().expect("img tf");
+        assert_eq!(
+            img_tf.scale,
+            Vec3::ONE,
+            "GisImagery transform scale must stay Vec3::ONE after position patch"
+        );
+        assert!(
+            (img_tf.translation.x - 10.0).abs() < 1e-3 && (img_tf.translation.z + 320.0).abs() < 1e-3,
+            "GisImagery translation must preserve imagePosition offset: got {:?}",
+            img_tf.translation
+        );
+
+        // 2. Live-patch Cesium全球地形 visible = false -> terrain must be hidden/despawned across
+        //    GisPlugin updates and ArcGIS影像 must undrape & become Inherited!
+        state
+            .patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "gis-terrain-cesium".to_owned(),
+                    flags: NODE_PATCH_VISIBLE,
+                    position: [0.0; 3],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: false,
+                    opacity: 1.0,
+                }],
+            )
+            .expect("hide terrain");
+        run_sync(&mut app, &state, &mut revisions);
+
+        let terr_ent_hidden = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "gis-terrain-cesium")
+            .and_then(|r| r.root_entity);
+        assert!(
+            terr_ent_hidden.is_none_or(|e| {
+                app.world().entity(e).get::<Visibility>() == Some(&Visibility::Hidden)
+                    && !app
+                        .world()
+                        .entity(e)
+                        .get::<PendingGisTerrain>()
+                        .expect("pending terrain")
+                        .node_visible
+            }),
+            "GisTerrain must stay hidden/suppressed after patch_3d_nodes visible=false"
+        );
+        let img_e2 = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "gis-imagery-arcgis")
+            .and_then(|r| r.root_entity)
+            .expect("imagery entity 2");
+        assert_eq!(
+            *app.world().entity(img_e2).get::<Visibility>().expect("img vis"),
+            Visibility::Inherited,
+            "GisImagery must reveal when terrain is hidden"
+        );
+        assert!(
+            app.world()
+                .entity(img_e2)
+                .get::<PendingImageryTile>()
+                .expect("pending img")
+                .layer_visible
+        );
+
+        // 3. Live-patch Cesium全球地形 back to visible = true -> terrain respawns & drapes imagery!
+        state
+            .patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "gis-terrain-cesium".to_owned(),
+                    flags: NODE_PATCH_VISIBLE,
+                    position: [0.0; 3],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: true,
+                    opacity: 1.0,
+                }],
+            )
+            .expect("show terrain");
+        run_sync(&mut app, &state, &mut revisions);
+        let terr_e3 = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "gis-terrain-cesium")
+            .and_then(|r| r.root_entity)
+            .expect("restored terrain entity");
+        assert_eq!(
+            *app.world().entity(terr_e3).get::<Visibility>().expect("terr vis 3"),
+            Visibility::Inherited
+        );
+        let img_e3 = app
+            .world()
+            .resource::<NodeVisualRegistry>()
+            .get(0, "gis-imagery-arcgis")
+            .and_then(|r| r.root_entity)
+            .expect("imagery entity 3");
+        assert_eq!(
+            *app.world().entity(img_e3).get::<Visibility>().expect("img vis 3"),
+            Visibility::Hidden,
+            "GisImagery flat plane must re-hide once draped onto restored terrain"
+        );
     }
 }

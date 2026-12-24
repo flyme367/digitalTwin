@@ -1,0 +1,19 @@
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+{$DT_DOMAIN:localhost} {
+	# Long-lived immutable caching for precompressed WASM, chart assets, and 3D kits.
+	@static_immutable path /publish/pkg/* /publish/chart-assets/* /kits/*
+	header @static_immutable Cache-Control "public, max-age=31536000, immutable"
+
+	# Preserve security / realtime discovery headers on public snapshots & publish HTML.
+	@realtime_ws path /api/public/projects/*/realtime/ws
+	reverse_proxy @realtime_ws api:8080 {
+		flush_interval -1
+	}
+
+	reverse_proxy api:8080
+}

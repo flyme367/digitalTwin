@@ -13,21 +13,34 @@
  */
 
 import type { DataSourceDef, ProjectParamItem } from "@/lib/api"
-import type { ActiveLinkageSelection } from "@/lib/dataEngine"
+import type { Cuboid } from "@/lib/projects"
+import {
+  applyMeasurementPanels, applyReadingAlarms, measuredRows, measurementAppearance,
+  pointKey, readingEnabled, readingLabel, readSamples, sampleFields, updateAlarms, type AlarmEvent, type MeasurementSet,
+} from "@/lib/twinMeasurements"
+import { applyUniversalRowFilter, type ActiveLinkageSelection } from "@/lib/dataEngine"
 import {
   buildConditionContext,
   evaluateDataCondition,
+  sanitizeOutOfBoundsIndexForVendor,
   type ExtendedDataConditionDef,
 } from "@/lib/data/operations"
-import { filterConditionRows, type KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
-import { parseCsvTextLocal, parsePayloadToTables, type ResolvedTable, type Row } from "@/lib/data/tableParser"
+import { filterConditionRows } from "@/vendor/data-wind/data/dataConditions"
+import {
+  findResolvedTableByIdOrName,
+  parseCsvTextLocal,
+  parsePayloadToTables,
+  resolveStaticSourceTables,
+  type ResolvedTable,
+  type Row,
+} from "@/lib/data/tableParser"
 import type { EditableLayer } from "@/lib/editorTypes"
 import {
   applyAllMap3dNameControls,
   isMap3dRootNode,
   projectLonLatToMap3dLocalXZ,
 } from "@/lib/twinMap3dAuthoring"
-import { applyAllSceneModelNameControls, isSceneModelRootNode } from "@/lib/twinModelAuthoring"
+import { applyAllSceneModelNameControls, isSceneModelRootNode } from "@/lib/twinModelNameControl"
 import { readParticleBodiesFromProps, writeParticleBodiesToProps } from "@/lib/twinFxSceneAuthoring"
 import type {
   TwinDataBinding,
@@ -54,6 +67,8 @@ export type TwinDataBindingEvalContext = {
   projectParams?: readonly ProjectParamItem[]
   linkageSelections?: readonly ActiveLinkageSelection[]
   allLayers?: readonly EditableLayer[]
+  alarmEvents?: readonly AlarmEvent[]
+  slotId?: string
   nowMs?: number
 }
 
@@ -71,6 +86,7 @@ export type TwinBindingTweenEntry = {
 export type TwinBindingTweenState = Map<string, TwinBindingTweenEntry>
 
 export type TwinDataBindingApplyResult = {
+  measurements?: MeasurementSet[]
   doc: TwinSceneDocumentFields
   diagnostics: TwinE8Diagnostic[]
   boundRowsByNode: Map<string, Row[]>
@@ -997,44 +1013,32 @@ export function stepTwinBindingTweens(
   return { position: res.pos, active: !res.done }
 }
 
-function resolveBindingSourceRows(
+export function resolveBindingSourceRows(
   binding: TwinDataBinding,
   ctx: TwinDataBindingEvalContext,
 ): Row[] {
   const sourceId = binding.sourceId?.trim()
   if (!sourceId) return []
   const tableId = binding.fieldMap?.tableId?.trim()
-
-  const cachedTables = ctx.resolvedTablesBySourceId?.get(sourceId)
-  if (cachedTables && cachedTables.length > 0) {
-    const picked = (tableId ? cachedTables.find((t) => t.id === tableId) : undefined) ?? cachedTables[0]
-    return picked ? picked.rows : []
+  const ds = ctx.dataSources?.find((s) => s.id === sourceId || s.name === sourceId)
+  const tables = resolveBindingSourceTables(sourceId, ctx)
+  const picked = findResolvedTableByIdOrName(tables, tableId, ds)
+  if (picked) return picked.rows
+  if (tableId && ds) {
+    const staticMatch = findResolvedTableByIdOrName(resolveStaticSourceTables(ds), tableId, ds)
+    if (staticMatch) return staticMatch.rows
   }
+  return []
+}
+
+export function resolveBindingSourceTables(sourceId: string, ctx: TwinDataBindingEvalContext): ResolvedTable[] {
+  if (!sourceId) return []
+  const cachedTables = ctx.resolvedTablesBySourceId?.get(sourceId)
+  if (cachedTables && cachedTables.length > 0) return cachedTables
 
   const ds = ctx.dataSources?.find((s) => s.id === sourceId || s.name === sourceId)
   if (!ds) return []
-  let payload: unknown = ds.config?.cachedData
-  if (payload === undefined && ds.sampleJson) {
-    const conn = ds.connectorType ?? ds.type
-    const trimmed = ds.sampleJson.trim()
-    if (conn === "csv" && trimmed && !trimmed.startsWith("[") && !trimmed.startsWith("{")) {
-      payload = parseCsvTextLocal(
-        ds.sampleJson,
-        typeof ds.config?.delimiter === "string" && ds.config.delimiter ? ds.config.delimiter : ",",
-        ds.config?.headerRow !== false,
-      )
-    } else {
-      try {
-        payload = JSON.parse(ds.sampleJson) as unknown
-      } catch {
-        payload = undefined
-      }
-    }
-  }
-  if (payload === undefined) return []
-  const tables = parsePayloadToTables(payload, ds)
-  const picked = (tableId ? tables.find((t) => t.id === tableId) : undefined) ?? tables[0]
-  return picked ? picked.rows : []
+  return resolveStaticSourceTables(ds)
 }
 
 function normalizeNodeCommaProps(node: TwinSceneNode): TwinSceneNode {
@@ -1051,7 +1055,7 @@ function normalizeNodeCommaProps(node: TwinSceneNode): TwinSceneNode {
   return changed ? { ...node, props: nextProps } : node
 }
 
-function resolveCoordFromRow(
+export function resolveCoordFromRow(
   row: Row,
   binding: TwinDataBinding,
   fm: Record<string, string>,
@@ -1262,7 +1266,7 @@ export function applyTwinDataBindings(
     projectParams: ctx.projectParams,
   })
   const nowMs = ctx.nowMs ?? Date.now()
-  const resolvePublicRowsForMap3d = (sourceId?: string): Record<string, unknown>[] => {
+  const resolvePublicRowsForMap3d = (sourceId?: string, tableId?: string): Record<string, unknown>[] => {
     const targetDs =
       (sourceId ? ctx.dataSources?.find((ds) => ds.id === sourceId) : undefined) ??
       ctx.dataSources?.[0]
@@ -1273,7 +1277,7 @@ export function applyTwinDataBindings(
         targetNodeId: "",
         mode: "space",
         sourceId: targetDs.id,
-        fieldMap: {},
+        fieldMap: tableId ? { tableId } : {},
       },
       ctx,
     )
@@ -1297,6 +1301,7 @@ export function applyTwinDataBindings(
           resolvePublicRowsForMap3d,
           worldOrigin,
           boundRowsByNode,
+          ctx,
           conditionContext,
         ),
         resolvePublicRowsForMap3d,
@@ -1304,6 +1309,8 @@ export function applyTwinDataBindings(
         boundRowsByNode,
         tweenState,
         nowMs,
+        ctx,
+        conditionContext,
       ),
       resolvePublicRowsForMap3d,
       worldOrigin,
@@ -1316,6 +1323,7 @@ export function applyTwinDataBindings(
     return { doc: nextDoc, diagnostics, boundRowsByNode, activeTweens: false }
   }
 
+  const measurements: MeasurementSet[] = []
   const byNodeId = new Map<string, TwinDataBinding[]>()
   for (const b of bindings) {
     if (!b.targetNodeId) continue
@@ -1324,6 +1332,24 @@ export function applyTwinDataBindings(
     byNodeId.set(b.targetNodeId, list)
   }
 
+  // A ledger can bind many stationary devices to one feed. Index it once for this
+  // evaluation only, keeping all duplicate keys so the quality check still runs.
+  const stationFeeds = new Map<string, Map<string, Row[]>>()
+  function stationRows(binding: TwinDataBinding, fm: Record<string, string>, code: string) {
+    const id = JSON.stringify([binding.sourceId, fm.tableId, fm.key])
+    let index = stationFeeds.get(id)
+    if (!index) {
+      index = new Map<string, Row[]>()
+      for (const row of resolveBindingSourceRows(binding, ctx)) {
+        const k = pointKey(row, fm)
+        const existing = index.get(k)
+        if (existing) existing.push(row)
+        else index.set(k, [row])
+      }
+      stationFeeds.set(id, index)
+    }
+    return index.get(code) ?? []
+  }
   let activeTweens = false
   const nextNodes: TwinSceneNode[] = rawNodes.map((origNode) => {
     const node = normalizeNodeCommaProps(origNode)
@@ -1332,23 +1358,47 @@ export function applyTwinDataBindings(
 
     let updated: TwinSceneNode = node
     for (const binding of nodeBindings) {
-      const fm = binding.fieldMap ?? {}
-      const rawRows = resolveBindingSourceRows(binding, ctx)
-      let rows = filterRowsByLinkage(rawRows, binding, ctx.linkageSelections ?? [])
+      const simulated = updated.kind === "marker" && binding.fieldMap?.readingMode === "sample"
+      const fm = simulated ? sampleFields(binding.fieldMap!) : binding.fieldMap ?? {}
+      const markerKey = updated.kind === "marker" ? fm.markerKeyFilter?.trim() : ""
+      const indexed = !simulated && markerKey && fm.stationAnchor && fm.key && !ctx.linkageSelections?.length && !fm.filterConditionId
+      const rawRows: Row[] = simulated ? readSamples(updated)
+        : indexed ? stationRows(binding, fm, markerKey!) : resolveBindingSourceRows(binding, ctx)
+      let rows = simulated ? rawRows : filterRowsByLinkage(rawRows, binding, ctx.linkageSelections ?? [])
 
-      if (fm.filterConditionId && ctx.dataConditions?.length) {
+      if (!simulated && fm.filterConditionId && ctx.dataConditions?.length) {
         const cond = ctx.dataConditions.find((c) => c.id === fm.filterConditionId)
         if (cond) {
           rows = rows.filter((r) => evaluateDataCondition(cond, [r], conditionContext).matched)
         }
       }
 
+      if (markerKey && !indexed) rows = rows.filter(row => pointKey(row, fm) === markerKey)
+      if (!simulated && !markerKey && updated.kind === "marker" && fm.stationKeyScope === "items") {
+        const items = Array.isArray(updated.props?.items) ? updated.props.items : []
+        const allowed = new Set(items.map(item => String(item?.key ?? "").trim()))
+        rows = rows.filter(row => allowed.has(pointKey(row, fm)))
+      }
       boundRowsByNode.set(node.id, rows)
       const tweenMs = binding.tweenMs ?? 300
 
       if (updated.kind === "marker") {
         const prevProps = isPlainRecord(updated.props) ? updated.props : {}
         const prevItems = Array.isArray(prevProps.items) ? prevProps.items : []
+        const byKey = new Map(prevItems.filter(isPlainRecord).map(item => [String(item.key ?? ""), item]))
+        const monitoring = readingEnabled(fm)
+        // Keep configured positions when a feed loses a row. Never show yesterday's
+        // number as a current value just because the latest result set is empty.
+        if (monitoring && !simulated) {
+          const received = new Set(rows.map(row => pointKey(row, fm)))
+          const keyField = fm.key || fm["mark-key"] || "key"
+          const missingKeys = markerKey ? [markerKey] : [...byKey.keys()]
+          const missing = missingKeys.flatMap(key => key && !received.has(key)
+            ? [{ [fm.name || "name"]: byKey.get(key)?.name ?? key, [keyField]: key }] : [])
+          if (missing.length) rows = [...rows, ...missing]
+        }
+        const readings = monitoring ? measuredRows(rows, fm, nowMs) : undefined
+        if (readings) measurements.push({ slotId: ctx.slotId, bindingId: binding.id, fields: fm, readings })
         const explicitKeyField = fm.key || fm["mark-key"]
         const nameField = fm.name || fm["mark-name"] || "name"
         const stateField = fm.state || fm["style-state"] || "state"
@@ -1359,7 +1409,6 @@ export function applyTwinDataBindings(
         const nextItems =
           rows.length > 0
             ? rows.map((row, idx) => {
-                const prevItem = isPlainRecord(prevItems[idx]) ? prevItems[idx] : {}
                 const rawKey =
                   (explicitKeyField ? row[explicitKeyField] : undefined) ??
                   row["mark-key"] ??
@@ -1368,13 +1417,21 @@ export function applyTwinDataBindings(
                   row[nameField] ??
                   row["mark-name"] ??
                   `${node.id}-item-${idx + 1}`
-                const key = String(rawKey)
+                const key = String(rawKey).trim()
+                const prevItem = byKey.get(key) ?? (!monitoring && !markerKey && isPlainRecord(prevItems[idx]) ? prevItems[idx] : {})
                 const rawName = row[nameField] ?? row.name ?? key
                 const name = String(rawName)
 
+                const positionAnchor = !simulated && binding.mode === "space" && fm.stationKeyScope === "items" && Array.isArray(prevItem.position)
+                  ? prevItem.position as TwinVector3
+                  : !simulated && binding.mode === "space" && fm.stationAnchor
+                    ? parseCoordTuple(fm.stationAnchor, "xyz").vec
+                    : null
                 const { vec: parsedCoord } = resolveCoordFromRow(row, binding, fm)
-                const basePos = parsedCoord ?? ([0, 0, 0] as TwinVector3)
-                const hasMicro = Boolean(binding.microScript && binding.microScript.trim())
+                const previousPosition = binding.mode === "lonLatAlt" ? prevItem.lonLatAlt : prevItem.position
+                const basePos = positionAnchor ?? parsedCoord ?? (monitoring && Array.isArray(previousPosition)
+                  ? previousPosition as TwinVector3 : [0, 0, 0] as TwinVector3)
+                const hasMicro = !simulated && Boolean(binding.microScript && binding.microScript.trim())
                 const scripted = hasMicro
                   ? evaluateMicroScript(binding.microScript, row, basePos, row, paramsMap)
                   : basePos
@@ -1411,11 +1468,11 @@ export function applyTwinDataBindings(
                 return {
                   ...prevItem,
                   key,
-                  name,
+                  name: readings?.[idx] ? readingLabel(readings[idx]!, simulated, row, fm) : name,
                   position,
                   lonLatAlt,
                   useGeo,
-                  stateId,
+                  stateId: readings?.[idx]?.status ?? stateId,
                   ...(popupPanelUid ? { popupPanelUid } : {}),
                 }
               })
@@ -1425,7 +1482,8 @@ export function applyTwinDataBindings(
           ...updated,
           props: {
             ...prevProps,
-            items: nextItems,
+            ...(monitoring ? measurementAppearance(fm) : {}),
+            items: (monitoring || markerKey) && !rows.length ? [] : nextItems,
             positionTween: tweenMs > 0,
           },
         }
@@ -1840,6 +1898,7 @@ export function applyTwinDataBindings(
         resolvePublicRowsForMap3d,
         worldOrigin,
         boundRowsByNode,
+        ctx,
         conditionContext,
       ),
       resolvePublicRowsForMap3d,
@@ -1847,6 +1906,8 @@ export function applyTwinDataBindings(
       boundRowsByNode,
       tweenState,
       nowMs,
+      ctx,
+      conditionContext,
     ),
     resolvePublicRowsForMap3d,
     worldOrigin,
@@ -1854,7 +1915,7 @@ export function applyTwinDataBindings(
     ctx,
     conditionContext,
   )
-  const nextDoc: TwinSceneDocumentFields = { ...twinDoc, nodes: controlledNodes }
+  const nextDoc: TwinSceneDocumentFields = { ...twinDoc, nodes: applyReadingAlarms(controlledNodes, measurements, ctx.alarmEvents) }
   const rawDocForDiagnostics: TwinSceneDocumentFields = {
     ...twinDoc,
     nodes: rawNodes.map((n, idx) => {
@@ -1883,6 +1944,7 @@ export function applyTwinDataBindings(
     doc: nextDoc,
     diagnostics,
     boundRowsByNode,
+    ...(measurements.length ? { measurements } : {}),
     activeTweens,
   }
 }
@@ -1984,10 +2046,11 @@ function parseOwnDataJsonRows(raw: unknown): Row[] {
 
 function applyAllMarkerDataLayerControls(
   nodes: readonly TwinSceneNode[],
-  resolvePublicRows: (sourceId?: string) => Row[],
+  resolvePublicRows: (sourceId?: string, tableId?: string) => Row[],
   worldOrigin: TwinWorldOriginSettings | undefined,
   boundRowsByNode: Map<string, Row[]>,
-  conditionContext?: KitConditionContext,
+  ctx: TwinDataBindingEvalContext,
+  conditionContext: ReturnType<typeof buildConditionContext>,
 ): TwinSceneNode[] {
   const mapRoot = nodes.find((n) => isMap3dRootNode(n))
   const mapTopY =
@@ -2007,90 +2070,24 @@ function applyAllMarkerDataLayerControls(
 
     const rawRows =
       scope === "public"
-        ? resolvePublicRows(typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined)
+        ? resolvePublicRows(
+            typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined,
+            typeof p.publicDataTableId === "string" ? p.publicDataTableId : typeof p.tableId === "string" ? p.tableId : undefined,
+          )
         : parseOwnDataJsonRows(p.ownDataJson)
     if (rawRows.length === 0) return node
 
-    let rows = rawRows
-    const filterEnabled =
-      p.dataFilterEnabled !== undefined
-        ? Boolean(p.dataFilterEnabled)
-        : typeof p.dataFilterMode === "string" && p.dataFilterMode !== "no-condition"
-    if (filterEnabled && typeof p.dataFilterMode === "string") {
-      if (p.dataFilterMode === "data-row") {
-        const rowNum = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-row-num"] ?? p.dataFilterValue ?? 1) || 1),
-        )
-        const picked = rows[rowNum - 1]
-        rows = picked ? [picked] : []
-      } else if (p.dataFilterMode === "data-rows") {
-        const startRow = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-start-rows-num"] ?? 1) || 1),
-        )
-        const rowCount = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-rows"] ?? p.dataFilterValue ?? 1) || 1),
-        )
-        rows = rows.slice(startRow - 1, startRow - 1 + rowCount)
-      } else if (p.dataFilterMode === "data-condition") {
-        const condId =
-          typeof p.dataFilterConditionId === "string" && p.dataFilterConditionId.trim()
-            ? p.dataFilterConditionId.trim()
-            : typeof p["filter-condition-select"] === "string"
-              ? p["filter-condition-select"].trim()
-              : ""
-        if (condId && conditionContext) {
-          const cond = conditionContext.conditions.find((c) => c.id === condId)
-          if (cond) {
-            rows = filterConditionRows(
-              rows.map((r) => ({ ...r })),
-              cond,
-              conditionContext,
-            )
-          }
-        }
-      } else if (p.dataFilterMode === "direct-judgment") {
-        const field =
-          typeof p["filter-table-field"] === "string" ? p["filter-table-field"].trim() : ""
-        const op =
-          typeof p["filter-table-field-condition"] === "string"
-            ? p["filter-table-field-condition"]
-            : "="
-        const targetStr =
-          p["filter-table-field-value"] !== undefined ? String(p["filter-table-field-value"]) : ""
-        if (field) {
-          rows = rows.filter((row) => {
-            const cellStr = row[field] !== undefined && row[field] !== null ? String(row[field]) : ""
-            const cellNum = Number(cellStr)
-            const targetNum = Number(targetStr)
-            const bothNum =
-              cellStr !== "" && targetStr !== "" && Number.isFinite(cellNum) && Number.isFinite(targetNum)
-            switch (op) {
-              case "!=":
-                return bothNum ? cellNum !== targetNum : cellStr !== targetStr
-              case ">":
-                return bothNum ? cellNum > targetNum : cellStr > targetStr
-              case "<":
-                return bothNum ? cellNum < targetNum : cellStr < targetStr
-              case ">=":
-                return bothNum ? cellNum >= targetNum : cellStr >= targetStr
-              case "<=":
-                return bothNum ? cellNum <= targetNum : cellStr <= targetStr
-              case "⊃":
-                return cellStr.includes(targetStr)
-              case "!⊃":
-                return !cellStr.includes(targetStr)
-              case "=":
-              default:
-                return bothNum ? cellNum === targetNum : cellStr === targetStr
-            }
-          })
-        }
+    const rows = filterTwinDataLayerRows(rawRows, p, ctx, conditionContext)
+    const freeItems = Array.isArray(p.items)
+      ? (p.items as Record<string, unknown>[]).filter((it) => !it?.fromDataLayer)
+      : []
+    if (rows.length === 0) {
+      boundRowsByNode.set(node.id, [])
+      if (Array.isArray(p.items) && freeItems.length !== p.items.length) {
+        return { ...node, props: { ...p, items: freeItems } }
       }
+      return node
     }
-    if (rows.length === 0) return node
 
     const isGeo = (p["mark-location-type"] ?? "space") === "geo"
     const keyField = typeof p["mark-key"] === "string" && p["mark-key"].trim() ? p["mark-key"].trim() : ""
@@ -2100,10 +2097,6 @@ function applyAllMarkerDataLayerControls(
       typeof p["mark-location-rotation"] === "string" ? p["mark-location-rotation"].trim() : ""
     const scaleField =
       typeof p["mark-location-scaling"] === "string" ? p["mark-location-scaling"].trim() : ""
-
-    const freeItems = Array.isArray(p.items)
-      ? (p.items as Record<string, unknown>[]).filter((it) => !it?.fromDataLayer)
-      : []
 
     const dataItems: Record<string, unknown>[] = []
     rows.forEach((row, idx) => {
@@ -2274,11 +2267,13 @@ function applyHistoryPathProps(
 
 function applyAllPathAnimationDataLayerControls(
   nodes: readonly TwinSceneNode[],
-  resolvePublicRows: (sourceId?: string) => Row[],
+  resolvePublicRows: (sourceId?: string, tableId?: string) => Row[],
   worldOrigin: TwinWorldOriginSettings | undefined,
   boundRowsByNode: Map<string, Row[]>,
   tweenState: TwinBindingTweenState | undefined,
   nowMs: number,
+  ctx: TwinDataBindingEvalContext,
+  conditionContext: ReturnType<typeof buildConditionContext>,
 ): TwinSceneNode[] {
   return nodes.map((node) => {
     if (node.kind !== "pathAnimation" || !isPlainRecord(node.props)) return node
@@ -2293,37 +2288,21 @@ function applyAllPathAnimationDataLayerControls(
     const useOwn = p.dataSourceScope === "own" || (p.dataSourceScope !== "public" && hasOwnJson)
     const rawRows = useOwn
       ? parseOwnDataJsonRows(p.ownDataJson)
-      : resolvePublicRows(typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined)
+      : resolvePublicRows(
+          typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined,
+          typeof p.publicDataTableId === "string" ? p.publicDataTableId : typeof p.tableId === "string" ? p.tableId : undefined,
+        )
     if (rawRows.length === 0) return node
 
-    let rows = rawRows
-    const filterEnabled =
-      p.dataFilterEnabled !== undefined
-        ? Boolean(p.dataFilterEnabled)
-        : typeof p.dataFilterMode === "string" && p.dataFilterMode !== "no-condition"
-    if (filterEnabled && typeof p.dataFilterMode === "string") {
-      if (p.dataFilterMode === "data-row") {
-        const rowNum = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-row-num"] ?? p.dataFilterValue ?? 1) || 1),
-        )
-        const picked = rows[rowNum - 1]
-        rows = picked ? [picked] : []
-      } else if (p.dataFilterMode === "data-rows") {
-        const startRow = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-start-rows-num"] ?? 1) || 1),
-        )
-        const rowCount = Math.max(
-          1,
-          Math.trunc(Number(p["filter-data-rows"] ?? p.dataFilterValue ?? 1) || 1),
-        )
-        rows = rows.slice(startRow - 1, startRow - 1 + rowCount)
-      }
-    }
-    if (rows.length === 0) return node
-
+    const rows = filterTwinDataLayerRows(rawRows, p, ctx, conditionContext)
     const isRealtime = p.pathDataKind === "realtimePos"
+    if (rows.length === 0) {
+      boundRowsByNode.set(node.id, [])
+      if (!isRealtime && Array.isArray(p.points) && p.points.length > 0) {
+        return { ...node, props: { ...p, points: [] } }
+      }
+      return node
+    }
     const pathMode: "lonLatAlt" | "space" = p.dataCoordType === "space" ? "space" : "lonLatAlt"
     const fieldMap: Record<string, string> = posField ? { coord: posField } : {}
     const syntheticBinding: TwinDataBinding = {
@@ -2376,13 +2355,13 @@ function particleManagerHasDataConfig(n: TwinSceneNode): boolean {
   )
 }
 
-function filterParticleDataRows(
+function filterTwinDataLayerRows(
   rawRows: readonly Row[],
   p: Record<string, unknown>,
   ctx: TwinDataBindingEvalContext,
   conditionContext: ReturnType<typeof buildConditionContext>,
 ): Row[] {
-  let rows = [...rawRows]
+  const rows = [...rawRows]
   const filterEnabled =
     p.dataFilterEnabled !== undefined
       ? Boolean(p.dataFilterEnabled)
@@ -2414,13 +2393,29 @@ function filterParticleDataRows(
         : typeof p["filter-condition-select"] === "string"
           ? p["filter-condition-select"].trim()
           : ""
-    const cond = condId ? ctx.dataConditions?.find((c) => c.id === condId) : undefined
-    if (cond) {
-      return rows.filter((r) => evaluateDataCondition(cond, [r], conditionContext).matched)
+    if (condId && conditionContext) {
+      const cond = conditionContext.conditions.find((c) => c.id === condId)
+      if (cond) {
+        return filterConditionRows(
+          rows.map((r) => ({ ...r })),
+          sanitizeOutOfBoundsIndexForVendor(cond),
+          conditionContext,
+        )
+      }
     }
     return rows
   }
   if (p.dataFilterMode === "direct-judgment") {
+    const rawTbl = typeof p["filter-table"] === "string" ? p["filter-table"].trim() : ""
+    const sep = rawTbl.includes("::") ? "::" : rawTbl.includes(":") ? ":" : ""
+    const sepIdx = sep ? rawTbl.indexOf(sep) : -1
+    const directSourceId =
+      sepIdx > 0
+        ? rawTbl.slice(0, sepIdx).trim()
+        : rawTbl && rawTbl !== "$current"
+          ? rawTbl
+          : undefined
+    const directTableId = sepIdx > 0 ? rawTbl.slice(sepIdx + sep.length).trim() : undefined
     const field =
       typeof p["filter-table-field"] === "string" ? p["filter-table-field"].trim() : ""
     const op =
@@ -2430,35 +2425,44 @@ function filterParticleDataRows(
     const targetStr =
       p["filter-table-field-value"] !== undefined ? String(p["filter-table-field-value"]) : ""
     if (field) {
-      rows = rows.filter((row) => {
-        const cellStr = row[field] !== undefined && row[field] !== null ? String(row[field]) : ""
-        const cellNum = Number(cellStr)
-        const targetNum = Number(targetStr)
-        const bothNum =
-          cellStr !== "" && targetStr !== "" && Number.isFinite(cellNum) && Number.isFinite(targetNum)
-        switch (op) {
-          case "!=":
-            return bothNum ? cellNum !== targetNum : cellStr !== targetStr
-          case ">":
-            return bothNum ? cellNum > targetNum : cellStr > targetStr
-          case "<":
-            return bothNum ? cellNum < targetNum : cellStr < targetStr
-          case ">=":
-            return bothNum ? cellNum >= targetNum : cellStr >= targetStr
-          case "<=":
-            return bothNum ? cellNum <= targetNum : cellStr <= targetStr
-          case "⊃":
-            return cellStr.includes(targetStr)
-          case "!⊃":
-            return !cellStr.includes(targetStr)
-          case "=":
-          default:
-            return bothNum ? cellNum === targetNum : cellStr === targetStr
-        }
-      })
+      return applyUniversalRowFilter(
+        rows,
+        {
+          enabled: true,
+          mode: "direct",
+          directSourceId,
+          directTableId,
+          directField: field,
+          directOperator: op,
+          directValue: targetStr,
+        },
+        conditionContext,
+        undefined,
+        {
+          primarySourceId:
+            typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined,
+          primaryTableId:
+            typeof p.publicDataTableId === "string"
+              ? p.publicDataTableId
+              : typeof p.tableId === "string"
+                ? p.tableId
+                : undefined,
+          dataSources: ctx.dataSources,
+          resolvedTablesBySourceId: ctx.resolvedTablesBySourceId,
+        },
+      )
     }
   }
   return rows
+}
+
+function filterParticleDataRows(
+  rawRows: readonly Row[],
+  p: Record<string, unknown>,
+  ctx: TwinDataBindingEvalContext,
+  conditionContext: ReturnType<typeof buildConditionContext>,
+): Row[] {
+  return filterTwinDataLayerRows(rawRows, p, ctx, conditionContext)
 }
 
 function sanitizeDataParticleKey(rawKey: string): string {
@@ -2468,7 +2472,7 @@ function sanitizeDataParticleKey(rawKey: string): string {
 
 export function applyAllParticleDataLayerControls(
   nodes: readonly TwinSceneNode[],
-  resolvePublicRows: (sourceId?: string) => Row[],
+  resolvePublicRows: (sourceId?: string, tableId?: string) => Row[],
   worldOrigin: TwinWorldOriginSettings | undefined,
   boundRowsByNode: Map<string, Row[]>,
   ctx: TwinDataBindingEvalContext,
@@ -2512,7 +2516,10 @@ export function applyAllParticleDataLayerControls(
     const rawRows =
       scope === "own"
         ? parseOwnDataJsonRows(p.ownDataJson)
-        : resolvePublicRows(typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined)
+        : resolvePublicRows(
+          typeof p.publicDataSourceId === "string" ? p.publicDataSourceId : undefined,
+          typeof p.publicDataTableId === "string" ? p.publicDataTableId : typeof p.tableId === "string" ? p.tableId : undefined,
+        )
     const effectiveRawRows = rawRows.length > 0 ? rawRows : (bindingRows ?? [])
     const rows = filterParticleDataRows(effectiveRawRows, p, ctx, conditionContext)
 
@@ -2794,6 +2801,7 @@ export function resolveSceneWithTwinDataBindings<
   tweenState?: TwinBindingTweenState,
 ): {
   scene: TScene
+  alarmEvents: readonly AlarmEvent[]
   diagnostics: TwinE8Diagnostic[]
   boundRowsByNode: Map<string, Row[]>
   activeTweens: boolean
@@ -2802,9 +2810,12 @@ export function resolveSceneWithTwinDataBindings<
   const boundRowsByNode = new Map<string, Row[]>()
   let activeTweens = false
 
+  const measurements: MeasurementSet[] = []
   let nextScene: TScene = scene
+  let alarmEvents = ctx.alarmEvents ?? []
   if ((scene.dataBindings?.length ?? 0) > 0 || (scene.nodes?.length ?? 0) > 0) {
     const res = applyTwinDataBindings(scene, ctx, tweenState)
+    if (res.measurements) measurements.push(...res.measurements)
     diagnostics.push(...res.diagnostics)
     for (const [k, v] of res.boundRowsByNode) boundRowsByNode.set(k, v)
     if (res.activeTweens) activeTweens = true
@@ -2816,7 +2827,8 @@ export function resolveSceneWithTwinDataBindings<
     const nextCuboids = nextScene.cuboids.map((raw) => {
       if (!isPlainRecord(raw) || !isPlainRecord(raw.twinScene)) return raw
       const subScene = raw.twinScene as unknown as TwinSceneDocumentFields
-      const subRes = applyTwinDataBindings(subScene, ctx, tweenState)
+      const subRes = applyTwinDataBindings(subScene, { ...ctx, slotId: String(raw.id ?? "") }, tweenState)
+      if (subRes.measurements) measurements.push(...subRes.measurements)
       diagnostics.push(...subRes.diagnostics)
       for (const [k, v] of subRes.boundRowsByNode) boundRowsByNode.set(k, v)
       if (subRes.activeTweens) activeTweens = true
@@ -2826,10 +2838,35 @@ export function resolveSceneWithTwinDataBindings<
         twinScene: { ...subScene, ...subRes.doc },
       }
     })
-    if (layersChanged) {
-      nextScene = { ...nextScene, cuboids: nextCuboids }
+    if (layersChanged || measurements.length) {
+      alarmEvents = updateAlarms(measurements, ctx.alarmEvents, ctx.nowMs)
+      nextScene = { ...nextScene, cuboids: applyMeasurementPanels(nextCuboids as Cuboid[], measurements, alarmEvents) }
     }
   }
 
-  return { scene: nextScene, diagnostics, boundRowsByNode, activeTweens }
+  return { scene: nextScene, alarmEvents, diagnostics, boundRowsByNode, activeTweens }
+}
+
+const TWIN_BINDING_TWEEN_SESSIONS = new Map<string, TwinBindingTweenState>()
+
+export function resolveSceneWithTwinDataBindingsForSession<
+  TScene extends TwinSceneDocumentFields & {
+    cuboids?: readonly unknown[]
+  },
+>(
+  scene: TScene,
+  ctx: TwinDataBindingEvalContext,
+  sessionId: string,
+  _tick?: number,
+): ReturnType<typeof resolveSceneWithTwinDataBindings<TScene>> {
+  let state = TWIN_BINDING_TWEEN_SESSIONS.get(sessionId)
+  if (!state) {
+    state = new Map()
+    TWIN_BINDING_TWEEN_SESSIONS.set(sessionId, state)
+  }
+  return resolveSceneWithTwinDataBindings(scene, ctx, state)
+}
+
+export function disposeTwinBindingTweenSession(sessionId: string): void {
+  TWIN_BINDING_TWEEN_SESSIONS.delete(sessionId)
 }

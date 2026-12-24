@@ -37,7 +37,7 @@ family(optionalEncoding?:any):string|Uint8Array|null {
 
 size():number {
   const offset = this.bb!.__offset(this.bb_pos, 6);
-  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 14.0;
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 30.0;
 }
 
 /**
@@ -77,7 +77,7 @@ static addFamily(builder:flatbuffers.Builder, familyOffset:flatbuffers.Offset) {
 }
 
 static addSize(builder:flatbuffers.Builder, size:number) {
-  builder.addFieldFloat32(1, size, 14.0);
+  builder.addFieldFloat32(1, size, 30.0);
 }
 
 static addColor(builder:flatbuffers.Builder, color:number) {
@@ -144,7 +144,7 @@ unpackTo(_o: PdfButtonFontT): void {
 export class PdfButtonFontT implements flatbuffers.IGeneratedObject {
 constructor(
   public family: string|Uint8Array|null = null,
-  public size: number = 14.0,
+  public size: number = 30.0,
   public color: number = 4294967295,
   public bold: boolean = false,
   public italic: boolean = false,

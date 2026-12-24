@@ -4,7 +4,7 @@
 //! Notice: ZERO `web_sys` or `#[cfg(target_arch = "wasm32")]` platform logic appears in any Bevy
 //! system here. All platform differences live exclusively behind [`crate::ScriptRuntimeHandle`].
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use bevy::{
     app::{App, FixedUpdate, Plugin, Update},
@@ -13,6 +13,7 @@ use bevy::{
         schedule::{IntoScheduleConfigs, SystemSet},
         system::{Res, ResMut},
     },
+    platform::collections::{HashMap, HashSet, hash_map::Entry},
     time::{Fixed, Time},
 };
 
@@ -238,10 +239,15 @@ impl ScriptInputStaging {
     /// value per device metric crosses the boundary on the next downsampled tick.
     pub fn push_telemetry(&mut self, sample: TelemetrySample) {
         let key = (sample.node_id.clone(), sample.metric.clone());
-        if !self.telemetry_map.contains_key(&key) {
-            self.telemetry_order.push(key.clone());
+        match self.telemetry_map.entry(key) {
+            Entry::Occupied(mut occ) => {
+                occ.insert(sample);
+            }
+            Entry::Vacant(vac) => {
+                self.telemetry_order.push(vac.key().clone());
+                vac.insert(sample);
+            }
         }
-        self.telemetry_map.insert(key, sample);
     }
 
     /// Queues a discrete event to be delivered in the next batched tick snapshot.
@@ -507,5 +513,49 @@ fn drain_script_commands(
                 inbox.push(other);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn telemetry_staging_coalesces_in_place_preserving_first_insertion_order() {
+        let mut staging = ScriptInputStaging::default();
+        staging.push_telemetry(TelemetrySample {
+            node_id: "n1".to_owned(),
+            metric: "temp".to_owned(),
+            value: Some(10.0),
+            text: None,
+            timestamp_ms: 1.0,
+        });
+        staging.push_telemetry(TelemetrySample {
+            node_id: "n2".to_owned(),
+            metric: "rpm".to_owned(),
+            value: Some(500.0),
+            text: None,
+            timestamp_ms: 2.0,
+        });
+        // Overwrite first key: must preserve first-insertion order without duplicating keys.
+        staging.push_telemetry(TelemetrySample {
+            node_id: "n1".to_owned(),
+            metric: "temp".to_owned(),
+            value: Some(42.5),
+            text: None,
+            timestamp_ms: 3.0,
+        });
+
+        let batch = staging.clone_telemetry_batch();
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].node_id, "n1");
+        assert_eq!(batch[0].metric, "temp");
+        assert_eq!(batch[0].value, Some(42.5));
+        assert_eq!(batch[1].node_id, "n2");
+        assert_eq!(batch[1].metric, "rpm");
+        assert_eq!(batch[1].value, Some(500.0));
+
+        staging.clear_telemetry_batch();
+        assert!(staging.clone_telemetry_batch().is_empty());
     }
 }

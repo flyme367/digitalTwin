@@ -39,15 +39,17 @@ import {
 } from "@/lib/cityBuilderTwinSync"
 import {
   DEFAULT_BOARD_SETTINGS,
-  OFFICIAL_3D_SUBCOMPONENT_COUNT,
-  TWIN_3D_CATEGORIES,
-  TWIN_3D_PRESETS,
   createDefaultTwinScene,
   isWhaleTwinLayer,
   type EditableLayer,
   type EditableScene,
   type TwinSelectedTarget,
 } from "@/lib/editorTypes"
+import {
+  OFFICIAL_3D_SUBCOMPONENT_COUNT,
+  TWIN_3D_CATEGORIES,
+  TWIN_3D_PRESETS,
+} from "@/lib/twin3dCatalog"
 import {
   createDefaultTwinCamera,
   createDefaultTwinSceneSettings,

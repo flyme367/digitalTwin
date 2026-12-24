@@ -127,13 +127,14 @@ function matchesImportPreset(a: ModelImportOptions, b: ModelImportOptions): bool
 }
 
 const SUPPORTED_FORMAT_BADGES: readonly { label: string; native: boolean }[] = [
-  { label: "GLB(X)", native: true },
-  { label: "GLTF(X)", native: true },
-  { label: "FBX", native: false },
+  { label: "GLB", native: true },
+  { label: "GLTF", native: true },
+  { label: "FBX", native: true },
   { label: "高斯泼溅", native: true },
   { label: "OBJ", native: true },
   { label: "点云", native: true },
   { label: "STL", native: true },
+  { label: "GLBX/GLTFX", native: false },
   { label: "RVT", native: false },
 ]
 
@@ -431,21 +432,27 @@ export function ModelImportDialogBody({
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-xs">
-        {/* Supported format checkmarks matching Shanhaibi `导入模型` modal */}
+        {/* Supported format badges distinguishing direct native import vs DCC export-to-GLB */}
         <div className="flex flex-wrap items-center gap-1.5 rounded-[3px] border border-border/70 bg-background/40 px-2.5 py-2">
           {SUPPORTED_FORMAT_BADGES.map((item) => (
-            <span
+            <Badge
               key={item.label}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-[11px]",
+              variant={item.native ? "secondary" : "outline"}
+              data-native={item.native ? "true" : "false"}
+              title={
                 item.native
-                  ? "bg-primary/15 text-primary"
-                  : "bg-muted/40 text-muted-foreground",
+                  ? `${item.label} 支持浏览器端直接解析导入`
+                  : `${item.label} 需先在建模软件中导出为标准 .glb 后导入`
+              }
+              className={cn(
+                "h-5 gap-1 rounded-[2px] px-1.5 text-[11px] font-normal",
+                item.native ? "text-primary" : "text-muted-foreground",
               )}
             >
-              {item.native && <Check className="size-3 text-emerald-500" aria-hidden="true" />}
+              {item.native && <Check data-icon="inline-start" aria-hidden="true" />}
               {item.label}
-            </span>
+              {!item.native && <span className="text-[10px] opacity-75">(需转GLB)</span>}
+            </Badge>
           ))}
         </div>
 

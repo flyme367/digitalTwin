@@ -21,28 +21,32 @@ if [ "$("$chart_bindgen" --version 2>/dev/null)" != 'wasm-bindgen 0.2.130' ]; th
   exit 1
 fi
 
-cargo build --locked --release --target wasm32-unknown-unknown --target-dir target
+if [ "${CARGO_OFFLINE:-1}" = "0" ]; then
+  cargo_mode="--locked"
+else
+  cargo_mode="--offline"
+fi
+
+cargo build "$cargo_mode" --release --target wasm32-unknown-unknown --target-dir target
 mkdir -p dist/pkg
-rm -f dist/pkg/*.br dist/pkg/*.gz
+rm -f dist/pkg/*.br dist/pkg/*.gz dist/pkg/*.d.ts dist/pkg/digitaltwin_charts*
 wasm-bindgen --target web --out-dir dist/pkg --out-name twin_renderer --remove-name-section \
   target/wasm32-unknown-unknown/release/digitaltwin_publish_renderer.wasm
 
-cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-charts \
-  --target wasm32-unknown-unknown --profile chart-wasm --target-dir "$engine_dir/target"
-"$chart_bindgen" --target web --out-dir dist/pkg --out-name digitaltwin_charts --remove-name-section \
-  "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_charts.wasm"
-
-cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
-  --no-default-features --features webgpu,map2d \
+RUSTFLAGS="-C target-feature=+simd128 --cfg=web_sys_unstable_apis" \
+  cargo build "$cargo_mode" --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
+  --no-default-features --features webgpu,map2d,publish-realtime \
   --target wasm32-unknown-unknown --profile chart-wasm --target-dir "$engine_dir/target"
 "$chart_bindgen" --target web --out-dir dist/pkg --out-name digitaltwin_web --remove-name-section \
   "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"
 
-cargo build --offline --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
-  --no-default-features --features webgl2,map2d \
+RUSTFLAGS="-C target-feature=+simd128 --cfg=web_sys_unstable_apis" \
+  cargo build "$cargo_mode" --manifest-path "$engine_dir/Cargo.toml" --package digitaltwin-web \
+  --no-default-features --features webgl2,map2d,publish-realtime \
   --target wasm32-unknown-unknown --profile chart-wasm --target-dir "$engine_dir/target"
 "$chart_bindgen" --target web --out-dir dist/pkg --out-name digitaltwin_web_webgl2 --remove-name-section \
   "$engine_dir/target/wasm32-unknown-unknown/chart-wasm/digitaltwin_web.wasm"
+rm -f dist/pkg/*.d.ts
 
 if [ -n "$wasm_opt" ]; then
   for wasm_file in dist/pkg/*_bg.wasm; do
@@ -53,8 +57,13 @@ else
   printf '%s\n' 'Warning: wasm-opt not found; skipping Binaryen post-link size optimization' >&2
 fi
 
-rm -rf dist/assets dist/chart-assets dist/*.br dist/*.gz
+if [ "${SKIP_WEB_BUNDLE:-0}" = "1" ]; then
+  exit 0
+fi
+
+rm -rf dist/assets dist/chart-assets dist/chart-thumbs dist/create-project-banners dist/data-source-thumbs dist/tutorial-thumbs dist/*.br dist/*.gz
 npm --prefix "$publish_dir/../editor" run build:charts
+npm --prefix "$publish_dir/../editor" run build:realtime
 cp site/index.html site/main.js site/style.css site/favicon.ico dist/
 
 UV_THREADPOOL_SIZE=8 BROTLI_QUALITY="${BROTLI_QUALITY:-11}" node - <<'JS'

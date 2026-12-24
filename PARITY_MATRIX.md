@@ -68,12 +68,12 @@
   - `npm --prefix "backend‌/editor" run lint` (`oxlint`): **0 warnings / 0 errors**（413 文件）
   - `npm --prefix "backend‌/editor" run build` (`tsc -b && vite build`): **通过**（exit 0）
   - `cargo check --locked --manifest-path "backend‌/api/Cargo.toml"` 与 `cargo build --locked`: **通过**
-  - 存量无关 `clippy` 提示（未改动）：`backend‌/api/src/templates.rs:3222` (`too_many_arguments` 9/7)
+  - `cargo clippy --manifest-path "backend‌/api/Cargo.toml" --all-targets -- -D warnings` 与 `cargo clippy --manifest-path engine-rs/Cargo.toml --workspace --all-targets -- -D warnings`：**均 0 warnings / 0 errors**（已清零全部存量 43 条告警，含 `templates.rs:3222`、`assets_gc.rs:706`、`scene3d.rs` 12 处 `// SAFETY:` 注释等）
 - **单元/集成测试**：
   - `cargo test --locked --manifest-path "backend‌/api/Cargo.toml" projects::tests`: **15/15 通过**（含 MySQL 实库 `pinned_at` 排序与 `cover_url`、无损脱敏导出与还原、`validate_cover_url`、`scrub_headers_tracked`、`ensure_import_editable_rejects_edit_locked_deployment_package`）
   - `cargo test --locked --manifest-path "backend‌/api/Cargo.toml" data_sources::tests`: **6/6 通过**（含 `replace_api_domain_updates_endpoints_config_and_dynamic_backup`）
   - `cargo test --locked --manifest-path "backend‌/api/Cargo.toml" assets_gc::tests`: **5/5 通过**（含 `collects_asset_hashes_from_project_cover_url`）
-  - `npm --prefix "backend‌/editor" test`: 全量跑出 **860/862 通过**；修复 `projectManagementWebParity.test.ts` 后单独重跑 **4/4 通过**（唯一存量无关失败为 `modellibHdRemasterParity.test.ts:94` `vegetation/camphor-tree`）
+  - `npm --prefix "backend‌/editor" test`: 全量单测持续全绿（**1003/1003 通过**，163 suites，含 `batch1BoardP0Fixes`、`batch2Fixes`、`batch3Fixes`、`phase1P0DefectFixes`）
 - **隔离实机 API 与浏览器核对（临时进程 `127.0.0.1:18086`，未触碰 `:8080` PID 98967；因内置 `browser` 子代理不可用，改用 Playwright 调用本地 Google Chrome `channel: "chrome"`）**：
   - `verify_pm_api.mjs`：`ALL_API_PROBES_PASS`（覆盖文件夹/项目创建、`PUT /data-sources`、`POST /replace-api-domain` 替换 2 处、脏 `dtpj_snapshot` 导出转静态、导入至指定 `folder_id`、初始历史版本 `historyCount: 1`、敏感凭据脱敏与 `_needsCredentials: true`、100 行快照上限、`edit_locked = true` 部署包导入 HTTP 400 拒绝、纯置顶切换保持 `updated_at` 不变及自动清理）。
   - `verify_pm_live.mjs`：验证顶部模板搜索自动切至 `素材广场`、三栏 `创建新的项目` 弹窗（5 视觉分类 + `全部` + `· 项目信息 ： 大小`）、折叠 `看板尺寸` 切换 `2560×1440` 并直达 `/editor/:id`（实测 `子看板宽度 = 2560` / `子看板高度 = 1440`）、编辑保存 `PATCH` 200 后工作台卡片渲染真实 `/api/project-assets/.../image/webp` `<img>`（无 `.scene-canvas`）、精确 7 项右键/更多菜单、`置顶` 刷新后排首位及取消置顶、工作台直开 `编辑数据...` 与 `其他 > API 域名替换...` 预览及确认提交（`pageErrorsCount: 0`；5 条 404 源自先前 `assets_gc` 首跑遗留的 `cover-gc-test` 记录，已清理）。
@@ -131,8 +131,6 @@
 | 数据库 | 3.3.17 | **TDengine** | HTTP REST `/rest/sql` (经 `/api/data-proxy`) | `execution.ts`, `DatabaseConnectorForm.tsx` | `VERIFIED` | 实测 REST SQL 解析 `column_meta` + `data` 返回 1 行 |
 | 数据库 | 3.3.18 | **商业/闭源库桥接** (`Oracle` / `DM8` / `HANA` / `Hive` / `神通` / `GBase 8s*` / `Presto`) | `bridgeUrl` HTTP JSON 网关 (经 `/api/data-proxy`) | `DatabaseConnectorForm.tsx`, `execution.ts` | `VERIFIED` (`BOUNDARY_LOCAL_EQUIV`) | `DatabaseConnectorForm` 校验 `bridgeUrl` 格式并持久化历史；实测 `Oracle` 通过 Bridge 网关完成连接测试与查询返回；无私有闭源驱动二进制 |
 | 平台类 | 3.3.19 | **山海鲸数据管家** (`shanhaibi-manager`) | 平台 REST 网关 `/api/data-proxy` | `PlatformConnectorForm.tsx`, `execution.ts` | `VERIFIED` (`BOUNDARY_LOCAL_EQUIV`) | 实测通过本地网关模拟完成请求解析；云端官方平台账号由本地代理网关等价替代 |
-| 平台类 | 3.3.20 | **瓦石物联中台** (`washi-iot`) | 平台 REST 网关 `/api/data-proxy` | `PlatformConnectorForm.tsx`, `execution.ts` | `VERIFIED` (`BOUNDARY_LOCAL_EQUIV`) | 实测通过本地网关模拟完成请求解析 |
-| 平台类 | 3.3.21 | **斑斑低代码** (`banban-lowcode`) | 平台 REST 网关 `/api/data-proxy` | `PlatformConnectorForm.tsx`, `execution.ts` | `VERIFIED` (`BOUNDARY_LOCAL_EQUIV`) | 实测通过本地网关模拟完成请求解析 |
 | 全局机制 | 3.3.22 | **传递参数 & 并发限制** (`{:param}` / `{param:default}` / `{{var}}` / URL Query / `requestConcurrency`) | 参数插值 + `AsyncSemaphore` | `execution.ts`, `authCrypto.ts`, `usageConditions.ts`, `data_db.rs` | `VERIFIED` | 实测 MySQL/SQLite `{:param}`、API `{region:华东}` 与前端 `AsyncSemaphore` 单测 |
 
 ### 3.4 数据操作（手册第 3.4 节）
@@ -238,14 +236,14 @@
 | `项目` | 新建项目 (`⌘N`)、保存 (`⌘S`)、另存为 (`Ctrl+Shift+S`)、部署项目、重新加载项目 (`⌘R`)、项目预览 (`⌘P`)、关闭项目 | `VERIFIED` |
 | `数据` | 添加数据源、编辑数据源 (`⌘D`)、替换数据源、刷新数据 (`⌘F5`)、数据条件 | `VERIFIED` |
 | `操作` | 撤销 (`⌘Z`)、恢复 (`⌘Y`)、复制 (`⌘C`)、粘贴 (`⌘V`)、删除 (`Backspace`/`Delete`)、全选 (`⌘A`)、图层层级（置顶/上移/下移/置底）、8向对齐、6向分布、合并分组 (`Ctrl+G`) / 取消分组 (`Ctrl+Shift+G`)、网格/标尺/辅助线/中心参考线/清空辅助线、素材检查、历史记录 | `VERIFIED` |
-| `3D` | 添加 3D、进入 3D 编辑、退出 3D 编辑、导入模型 (`.glb`/`.gltf`/`.fbx`/`.obj`) | `VERIFIED` |
+| `3D` | 添加 3D、进入 3D 编辑、退出 3D 编辑、导入模型 (`.glb`/`.gltf`/`.fbx`/`.obj`/`.stl`/`.ply`/`.splat` 纯 Rust/WASM 完整直读与优化转换，保留多网格/变换/材质；加密 `.glbx`/`.gltfx` 与 `.rvt` 需导出 `.glb`，`.osgb` 需 GISBox 转 3D Tiles) | `VERIFIED (FBX+GLB)` |
 | `工作台偏好设置联动` | `DELETE_CONFIRM`（免删确认开关）、`AUTO_SAVE`（自动保存间隔）、`SAVE_HISTORY_SNAPSHOT`（`SceneEditor.tsx` `save()` 自动记录本地历史快照） | `VERIFIED` |
 
 #### 4.2.3 编辑大屏看板（19 项官方子文档全覆盖）
 | 官方文档条目 | 实现文件与核验内容 | 状态 |
 |---|---|---|
 | 编辑大屏组件 | 双击 / 拖拽预设创建、移动/缩放/旋转、`LayerList.tsx` 图层显隐/锁定/重命名/分组、8向对齐与6向分布、Undo/Redo (`SceneEditor.tsx`) | `VERIFIED` |
-| 设置子看板样式 / 前景看板 / 背景看板 | `InspectorPanel.tsx`（尺寸/显示模式 containment/cover/responsive/stretch/流式布局/填充颜色/媒体背景/模糊/九宫格）、`BoardTabs.tsx` 切换主看板/前景看板/背景看板 | `VERIFIED` |
+| 设置子看板样式 / 前景看板 / 背景看板 | `InspectorPanel.tsx`（尺寸/显示模式 contain/scroll/responsive/original/stretch/流式布局/填充颜色/9 向渐变/Alpha/背景图/点九/模糊）、`BoardTabs.tsx` 切换主看板/前景看板/背景看板并支持子看板右键复制 | `VERIFIED` |
 | 编辑子看板图层 | `LayerList.tsx`、`layerGroups.ts`（单选/多选/框选/嵌套分组与 `widget.group.panel`） | `VERIFIED` |
 | 设置数据联动 / 选中传递 / 二开触发选中传递 | `linkageSelectionRuntime.ts`（`isLinkagePairAllowed`/`isSelectionPairAllowed`/跨源严格匹配 `evaluateUniversalLinkage`/`propagateSelectionTransfer`/`resolveLinkedImageLayer`）、`dataEngine.ts`、`WidgetConfig` `linkageElements`/`selectionElements`、`SceneEditor.tsx` / `ProjectPreview.tsx` / `publishedBoard.ts` 四面统一接入 Lua 5.4 `applySelection`/`withdrawSelection`（`ScriptCodeEditorModal.tsx` 官方 `sys-selection-transfer` 模板） | `VERIFIED (M1 · Lua 5.4)` |
 | 设置颜色 / 条件样式 | `InspectorPanel.tsx` 全局主题/组件配色、`ConditionStyleModal.tsx`、`optionRoleRuntime.ts`（`evaluateConditionStyleEntry` / `evaluateOptionRoleOverrides` 驱动 `relatedFields` → `conditionStyles` → `propertyConditionStyles` 运行态覆盖，编辑器/预览/独立预览/发布一致） | `VERIFIED (M1)` |
@@ -254,12 +252,12 @@
 | 设置交互 | `layerInteractions.ts`（无循环依赖公式求值与 10 种新 `InteractionEffect` 扩展、`ctx` 参数传递、全目标 `update-setting` 委托 `applyOptionPropertyValue`）、`twinRenderer.ts` 分发、`InspectorPanel.tsx`（解锁单行文本 `修改设置`）、`SceneEditor.tsx` / `ProjectPreview.tsx` `dt:noop-payload` → `系统信息输出` 与 `dt:control-custom` | `VERIFIED (M1)` |
 | 跨大屏复制组件 | `SceneEditor.tsx`（写入 `copiedAt`、粘贴优先较新剪贴板、`finalizeCrossProjectPaste(true)` 同步 `projectDataSourcesApi.replaceAll`）+ `layerGroups.ts`（`collectClipboardDataDependencies()` 全面收集图表/字段/套件/筛选/关联/3D/2D 地图依赖，`stripLayerLocalConditionReferences()` 剥离本地条件 ID） | `VERIFIED (M1)` |
 | 设置动态数据项 / 数据筛选 / 动态值传递（交互） | `optionRoleRuntime.ts` + `OptionRoleMenu.tsx`（移除保存强制覆盖、支持 `__direct__` 分支、完整重置元信息）+ `DynamicDataFieldsSection.tsx`（`title` 可配）；`dataEngine.ts` `applyUniversalRowFilter` + `chartAdapter.ts` `filteredKitRows` + `kits/wire.ts`/`runtime.ts` + `twinDataBinding.ts` + `whaleMap2dRuntime.ts` + `InspectorPanel.tsx`（`data-rows` 双输入与 `direct-judge` 三栏）；`layerInteractions.ts` `{:payload.*}` 混合拼接/算术与 3 模式 `动态值模式`（`保持不变`/`当前组件值`/`自定义公式`） | `VERIFIED (M1)` |
-| 设置响应式布局 | `boardResponsiveLayout.tsx` + `InspectorPanel.tsx`（水平 `left`/`right`/`center`/`both`/`scale`/`ratio` 与垂直对齐自适应） | `VERIFIED` |
+| 设置响应式布局 | `boardResponsiveLayout.tsx` + `InspectorPanel.tsx`（对齐山海鲸官方 5 态：水平 `left`/`right`/`center`/`both`/`scale` 与垂直 `top`/`bottom`/`middle`/`both`/`scale`，旧 `ratio` 折叠映射至 `scale`） | `VERIFIED` |
 
 #### 4.2.4 可视化组件（8 大类 · 含 `拓扑` 41 → 171 补齐）
 | 组件大类 | 子类与数量详情 | 状态 |
 |---|---|---|
-| 图表 (`chart`) | 11 子类 **85** 项（深色 85 / 浅色 64） | `VERIFIED` |
+| 图表 (`chart`) | 16 子类 **85** 项（深色 85 / 浅色 64） | `VERIFIED` |
 | 文本 (`text`) | 7 子类 **11** 项（指标卡/数据表格/数据变化/单行/多行/词云/翻牌器） | `VERIFIED` |
 | 媒体 (`media`) | **7** 项（图片/视频/监控/轮播图/轮播视频/基础PDF/音频） | `VERIFIED` |
 | 控件 (`control`) | **29** 项（含 `鲸AI` `aiChat` 等全部官方控件与模板） | `VERIFIED` |
@@ -272,7 +270,7 @@
 - **样式**：`KitConfigPanel` / `ControlConfigPanel` / `MediaConfigPanel` / `TextConfigPanel` / `ChartConfigPanel` / `TwinNodeInspector` + 新增 `拓扑节点` 快捷文本/填充/描边面板。
 - **交互**：`InspectorPanel.tsx` 交互编排（指针/数据/生命周期/控件/图表元素/3D 标绘/相机距离触发器 + 显隐/状态/漫游/弹窗/参数/自定义动作）+ 批量交互配置弹窗 (`InteractionBatchModal`)。
 - **数据**：`ChartDataEditor` / `KitDataEditor`（静态 JSON / 动态数据源字段绑定 / 数据筛选 / `OptionRoleMenu` 三点动态字段）。
-- **代码**：`InspectorPanel.tsx` 扩展脚本编辑器，同时支持 **JavaScript 钩子脚本** 与 **Lua 5.4**（Web 端 Wasmoon 沙箱语法校验 + 桌面端 mlua 异步 `twin.*` 命令桥）。
+- **代码**：`InspectorPanel.tsx` 扩展脚本编辑器，支持 **Lua 5.4**（Web 端 Wasmoon 沙箱 + 桌面端 mlua 异步 `twin.*` 命令桥）与 **ES6 JavaScript `Extension`**（`jsExtensionRuntime.ts` 沙箱生命周期、`Decimal`/`Color`/`Field` 等自定义属性解析、`ScriptCodeEditorModal.tsx` 双语切换与语法校验）。
 
 #### 4.2.6 项目设置、预览与发布、远程控制、3D 与地图专题
 | 官方文档模块 | 实现文件与能力闭环 | 状态 |

@@ -101,3 +101,28 @@ export function viewerLoaderLocale(): LoaderLocale {
   cachedLocale ??= resolveLoaderLocale()
   return cachedLocale
 }
+
+const BYTES_PER_MIB = 1024 * 1024
+const SMALL_BYTES_THRESHOLD = BYTES_PER_MIB * 0.05
+
+/**
+ * Formats batch byte progress consistently for editor overlays without fabricating
+ * unknown or inconsistent totals (e.g. chunked transfer or compressed `Content-Length`).
+ */
+export function formatAssetProgressBytes(bytesLoaded: number, bytesTotal: number): string {
+  if (!Number.isFinite(bytesLoaded)) return ""
+  const loaded = bytesLoaded > 0 ? bytesLoaded : 0
+  const total = Number.isFinite(bytesTotal) && bytesTotal > 0 ? bytesTotal : 0
+  if (total > 0 && total >= loaded) {
+    if (total < SMALL_BYTES_THRESHOLD) {
+      return loaded > 0 ? " · <0.1 MiB" : ""
+    }
+    return ` · ${(loaded / BYTES_PER_MIB).toFixed(1)}/${(total / BYTES_PER_MIB).toFixed(1)} MiB`
+  }
+  if (loaded > 0) {
+    return loaded < SMALL_BYTES_THRESHOLD
+      ? " · <0.1 MiB"
+      : ` · ${(loaded / BYTES_PER_MIB).toFixed(1)} MiB`
+  }
+  return ""
+}

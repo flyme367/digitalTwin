@@ -2,6 +2,7 @@
 
 pub mod canvas_wire;
 pub mod published_project;
+pub mod realtime_wire;
 
 use std::{error::Error, fmt};
 
@@ -75,9 +76,10 @@ pub mod media_generated;
 #[rustfmt::skip]
 #[allow(
     unused_imports, dead_code, unsafe_op_in_unsafe_fn, clippy::all,
-    clippy::unwrap_used, clippy::undocumented_unsafe_blocks
+    clippy::unwrap_used, clippy::undocumented_unsafe_blocks,
+    clippy::missing_errors_doc, clippy::missing_panics_doc
 )]
-mod published_project_generated;
+pub mod published_project_generated;
 #[rustfmt::skip]
 #[allow(
     unused_imports, dead_code, unsafe_op_in_unsafe_fn, clippy::all,

@@ -2,7 +2,6 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
     rc::Rc,
     sync::{
         Arc,
@@ -12,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use bevy::platform::collections::{HashMap, hash_map::Entry};
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, unbounded};
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Table, Thread, Value, VmState};
 
@@ -237,11 +237,15 @@ impl TickState {
             let mut by_slot: HashMap<String, Vec<NodePatchCommand>> = HashMap::new();
             for key in self.patch_order.drain(..) {
                 if let Some(patch) = self.patch_map.remove(&key) {
-                    let slot = key.0;
-                    if !by_slot.contains_key(&slot) {
-                        slot_order.push(slot.clone());
+                    match by_slot.entry(key.0) {
+                        Entry::Occupied(mut occ) => {
+                            occ.get_mut().push(patch);
+                        }
+                        Entry::Vacant(vac) => {
+                            slot_order.push(vac.key().clone());
+                            vac.insert(vec![patch]);
+                        }
                     }
-                    by_slot.entry(slot).or_default().push(patch);
                 }
             }
             for slot_id in slot_order {

@@ -15,7 +15,7 @@ import {
   executeDataSource,
   isEmptyWebhookPollPayload,
   isUnmentionedSiblingTable,
-  tryParseJson,
+  matchPostMessageEvent,
   validateWebSocketConfig,
   type ResolvedTable,
 } from "@/lib/dataEngine"
@@ -310,12 +310,15 @@ export function StreamConnectorForm({
     if (kind !== "postmessage" || !listeningPostMessage || typeof window === "undefined") {
       return undefined
     }
+    const pmFilterConfig = {
+      origin: typeof cfg.origin === "string" ? cfg.origin : "*",
+      linkId,
+      messageType: typeof cfg.messageType === "string" ? cfg.messageType : "",
+    }
     const handler = (event: MessageEvent) => {
-      const payload = typeof event.data === "string" ? tryParseJson(event.data) : event.data
-      if (!payload || typeof payload !== "object") return
-      const rec = payload as Record<string, unknown>
-      if ("linkId" in rec && String(rec.linkId ?? "") !== linkId) return
-      const inner = "data" in rec ? rec.data : payload
+      const matched = matchPostMessageEvent(event, pmFilterConfig)
+      if (!matched.matched) return
+      const inner = matched.payload
       const { resolved, nextDraft, testedFingerprint: nextTestedFp } = applyPostMessageTestPayload(
         draft,
         tables,
@@ -339,6 +342,8 @@ export function StreamConnectorForm({
     kind,
     listeningPostMessage,
     linkId,
+    cfg.origin,
+    cfg.messageType,
     draft,
     tables,
     streamMode,
@@ -693,56 +698,145 @@ export function StreamConnectorForm({
       ) : null}
 
       {kind === "webhook" ? (
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="webhook-url-input" className="text-xs">
-            url
-          </Label>
-          <div className="flex items-center">
-            <span className="flex h-8 items-center rounded-l-[2px] border border-r-0 border-input bg-muted px-2.5 font-mono text-[11px] font-semibold text-primary">
-              POST
-            </span>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="webhook-url-input" className="text-xs">
+              url
+            </Label>
+            <div className="flex items-center">
+              <span className="flex h-8 items-center rounded-l-[2px] border border-r-0 border-input bg-muted px-2.5 font-mono text-[11px] font-semibold text-primary">
+                POST
+              </span>
+              <Input
+                id="webhook-url-input"
+                value={draft.endpoint}
+                readOnly
+                className="h-8 flex-1 rounded-none font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="复制URL"
+                onClick={() => void handleCopy(draft.endpoint)}
+                className="h-8 rounded-l-none rounded-r-[2px] border-l-0 px-2.5 text-xs"
+              >
+                {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="webhook-secret-input" className="text-xs">
+              鉴权密钥（可选，配置后推送需带 X-Webhook-Secret 或 X-Webhook-Signature-256）
+            </Label>
             <Input
-              id="webhook-url-input"
-              value={draft.endpoint}
-              readOnly
-              className="h-8 flex-1 rounded-none font-mono text-xs"
+              id="webhook-secret-input"
+              type="password"
+              value={String(cfg.secret ?? "")}
+              onChange={(e) => updateConfig({ secret: e.target.value })}
+              placeholder="留空则不强制密钥校验；建议生产环境配置密钥"
+              className="h-8 rounded-[2px] font-mono text-xs"
             />
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-[2px] border border-border bg-muted/15 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+            <code className="min-w-0 flex-1 truncate font-mono">
+              {`curl -X POST "${draft.endpoint}" -H "Content-Type: application/json"${cfg.secret ? ' -H "X-Webhook-Secret: <secret>"' : ""} -d '[{"name":"示例","value":100}]'`}
+            </code>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              aria-label="复制URL"
-              onClick={() => void handleCopy(draft.endpoint)}
-              className="h-8 rounded-l-none rounded-r-[2px] border-l-0 px-2.5 text-xs"
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                void handleCopy(
+                  `curl -X POST "${draft.endpoint}" -H "Content-Type: application/json"${cfg.secret ? ' -H "X-Webhook-Secret: <secret>"' : ""} -d '[{"name":"示例","value":100}]'`,
+                )
+              }
+              className="h-6 shrink-0 px-2 text-[11px]"
             >
-              {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+              复制 curl
             </Button>
           </div>
         </div>
       ) : null}
 
       {kind === "postmessage" ? (
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="pm-link-id" className="text-xs">
-            linkId
-          </Label>
-          <div className="flex items-center gap-1.5">
-            <Input
-              id="pm-link-id"
-              value={linkId}
-              readOnly
-              className="h-8 flex-1 rounded-[2px] font-mono text-xs"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label="复制linkId"
-              onClick={() => void handleCopy(linkId)}
-              className="h-8 rounded-[2px] px-2.5 text-xs"
-            >
-              {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
-            </Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pm-link-id" className="text-xs">
+              linkId
+            </Label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                id="pm-link-id"
+                value={linkId}
+                readOnly
+                className="h-8 flex-1 rounded-[2px] font-mono text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="复制linkId"
+                onClick={() => void handleCopy(linkId)}
+                className="h-8 rounded-[2px] px-2.5 text-xs"
+              >
+                {copied ? <Check className="size-3.5 text-emerald-400" /> : <Copy className="size-3.5" />}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="pm-origin-input" className="text-xs">
+                允许来源 Origin（安全白名单）
+              </Label>
+              <Input
+                id="pm-origin-input"
+                aria-label="允许来源 Origin"
+                value={String(cfg.origin ?? "*")}
+                onChange={(e) => updateConfig({ origin: e.target.value })}
+                placeholder="*（生产建议填写如 https://parent.example.com）"
+                className="h-8 rounded-[2px] font-mono text-xs"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="pm-message-type-input" className="text-xs">
+                消息 type 过滤（可选）
+              </Label>
+              <Input
+                id="pm-message-type-input"
+                aria-label="消息 type 过滤"
+                value={String(cfg.messageType ?? "")}
+                onChange={(e) => updateConfig({ messageType: e.target.value })}
+                placeholder="例如：sensor_update（留空则仅校验 linkId）"
+                className="h-8 rounded-[2px] font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1 rounded-[2px] border border-border bg-muted/15 px-2.5 py-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">宿主页面调用示例（iframe 嵌入大屏通信）</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  const typePart = String(cfg.messageType ?? "").trim()
+                    ? ` type: ${JSON.stringify(String(cfg.messageType).trim())},`
+                    : ""
+                  void handleCopy(
+                    `iframe.contentWindow.postMessage({ linkId: ${JSON.stringify(linkId)},${typePart} data: [{ name: "设备A", value: 42 }] }, new URL(iframe.src).origin);`,
+                  )
+                }}
+                className="h-6 shrink-0 px-2 text-[11px]"
+              >
+                复制示例代码
+              </Button>
+            </div>
+            <code className="block overflow-x-auto font-mono text-[10px] text-foreground/85">
+              {`iframe.contentWindow.postMessage({ linkId: "${linkId}"${String(cfg.messageType ?? "").trim() ? `, type: "${String(cfg.messageType).trim()}"` : ""}, data: [{ name: "设备A", value: 42 }] }, new URL(iframe.src).origin)`}
+            </code>
           </div>
         </div>
       ) : null}

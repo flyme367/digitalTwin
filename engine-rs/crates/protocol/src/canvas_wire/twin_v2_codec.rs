@@ -5415,8 +5415,8 @@ pub(crate) fn has_unsafe_relative_segments(path: &str) -> bool {
     has_traversal_segments(path, true)
 }
 
-/// Validates URLs for media, monitor, and Scene3D streams, allowing `rtsp://` and `rtmp://`
-/// (including bare `"rtsp://"` / `"rtmp://"` schema default placeholders) with safe authority
+/// Validates URLs for media, monitor, and Scene3D streams, allowing `rtsp://`, `rtmp://`,
+/// `ws://`, and `wss://` (including bare schema default placeholders) with safe authority
 /// and no traversal, in addition to everything allowed by [`is_safe_url`].
 #[must_use]
 pub fn is_safe_media_stream_url(raw: &str) -> bool {
@@ -5432,8 +5432,17 @@ pub fn is_safe_media_stream_url(raw: &str) -> bool {
         return false;
     }
     let lower = raw.to_ascii_lowercase();
-    if lower.starts_with("rtsp://") || lower.starts_with("rtmp://") {
-        let after_scheme = &raw[7..];
+    let stream_scheme_len = if lower.starts_with("rtsp://") || lower.starts_with("rtmp://") {
+        Some(7)
+    } else if lower.starts_with("wss://") {
+        Some(6)
+    } else if lower.starts_with("ws://") {
+        Some(5)
+    } else {
+        None
+    };
+    if let Some(scheme_len) = stream_scheme_len {
+        let after_scheme = &raw[scheme_len..];
         if after_scheme.is_empty() {
             return true;
         }
@@ -5569,6 +5578,15 @@ pub fn is_safe_url(raw: &str) -> bool {
     }
     if lower.starts_with("data:image/") {
         return is_safe_raster_data_image_uri(raw);
+    }
+    if lower.starts_with("dt-media://") {
+        let id = &raw[11..];
+        return !id.is_empty()
+            && id != "."
+            && id != ".."
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
     }
     if lower.starts_with("blob:") || lower.starts_with("dtmedia:") {
         return true;

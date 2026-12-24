@@ -347,8 +347,9 @@ describe("F04: Editor UI & Pure-FlatBuffers Standalone Publish Runtime", () => {
 
     assert.ok(indexHtml.includes("*-deploy.dtpj"))
     assert.ok(indexHtml.includes('accept=".dtpj'))
-    assert.ok(indexHtml.includes("./style.css?v=m5-1"))
-    assert.ok(indexHtml.includes("./main.js?v=m5-8"))
+    assert.ok(indexHtml.includes("./style.css?v=m5-2"))
+    assert.ok(indexHtml.includes("./main.js?v=m5-13"))
+    assert.ok(indexHtml.includes(".zip,application/zip"))
     assert.ok(indexHtml.includes("oem-loading-logo"))
     assert.ok(indexHtml.includes("sync-refresh-btn"))
     assert.ok(indexHtml.includes("cloud-ime-btn"))
@@ -356,7 +357,10 @@ describe("F04: Editor UI & Pure-FlatBuffers Standalone Publish Runtime", () => {
 
     assert.ok(mainJs.includes("encodeCloudSessionRequest"))
     assert.ok(mainJs.includes("decodeCloudSessionResponse"))
-    assert.ok(mainJs.includes("file.arrayBuffer()"))
+    assert.ok(mainJs.includes("openOfflineProject(file)"))
+    const offline = fs.readFileSync(path.join(BACKEND_ROOT, "editor/src/lib/portableProject.ts"), "utf8")
+    assert.ok(offline.includes("file.arrayBuffer()"))
+    assert.ok(offline.includes("decodePublishedProject(buffer)"))
     assert.ok(mainJs.includes("expiresAtMs"))
     assert.ok(mainJs.includes('deployment.validityMode === "permanent"'))
     assert.ok(mainJs.includes("checkClientIframeAccess"))

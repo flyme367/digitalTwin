@@ -1,8 +1,6 @@
 //! Vegetation brush (`tree-manager`), zero-dep 5-tuple matrix parser, GLTF primitive extraction,
 //! LOD/distance culling, tree differentiation, and wind sway (`F11.4`).
 
-use std::collections::HashMap;
-
 use bevy::{
     asset::{AssetId, RenderAssetUsages},
     camera::{Camera3d, visibility::RenderLayers},
@@ -10,6 +8,7 @@ use bevy::{
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology},
     pbr::StandardMaterial,
+    platform::collections::HashMap,
     prelude::*,
 };
 use digitaltwin_scene::{TwinNodePayload, TwinPropValue, TwinSceneNode};

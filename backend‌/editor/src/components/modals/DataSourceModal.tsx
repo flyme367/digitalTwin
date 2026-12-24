@@ -26,10 +26,12 @@ import type {
   DataRefreshPolicy,
   DataSourceDef,
   DataTableDef,
+  DataTableTransformStep,
   ProjectParamItem,
   ProjectSettings,
 } from "@/lib/api"
 import {
+  collectUsedBindingsAcrossLayers,
   executeDataSource,
   isEmptyWebhookPollPayload,
   isUnmentionedSiblingTable,
@@ -333,76 +335,7 @@ export function collectUsedSourceTableKeys(
   dataSources: readonly DataSourceDef[] = [],
   dataConditions: readonly DataConditionDef[] = [],
 ): Set<string> {
-  const keys = new Set<string>()
-  const firstTableIdBySourceId = new Map<string, string>()
-  for (const ds of dataSources) {
-    const firstId = ds.tables?.[0]?.id
-    if (firstId) firstTableIdBySourceId.set(ds.id, firstId)
-  }
-
-  const recordBinding = (sourceId: unknown, tableId: unknown) => {
-    if (typeof sourceId !== "string" || !sourceId) return
-    const resolvedTid =
-      typeof tableId === "string" && tableId
-        ? tableId
-        : (firstTableIdBySourceId.get(sourceId) ?? "default")
-    keys.add(`${sourceId}:${resolvedTid}`)
-  }
-
-  for (const layer of layers) {
-    const chartData = layer.chart?.data as Record<string, unknown> | undefined
-    if (chartData && typeof chartData === "object" && chartData.sourceMode === "public") {
-      recordBinding(chartData.publicSourceId, chartData.publicTableId)
-    }
-
-    const kitObj = layer.kit as unknown as
-      | (Record<string, unknown> & {
-          options?: Record<string, unknown>
-          source?: { options?: Record<string, unknown> }
-        })
-      | undefined
-    if (kitObj && typeof kitObj === "object") {
-      if (kitObj.sourceMode === "public") {
-        recordBinding(kitObj.publicSourceId, kitObj.publicTableId)
-      }
-      const opts = kitObj.options
-      if (opts && typeof opts === "object" && opts.__dt_source_mode === "public") {
-        recordBinding(opts.__dt_public_source_id, opts.__dt_public_table_id)
-      }
-      const sourceOpts = kitObj.source?.options
-      if (
-        sourceOpts &&
-        typeof sourceOpts === "object" &&
-        sourceOpts.__dt_source_mode === "public"
-      ) {
-        recordBinding(sourceOpts.__dt_public_source_id, sourceOpts.__dt_public_table_id)
-      }
-    }
-  }
-
-  for (const cond of dataConditions) {
-    const rules = cond.groups?.flatMap((g) => g.rules ?? []) ?? []
-    for (const rule of rules) {
-      const src = rule.sourceId
-      if (
-        typeof src !== "string" ||
-        !src ||
-        src === "$current" ||
-        src === "builtin:project-params"
-      ) {
-        continue
-      }
-      if (src.includes(":")) {
-        keys.add(src)
-      } else {
-        const firstTid = firstTableIdBySourceId.get(src) ?? "default"
-        keys.add(`${src}:${firstTid}`)
-        keys.add(src)
-      }
-    }
-  }
-
-  return keys
+  return collectUsedBindingsAcrossLayers(layers, dataSources, dataConditions).usedTableKeys
 }
 
 export function DataSourceModal(props: DataSourceModalProps) {
@@ -830,6 +763,25 @@ export function DataSourceModalBody({
     )
   }
 
+  const handleUpdateTableTransforms = (
+    sourceId: string,
+    tableId: string,
+    transforms: DataTableTransformStep[],
+  ) => {
+    setDraftSources((prev) =>
+      prev.map((ds) => {
+        if (ds.id !== sourceId) return ds
+        return {
+          ...ds,
+          unsaved: true,
+          tables: (ds.tables ?? []).map((t) =>
+            t.id === tableId ? { ...t, transforms } : t,
+          ),
+        }
+      }),
+    )
+  }
+
   const handleDeleteSource = (sourceId: string) => {
     setDraftSources((prev) => {
       const next = prev.filter((ds) => ds.id !== sourceId)
@@ -1011,6 +963,7 @@ export function DataSourceModalBody({
               onRenameTable={handleRenameTable}
               onUpdateTableRefreshPolicy={handleUpdateTableRefreshPolicy}
               onUpdateTableSchema={handleUpdateTableSchema}
+              onUpdateTableTransforms={handleUpdateTableTransforms}
               onToggleTableRowCarousel={handleToggleTableRowCarousel}
               onToast={showModalToast}
             />

@@ -6,10 +6,8 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
-  Folder,
   Globe2,
   LayoutPanelTop,
-  Plus,
 } from "lucide-react"
 import { SceneCanvas } from "@/components/SceneCanvas"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -40,6 +38,7 @@ import {
   type ProjectTemplateCategory,
 } from "@/lib/projects"
 import { cn } from "@/lib/utils"
+import { stationTemplates } from "@/lib/stationTemplates"
 
 const CATEGORY_ORDER: ProjectTemplateCategory[] = [
   "visualization",
@@ -53,40 +52,34 @@ const categories: Record<
   ProjectTemplateCategory,
   {
     label: string
-    subtitle: string
     icon: typeof LayoutPanelTop
-    bannerClass: string
+    bannerSrc: string
   }
 > = {
   visualization: {
     label: "大屏看板",
-    subtitle: "多维数据可视化大屏",
     icon: LayoutPanelTop,
-    bannerClass: "create-cat-visualization",
+    bannerSrc: "/create-project-banners/visualization.jpg",
   },
   twin: {
     label: "数字孪生",
-    subtitle: "3D 场景与工业孪生",
     icon: Box,
-    bannerClass: "create-cat-twin",
+    bannerSrc: "/create-project-banners/twin.jpg",
   },
   physics: {
     label: "物理和仿真",
-    subtitle: "流体、碰撞与机理模拟",
     icon: Activity,
-    bannerClass: "create-cat-physics",
+    bannerSrc: "/create-project-banners/physics.jpg",
   },
   gis_map: {
     label: "GIS和地图",
-    subtitle: "二维地图与 3D GIS 底座",
     icon: Globe2,
-    bannerClass: "create-cat-gis",
+    bannerSrc: "/create-project-banners/gis_map.jpg",
   },
   bi_report: {
     label: "BI报表看板",
-    subtitle: "中国式报表与分析看板",
     icon: BarChart3,
-    bannerClass: "create-cat-bi",
+    bannerSrc: "/create-project-banners/bi_report.jpg",
   },
 }
 
@@ -255,9 +248,7 @@ export function TemplatePicker({
       <aside className="create-project-cats" aria-label="项目类型">
         {CATEGORY_ORDER.map((key) => {
           const meta = categories[key]
-          const Icon = meta.icon
           const active = category === key
-          const count = templates.filter((t) => t.category === key).length
           return (
             <button
               key={key}
@@ -265,16 +256,11 @@ export function TemplatePicker({
               disabled={busy}
               aria-pressed={active}
               onClick={() => chooseCategory(key)}
-              className={cn("create-cat-card", meta.bannerClass, active && "is-active")}
+              className={cn("create-cat-card group", active && "is-active")}
             >
-              <Icon className="create-cat-bg-icon" aria-hidden="true" />
-              <div className="create-cat-scrim" />
-              <div className="create-cat-copy">
-                <span className="create-cat-title">{meta.label}</span>
-                <span className="create-cat-sub">
-                  {meta.subtitle} · {count}
-                </span>
-              </div>
+              <img src={meta.bannerSrc} alt="" className="create-cat-img" />
+              <span className="create-cat-scrim" aria-hidden="true" />
+              <span className="create-cat-title">{meta.label}</span>
             </button>
           )
         })}
@@ -285,7 +271,6 @@ export function TemplatePicker({
           <button type="button" role="tab" aria-selected="true" className="create-templates-tab is-active">
             全部
           </button>
-          <span className="ml-auto text-[11px] text-muted-foreground">{available.length} 个模板</span>
         </div>
 
         <div className="create-templates-scroll">
@@ -340,117 +325,120 @@ export function TemplatePicker({
             <div className="template-details-preview">
               <TemplatePreview template={selected} />
             </div>
-            <div className="mt-3 grid gap-1">
-              <h2 className="text-sm font-semibold text-foreground">{selected.name}</h2>
-              <p className="text-xs leading-relaxed text-muted-foreground">{selected.description}</p>
+            <div className="mt-4 flex flex-col gap-1">
+              <h2 className="create-detail-title">{selected.name}</h2>
+              <p className="create-detail-desc">{selected.description}</p>
             </div>
-            <p className="mt-3 border-t border-border pt-3 text-xs font-medium text-foreground/90">
-              · 项目信息 ： 大小{formatTemplateSize(selected.dtpjByteLength)}
-            </p>
           </>
         )}
 
-        <div className="mt-3 rounded-md border border-border bg-background/50">
-          <button
-            type="button"
-            disabled={busy}
-            aria-expanded={boardSizeExpanded}
-            aria-controls="new-project-board-size-panel"
-            onClick={() => setBoardSizeExpanded((prev) => !prev)}
-            className="flex w-full items-center justify-between px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <span>
-              看板尺寸：{targetWidthPx} × {targetHeightPx}
-            </span>
-            {boardSizeExpanded ? (
-              <ChevronDown className="size-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-            )}
-          </button>
-          {boardSizeExpanded && (
-            <div
-              id="new-project-board-size-panel"
-              className="grid gap-2 border-t border-border px-2.5 py-2.5"
-            >
-              <Select
-                value={sizePreset}
-                onValueChange={(value) => {
-                  const key = value as BoardSizePresetKey
-                  setSizePreset(key)
-                  const found = BOARD_SIZE_PRESETS.find((item) => item.key === key)
-                  if (found && key !== "custom") {
-                    setCustomWidth(found.widthPx)
-                    setCustomHeight(found.heightPx)
-                  }
-                }}
-                disabled={busy}
-              >
-                <SelectTrigger
-                  id="new-project-board-size"
-                  aria-label="看板尺寸"
-                  className="h-8 w-full text-xs"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectGroup>
-                    {BOARD_SIZE_PRESETS.map((preset) => (
-                      <SelectItem key={preset.key} value={preset.key}>
-                        {preset.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              {sizePreset === "custom" && (
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="grid gap-1">
-                    <FieldLabel
-                      htmlFor="new-project-board-width"
-                      className="text-[11px] text-muted-foreground"
-                    >
-                      宽度 (px)
-                    </FieldLabel>
-                    <Input
-                      id="new-project-board-width"
-                      type="number"
-                      min={320}
-                      max={16384}
-                      disabled={busy}
-                      value={customWidth}
-                      onChange={(event) => setCustomWidth(Number(event.target.value))}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                  <div className="grid gap-1">
-                    <FieldLabel
-                      htmlFor="new-project-board-height"
-                      className="text-[11px] text-muted-foreground"
-                    >
-                      高度 (px)
-                    </FieldLabel>
-                    <Input
-                      id="new-project-board-height"
-                      type="number"
-                      min={320}
-                      max={16384}
-                      disabled={busy}
-                      value={customHeight}
-                      onChange={(event) => setCustomHeight(Number(event.target.value))}
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+        <div className="mt-auto flex flex-col pt-4">
+          {selected && (
+            <p className="create-project-info">
+              · 项目信息 ： 大小{formatTemplateSize(selected.dtpjByteLength)}
+            </p>
           )}
-        </div>
 
-        <div className="mt-auto grid gap-3 pt-4">
-          <FieldGroup>
-            <Field data-invalid={invalid || undefined} data-disabled={busy || undefined}>
-              <FieldLabel htmlFor="new-project-name" className="text-xs">
+          <div className="mt-1.5">
+            <button
+              type="button"
+              disabled={busy}
+              aria-expanded={boardSizeExpanded}
+              aria-controls="new-project-board-size-panel"
+              onClick={() => setBoardSizeExpanded((prev) => !prev)}
+              className="create-board-size-toggle"
+            >
+              <span>
+                看板尺寸：{targetWidthPx} × {targetHeightPx}
+              </span>
+              {boardSizeExpanded ? (
+                <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="size-3 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+            {boardSizeExpanded && (
+              <div
+                id="new-project-board-size-panel"
+                className="mt-2 flex flex-col gap-2 border border-[var(--cp-border)] p-2.5"
+              >
+                <Select
+                  value={sizePreset}
+                  onValueChange={(value) => {
+                    const key = value as BoardSizePresetKey
+                    setSizePreset(key)
+                    const found = BOARD_SIZE_PRESETS.find((item) => item.key === key)
+                    if (found && key !== "custom") {
+                      setCustomWidth(found.widthPx)
+                      setCustomHeight(found.heightPx)
+                    }
+                  }}
+                  disabled={busy}
+                >
+                  <SelectTrigger
+                    id="new-project-board-size"
+                    aria-label="看板尺寸"
+                    className="h-8 w-full rounded-none border-[var(--cp-border)] bg-transparent text-xs"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectGroup>
+                      {BOARD_SIZE_PRESETS.map((preset) => (
+                        <SelectItem key={preset.key} value={preset.key}>
+                          {preset.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {sizePreset === "custom" && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <FieldLabel
+                        htmlFor="new-project-board-width"
+                        className="text-[11px] text-muted-foreground"
+                      >
+                        宽度 (px)
+                      </FieldLabel>
+                      <Input
+                        id="new-project-board-width"
+                        type="number"
+                        min={320}
+                        max={16384}
+                        disabled={busy}
+                        value={customWidth}
+                        onChange={(event) => setCustomWidth(Number(event.target.value))}
+                        className="h-8 rounded-none border-[var(--cp-border)] bg-transparent text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <FieldLabel
+                        htmlFor="new-project-board-height"
+                        className="text-[11px] text-muted-foreground"
+                      >
+                        高度 (px)
+                      </FieldLabel>
+                      <Input
+                        id="new-project-board-height"
+                        type="number"
+                        min={320}
+                        max={16384}
+                        disabled={busy}
+                        value={customHeight}
+                        onChange={(event) => setCustomHeight(Number(event.target.value))}
+                        className="h-8 rounded-none border-[var(--cp-border)] bg-transparent text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <FieldGroup className="mt-2">
+            <Field className="gap-1.5" data-invalid={invalid || undefined} data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="new-project-name" className="create-name-label">
                 项目名称
               </FieldLabel>
               <Input
@@ -461,7 +449,7 @@ export function TemplatePicker({
                 aria-invalid={invalid}
                 aria-describedby={invalid ? "new-project-name-error" : undefined}
                 disabled={busy}
-                className="h-9 text-xs"
+                className="create-name-input"
                 onChange={(event) => {
                   setCustomName(event.target.value)
                   setInvalid(false)
@@ -477,20 +465,20 @@ export function TemplatePicker({
           </FieldGroup>
 
           {error && (
-            <Alert variant="destructive">
+            <Alert variant="destructive" className="mt-2">
               <CircleAlert />
               <AlertDescription className="text-xs">{error}</AlertDescription>
             </Alert>
           )}
 
-          <div className="flex items-center justify-end gap-2">
+          <div className="mt-8 flex items-center justify-end gap-3">
             <DialogClose asChild>
-              <Button type="button" variant="outline" size="sm" disabled={busy}>
+              <Button type="button" variant="outline" className="create-btn-cancel" disabled={busy}>
                 取消
               </Button>
             </DialogClose>
-            <Button type="submit" size="sm" disabled={busy || !selected}>
-              {busy ? <Spinner data-icon="inline-start" /> : <Plus data-icon="inline-start" />}
+            <Button type="submit" className="create-btn-submit" disabled={busy || !selected}>
+              {busy && <Spinner data-icon="inline-start" />}
               {busy ? "正在创建" : "创建项目"}
             </Button>
           </div>
@@ -513,7 +501,13 @@ export function CreateProjectDialog({ location, onCreate, onClose }: Props) {
     projectsApi
       .templates(controller.signal)
       .then((templates) => {
-        if (!controller.signal.aborted) setCatalog({ templates })
+        if (!controller.signal.aborted) {
+          const ids = new Set(templates.map(t => t.id))
+          const items = [...templates]
+          const firstTwin = items.findIndex(t => t.category === "twin")
+          items.splice(firstTwin < 0 ? items.length : firstTwin + 1, 0, ...stationTemplates.filter(t => !ids.has(t.id)))
+          setCatalog({ templates: items })
+        }
       })
       .catch((cause) => {
         if (!controller.signal.aborted) setCatalog({ error: errorText(cause) })
@@ -533,11 +527,10 @@ export function CreateProjectDialog({ location, onCreate, onClose }: Props) {
           }
         }}
       >
-        <DialogHeader className="create-project-header">
+        <DialogHeader className="create-project-header create-project-header-v2">
           <DialogTitle>创建新的项目</DialogTitle>
-          <DialogDescription className="create-project-location">
-            <Folder aria-hidden="true" />
-            <span title={location}>{location}</span>
+          <DialogDescription className="sr-only">
+            创建位置：{location}
           </DialogDescription>
         </DialogHeader>
 

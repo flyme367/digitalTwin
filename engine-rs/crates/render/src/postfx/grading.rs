@@ -29,15 +29,15 @@ use bevy::{
     },
 };
 use digitaltwin_scene::{
-    TwinAoMode, TwinDofBlurLevel, TwinExposureMode, TwinSceneDocument, TwinSkyType,
-    TwinToneMappingKind,
+    TwinAoMode, TwinDofBlurLevel, TwinExposureMode, TwinNodePayload, TwinSceneDocument,
+    TwinSkyType, TwinToneMappingKind,
 };
 
 use super::{
     lut::BinaryLutRegistry,
     quality::{
-        BackendCapabilities, DepthSamplingMode, ResolvedQualityProfile, SceneRuntimeClock,
-        parse_hex_color, resolve_quality_profile,
+        AutoExposureTracker, BackendCapabilities, DepthSamplingMode, ResolvedQualityProfile,
+        SceneRuntimeClock, parse_hex_color, resolve_quality_profile_with_screen,
     },
 };
 
@@ -357,18 +357,157 @@ pub fn resolve_exposure_profile(
             } else {
                 0.0
             };
+            let hist_bias = if exp.mode == TwinExposureMode::HistogramAuto {
+                let low = if exp.low_percent.is_finite() {
+                    exp.low_percent.clamp(0.0, 99.0)
+                } else {
+                    10.0
+                };
+                let high = if exp.high_percent.is_finite() {
+                    exp.high_percent.clamp(low + 0.5, 100.0)
+                } else {
+                    90.0
+                };
+                ((low + high) * 0.5 - 50.0) * 0.03
+            } else {
+                0.0
+            };
+            let speed_up = if exp.speed_up.is_finite() {
+                exp.speed_up.clamp(0.1, 20.0)
+            } else {
+                3.0
+            };
+            let speed_down = if exp.speed_down.is_finite() {
+                exp.speed_down.clamp(0.1, 20.0)
+            } else {
+                1.0
+            };
+            let adapt_bias = ((speed_up / speed_down).ln() * 0.05).clamp(-0.25, 0.25);
             if e2_low_sun_guard {
                 // Uncalibrated low-sun auto-exposure holds a daylight metering floor (~EV100 11.8)
                 // so low sun without sky calibration renders genuinely dark (E2).
-                (11.5 + day_shift.max(-0.2) * 0.3 - comp).clamp(4.0, 12.0)
+                (11.5 + day_shift.max(-0.2) * 0.3 - comp + hist_bias + adapt_bias).clamp(4.0, 12.0)
             } else {
                 let sun_log = (sun_intensity.max(100.0) / 100.0).log2().clamp(0.0, 8.0);
-                (11.5 + sun_log * 0.22 + day_shift * 0.7 - comp).clamp(4.0, 15.5)
+                (11.5 + sun_log * 0.22 + day_shift * 0.7 - comp + hist_bias + adapt_bias)
+                    .clamp(4.0, 15.5)
             }
         }
     };
 
     (Exposure { ev100 }, e2_low_sun_guard)
+}
+
+/// Estimates target scene exposure (`EV100`) from dynamic scene lighting contributors:
+/// solar elevation & intensity, sky IBL/cloud cover, active local lights, and emissive surfaces
+/// (`DEF-TWIN-07`). Preserves the E2 low-sun darkness guard.
+#[must_use]
+pub fn estimate_scene_luminance_ev100(
+    doc: &TwinSceneDocument,
+    solar_elevation_rad: f32,
+    is_night: bool,
+) -> (f32, bool) {
+    let (base_exp, e2_guard) = resolve_exposure_profile(doc, solar_elevation_rad);
+    if doc.scene_settings.post_process.exposure.mode == TwinExposureMode::Manual || e2_guard {
+        return (base_exp.ev100, e2_guard);
+    }
+    let exp = &doc.scene_settings.post_process.exposure;
+    let ibl_contrib = (doc.sky.ibl.diffuse_intensity.clamp(0.0, 4.0) * 0.65
+        + doc.sky.ibl.reflection_intensity.clamp(0.0, 4.0) * 0.35)
+        * (1.0
+            - if doc.sky.clouds.enabled {
+                doc.sky.clouds.coverage.clamp(0.0, 1.0) * 0.25
+            } else {
+                0.0
+            });
+    let mut local_light_flux = 0.0_f32;
+    for node in &doc.nodes {
+        if !node.visible || (node.night_only && !is_night) {
+            continue;
+        }
+        match &node.payload {
+            Some(TwinNodePayload::SpotLight {
+                enabled: true,
+                intensity,
+                night_only,
+                ..
+            })
+            | Some(TwinNodePayload::PointLight {
+                enabled: true,
+                intensity,
+                night_only,
+                ..
+            }) if (!*night_only || is_night) && intensity.is_finite() && *intensity > 0.0 => {
+                local_light_flux += intensity.clamp(0.0, 50_000.0);
+            }
+            _ => {}
+        }
+    }
+    let mut emissive_sum = 0.0_f32;
+    let mut emissive_cnt = 0_u32;
+    for mat in &doc.materials {
+        if let Some(pbr) = &mat.pbr
+            && pbr.emissive_intensity.is_finite()
+            && pbr.emissive_intensity > 0.01
+            && (!pbr.emissive_night_only || is_night)
+        {
+            emissive_sum += pbr.emissive_intensity.clamp(0.0, 16.0);
+            emissive_cnt += 1;
+        }
+    }
+    let avg_emissive = if emissive_cnt > 0 {
+        emissive_sum / emissive_cnt as f32
+    } else {
+        0.0
+    };
+    let local_ev_shift = (1.0 + local_light_flux / 4_000.0 + avg_emissive * 0.35).log2() * 0.42;
+    let ibl_ev_shift = ibl_contrib.max(0.1).log2() * 0.28;
+    let hist_spread = if exp.mode == TwinExposureMode::HistogramAuto {
+        let low = exp.low_percent.clamp(0.0, 99.0);
+        let high = exp.high_percent.clamp(low + 0.5, 100.0);
+        ((high - low) / 80.0).clamp(0.4, 1.5)
+    } else {
+        1.0
+    };
+    let target_ev =
+        (base_exp.ev100 + (local_ev_shift + ibl_ev_shift) * hist_spread).clamp(3.5, 16.0);
+    (target_ev, false)
+}
+
+/// Steps temporal eye-adaptation (`EV100`) exponentially toward `target_ev100` using
+/// `speed_up` (brightening) and `speed_down` (darkening) rates (`DEF-TWIN-07`).
+#[must_use]
+pub fn step_auto_exposure_adaptation(
+    prev_ev100: f32,
+    target_ev100: f32,
+    dt_sec: f32,
+    speed_up: f32,
+    speed_down: f32,
+) -> f32 {
+    if !prev_ev100.is_finite() || !target_ev100.is_finite() {
+        return target_ev100.clamp(2.0, 16.0);
+    }
+    let dt = if dt_sec.is_finite() {
+        dt_sec.clamp(0.0, 0.5)
+    } else {
+        0.0
+    };
+    if dt <= 1e-5 {
+        return prev_ev100;
+    }
+    let rate = if target_ev100 >= prev_ev100 {
+        if speed_up.is_finite() {
+            speed_up.clamp(0.1, 20.0)
+        } else {
+            3.0
+        }
+    } else if speed_down.is_finite() {
+        speed_down.clamp(0.1, 20.0)
+    } else {
+        1.0
+    };
+    let alpha = 1.0 - (-rate * dt).exp();
+    (prev_ev100 + (target_ev100 - prev_ev100) * alpha).clamp(2.0, 16.0)
 }
 
 /// Builds a [`PostFxRenderSettings`] component from [`TwinSceneDocument`].
@@ -570,7 +709,9 @@ pub struct CameraPostFxSyncInput<'a> {
     pub twin_doc: Option<&'a TwinSceneDocument>,
     /// Physical viewport size in pixels for the active 3D camera.
     pub viewport_phys: UVec2,
-    /// Continuous elapsed time in seconds for animated postfx (heat distortion).
+    /// Optional physical screen/window size for `TwinResolutionMode::Screen` (`DEF-TWIN-07`).
+    pub screen_phys: Option<UVec2>,
+    /// Continuous elapsed time in seconds for animated postfx (heat distortion, auto exposure).
     pub time_sec: f32,
     /// Projection mode check (`true` when perspective, `false` when orthographic).
     pub is_perspective: bool,
@@ -578,6 +719,8 @@ pub struct CameraPostFxSyncInput<'a> {
     pub cam_entity: Entity,
     /// Optional live distance from the active 3D camera position to its orbit/fly-to target.
     pub live_focus_distance: Option<f32>,
+    /// True when `quality.warmup_file` has been preloaded into `BinaryAssetHub` (`DEF-TWIN-07`).
+    pub warmup_file_loaded: bool,
 }
 
 /// Synchronizes all M2.2 quality, prepass, exposure, tonemapping, and post-FX components onto `Camera3d`.
@@ -642,14 +785,10 @@ pub fn sync_camera_postfx_and_quality(
         )>();
         #[cfg(any(feature = "webgpu", not(target_arch = "wasm32")))]
         ecmd.remove::<ScreenSpaceReflections>();
-        prepass_state.slots.insert(
-            input.slot,
-            super::quality::SlotPrepassStatus {
-                prepass_active: false,
-                deferred_ssr_active: false,
-                deferred_active: false,
-            },
-        );
+        prepass_state
+            .slots
+            .insert(input.slot, super::quality::SlotPrepassStatus::default());
+        prepass_state.auto_exposure.remove(&input.slot);
         return;
     };
 
@@ -657,10 +796,53 @@ pub fn sync_camera_postfx_and_quality(
         is_night: clock.is_night(input.slot),
         ..BackendCapabilities::default()
     };
-    let profile = resolve_quality_profile(doc, input.viewport_phys, caps);
+    let profile =
+        resolve_quality_profile_with_screen(doc, input.viewport_phys, input.screen_phys, caps);
     let sharpening = resolve_sharpening(doc, caps);
     let pp = &doc.scene_settings.post_process;
-    let (exposure, _) = resolve_exposure_profile(doc, clock.solar_elevation_rad(input.slot));
+    let (target_ev100, e2_guard) =
+        estimate_scene_luminance_ev100(doc, clock.solar_elevation_rad(input.slot), caps.is_night);
+    let exposure = if pp.exposure.mode == TwinExposureMode::Manual || e2_guard {
+        prepass_state.auto_exposure.remove(&input.slot);
+        Exposure {
+            ev100: target_ev100,
+        }
+    } else {
+        let tracker = prepass_state
+            .auto_exposure
+            .entry(input.slot)
+            .or_insert(AutoExposureTracker {
+                current_ev100: target_ev100,
+                last_time_sec: input.time_sec,
+            });
+        let dt = (input.time_sec - tracker.last_time_sec).max(0.0);
+        if dt > 1e-4 {
+            tracker.current_ev100 = step_auto_exposure_adaptation(
+                tracker.current_ev100,
+                target_ev100,
+                dt,
+                pp.exposure.speed_up,
+                pp.exposure.speed_down,
+            );
+            tracker.last_time_sec = input.time_sec;
+        }
+        Exposure {
+            ev100: tracker.current_ev100,
+        }
+    };
+    if input.warmup_file_loaded
+        && let Some(wf) = doc
+            .scene_settings
+            .quality
+            .warmup_file
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    {
+        prepass_state
+            .warmed_files
+            .insert(input.slot, wf.to_owned());
+    }
     let postfx_settings = build_postfx_render_settings(doc, &profile, lut_registry, input.time_sec);
 
     let need_atmosphere_hdr = caps.is_webgpu
@@ -671,6 +853,7 @@ pub fn sync_camera_postfx_and_quality(
         || pp.tone_mapping != TwinToneMappingKind::None
         || pp.exposure.mode != TwinExposureMode::Manual
         || profile.deferred_ssr_active
+        || profile.high_color_precision
         || need_atmosphere_hdr;
     let dof_active = caps.is_webgpu
         && !doc.scene_settings.quality.disable_prepass
@@ -725,6 +908,7 @@ pub fn sync_camera_postfx_and_quality(
         if motion_blur_active {
             pp.motion_blur.strength.to_bits().hash(&mut hasher);
             pp.motion_blur.samples.hash(&mut hasher);
+            pp.motion_blur.per_object.hash(&mut hasher);
         }
         let u = &postfx_settings.uniform;
         for v in [
@@ -898,10 +1082,12 @@ pub fn sync_camera_postfx_and_quality(
         ecmd.remove::<DepthOfField>();
     }
 
-    // 11. Motion Blur (WebGL2 requires Msaa::Off; already guaranteed by profile)
+    // 11. Motion Blur (WebGL2 requires Msaa::Off; per_object toggles true per-object vs camera-only
+    // velocity vectors in `pbr_ext_prepass.wesl` via `SlotPrepassStatus.motion_blur_per_object`, `DEF-TWIN-23`).
     if motion_blur_active {
+        let strength = pp.motion_blur.strength.clamp(0.0, 2.0);
         ecmd.insert(MotionBlur {
-            shutter_angle: pp.motion_blur.strength.clamp(0.0, 2.0),
+            shutter_angle: strength,
             samples: u32::from((pp.motion_blur.samples / 2).clamp(1, 16)),
         });
     } else {
@@ -917,6 +1103,13 @@ pub fn sync_camera_postfx_and_quality(
             prepass_active: profile.prepass_active,
             deferred_ssr_active: profile.deferred_ssr_active,
             deferred_active: profile.deferred_active,
+            // Only suppress per-object velocity vectors when Motion Blur is explicitly active
+            // with `per_object == false`. When Motion Blur is OFF, preserve true per-object
+            // motion vectors so TAA does not ghost on moving objects (`DEF-TWIN-23`).
+            motion_blur_per_object: !motion_blur_active || pp.motion_blur.per_object,
+            high_pos_precision: profile.high_pos_precision,
+            high_color_precision: profile.high_color_precision,
+            warmup_file_loaded: input.warmup_file_loaded && profile.has_warmup_file,
         },
     );
 }
@@ -1024,6 +1217,7 @@ pub fn sync_heat_distortion_masks(
 
 #[cfg(test)]
 mod tests {
+    use super::super::quality::resolve_quality_profile;
     use super::*;
 
     #[test]
@@ -1043,10 +1237,12 @@ mod tests {
                     slot: 0,
                     twin_doc,
                     viewport_phys: UVec2::new(1280, 720),
+                    screen_phys: None,
                     time_sec: 0.0,
                     is_perspective: true,
                     cam_entity: camera,
                     live_focus_distance: None,
+                    warmup_file_loaded: false,
                 },
                 &mut world.commands(),
                 &mut lens,
@@ -1278,10 +1474,12 @@ mod tests {
                             slot: 0,
                             twin_doc: Some(&doc_med),
                             viewport_phys: UVec2::new(1280, 720),
+                            screen_phys: None,
                             time_sec: 0.0,
                             is_perspective: true,
                             cam_entity,
                             live_focus_distance: None,
+                            warmup_file_loaded: false,
                         },
                         &mut commands,
                         &mut c3d,
@@ -1314,10 +1512,12 @@ mod tests {
                             slot: 0,
                             twin_doc: Some(&doc_high),
                             viewport_phys: UVec2::new(1280, 720),
+                            screen_phys: None,
                             time_sec: 0.0,
                             is_perspective: true,
                             cam_entity,
                             live_focus_distance: None,
+                            warmup_file_loaded: false,
                         },
                         &mut commands,
                         &mut c3d,
@@ -1477,6 +1677,126 @@ mod tests {
         assert!(
             far_f > close_f * 6.0,
             "overview should stop down aperture sharply: close={close_f}, far={far_f}"
+        );
+    }
+
+    #[test]
+    fn def_twin_07_23_auto_exposure_adaptation_high_color_precision_hdr_and_motion_blur_per_object() {
+        // 1. Auto-exposure estimates dynamic EV100 and adapts asymmetrically via speed_up/speed_down
+        let mut doc = TwinSceneDocument::default();
+        doc.scene_settings.post_process.exposure.mode = TwinExposureMode::HistogramAuto;
+        doc.scene_settings.post_process.exposure.speed_up = 3.0;
+        doc.scene_settings.post_process.exposure.speed_down = 0.5;
+        doc.sky.sun.intensity = 10_000.0;
+
+        let (noon_ev, noon_guard) = estimate_scene_luminance_ev100(&doc, 1.0, false);
+        assert!(!noon_guard, "physically lit sun >= 100 lux must not trip E2 low-sun guard");
+        doc.sky.sun.intensity = 10.0;
+        let (low_sun_ev, low_sun_guard) = estimate_scene_luminance_ev100(&doc, -0.3, true);
+        assert!(low_sun_guard, "low sun intensity < 100 lux must preserve E2 low-sun guard");
+        assert!(
+            (noon_ev - low_sun_ev).abs() > 0.2,
+            "noon EV100 ({noon_ev}) and low-sun EV100 ({low_sun_ev}) should differ"
+        );
+
+        // Brightening step (speed_up = 3.0) moves faster than darkening step (speed_down = 0.5)
+        let dark_after = step_auto_exposure_adaptation(11.0, 7.0, 0.2, 3.0, 0.5);
+        let bright_after = step_auto_exposure_adaptation(7.0, 11.0, 0.2, 3.0, 0.5);
+        let delta_down = (11.0 - dark_after).abs();
+        let delta_up = (bright_after - 7.0).abs();
+        assert!(
+            delta_up > delta_down * 2.0,
+            "speed_up ({delta_up}) must adapt faster than speed_down ({delta_down})"
+        );
+
+        // 2. high_color_precision forces Hdr; motion_blur.per_object propagates to SlotPrepassStatus
+        doc.scene_settings.quality.high_color_precision = true;
+        doc.scene_settings.post_process.motion_blur.enabled = true;
+        doc.scene_settings.post_process.motion_blur.strength = 0.65;
+        doc.scene_settings.post_process.motion_blur.per_object = false;
+
+        let mut app = App::new();
+        let cam_entity = app.world_mut().spawn(Camera3d::default()).id();
+        let mut opaque_method = DefaultOpaqueRendererMethod::forward();
+        let clock = SceneRuntimeClock::default();
+        let mut images = Assets::<Image>::default();
+        let lut_reg = BinaryLutRegistry::with_images(&mut images);
+        let mut prepass_rt = super::super::quality::PrepassRuntimeState::default();
+        let mut cam3d = Camera3d::default();
+        {
+            let mut cmds = app.world_mut().commands();
+            sync_camera_postfx_and_quality(
+                CameraPostFxSyncInput {
+                    slot: 0,
+                    twin_doc: Some(&doc),
+                    viewport_phys: UVec2::new(1280, 720),
+                    screen_phys: Some(UVec2::new(1920, 1080)),
+                    time_sec: 1.0,
+                    is_perspective: true,
+                    cam_entity,
+                    live_focus_distance: None,
+                    warmup_file_loaded: false,
+                },
+                &mut cmds,
+                &mut cam3d,
+                &mut opaque_method,
+                &clock,
+                &lut_reg,
+                &mut prepass_rt,
+            );
+        }
+        app.world_mut().flush();
+
+        assert!(
+            app.world().entity(cam_entity).contains::<Hdr>(),
+            "high_color_precision must insert Hdr (16-bit render target)"
+        );
+        let mb = app
+            .world()
+            .entity(cam_entity)
+            .get::<MotionBlur>()
+            .expect("MotionBlur component");
+        assert!(
+            (mb.shutter_angle - 0.65).abs() < 1e-4,
+            "shutter_angle must match exact motion_blur.strength (0.65), got {}",
+            mb.shutter_angle
+        );
+        let slot_status = prepass_rt.slots.get(&0).expect("slot 0 prepass status");
+        assert!(
+            !slot_status.motion_blur_per_object,
+            "motion_blur.enabled=true + per_object=false must suppress per-object velocity"
+        );
+
+        // 3. When motion_blur is disabled, TAA must retain per-object motion vectors even if per_object=false.
+        doc.scene_settings.post_process.motion_blur.enabled = false;
+        doc.scene_settings.post_process.motion_blur.per_object = false;
+        {
+            let mut cmds = app.world_mut().commands();
+            sync_camera_postfx_and_quality(
+                CameraPostFxSyncInput {
+                    slot: 0,
+                    twin_doc: Some(&doc),
+                    viewport_phys: UVec2::new(1280, 720),
+                    screen_phys: Some(UVec2::new(1920, 1080)),
+                    time_sec: 2.0,
+                    is_perspective: true,
+                    cam_entity,
+                    live_focus_distance: None,
+                    warmup_file_loaded: false,
+                },
+                &mut cmds,
+                &mut cam3d,
+                &mut opaque_method,
+                &clock,
+                &lut_reg,
+                &mut prepass_rt,
+            );
+        }
+        app.world_mut().flush();
+        let slot_status_off = prepass_rt.slots.get(&0).expect("slot 0 prepass status");
+        assert!(
+            slot_status_off.motion_blur_per_object,
+            "when motion_blur is disabled, per-object motion vectors must remain active for TAA"
         );
     }
 }

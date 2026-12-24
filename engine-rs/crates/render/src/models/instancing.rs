@@ -1,8 +1,6 @@
 //! GPU-batched `InstancedMesh` (`ThinInstance` + `lod_distance` culling) and `ParametricLine`
 //! (`Solid`, `Dashed`, `SegmentGroup`) rendering (`F9.6`, `U8.2`).
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::RenderAssetUsages,
     camera::{
@@ -12,6 +10,7 @@ use bevy::{
     gltf::{Gltf, GltfMesh, GltfMeshName},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshAccessError, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use digitaltwin_scene::{
@@ -1406,7 +1405,7 @@ mod tests {
     use crate::{asset_hub::BinaryAssetHub, models::mesh_formats::ModelsMeshCache};
     use bevy::{camera::visibility::RenderLayers, mesh::PrimitiveTopology, prelude::*};
     use digitaltwin_scene::{TwinLineKind, TwinLineSegment, TwinTransform3d};
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     #[test]
     fn parametric_lines_build_solid_dashed_and_segment_group_meshes() {
@@ -1765,7 +1764,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: base_mat.clone(),
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();

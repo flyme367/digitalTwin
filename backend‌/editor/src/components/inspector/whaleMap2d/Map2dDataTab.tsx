@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { DataFilterConfigFields } from "@/components/inspector/DataFilterConfigFields"
 import { InspectorSection, PropertyRow } from "@/components/inspector/primitives"
 import type { DataConditionDef, DataSourceDef } from "@/lib/api"
 import type { EditableLayer, WidgetConfig } from "@/lib/editorTypes"
@@ -39,33 +40,47 @@ export type Map2dDataTabProps = {
   onRefreshData?: () => void
 }
 
-function extractAvailableFields(dataSources: readonly DataSourceDef[]): string[] {
+export function extractAvailableFields(dataSources: readonly DataSourceDef[]): string[] {
   const fields: string[] = []
   const seen = new Set<string>()
+  const pushToken = (token: string) => {
+    if (!seen.has(token)) {
+      seen.add(token)
+      fields.push(token)
+    }
+  }
   for (const ds of dataSources) {
-    const firstTable = ds.tables?.[0]
-    const cols =
-      firstTable?.columns && firstTable.columns.length > 0
-        ? firstTable.columns
-        : firstTable?.rows?.[0] && typeof firstTable.rows[0] === "object"
-          ? Object.keys(firstTable.rows[0])
-          : (() => {
-              if (!ds.sampleJson) return []
-              try {
-                const parsed: unknown = JSON.parse(ds.sampleJson)
-                return Array.isArray(parsed) && parsed[0] && typeof parsed[0] === "object"
-                  ? Object.keys(parsed[0] as Record<string, unknown>)
-                  : []
-              } catch {
-                return []
-              }
-            })()
-    for (const c of cols) {
-      const token = `${ds.name}.${c}`
-      if (!seen.has(token)) {
-        seen.add(token)
-        fields.push(token)
+    const tables = Array.isArray(ds.tables) ? ds.tables : []
+    if (tables.length > 0) {
+      const multiTable = tables.length > 1
+      for (const tbl of tables) {
+        const cols =
+          tbl.columns && tbl.columns.length > 0
+            ? tbl.columns
+            : tbl.rows?.[0] && typeof tbl.rows[0] === "object" && !Array.isArray(tbl.rows[0])
+              ? Object.keys(tbl.rows[0])
+              : []
+        const tblToken = tbl.name || tbl.id
+        for (const c of cols) {
+          pushToken(multiTable && tblToken ? `${ds.name}::${tblToken}::${c}` : `${ds.name}::${c}`)
+        }
       }
+      if (tables.some((t) => (t.columns?.length ?? 0) > 0 || (t.rows?.length ?? 0) > 0)) {
+        continue
+      }
+    }
+    if (!ds.sampleJson) continue
+    try {
+      const parsed: unknown = JSON.parse(ds.sampleJson)
+      const cols =
+        Array.isArray(parsed) && parsed[0] && typeof parsed[0] === "object"
+          ? Object.keys(parsed[0] as Record<string, unknown>)
+          : []
+      for (const c of cols) {
+        pushToken(`${ds.name}::${c}`)
+      }
+    } catch {
+      // ignore malformed sampleJson
     }
   }
   return fields
@@ -436,6 +451,14 @@ export function Map2dDataTab({
                 disabled={disabled}
                 onChange={(markerPopupField) => patchBinding({ markerPopupField })}
               />
+              <DataFieldSlot
+                suggestionsId={availableFields.length > 0 ? fieldListId : undefined}
+                label="提示信息"
+                value={bindings.markerTooltipField}
+                placeholder="悬浮提示文案列"
+                disabled={disabled}
+                onChange={(markerTooltipField) => patchBinding({ markerTooltipField })}
+              />
             </FieldGroup>
           </InspectorSection>
         </>
@@ -499,6 +522,14 @@ export function Map2dDataTab({
                   placeholder="传递给弹窗的数据列"
                   disabled={disabled}
                   onChange={(markerPopupField) => patchBinding({ markerPopupField })}
+                />
+                <DataFieldSlot
+                  suggestionsId={availableFields.length > 0 ? fieldListId : undefined}
+                  label="提示信息"
+                  value={bindings.markerTooltipField}
+                  placeholder="悬浮提示文案列"
+                  disabled={disabled}
+                  onChange={(markerTooltipField) => patchBinding({ markerTooltipField })}
                 />
               </>
             ) : targetKind === "flylines" || targetKind === "flyline" ? (
@@ -767,43 +798,14 @@ export function Map2dDataTab({
             }),
         }}
       >
-        <FieldGroup className="gap-1.5 px-2.5 py-2">
-          <PropertyRow label="筛选方式" disabled={disabled}>
-            <Select
-              value={widgetConfig.dataFilterMode ?? "no-condition"}
-              disabled={disabled}
-              onValueChange={(v) =>
-                patchWidget({
-                  dataFilterEnabled: v !== "no-condition",
-                  dataFilterMode: v as NonNullable<WidgetConfig["dataFilterMode"]>,
-                })
-              }
-            >
-              <SelectTrigger size="sm" aria-label="地图数据筛选方式" className="h-6 flex-1 rounded-[2px] text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="no-condition" className="text-xs">不筛选</SelectItem>
-                  <SelectItem value="data-row" className="text-xs">筛选数据源指定行</SelectItem>
-                  <SelectItem value="data-rows" className="text-xs">筛选数据源指定条数</SelectItem>
-                  <SelectItem value="data-condition" className="text-xs">选择数据条件</SelectItem>
-                  <SelectItem value="direct-judge" className="text-xs">直接判断</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </PropertyRow>
-          {(widgetConfig.dataFilterMode === "data-row" ||
-            widgetConfig.dataFilterMode === "data-rows") && (
-            <Input
-              value={widgetConfig.dataFilterValue ?? "1"}
-              disabled={disabled}
-              placeholder="行号或条数"
-              className="h-6 rounded-[2px] px-1.5 text-xs"
-              onChange={(e) => patchWidget({ dataFilterValue: e.target.value })}
-            />
-          )}
-        </FieldGroup>
+        <DataFilterConfigFields
+          widgetConfig={widgetConfig}
+          dataSources={dataSources}
+          dataConditions={projectDataConditions}
+          disabled={disabled}
+          modeAriaLabel="地图数据筛选方式"
+          onPatch={patchWidget}
+        />
       </InspectorSection>
 
       {/* 数据条件字段 */}

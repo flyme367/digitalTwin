@@ -10,7 +10,8 @@ pub mod scene3d_bridge;
 pub use model::{
     KitAlign, KitBorderStyle, KitButtonStateStyle, KitFillStyle, KitGradientStop, KitImageFit,
     KitItem, KitKind, KitNinePatch, KitOptFile, KitOptValue, KitPiece3d, KitScene3d, KitShapeKind,
-    KitTabPosition, KitTableRow, KitTextStyle, KitVAlign, KitVisual, decode_kit,
+    KitTabPosition, KitTableRow, KitTextStyle, KitVAlign, KitVisual, RADIAL_GRADIENT_ANGLE_SENTINEL,
+    decode_kit, is_radial_gradient_angle,
 };
 pub use scene3d_bridge::{
     KitCameraIr, KitCameraKindIr, KitCameraPresetIr, KitMaterialIr, KitNode3dIr, KitNodeKindIr,

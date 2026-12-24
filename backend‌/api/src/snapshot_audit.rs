@@ -993,6 +993,7 @@ fn audit_kit_blob(
         .map(|t| copy_kit_text_style(&mut fbb, t));
     let menu_bg_image_key = snapshot.menu_bg_image_key().map(|s| fbb.create_string(s));
     let menu_icon_key = snapshot.menu_icon_key().map(|s| fbb.create_string(s));
+    let shape_svg_path = snapshot.shape_svg_path().map(|s| fbb.create_string(s));
 
     let root = kit_wire::KitSnapshot::create(
         &mut fbb,
@@ -1084,6 +1085,10 @@ fn audit_kit_blob(
             cal_days_in_month: snapshot.cal_days_in_month(),
             cal_today: snapshot.cal_today(),
             scene3d: Some(new_scene3d),
+            shape_svg_path,
+            shape_line_arrow_start: snapshot.shape_line_arrow_start(),
+            shape_line_arrow_end: snapshot.shape_line_arrow_end(),
+            shape_anim_kind: snapshot.shape_anim_kind(),
         },
     );
     kit_wire::finish_kit_snapshot_buffer(&mut fbb, root);
@@ -1347,6 +1352,7 @@ struct SnapshotRow {
     name: String,
     draft_snapshot: Option<String>,
     published_snapshot: Option<String>,
+    published_vault_snapshot: Option<String>,
     deleted_at: Option<chrono::NaiveDateTime>,
 }
 
@@ -1425,9 +1431,9 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
     let storage = ObjectStore::from_env(project_data).context("configure ObjectStore")?;
 
     let sql = if include_deleted {
-        "SELECT id, name, draft_snapshot, published_snapshot, deleted_at FROM projects WHERE kind = 'project'"
+        "SELECT id, name, draft_snapshot, published_snapshot, published_vault_snapshot, deleted_at FROM projects WHERE kind = 'project'"
     } else {
-        "SELECT id, name, draft_snapshot, published_snapshot, deleted_at FROM projects WHERE kind = 'project' AND deleted_at IS NULL"
+        "SELECT id, name, draft_snapshot, published_snapshot, published_vault_snapshot, deleted_at FROM projects WHERE kind = 'project' AND deleted_at IS NULL"
     };
     let rows: Vec<SnapshotRow> = sqlx::query_as(sql)
         .fetch_all(&mysql)
@@ -1448,12 +1454,18 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
     );
 
     for row in &rows {
-        let targets: [(&str, &str, Option<&str>, bool); 2] = [
+        let targets: [(&str, &str, Option<&str>, bool); 3] = [
             ("draft", "drafts", row.draft_snapshot.as_deref(), fix),
             (
                 "published",
                 "publications",
                 row.published_snapshot.as_deref(),
+                fix && fix_published,
+            ),
+            (
+                "published_vault",
+                "publications_vault",
+                row.published_vault_snapshot.as_deref(),
                 fix && fix_published,
             ),
         ];
@@ -1526,6 +1538,12 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
                     .await?;
                 if label == "draft" {
                     sqlx::query("UPDATE projects SET draft_snapshot = ? WHERE id = ?")
+                        .bind(&next_hash)
+                        .bind(&row.id)
+                        .execute(&mysql)
+                        .await?;
+                } else if label == "published_vault" {
+                    sqlx::query("UPDATE projects SET published_vault_snapshot = ? WHERE id = ?")
                         .bind(&next_hash)
                         .bind(&row.id)
                         .execute(&mysql)

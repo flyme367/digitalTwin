@@ -29,6 +29,34 @@ pub fn draw_layer_widget(
     allow_interact: bool,
     data: &mut RenderContextData<'_>,
 ) {
+    draw_layer_widget_with_blur_mode(
+        painter,
+        unclipped,
+        layer,
+        rect,
+        scale,
+        alpha,
+        allow_interact,
+        false,
+        data,
+    );
+}
+
+/// Draws a single layer's widget content inside `rect`, optionally skipping the opaque
+/// frosted-overlay fallback when the WebGPU foreground backdrop-blur render pass already
+/// blurred the real underlying composited texture behind this layer.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_layer_widget_with_blur_mode(
+    painter: &Painter,
+    unclipped: &Painter,
+    layer: &LayerNode,
+    rect: Rect,
+    scale: f32,
+    alpha: f32,
+    allow_interact: bool,
+    skip_panel_blur_fallback: bool,
+    data: &mut RenderContextData<'_>,
+) {
     let accent = unit_rgb_to_color32(layer.color, alpha);
     let corner = (layer.style.border_radius * scale)
         .clamp(0.0, (rect.width().min(rect.height()) * 0.5).max(0.0));
@@ -45,7 +73,16 @@ pub fn draw_layer_widget(
             |rgba| rgba_to_color32(rgba, 1.0),
         );
         if let Some(chart) = data.charts.get(&layer.id) {
-            draw_widget_panel_bg(painter, rect, corner, scale, 1.0, layer, data.textures);
+            draw_widget_panel_bg_ex(
+                painter,
+                rect,
+                corner,
+                scale,
+                1.0,
+                layer,
+                data.textures,
+                skip_panel_blur_fallback,
+            );
             let hover = allow_interact || data.editor_hovered_layer == Some(layer.id.as_str());
             let press = data
                 .pointer_press
@@ -102,8 +139,11 @@ pub fn draw_layer_widget(
 
     // Typed `DTMD` media widgets (image / video / carousel / carousel-video / audio).
     if let Some(media) = data.media.get(&layer.id) {
-        if let Some(bg) = layer.style.panel_background {
-            painter.rect_filled(rect, corner, rgba_to_color32(bg, alpha));
+        let draw_rect =
+            foreshorten_3d_rect(rect, layer.style.rotate_x_deg, layer.style.rotate_y_deg);
+        let draw_corner = corner.min((draw_rect.width().min(draw_rect.height()) * 0.5).max(0.0));
+        if media.show_background {
+            draw_panel_fill(painter, draw_rect, draw_corner, alpha, layer, None);
         }
         let default_runtime = digitaltwin_media::MediaRuntime::default();
         let mut runtime = data
@@ -118,11 +158,20 @@ pub fn draw_layer_widget(
             runtime.pan_x = view.pan_x;
             runtime.pan_y = view.pan_y;
         }
-        let clip_r = rect.shrink(border_w);
-        let clip_radius = (corner - border_w).max(0.0);
-        let hovered = data.pointer.is_some_and(|p| rect.contains(p));
+        let effective_border_w = if media.show_border { border_w } else { 0.0 };
+        let clip_r = draw_rect.shrink(effective_border_w);
+        let clip_radius = (draw_corner - effective_border_w).max(0.0);
+        let interactive = allow_interact && !layer.widget_config.mouse_through;
         let rotation = egui::emath::Rot2::from_angle(-layer.style.rotation_deg.to_radians());
-        let local = |point: Pos2| rect.center() + rotation * (point - rect.center());
+        let local = |point: Pos2| draw_rect.center() + rotation * (point - draw_rect.center());
+        let local_pointer = data.pointer.map(local);
+        let hovered = !layer.widget_config.mouse_through
+            && local_pointer.is_some_and(|p| {
+                draw_rect.contains(p)
+                    || digitaltwin_media::paint::hit_test_outside_controls(
+                        media, draw_rect, scale, p,
+                    )
+            });
         let command = digitaltwin_media::paint::draw(
             painter,
             unclipped,
@@ -130,7 +179,7 @@ pub fn draw_layer_widget(
             media,
             &runtime,
             data.media_views.entry(layer.id.clone()).or_default(),
-            rect,
+            draw_rect,
             clip_r,
             clip_radius,
             scale,
@@ -139,8 +188,9 @@ pub fn draw_layer_widget(
             hovered,
             data.textures,
             digitaltwin_media::paint::MediaPointer {
-                position: data.pointer.map(local),
-                clicked: allow_interact && data.clicked,
+                position: local_pointer,
+                clicked: interactive && data.clicked,
+                primary_down: interactive && data.primary_down,
             },
             data.elapsed_sec * 1000.0,
         );
@@ -151,22 +201,29 @@ pub fn draw_layer_widget(
                 value: cmd.to_value(),
             });
         }
+        let buttons_painter = if media.kind == digitaltwin_media::MediaKind::Carousel
+            && media.button_position == digitaltwin_media::ButtonPosition::Outside
+        {
+            unclipped
+        } else {
+            painter
+        };
         digitaltwin_media::paint::draw_buttons(
-            painter,
+            buttons_painter,
             &layer.id,
             media,
             &runtime,
-            rect,
+            draw_rect,
             scale,
             alpha,
             hovered,
             data.textures,
         );
-        if border_w > 0.0 {
+        if media.show_border && border_w > 0.0 {
             digitaltwin_media::paint::draw_media_border(
                 painter,
-                rect,
-                corner,
+                draw_rect,
+                draw_corner,
                 border_w,
                 border_col,
                 media.border_style,
@@ -243,13 +300,8 @@ pub fn draw_layer_widget(
 
     // Plain uncategorized shape/rectangle (legacy templates).
     if layer.category == WidgetCategory::Shape && layer.preset_id.is_none() {
-        let fill = layer
-            .style
-            .panel_background
-            .map(|rgba| rgba_to_color32(rgba, alpha))
-            .unwrap_or(accent);
-        painter.rect_filled(rect, corner, fill);
-        draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+        draw_panel_fill(painter, rect, corner, alpha, layer, Some(accent));
+        draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
         if border_w > 0.0 {
             draw_widget_border(
                 painter,
@@ -273,11 +325,21 @@ pub fn draw_layer_widget(
 
     match (layer.category, preset) {
         (WidgetCategory::Text, text_preset) if crate::text::supports(text_preset) => {
-            draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+            draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
             crate::text::draw(painter, layer, rect, scale);
         }
         (WidgetCategory::Text, "text-title") => {
-            draw_title_widget(painter, rect, scale, alpha, accent, font_base, layer);
+            draw_title_widget(
+                painter,
+                rect,
+                scale,
+                alpha,
+                accent,
+                font_base,
+                layer,
+                data.textures,
+                skip_panel_blur_fallback,
+            );
         }
         (WidgetCategory::Text, "text-kpi") => {
             draw_kpi_widget(
@@ -347,16 +409,27 @@ pub fn draw_layer_widget(
 
         (WidgetCategory::Control, _) => {
             if let Some(control) = data.controls.get(&layer.id) {
-                draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+                let drew_grad = layer
+                    .style
+                    .panel_background_gradient_css
+                    .as_deref()
+                    .is_some_and(|css| {
+                        crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha)
+                    });
+                draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
                 digitaltwin_controls::paint::draw_styled(
                     painter,
                     control,
                     rect,
                     Some(&digitaltwin_controls::paint::ControlPaintStyle {
-                        background: layer
-                            .style
-                            .panel_background
-                            .map(|rgba| rgba_to_color32(rgba, alpha)),
+                        background: if drew_grad {
+                            Some(Color32::TRANSPARENT)
+                        } else {
+                            layer
+                                .style
+                                .panel_background
+                                .map(|rgba| rgba_to_color32(rgba, alpha))
+                        },
                         border_color: layer
                             .style
                             .border_color
@@ -425,10 +498,8 @@ pub fn draw_layer_widget(
                 .as_deref()
                 .is_some_and(|p| p.starts_with("map-world-1") || p.starts_with("map-world-2"));
             if !is_world_relief {
-                if let Some(rgba) = layer.style.panel_background {
-                    painter.rect_filled(rect, corner, rgba_to_color32(rgba, alpha));
-                }
-                draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+                draw_panel_fill(painter, rect, corner, alpha, layer, None);
+                draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
                 if border_w > 0.0 {
                     draw_widget_border(
                         painter,
@@ -601,7 +672,16 @@ pub fn draw_layer_widget(
             draw_suite_device_card(painter, rect, scale, alpha, accent, font_base, time, layer);
         }
         (WidgetCategory::Suite, "kit-panel" | "kit-popup" | "kit-group") => {
-            draw_widget_panel_bg(painter, rect, corner, scale, alpha, layer, data.textures);
+            draw_widget_panel_bg_ex(
+                painter,
+                rect,
+                corner,
+                scale,
+                alpha,
+                layer,
+                data.textures,
+                skip_panel_blur_fallback,
+            );
             if border_w > 0.0 {
                 draw_widget_border(
                     painter,
@@ -646,13 +726,20 @@ pub fn draw_layer_widget(
         }
 
         (WidgetCategory::Shape, _) => {
-            let fill = layer
+            let drew_grad = layer
                 .style
-                .panel_background
-                .map(|rgba| rgba_to_color32(rgba, alpha))
-                .unwrap_or(accent);
-            painter.rect_filled(rect, corner, fill);
-            draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, data.textures);
+                .panel_background_gradient_css
+                .as_deref()
+                .is_some_and(|css| crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha));
+            if !drew_grad {
+                let fill = layer
+                    .style
+                    .panel_background
+                    .map(|rgba| rgba_to_color32(rgba, alpha))
+                    .unwrap_or(accent);
+                painter.rect_filled(rect, corner, fill);
+            }
+            draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
             if border_w > 0.0 {
                 draw_widget_border(
                     painter,
@@ -697,6 +784,7 @@ fn draw_widget_border(
     );
 }
 
+#[cfg(test)]
 fn draw_widget_panel_bg(
     painter: &Painter,
     rect: Rect,
@@ -706,81 +794,133 @@ fn draw_widget_panel_bg(
     layer: &LayerNode,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
 ) {
-    if let Some(bg) = layer.style.panel_background {
-        let color = rgba_to_color32(bg, alpha);
-        if color.a() > 0 {
+    draw_widget_panel_bg_ex(painter, rect, corner, scale, alpha, layer, textures, false);
+}
+
+/// Paints `layer.style.panel_background_gradient_css` when present and valid,
+/// otherwise falls back to `layer.style.panel_background` or `default_bg`.
+fn draw_panel_fill(
+    painter: &Painter,
+    rect: Rect,
+    corner: f32,
+    alpha: f32,
+    layer: &LayerNode,
+    default_bg: Option<Color32>,
+) {
+    let drew_grad = layer
+        .style
+        .panel_background_gradient_css
+        .as_deref()
+        .is_some_and(|css| {
+            crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha)
+        });
+    if !drew_grad {
+        let fill = layer
+            .style
+            .panel_background
+            .map(|rgba| rgba_to_color32(rgba, alpha))
+            .or(default_bg);
+        if let Some(color) = fill
+            && color.a() > 0
+        {
             painter.rect_filled(rect, corner, color);
         }
     }
-    draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, textures);
 }
 
-fn draw_widget_panel_media_bg(
+#[allow(clippy::too_many_arguments)]
+fn draw_widget_panel_bg_ex(
     painter: &Painter,
     rect: Rect,
+    corner: f32,
     scale: f32,
     alpha: f32,
     layer: &LayerNode,
     textures: &HashMap<String, (TextureId, [f32; 2])>,
+    skip_panel_blur_fallback: bool,
 ) {
-    let Some(key) = layer.style.panel_background_media_key.as_deref() else {
-        return;
-    };
-    let Some(&(tex_id, [tex_w, tex_h])) = textures.get(key) else {
-        return;
-    };
-    if tex_w <= 0.0 || tex_h <= 0.0 || !rect.is_positive() {
+    draw_panel_fill(painter, rect, corner, alpha, layer, None);
+    draw_widget_panel_media_bg(
+        painter,
+        rect,
+        corner,
+        scale,
+        alpha,
+        layer,
+        textures,
+        skip_panel_blur_fallback,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_widget_panel_media_bg(
+    painter: &Painter,
+    rect: Rect,
+    corner: f32,
+    scale: f32,
+    alpha: f32,
+    layer: &LayerNode,
+    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    skip_panel_blur_fallback: bool,
+) {
+    if !rect.is_positive() {
         return;
     }
     let clipped = painter.with_clip_rect(rect);
-    let tint = Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha) as u8);
-    let uv_full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    match layer.style.panel_background_fill_mode {
-        BackgroundFillMode::Stretch => {
-            if let Some(insets) = layer.style.panel_background_nine_patch {
-                clipped.add(Shape::mesh(build_nine_patch_mesh(
-                    tex_id,
-                    rect,
-                    [tex_w, tex_h],
-                    insets,
-                    scale,
-                    tint,
-                )));
-            } else {
-                clipped.image(tex_id, rect, uv_full, tint);
-            }
-        }
-        BackgroundFillMode::Tile => {
-            let s = scale.max(0.1);
-            let tile_w = (tex_w * s).max(16.0);
-            let tile_h = (tex_h * s).max(16.0);
-            let mut y = rect.top();
-            while y < rect.bottom() {
-                let mut x = rect.left();
-                while x < rect.right() {
-                    clipped.image(
+    if let Some(key) = layer.style.panel_background_media_key.as_deref()
+        && let Some(&(tex_id, [tex_w, tex_h])) = textures.get(key)
+        && tex_w > 0.0
+        && tex_h > 0.0
+    {
+        let tint = Color32::from_rgba_unmultiplied(255, 255, 255, (255.0 * alpha) as u8);
+        let uv_full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        match layer.style.panel_background_fill_mode {
+            BackgroundFillMode::Stretch => {
+                if let Some(insets) = layer.style.panel_background_nine_patch {
+                    clipped.add(Shape::mesh(build_nine_patch_mesh(
                         tex_id,
-                        Rect::from_min_size(pos2(x, y), vec2(tile_w, tile_h)),
-                        uv_full,
+                        rect,
+                        [tex_w, tex_h],
+                        insets,
+                        scale,
                         tint,
-                    );
-                    x += tile_w;
+                    )));
+                } else {
+                    clipped.image(tex_id, rect, uv_full, tint);
                 }
-                y += tile_h;
             }
-        }
-        BackgroundFillMode::None => {
-            let s = scale.max(0.1);
-            let target = Rect::from_center_size(rect.center(), vec2(tex_w * s, tex_h * s));
-            clipped.image(tex_id, target, uv_full, tint);
+            BackgroundFillMode::Tile => {
+                let s = scale.max(0.1);
+                let tile_w = (tex_w * s).max(16.0);
+                let tile_h = (tex_h * s).max(16.0);
+                let mut y = rect.top();
+                while y < rect.bottom() {
+                    let mut x = rect.left();
+                    while x < rect.right() {
+                        clipped.image(
+                            tex_id,
+                            Rect::from_min_size(pos2(x, y), vec2(tile_w, tile_h)),
+                            uv_full,
+                            tint,
+                        );
+                        x += tile_w;
+                    }
+                    y += tile_h;
+                }
+            }
+            BackgroundFillMode::None => {
+                let s = scale.max(0.1);
+                let target = Rect::from_center_size(rect.center(), vec2(tex_w * s, tex_h * s));
+                clipped.image(tex_id, target, uv_full, tint);
+            }
         }
     }
-    if layer.style.panel_background_blur_px > 0.0 {
+    if layer.style.panel_background_blur_px > 0.0 && !skip_panel_blur_fallback {
         let blur_alpha =
             ((layer.style.panel_background_blur_px / 40.0).clamp(0.05, 0.65) * 255.0 * alpha) as u8;
         clipped.rect_filled(
             rect,
-            0.0,
+            corner,
             Color32::from_rgba_unmultiplied(12, 16, 22, blur_alpha),
         );
     }
@@ -874,15 +1014,25 @@ fn draw_panel_chrome(
         .panel_background_media_key
         .as_deref()
         .is_some_and(|key| textures.contains_key(key));
-    if layer.style.panel_background.is_some() || !has_media_tex {
-        let panel_bg = layer
+    if layer.style.panel_background_gradient_css.is_some()
+        || layer.style.panel_background.is_some()
+        || !has_media_tex
+    {
+        let drew_grad = layer
             .style
-            .panel_background
-            .map(|rgba| rgba_to_color32(rgba, alpha))
-            .unwrap_or_else(|| Color32::from_rgba_unmultiplied(18, 24, 34, (218.0 * alpha) as u8));
-        painter.rect_filled(rect, corner, panel_bg);
+            .panel_background_gradient_css
+            .as_deref()
+            .is_some_and(|css| crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha));
+        if !drew_grad {
+            let panel_bg = layer
+                .style
+                .panel_background
+                .map(|rgba| rgba_to_color32(rgba, alpha))
+                .unwrap_or_else(|| Color32::from_rgba_unmultiplied(18, 24, 34, (218.0 * alpha) as u8));
+            painter.rect_filled(rect, corner, panel_bg);
+        }
     }
-    draw_widget_panel_media_bg(painter, rect, scale, alpha, layer, textures);
+    draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, textures, false);
     if border_w > 0.0 {
         draw_widget_border(
             painter,
@@ -928,6 +1078,7 @@ fn draw_widget_header(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_title_widget(
     painter: &Painter,
     rect: Rect,
@@ -936,16 +1087,27 @@ fn draw_title_widget(
     accent: Color32,
     font_base: f32,
     layer: &LayerNode,
+    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    skip_panel_blur_fallback: bool,
 ) {
-    let bg = layer
-        .style
-        .panel_background
-        .map(|rgba| rgba_to_color32(rgba, alpha))
-        .unwrap_or_else(|| Color32::from_rgba_unmultiplied(12, 22, 38, (185.0 * alpha) as u8));
-    painter.rect_filled(
+    let radius = (layer.style.border_radius * scale).clamp(0.0, 12.0);
+    draw_panel_fill(
+        painter,
         rect,
-        (layer.style.border_radius * scale).clamp(0.0, 12.0),
-        bg,
+        radius,
+        alpha,
+        layer,
+        Some(Color32::from_rgba_unmultiplied(12, 22, 38, (185.0 * alpha) as u8)),
+    );
+    draw_widget_panel_media_bg(
+        painter,
+        rect,
+        radius,
+        scale,
+        alpha,
+        layer,
+        textures,
+        skip_panel_blur_fallback,
     );
 
     // Cyber tapered header wings + bottom accent bar.
@@ -1108,12 +1270,14 @@ fn draw_marquee_widget(
     time: f32,
     layer: &LayerNode,
 ) {
-    let bg = layer
-        .style
-        .panel_background
-        .map(|rgba| rgba_to_color32(rgba, alpha))
-        .unwrap_or_else(|| Color32::from_rgba_unmultiplied(20, 28, 38, (220.0 * alpha) as u8));
-    painter.rect_filled(rect, corner, bg);
+    draw_panel_fill(
+        painter,
+        rect,
+        corner,
+        alpha,
+        layer,
+        Some(Color32::from_rgba_unmultiplied(20, 28, 38, (220.0 * alpha) as u8)),
+    );
     painter.rect_stroke(
         rect,
         corner,
@@ -1173,12 +1337,14 @@ fn draw_clock_widget(
     unix_sec: f64,
     layer: &LayerNode,
 ) {
-    let bg = layer
-        .style
-        .panel_background
-        .map(|rgba| rgba_to_color32(rgba, alpha))
-        .unwrap_or_else(|| Color32::from_rgba_unmultiplied(16, 22, 32, (205.0 * alpha) as u8));
-    painter.rect_filled(rect, corner, bg);
+    draw_panel_fill(
+        painter,
+        rect,
+        corner,
+        alpha,
+        layer,
+        Some(Color32::from_rgba_unmultiplied(16, 22, 32, (205.0 * alpha) as u8)),
+    );
     painter.rect_stroke(
         rect,
         corner,
@@ -1309,12 +1475,14 @@ fn draw_tech_border(
     layer: &LayerNode,
     with_header: bool,
 ) {
-    let bg = layer
-        .style
-        .panel_background
-        .map(|rgba| rgba_to_color32(rgba, alpha))
-        .unwrap_or_else(|| Color32::from_rgba_unmultiplied(15, 23, 36, (165.0 * alpha) as u8));
-    painter.rect_filled(rect, corner, bg);
+    draw_panel_fill(
+        painter,
+        rect,
+        corner,
+        alpha,
+        layer,
+        Some(Color32::from_rgba_unmultiplied(15, 23, 36, (165.0 * alpha) as u8)),
+    );
     painter.rect_stroke(
         rect,
         corner,
@@ -1478,12 +1646,14 @@ fn draw_tabs_control(
     } else {
         &layer.widget_config.options[..]
     };
-    let bg = layer
-        .style
-        .panel_background
-        .map(|rgba| rgba_to_color32(rgba, alpha))
-        .unwrap_or_else(|| Color32::from_rgba_unmultiplied(22, 28, 38, (230.0 * alpha) as u8));
-    painter.rect_filled(rect, corner, bg);
+    draw_panel_fill(
+        painter,
+        rect,
+        corner,
+        alpha,
+        layer,
+        Some(Color32::from_rgba_unmultiplied(22, 28, 38, (230.0 * alpha) as u8)),
+    );
     painter.rect_stroke(
         rect,
         corner,
@@ -1689,7 +1859,9 @@ fn draw_switch_control(
     );
 }
 
-fn foreshorten_3d_rect(rect: Rect, rotate_x_deg: f32, rotate_y_deg: f32) -> Rect {
+/// Computes the center-anchored foreshortened rectangle for 3D X/Y rotation angles.
+#[must_use]
+pub fn foreshorten_3d_rect(rect: Rect, rotate_x_deg: f32, rotate_y_deg: f32) -> Rect {
     if rotate_x_deg.abs() <= 0.01 && rotate_y_deg.abs() <= 0.01 {
         return rect;
     }
@@ -2455,6 +2627,7 @@ mod tests {
                 pointer: None,
                 editor_hovered_layer: None,
                 clicked: false,
+                primary_down: false,
                 double_clicked: false,
                 map2d_editing_layer_id: None,
                 elapsed_sec: 0.0,
@@ -2519,6 +2692,7 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
@@ -2746,6 +2920,7 @@ mod tests {
             pointer: Some(pos2(180.0, 16.0)),
             editor_hovered_layer: None,
             clicked: true,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 0.0,
@@ -2842,6 +3017,7 @@ mod tests {
             pointer: None,
             editor_hovered_layer: None,
             clicked: false,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 1.0,
@@ -2924,6 +3100,7 @@ mod tests {
                 pointer: None,
                 editor_hovered_layer: None,
                 clicked: false,
+                primary_down: false,
                 double_clicked: false,
                 map2d_editing_layer_id: None,
                 elapsed_sec: 1.0,
@@ -2990,5 +3167,239 @@ mod tests {
                 .all(|v| v.pos.x.is_finite() && v.pos.y.is_finite())
         );
         assert!(!oversized.indices.is_empty());
+    }
+
+    #[test]
+    fn media_widget_applies_rotate_x_and_rotate_y_foreshortening_and_bg_blur() {
+        let mut layer = sample_panel_layer(WidgetBorderStyle::None);
+        layer.id = "media-rot-1".into();
+        layer.name = "旋转图片".into();
+        layer.category = WidgetCategory::Media;
+        layer.preset_id = Some("media-image".into());
+        layer.style.border_width = 0.0;
+        layer.style.rotate_x_deg = 60.0;
+        layer.style.rotate_y_deg = 60.0;
+        layer.style.panel_background = Some([20, 30, 40, 200]);
+
+        let mut media = HashMap::new();
+        media.insert(
+            layer.id.clone(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Image,
+                src_urls: vec!["https://example.com/a.png".into()],
+                show_background: true,
+                background_url: "https://example.com/bg.png".into(),
+                background_fit: 0,
+                background_blur: 20.0,
+                ..digitaltwin_media::Media::default()
+            },
+        );
+        let fg_tex = egui::TextureId::Managed(11);
+        let bg_tex = egui::TextureId::Managed(12);
+        let mut textures = HashMap::new();
+        textures.insert(layer.id.clone(), (fg_tex, [200.0, 200.0]));
+        textures.insert(format!("{}::bg", layer.id), (bg_tex, [200.0, 200.0]));
+
+        let charts = HashMap::new();
+        let controls = HashMap::new();
+        let kits = HashMap::new();
+        let media_runtimes = HashMap::new();
+        let mut media_views = HashMap::new();
+        let mut chart_interactions = HashMap::new();
+        let mut widget_events = Vec::new();
+        let mut data = RenderContextData {
+            charts: &charts,
+            controls: &controls,
+            media: &media,
+            kits: &kits,
+            media_runtimes: &media_runtimes,
+            media_views: &mut media_views,
+            textures: &textures,
+            chart_interactions: &mut chart_interactions,
+            pointer_press: None,
+            pointer: None,
+            editor_hovered_layer: None,
+            clicked: false,
+            primary_down: false,
+            double_clicked: false,
+            map2d_editing_layer_id: None,
+            elapsed_sec: 0.0,
+            unix_time_sec: 0.0,
+            projected_3d_boxes: &[],
+            projected_3d_gizmo: None,
+            hud_3d: None,
+            widget_events: &mut widget_events,
+            #[cfg(feature = "map2d")]
+            map2d: None,
+        };
+
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0))),
+            ..Default::default()
+        });
+        let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 200.0));
+        let painter = ctx.layer_painter(LayerId::background());
+        draw_layer_widget(&painter, &painter, &layer, rect, 1.0, 1.0, false, &mut data);
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+
+        let fg_mesh = frame
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Mesh(m) if m.texture_id == fg_tex => Some(m),
+                _ => None,
+            })
+            .expect("expected foreground media mesh");
+        let bg_mesh = frame
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Mesh(m) if m.texture_id == bg_tex => Some(m),
+                _ => None,
+            })
+            .expect("expected background media mesh");
+        let bounds = fg_mesh.calc_bounds();
+        assert!(
+            (bounds.width() - 100.0).abs() < 1.5,
+            "cos(60°)*200 ≈ 100, got {}",
+            bounds.width()
+        );
+        assert!(
+            (bounds.height() - 100.0).abs() < 1.5,
+            "cos(60°)*200 ≈ 100, got {}",
+            bounds.height()
+        );
+        assert!((bounds.center().x - 200.0).abs() < 1.0);
+        assert!((bounds.center().y - 200.0).abs() < 1.0);
+        assert!((bg_mesh.calc_bounds().width() - 100.0).abs() < 1.5);
+    }
+
+    #[test]
+    fn media_widget_mouse_through_blocks_clicks_and_carousel_distinguishes_arrow_vs_image() {
+        let mut carousel_layer = sample_panel_layer(WidgetBorderStyle::None);
+        carousel_layer.id = "car-route-1".into();
+        carousel_layer.category = WidgetCategory::Media;
+        carousel_layer.preset_id = Some("media-carousel".into());
+
+        let mut media = HashMap::new();
+        media.insert(
+            carousel_layer.id.clone(),
+            digitaltwin_media::Media {
+                kind: digitaltwin_media::MediaKind::Carousel,
+                src_urls: vec!["a.png".into(), "b.png".into()],
+                arrows: digitaltwin_media::Arrows::Always,
+                indicator_enabled: true,
+                ..digitaltwin_media::Media::default()
+            },
+        );
+        let charts = HashMap::new();
+        let controls = HashMap::new();
+        let kits = HashMap::new();
+        let media_runtimes = HashMap::new();
+        let textures = HashMap::new();
+        let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 120.0));
+
+        let run_click = |layer: &LayerNode, pt: Pos2| -> Vec<WidgetClickFeedback> {
+            let mut media_views = HashMap::new();
+            let mut chart_interactions = HashMap::new();
+            let mut widget_events = Vec::new();
+            let mut data = RenderContextData {
+                charts: &charts,
+                controls: &controls,
+                media: &media,
+                kits: &kits,
+                media_runtimes: &media_runtimes,
+                media_views: &mut media_views,
+                textures: &textures,
+                chart_interactions: &mut chart_interactions,
+                pointer_press: None,
+                pointer: Some(pt),
+                editor_hovered_layer: None,
+                clicked: true,
+                primary_down: false,
+                double_clicked: false,
+                map2d_editing_layer_id: None,
+                elapsed_sec: 0.0,
+                unix_time_sec: 0.0,
+                projected_3d_boxes: &[],
+                projected_3d_gizmo: None,
+                hud_3d: None,
+                widget_events: &mut widget_events,
+                #[cfg(feature = "map2d")]
+                map2d: None,
+            };
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(600.0, 400.0))),
+                ..Default::default()
+            });
+            let painter = ctx.layer_painter(LayerId::background());
+            draw_layer_widget(&painter, &painter, layer, rect, 1.0, 1.0, true, &mut data);
+            let mut frame = ctx.end_pass();
+            frame.textures_delta.clear();
+            widget_events
+        };
+
+        // Clicking center emits imageClick
+        let center_ev = run_click(&carousel_layer, rect.center());
+        assert_eq!(center_ev.len(), 1);
+        assert_eq!(center_ev[0].value, "{\"cmd\":\"imageClick\"}");
+
+        // Clicking right arrow emits step +1 (never imageClick)
+        let right_arrow_pt = pos2(rect.max.x - 16.0, rect.center().y);
+        let arrow_ev = run_click(&carousel_layer, right_arrow_pt);
+        assert_eq!(arrow_ev.len(), 1);
+        assert_eq!(arrow_ev[0].value, "{\"cmd\":\"step\",\"delta\":1}");
+
+        // mouse_through suppresses all media clicks
+        carousel_layer.widget_config.mouse_through = true;
+        assert!(run_click(&carousel_layer, rect.center()).is_empty());
+    }
+
+    #[test]
+    fn text_title_renders_panel_background_gradient_css() {
+        let mut layer = sample_panel_layer(WidgetBorderStyle::None);
+        layer.id = "title-grad".into();
+        layer.name = "渐变标题".into();
+        layer.category = WidgetCategory::Text;
+        layer.preset_id = Some("text-title".into());
+        layer.style.panel_background = Some([255, 0, 0, 255]);
+        layer.style.panel_background_gradient_css =
+            Some("linear-gradient(90deg, #ff0000ff 0%, #0000ffff 100%)".into());
+
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        draw_title_widget(
+            &painter,
+            Rect::from_min_size(pos2(20.0, 20.0), vec2(300.0, 120.0)),
+            1.0,
+            1.0,
+            Color32::WHITE,
+            14.0,
+            &layer,
+            &HashMap::new(),
+            false,
+        );
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        let has_red_and_blue_mesh = frame.shapes.iter().any(|cs| {
+            if let Shape::Mesh(mesh) = &cs.shape {
+                let has_red = mesh.vertices.iter().any(|v| v.color.r() > 200 && v.color.b() < 40);
+                let has_blue = mesh.vertices.iter().any(|v| v.color.b() > 200 && v.color.r() < 40);
+                has_red && has_blue
+            } else {
+                false
+            }
+        });
+        assert!(
+            has_red_and_blue_mesh,
+            "draw_title_widget must paint gradient mesh vertices from panel_background_gradient_css"
+        );
     }
 }

@@ -257,7 +257,7 @@ pub fn paint_outline_map(
     let label_col = parse_css_color(&outline.label_color, palette.label_text);
     let bar_col = parse_css_color(&outline.bar_color, Color32::from_rgb(0x38, 0xbd, 0xf8));
     let breath_col = parse_css_color(&outline.breathing_color, Color32::from_rgb(0x22, 0xd3, 0xee));
-    let mut tooltip_info: Option<(Pos2, String, Option<f64>)> = None;
+    let mut tooltip_info: Option<(Pos2, String, Option<f64>, Option<String>)> = None;
     let mut carousel_key: Option<String> = None;
 
     *hovered_region = None;
@@ -322,20 +322,18 @@ pub fn paint_outline_map(
                 if let Some(feat) = candidates.get(idx) {
                     let key = feat.adcode.clone().unwrap_or_else(|| feat.name.clone());
                     let sp = camera.project(rect, feat.center[0], feat.center[1]);
-                    let val = outline
-                        .data
-                        .iter()
-                        .find(|d| {
-                            d.adcode
-                                .as_deref()
-                                .zip(feat.adcode.as_deref())
-                                .is_some_and(|(a, b)| !a.is_empty() && a == b)
-                                || (!d.name.is_empty() && feat.name.contains(&d.name))
-                        })
-                        .map(|d| d.value);
+                    let matched_datum = outline.data.iter().find(|d| {
+                        d.adcode
+                            .as_deref()
+                            .zip(feat.adcode.as_deref())
+                            .is_some_and(|(a, b)| !a.is_empty() && a == b)
+                            || (!d.name.is_empty() && feat.name.contains(&d.name))
+                    });
+                    let val = matched_datum.map(|d| d.value);
+                    let custom_tip = matched_datum.and_then(|d| d.tooltip.clone());
                     carousel_key = Some(key);
                     if rect.contains(sp) {
-                        tooltip_info = Some((sp, feat.name.clone(), val));
+                        tooltip_info = Some((sp, feat.name.clone(), val, custom_tip));
                     }
                 }
             }
@@ -422,22 +420,24 @@ pub fn paint_outline_map(
                     hovered_region.as_deref() == Some(key) || carousel_key.as_deref() == Some(key);
                 let is_selected = selected_region.as_deref() == Some(key);
 
-                let datum_val = outline
-                    .data
-                    .iter()
-                    .find(|d| {
-                        d.adcode
-                            .as_deref()
-                            .zip(feat.adcode.as_deref())
-                            .is_some_and(|(a, b)| !a.is_empty() && a == b)
-                            || (!d.name.is_empty() && feat.name.contains(&d.name))
-                    })
-                    .map(|d| d.value);
+                let matched_datum = outline.data.iter().find(|d| {
+                    d.adcode
+                        .as_deref()
+                        .zip(feat.adcode.as_deref())
+                        .is_some_and(|(a, b)| !a.is_empty() && a == b)
+                        || (!d.name.is_empty() && feat.name.contains(&d.name))
+                });
+                let datum_val = matched_datum.map(|d| d.value);
 
                 if hovered_region.as_deref() == Some(key)
                     && let Some(pt) = pointer
                 {
-                    tooltip_info = Some((pt, feat.name.clone(), datum_val));
+                    tooltip_info = Some((
+                        pt,
+                        feat.name.clone(),
+                        datum_val,
+                        matched_datum.and_then(|d| d.tooltip.clone()),
+                    ));
                 }
 
                 let (fill, custom_border, custom_bw, custom_text) = if is_selected {
@@ -629,16 +629,19 @@ pub fn paint_outline_map(
             }
         }
 
-        // Layer 2: 呼吸点
+        // Layer 2: 呼吸点 (prefers isolated `breathing_data` over base `data`)
         if outline.show_breathing {
-            let max_b_val = outline
-                .data
+            let breathing_src = if !outline.breathing_data.is_empty() {
+                &outline.breathing_data
+            } else {
+                &outline.data
+            };
+            let max_b_val = breathing_src
                 .iter()
                 .map(|d| d.value.max(0.0))
                 .fold(1.0_f64, f64::max);
-            let points: Vec<(Pos2, String, f64)> = if !outline.data.is_empty() {
-                outline
-                    .data
+            let points: Vec<(Pos2, String, f64, Option<String>)> = if !breathing_src.is_empty() {
+                breathing_src
                     .iter()
                     .filter_map(|d| {
                         let ll = d.lon_lat.or_else(|| {
@@ -646,7 +649,12 @@ pub fn paint_outline_map(
                                 .find_by_code_or_name(d.adcode.as_deref().unwrap_or(&d.name))
                                 .map(|f| f.center)
                         })?;
-                        Some((camera.project(rect, ll[0], ll[1]), d.name.clone(), d.value.max(0.0)))
+                        Some((
+                            camera.project(rect, ll[0], ll[1]),
+                            d.name.clone(),
+                            d.value.max(0.0),
+                            d.tooltip.clone(),
+                        ))
                     })
                     .collect()
             } else {
@@ -661,19 +669,20 @@ pub fn paint_outline_map(
                             camera.project(rect, f.center[0], f.center[1]),
                             shorten_region_label(&f.name).to_owned(),
                             (8 - i) as f64 / 8.0,
+                            None,
                         )
                     })
                     .collect()
             };
             let has_range = outline.breathing_max_radius > outline.breathing_min_radius
                 && outline.breathing_min_radius > 0.5;
-            for (idx, (p, name, val)) in points.into_iter().enumerate() {
+            for (idx, (p, name, val, b_tip)) in points.into_iter().enumerate() {
                 if !rect.contains(p) {
                     continue;
                 }
                 let phase = (elapsed_sec * 0.85 + idx as f64 * 0.23).fract() as f32;
                 let r = if has_range {
-                    let frac = if !outline.data.is_empty() {
+                    let frac = if !breathing_src.is_empty() {
                         (val / max_b_val).clamp(0.0, 1.0) as f32
                     } else {
                         val.clamp(0.0, 1.0) as f32
@@ -684,6 +693,12 @@ pub fn paint_outline_map(
                 } else {
                     outline.breathing_radius.clamp(2.5, 16.0)
                 };
+                if let Some(pt) = pointer
+                    && pt.distance(p) <= (r + 6.0).max(10.0)
+                    && (b_tip.is_some() || !breathing_src.is_empty())
+                {
+                    tooltip_info = Some((pt, name.clone(), Some(val), b_tip));
+                }
                 painter.circle_stroke(
                     p,
                     r + phase * r * 3.0,
@@ -702,22 +717,25 @@ pub fn paint_outline_map(
             }
         }
 
-        // Layer 4: 柱状 (vertical bars proportional to region datum values; falls back to sample top-8 when empty).
+        // Layer 4: 柱状 (prefers isolated `bar_data` over base `data`; falls back to sample top-8 when empty).
         if outline.show_bars {
             let max_h = outline.bar_max_height.clamp(12.0, 140.0);
             let bw = outline.bar_width.clamp(3.0, 24.0);
-            let bar_items: Vec<(Pos2, f64)> = if !outline.data.is_empty() {
+            let bar_src = if !outline.bar_data.is_empty() {
+                &outline.bar_data
+            } else {
+                &outline.data
+            };
+            let bar_items: Vec<(Pos2, f64)> = if !bar_src.is_empty() {
                 let max_v = if outline.max_range_mode == "custom" && outline.max_range_value > 0.0 {
                     outline.max_range_value
                 } else {
-                    outline
-                        .data
+                    bar_src
                         .iter()
                         .map(|d| d.value.max(0.0))
                         .fold(1.0_f64, f64::max)
                 };
-                outline
-                    .data
+                bar_src
                     .iter()
                     .filter_map(|d| {
                         let ll = d.lon_lat.or_else(|| {
@@ -785,6 +803,7 @@ pub fn paint_outline_map(
     }
 
     // Layers 5, 6, 7: 路线 / 飞线 / 标记.
+    let mut plotting_tooltip_painted = false;
     if outline.show_routes || outline.show_flylines || outline.show_markers || !cfg.elements.is_empty() || !cfg.shapes.is_empty() || !cfg.path_animations.is_empty() {
         let mut sub_cfg = cfg.clone();
         if !outline.show_routes {
@@ -856,6 +875,7 @@ pub fn paint_outline_map(
         );
         outcome.clicked_marker = plot_hits.clicked_marker;
         outcome.clicked_element = plot_hits.clicked_element;
+        plotting_tooltip_painted = plot_hits.hovered_tooltip_painted;
     }
 
     // Optional geographic coordinate axes (`轴`).
@@ -871,9 +891,10 @@ pub fn paint_outline_map(
     }
 
     // Hover / Carousel tooltip card (`提示信息`).
-    if outline.show_tooltip
+    if !plotting_tooltip_painted
+        && outline.show_tooltip
         && outline.tooltip.enabled
-        && let Some((pt, name, val)) = tooltip_info
+        && let Some((pt, name, val, custom_tip)) = tooltip_info
         && !name.is_empty()
     {
         let tip = &outline.tooltip;
@@ -909,8 +930,19 @@ pub fn paint_outline_map(
                 tip.data_format == "percent",
                 tip.thousand_separator,
             );
-            painter.layout_no_wrap(formatted, font, val_col)
+            painter.layout_no_wrap(formatted, font.clone(), val_col)
         });
+        let custom_galley = custom_tip
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                painter.layout_no_wrap(
+                    s.to_owned(),
+                    FontId::proportional((font_sz - 1.0).max(9.0)),
+                    name_col.gamma_multiply(0.88),
+                )
+            });
         let row_w = name_galley.size().x + val_galley.as_ref().map_or(0.0, |g| g.size().x);
         let row_h = name_galley
             .size()
@@ -918,7 +950,12 @@ pub fn paint_outline_map(
             .max(val_galley.as_ref().map_or(0.0, |g| g.size().y));
         let title_w = title_galley.as_ref().map_or(0.0, |g| g.size().x);
         let title_h = title_galley.as_ref().map_or(0.0, |g| g.size().y + 3.0);
-        let box_size = vec2(row_w.max(title_w) + pad_x * 2.0, title_h + row_h + pad_y * 2.0);
+        let custom_w = custom_galley.as_ref().map_or(0.0, |g| g.size().x);
+        let custom_h = custom_galley.as_ref().map_or(0.0, |g| g.size().y + 3.0);
+        let box_size = vec2(
+            row_w.max(title_w).max(custom_w) + pad_x * 2.0,
+            title_h + row_h + custom_h + pad_y * 2.0,
+        );
         let tip_pos = pos2(
             (pt.x + 12.0).min(rect.right() - box_size.x - 4.0).max(rect.left() + 4.0),
             (pt.y - box_size.y - 8.0).max(rect.top() + 8.0),
@@ -942,6 +979,9 @@ pub fn paint_outline_map(
         if let Some(vg) = val_galley {
             painter.galley(pos2(box_rect.left() + pad_x + name_w, cursor_y), vg, val_col);
         }
+        if let Some(cg) = custom_galley {
+            painter.galley(pos2(box_rect.left() + pad_x, cursor_y + row_h + 3.0), cg, name_col);
+        }
     }
 
     // Color-ramp Legend (`图例`, supporting all 6 anchor positions, icon shapes, glow & data range labels).
@@ -963,7 +1003,12 @@ pub fn paint_outline_map(
         let swatch_sz = outline.legend.icon_size.clamp(6.0, 20.0);
         let bar_w = (104.0_f32).max(stops.len() as f32 * (swatch_sz + outline.legend.item_gap.clamp(0.0, 14.0) * 0.4));
         let bar_h = swatch_sz.clamp(7.0, 14.0);
-        let card_w = bar_w + 20.0;
+        let is_scroll_legend = outline.legend.legend_type.eq_ignore_ascii_case("scroll");
+        let card_w = if is_scroll_legend {
+            (bar_w + 34.0).min((rect.width() - 24.0).max(96.0))
+        } else {
+            bar_w + 20.0
+        };
         let card_h = bar_h + 26.0;
         let pad = 12.0_f32;
         let pos = match outline.legend.position.as_str() {
@@ -990,10 +1035,28 @@ pub fn paint_outline_map(
             3.0,
             Color32::from_rgba_unmultiplied(15, 23, 42, 208),
         );
-        let seg_w = bar_w / stops.len().max(1) as f32;
+        let seg_w = (card_w - if is_scroll_legend { 34.0 } else { 20.0 }) / stops.len().max(1) as f32;
+        let swatch_left = leg_rect.left() + if is_scroll_legend { 17.0 } else { 10.0 };
+        if is_scroll_legend {
+            let leg_hint_col = parse_css_color(&outline.legend.text_color, Color32::from_rgb(186, 230, 253));
+            painter.text(
+                pos2(leg_rect.left() + 5.0, leg_rect.top() + 8.0 + bar_h * 0.5),
+                Align2::LEFT_CENTER,
+                "‹",
+                FontId::proportional(11.0),
+                leg_hint_col,
+            );
+            painter.text(
+                pos2(leg_rect.right() - 5.0, leg_rect.top() + 8.0 + bar_h * 0.5),
+                Align2::RIGHT_CENTER,
+                "›",
+                FontId::proportional(11.0),
+                leg_hint_col,
+            );
+        }
         for (i, &col) in stops.iter().enumerate() {
             let sr = Rect::from_min_size(
-                pos2(leg_rect.left() + 10.0 + i as f32 * seg_w, leg_rect.top() + 8.0),
+                pos2(swatch_left + i as f32 * seg_w, leg_rect.top() + 8.0),
                 vec2((seg_w - 1.0).max(4.0), bar_h),
             );
             match outline.legend.icon_shape.as_str() {
@@ -1024,7 +1087,7 @@ pub fn paint_outline_map(
                 _ => {
                     painter.rect_filled(
                         Rect::from_min_size(
-                            pos2(leg_rect.left() + 10.0 + i as f32 * seg_w, leg_rect.top() + 8.0),
+                            pos2(swatch_left + i as f32 * seg_w, leg_rect.top() + 8.0),
                             vec2(seg_w + 0.5, bar_h),
                         ),
                         0.0,

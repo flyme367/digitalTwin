@@ -11,7 +11,7 @@ use axum::{
 use digitaltwin_scene::RenderMode;
 use flatbuffers::FlatBufferBuilder;
 use redis::AsyncCommands;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use url::Url;
 use uuid::Uuid;
@@ -32,8 +32,90 @@ pub(crate) const CONTENT_TYPE: &str = scene::FLATBUFFERS_CONTENT_TYPE;
 
 #[derive(FromRow)]
 struct PublishedRow {
+    id: String,
     published_revision: Option<String>,
     published_snapshot: Option<String>,
+    published_vault_snapshot: Option<String>,
+}
+
+pub(crate) struct PublishedMeta {
+    pub(crate) project_id: String,
+    pub(crate) revision: String,
+    pub(crate) deployment: scene::DeploymentSettingsOwned,
+    /// SHA-256 hex digest of the active guest password (never cached or exposed in plaintext).
+    pub(crate) guest_password_sha256: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CachedPublishedMeta {
+    project_id: String,
+    revision: String,
+    sync_mode: u8,
+    expires_at_ms: u64,
+    guest_password_required: bool,
+    guest_password_sha256: Option<String>,
+}
+
+pub(crate) fn sha256_hex(raw: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(raw.as_bytes()))
+}
+
+pub(crate) fn ct_eq_str(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0_u8;
+    for (&x, &y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn extract_guest_password_from_dtpj(
+    bytes: &[u8],
+    dep: &mut scene::DeploymentSettingsOwned,
+) -> Option<String> {
+    if let Some(pwd) = dep.guest_password.as_deref().filter(|s| !s.is_empty()) {
+        return Some(pwd.to_owned());
+    }
+    let Ok((_, runtimes)) = scene::extract_dtpj_runtime_json(bytes) else {
+        return None;
+    };
+    for scene_val in runtimes {
+        if let Some(visitor) = scene_val
+            .as_object()
+            .and_then(|o| o.get("projectSettings"))
+            .and_then(serde_json::Value::as_object)
+            .and_then(|ps| ps.get("visitorConfig"))
+            .and_then(serde_json::Value::as_object)
+        {
+            if visitor
+                .get("requirePassword")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true)
+            {
+                dep.guest_password_required = true;
+            }
+            if let Some(pwd) = visitor
+                .get("password")
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(pwd.to_owned());
+            }
+        }
+    }
+    None
+}
+
+pub(crate) async fn load_published_vault_dtpj_by_slug(
+    state: &AppState,
+    slug: &str,
+) -> Result<Option<(String, String, Bytes)>, ApiError> {
+    load_published_dtpj_bytes_by_slug(state, slug).await
 }
 
 #[derive(FromRow)]
@@ -71,13 +153,13 @@ pub(crate) fn now_millis() -> u64 {
 async fn load_published_dtpj_bytes_by_slug(
     state: &AppState,
     slug: &str,
-) -> Result<Option<(String, Bytes)>, ApiError> {
+) -> Result<Option<(String, String, Bytes)>, ApiError> {
     let trimmed = slug.trim();
     if trimmed.is_empty() {
         return Ok(None);
     }
     let row = sqlx::query_as::<_, PublishedRow>(
-        "SELECT published_revision, published_snapshot
+        "SELECT id, published_revision, published_snapshot, published_vault_snapshot
          FROM projects
          WHERE published_slug = ? AND deleted_at IS NULL AND kind = 'project'",
     )
@@ -90,45 +172,118 @@ async fn load_published_dtpj_bytes_by_slug(
     let Some(revision) = row.published_revision else {
         return Ok(None);
     };
-    let Some(hash) = row.published_snapshot else {
+    let namespace = if row.published_vault_snapshot.is_some() {
+        "publications_vault"
+    } else {
+        "publications"
+    };
+    let Some(hash) = row.published_vault_snapshot.or(row.published_snapshot) else {
         return Ok(None);
     };
-
-    let mut redis = state.redis.clone();
-    let key = cache_key(&hash);
-    if let Ok(Some(cached)) = redis.get::<_, Option<Vec<u8>>>(&key).await
-        && scene::is_dtpj_buffer(&cached)
-    {
-        return Ok(Some((revision, Bytes::from(cached))));
-    }
-
     let Some(bytes) = state
         .storage
-        .get_immutable("publications", "dtpj", &hash)
+        .get_immutable(namespace, "dtpj", &hash)
         .await?
     else {
         return Ok(None);
     };
     let _ = scene::validate_dtpj(&bytes)?;
+    Ok(Some((row.id, revision, bytes)))
+}
 
-    let _: redis::RedisResult<()> = redis.set_ex(&key, bytes.as_ref(), 300).await;
-    Ok(Some((revision, bytes)))
+pub(crate) async fn load_published_meta_by_slug(
+    state: &AppState,
+    slug: &str,
+) -> Result<Option<PublishedMeta>, ApiError> {
+    let trimmed = slug.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let row = sqlx::query_as::<_, PublishedRow>(
+        "SELECT id, published_revision, published_snapshot, published_vault_snapshot
+         FROM projects
+         WHERE published_slug = ? AND deleted_at IS NULL AND kind = 'project'",
+    )
+    .bind(trimmed)
+    .fetch_optional(&state.mysql)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let Some(revision) = row.published_revision else {
+        return Ok(None);
+    };
+    let has_vault = row.published_vault_snapshot.is_some();
+    let namespace = if has_vault {
+        "publications_vault"
+    } else {
+        "publications"
+    };
+    let Some(hash) = row.published_vault_snapshot.or(row.published_snapshot) else {
+        return Ok(None);
+    };
+
+    let meta_key = format!("public:project:meta:v2:{revision}:{hash}");
+    let mut redis = state.redis.clone();
+    if let Ok(Some(cached_json)) = redis.get::<_, Option<String>>(&meta_key).await
+        && let Ok(cached) = serde_json::from_str::<CachedPublishedMeta>(&cached_json)
+    {
+        let deployment = scene::DeploymentSettingsOwned {
+            sync_mode: cached.sync_mode,
+            expires_at_ms: cached.expires_at_ms,
+            guest_password_required: cached.guest_password_required,
+            guest_password: None,
+            ..scene::DeploymentSettingsOwned::default()
+        };
+        return Ok(Some(PublishedMeta {
+            project_id: cached.project_id,
+            revision: cached.revision,
+            deployment,
+            guest_password_sha256: cached.guest_password_sha256,
+        }));
+    }
+
+    let Some(bytes) = state
+        .storage
+        .get_immutable(namespace, "dtpj", &hash)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let parsed = scene::validate_dtpj(&bytes)?;
+    let mut deployment = parsed
+        .deployment()
+        .map(|dep| scene::deployment_to_owned(&dep))
+        .unwrap_or_default();
+    let guest_password_sha256 =
+        extract_guest_password_from_dtpj(&bytes, &mut deployment).map(|p| sha256_hex(&p));
+    deployment.guest_password = None;
+    let cached = CachedPublishedMeta {
+        project_id: row.id.clone(),
+        revision: revision.clone(),
+        sync_mode: deployment.sync_mode,
+        expires_at_ms: deployment.expires_at_ms,
+        guest_password_required: deployment.guest_password_required,
+        guest_password_sha256: guest_password_sha256.clone(),
+    };
+    if let Ok(serialized) = serde_json::to_string(&cached) {
+        let _: redis::RedisResult<()> = redis.set_ex(&meta_key, serialized, 300).await;
+    }
+    Ok(Some(PublishedMeta {
+        project_id: row.id,
+        revision,
+        deployment,
+        guest_password_sha256,
+    }))
 }
 
 pub(crate) async fn load_published_deployment_by_slug(
     state: &AppState,
     slug: &str,
 ) -> Result<Option<scene::DeploymentSettingsOwned>, ApiError> {
-    let Some((_, bytes)) = load_published_dtpj_bytes_by_slug(state, slug).await? else {
-        return Ok(None);
-    };
-    let parsed = scene::validate_dtpj(&bytes)?;
-    Ok(Some(
-        parsed
-            .deployment()
-            .map(|dep| scene::deployment_to_owned(&dep))
-            .unwrap_or_default(),
-    ))
+    Ok(load_published_meta_by_slug(state, slug)
+        .await?
+        .map(|meta| meta.deployment))
 }
 
 fn sanitize_csp_origin(raw: &str) -> Option<String> {
@@ -193,18 +348,20 @@ pub(crate) async fn read(
     Path(slug): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    let trimmed_slug = slug.trim();
     let row = sqlx::query_as::<_, PublishedRow>(
-        "SELECT published_revision, published_snapshot
+        "SELECT id, published_revision, published_snapshot, published_vault_snapshot
          FROM projects
          WHERE published_slug = ? AND deleted_at IS NULL AND kind = 'project'",
     )
-    .bind(slug.trim())
+    .bind(trimmed_slug)
     .fetch_optional(&state.mysql)
     .await?
     .ok_or(ApiError::NotFound)?;
 
     row.published_revision.ok_or(ApiError::NotFound)?;
     let hash = row.published_snapshot.ok_or(ApiError::NotFound)?;
+    let has_vault = row.published_vault_snapshot.is_some();
     let etag = format!("\"{hash}\"");
     if headers
         .get(header::IF_NONE_MATCH)
@@ -215,25 +372,35 @@ pub(crate) async fn read(
     }
 
     let mut redis = state.redis;
-    let key = cache_key(&hash);
+    // Always serve sanitized public DTPJ (v2 cache namespace guarantees pre-fix publications
+    // cannot serve unredacted `projectSettings.dataSources` or `connectionHistory`, DEF-DATA-01).
+    let _ = has_vault;
+    let key = format!("public:project:dtpj:sanitized:v2:sha256:{hash}");
     if let Ok(Some(cached)) = redis.get::<_, Option<Vec<u8>>>(&key).await
         && scene::is_dtpj_buffer(&cached)
     {
-        return Ok(dtpj_public_response(&etag, cached));
+        return Ok(dtpj_public_response(trimmed_slug, &state.realtime, &etag, cached));
     }
 
-    let bytes = state
+    let raw_bytes = state
         .storage
         .get_immutable("publications", "dtpj", &hash)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let _ = scene::validate_dtpj(&bytes)?;
+    let _ = scene::validate_dtpj(&raw_bytes)?;
 
-    let _: redis::RedisResult<()> = redis.set_ex(&key, bytes.as_ref(), 300).await;
-    Ok(dtpj_public_response(&etag, bytes))
+    let public_bytes = Bytes::from(scene::sanitize_dtpj_for_public_viewer(&raw_bytes)?);
+
+    let _: redis::RedisResult<()> = redis.set_ex(&key, public_bytes.as_ref(), 300).await;
+    Ok(dtpj_public_response(trimmed_slug, &state.realtime, &etag, public_bytes))
 }
 
-fn dtpj_public_response(etag: &str, bytes: impl Into<Bytes>) -> Response {
+fn dtpj_public_response(
+    slug: &str,
+    realtime: &crate::realtime::RealtimeHub,
+    etag: &str,
+    bytes: impl Into<Bytes>,
+) -> Response {
     let bytes = bytes.into();
     let etag_header =
         HeaderValue::from_str(etag).unwrap_or_else(|_| HeaderValue::from_static("\"0\""));
@@ -246,16 +413,12 @@ fn dtpj_public_response(etag: &str, bytes: impl Into<Bytes>) -> Response {
     } else {
         HeaderValue::from_static("no-cache, must-revalidate")
     };
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE)),
-            (header::ETAG, etag_header),
-            (header::CACHE_CONTROL, cache_control),
-        ],
-        bytes,
-    )
-        .into_response()
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE));
+    headers.insert(header::ETAG, etag_header);
+    headers.insert(header::CACHE_CONTROL, cache_control);
+    crate::realtime::apply_discovery_headers(&mut headers, slug, realtime);
+    (StatusCode::OK, headers, bytes).into_response()
 }
 
 pub(crate) async fn redirect_publish_no_slash(uri: Uri) -> Redirect {
@@ -310,7 +473,7 @@ pub(crate) async fn serve_publish_slug(
         "index.html" => {
             return serve_publish_html_with_slug(&state, query.project.as_deref()).await;
         }
-        "main.js" | "charts.js" => Some("application/javascript; charset=utf-8"),
+        "main.js" | "charts.js" | "realtime.js" => Some("application/javascript; charset=utf-8"),
         "style.css" => Some("text/css; charset=utf-8"),
         "favicon.ico" => Some("image/x-icon"),
         _ => None,
@@ -507,6 +670,116 @@ pub(crate) fn encode_cloud_session_response(payload: &CloudSessionResponsePayloa
     );
     finish_project_catalog_envelope_buffer(&mut fbb, env);
     fbb.finished_data().to_vec()
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GuestAuthRequest {
+    #[serde(alias = "guestPassword")]
+    password: String,
+}
+
+const GUEST_TOKEN_TTL_SECS: i64 = 24 * 3600;
+const GUEST_AUTH_RATE_LIMIT_PER_MIN: u32 = 20;
+const GUEST_AUTH_SLUG_FAIL_LIMIT_PER_MIN: u32 = 60;
+
+/// `POST /api/public/projects/{slug}/guest-auth`
+///
+/// Verifies a visitor password server-side against the unredacted `publications_vault` snapshot
+/// (never leaking plaintext passwords in public `DTPJ`) and returns a short-lived HMAC token
+/// accepted by `RealtimeHello.guest_password`.
+pub(crate) async fn guest_auth(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    headers: HeaderMap,
+    axum::Json(payload): axum::Json<GuestAuthRequest>,
+) -> Result<Response, ApiError> {
+    let trimmed_slug = slug.trim();
+    if trimmed_slug.is_empty() {
+        return Err(ApiError::NotFound);
+    }
+    let client_hint = headers
+        .get("x-forwarded-for")
+        .or_else(|| headers.get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("direct");
+    let rate_key = format!("dt:rl:guest_ip:{trimmed_slug}:{client_hint}");
+    let slug_fail_key = format!("dt:rl:auth_fail:{trimmed_slug}");
+    if !state
+        .realtime
+        .check_rate_limit(&rate_key, GUEST_AUTH_RATE_LIMIT_PER_MIN, 60)
+        .await
+        || state
+            .realtime
+            .is_rate_limited(&slug_fail_key, GUEST_AUTH_SLUG_FAIL_LIMIT_PER_MIN, 60)
+            .await
+    {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, HeaderValue::from_static("60"))],
+            axum::Json(serde_json::json!({ "ok": false, "error": "尝试次数过多，请稍后重试" })),
+        )
+            .into_response());
+    }
+
+    let meta = load_published_meta_by_slug(&state, trimmed_slug)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let now_ms = now_millis();
+    if meta.deployment.expires_at_ms > 0 && now_ms > meta.deployment.expires_at_ms {
+        return Err(ApiError::Forbidden("此发布链接已过期"));
+    }
+    let now_secs = i64::try_from(now_ms / 1000).unwrap_or(0);
+    if !meta.deployment.guest_password_required {
+        let (token, expires_at_ms) =
+            state
+                .auth
+                .issue_guest_token(trimmed_slug, "", now_secs, GUEST_TOKEN_TTL_SECS);
+        return Ok((
+            StatusCode::OK,
+            axum::Json(serde_json::json!({
+                "ok": true,
+                "token": token,
+                "expiresAtMs": expires_at_ms,
+                "passwordRequired": false,
+            })),
+        )
+            .into_response());
+    }
+
+    let Some(expected_hash) = meta.guest_password_sha256.as_deref() else {
+        return Err(ApiError::Unauthorized("访问密码未配置"));
+    };
+    let provided_hash = sha256_hex(&payload.password);
+    if !ct_eq_str(expected_hash, &provided_hash) {
+        state
+            .realtime
+            .record_rate_limit_hit(&slug_fail_key, 60)
+            .await;
+        return Ok((
+            StatusCode::UNAUTHORIZED,
+            axum::Json(serde_json::json!({ "ok": false, "error": "访问密码不正确，请重试。" })),
+        )
+            .into_response());
+    }
+    let (token, expires_at_ms) = state.auth.issue_guest_token(
+        trimmed_slug,
+        expected_hash,
+        now_secs,
+        GUEST_TOKEN_TTL_SECS,
+    );
+    Ok((
+        StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "ok": true,
+            "token": token,
+            "expiresAtMs": expires_at_ms,
+            "passwordRequired": true,
+        })),
+    )
+        .into_response())
 }
 
 pub(crate) async fn cloud_session(
@@ -877,7 +1150,8 @@ mod tests {
             Some(&manual_dep),
         )
         .expect("manual DTPJ");
-        let manual_resp = dtpj_public_response("\"r1\"", manual_bytes);
+        let hub = crate::realtime::RealtimeHub::for_test();
+        let manual_resp = dtpj_public_response("sync-manual", &hub, "\"r1\"", manual_bytes);
         assert_eq!(
             manual_resp
                 .headers()
@@ -886,7 +1160,7 @@ mod tests {
             Some("public, max-age=30, must-revalidate")
         );
 
-        let realtime_resp = dtpj_public_response("\"r2\"", draft);
+        let realtime_resp = dtpj_public_response("sync-realtime", &hub, "\"r2\"", draft);
         assert_eq!(
             realtime_resp
                 .headers()
@@ -1174,7 +1448,8 @@ mod tests {
         use axum::http::header;
 
         let draft = Bytes::from(scene::build_default_dtpj("proj-bytes", "零拷贝发布", "r1"));
-        let resp = dtpj_public_response("\"abc\"", draft.clone());
+        let hub = crate::realtime::RealtimeHub::for_test();
+        let resp = dtpj_public_response("proj-bytes", &hub, "\"abc\"", draft.clone());
         assert_eq!(resp.status(), axum::http::StatusCode::OK);
         assert_eq!(
             resp.headers()
@@ -1201,7 +1476,7 @@ mod tests {
         let vec_draft = scene::build_default_dtpj("proj-vec", "零拷贝Vec", "r2");
         let vec_ptr = vec_draft.as_ptr();
         let vec_len = vec_draft.len();
-        let vec_resp = dtpj_public_response("\"def\"", vec_draft);
+        let vec_resp = dtpj_public_response("proj-vec", &hub, "\"def\"", vec_draft);
         let vec_body = to_bytes(vec_resp.into_body(), vec_len + 64)
             .await
             .expect("read vec body");
@@ -1210,5 +1485,90 @@ mod tests {
             vec_ptr,
             "dtpj_public_response must move Vec<u8> into Bytes without copying"
         );
+    }
+
+    #[tokio::test]
+    async fn serve_publish_slug_serves_realtime_js_as_javascript() {
+        use axum::body::to_bytes;
+        use tower::ServiceExt;
+
+        let tmp = std::env::temp_dir().join(format!("dt-pub-static-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("create temp publish dir");
+        std::fs::write(tmp.join("index.html"), "<!doctype html><title>pub</title>")
+            .expect("write index.html");
+        std::fs::write(tmp.join("realtime.js"), "export const ok = true;\n")
+            .expect("write realtime.js");
+
+        let db_url = std::env::var("DATABASE_URL")
+            .unwrap_or_else(|_| "mysql://root:root@127.0.0.1:3307/digitaltwin".to_owned());
+        let mysql = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy(&db_url)
+            .expect("lazy mysql pool");
+        let redis_url =
+            std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6380/".to_owned());
+        let redis_client = redis::Client::open(redis_url).expect("redis client");
+        let redis = redis::aio::ConnectionManager::new(redis_client)
+            .await
+            .expect("redis conn");
+        let storage = crate::object_store::ObjectStore::from_env(tmp.clone())
+            .expect("local storage");
+        let state = crate::AppState {
+            mysql,
+            redis,
+            storage,
+            multipart: crate::project_files::MultipartUploadStore::new(&tmp),
+            auth: crate::auth::AuthConfig::for_test(),
+            templates: std::sync::Arc::from([]),
+            data_proxy: crate::data_proxy::DataProxyConfig::default(),
+            data_db: crate::data_db::DataDbConfig::default(),
+            publish_dir: tmp.clone(),
+            realtime: crate::realtime::RealtimeHub::for_test(),
+        };
+
+        let app = Router::new()
+            .route("/publish/{slug}", get(super::serve_publish_slug))
+            .with_state(state);
+
+        let js_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/publish/realtime.js")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(js_resp.status(), StatusCode::OK);
+        assert_eq!(
+            js_resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("application/javascript; charset=utf-8")
+        );
+        let js_body = to_bytes(js_resp.into_body(), 1024).await.expect("body");
+        assert_eq!(&js_body[..], b"export const ok = true;\n");
+
+        let html_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/publish/some-slug")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(html_resp.status(), StatusCode::OK);
+        assert_eq!(
+            html_resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("text/html; charset=utf-8")
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

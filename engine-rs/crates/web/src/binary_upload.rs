@@ -4,6 +4,9 @@
     allow(dead_code)
 )]
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use bevy::platform::collections::HashMap;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::collections::HashMap;
 
 /// Maximum binary asset payload accepted from JS (128 MiB).

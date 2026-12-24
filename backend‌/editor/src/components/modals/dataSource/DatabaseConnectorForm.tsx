@@ -26,6 +26,7 @@ import { mapConnectorToDbKind } from "@/lib/dataFeedWire"
 import { validateBridgeUrlFormat } from "@/lib/data/execution"
 export { validateBridgeUrlFormat }
 import {
+  MAX_UPLOAD_DATA_FILE_BYTES,
   executeDataSource,
   formatConnectionHistoryLabel,
   getConnectorMeta,
@@ -418,6 +419,13 @@ export function DatabaseConnectorForm({
 
   const handleSqliteFile = async (file: File) => {
     setFieldError("")
+    if (file.size > MAX_UPLOAD_DATA_FILE_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(2)
+      const msg = `SQLite 文件超过 10MB 上传限制（当前 ${mb} MB），请压缩或使用服务端数据库`
+      setFieldError(msg)
+      onToast(msg, "error")
+      return
+    }
     setConnecting(true)
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
@@ -578,13 +586,8 @@ export function DatabaseConnectorForm({
       return
     }
 
-    if (isPostgres && !String(effectiveCfg.password ?? "")) {
-      setFieldError("请输入密码")
-      onToast("请输入密码", "error")
-      return
-    }
-
-    if (isInflux && !String(effectiveCfg.token ?? "").trim()) {
+    const effectiveInfluxVer = String(effectiveCfg.influxVersion ?? "InfluxDB 3")
+    if (isInflux && effectiveInfluxVer !== "InfluxDB 1" && !String(effectiveCfg.token ?? "").trim()) {
       setFieldError("请输入 token")
       onToast("请输入 token", "error")
       return
@@ -705,7 +708,7 @@ export function DatabaseConnectorForm({
   const handlePreviewSql = async () => {
     setFieldError("")
     const portNum = validatePortInput()
-    if (!isInflux && portNum === null) {
+    if (!isInflux && !isSqlite && portNum === null) {
       const msg = "端口号必须在 1 到 65535 之间"
       setFieldError(msg)
       onToast(msg, "error")
@@ -819,6 +822,71 @@ export function DatabaseConnectorForm({
         onToast("请先选择文件", "error")
         return
       }
+      const sqliteSqlText = String(cfg.sql ?? "").trim()
+      if (sqliteSqlText) {
+        const candidate = buildCandidateSource({ mode: "sql", sql: sqliteSqlText })
+        const currentSig = buildDbQueryConfigSignature(candidate)
+        let sqlTables: DataTableDef[] = draft.tables ?? []
+        let sqlCached = cfg.cachedData
+        const needsExec =
+          lastExecutedSignature === null ||
+          currentSig !== lastExecutedSignature ||
+          previewTables.length === 0
+        if (needsExec) {
+          try {
+            setConnecting(true)
+            const res = await executeDataSource(candidate, { projectParams })
+            if (res.error) {
+              setLastExecutedSignature(null)
+              setFieldError(res.error)
+              onToast(res.error, "error")
+              return
+            }
+            setPreviewTables(res.tables)
+            setLastExecutedSignature(currentSig)
+            sqlCached = res.rawPayload
+            sqlTables = res.tables.map((t) => ({
+              id: t.id || generateId("tbl"),
+              name: t.name || "sql_result",
+              columns: t.columns,
+              columnTypes: t.columnTypes,
+              columnSchemas: t.columnSchemas,
+              rows: t.rows,
+            }))
+          } catch (err) {
+            setLastExecutedSignature(null)
+            const msg = err instanceof Error ? err.message : "SQLite SQL 执行失败"
+            setFieldError(msg)
+            onToast(msg, "error")
+            return
+          } finally {
+            setConnecting(false)
+          }
+        } else {
+          sqlTables = previewTables.map((t) => ({
+            id: t.id || generateId("tbl"),
+            name: t.name || "sql_result",
+            columns: t.columns,
+            columnTypes: t.columnTypes,
+            columnSchemas: t.columnSchemas,
+            rows: t.rows,
+          }))
+        }
+        onConfirm(
+          normalizeDataSourceForCommit({
+            ...draft,
+            tables: sqlTables.length > 0 ? sqlTables : draft.tables,
+            config: {
+              ...draft.config,
+              mode: "sql",
+              sql: sqliteSqlText,
+              cachedData: sqlCached,
+            },
+            lastImportedAt: draft.lastImportedAt ?? new Date().toISOString(),
+          }),
+        )
+        return
+      }
       onConfirm(
         normalizeDataSourceForCommit({
           ...draft,
@@ -877,6 +945,13 @@ export function DatabaseConnectorForm({
         onToast("请输入 SQL 语句", "error")
         return
       }
+    }
+
+    if (mode === "tables" && selectedTables.length === 0 && (connected || availableTables.length > 0)) {
+      const msg = isMongo ? "请至少选择一个集合" : "请至少选择一张数据表"
+      setFieldError(msg)
+      onToast(msg, "error")
+      return
     }
 
     let finalTables: DataTableDef[] = draft.tables ?? []
@@ -1059,7 +1134,7 @@ export function DatabaseConnectorForm({
               {sqliteFilename ? `已选择：${sqliteFilename}` : "点击 或拖拽添加db文件"}
             </div>
             <div className="text-[11px] text-muted-foreground">
-              上传 .db 文件后将自动解析库内全部数据表
+              上传 .db 文件后将自动解析库内全部数据表（单文件上限 10MB）
             </div>
           </button>
           {fieldError ? (
@@ -1067,6 +1142,39 @@ export function DatabaseConnectorForm({
               {fieldError}
             </p>
           ) : null}
+        </div>
+
+        <div className="flex flex-col gap-1.5 rounded-[2px] border border-border bg-muted/10 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="sqlite-sql-input" className="text-xs">
+              自定义 SQL 查询（可选，留空读取全部数据表）
+            </Label>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={previewing || !String(cfg.sql ?? "").trim()}
+              onClick={() => {
+                updateConfig({ mode: "sql" })
+                void handlePreviewSql()
+              }}
+              className="h-6 rounded-[2px] text-[11px]"
+            >
+              预览 SQL
+            </Button>
+          </div>
+          <Textarea
+            id="sqlite-sql-input"
+            aria-label="SQLite 自定义 SQL"
+            value={String(cfg.sql ?? "")}
+            onChange={(e) => {
+              setFieldError("")
+              const nextSql = e.target.value
+              updateConfig({ sql: nextSql, mode: nextSql.trim() ? "sql" : "tables" })
+            }}
+            placeholder="例如：SELECT * FROM sales WHERE region = '{:region}' LIMIT 100"
+            className="min-h-16 rounded-[2px] font-mono text-xs"
+          />
         </div>
 
         {previewing ? (
@@ -1392,6 +1500,15 @@ export function DatabaseConnectorForm({
                 setPortDraft(e.target.value)
                 updateConfig({ port: e.target.value })
               }}
+              placeholder={
+                normalizedType === "sap-hana" || normalizedType === "hana"
+                  ? "30015（租户库）/ 30013（系统库）"
+                  : normalizedType === "gaussdb"
+                    ? "8000 / 5432"
+                    : normalizedType === "oceanbase"
+                      ? "2881（直连）/ 2883（ODP）"
+                      : String(meta.defaultPort ?? "")
+              }
               className="h-8 rounded-[2px] text-xs"
             />
           </div>
@@ -1459,27 +1576,81 @@ export function DatabaseConnectorForm({
               >
                 <option value="InfluxDB 3">InfluxDB 3</option>
                 <option value="InfluxDB 2">InfluxDB 2</option>
+                <option value="InfluxDB 1">InfluxDB 1 (InfluxQL)</option>
               </select>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="influx-token" className="text-xs">
-                token
-              </Label>
-              <Input
-                id="influx-token"
-                type="password"
-                value={String(cfg.token ?? "")}
-                onChange={(e) => {
-                  setFieldError("")
-                  updateConfig({ token: e.target.value })
-                }}
-                placeholder="请输入 token"
-                className="h-8 rounded-[2px] text-xs"
-              />
-            </div>
+            {String(cfg.influxVersion ?? "InfluxDB 3") === "InfluxDB 1" ? (
+              <>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="influx-v1-user" className="text-xs">
+                    用户名（可选）
+                  </Label>
+                  <Input
+                    id="influx-v1-user"
+                    value={String(cfg.username ?? "")}
+                    onChange={(e) => updateConfig({ username: e.target.value })}
+                    placeholder="InfluxDB 1 用户名（无认证可留空）"
+                    className="h-8 rounded-[2px] text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <Label htmlFor="influx-v1-pass" className="text-xs">
+                    密码（可选）
+                  </Label>
+                  <Input
+                    id="influx-v1-pass"
+                    type="password"
+                    value={String(cfg.password ?? "")}
+                    onChange={(e) => updateConfig({ password: e.target.value })}
+                    placeholder="InfluxDB 1 密码"
+                    className="h-8 rounded-[2px] text-xs"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="influx-token" className="text-xs">
+                  token
+                </Label>
+                <Input
+                  id="influx-token"
+                  type="password"
+                  value={String(cfg.token ?? "")}
+                  onChange={(e) => {
+                    setFieldError("")
+                    updateConfig({ token: e.target.value })
+                  }}
+                  placeholder="请输入 token"
+                  className="h-8 rounded-[2px] text-xs"
+                />
+              </div>
+            )}
 
-            {String(cfg.deployment ?? "Cloud") === "OSS" ? (
+            {String(cfg.influxVersion ?? "InfluxDB 3") === "InfluxDB 2" ? (
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="influx-range-start" className="text-xs">
+                  表模式默认时间窗 (rangeStart)
+                </Label>
+                <select
+                  id="influx-range-start"
+                  aria-label="默认时间窗"
+                  value={String(cfg.rangeStart ?? "-30d")}
+                  onChange={(e) => updateConfig({ rangeStart: e.target.value })}
+                  className="h-8 rounded-[2px] border border-input bg-background px-2 text-xs"
+                >
+                  <option value="-1h">最近 1 小时 (-1h)</option>
+                  <option value="-24h">最近 24 小时 (-24h)</option>
+                  <option value="-7d">最近 7 天 (-7d)</option>
+                  <option value="-30d">最近 30 天 (-30d)</option>
+                  <option value="-90d">最近 90 天 (-90d)</option>
+                  <option value="-365d">最近 1 年 (-365d)</option>
+                </select>
+              </div>
+            ) : null}
+
+            {String(cfg.deployment ?? "Cloud") === "OSS" &&
+            String(cfg.influxVersion ?? "InfluxDB 3") !== "InfluxDB 1" ? (
               <div className="flex flex-col gap-1 sm:col-span-2">
                 <Label htmlFor="influx-org" className="text-xs">
                   组织名
@@ -1553,7 +1724,23 @@ export function DatabaseConnectorForm({
           </div>
         ) : null}
 
-        {!isMongo && !isInflux ? (
+        {isMongo ? (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="mongo-auth-source" className="text-xs">
+              认证库 (authSource)
+            </Label>
+            <Input
+              id="mongo-auth-source"
+              aria-label="MongoDB authSource"
+              value={String(cfg.authSource ?? "admin")}
+              onChange={(e) => updateConfig({ authSource: e.target.value })}
+              placeholder="admin"
+              className="h-8 rounded-[2px] text-xs"
+            />
+          </div>
+        ) : null}
+
+        {!isInflux ? (
           <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2">
             <label className="flex cursor-pointer items-center gap-1.5 text-xs">
               <input
@@ -1562,9 +1749,9 @@ export function DatabaseConnectorForm({
                 checked={Boolean(cfg.ssl)}
                 onChange={(e) => updateConfig({ ssl: e.target.checked })}
               />
-              {isMssql ? "SSL/TLS" : "SSL"}
+              {isMssql ? "SSL/TLS" : isMongo ? "TLS / SSL" : "SSL"}
             </label>
-            {isMssql ? (
+            {isMssql || isMongo ? (
               <label className="flex cursor-pointer items-center gap-1.5 text-xs">
                 <input
                   id="mssql-trust-cert"
@@ -1806,6 +1993,24 @@ export function DatabaseConnectorForm({
               </div>
             )}
           </div>
+          {isMongo ? (
+            <div className="flex flex-col gap-1 border-t border-border pt-2">
+              <Label htmlFor="mongo-filter-json" className="text-xs">
+                JSON Filter 过滤条件（可选，支持 {`{:param}`} 参数插值；禁止 $where/$function）
+              </Label>
+              <Textarea
+                id="mongo-filter-json"
+                aria-label="MongoDB JSON Filter"
+                value={String(cfg.sql ?? "")}
+                onChange={(e) => {
+                  setFieldError("")
+                  updateConfig({ sql: e.target.value })
+                }}
+                placeholder='例如：{"status": "active", "region": "{:region}"}'
+                className="min-h-16 rounded-[2px] font-mono text-xs"
+              />
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="flex flex-col gap-2 rounded-[2px] border border-border p-2.5">

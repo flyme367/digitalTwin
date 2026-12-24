@@ -503,7 +503,7 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
           /^CSV$/,
           /^JSON$/,
           /Mysql数据库/,
-          /SqlSever数据库/,
+          /SQL Server数据库/,
           /Pgsql数据库/,
           /MongoDB数据库/,
           /InfluxDB数据库/,
@@ -682,7 +682,7 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
           await expect(card.getByText("基", { exact: true })).toHaveCount(0);
         }
 
-        const freeConnectors = [/^API$/, /^Excel$/, /^CSV$/, /^JSON$/, /Mysql数据库/, /SqlSever数据库/, /Pgsql数据库/, /MongoDB数据库/];
+        const freeConnectors = [/^API$/, /^Excel$/, /^CSV$/, /^JSON$/, /Mysql数据库/, /SQL Server数据库/, /Pgsql数据库/, /MongoDB数据库/];
         for (const pat of freeConnectors) {
           const card = await getCatalogCard(dialog, pat);
           await card.scrollIntoViewIfNeeded();
@@ -2065,7 +2065,7 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
   // Group 9: Enterprise Networked DBs — SQL Server, PostgreSQL, MongoDB, InfluxDB (5 tests)
   // =========================================================================
   test.describe("Group 9: Enterprise Networked DBs — MSSQL, PG, Mongo, InfluxDB", () => {
-    test("T1-09-1: 连接SqlSever renders defaults (1433, sa, 版本, SSL/TLS, 信任服务器证书) and contract", async ({
+    test("T1-09-1: 连接SQL Server renders defaults (1433, sa, 版本, SSL/TLS, 信任服务器证书) and contract", async ({
       page,
       request,
     }) => {
@@ -2081,8 +2081,8 @@ test.describe("Tier 1: ShanHaiBi '连接数据' Module & 13 Red-Boxed Sources", 
         });
 
         const dialog = await openAddDataDialog(page);
-        await selectConnectorCard(dialog, /SqlSever数据库/);
-        const sub = getSubDialog(page, /连接SqlSever/);
+        await selectConnectorCard(dialog, /SQL Server数据库/);
+        const sub = getSubDialog(page, /连接SQL Server/);
         await expect(sub).toBeVisible();
 
         await expect(sub.getByLabel(/端口号/).or(sub.locator("label, span, div").filter({ hasText: /端口号/ }).locator("xpath=following::input[1]")).first()).toHaveValue("1433");

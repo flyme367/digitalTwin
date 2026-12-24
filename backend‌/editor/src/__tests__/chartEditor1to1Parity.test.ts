@@ -1271,7 +1271,9 @@ describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity", () => {
       const fontHtml = renderChartPanel(fontLayer, { labels: true, axes: true })
       assert.equal(fontHtml.includes('placeholder="系统默认字体"'), false)
       assert.ok(fontHtml.includes('aria-label="字体下划线"'))
-      assert.ok(fontHtml.includes('disabled=""'), "U/S chart font decoration buttons must be disabled")
+      // DEF-CHART-06: Rust `decorated_text_format` supports underline/strikethrough, so U/S buttons are enabled.
+      assert.equal(fontHtml.includes('aria-label="字体下划线" disabled=""'), false, "U chart font decoration button must be enabled")
+      assert.equal(fontHtml.includes('aria-label="字体删除线" disabled=""'), false, "S chart font decoration button must be enabled")
 
       // 12 legend positions & 6 legend markers + 翻页 labels + wire backwards compatibility
       assert.equal(LEGEND_POSITION_OPTIONS.length, 12)
@@ -2220,9 +2222,9 @@ describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity", () => {
       assert.equal(colorBlocks.style?.labelUnitColor, 0xff88_00ff)
     })
 
-    it("associates Echarts二开基础示例 with code/EchartsDemo1.lua by default", () => {
-      const entry = chartCatalog.find((item) => item.label === "Echarts二开基础示例")
-      assert.ok(entry, "expected Echarts二开基础示例 in chartCatalog")
+    it("associates ECharts二开基础示例 with code/EchartsDemo1.lua by default", () => {
+      const entry = chartCatalog.find((item) => item.label === "ECharts二开基础示例")
+      assert.ok(entry, "expected ECharts二开基础示例 in chartCatalog")
       const node = chartPaletteNode(entry, "dark")
       const scripts = (node.data as { tBarScripts?: Array<{ fileName?: string }> })?.tBarScripts
       assert.equal(scripts?.[0]?.fileName, "code/EchartsDemo1.lua")

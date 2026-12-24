@@ -1,14 +1,9 @@
-import path from "node:path"
 import { fileURLToPath, URL } from "node:url"
 import { defineConfig } from "vite"
-import { modelLibReferencePlugin } from "./vite.modellib.plugin.ts"
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const KITS_ROOT = path.resolve(__dirname, "../kits")
 
 export default defineConfig({
   base: "./",
-  plugins: [modelLibReferencePlugin(KITS_ROOT)],
+  publicDir: false,
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {
     outDir: "../publish/dist",

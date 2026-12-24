@@ -27,20 +27,20 @@ export {
 
 /** Accept filter matching Shanhaibi `导入模型` modal + glTF/OBJ sidecars (`.bin`, `.mtl`, textures). */
 export const MODEL_IMPORT_ACCEPT =
-  ".glb,.gltf,.obj3,.obj,.stl,.ply,.splat,.bin,.mtl,.png,.jpg,.jpeg,.webp,.bmp"
+  ".glb,.gltf,.obj3,.obj,.stl,.ply,.splat,.fbx,.bin,.mtl,.png,.jpg,.jpeg,.webp,.bmp"
 
 const PRIMARY_MODEL_PRIORITY: readonly string[] = [
   ".glb",
   ".gltf",
   ".obj3",
   ".obj",
+  ".fbx",
   ".stl",
   ".splat",
   ".ply",
 ]
 
 const UNSUPPORTED_DCC_EXTENSIONS = new Set([
-  ".fbx",
   ".rvt",
   ".osgb",
   ".glbx",
@@ -92,7 +92,7 @@ export function splitPrimaryModelAndSidecars(files: readonly File[]): SplitModel
   return {
     primaryFile: null,
     sidecarFiles: [],
-    error: "未检测到受支持的 3D 模型主文件（支持 GLB / GLTF / OBJ / STL / PLY / SPLAT / OBJ3）。",
+    error: "未检测到受支持的 3D 模型主文件（支持 GLB / GLTF / FBX / OBJ / STL / PLY / SPLAT / OBJ3）。",
   }
 }
 

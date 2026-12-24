@@ -7,8 +7,9 @@ import {
   FLATBUFFERS_CONTENT_TYPE,
   mountPublishedProject,
   normalizePublishedPayload,
+  openOfflineProject,
   probeRuntimeCapabilities,
-} from "./charts.js?v=m5-9";
+} from "./charts.js?v=m5-12";
 
 const viewport = document.querySelector(".viewport");
 let canvas = document.querySelector(".scene");
@@ -127,6 +128,37 @@ const PLOTTING_NODE_KINDS = new Set([
 let activePlayer = null;
 let viewerCleanup = null;
 let cloudCleanup = null;
+let realtimeCleanup = null;
+let latestRealtimeDiscovery = null;
+let verifiedGuestPassword = "";
+let latestRealtimeStatus = { engine: "none", state: "idle", transport: "none", detail: "" };
+
+function setRealtimeStatus(engine, state, transport, detail = "") {
+  latestRealtimeStatus = {
+    engine: engine || "none",
+    state: state || "idle",
+    transport: transport || "none",
+    detail: detail || "",
+  };
+  document.documentElement.dataset.realtimeEngine = latestRealtimeStatus.engine;
+  document.documentElement.dataset.realtimeState = latestRealtimeStatus.state;
+  document.documentElement.dataset.realtimeTransport = latestRealtimeStatus.transport;
+}
+
+function resolveRealtimeWsUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("ws://") || trimmed.startsWith("wss://")) return trimmed;
+  if (trimmed.startsWith("https://")) return `wss://${trimmed.slice("https://".length)}`;
+  if (trimmed.startsWith("http://")) return `ws://${trimmed.slice("http://".length)}`;
+  try {
+    const resolved = new URL(trimmed, window.location.href);
+    resolved.protocol = resolved.protocol === "https:" ? "wss:" : "ws:";
+    return resolved.toString();
+  } catch {
+    return trimmed;
+  }
+}
 
 function stopLoaderStages() {}
 
@@ -149,7 +181,27 @@ function setLoaderProgress(progress) {
   }
   const percent = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));
   const settled = Math.max(0, Math.min(progress.total, progress.settled || 0));
-  loaderProgressEl.textContent = `${percent}% (${settled}/${progress.total})`;
+  const BYTES_PER_MIB = 1024 * 1024;
+  const SMALL_BYTES_THRESHOLD = BYTES_PER_MIB * 0.05;
+  let bytesSuffix = "";
+  if (Number.isFinite(progress.bytesLoaded)) {
+    const loaded = progress.bytesLoaded > 0 ? progress.bytesLoaded : 0;
+    const total = Number.isFinite(progress.bytesTotal) && progress.bytesTotal > 0 ? progress.bytesTotal : 0;
+    if (total > 0 && total >= loaded) {
+      bytesSuffix =
+        total < SMALL_BYTES_THRESHOLD
+          ? loaded > 0
+            ? " · <0.1 MiB"
+            : ""
+          : ` · ${(loaded / BYTES_PER_MIB).toFixed(1)}/${(total / BYTES_PER_MIB).toFixed(1)} MiB`;
+    } else if (loaded > 0) {
+      bytesSuffix =
+        loaded < SMALL_BYTES_THRESHOLD
+          ? " · <0.1 MiB"
+          : ` · ${(loaded / BYTES_PER_MIB).toFixed(1)} MiB`;
+    }
+  }
+  loaderProgressEl.textContent = `${percent}% (${settled}/${progress.total})${bytesSuffix}`;
   loaderProgressEl.hidden = false;
 }
 
@@ -460,13 +512,29 @@ function isGuestAuthenticated(projectKey) {
   }
 }
 
-function setGuestAuthenticated(projectKey, ok) {
+function guestTokenKey(projectKey) {
+  return `dt:guest-token:${projectKey}`;
+}
+
+function getGuestToken(projectKey) {
+  try {
+    return sessionStorage.getItem(guestTokenKey(projectKey)) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setGuestAuthenticated(projectKey, ok, token = "") {
   try {
     if (ok) {
       sessionStorage.setItem(guestSessionKey(projectKey), "1");
       sessionStorage.setItem("dt:guest-session", "1");
+      if (token) {
+        sessionStorage.setItem(guestTokenKey(projectKey), token);
+      }
     } else {
       sessionStorage.removeItem(guestSessionKey(projectKey));
+      sessionStorage.removeItem(guestTokenKey(projectKey));
       sessionStorage.removeItem("dt:guest-session");
       localStorage.removeItem("dt:guest-session");
     }
@@ -475,7 +543,7 @@ function setGuestAuthenticated(projectKey, ok) {
   }
 }
 
-function awaitPasswordGate(projectKey, expectedPassword, displayTitle) {
+function awaitPasswordGate(projectKey, expectedPassword, displayTitle, slug = "") {
   return new Promise((resolve) => {
     passwordInput.value = "";
     passwordError.hidden = true;
@@ -488,38 +556,84 @@ function awaitPasswordGate(projectKey, expectedPassword, displayTitle) {
     hideStatusHud();
     passwordInput.focus();
 
-    const onSubmit = (event) => {
+    const finishSuccess = (token = "") => {
+      setGuestAuthenticated(projectKey, true, token);
+      verifiedGuestPassword = token;
+      passwordGate.hidden = true;
+      passwordForm.removeEventListener("submit", onSubmit);
+      resolve();
+    };
+
+    const showFailure = (msg) => {
+      passwordError.textContent = msg || "访问密码不正确，请重试。";
+      passwordError.hidden = false;
+      passwordInput.select();
+    };
+
+    const onSubmit = async (event) => {
       event.preventDefault();
-      if (passwordInput.value === expectedPassword) {
-        setGuestAuthenticated(projectKey, true);
-        passwordGate.hidden = true;
-        passwordForm.removeEventListener("submit", onSubmit);
-        resolve();
+      const candidate = passwordInput.value;
+      // Online published projects verify passwords server-side against `publications_vault`
+      // so plaintext passwords are never shipped in public `DTPJ`.
+      if (slug && !projectKey.startsWith("offline:")) {
+        try {
+          const resp = await fetch(`/api/public/projects/${encodeURIComponent(slug)}/guest-auth`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: candidate }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            finishSuccess(typeof data?.token === "string" ? data.token : "");
+            return;
+          }
+          const data = await resp.json().catch(() => ({}));
+          showFailure(typeof data?.error === "string" ? data.error : "访问密码不正确，请重试。");
+        } catch {
+          showFailure("访客验证请求失败，请检查网络连接后重试。");
+        }
+        return;
+      }
+      if (candidate === expectedPassword) {
+        finishSuccess("");
       } else {
-        passwordError.textContent = "访问密码不正确，请重试。";
-        passwordError.hidden = false;
-        passwordInput.select();
+        showFailure("访问密码不正确，请重试。");
       }
     };
     passwordForm.addEventListener("submit", onSubmit);
   });
 }
 
-async function fetchDtpjBuffer(url, errorLabel) {
+async function fetchDtpjWithMeta(url, errorLabel) {
   const response = await fetch(url, {
     cache: "no-store",
     headers: { Accept: FLATBUFFERS_CONTENT_TYPE },
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${errorLabel} failed with ${response.status}`);
-  return decodePublishedProject(await response.arrayBuffer());
+  const wsUrl = response.headers.get("x-dt-realtime-ws");
+  const wtUrl = response.headers.get("x-dt-realtime-wt");
+  const certSha256Hex = response.headers.get("x-dt-wt-cert-sha256");
+  const discovery = wsUrl ? { wsUrl, wtUrl, certSha256Hex } : null;
+  return {
+    project: decodePublishedProject(await response.arrayBuffer()),
+    discovery,
+  };
+}
+
+async function fetchDtpjBuffer(url, errorLabel) {
+  const loaded = await fetchDtpjWithMeta(url, errorLabel);
+  return loaded ? loaded.project : null;
 }
 
 async function loadProjectBySlug(slug) {
-  return fetchDtpjBuffer(
+  const loaded = await fetchDtpjWithMeta(
     `/api/public/projects/${encodeURIComponent(slug)}`,
     "Published scene request",
   );
+  if (!loaded) return null;
+  latestRealtimeDiscovery = loaded.discovery;
+  return loaded.project;
 }
 
 async function loadDeploymentById(projectId) {
@@ -671,6 +785,10 @@ async function acquireCloudSession(slug, sourceKey, deployment, cloudSim) {
 
 function disposeCurrentPlayer() {
   stopLoaderStages();
+  if (realtimeCleanup) {
+    realtimeCleanup();
+    realtimeCleanup = null;
+  }
   if (cloudCleanup) {
     cloudCleanup();
     cloudCleanup = null;
@@ -833,6 +951,7 @@ function renderDebugHud(telemetry, capabilities, light3dActiveOverride) {
     `GPU: ${gpu}`,
     `Pipeline: ${pipeline} (FX:${evalResult.highCostFxCount}) | Light-3D: ${evalResult.light3dActive ? "Active" : "Off"}`,
     `ENU Origin: ${originDist}m | Mercator ±85°: ${mercator}`,
+    `Realtime: ${latestRealtimeStatus.engine} / ${latestRealtimeStatus.transport} (${latestRealtimeStatus.state})`,
   ];
   debugHud.replaceChildren();
   const title = document.createElement("div");
@@ -855,6 +974,7 @@ function renderDebugHud(telemetry, capabilities, light3dActiveOverride) {
 
 async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null, restoreState = null) {
   disposeCurrentPlayer();
+  setRealtimeStatus("none", "idle", "none", "");
   offlineLoader.hidden = true;
   if (capabilityBanner) capabilityBanner.hidden = true;
   if (debugHud) debugHud.hidden = true;
@@ -936,8 +1056,15 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
         : "";
 
   if (requirePassword) {
-    if (!isGuestAuthenticated(sourceKey)) {
-      await awaitPasswordGate(sourceKey, expectedPassword, resolvedTitle);
+    const savedToken = slug && !sourceKey.startsWith("offline:") ? getGuestToken(sourceKey) : "";
+    const needsPrompt =
+      slug && !sourceKey.startsWith("offline:")
+        ? !savedToken && !verifiedGuestPassword
+        : !isGuestAuthenticated(sourceKey);
+    if (needsPrompt) {
+      await awaitPasswordGate(sourceKey, expectedPassword, resolvedTitle, slug);
+    } else if (savedToken) {
+      verifiedGuestPassword = savedToken;
     }
   }
 
@@ -1058,7 +1185,8 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     if (guestBadge) guestBadge.hidden = true;
     if (guestLogoutBtn) guestLogoutBtn.hidden = true;
     if (requirePassword) {
-      void awaitPasswordGate(sourceKey, expectedPassword, resolvedTitle).then(() =>
+      verifiedGuestPassword = "";
+      void awaitPasswordGate(sourceKey, expectedPassword, resolvedTitle, slug).then(() =>
         launchProject(project, sourceKey, slug, sourceInfo, restoreState),
       );
     } else {
@@ -1083,9 +1211,34 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     }
   };
 
+  const onlineDiscovery = slug && !sourceKey.startsWith("offline:") ? latestRealtimeDiscovery : null;
+  const remoteRoomIdParam = url.searchParams.get("room")?.trim() || "";
+  let realtimeModule = null;
+  let realtimeClientRef = null;
+  let triggerRealtimeStart = null;
+  const remoteRoomListeners = new Set();
+  const remoteTransport =
+    onlineDiscovery && onlineDiscovery.wsUrl
+      ? {
+          sendRemoteRoom: (roomId, role, payloadJson) => {
+            realtimeClientRef?.sendRemoteRoom(roomId, role, payloadJson);
+          },
+          onRemoteRoomFrame: (cb) => {
+            remoteRoomListeners.add(cb);
+            return () => remoteRoomListeners.delete(cb);
+          },
+        }
+      : undefined;
+
   const player = mountPublishedProject(canvas, project, requestedBoardId, {
     capabilities,
     initialParams,
+    realtimeManaged: Boolean(onlineDiscovery?.wsUrl),
+    remoteTransport,
+    remoteRoomId: remoteRoomIdParam || undefined,
+    onRealtimeRefresh: () => {
+      realtimeClientRef?.sendControlAction("refresh");
+    },
     onCanvasReplaced: (nextCanvas) => {
       canvas = nextCanvas;
     },
@@ -1093,6 +1246,16 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
       currentBoardObj = board;
       syncBoardUi(board);
       syncLight3dPlottingOverlay(currentLight3dActive, currentBoardObj);
+      if (board?.id) {
+        realtimeClientRef?.subscribe({ boardId: board.id });
+      }
+    },
+    onParamsChange: (params) => {
+      if (!realtimeClientRef || !Array.isArray(params)) return;
+      const pairs = params
+        .filter((p) => p && typeof p.key === "string" && p.key.trim())
+        .map((p) => [p.key, String(p.value ?? "")]);
+      realtimeClientRef.subscribe({ params: pairs });
     },
     onStatus: (info) => {
       if (info.ready) {
@@ -1101,6 +1264,7 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
         if (activeCanvas) {
           activeCanvas.dataset.engine = info.backend ?? "webgl2";
         }
+        triggerRealtimeStart?.();
         const total = info.assetProgress?.total ?? 0;
         if (total === 0 || info.allAssetsReady || info.assetProgress?.allReady || initialAssetGateClosed) {
           finishInitialLoading(info);
@@ -1113,6 +1277,7 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
           }
         }
       } else if (info.error) {
+        triggerRealtimeStart?.();
         if (assetsReadyTimeout) {
           window.clearTimeout(assetsReadyTimeout);
           assetsReadyTimeout = null;
@@ -1156,6 +1321,344 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
 
   activePlayer = player;
   selection.replaceChildren();
+
+  const onRealtimeControlActionEvent = (event) => {
+    const detail = event?.detail;
+    if (!detail || typeof detail.action !== "string" || !detail.action.trim()) return;
+    realtimeClientRef?.sendControlAction(
+      detail.action.trim(),
+      typeof detail.sourceId === "string" ? detail.sourceId : undefined,
+      typeof detail.targetId === "string" ? detail.targetId : undefined,
+      typeof detail.payloadJson === "string"
+        ? detail.payloadJson
+        : detail.payload !== undefined
+          ? JSON.stringify(detail.payload)
+          : undefined,
+    );
+  };
+  window.addEventListener("dt:realtime-control-action", onRealtimeControlActionEvent);
+  window.__dtPublishPlayer = {
+    setParam: (key, value) => player.setParam?.(String(key ?? ""), String(value ?? "")),
+    sendControlAction: (action, sourceId, targetId, payloadJson) =>
+      realtimeClientRef?.sendControlAction(action, sourceId, targetId, payloadJson) ?? "",
+    getRealtimeStatus: () => ({ ...latestRealtimeStatus }),
+    getRealtimeStats: () => {
+      const raw = player.getRealtimeStats?.();
+      if (!Array.isArray(raw) || raw.length < 4) return null;
+      return {
+        symbolNodes: raw[0] ?? 0,
+        telemetryFramesApplied: raw[1] ?? 0,
+        telemetryPosesApplied: raw[2] ?? 0,
+        telemetryDatagramsRx: raw[3] ?? 0,
+      };
+    },
+  };
+
+  if (onlineDiscovery?.wsUrl) {
+    const tableCache = new Map();
+    let syncInFlight = false;
+    let reauthInFlight = false;
+    let controlReqCounter = 0;
+    const activeSlug = slug;
+    const activeRoomId = remoteRoomIdParam || activeSlug;
+    let disposedRealtime = false;
+    let realtimeStarted = false;
+    let fallbackStartTimer = null;
+    const realtimeModPromise = import("./realtime.js");
+
+    realtimeCleanup = () => {
+      disposedRealtime = true;
+      if (fallbackStartTimer !== null) {
+        window.clearTimeout(fallbackStartTimer);
+        fallbackStartTimer = null;
+      }
+      realtimeClientRef?.dispose();
+      realtimeClientRef = null;
+      remoteRoomListeners.clear();
+      setRealtimeStatus("none", "closed", "none", "");
+    };
+
+    const resolveSourceMaxRows = (sourceId, tableId) => {
+      const topSources = Array.isArray(project.dataSources) ? project.dataSources : [];
+      const psSources = Array.isArray(project.boards?.[0]?.scene?.projectSettings?.dataSources)
+        ? project.boards[0].scene.projectSettings.dataSources
+        : [];
+      const sources = topSources.length > 0 ? topSources : psSources;
+      const ds = sources.find((s) => {
+        if (!s) return false;
+        if (s.id === sourceId || s.name === sourceId) return true;
+        if (typeof s.config?.channel === "string" && s.config.channel.trim() === sourceId) return true;
+        return false;
+      });
+      if (!ds) return undefined;
+      const tbl = Array.isArray(ds.tables)
+        ? ds.tables.find((t) => t && (t.id === tableId || t.name === tableId))
+        : undefined;
+      const raw = tbl?.maxRows ?? ds.maxRows ?? ds.config?.maxRows;
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0 ? Math.trunc(n) : undefined;
+    };
+
+    const handleColumnarTable = (frame) => {
+      if (!realtimeModule || disposedRealtime) return;
+      const sourceId = frame.sourceId() || "realtime";
+      const tableId = frame.tableId() || sourceId;
+      const cacheKey = `${sourceId}::${tableId}`;
+      const maxRows = resolveSourceMaxRows(sourceId, tableId);
+      const next = realtimeModule.applyColumnarPatch(tableCache.get(cacheKey), frame, tableId, maxRows);
+      tableCache.set(cacheKey, next);
+      player.applyRealtimeTable?.(sourceId, next);
+    };
+
+    const handlePublicationSync = (notice) => {
+      const nextRev = notice.newRevision() || "";
+      if (!nextRev || nextRev === (project.publishedRevision || "")) return;
+      if (deployment.syncMode === "manual") {
+        if (syncRefreshBtn) {
+          syncRefreshBtn.hidden = false;
+          syncRefreshBtn.textContent = "有新版本可同步";
+          syncRefreshBtn.dataset.pendingRevision = nextRev;
+        }
+        return;
+      }
+      if (syncInFlight) return;
+      syncInFlight = true;
+      const prevBoardId = player.activeBoardId;
+      const prevParams = typeof player.getParams === "function" ? player.getParams() : [];
+      void loadProjectBySlug(activeSlug)
+        .then((fresh) => {
+          if (fresh && activePlayer === player && !disposedRealtime) {
+            return launchProject(fresh, sourceKey, activeSlug, sourceInfo, {
+              boardId: prevBoardId,
+              params: prevParams,
+            });
+          }
+          return undefined;
+        })
+        .catch((err) => {
+          console.warn("[publish] Realtime DTPJ hot-reload failed:", err);
+        })
+        .finally(() => {
+          syncInFlight = false;
+        });
+    };
+
+    const handleRemoteRoom = (frame) => {
+      const pkt = {
+        roomId: frame.roomId() || "",
+        role: frame.role() || "",
+        payloadJson: frame.payloadJson() || "",
+      };
+      for (const listener of remoteRoomListeners) {
+        try {
+          listener(pkt);
+        } catch {
+          // isolate listener errors
+        }
+      }
+    };
+
+    const handleControlAck = (ack) => {
+      window.dispatchEvent(
+        new CustomEvent("dt:realtime-control-ack", {
+          detail: {
+            requestId: ack.requestId() || "",
+            ok: Boolean(ack.ok()),
+            message: ack.message() || "",
+            payloadJson: ack.payloadJson() || "",
+          },
+        }),
+      );
+    };
+
+    const handleAuthError = (msg) => {
+      if (
+        requirePassword &&
+        !reauthInFlight &&
+        !disposedRealtime &&
+        typeof msg === "string" &&
+        msg.includes("invalid guest password")
+      ) {
+        reauthInFlight = true;
+        verifiedGuestPassword = "";
+        setGuestAuthenticated(sourceKey, false);
+        realtimeClientRef?.dispose();
+        const prevBoardId = player.activeBoardId;
+        const prevParams = typeof player.getParams === "function" ? player.getParams() : [];
+        void awaitPasswordGate(sourceKey, expectedPassword, resolvedTitle, activeSlug).then(() => {
+          if (activePlayer === player) {
+            return launchProject(project, sourceKey, activeSlug, sourceInfo, {
+              boardId: prevBoardId,
+              params: prevParams,
+            });
+          }
+          return undefined;
+        });
+      }
+    };
+
+    const startRealtimeTransport = () => {
+      if (realtimeStarted || disposedRealtime || activePlayer !== player) return;
+      realtimeStarted = true;
+      if (fallbackStartTimer !== null) {
+        window.clearTimeout(fallbackStartTimer);
+        fallbackStartTimer = null;
+      }
+
+      void realtimeModPromise
+        .then((mod) => {
+          if (disposedRealtime || activePlayer !== player) return;
+          realtimeModule = mod;
+          const sourceIds =
+            typeof player.getRealtimeSourceIds === "function" ? player.getRealtimeSourceIds() : [];
+          const liveParams = typeof player.getParams === "function" ? player.getParams() : [];
+          const paramPairs =
+            Array.isArray(liveParams) && liveParams.length > 0
+              ? liveParams
+                  .filter((p) => p && typeof p.key === "string" && p.key.trim())
+                  .map((p) => [p.key, String(p.value ?? "")])
+              : Object.entries(initialParams).map(([k, v]) => [k, String(v)]);
+          const guestCredential =
+            verifiedGuestPassword ||
+            (requirePassword && slug && !sourceKey.startsWith("offline:") ? getGuestToken(sourceKey) : "") ||
+            undefined;
+
+          // Prefer Rust WASM publish-realtime transport (`web-transport-wasm` + `tokio-tungstenite-wasm`)
+          // whenever Bevy TwinCanvas is loaded and exports `connect_realtime`.
+          if (typeof player.hasRealtimeTransport === "function" && player.hasRealtimeTransport()) {
+            const wasmCfg = {
+              wsUrl: resolveRealtimeWsUrl(onlineDiscovery.wsUrl),
+              wtUrl: onlineDiscovery.wtUrl || undefined,
+              certSha256Hex: onlineDiscovery.certSha256Hex || undefined,
+              slug: activeSlug,
+              revision: project.publishedRevision || undefined,
+              guestToken: guestCredential,
+              boardId: player.activeBoardId || undefined,
+              sourceIds,
+              params: paramPairs,
+              remoteRoomId: activeRoomId || undefined,
+            };
+            const onWasmFrame = (dtdfBytes) => {
+              if (disposedRealtime || activePlayer !== player) return;
+              try {
+                const env = mod.decodeDtdfEnvelope(dtdfBytes);
+                switch (env.kind()) {
+                  case mod.DataFeedKind.ColumnarTableFrame: {
+                    const frame = env.columnarTable();
+                    if (frame) handleColumnarTable(frame);
+                    break;
+                  }
+                  case mod.DataFeedKind.PublicationSyncNotice: {
+                    const notice = env.publicationSync();
+                    if (notice) handlePublicationSync(notice);
+                    break;
+                  }
+                  case mod.DataFeedKind.RemoteRoomFrame: {
+                    const frame = env.remoteRoom();
+                    if (frame) handleRemoteRoom(frame);
+                    break;
+                  }
+                  case mod.DataFeedKind.ControlActionAck: {
+                    const ack = env.controlActionAck();
+                    if (ack) handleControlAck(ack);
+                    break;
+                  }
+                  case mod.DataFeedKind.Error: {
+                    handleAuthError(env.errorMessage() || "");
+                    break;
+                  }
+                  default:
+                    break;
+                }
+              } catch (err) {
+                console.warn("[publish] Failed to decode WASM-forwarded DTDF frame:", err);
+              }
+            };
+            const onWasmStatus = (state, transport, detail) => {
+              if (disposedRealtime || activePlayer !== player) return;
+              setRealtimeStatus("wasm", state, transport, detail);
+              if (debugHud && !debugHud.hidden) {
+                renderDebugHud(latestTelemetry, capabilities, effectiveLight3dActive);
+              }
+              if (state === "auth_error") {
+                handleAuthError(detail || "invalid guest password");
+              }
+            };
+            if (player.connectRealtime?.(JSON.stringify(wasmCfg), onWasmFrame, onWasmStatus)) {
+              realtimeClientRef = {
+                subscribe: (update) => {
+                  player.sendRealtimeSubscribe?.(JSON.stringify(update ?? {}));
+                },
+                sendControlAction: (action, sourceId, targetId, payloadJson) => {
+                  controlReqCounter += 1;
+                  const requestId = `req-${Date.now()}-${controlReqCounter}`;
+                  player.sendRealtimeControlAction?.(
+                    requestId,
+                    action,
+                    sourceId,
+                    targetId,
+                    payloadJson,
+                  );
+                  return requestId;
+                },
+                sendRemoteRoom: (roomId, role, payloadJson) => {
+                  player.sendRealtimeRemoteRoom?.(roomId, role, payloadJson);
+                },
+                dispose: () => {
+                  player.disconnectRealtime?.();
+                },
+              };
+              setRealtimeStatus("wasm", "connecting", "none", "");
+              return;
+            }
+          }
+
+          // Lightweight JS fallback (`publish/dist/realtime.js`) when Bevy WASM lacks `publish-realtime`
+          // or failed to boot.
+          const client = new mod.PublishRealtimeClient({
+            slug: activeSlug,
+            revision: project.publishedRevision || undefined,
+            boardId: player.activeBoardId,
+            clientKind: "web",
+            guestPassword: guestCredential,
+            params: paramPairs,
+            sourceIds,
+            remoteRoomId: activeRoomId || undefined,
+            discovery: onlineDiscovery,
+            onStateChange: (state, transport) => {
+              if (disposedRealtime || activePlayer !== player) return;
+              setRealtimeStatus("js", state, transport || "none", "");
+              if (debugHud && !debugHud.hidden) {
+                renderDebugHud(latestTelemetry, capabilities, effectiveLight3dActive);
+              }
+            },
+            onSymbolDictionary: (_dict, rawDtdf) => {
+              player.registerRealtimeSymbols?.(rawDtdf);
+            },
+            onTelemetry: (_frame, rawDtdf) => {
+              player.applyRealtimeTelemetry?.(rawDtdf);
+            },
+            onColumnarTable: handleColumnarTable,
+            onPublicationSync: handlePublicationSync,
+            onControlAck: handleControlAck,
+            onError: handleAuthError,
+            onRemoteRoom: handleRemoteRoom,
+          });
+          realtimeClientRef = client;
+          client.start();
+        })
+        .catch((err) => {
+          console.warn("[publish] Optional realtime module unavailable:", err);
+        });
+    };
+
+    triggerRealtimeStart = startRealtimeTransport;
+    if (latestCanvasReadyInfo) {
+      startRealtimeTransport();
+    } else {
+      fallbackStartTimer = window.setTimeout(startRealtimeTransport, 4000);
+    }
+  }
 
   if (player.boards.length > 1) {
     for (const board of player.boards) {
@@ -1263,8 +1766,9 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
 
   viewerBar.hidden = false;
   let pinnedHidden = deployment.showToolbar === false;
+  let immersivePlayback = false;
   const updateBarVisibility = (nearBottom) => {
-    viewerBar.dataset.visible = !pinnedHidden || nearBottom ? "true" : "false";
+    viewerBar.dataset.visible = (!pinnedHidden && !immersivePlayback) || nearBottom ? "true" : "false";
     toggleBarBtn.textContent = pinnedHidden ? "固定" : "隐藏";
   };
   updateBarVisibility(!pinnedHidden);
@@ -1350,11 +1854,10 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     updateBarVisibility(false);
   };
   const onMouseMove = (event) => {
-    if (!pinnedHidden) {
-      updateBarVisibility(true);
-      return;
-    }
     updateBarVisibility(window.innerHeight - event.clientY <= 84);
+  };
+  const onPointerUp = (event) => {
+    if (immersivePlayback && event.pointerType !== "mouse") onMouseMove(event);
   };
   const onKeyDown = (event) => {
     const tag = event.target instanceof HTMLElement ? event.target.tagName : "";
@@ -1364,7 +1867,10 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
       tag === "SELECT" ||
       Boolean(event.target instanceof HTMLElement && event.target.isContentEditable);
     if (editable) return;
-    if ((event.ctrlKey || event.metaKey) && event.altKey && (event.key.toLowerCase() === "h" || event.code === "KeyH")) {
+    if (event.key === "Escape" && immersivePlayback) {
+      event.preventDefault();
+      leaveImmersivePlayback();
+    } else if ((event.ctrlKey || event.metaKey) && event.altKey && (event.key.toLowerCase() === "h" || event.code === "KeyH")) {
       event.preventDefault();
       pinnedHidden = !pinnedHidden;
       updateBarVisibility(false);
@@ -1384,13 +1890,73 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
       player.nextBoard();
     }
   };
-  const onFullscreenClick = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      void viewport.requestFullscreen();
+  const fullscreenNotice = document.querySelector(".fullscreen-notice");
+  let fullscreenTimer;
+  let fullscreenAttempt = 0;
+  const syncFullscreenButton = () => {
+    const active = Boolean(document.fullscreenElement);
+    fullscreenBtn.setAttribute("aria-pressed", String(active || immersivePlayback));
+    fullscreenBtn.textContent = active ? "退出全屏" : immersivePlayback ? "退出沉浸" : "全屏";
+  };
+  const resetFullscreenUi = () => {
+    fullscreenAttempt += 1;
+    window.clearTimeout(fullscreenTimer);
+    fullscreenNotice.hidden = true;
+    if (document.fullscreenElement && immersivePlayback) {
+      immersivePlayback = false;
+      updateBarVisibility(false);
+    }
+    syncFullscreenButton();
+  };
+  const leaveImmersivePlayback = () => {
+    immersivePlayback = false;
+    resetFullscreenUi();
+    updateBarVisibility(false);
+  };
+  const onFullscreenClick = async () => {
+    if (immersivePlayback) {
+      leaveImmersivePlayback();
+      return;
+    }
+    resetFullscreenUi();
+    const attempt = fullscreenAttempt;
+    const entering = !document.fullscreenElement;
+    const showFallback = () => {
+      if (attempt !== fullscreenAttempt || entering === Boolean(document.fullscreenElement)) return;
+      window.clearTimeout(fullscreenTimer);
+      if (entering) {
+        immersivePlayback = true;
+        syncFullscreenButton();
+        updateBarVisibility(false);
+      }
+      fullscreenNotice.textContent = !entering
+        ? "请按 Esc 退出全屏。"
+        : window.top === window
+          ? "浏览器未允许网页全屏，已隐藏播放工具栏。可从浏览器菜单进入全屏。按 Esc 或触碰页面底部恢复工具栏。"
+          : sourceKey.startsWith("offline:")
+            ? "已隐藏播放工具栏。要进入浏览器全屏，请在独立浏览器中打开播放页，重新选择工程包或部署文件。"
+            : "已隐藏播放工具栏。要进入浏览器全屏，请在独立浏览器中打开发布链接，再点击全屏。";
+      fullscreenNotice.hidden = false;
+      fullscreenTimer = window.setTimeout(resetFullscreenUi, 6500);
+    };
+    if (entering && (document.fullscreenEnabled === false || !viewport.requestFullscreen)) {
+      showFallback();
+      return;
+    }
+    // Some embedded webviews silently ignore the call without settling the promise.
+    fullscreenTimer = window.setTimeout(showFallback, 1800);
+    try {
+      if (entering) await viewport.requestFullscreen();
+      else await document.exitFullscreen();
+      if (attempt === fullscreenAttempt && entering === Boolean(document.fullscreenElement)) {
+        resetFullscreenUi();
+      }
+    } catch {
+      showFallback();
     }
   };
+  resetFullscreenUi();
+  document.addEventListener("fullscreenchange", resetFullscreenUi);
 
   selection.addEventListener("change", onBoardSelectChange);
   prevBoardBtn.addEventListener("click", onPrevClick);
@@ -1409,6 +1975,7 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
   if (cloudImeInput) cloudImeInput.addEventListener("keydown", onCloudImeKeyDown);
   toggleBarBtn.addEventListener("click", onToggleBarClick);
   viewport.addEventListener("mousemove", onMouseMove);
+  viewport.addEventListener("pointerup", onPointerUp);
   window.addEventListener("keydown", onKeyDown);
   fullscreenBtn.addEventListener("click", onFullscreenClick);
 
@@ -1433,26 +2000,46 @@ async function launchProject(rawProject, sourceKey, slug = "", sourceInfo = null
     if (cloudImeInput) cloudImeInput.removeEventListener("keydown", onCloudImeKeyDown);
     toggleBarBtn.removeEventListener("click", onToggleBarClick);
     viewport.removeEventListener("mousemove", onMouseMove);
+    viewport.removeEventListener("pointerup", onPointerUp);
     window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("dt:realtime-control-action", onRealtimeControlActionEvent);
+    if (window.__dtPublishPlayer) {
+      delete window.__dtPublishPlayer;
+    }
     fullscreenBtn.removeEventListener("click", onFullscreenClick);
+    document.removeEventListener("fullscreenchange", resetFullscreenUi);
+    leaveImmersivePlayback();
   };
 }
 
+let offlineCleanup;
+let loadingOffline = false;
+
 async function openManifestFile(file) {
+  if (loadingOffline) return;
+  loadingOffline = true;
+  let opened;
   try {
-    const buffer = await file.arrayBuffer();
-    const project = decodePublishedProject(buffer);
+    opened = await openOfflineProject(file);
+    const { project } = opened;
     await launchProject(
       project,
       `offline:${project.projectId || project.id || file.name}`,
       nonEmpty(project.publishedSlug),
     );
+    offlineCleanup?.();
+    offlineCleanup = opened.dispose;
   } catch (error) {
-    console.warn("[publish] Invalid offline DTPJ:", error);
+    opened?.dispose();
+    offlineLoader.hidden = false;
+    console.warn("[publish] Invalid offline project:", error);
     showStatusNotice(
       error instanceof Error ? `部署文件解析失败：${error.message}` : "部署文件解析失败。",
       "error",
     );
+  } finally {
+    offlineFileInput.value = "";
+    loadingOffline = false;
   }
 }
 
@@ -1536,5 +2123,9 @@ async function start() {
   }
 }
 
-window.addEventListener("pagehide", disposeCurrentPlayer);
+window.addEventListener("pagehide", () => {
+  disposeCurrentPlayer();
+  offlineCleanup?.();
+  offlineCleanup = undefined;
+});
 void start();

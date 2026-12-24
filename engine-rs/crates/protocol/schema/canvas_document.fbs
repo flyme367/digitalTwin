@@ -433,6 +433,12 @@ table BoardSettings {
   carousel_animation:CarouselAnimation = None;
   carousel_duration_sec:float = 1;
   carousel_interval_sec:float = 3;
+  background_nine_patch_enabled:bool = false;
+  background_nine_patch_top:float = 0;
+  background_nine_patch_right:float = 0;
+  background_nine_patch_bottom:float = 0;
+  background_nine_patch_left:float = 0;
+  background_gradient_css:string;
 }
 
 table WidgetStyle {
@@ -454,6 +460,7 @@ table WidgetStyle {
   panel_background_nine_patch_right:float = 0;
   panel_background_nine_patch_bottom:float = 0;
   panel_background_nine_patch_left:float = 0;
+  panel_background_gradient_css:string;
 }
 
 table TextRow {
@@ -463,6 +470,22 @@ table TextRow {
 table TextWord {
   label:string;
   weight:double = 0;
+}
+
+table TextReportMerge {
+  row:uint = 0;
+  col:uint = 0;
+  row_span:uint = 1;
+  col_span:uint = 1;
+}
+
+table TextReportCellStyle {
+  row:uint = 0;
+  col:uint = 0;
+  bg:Rgba;
+  color:Rgba;
+  bold:bool = false;
+  text_align:TextAlign = Center;
 }
 
 table WidgetConfig {
@@ -486,6 +509,74 @@ table WidgetConfig {
   mouse_through:bool = false;
   should_load:bool = true;
   cover_media_key:string;
+  font_family:string;
+  font_spacing:float = 0;
+  font_indent:float = 0;
+  italic:bool = false;
+  text_overflow:string;
+  v_align:string;
+  glow_color:Rgba;
+  glow_blur:float = 0;
+  glow_offset_x:float = 0;
+  glow_offset_y:float = 0;
+  shadow_color:Rgba;
+  shadow_blur:float = 0;
+  shadow_offset_x:float = 0;
+  shadow_offset_y:float = 0;
+  play_animation:bool = false;
+  animation_type:string;
+  animation_duration_sec:float = 0;
+  animation_delay_sec:float = 0;
+  animation_loop:bool = true;
+  line_height:float = 0;
+  text_color:Rgba;
+  title_color:Rgba;
+  title_font_size:float = 0;
+  unit_color:Rgba;
+  unit_font_size:float = 0;
+  unit_position:string;
+  number_grouping:bool = false;
+  number_decimals:int = -1;
+  number_prefix:string;
+  number_suffix:string;
+  trend_up_color:Rgba;
+  trend_flat_color:Rgba;
+  trend_down_color:Rgba;
+  trend_up_icon:string;
+  trend_flat_icon:string;
+  trend_down_icon:string;
+  table_index_header:string;
+  table_index_start:int = 1;
+  table_index_width:float = 0;
+  table_header_bg:Rgba;
+  table_header_color:Rgba;
+  table_row_bg:Rgba;
+  table_odd_row_bg:Rgba;
+  table_row_color:Rgba;
+  table_border_color:Rgba;
+  table_show_grid:bool = false;
+  table_show_summary:bool = false;
+  table_summary_label:string;
+  table_show_checkbox:bool = false;
+  table_action_label:string;
+  table_page_size:uint = 0;
+  table_current_page:uint = 0;
+  table_col_aligns:[TextAlign];
+  report_merges:[TextReportMerge];
+  report_cell_styles:[TextReportCellStyle];
+  cloud_colors:[Rgba];
+  cloud_shape:string;
+  cloud_padding:float = 0;
+  cloud_show_tooltip:bool = true;
+  cloud_angle_mode:string;
+  flip_card_bg:Rgba;
+  flip_card_border:Rgba;
+  flip_card_radius:float = 0;
+  flip_card_gap:float = 0;
+  flip_anim_duration_ms:uint = 350;
+  flip_show_card:bool = true;
+  table_active_row:int = -1;
+  selection_highlight_color:Rgba;
 }
 
 table TwinWorldOriginPreset {

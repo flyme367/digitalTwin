@@ -3,6 +3,8 @@ import type { Cuboid, Scene } from "@/lib/projects"
 import type { TwinBoardInput, TwinDocumentInput } from "@/lib/twinRenderer"
 import type { TwinCameraDef, TwinInteractionRule, TwinSceneNode, TwinVector3 } from "@/lib/twinSceneTypes"
 import { applyOptionPropertyValue } from "@/lib/optionRoleRuntime"
+import { applyViewNodes, sceneViewForRule, VIEW_ACTION } from "@/lib/twinSceneViews"
+import { findInteractionNode, isVisibilityAction, isObjectEffect } from "@/lib/twinTargets"
 import { textPresetForLayer } from "@/text/catalog"
 
 export type ChartElementEventPayload = {
@@ -165,17 +167,41 @@ export function interpolateParamTemplate(
       return ""
     },
   )
+  // DEF-DATA-11: also interpolate `{param:default}` and `{{var}}` uniformly across text/interaction templates
+  const withDefaults = replaced.replace(
+    /\{([A-Za-z_][\w-]*):([^{}\r\n]*)\}/g,
+    (_m, key: string, defVal: string) => {
+      const val =
+        projectParams && Object.prototype.hasOwnProperty.call(projectParams, key)
+          ? projectParams[key]
+          : undefined
+      return val !== undefined && val !== "" ? val : defVal
+    },
+  )
+  const withVars = withDefaults.replace(
+    /\{\{\s*([\w.-]+)\s*\}\}/g,
+    (_m, key: string) => {
+      if (projectParams && Object.prototype.hasOwnProperty.call(projectParams, key)) {
+        return projectParams[key] ?? ""
+      }
+      return ""
+    },
+  )
 
-  if (!template.includes("{:")) return replaced
-  const fullArithmetic = evaluateSafeArithmeticExpression(replaced)
+  const hadPlaceholder =
+    template.includes("{:") ||
+    template.includes("{{") ||
+    /\{[A-Za-z_][\w-]*:[^{}\r\n]*\}/.test(template)
+  if (!hadPlaceholder) return withVars
+  const fullArithmetic = evaluateSafeArithmeticExpression(withVars)
   if (fullArithmetic !== null) {
     return String(fullArithmetic)
   }
   // Safe mixed string-concat + arithmetic evaluation (protects ISO dates & URL paths)
-  if (/https?:\/\//i.test(replaced) && !/[+*]/.test(replaced)) {
-    return replaced
+  if (/https?:\/\//i.test(withVars) && !/[+*]/.test(withVars)) {
+    return withVars
   }
-  return replaced.replace(MIXED_ARITHMETIC_RE, (expr, offset: number, whole: string) => {
+  return withVars.replace(MIXED_ARITHMETIC_RE, (expr, offset: number, whole: string) => {
     const trimmed = expr.trim()
     if (ISO_DATE_RE.test(trimmed)) return expr
     const prev = offset > 0 ? whole[offset - 1] ?? "" : ""
@@ -224,6 +250,7 @@ export function isTwin3dFxAction(action: string): action is Twin3dFxAction {
 }
 
 export const PLAYABLE_LAYER_ACTIONS = [
+  VIEW_ACTION,
   "update-setting",
   "show-layer",
   "hide-layer",
@@ -243,16 +270,39 @@ export const PLAYABLE_LAYER_ACTIONS = [
   ...TWIN_3D_RUNTIME_ACTIONS,
 ] as const
 
-/** 山海鲸媒体专属触发事件（解码器状态驱动）。 */
+/** 山海鲸 v4.7.14 媒体专属触发事件（含旧项目兼容别名）。 */
 export const MEDIA_INTERACTION_TRIGGERS = [
-  "mediaPlay", "mediaPause", "mediaEnded", "pageChange", "componentSelected", "componentUnselected",
+  "select",
+  "unselect",
+  "videoEnded",
+  "carouselImageClick",
+  "carouselImageShow",
+  "audioNodeReached",
+  // 向后兼容旧项目触发器别名
+  "mediaPlay",
+  "mediaPause",
+  "mediaEnded",
+  "pageChange",
+  "componentSelected",
+  "componentUnselected",
 ] as const
 export type MediaInteractionTrigger = (typeof MEDIA_INTERACTION_TRIGGERS)[number]
 
-/** 山海鲸媒体自定义动作（作用目标为媒体图层）。 */
+/** 山海鲸 v4.7.14 媒体组件自定义动作（保留旧枚举兼容运行时分发）。 */
 export const MEDIA_INTERACTION_ACTIONS = [
-  "playMedia", "pauseMedia", "togglePlayMedia", "restartMedia",
-  "muteMedia", "unmuteMedia", "prevMedia", "nextMedia", "gotoMedia",
+  "seekTimeMedia",
+  "pauseMedia",
+  "playMedia",
+  "stopMedia",
+  "switchCarouselImage",
+  // 向后兼容旧项目动作枚举
+  "togglePlayMedia",
+  "restartMedia",
+  "muteMedia",
+  "unmuteMedia",
+  "prevMedia",
+  "nextMedia",
+  "gotoMedia",
 ] as const
 export type MediaInteractionAction = (typeof MEDIA_INTERACTION_ACTIONS)[number]
 
@@ -260,12 +310,45 @@ export function isMediaInteractionAction(action: string): action is MediaInterac
   return (MEDIA_INTERACTION_ACTIONS as readonly string[]).includes(action)
 }
 
-/** 媒体动作 → 解码器命令 JSON。 */
+/** 媒体动作 → 解码器命令 JSON（兼容直接动作名与 widget-custom 结构化载荷）。 */
 export function mediaActionCommand(action: MediaInteractionAction, payload: string | undefined): string {
-  const index = Math.max(0, Math.trunc(Number(payload) || 0))
+  const numeric = Number(payload)
+  const index = Math.max(0, Math.trunc(Number.isFinite(numeric) ? numeric : 0))
   switch (action) {
+    case "seekTimeMedia": {
+      let sec = Number.isFinite(numeric) ? numeric : 0
+      if (payload && payload.trim().startsWith("{")) {
+        try {
+          const parsed = JSON.parse(payload) as { value?: unknown; timeSec?: unknown; sec?: unknown }
+          const raw = parsed.value ?? parsed.timeSec ?? parsed.sec
+          const n = Number(raw)
+          if (Number.isFinite(n)) sec = n
+        } catch {
+          // fallback to numeric
+        }
+      }
+      return JSON.stringify({ cmd: "seekSec", value: Math.max(0, sec) })
+    }
     case "playMedia": return '{"cmd":"play"}'
     case "pauseMedia": return '{"cmd":"pause"}'
+    case "stopMedia": return '{"cmd":"stop"}'
+    case "switchCarouselImage": {
+      const trimmed = payload?.trim() ?? ""
+      if (trimmed.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(trimmed) as { value?: unknown; index?: unknown; direction?: unknown }
+          const val = parsed.value ?? parsed.direction ?? parsed.index ?? 0
+          return JSON.stringify({ cmd: "switchSlide", value: val })
+        } catch {
+          // fall through
+        }
+      }
+      if (trimmed === "prev" || trimmed === "next") {
+        return JSON.stringify({ cmd: "switchSlide", value: trimmed })
+      }
+      const targetIndex = Number(trimmed)
+      return JSON.stringify({ cmd: "switchSlide", value: Number.isFinite(targetIndex) ? Math.max(0, Math.trunc(targetIndex)) : 0 })
+    }
     case "togglePlayMedia": return '{"cmd":"toggle"}'
     case "restartMedia": return '{"cmd":"restart"}'
     case "muteMedia": return '{"cmd":"mute"}'
@@ -274,6 +357,38 @@ export function mediaActionCommand(action: MediaInteractionAction, payload: stri
     case "nextMedia": return '{"cmd":"next"}'
     case "gotoMedia": return `{"cmd":"goto","index":${index}}`
   }
+}
+
+/** 解析 `widget-custom` 动作载荷中的媒体自定义动作命令。 */
+export function parseWidgetCustomMediaCommand(actionPayload: string | undefined): {
+  mediaAction: MediaInteractionAction
+  value?: string
+} | null {
+  const raw = actionPayload?.trim()
+  if (!raw) return null
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { mediaAction?: unknown; action?: unknown; value?: unknown }
+      const candidate = typeof parsed.mediaAction === "string"
+        ? parsed.mediaAction
+        : typeof parsed.action === "string"
+          ? parsed.action
+          : ""
+      if (isMediaInteractionAction(candidate)) {
+        return {
+          mediaAction: candidate,
+          value: parsed.value !== undefined && parsed.value !== null ? String(parsed.value) : undefined,
+        }
+      }
+    } catch {
+      return null
+    }
+    return null
+  }
+  if (isMediaInteractionAction(raw)) {
+    return { mediaAction: raw }
+  }
+  return null
 }
 
 /**
@@ -315,8 +430,11 @@ export function mediaCodeSnippets(layerId: string, kind: string): { title: strin
 }
 
 export const MEDIA_ACTION_LABELS: Record<MediaInteractionAction, string> = {
-  playMedia: "播放媒体",
-  pauseMedia: "暂停媒体",
+  seekTimeMedia: "改变当前播放时刻",
+  pauseMedia: "暂停播放",
+  playMedia: "开始播放",
+  stopMedia: "停止播放",
+  switchCarouselImage: "切换轮播图片",
   togglePlayMedia: "切换播放/暂停",
   restartMedia: "重新开始播放",
   muteMedia: "静音媒体",
@@ -342,7 +460,7 @@ export function interactionTextFields(layer: Pick<Cuboid, "category" | "presetId
   if (kind === "single" || kind === "multiline" || layer.presetId === "text-marquee") fields = ["content"]
   else if (kind === "change" || layer.presetId === "text-kpi") fields = ["title", "value", "unit", "trend"]
   else if (kind === "metric" || kind === "flip") fields = ["title", "value", "unit"]
-  else if (kind === "table" || kind === "tableIndex" || kind === "wordCloud") fields = ["title"]
+  else if (kind === "table" || kind === "tableIndex" || kind === "report" || kind === "wordCloud") fields = ["title"]
   else if (layer.presetId === "text-title") fields = ["title", "subtitle"]
   return fields.map((field) => ({ value: field, label: FIELD_LABELS[field] }))
 }
@@ -382,7 +500,14 @@ export function twinInteractionRuleToLayerRule(
       : undefined
 
   let resolvedTarget = rule.target
-  if (rule.action === "switch-state" && (!rawTarget || rawTarget === "__self__")) {
+  if (rule.action === VIEW_ACTION) {
+    resolvedTarget = cleanSlotId || rawTarget
+  } else if ((isVisibilityAction(rule.action) || isObjectEffect(rule.action)) && !rawTarget.includes("::")) {
+    const localId = rawTarget === "__self__" && hasConcreteNodeId ? rawNodeId : rawTarget
+    if (localId && twinNodes?.some(node => node.id === localId)) {
+      resolvedTarget = cleanSlotId ? `${cleanSlotId}::${localId}` : localId
+    }
+  } else if (rule.action === "switch-state" && (!rawTarget || rawTarget === "__self__")) {
     if (hasConcreteNodeId) {
       resolvedTarget = cleanSlotId ? `${cleanSlotId}::${rawNodeId}` : rawNodeId
     } else {
@@ -490,7 +615,9 @@ export function twinInteractionRuleToLayerRule(
 export function cloneLayerInteractions(rules: InteractionRule[] | undefined, clonedIds: ReadonlyMap<string, string>) {
   return rules?.map((rule) => ({
     ...rule,
-    target: rule.action === "navigate-board" ? rule.target : clonedIds.get(rule.target) ?? rule.target,
+    target: rule.action === "navigate-board" ? rule.target : clonedIds.get(rule.target) ??
+      (rule.target?.includes("::") && (isVisibilityAction(rule.action) || isObjectEffect(rule.action))
+        ? rule.target.replace(/^[^:]+(?=::)/, slot => clonedIds.get(slot) ?? slot) : rule.target),
   }))
 }
 
@@ -505,7 +632,34 @@ type LayerPatch = {
   rotation?: number
   widgetConfig?: WidgetConfig
   racingPlayRevision?: number
-  twinNodes?: TwinSceneNode[]
+  nodeOverrides?: Map<string, Partial<TwinSceneNode>>
+}
+
+function patchedNodes(nodes: TwinSceneNode[], patch: LayerPatch) {
+  if (!patch.nodeOverrides?.size) return nodes
+  return nodes.map(node => {
+    const changes = patch.nodeOverrides?.get(node.id)
+    if (!changes) return node
+    return { ...node, ...changes, ...(changes.props && { props: { ...node.props, ...changes.props } }) }
+  })
+}
+
+// Keep only fields the interaction changed. Rows, labels and materials from later
+// data refreshes must flow through even after switching views or hiding a node.
+function patchNodes(patch: LayerPatch, before: TwinSceneNode[], after: TwinSceneNode[]): LayerPatch {
+  const nodeOverrides = new Map(patch.nodeOverrides)
+  for (const [index, node] of after.entries()) {
+    const base = before[index]
+    if (node === base || !base || base.id !== node.id) continue
+    const previous = nodeOverrides.get(node.id)
+    const changes = Object.fromEntries(Object.entries(node).filter(([key, value]) =>
+      key !== "props" && value !== base[key as keyof TwinSceneNode]))
+    const props = Object.fromEntries(Object.entries(node.props ?? {}).filter(([key, value]) =>
+      value !== base.props?.[key]))
+    nodeOverrides.set(node.id, { ...previous, ...changes,
+      ...(Object.keys(props).length > 0 && { props: { ...previous?.props, ...props } }) })
+  }
+  return { ...patch, nodeOverrides }
 }
 
 function isRacingChart(layer: Cuboid) {
@@ -531,10 +685,10 @@ export type InteractionEffect =
   | { type: "controlPopup"; targetId: string; payload?: string }
   | { type: "updateParam"; key: string; value: string }
   | { type: "twin3dFx"; action: Twin3dFxAction; slotId: string; nodeId: string; payload?: string }
-  | { type: "emitEvent"; targetId: string; eventName: string; payload?: string }
+  | { type: "emitEvent"; targetId: string; eventName: string; payload?: string; implicitSelf?: boolean }
   | { type: "refreshData"; targetId: string }
   | { type: "fullscreen"; mode: string }
-  | { type: "controlCarousel"; payload?: string }
+  | { type: "controlCarousel"; targetId?: string; payload?: string }
   | { type: "guestLogout" }
   | { type: "payloadWrite"; key: string; value: string }
   | { type: "clearPayload"; key: string }
@@ -1141,8 +1295,10 @@ export function applyTwin3dFxActionToNodes(
     return { nodes: [], changed: false, matchedIds: [] }
   }
   const matchedIds: string[] = []
+  const exactId = isObjectEffect(action) && !isWildcardTwinNodeTarget(targetNodeId) &&
+    nodes.some(node => node.id === targetNodeId)
   const nextNodes = nodes.map((node) => {
-    if (!nodeMatchesTwin3dFxTarget(node, action, targetNodeId)) {
+    if ((exactId && node.id !== targetNodeId) || !nodeMatchesTwin3dFxTarget(node, action, targetNodeId)) {
       return node
     }
     matchedIds.push(node.id)
@@ -1467,6 +1623,15 @@ export function applyTwin3dFxActionToBoardScene<
     effectiveNodeId = "__all__"
   }
 
+  if (isObjectEffect(action) && !isWildcardTwinNodeTarget(effectiveNodeId)) {
+    const target = effectiveSlotId ? effectiveSlotId + "::" + effectiveNodeId : effectiveNodeId
+    const hit = findInteractionNode(cuboids, target) ?? undefined
+    const match = hit || findInteractionNode(cuboids, target, undefined, true)
+    if (!match) return { scene, changed: false, slotId: effectiveSlotId, matchedIds: [] }
+    effectiveSlotId = match.slotId
+    effectiveNodeId = match.node.id
+  }
+
   let matchedSlot = effectiveSlotId
   const allMatchedIds: string[] = []
   let anyChanged = false
@@ -1507,6 +1672,53 @@ export function applyTwin3dFxActionToBoardScene<
 }
 
 /** Holds playback overrides for one preview or published canvas. */
+function mediaTriggerMatches(ruleTrigger: string, firedTrigger: string): boolean {
+  if (ruleTrigger === firedTrigger) return true
+  if (
+    (ruleTrigger === "mediaEnded" && firedTrigger === "videoEnded") ||
+    (ruleTrigger === "videoEnded" && firedTrigger === "mediaEnded")
+  ) {
+    return true
+  }
+  if (
+    (ruleTrigger === "componentSelected" && firedTrigger === "select") ||
+    (ruleTrigger === "select" && firedTrigger === "componentSelected")
+  ) {
+    return true
+  }
+  if (
+    (ruleTrigger === "componentUnselected" && firedTrigger === "unselect") ||
+    (ruleTrigger === "unselect" && firedTrigger === "componentUnselected")
+  ) {
+    return true
+  }
+  if (
+    (ruleTrigger === "pageChange" && firedTrigger === "carouselImageShow") ||
+    (ruleTrigger === "carouselImageShow" && firedTrigger === "pageChange")
+  ) {
+    return true
+  }
+  return false
+}
+
+export function ruleMatchesMediaTrigger(
+  rule: InteractionRule,
+  firedTrigger: string,
+  detail?: Record<string, unknown>,
+): boolean {
+  if (!mediaTriggerMatches(rule.trigger, firedTrigger)) return false
+  if (firedTrigger === "click" && rule.excludeTransparent === true && detail?.opaque === false) {
+    return false
+  }
+  if (firedTrigger === "audioNodeReached" && rule.audioNodeName?.trim()) {
+    const firedNodeName = typeof detail?.nodeName === "string" ? detail.nodeName.trim() : ""
+    if (firedNodeName && firedNodeName !== rule.audioNodeName.trim()) {
+      return false
+    }
+  }
+  return true
+}
+
 export class LayerInteractions {
   private readonly patches = new Map<string, Map<string, LayerPatch>>()
 
@@ -1516,14 +1728,14 @@ export class LayerInteractions {
     const cuboids = (board.scene.cuboids ?? []).map((layer) => {
       const patch = layer.id ? patches.get(layer.id) : undefined
       if (!patch) return layer
-      const { racingPlayRevision, twinNodes, ...overrides } = patch
+      const { racingPlayRevision, nodeOverrides, ...overrides } = patch
       const chart = layer.chart
       const options = chart?.data.chart
       return {
         ...layer,
         ...overrides,
-        ...(twinNodes && layer.twinScene
-          ? { twinScene: { ...layer.twinScene, nodes: twinNodes } }
+        ...(nodeOverrides && layer.twinScene
+          ? { twinScene: { ...layer.twinScene, nodes: patchedNodes(layer.twinScene.nodes ?? [], patch) } }
           : {}),
         widgetConfig: { ...layer.widgetConfig, ...patch.widgetConfig },
         ...(racingPlayRevision && chart && options && typeof options === "object" ? {
@@ -1551,6 +1763,7 @@ export class LayerInteractions {
     ctx?: {
       event?: ChartElementEventPayload
       projectParams?: Record<string, string>
+      detail?: Record<string, unknown>
     },
   ) {
     const result = { changed: false, effects: [] as InteractionEffect[] }
@@ -1564,7 +1777,7 @@ export class LayerInteractions {
       ? source.interactions.filter(
           (rule) =>
             rule?.enabled === true &&
-            rule.trigger === trigger &&
+            ruleMatchesMediaTrigger(rule, trigger, ctx?.detail) &&
             !(trigger === "click" && Boolean(source.chart) && rule.chartClickObject === "element"),
         )
       : []
@@ -1578,16 +1791,40 @@ export class LayerInteractions {
     }
     const resolvePayload = (raw?: string): string => {
       if (typeof raw !== "string") return ""
-      if (!raw.includes("{:")) return raw
+      if (
+        !raw.includes("{:") &&
+        !raw.includes("{{") &&
+        !/\{[A-Za-z_][\w-]*:[^{}\r\n]*\}/.test(raw)
+      ) {
+        return raw
+      }
       return interpolateParamTemplate(raw, eventPayload, ctx?.projectParams)
     }
 
     for (const rule of rules) {
+      if (rule.action === VIEW_ACTION) {
+        const layers = board.scene.cuboids ?? []
+        const view = sceneViewForRule(layers, rule)
+        const slot = layers.find(layer => layer.id === rule.target)
+        if (!view || !slot?.twinScene) continue
+        const patches = this.patches.get(board.id) ?? new Map<string, LayerPatch>()
+        const previous = patches.get(rule.target) ?? {}
+        const nodes = patchedNodes(slot.twinScene.nodes ?? [], previous)
+        patches.set(rule.target, patchNodes(previous, nodes, applyViewNodes(nodes, view)))
+        const ids = new Set(layers.map(layer => layer.id))
+        for (const panel of view.panels) {
+          if (ids.has(panel.id)) patches.set(panel.id, { ...patches.get(panel.id), hidden: !panel.visible })
+        }
+        this.patches.set(board.id, patches)
+        result.changed = true
+        if (view.camera) result.effects.push({ type: "switchCamera", ...view.camera })
+        continue
+      }
       if (rule.action === "navigate-board" && typeof rule.target === "string" && rule.target) {
         result.effects.push({ type: "board", id: rule.target })
         continue
       }
-      // 媒体自定义动作：下发给目标媒体图层的解码器
+      // 媒体自定义动作：支持直接动作名（兼容旧项目）及 widget-custom 结构化载荷
       if (isMediaInteractionAction(rule.action)) {
         const mediaTargetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
         if (board.scene.cuboids?.some((layer) => layer.id === mediaTargetId && layer.media)) {
@@ -1598,6 +1835,20 @@ export class LayerInteractions {
           })
         }
         continue
+      }
+      if (rule.action === "widget-custom") {
+        const parsed = parseWidgetCustomMediaCommand(rule.actionPayload)
+        if (parsed) {
+          const mediaTargetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+          if (board.scene.cuboids?.some((layer) => layer.id === mediaTargetId && layer.media)) {
+            result.effects.push({
+              type: "media",
+              targetId: mediaTargetId,
+              command: mediaActionCommand(parsed.mediaAction, parsed.value),
+            })
+            continue
+          }
+        }
       }
       if (rule.action === "open-url") {
         const url = interactionUrl(rule.actionPayload)
@@ -1615,18 +1866,16 @@ export class LayerInteractions {
           sourceId,
         )
         const parsedFx = parseTwin3dFxActionTarget(rule, sourceId)
+        if (!fxRes.changed && isObjectEffect(rule.action)) continue
         if (fxRes.changed && fxRes.slotId) {
-          const updatedLayer = fxRes.scene.cuboids?.find((l) => l.id === fxRes.slotId)
-          if (updatedLayer?.twinScene?.nodes) {
-            const patches = this.patches.get(board.id) ?? new Map<string, LayerPatch>()
-            const previous = patches.get(fxRes.slotId) ?? {}
-            patches.set(fxRes.slotId, {
-              ...previous,
-              twinNodes: updatedLayer.twinScene.nodes,
-            })
-            this.patches.set(board.id, patches)
-            result.changed = true
+          const patches = this.patches.get(board.id) ?? new Map<string, LayerPatch>()
+          for (const [index, layer] of (fxRes.scene.cuboids ?? []).entries()) {
+            const base = appliedBoard.scene.cuboids?.[index]
+            if (!layer.id || layer === base || !layer.twinScene?.nodes || !base?.twinScene?.nodes) continue
+            patches.set(layer.id, patchNodes(patches.get(layer.id) ?? {}, base.twinScene.nodes, layer.twinScene.nodes))
           }
+          this.patches.set(board.id, patches)
+          result.changed = true
         }
         result.effects.push({
           type: "twin3dFx",
@@ -1735,10 +1984,17 @@ export class LayerInteractions {
         continue
       }
       if (rule.action === "emit-event" || rule.action === "trigger-dev-event") {
-        const targetId = !rule.target || rule.target === "__self__" ? sourceId : rule.target
+        const implicitSelf = !rule.target || rule.target === "__self__"
+        const targetId = implicitSelf ? sourceId : rule.target
         const resolved = resolvePayload(rule.actionPayload)
         const eventName = rule.eventName?.trim() || resolved.trim() || "custom"
-        result.effects.push({ type: "emitEvent", targetId, eventName, payload: resolved })
+        result.effects.push({
+          type: "emitEvent",
+          targetId,
+          eventName,
+          payload: resolved,
+          ...(implicitSelf ? { implicitSelf: true } : {}),
+        })
         continue
       }
       if (rule.action === "refresh-data") {
@@ -1751,7 +2007,17 @@ export class LayerInteractions {
         continue
       }
       if (rule.action === "control-carousel") {
-        result.effects.push({ type: "controlCarousel", payload: resolvePayload(rule.actionPayload) })
+        const rawTarget = (rule.target ?? "").trim()
+        const sourceLayer = board.scene.cuboids?.find((l) => l.id === sourceId)
+        const targetId =
+          !rawTarget || rawTarget === "__self__"
+            ? (sourceLayer?.chart ? sourceId : "__board__")
+            : rawTarget
+        result.effects.push({
+          type: "controlCarousel",
+          targetId,
+          payload: resolvePayload(rule.actionPayload),
+        })
         continue
       }
       if (rule.action === "guest-logout") {
@@ -1829,38 +2095,22 @@ export class LayerInteractions {
         continue
       }
       if (!target) {
-        if (rule.action === "show-layer" || rule.action === "hide-layer" || rule.action === "toggle-layer") {
-          const sepIdx = targetId.indexOf("::")
-          const explicitSlotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
-          const targetNodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
-          const matchesNode = (n: TwinSceneNode) =>
-            n.id === targetNodeId ||
-            n.props?.sourceLayerId === targetNodeId ||
-            n.props?.sourceLayerId === targetId
+        if (isVisibilityAction(rule.action)) {
+          const layers = board.scene.cuboids ?? []
+          const hit = findInteractionNode(layers, targetId)
+          if (!hit) continue
+          const slot = layers.find(layer => layer.id === hit.slotId)
+          if (!slot?.twinScene?.nodes) continue
           const patches = this.patches.get(board.id) ?? new Map<string, LayerPatch>()
-          let anyNodeChanged = false
-          for (const slotLayer of board.scene.cuboids ?? []) {
-            if (!slotLayer.id || !slotLayer.twinScene?.nodes?.length) continue
-            if (explicitSlotId && slotLayer.id !== explicitSlotId) continue
-            const prevPatch = patches.get(slotLayer.id) ?? {}
-            const baseNodes = prevPatch.twinNodes ?? slotLayer.twinScene.nodes
-            if (!baseNodes.some(matchesNode)) continue
-            let slotChanged = false
-            const nextNodes = baseNodes.map((n) => {
-              if (!matchesNode(n)) return n
-              const curVisible = n.visible !== false
-              const nextVisible =
-                rule.action === "toggle-layer" ? !curVisible : rule.action === "show-layer"
-              if (nextVisible === curVisible) return n
-              slotChanged = true
-              return { ...n, visible: nextVisible }
-            })
-            if (slotChanged) {
-              patches.set(slotLayer.id, { ...prevPatch, twinNodes: nextNodes })
-              anyNodeChanged = true
-            }
-          }
-          if (anyNodeChanged) {
+          const previous = patches.get(hit.slotId) ?? {}
+          const nodes = patchedNodes(slot.twinScene.nodes, previous)
+          const next = nodes.map(node => {
+            if (node.id !== hit.node.id) return node
+            const visible = rule.action === "toggle-layer" ? node.visible === false : rule.action === "show-layer"
+            return (node.visible !== false) === visible ? node : { ...node, visible }
+          })
+          if (next.some((node, index) => node !== nodes[index])) {
+            patches.set(hit.slotId, patchNodes(previous, nodes, next))
             this.patches.set(board.id, patches)
             result.changed = true
           }

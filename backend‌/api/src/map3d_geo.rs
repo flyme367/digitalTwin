@@ -18,9 +18,13 @@ use uuid::Uuid;
 
 use crate::data_proxy;
 
-/// Kits directory path injected into the `/api/map3d/geo/{adcode}` route via Axum `Extension`.
+/// Kits + runtime cache configuration injected into `/api/map3d/geo/{adcode}` via Axum `Extension`.
 #[derive(Clone, Debug)]
-pub(crate) struct Map3dGeoDir(pub(crate) PathBuf);
+pub(crate) struct Map3dGeoConfig {
+    pub(crate) kits_dir: PathBuf,
+    pub(crate) cache_dir: PathBuf,
+    pub(crate) offline: bool,
+}
 
 const DATAV_HOST: &str = "geo.datav.aliyun.com";
 const DATAV_TIMEOUT: Duration = Duration::from_secs(5);
@@ -175,8 +179,9 @@ async fn persist_cache_atomic(cache_path: &Path, bytes: &[u8]) {
     }
 }
 
-pub(crate) async fn serve_map3d_geo_from_dir(
+pub(crate) async fn serve_map3d_geo_from_dirs(
     kits_dir: &Path,
+    runtime_cache_dir: &Path,
     adcode: u32,
     allow_upstream_fetch: bool,
 ) -> Response {
@@ -188,27 +193,43 @@ pub(crate) async fn serve_map3d_geo_from_dir(
         return json_bytes_response(bytes, "local");
     }
 
-    let cache_path = geo_dir.join("cache").join(format!("{adcode}_datav.json"));
-    if let Ok(bytes) = tokio::fs::read(&cache_path).await
+    let runtime_cache_path = runtime_cache_dir.join(format!("{adcode}_datav.json"));
+    if let Ok(bytes) = tokio::fs::read(&runtime_cache_path).await
+        && !bytes.is_empty()
+    {
+        return json_bytes_response(bytes, "cache");
+    }
+
+    let bundled_cache_path = geo_dir.join("cache").join(format!("{adcode}_datav.json"));
+    if let Ok(bytes) = tokio::fs::read(&bundled_cache_path).await
         && !bytes.is_empty()
     {
         return json_bytes_response(bytes, "cache");
     }
 
     if allow_upstream_fetch && let Some(bytes) = fetch_datav_geojson(adcode).await {
-        persist_cache_atomic(&cache_path, &bytes).await;
+        persist_cache_atomic(&runtime_cache_path, &bytes).await;
         return json_bytes_response(bytes, "datav-fetched");
     }
 
     not_found_response(adcode)
 }
 
+#[cfg(test)]
+pub(crate) async fn serve_map3d_geo_from_dir(
+    kits_dir: &Path,
+    adcode: u32,
+    allow_upstream_fetch: bool,
+) -> Response {
+    serve_map3d_geo_from_dirs(kits_dir, &kits_dir.join("map3d/geo/cache"), adcode, allow_upstream_fetch).await
+}
+
 /// Serves 3D map administrative boundaries with a 3-tier lookup:
 /// 1) Pre-baked local GeoPacks (`kits/map3d/geo/{adcode}.json`)
-/// 2) Disk-persisted DataV county GeoJSON cache (`kits/map3d/geo/cache/{adcode}_datav.json`)
-/// 3) Live fetch from DataV GeoAtlas persisted atomically to disk for offline/intranet reuse.
+/// 2) Disk-persisted DataV county GeoJSON cache (writable runtime cache dir, falling back to read-only `kits/map3d/geo/cache/`)
+/// 3) Live fetch from DataV GeoAtlas persisted atomically to the writable runtime cache dir (disabled when offline).
 pub(crate) async fn get_map3d_geo(
-    Extension(geo_dir): Extension<Map3dGeoDir>,
+    Extension(cfg): Extension<Map3dGeoConfig>,
     AxumPath(adcode_raw): AxumPath<String>,
 ) -> Response {
     let adcode = match validate_adcode(&adcode_raw) {
@@ -227,7 +248,7 @@ pub(crate) async fn get_map3d_geo(
         }
     };
 
-    serve_map3d_geo_from_dir(&geo_dir.0, adcode, true).await
+    serve_map3d_geo_from_dirs(&cfg.kits_dir, &cfg.cache_dir, adcode, !cfg.offline).await
 }
 
 #[cfg(test)]
@@ -296,6 +317,28 @@ mod tests {
 
         let missing_resp = serve_map3d_geo_from_dir(&tmp_root, 659_999, false).await;
         assert_eq!(missing_resp.status(), StatusCode::NOT_FOUND);
+
+        // Runtime cache dir is preferred over bundled read-only kits cache dir.
+        let runtime_cache_dir = tmp_root.join("runtime_cache");
+        tokio::fs::create_dir_all(&runtime_cache_dir)
+            .await
+            .expect("create runtime cache dir");
+        tokio::fs::write(
+            runtime_cache_dir.join("650100_datav.json"),
+            br#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"runtime"}}]}"#,
+        )
+        .await
+        .expect("write runtime cache");
+        let rt_resp =
+            serve_map3d_geo_from_dirs(&tmp_root, &runtime_cache_dir, 650_100, false).await;
+        assert_eq!(rt_resp.status(), StatusCode::OK);
+        let rt_bytes = rt_resp
+            .into_body()
+            .collect()
+            .await
+            .expect("read runtime body")
+            .to_bytes();
+        assert!(std::str::from_utf8(&rt_bytes).unwrap().contains("runtime"));
 
         let _ = tokio::fs::remove_dir_all(&tmp_root).await;
     }

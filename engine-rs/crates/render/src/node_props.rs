@@ -1,5 +1,7 @@
 //! Shared lookup helpers for reading normalized typed values from [`TwinSceneNode::extra_props`].
 
+use std::collections::BTreeMap;
+
 use digitaltwin_scene::{TwinPropValue, TwinSceneNode};
 
 /// Looks up the first non-empty trimmed string property matching `keys` in priority order.
@@ -19,8 +21,17 @@ pub(crate) fn prop_str<'a>(node: &'a TwinSceneNode, keys: &[&str]) -> Option<&'a
 /// Looks up an optional boolean property matching `keys` in priority order.
 #[must_use]
 pub(crate) fn prop_bool_opt(node: &TwinSceneNode, keys: &[&str]) -> Option<bool> {
+    prop_map_bool(&node.extra_props, keys)
+}
+
+/// Looks up a boolean property without requiring a scene node.
+#[must_use]
+pub(crate) fn prop_map_bool(
+    props: &BTreeMap<String, TwinPropValue>,
+    keys: &[&str],
+) -> Option<bool> {
     for key in keys {
-        if let Some(val) = node.extra_props.get(*key) {
+        if let Some(val) = props.get(*key) {
             match val {
                 TwinPropValue::Bool(b) => return Some(*b),
                 TwinPropValue::Int(i) => return Some(*i != 0),

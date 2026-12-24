@@ -3,15 +3,12 @@
 //! Produces `Rgba16Float` cubemaps in `TextureDataOrder::LayerMajor` so `Skybox` and
 //! `EnvironmentMapLight` remain filterable and compliant on both WebGPU and WebGL2.
 
-use std::{
-    collections::{HashMap, HashSet},
-    error::Error,
-    fmt,
-};
+use std::{error::Error, fmt};
 
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::{
         Extent3d, TextureDataOrder, TextureDimension, TextureFormat, TextureUsages,

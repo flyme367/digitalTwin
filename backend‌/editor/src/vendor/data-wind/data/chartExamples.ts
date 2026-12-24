@@ -243,7 +243,7 @@ export function chartExample(variant: unknown): Example | undefined {
 
 export const gradientStackScript = {
   id: "gradient-stack-demo",
-  name: "渐变面积设置示例",
+  name: "ECharts二开基础示例",
   fileName: "code/EchartsDemo1.lua",
   enabled: true,
   code: `-- @lang: lua54
@@ -257,6 +257,12 @@ local EchartsDemo1 = {
 function EchartsDemo1:mounted()
   self.element:set_option("chart.smooth", self.smooth == true)
   self.element:set_option("chart.fillOpacity", self.opacity.value)
+  if self.chart and self.chart.setOption then
+    self.chart:setOption({
+      tooltip = { trigger = "axis" },
+      series = { { type = "line", smooth = self.smooth == true } },
+    })
+  end
 end
 
 function EchartsDemo1:on_property_changed(name)
@@ -264,6 +270,11 @@ function EchartsDemo1:on_property_changed(name)
     self.element:set_option("chart.smooth", self.smooth == true)
   elseif name == "opacity" then
     self.element:set_option("chart.fillOpacity", self.opacity.value)
+  end
+  if self.chart and self.chart.setOption then
+    self.chart:setOption({
+      series = { { type = "line", smooth = self.smooth == true } },
+    })
   end
 end
 

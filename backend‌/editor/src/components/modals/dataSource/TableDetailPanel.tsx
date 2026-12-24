@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Pencil, Table2 } from "lucide-react"
+import { ArrowLeft, Pencil, Plus, Table2, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,6 +10,7 @@ import type {
   DataRefreshPolicy,
   DataSourceDef,
   DataTableDef,
+  DataTableTransformStep,
 } from "@/lib/api"
 import {
   READ_ONLY_DATA_NOTICE,
@@ -41,7 +42,7 @@ import {
 export interface TableDetailPanelProps {
   source: DataSourceDef
   table: DataTableDef
-  initialSubTab?: "data" | "schema"
+  initialSubTab?: "data" | "schema" | "transforms"
   onBack: () => void
   onRenameTable: (sourceId: string, tableId: string, nextName: string) => void
   onUpdateTableRefreshPolicy: (
@@ -54,6 +55,11 @@ export interface TableDetailPanelProps {
     tableId: string,
     columnSchemas: DataColumnSchema[],
     columnTypes: Record<string, DataColumnType>,
+  ) => void
+  onUpdateTableTransforms?: (
+    sourceId: string,
+    tableId: string,
+    transforms: DataTableTransformStep[],
   ) => void
   onToggleTableRowCarousel?: (sourceId: string, tableId: string, enabled: boolean) => void
   onToast?: (message: string, variant?: ModalToastVariant) => void
@@ -79,12 +85,13 @@ export function TableDetailPanel({
   onRenameTable,
   onUpdateTableRefreshPolicy,
   onUpdateTableSchema,
+  onUpdateTableTransforms,
   onToggleTableRowCarousel,
   onToast,
 }: TableDetailPanelProps) {
   const refreshId = useId()
   const customInputId = useId()
-  const [subTab, setSubTab] = useState<"data" | "schema">(initialSubTab)
+  const [subTab, setSubTab] = useState<"data" | "schema" | "transforms">(initialSubTab)
   const [renaming, setRenaming] = useState(false)
   const [tableNameDraft, setTableNameDraft] = useState(table.name)
   const [aliasDrafts, setAliasDrafts] = useState<Record<string, string>>({})
@@ -183,7 +190,7 @@ export function TableDetailPanel({
             baseResolved.columnSchemas,
           )
         : (table.columnSchemas ?? source.columnSchemas)
-    const coerced = applyColumnSchemasToTable(baseResolved, activeSchemasSource)
+    const coerced = applyColumnSchemasToTable(baseResolved, activeSchemasSource, table.transforms)
 
     let mergedSchemas: DataColumnSchema[]
     if (coerced.columnSchemas && coerced.columnSchemas.length > 0) {
@@ -500,6 +507,20 @@ export function TableDetailPanel({
           >
             数据结构
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "transforms"}
+            onClick={() => setSubTab("transforms")}
+            className={cn(
+              "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+              subTab === "transforms"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            数据整理{(table.transforms?.length ?? 0) > 0 ? ` (${table.transforms!.length})` : ""}
+          </button>
         </div>
 
         <span
@@ -598,6 +619,250 @@ export function TableDetailPanel({
               </table>
             )}
           </div>
+        </div>
+      ) : subTab === "transforms" ? (
+        <div
+          data-testid="table-transforms-panel"
+          className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto rounded-lg border border-border p-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">
+              数据整理步骤按顺序作用于编辑、预览和发布实时帧（不修改原始数据源）
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["filter", "+ 筛选行"],
+                  ["sort", "+ 排序"],
+                  ["deduplicate", "+ 去重"],
+                  ["fillNull", "+ 填充空值"],
+                  ["replaceText", "+ 文本替换"],
+                  ["computedColumn", "+ 计算列"],
+                ] as const
+              ).map(([stepType, label]) => (
+                <Button
+                  key={stepType}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    const firstCol = displayColumns[0] ?? ""
+                    const id = `tf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+                    const nextStep: DataTableTransformStep =
+                      stepType === "filter"
+                        ? { id, type: "filter", field: firstCol, operator: "notEmpty", value: "" }
+                        : stepType === "sort"
+                          ? { id, type: "sort", field: firstCol, direction: "desc" }
+                          : stepType === "deduplicate"
+                            ? { id, type: "deduplicate", fields: firstCol ? [firstCol] : [] }
+                            : stepType === "fillNull"
+                              ? { id, type: "fillNull", field: firstCol, value: "0" }
+                              : stepType === "replaceText"
+                                ? { id, type: "replaceText", field: firstCol, search: "", replace: "" }
+                                : { id, type: "computedColumn", targetField: "computed_1", expression: firstCol ? `{${firstCol}} * 1` : "" }
+                    onUpdateTableTransforms?.(source.id, table.id, [
+                      ...(table.transforms ?? []),
+                      nextStep,
+                    ])
+                  }}
+                  className="h-7 text-xs"
+                >
+                  <Plus className="mr-1 size-3" />
+                  {label.replace(/^\+\s*/, "")}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {(table.transforms ?? []).length === 0 ? (
+            <div className="flex min-h-28 items-center justify-center rounded border border-dashed border-border p-4 text-xs text-muted-foreground">
+              暂无数据整理步骤，点击上方按钮添加筛选、排序、去重、空值填充、文本替换或计算列。
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {(table.transforms ?? []).map((step, idx) => {
+                const updateStep = (updated: DataTableTransformStep) => {
+                  const next = (table.transforms ?? []).map((s, i) => (i === idx ? updated : s))
+                  onUpdateTableTransforms?.(source.id, table.id, next)
+                }
+                const removeStep = () => {
+                  const next = (table.transforms ?? []).filter((_, i) => i !== idx)
+                  onUpdateTableTransforms?.(source.id, table.id, next)
+                }
+                return (
+                  <div
+                    key={step.id ?? `${step.type}_${idx}`}
+                    className="flex flex-wrap items-center gap-2 rounded border border-border bg-secondary/20 px-2.5 py-2 text-xs"
+                  >
+                    <Badge variant="outline" className="shrink-0 text-[10px]">
+                      {idx + 1}.{" "}
+                      {step.type === "filter"
+                        ? "筛选"
+                        : step.type === "sort"
+                          ? "排序"
+                          : step.type === "deduplicate"
+                            ? "去重"
+                            : step.type === "fillNull"
+                              ? "空值填充"
+                              : step.type === "replaceText"
+                                ? "文本替换"
+                                : "计算列"}
+                    </Badge>
+                    {step.type === "filter" ? (
+                      <>
+                        <select
+                          aria-label="筛选字段"
+                          value={step.field}
+                          onChange={(e) => updateStep({ ...step, field: e.target.value })}
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          {displayColumns.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="筛选条件"
+                          value={step.operator}
+                          onChange={(e) =>
+                            updateStep({ ...step, operator: e.target.value as typeof step.operator })
+                          }
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          <option value="eq">等于</option>
+                          <option value="neq">不等于</option>
+                          <option value="contains">包含</option>
+                          <option value="notContains">不包含</option>
+                          <option value="gt">大于</option>
+                          <option value="gte">大于等于</option>
+                          <option value="lt">小于</option>
+                          <option value="lte">小于等于</option>
+                          <option value="notEmpty">不为空</option>
+                          <option value="empty">为空</option>
+                        </select>
+                        {step.operator !== "empty" && step.operator !== "notEmpty" ? (
+                          <Input
+                            value={step.value ?? ""}
+                            onChange={(e) => updateStep({ ...step, value: e.target.value })}
+                            placeholder="比较值"
+                            className="h-7 w-32 text-xs"
+                          />
+                        ) : null}
+                      </>
+                    ) : step.type === "sort" ? (
+                      <>
+                        <select
+                          aria-label="排序字段"
+                          value={step.field}
+                          onChange={(e) => updateStep({ ...step, field: e.target.value })}
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          {displayColumns.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="排序方向"
+                          value={step.direction}
+                          onChange={(e) =>
+                            updateStep({ ...step, direction: e.target.value === "asc" ? "asc" : "desc" })
+                          }
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          <option value="asc">升序</option>
+                          <option value="desc">降序</option>
+                        </select>
+                      </>
+                    ) : step.type === "deduplicate" ? (
+                      <Input
+                        aria-label="去重字段"
+                        value={(step.fields ?? []).join(",")}
+                        onChange={(e) =>
+                          updateStep({
+                            ...step,
+                            fields: e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                          })
+                        }
+                        placeholder="按字段去重（逗号分隔，留空全行去重）"
+                        className="h-7 min-w-52 flex-1 text-xs"
+                      />
+                    ) : step.type === "fillNull" ? (
+                      <>
+                        <select
+                          aria-label="填充字段"
+                          value={step.field}
+                          onChange={(e) => updateStep({ ...step, field: e.target.value })}
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          {displayColumns.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <Input
+                          value={String(step.value ?? "")}
+                          onChange={(e) => updateStep({ ...step, value: e.target.value })}
+                          placeholder="空值替换为"
+                          className="h-7 w-36 text-xs"
+                        />
+                      </>
+                    ) : step.type === "replaceText" ? (
+                      <>
+                        <select
+                          aria-label="替换字段"
+                          value={step.field}
+                          onChange={(e) => updateStep({ ...step, field: e.target.value })}
+                          className="h-7 rounded border border-input bg-background px-2 text-xs"
+                        >
+                          {displayColumns.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                        <Input
+                          value={step.search}
+                          onChange={(e) => updateStep({ ...step, search: e.target.value })}
+                          placeholder="查找文本"
+                          className="h-7 w-28 text-xs"
+                        />
+                        <span className="text-muted-foreground">→</span>
+                        <Input
+                          value={step.replace}
+                          onChange={(e) => updateStep({ ...step, replace: e.target.value })}
+                          placeholder="替换为"
+                          className="h-7 w-28 text-xs"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <Input
+                          aria-label="新列名"
+                          value={step.targetField}
+                          onChange={(e) => updateStep({ ...step, targetField: e.target.value })}
+                          placeholder="目标列名"
+                          className="h-7 w-32 text-xs"
+                        />
+                        <Input
+                          aria-label="计算表达式"
+                          value={step.expression}
+                          onChange={(e) => updateStep({ ...step, expression: e.target.value })}
+                          placeholder="例如：{price} * {qty} 或 {city}-{name}"
+                          className="h-7 min-w-48 flex-1 font-mono text-xs"
+                        />
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`删除第 ${idx + 1} 步整理`}
+                      onClick={removeStep}
+                      className="ml-auto h-7 px-1.5 text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border">

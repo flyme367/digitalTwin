@@ -19,6 +19,13 @@ type Bridge = {
   pointerUp(x: number, y: number, commit?: boolean): void
   pointerLeave(): void
   wheel(x: number, y: number, dx: number, dy: number, ctrl: boolean, shift: boolean): void
+  chartElementClicked?(event: {
+    layerId: string
+    seriesIndex: number
+    dataIndex: number
+    category: string
+    numericValue?: number
+  }): void
 }
 type LayerEntry = {
   element: HTMLDivElement
@@ -116,7 +123,10 @@ export class UnifiedControlOverlay {
   private kitTimers: number[] = []
   private blobUrls: string[] = []
   private readonly iframeElements = new Map<string, HTMLIFrameElement>()
-  private readonly echartsRuntime = new EChartsOverlayRuntime()
+  private readonly latestLayersById = new Map<string, Cuboid>()
+  private readonly echartsRuntime = new EChartsOverlayRuntime({
+    onChartClick: (ev) => this.bridge.chartElementClicked?.(ev),
+  })
   private boards: TwinBoardInput[] = []
   private input?: TwinDocumentInput
   private viewport?: ViewportMetrics
@@ -156,8 +166,21 @@ export class UnifiedControlOverlay {
     this.input = input
     this.boards = boards
     this.interactive = interactive
+    this.latestLayersById.clear()
+    for (const board of boards) {
+      ;(board.scene.cuboids ?? []).forEach((layer, index) => {
+        const layerId = layer.id ?? `layer-${index}`
+        this.latestLayersById.set(layerId, { ...layer, id: layerId })
+      })
+    }
     if (changed) this.rebuild()
-    else for (const entry of this.entries) entry.board = boards.find((board) => board.id === entry.board.id) ?? entry.board
+    else {
+      for (const entry of this.entries) {
+        entry.board = boards.find((board) => board.id === entry.board.id) ?? entry.board
+        const updatedLayer = entry.layer.id ? this.latestLayersById.get(entry.layer.id) : undefined
+        if (updatedLayer) entry.layer = updatedLayer
+      }
+    }
     this.layout()
     return { ids: new Set(this.entries.filter((entry) => entry.renderer).map((entry) => entry.layer.id).filter((id): id is string => Boolean(id))), reset: changed }
   }
@@ -219,9 +242,6 @@ export class UnifiedControlOverlay {
       const frame = document.createElement("iframe")
       frame.title = layer.name ?? "iframe"
       if (frame.dataset) frame.dataset.iframeLayerId = layerId
-      if (opts.sandbox !== false) {
-        frame.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-popups")
-      }
       const allowParts: string[] = []
       if (opts.microphone === true) allowParts.push("microphone")
       if (opts.camera === true) allowParts.push("camera")
@@ -255,6 +275,10 @@ export class UnifiedControlOverlay {
       })
 
       if (selectMode === "folder") {
+        // Avoid allow-scripts + allow-same-origin together on srcdoc to prevent sandbox escape.
+        if (opts.sandbox !== false) {
+          frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups")
+        }
         const folderRaw = opts["iframe-folder"]
         const folder =
           folderRaw && typeof folderRaw === "object" && !Array.isArray(folderRaw)
@@ -282,19 +306,58 @@ export class UnifiedControlOverlay {
           }
         }
         if (html && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          const blobByAsset = new Map<string, string>()
+          const rawAssetEntries: [string, string][] = []
           for (const [assetPath, assetContent] of Object.entries(filesMap)) {
             if (typeof assetContent !== "string" || /\.html?$/i.test(assetPath)) continue
+            rawAssetEntries.push([assetPath, assetContent])
+          }
+          // First pass: create blobs for non-CSS/JS binary/static assets, then rewrite CSS url(...) & JS imports.
+          for (const [assetPath, assetContent] of rawAssetEntries) {
+            if (/\.(css|m?js)$/i.test(assetPath)) continue
             const blobUrl = URL.createObjectURL(
               new Blob([assetContent], { type: resolveMimeTypeForAsset(assetPath) }),
             )
             this.blobUrls.push(blobUrl)
-            const escaped = escapeRegExp(assetPath.replace(/^\.?\//, ""))
-            const attrRe = new RegExp(`((?:src|href)\\s*=\\s*["'])(?:\\.?/)?${escaped}(["'])`, "gi")
-            html = html.replace(attrRe, `$1${blobUrl}$2`)
+            blobByAsset.set(assetPath.replace(/^\.?\//, ""), blobUrl)
           }
+          const rewriteAssetRefs = (text: string) => {
+            let out = text
+            for (const [normPath, blobUrl] of blobByAsset.entries()) {
+              const escaped = escapeRegExp(normPath)
+              out = out.replace(
+                new RegExp(`((?:src|href)\\s*=\\s*["'])(?:\\.?/)?${escaped}(["'])`, "gi"),
+                `$1${blobUrl}$2`,
+              )
+              out = out.replace(
+                new RegExp(`(url\\(\\s*["']?)(?:\\.?/)?${escaped}(["']?\\s*\\))`, "gi"),
+                `$1${blobUrl}$2`,
+              )
+              out = out.replace(
+                new RegExp(`((?:import\\s*\\(|from)\\s*["'])(?:\\.?/)?${escaped}(["'])`, "gi"),
+                `$1${blobUrl}$2`,
+              )
+            }
+            return out
+          }
+          for (const [assetPath, assetContent] of rawAssetEntries) {
+            if (!/\.(css|m?js)$/i.test(assetPath)) continue
+            const rewritten = rewriteAssetRefs(assetContent)
+            const blobUrl = URL.createObjectURL(
+              new Blob([rewritten], { type: resolveMimeTypeForAsset(assetPath) }),
+            )
+            this.blobUrls.push(blobUrl)
+            blobByAsset.set(assetPath.replace(/^\.?\//, ""), blobUrl)
+          }
+          html = rewriteAssetRefs(html)
         }
-        if (!html) return false
-        frame.srcdoc = html
+        if (!html) {
+          frame.setAttribute("sandbox", "")
+          frame.srcdoc =
+            "<!doctype html><html><body style=\"margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#94a3b8;font:12px/1.5 sans-serif;text-align:center;padding:12px;box-sizing:border-box\">请上传包含 index.html 的本地页面文件夹</body></html>"
+        } else {
+          frame.srcdoc = html
+        }
         element.append(frame)
         this.iframeElements.set(layerId, frame)
         return true
@@ -307,14 +370,48 @@ export class UnifiedControlOverlay {
             (typeof layer.control?.url === "string" && layer.control.url.trim()
               ? layer.control.url
               : undefined) ??
-            "https://m.baidu.com"
+            ""
       const rawUrl = typeof rawLink === "string" ? rawLink.trim() : ""
-      if (!rawUrl) return false
+      if (!rawUrl) {
+        frame.setAttribute("sandbox", "")
+        frame.srcdoc =
+          "<!doctype html><html><body style=\"margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.72);color:#94a3b8;font:12px/1.5 sans-serif;text-align:center;padding:12px;box-sizing:border-box\">请在右侧配置面板输入 http(s):// 网页链接或切换本地文件夹</body></html>"
+        element.append(frame)
+        this.iframeElements.set(layerId, frame)
+        return true
+      }
       try {
         const parsed = new URL(rawUrl, location.href)
         if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return false
+        if (opts.sandbox !== false) {
+          const isSameOrigin = typeof location !== "undefined" && parsed.origin === location.origin
+          frame.setAttribute(
+            "sandbox",
+            isSameOrigin
+              ? "allow-scripts allow-forms allow-popups"
+              : "allow-scripts allow-forms allow-same-origin allow-popups",
+          )
+        }
+        const hint = document.createElement("div")
+        hint.textContent = "若页面无法显示，目标站点可能开启了 X-Frame-Options 或 CSP frame-ancestors 限制"
+        Object.assign(hint.style, {
+          position: "absolute",
+          left: "8px",
+          right: "8px",
+          bottom: "8px",
+          padding: "4px 8px",
+          borderRadius: "4px",
+          background: "rgba(15, 23, 42, 0.85)",
+          color: "#cbd5e1",
+          fontSize: "11px",
+          pointerEvents: "none",
+          display: "none",
+        })
+        frame.addEventListener("error", () => {
+          hint.style.display = "block"
+        })
         frame.src = parsed.href
-        element.append(frame)
+        element.append(frame, hint)
         this.iframeElements.set(layerId, frame)
         return true
       } catch {
@@ -345,29 +442,46 @@ export class UnifiedControlOverlay {
             ),
           )
         : 0
-      if (showBtn) {
+      const showClear = wt === "widget.basic.search" && opts["show-clear"] !== false
+      const clearBtnW = showClear ? Math.min(26, Math.max(18, Number(opts["clear-size"]) || 18)) : 0
+      const rightReservePx = btnWidthPx + clearBtnW
+      if (rightReservePx > 0) {
         Object.assign(input.style, {
           position: "absolute", left: "0", top: "0", bottom: "0",
-          width: `${Math.max(10, 100 - (btnWidthPx / layerWidthPx) * 100)}%`,
-          height: "100%", margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "text",
+          width: `${Math.max(10, 100 - (rightReservePx / layerWidthPx) * 100)}%`,
+          height: "100%", margin: "0", padding: "0 6px", opacity: "0.001", border: "0", cursor: "text",
         })
         element.style.cursor = "pointer"
       } else {
         Object.assign(input.style, {
           position: "absolute", inset: "0", width: "100%", height: "100%",
-          margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "text",
+          margin: "0", padding: "0 6px", opacity: "0.001", border: "0", cursor: "text",
         })
       }
       const kind = wt === "widget.basic.search" ? "search" : "input"
       let current = layer
-      input.addEventListener("input", () => {
-        current = withKitRuntimeValue(current, {
-          value: input.value,
+      let isComposing = false
+      const commitInputValue = (val: string, emitEvent = true) => {
+        const latest = this.latestLayersById.get(layerId) ?? current
+        current = withKitRuntimeValue(latest, {
+          value: val,
           optionKey: "current-value",
-          optionValue: input.value,
+          optionValue: val,
         })
+        this.latestLayersById.set(layerId, current)
         pushKit(current)
-        this.bridge.controlChanged(layerId, kind, input.value)
+        if (emitEvent) this.bridge.controlChanged(layerId, kind, val)
+      }
+      input.addEventListener("compositionstart", () => {
+        isComposing = true
+      })
+      input.addEventListener("compositionend", () => {
+        isComposing = false
+        commitInputValue(input.value, true)
+      })
+      input.addEventListener("input", () => {
+        if (isComposing) return
+        commitInputValue(input.value, true)
       })
       const canvasCoords = (event: PointerEvent) => {
         const rect = this.canvas.getBoundingClientRect()
@@ -380,8 +494,33 @@ export class UnifiedControlOverlay {
       element.addEventListener("pointerleave", () => this.bridge.pointerLeave())
       if (wt === "widget.basic.search") {
         input.addEventListener("keydown", (event) => {
-          if (event.key === "Enter") this.bridge.controlChanged(layerId, kind, input.value)
+          if (event.key === "Enter" && !isComposing) this.bridge.controlChanged(layerId, kind, input.value)
         })
+        if (showClear) {
+          const clearBtn = document.createElement("button")
+          clearBtn.type = "button"
+          clearBtn.setAttribute("aria-label", "清空搜索")
+          clearBtn.title = "清空"
+          Object.assign(clearBtn.style, {
+            position: "absolute",
+            top: "0",
+            bottom: "0",
+            right: `${btnWidthPx}px`,
+            width: `${clearBtnW}px`,
+            margin: "0",
+            padding: "0",
+            border: "0",
+            background: "transparent",
+            opacity: "0.001",
+            cursor: "pointer",
+          })
+          clearBtn.addEventListener("click", (event) => {
+            event.stopPropagation()
+            input.value = ""
+            commitInputValue("", true)
+          })
+          element.append(clearBtn)
+        }
         if (showBtn) {
           element.addEventListener("pointerdown", (event) => {
             if (event.target !== element) return
@@ -407,24 +546,51 @@ export class UnifiedControlOverlay {
       const input = document.createElement("input")
       input.type = "color"
       input.setAttribute("aria-label", layer.name ?? "颜色")
-      const rawColor = String(opts["current-value"] ?? layer.control?.value ?? "#498dff")
+      const rawColor = String(opts["current-value"] ?? layer.control?.value ?? "#498dffff").trim()
+      const preservedAlpha =
+        /^#[\da-f]{8}$/i.test(rawColor) ? rawColor.slice(7, 9).toUpperCase() : "FF"
+      let alphaHex = preservedAlpha
       input.value = /^#[\da-f]{6}/i.test(rawColor) ? rawColor.slice(0, 7) : "#498dff"
+      const allowAlpha = opts["allow-alpha"] !== false
       Object.assign(input.style, {
-        position: "absolute", inset: "0", width: "100%", height: "100%",
+        position: "absolute", left: "0", top: "0", bottom: allowAlpha ? "20%" : "0",
+        width: "100%", height: allowAlpha ? "80%" : "100%",
         margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "pointer",
       })
       let current = layer
-      input.addEventListener("input", () => {
-        const hex = `${input.value.toUpperCase()}FF`
-        current = withKitRuntimeValue(current, {
-          value: hex,
+      const emitColor = () => {
+        const latest = this.latestLayersById.get(layerId) ?? current
+        const hex8 = `${input.value.toUpperCase()}${alphaHex}`
+        current = withKitRuntimeValue(latest, {
+          value: hex8,
           optionKey: "current-value",
-          optionValue: hex,
+          optionValue: hex8,
         })
+        this.latestLayersById.set(layerId, current)
         pushKit(current)
-        this.bridge.controlChanged(layerId, "colorPicker", input.value)
-      })
+        this.bridge.controlChanged(layerId, "colorPicker", hex8)
+      }
+      input.addEventListener("input", emitColor)
       element.append(input)
+      if (allowAlpha) {
+        const alphaSlider = document.createElement("input")
+        alphaSlider.type = "range"
+        alphaSlider.min = "0"
+        alphaSlider.max = "255"
+        alphaSlider.step = "1"
+        alphaSlider.value = String(Number.parseInt(alphaHex, 16) || 255)
+        alphaSlider.setAttribute("aria-label", `${layer.name ?? "颜色"}透明度`)
+        Object.assign(alphaSlider.style, {
+          position: "absolute", left: "0", right: "0", bottom: "0", height: "20%",
+          margin: "0", padding: "0", opacity: "0.001", border: "0", cursor: "ew-resize",
+        })
+        alphaSlider.addEventListener("input", () => {
+          const v = Math.max(0, Math.min(255, Math.round(Number(alphaSlider.value) || 0)))
+          alphaHex = v.toString(16).padStart(2, "0").toUpperCase()
+          emitColor()
+        })
+        element.append(alphaSlider)
+      }
       return true
     }
 
@@ -581,7 +747,8 @@ export class UnifiedControlOverlay {
             layer.kit.widgetType === "widget.basic.timer-v2"
           ) {
             const timerId = window.setInterval(() => {
-              const encoded = encodeKitSnapshot({ ...layer, id: layerId } as EditableLayer)
+              const latest = this.latestLayersById.get(layerId) ?? layer
+              const encoded = encodeKitSnapshot({ ...latest, id: layerId } as EditableLayer)
               if (encoded) this.bridge.updateKit?.(layerId, encoded.snapshot)
             }, 1000)
             this.kitTimers.push(timerId)

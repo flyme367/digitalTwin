@@ -3,8 +3,9 @@ import type { DataConditionDef, DataSourceDef, ProjectParamItem } from "@/lib/ap
 import {
   buildConditionContext,
   evaluateStateConditions,
+  findResolvedTableByIdOrName,
   resolveLayerChartState,
-  resolveStateLayer,
+  resolveStaticSourceTables,
   type ActiveLinkageSelection,
   type ResolvedTable,
   type Row,
@@ -13,16 +14,25 @@ import {
   buildAutoSwitchConfigList,
   extractLayerRowsForStateEval,
   resolveBoardStateView,
-  resolveLayerEffectiveStateId,
+  resolveLayerWithStateAndHydration,
   type BoardStateOverridesMap,
   type StateConfigEntry,
 } from "@/lib/componentStates"
 import { DEFAULT_BOARD_SETTINGS, type EditableLayer, type EditableScene, type EditorStateItem } from "@/lib/editorTypes"
-import { resolveLinkedImageLayer } from "@/lib/linkageSelectionRuntime"
-import { evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
+import {
+  filterNonChartRowsByLinkage,
+  resolveLinkedImageLayer,
+  resolveLinkedTableLayer,
+} from "@/lib/linkageSelectionRuntime"
+import { applyWidgetConfigRowFilter, evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
+import { hydrateKitLayerPublicData } from "@/kits/runtime"
 import type { ProjectBoard } from "@/lib/projects"
 import { boardHasTwinBindings, resolveSceneWithTwinDataBindings } from "@/lib/twinDataBinding"
-import { hydrateWhaleMap2dLayerData } from "@/lib/whaleMap2dRuntime"
+import {
+  extractWhaleMap2dEffectiveRows,
+  hydrateWhaleMap2dLayerData,
+  readWhaleMap2dConfig,
+} from "@/lib/whaleMap2dRuntime"
 
 export type UseBoardRuntimeResolutionParams = {
   boards: readonly ProjectBoard[]
@@ -80,12 +90,17 @@ export function useBoardRuntimeResolution(params: UseBoardRuntimeResolutionParam
       if (chartLayer?.chart) {
         const cd = chartLayer.chart.data as Record<string, unknown>
         if (cd.sourceMode === "public" || cd.dataSourceMode === "public") {
+          const rawPubId = typeof cd.publicSourceId === "string" && cd.publicSourceId ? cd.publicSourceId : undefined
           const effId =
-            typeof cd.publicSourceId === "string" && resolvedTablesBySourceId.has(cd.publicSourceId)
-              ? cd.publicSourceId
+            rawPubId && (resolvedTablesBySourceId.has(rawPubId) || dataSources.some((d) => d.id === rawPubId))
+              ? rawPubId
               : dataSources[0]?.id
+          const ds = effId ? dataSources.find((d) => d.id === effId) : undefined
           const tbls = effId ? resolvedTablesBySourceId.get(effId) : undefined
-          const t = (typeof cd.publicTableId === "string" ? tbls?.find((x) => x.id === cd.publicTableId) : undefined) ?? tbls?.[0]
+          const pubTableId = typeof cd.publicTableId === "string" ? cd.publicTableId : undefined
+          const t =
+            (tbls?.length ? findResolvedTableByIdOrName(tbls, pubTableId, ds) : undefined) ??
+            (ds ? findResolvedTableByIdOrName(resolveStaticSourceTables(ds), pubTableId, ds) : undefined)
           if (t?.rows?.length) {
             defaultStateRows = t.rows
             break
@@ -97,7 +112,10 @@ export function useBoardRuntimeResolution(params: UseBoardRuntimeResolutionParam
       }
     }
     if (defaultStateRows.length === 0 && dataSources[0]) {
-      defaultStateRows = resolvedTablesBySourceId.get(dataSources[0].id)?.[0]?.rows ?? (dataSources[0].tables?.[0]?.rows as Row[] | undefined) ?? []
+      defaultStateRows =
+        resolvedTablesBySourceId.get(dataSources[0].id)?.[0]?.rows ??
+        resolveStaticSourceTables(dataSources[0])[0]?.rows ??
+        []
     }
 
     const effectiveBoardStateId =
@@ -109,61 +127,140 @@ export function useBoardRuntimeResolution(params: UseBoardRuntimeResolutionParam
             conditionContext,
           ) ?? manualBoardStateId
 
-    const resolvedBoards: ProjectBoard[] = boards.map((b) => {
-      const baseCuboids = (b.scene.cuboids ?? []) as EditableLayer[]
-      const nextCuboids = baseCuboids.map((layer) => {
-        const layerRows = extractLayerRowsForStateEval(
-          layer,
-          defaultStateRows,
-          dataSources,
-          resolvedTablesBySourceId,
-        )
-        const layerStateId = resolveLayerEffectiveStateId({
+    const linkedByLayer: Record<string, number[]> = {}
+    const resolveSceneLayers = (baseCuboids: EditableLayer[]): EditableLayer[] =>
+      baseCuboids.map((layer) => {
+        const res = resolveLayerWithStateAndHydration({
           layer,
           boardStateId: effectiveBoardStateId,
           manualLayerStateId: layerStateOverrides[layer.id],
-          conditionContext,
-          rows: layerRows,
-        })
-
-        let nextLayer = layer
-        if (layer.chart) {
-          const resolvedChart = resolveLayerChartState(layer, {
-            dataSources: dataSources as DataSourceDef[],
-            resolvedTablesBySourceId,
-            dataConditions: dataConditions as DataConditionDef[],
-            projectParams: projectParams as ProjectParamItem[],
-            linkageSelections: linkageSelections as ActiveLinkageSelection[],
-            allLayers: baseCuboids,
-            rowCarouselTick,
-          })
-          nextLayer = { ...layer, chart: resolvedChart.chartState }
-        } else if (layer.category === "map") {
-          nextLayer = hydrateWhaleMap2dLayerData(layer, {
-            dataSources,
-            resolvedTablesBySourceId,
-            linkageSelections,
-            conditionContext,
-          })
-        } else {
-          nextLayer = resolveLinkedImageLayer(
-            layer,
-            linkageSelections,
-            baseCuboids,
-            dataSources,
-            resolvedTablesBySourceId,
-          )
-        }
-
-        const withState = resolveStateLayer(nextLayer, layerStateId)
-        return evaluateOptionRoleOverrides(withState, {
+          defaultStateRows,
           dataSources,
           resolvedTablesBySourceId,
-          dataConditions,
           conditionContext,
-          layerRows,
+          hydrateLayer: (stateLayer) => {
+            if (stateLayer.chart) {
+              const resolvedChart = resolveLayerChartState(stateLayer, {
+                dataSources: dataSources as DataSourceDef[],
+                resolvedTablesBySourceId,
+                dataConditions: dataConditions as DataConditionDef[],
+                projectParams: projectParams as ProjectParamItem[],
+                linkageSelections: linkageSelections as ActiveLinkageSelection[],
+                allLayers: baseCuboids,
+                rowCarouselTick,
+              })
+              return {
+                layer: { ...stateLayer, chart: resolvedChart.chartState },
+                effectiveRows: resolvedChart.resolvedRows,
+                alreadyFiltered: true,
+                missingRequiredSlots: resolvedChart.missingRequiredSlots,
+                linked: resolvedChart.linked,
+              }
+            }
+            if (stateLayer.category === "map") {
+              const mapCtx = {
+                dataSources,
+                resolvedTablesBySourceId,
+                linkageSelections,
+                conditionContext,
+              }
+              const mapHydrated = hydrateWhaleMap2dLayerData(stateLayer, mapCtx)
+              const mapBindings = readWhaleMap2dConfig(mapHydrated).dataBindings
+              const hasMapBindings = Boolean(
+                mapBindings &&
+                  Object.values(mapBindings).some((v) => typeof v === "string" && v.trim().length > 0),
+              )
+              if (hasMapBindings) {
+                return {
+                  layer: mapHydrated,
+                  effectiveRows: extractWhaleMap2dEffectiveRows(mapHydrated, mapCtx),
+                  alreadyFiltered: true,
+                }
+              }
+              const rawRows = extractLayerRowsForStateEval(
+                mapHydrated,
+                defaultStateRows,
+                dataSources,
+                resolvedTablesBySourceId,
+              )
+              const filteredRows = applyWidgetConfigRowFilter(mapHydrated, rawRows, {
+                dataSources,
+                resolvedTablesBySourceId,
+                dataConditions,
+                conditionContext,
+              })
+              return {
+                layer: mapHydrated,
+                effectiveRows: [...filteredRows],
+                alreadyFiltered: true,
+              }
+            }
+            const withKitData = stateLayer.kit
+              ? hydrateKitLayerPublicData(stateLayer, dataSources, resolvedTablesBySourceId, conditionContext)
+              : stateLayer
+            const withLinkedImg = resolveLinkedImageLayer(
+              withKitData,
+              linkageSelections,
+              baseCuboids,
+              dataSources,
+              resolvedTablesBySourceId,
+            )
+            const hydrated = resolveLinkedTableLayer(withLinkedImg, linkageSelections, baseCuboids)
+            const rawRows = extractLayerRowsForStateEval(
+              hydrated,
+              defaultStateRows,
+              dataSources,
+              resolvedTablesBySourceId,
+            )
+            const { rows: linkageFilteredRows } = filterNonChartRowsByLinkage(
+              hydrated,
+              rawRows,
+              linkageSelections,
+              baseCuboids,
+            )
+            const filteredRows = applyWidgetConfigRowFilter(hydrated, linkageFilteredRows, {
+              dataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              conditionContext,
+            })
+            return {
+              layer: hydrated,
+              effectiveRows: [...filteredRows],
+              alreadyFiltered: true,
+            }
+          },
+          evaluateOptionRoles: (hydratedLayer, effectiveRows, alreadyFiltered, layerConditionContext) =>
+            evaluateOptionRoleOverrides(hydratedLayer, {
+              dataSources,
+              resolvedTablesBySourceId,
+              dataConditions,
+              conditionContext: layerConditionContext,
+              layerRows: effectiveRows,
+              layerRowsAlreadyFiltered: alreadyFiltered,
+            }),
         })
+        if (res.linked && res.linked.length > 0) {
+          linkedByLayer[layer.id] = res.linked
+        }
+        return res.layer
       })
+
+    const resolvedBoards: ProjectBoard[] = boards.map((b) => {
+      const baseCuboids = (b.scene.cuboids ?? []) as EditableLayer[]
+      const nextCuboids = resolveSceneLayers(baseCuboids)
+      const resolvedForeboard = b.scene.foreboard
+        ? {
+            ...b.scene.foreboard,
+            cuboids: resolveSceneLayers((b.scene.foreboard.cuboids ?? []) as EditableLayer[]),
+          }
+        : b.scene.foreboard
+      const resolvedBackboard = b.scene.backboard
+        ? {
+            ...b.scene.backboard,
+            cuboids: resolveSceneLayers((b.scene.backboard.cuboids ?? []) as EditableLayer[]),
+          }
+        : b.scene.backboard
 
       const baseSettings = { ...DEFAULT_BOARD_SETTINGS, ...b.scene.settings }
       const boardView = resolveBoardStateView(
@@ -173,9 +270,40 @@ export function useBoardRuntimeResolution(params: UseBoardRuntimeResolutionParam
         boardStateOverrides[b.id],
       )
 
+      const resolveSubTwinBindings = (
+        subScene: EditableScene | null | undefined,
+      ): EditableScene | null | undefined => {
+        if (!subScene || !boardHasTwinBindings(subScene)) return subScene
+        const subTwin = resolveSceneWithTwinDataBindings(subScene, {
+          dataSources: dataSources as DataSourceDef[],
+          resolvedTablesBySourceId,
+          dataConditions: dataConditions as DataConditionDef[],
+          projectParams: projectParams as ProjectParamItem[],
+          linkageSelections: linkageSelections as ActiveLinkageSelection[],
+          allLayers: (subScene.cuboids ?? []) as EditableLayer[],
+        })
+        for (const [k, v] of subTwin.boundRowsByNode) {
+          mergedRows.set(k, v)
+        }
+        return subTwin.scene
+      }
+
+      const resolvedForeboardWithTwin = resolveSubTwinBindings(
+        resolvedForeboard as EditableScene | null | undefined,
+      )
+      const resolvedBackboardWithTwin = resolveSubTwinBindings(
+        resolvedBackboard as EditableScene | null | undefined,
+      )
+
       const sceneWithLayers: EditableScene = {
         ...(b.scene as EditableScene),
         ...(boardView.background !== undefined ? { background: boardView.background } : {}),
+        ...(resolvedForeboardWithTwin !== undefined
+          ? { foreboard: resolvedForeboardWithTwin as ProjectBoard["scene"]["foreboard"] }
+          : {}),
+        ...(resolvedBackboardWithTwin !== undefined
+          ? { backboard: resolvedBackboardWithTwin as ProjectBoard["scene"]["backboard"] }
+          : {}),
         settings: boardView.settings,
         cuboids: nextCuboids,
       }
@@ -202,6 +330,7 @@ export function useBoardRuntimeResolution(params: UseBoardRuntimeResolutionParam
       boundRowsByNode: mergedRows,
       effectiveBoardStateId,
       conditionContext,
+      linkedByLayer: new Map(Object.entries(linkedByLayer)),
     }
   }, [
     boardStateOverrides,

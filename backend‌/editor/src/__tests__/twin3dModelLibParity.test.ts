@@ -48,12 +48,11 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   DEFAULT_BOARD_SETTINGS,
-  TWIN_3D_PRESETS,
   createDefaultTwinScene,
-  getTwin3DTertiaryTags,
   type EditableScene,
   type Twin3DPreset,
 } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS, getTwin3DTertiaryTags } from "@/lib/twin3dCatalog"
 import {
   MODEL_LIB_CATEGORY_BY_SLUG,
   buildModelLibPresetsFromManifest,

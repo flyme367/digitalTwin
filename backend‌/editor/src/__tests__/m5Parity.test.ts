@@ -1252,14 +1252,14 @@ test("M5 6: Zero React/shadcn/Vite in publish runtime + cache-busters preserved"
     path.resolve(process.cwd(), "backend\u200c/publish/site/index.html"),
     "utf8",
   )
-  assert.ok(indexHtml.includes("./style.css?v=m5-1"))
-  assert.ok(indexHtml.includes("./main.js?v=m5-8"))
+  assert.ok(indexHtml.includes("./style.css?v=m5-2"))
+  assert.ok(indexHtml.includes("./main.js?v=m5-13"))
 
   const mainJs = fs.readFileSync(
     path.resolve(process.cwd(), "backend\u200c/publish/site/main.js"),
     "utf8",
   )
-  assert.ok(mainJs.includes("./charts.js?v=m5-9"))
+  assert.ok(mainJs.includes("./charts.js?v=m5-12"))
 
   const publishedBoardSrc = fs.readFileSync(
     path.resolve(process.cwd(), "backend\u200c/editor/src/charts/publishedBoard.ts"),
@@ -1271,7 +1271,7 @@ test("M5 6: Zero React/shadcn/Vite in publish runtime + cache-busters preserved"
     path.resolve(process.cwd(), "backend\u200c/editor/src/charts/renderer.ts"),
     "utf8",
   )
-  assert.ok(rendererSrc.includes("?chart=14"))
+  assert.equal(rendererSrc.includes("digitaltwin_charts"), false)
   const canvasSrc = fs.readFileSync(
     path.resolve(process.cwd(), "backend\u200c/editor/src/components/SceneCanvas.tsx"),
     "utf8",
@@ -1281,7 +1281,7 @@ test("M5 6: Zero React/shadcn/Vite in publish runtime + cache-busters preserved"
     path.resolve(process.cwd(), "backend\u200c/editor/src/lib/twinRenderer.ts"),
     "utf8",
   )
-  assert.ok(twinSrc.includes("?twin=29"))
+  assert.ok(twinSrc.includes("?twin=33"))
 })
 
 test("M5 7: click tBarScripts (setOption, Element.hide/switchState, cross-layer setOption) & getFullData() on public-source charts", async () => {

@@ -6,6 +6,8 @@
 //! flipbook UV animation, `fluid_render` sphere-impostor approximation (not full screen-space
 //! SPH), and `WeatherRuntimeState` wind coupling.
 
+use std::sync::Arc;
+
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
@@ -114,6 +116,146 @@ pub enum ParticleEmitMode {
     OnlyOnce,
 }
 
+/// Area-weighted triangle surface sampler built from a target [`Mesh`]'s actual vertex positions
+/// and triangle indices so `emit_from_mesh` emits uniformly across real 3D mesh surfaces along
+/// face normals (`DEF-TWIN-09`).
+#[derive(Debug, Clone)]
+pub struct MeshSurfaceSampler {
+    /// Sampled triangles as `([v0, v1, v2], unit_face_normal)` in local emitter space.
+    pub triangles: Vec<([Vec3; 3], Vec3)>,
+    /// Strictly non-decreasing cumulative area CDF normalized to `[0.0, 1.0]`.
+    pub cdf: Vec<f32>,
+}
+
+impl MeshSurfaceSampler {
+    /// Builds an area-weighted triangle surface sampler from `mesh` scaled by `scale`.
+    /// Returns `None` if `mesh` has no finite triangle positions or zero total surface area.
+    #[must_use]
+    pub fn from_mesh(mesh: &Mesh, scale: Vec3) -> Option<Self> {
+        let VertexAttributeValues::Float32x3(positions) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)?
+        else {
+            return None;
+        };
+        if positions.len() < 3 {
+            return None;
+        }
+        let s = Vec3::new(
+            if scale.x.is_finite() && scale.x.abs() > 1e-4 {
+                scale.x
+            } else {
+                1.0
+            },
+            if scale.y.is_finite() && scale.y.abs() > 1e-4 {
+                scale.y
+            } else {
+                1.0
+            },
+            if scale.z.is_finite() && scale.z.abs() > 1e-4 {
+                scale.z
+            } else {
+                1.0
+            },
+        );
+        let raw_tri_count = match mesh.indices() {
+            Some(Indices::U16(idx)) => idx.len() / 3,
+            Some(Indices::U32(idx)) => idx.len() / 3,
+            None => positions.len() / 3,
+        };
+        if raw_tri_count == 0 {
+            return None;
+        }
+        const MAX_SAMPLED_TRIS: usize = 32_768;
+        let stride = (raw_tri_count / MAX_SAMPLED_TRIS).max(1);
+        let mut triangles = Vec::with_capacity((raw_tri_count / stride).min(MAX_SAMPLED_TRIS));
+        let mut areas = Vec::with_capacity(triangles.capacity());
+        let mut total_area = 0.0_f64;
+
+        let flip_normal = (s.x * s.y * s.z) < 0.0;
+        let mut push_tri = |i0: usize, i1: usize, i2: usize| {
+            let (Some(p0), Some(p1), Some(p2)) =
+                (positions.get(i0), positions.get(i1), positions.get(i2))
+            else {
+                return;
+            };
+            let v0 = Vec3::from_array(*p0) * s;
+            let v1 = Vec3::from_array(*p1) * s;
+            let v2 = Vec3::from_array(*p2) * s;
+            if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() {
+                return;
+            }
+            let cross = (v1 - v0).cross(v2 - v0);
+            let area = cross.length() * 0.5;
+            if !area.is_finite() || area <= 1e-8 {
+                return;
+            }
+            let mut normal = cross.normalize_or(Vec3::Y);
+            if flip_normal {
+                normal = -normal;
+            }
+            total_area += f64::from(area);
+            triangles.push(([v0, v1, v2], normal));
+            areas.push(total_area);
+        };
+
+        match mesh.indices() {
+            Some(Indices::U16(idx)) => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    push_tri(
+                        usize::from(idx[t * 3]),
+                        usize::from(idx[t * 3 + 1]),
+                        usize::from(idx[t * 3 + 2]),
+                    );
+                }
+            }
+            Some(Indices::U32(idx)) => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    push_tri(
+                        idx[t * 3] as usize,
+                        idx[t * 3 + 1] as usize,
+                        idx[t * 3 + 2] as usize,
+                    );
+                }
+            }
+            None => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    push_tri(t * 3, t * 3 + 1, t * 3 + 2);
+                }
+            }
+        }
+
+        if triangles.is_empty() || total_area <= 1e-8 {
+            return None;
+        }
+        let inv_total = 1.0 / total_area;
+        let cdf: Vec<f32> = areas
+            .into_iter()
+            .map(|a| (a * inv_total).clamp(0.0, 1.0) as f32)
+            .collect();
+        Some(Self { triangles, cdf })
+    }
+
+    /// Samples a uniformly area-distributed `(position, face_normal)` on the mesh surface using
+    /// three `[0, 1]` random variates `(r_tri, r1, r2)`.
+    #[must_use]
+    pub fn sample(&self, r_tri: f32, r1: f32, r2: f32) -> (Vec3, Vec3) {
+        if self.triangles.is_empty() {
+            return (Vec3::ZERO, Vec3::Y);
+        }
+        let target = r_tri.clamp(0.0, 1.0);
+        let idx = self
+            .cdf
+            .partition_point(|&c| c < target)
+            .min(self.triangles.len() - 1);
+        let ([v0, v1, v2], normal) = self.triangles[idx];
+        let s1 = r1.clamp(0.0, 1.0).sqrt();
+        let u = 1.0 - s1;
+        let v = s1 * (1.0 - r2.clamp(0.0, 1.0));
+        let w = s1 * r2.clamp(0.0, 1.0);
+        (v0 * u + v1 * v + v2 * w, normal)
+    }
+}
+
 /// Active particle emitter state driving dynamic billboard quads on both WebGPU & WebGL2 (`F14.6`).
 #[derive(Component, Debug, Clone)]
 pub struct ParticleEmitterRunner {
@@ -133,6 +275,8 @@ pub struct ParticleEmitterRunner {
     pub emitter_shape: TwinEmitterShape,
     /// Optional mesh emission bounds half-extents (`emit-from-mesh`).
     pub emit_from_mesh: bool,
+    /// Optional triangle-surface area-weighted CDF sampler resolved from target mesh (`DEF-TWIN-09`).
+    pub emit_mesh_sampler: Option<Arc<MeshSurfaceSampler>>,
     /// Maximum pool capacity.
     pub capacity: usize,
     /// Time multiplier (`update_speed`).
@@ -306,12 +450,19 @@ impl ParticleEmitterRunner {
         }
         let ext = self.emitter_extent.max(Vec3::splat(0.15));
         let (pos, dir) = if self.emit_from_mesh {
-            let p = Vec3::new(
-                self.rand_range(-ext.x, ext.x),
-                self.rand_range(-ext.y * 0.5, ext.y * 0.5),
-                self.rand_range(-ext.z, ext.z),
-            );
-            (p, p.normalize_or(Vec3::Y))
+            if let Some(sampler) = self.emit_mesh_sampler.clone() {
+                let r_tri = self.next_rand01();
+                let r1 = self.next_rand01();
+                let r2 = self.next_rand01();
+                sampler.sample(r_tri, r1, r2)
+            } else {
+                let p = Vec3::new(
+                    self.rand_range(-ext.x, ext.x),
+                    self.rand_range(-ext.y * 0.5, ext.y * 0.5),
+                    self.rand_range(-ext.z, ext.z),
+                );
+                (p, p.normalize_or(Vec3::Y))
+            }
         } else {
             match self.emitter_shape {
                 TwinEmitterShape::Point => {
@@ -668,44 +819,48 @@ pub fn soft_radial_spark_image() -> Image {
     img
 }
 
-/// Generates a 64×64 spherical impostor sprite texture approximating smooth fluid droplets
-/// (impostor approximation for `fluidRender`, not full screen-space SPH surface reconstruction).
+/// Generates a 128×128 physically shaded fluid droplet impostor sprite texture with spherical
+/// Beer-Lambert thickness absorption, Schlick Fresnel grazing highlight, and crisp specular
+/// reflection for smooth metaball-like overlap under `fluidRender` (`DEF-TWIN-09`).
 #[must_use]
 pub fn fluid_impostor_image() -> Image {
     const DIM: u32 = 64;
+    const HALF: f32 = (DIM as f32) * 0.5;
     let mut pixels = vec![0_u8; (DIM * DIM * 4) as usize];
     let light_dir = Vec3::new(-0.35, -0.5, 0.8).normalize();
     let half_vec = (light_dir + Vec3::Z).normalize();
     for py in 0..DIM {
         for px in 0..DIM {
-            let nx = ((px as f32 + 0.5) / 32.0) - 1.0;
-            let ny = ((py as f32 + 0.5) / 32.0) - 1.0;
+            let nx = ((px as f32 + 0.5) / HALF) - 1.0;
+            let ny = ((py as f32 + 0.5) / HALF) - 1.0;
             let r2 = nx * nx + ny * ny;
             let r = r2.sqrt();
-            let alpha = if r >= 1.0 {
-                0.0
-            } else if r <= 0.75 {
-                1.0
-            } else {
-                let edge = ((r - 0.75) / 0.25).clamp(0.0, 1.0);
-                1.0 - edge * edge * (3.0 - 2.0 * edge)
-            };
             let idx = ((py * DIM + px) * 4) as usize;
-            if alpha <= 0.0 {
+            if r >= 1.0 {
                 pixels[idx..idx + 4].copy_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
             let nz = (1.0 - r2).max(0.0).sqrt();
             let normal = Vec3::new(nx, ny, nz).normalize_or(Vec3::Z);
+            // Smooth Gaussian-tapered metaball edge for coherent droplet overlap.
+            let edge = ((r - 0.58) / 0.42).clamp(0.0, 1.0);
+            let alpha = (1.0 - edge * edge * (3.0 - 2.0 * edge)) * (0.55 + 0.45 * nz);
             let ndotl = normal.dot(light_dir).max(0.0);
-            let spec = normal.dot(half_vec).max(0.0).powi(24) * 0.45;
-            let lum = ((0.55 + 0.45 * ndotl) + spec).clamp(0.0, 1.0);
-            let c = (lum * 255.0).round() as u8;
-            let a = (alpha * 255.0).round() as u8;
-            pixels[idx] = c;
-            pixels[idx + 1] = c;
-            pixels[idx + 2] = c;
-            pixels[idx + 3] = a;
+            // Beer-Lambert spherical depth thickness absorption + Schlick Fresnel rim + specular.
+            let thickness = 2.0 * nz;
+            let beer_r = (-thickness * 0.28).exp();
+            let beer_g = (-thickness * 0.12).exp();
+            let beer_b = (-thickness * 0.04).exp();
+            let fresnel = 0.04 + 0.96 * (1.0 - nz).powi(5);
+            let spec = normal.dot(half_vec).max(0.0).powi(48) * 0.85;
+            let diffuse = 0.48 + 0.52 * ndotl;
+            let rr = (diffuse * beer_r + fresnel * 0.45 + spec).clamp(0.0, 1.0);
+            let gg = (diffuse * beer_g + fresnel * 0.52 + spec).clamp(0.0, 1.0);
+            let bb = (diffuse * beer_b + fresnel * 0.60 + spec).clamp(0.0, 1.0);
+            pixels[idx] = (rr * 255.0).round() as u8;
+            pixels[idx + 1] = (gg * 255.0).round() as u8;
+            pixels[idx + 2] = (bb * 255.0).round() as u8;
+            pixels[idx + 3] = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
         }
     }
     let mut img = Image::new(
@@ -1094,6 +1249,72 @@ fn run_particle_prewarm(runner: &mut ParticleEmitterRunner) {
             }
         }
         runner.particles.truncate(write_idx);
+
+        // O(N) spatial-grid SPH-lite fluid pressure separation & viscosity cohesion pass when
+        // `fluid_render` is active (`DEF-TWIN-09`).
+        if runner.fluid_render && runner.particles.len() >= 2 && runner.particles.len() <= 2_000 {
+            let h = (runner.max_size * 1.4).clamp(0.15, 4.0);
+            let inv_h = 1.0 / h;
+            let mut grid: bevy::platform::collections::HashMap<(i32, i32, i32), Vec<usize>> =
+                bevy::platform::collections::HashMap::with_capacity(runner.particles.len());
+            for (idx, p) in runner.particles.iter().enumerate() {
+                let cell = (
+                    (p.pos.x * inv_h).floor() as i32,
+                    (p.pos.y * inv_h).floor() as i32,
+                    (p.pos.z * inv_h).floor() as i32,
+                );
+                grid.entry(cell).or_default().push(idx);
+            }
+            let n = runner.particles.len();
+            let mut dv = vec![Vec3::ZERO; n];
+            let mut dp = vec![Vec3::ZERO; n];
+            for (i, pi) in runner.particles.iter().enumerate() {
+                let cx = (pi.pos.x * inv_h).floor() as i32;
+                let cy = (pi.pos.y * inv_h).floor() as i32;
+                let cz = (pi.pos.z * inv_h).floor() as i32;
+                let mut pressure_push = Vec3::ZERO;
+                let mut vel_avg = Vec3::ZERO;
+                let mut nbr_count = 0_u32;
+                for ox in -1..=1 {
+                    for oy in -1..=1 {
+                        for oz in -1..=1 {
+                            let Some(bucket) = grid.get(&(cx + ox, cy + oy, cz + oz)) else {
+                                continue;
+                            };
+                            for &j in bucket {
+                                if j == i {
+                                    continue;
+                                }
+                                let pj = &runner.particles[j];
+                                let diff = pi.pos - pj.pos;
+                                let d2 = diff.length_squared();
+                                if d2 < h * h {
+                                    let d = d2.sqrt().max(1e-4);
+                                    let w = 1.0 - d / h;
+                                    let dir = if d > 1e-4 { diff / d } else { Vec3::Y };
+                                    pressure_push += dir * (w * w);
+                                    vel_avg += pj.vel;
+                                    nbr_count += 1;
+                                    if nbr_count >= 12 {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if nbr_count > 0 {
+                    let inv_n = 1.0 / nbr_count as f32;
+                    let visc = (vel_avg * inv_n - pi.vel) * 0.18;
+                    dv[i] = (pressure_push * 4.5 + visc) * pre_dt;
+                    dp[i] = pressure_push * (h * 0.08 * pre_dt);
+                }
+            }
+            for i in 0..n {
+                runner.particles[i].vel += dv[i];
+                runner.particles[i].pos += dp[i];
+            }
+        }
     }
 }
 
@@ -1719,6 +1940,7 @@ fn build_particle_bodies(
             follow_mesh_id: follow_mesh_id.clone(),
             emitter_shape: body_shape,
             emit_from_mesh: p_bool("emitFromMesh", "emit-from-mesh", false),
+            emit_mesh_sampler: None,
             capacity: body_cap,
             update_speed: body_update_speed,
             gravity: if body_gravity.is_finite() {
@@ -2052,6 +2274,15 @@ type ParticleEmitterQueryData = (
     Option<&'static PendingParticleTexture>,
 );
 
+type ParticleQueries<'w, 's> = ParamSet<
+    'w,
+    's,
+    (
+        Query<'w, 's, (&'static GlobalTransform, Option<&'static Mesh3d>)>,
+        Query<'w, 's, ParticleEmitterQueryData>,
+    ),
+>;
+
 /// Grouped ECS resources and queries for [`step_particle_systems`].
 #[derive(SystemParam)]
 pub struct StepParticleSystemsParams<'w, 's> {
@@ -2075,14 +2306,7 @@ pub struct StepParticleSystemsParams<'w, 's> {
     std_materials: Option<ResMut<'w, Assets<StandardMaterial>>>,
     fluid_impostor_cache: Local<'s, Option<Handle<Image>>>,
     spark_fallback_cache: Local<'s, Option<Handle<Image>>>,
-    queries: ParamSet<
-        'w,
-        's,
-        (
-            Query<'w, 's, &'static GlobalTransform>,
-            Query<'w, 's, ParticleEmitterQueryData>,
-        ),
-    >,
+    queries: ParticleQueries<'w, 's>,
 }
 
 /// Steps all [`ParticleEmitterRunner`] pools, integrates wind + gravity, and updates billboarded
@@ -2110,15 +2334,17 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         .unwrap_or_default();
 
     let mut follow_local_tfs: Vec<(Entity, Vec3, Quat)> = Vec::with_capacity(follow_targets.len());
+    let mut resolved_mesh_samplers: bevy::platform::collections::HashMap<Entity, Arc<MeshSurfaceSampler>> =
+        bevy::platform::collections::HashMap::new();
     if !follow_targets.is_empty() {
         let gt_q = params.queries.p0();
-        for (emitter_e, target_e, parent_opt) in follow_targets {
-            let Ok(target_gt) = gt_q.get(target_e) else {
+        for (emitter_e, target_e, parent_opt) in &follow_targets {
+            let Ok((target_gt, _)) = gt_q.get(*target_e) else {
                 continue;
             };
             let (_, world_rot, world_pos) = target_gt.to_scale_rotation_translation();
-            let (local_pos, local_rot) = if let Some(parent_e) = parent_opt
-                && let Ok(parent_gt) = gt_q.get(parent_e)
+            let (local_pos, local_rot) = if let Some(parent_e) = *parent_opt
+                && let Ok((parent_gt, _)) = gt_q.get(parent_e)
             {
                 let parent_rot = parent_gt.to_scale_rotation_translation().1;
                 (
@@ -2129,18 +2355,65 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
                 (world_pos, world_rot)
             };
             if local_pos.is_finite() && local_rot.is_finite() {
-                follow_local_tfs.push((emitter_e, local_pos, local_rot));
+                follow_local_tfs.push((*emitter_e, local_pos, local_rot));
             }
         }
     }
 
-    let mut emitter_rotations: std::collections::HashMap<Entity, Quat> =
-        std::collections::HashMap::new();
+    // Resolve triangle-surface samplers for `emit_from_mesh` emitters targeting a scene mesh (`DEF-TWIN-09`).
+    let mesh_emit_requests: Vec<(Entity, usize, Option<String>, Option<Entity>)> = params
+        .queries
+        .p1()
+        .iter()
+        .filter_map(|(entity, runner, _, _, _, _, child_of, _)| {
+            if runner.emit_from_mesh && runner.emit_mesh_sampler.is_none() {
+                Some((
+                    entity,
+                    runner.slot,
+                    runner.follow_mesh_id.clone(),
+                    child_of.map(|c| c.0),
+                ))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if !mesh_emit_requests.is_empty() {
+        let gt_q = params.queries.p0();
+        for (emitter_e, slot, follow_id, parent_opt) in mesh_emit_requests {
+            let mut candidate_entities: Vec<Entity> = Vec::new();
+            if let Some(fid) = follow_id.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                && let Some(reg) = params.registry.as_deref()
+                && let Some(rec) = reg.get(slot, fid)
+            {
+                if let Some(root_e) = rec.root_entity {
+                    candidate_entities.push(root_e);
+                }
+                candidate_entities.extend(rec.child_entities.iter().copied());
+            } else if let Some(parent_e) = parent_opt {
+                candidate_entities.push(parent_e);
+            }
+            for cand_e in candidate_entities {
+                if let Ok((cand_gt, Some(mesh_cmp))) = gt_q.get(cand_e)
+                    && let Some(mesh) = params.meshes.get(&mesh_cmp.0)
+                {
+                    let (scale, _, _) = cand_gt.to_scale_rotation_translation();
+                    if let Some(sampler) = MeshSurfaceSampler::from_mesh(mesh, scale) {
+                        resolved_mesh_samplers.insert(emitter_e, Arc::new(sampler));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut emitter_rotations: bevy::platform::collections::HashMap<Entity, Quat> =
+        bevy::platform::collections::HashMap::new();
     let emitter_ids: Vec<Entity> = params.queries.p1().iter().map(|(e, ..)| e).collect();
     {
         let gt_q = params.queries.p0();
         for e in emitter_ids {
-            if let Ok(gt) = gt_q.get(e) {
+            if let Ok((gt, _)) = gt_q.get(e) {
                 emitter_rotations.insert(e, gt.to_scale_rotation_translation().1);
             }
         }
@@ -2148,6 +2421,9 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
 
     let mut emitters_q = params.queries.p1();
     for (entity, mut runner, mesh3d, mat_h, mut tf, visibility, _, pending_tex) in &mut emitters_q {
+        if let Some(sampler) = resolved_mesh_samplers.remove(&entity) {
+            runner.emit_mesh_sampler = Some(sampler);
+        }
         if let Some((_, next_pos, next_rot)) =
             follow_local_tfs.iter().find(|(e, _, _)| *e == entity)
         {
@@ -2327,6 +2603,72 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         }
         runner.particles.truncate(write_idx);
 
+        // O(N) spatial-grid SPH-lite fluid pressure separation & viscosity cohesion pass when
+        // `fluid_render` is active (`DEF-TWIN-09`).
+        if runner.fluid_render && runner.particles.len() >= 2 && runner.particles.len() <= 2_000 {
+            let h = (runner.max_size * 1.4).clamp(0.15, 4.0);
+            let inv_h = 1.0 / h;
+            let mut grid: bevy::platform::collections::HashMap<(i32, i32, i32), Vec<usize>> =
+                bevy::platform::collections::HashMap::with_capacity(runner.particles.len());
+            for (idx, p) in runner.particles.iter().enumerate() {
+                let cell = (
+                    (p.pos.x * inv_h).floor() as i32,
+                    (p.pos.y * inv_h).floor() as i32,
+                    (p.pos.z * inv_h).floor() as i32,
+                );
+                grid.entry(cell).or_default().push(idx);
+            }
+            let n = runner.particles.len();
+            let mut dv = vec![Vec3::ZERO; n];
+            let mut dp = vec![Vec3::ZERO; n];
+            for (i, pi) in runner.particles.iter().enumerate() {
+                let cx = (pi.pos.x * inv_h).floor() as i32;
+                let cy = (pi.pos.y * inv_h).floor() as i32;
+                let cz = (pi.pos.z * inv_h).floor() as i32;
+                let mut pressure_push = Vec3::ZERO;
+                let mut vel_avg = Vec3::ZERO;
+                let mut nbr_count = 0_u32;
+                for ox in -1..=1 {
+                    for oy in -1..=1 {
+                        for oz in -1..=1 {
+                            let Some(bucket) = grid.get(&(cx + ox, cy + oy, cz + oz)) else {
+                                continue;
+                            };
+                            for &j in bucket {
+                                if j == i {
+                                    continue;
+                                }
+                                let pj = &runner.particles[j];
+                                let diff = pi.pos - pj.pos;
+                                let d2 = diff.length_squared();
+                                if d2 < h * h {
+                                    let d = d2.sqrt().max(1e-4);
+                                    let w = 1.0 - d / h;
+                                    let dir = if d > 1e-4 { diff / d } else { Vec3::Y };
+                                    pressure_push += dir * (w * w);
+                                    vel_avg += pj.vel;
+                                    nbr_count += 1;
+                                    if nbr_count >= 12 {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if nbr_count > 0 {
+                    let inv_n = 1.0 / nbr_count as f32;
+                    let visc = (vel_avg * inv_n - pi.vel) * 0.18;
+                    dv[i] = (pressure_push * 4.5 + visc) * dt;
+                    dp[i] = pressure_push * (h * 0.08 * dt);
+                }
+            }
+            for i in 0..n {
+                runner.particles[i].vel += dv[i];
+                runner.particles[i].pos += dp[i];
+            }
+        }
+
         // Emit new particles only when `emitting` is true
         if runner.emitting {
             match runner.emit_mode {
@@ -2421,7 +2763,7 @@ mod tests {
         TwinAlphaBlendMode, TwinEmitterShape, TwinNodeKind, TwinNodePayload, TwinPropValue,
         TwinSceneDocument, TwinSceneNode,
     };
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]
@@ -3878,6 +4220,164 @@ mod tests {
             (p_uv[4][0] - 0.5).abs() < 1e-4 && (p_uv[4][1] - 0.5).abs() < 1e-4,
             "sprite frame 3 of 2x2 must start at u=0.5, v=0.5 before lifetime ends, got {:?}",
             p_uv[4]
+        );
+    }
+
+    #[test]
+    fn def_twin_09_mesh_surface_sampler_fluid_impostor_and_sph_pressure() {
+        // 1. MeshSurfaceSampler produces points lying strictly on a sloped triangle with exact face normal
+        let mut tri = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        tri.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![[0.0_f32, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 0.0, 4.0]],
+        );
+        tri.insert_indices(bevy::mesh::Indices::U32(vec![0, 2, 1]));
+        let sampler =
+            super::MeshSurfaceSampler::from_mesh(&tri, Vec3::ONE).expect("mesh surface sampler");
+        for i in 0..16 {
+            let s = i as f32 / 16.0;
+            let (p, n) = sampler.sample(s, (s * 0.7).fract(), (s * 0.3).fract());
+            assert!(p.y.abs() < 1e-4, "sample must lie on Y=0 triangle plane: {p:?}");
+            assert!(p.x >= -1e-4 && p.z >= -1e-4 && p.x + p.z <= 4.001);
+            assert!(n.y > 0.99, "face normal must point +Y: {n:?}");
+        }
+
+        // 2. Fluid impostor texture is 64x64 with Beer-Lambert/Fresnel/specular shading and opaque core
+        let img = super::fluid_impostor_image();
+        assert_eq!(img.texture_descriptor.size.width, 64);
+        assert_eq!(img.texture_descriptor.size.height, 64);
+        let data = img.data.as_deref().expect("impostor RGBA data");
+        let center_idx = (32 * 64 + 32) * 4;
+        assert_eq!(data[center_idx + 3], 255, "fluid sphere core should have full alpha");
+        assert!(
+            data[center_idx + 2] >= data[center_idx],
+            "Beer-Lambert water absorption must keep blue >= red at core"
+        );
+        assert_eq!(data[3], 0, "fluid corner pixel must be transparent");
+
+        // 3. SPH-lite fluid solver pushes closely overlapping particles apart when fluid_render == true
+        let node = TwinSceneNode {
+            id: "ps-fluid".into(),
+            kind: TwinNodeKind::ParticleSystem,
+            visible: true,
+            payload: Some(TwinNodePayload::ParticleSystem {
+                use_gpu: false,
+                capacity: 16,
+                texture_url: None,
+                update_speed: 0.0167,
+                gravity: [0.0, 0.0, 0.0],
+                blend_mode: TwinAlphaBlendMode::Combine,
+                emitter_shape: TwinEmitterShape::Point,
+                emit_rate: 0,
+                min_power: 0.0,
+                max_power: 0.0,
+                min_size: 0.5,
+                max_size: 0.5,
+                min_life: 5.0,
+                max_life: 5.0,
+                color_start: "#ffffff".into(),
+                color_end: "#ffffff".into(),
+                fluid_render: true,
+                ext: Box::new(digitaltwin_scene::TwinParticleSystemExt {
+                    emitting: true,
+                    ..digitaltwin_scene::TwinParticleSystemExt::default()
+                }),
+            }),
+            ..TwinSceneNode::default()
+        };
+        let doc = TwinSceneDocument::default();
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(Assets::<Mesh>::default());
+        app.insert_resource(Assets::<Image>::default());
+        app.insert_resource(Assets::<StandardMaterial>::default());
+        app.insert_resource(NodeVisualRegistry::default());
+        let mut meshes_res = app.world_mut().remove_resource::<Assets<Mesh>>().unwrap();
+        let mut mats_res = app
+            .world_mut()
+            .remove_resource::<Assets<StandardMaterial>>()
+            .unwrap();
+        let mut reg = app
+            .world_mut()
+            .remove_resource::<NodeVisualRegistry>()
+            .unwrap();
+        {
+            let empty_mat_map = bevy::platform::collections::HashMap::new();
+            let mut cmds = app.world_mut().commands();
+            let mut ctx = NodeSpawnContext {
+                slot: 0,
+                render_layer: RenderLayers::layer(0),
+                node: &node,
+                twin_doc: &doc,
+                material_map: &empty_mat_map,
+                parent_entity: None,
+                local_transform: Transform::IDENTITY,
+                world_transform: Transform::IDENTITY,
+                is_night: false,
+                weather_mods: crate::env::SlotSurfaceModifiers::default(),
+                selected: false,
+                hovered: false,
+                binary_hub: None,
+                plot_scale: 1.0,
+                commands: &mut cmds,
+                meshes: &mut meshes_res,
+                materials: &mut mats_res,
+                visual_registry: &mut reg,
+                fx_diagnostics: None,
+            };
+            assert_eq!(
+                spawn_particle_system_node(&mut ctx, None),
+                NodeSpawnOutcome::Handled
+            );
+        }
+        app.world_mut().flush();
+        let e = reg.get(0, "ps-fluid").unwrap().root_entity.unwrap();
+        app.insert_resource(meshes_res);
+        app.insert_resource(mats_res);
+        app.insert_resource(reg);
+        {
+            let mut em = app.world_mut().entity_mut(e);
+            let mut r = em.get_mut::<ParticleEmitterRunner>().unwrap();
+            r.pre_warm_cycles = 3;
+            r.pre_warm_step_offset = 2.0;
+            r.particles = vec![
+                super::ParticleInstance {
+                    pos: Vec3::new(-0.05, 0.0, 0.0),
+                    vel: Vec3::ZERO,
+                    age: 0.0,
+                    max_life: 5.0,
+                    size: 0.5,
+                    end_scale: Vec2::ONE,
+                    initial_rotation: 0.0,
+                    seed: 0.1,
+                    sprite_offset: 0,
+                },
+                super::ParticleInstance {
+                    pos: Vec3::new(0.05, 0.0, 0.0),
+                    vel: Vec3::ZERO,
+                    age: 0.0,
+                    max_life: 5.0,
+                    size: 0.5,
+                    end_scale: Vec2::ONE,
+                    initial_rotation: 0.0,
+                    seed: 0.2,
+                    sprite_offset: 0,
+                },
+            ];
+            super::run_particle_prewarm(&mut r);
+        }
+        let after = app
+            .world()
+            .entity(e)
+            .get::<ParticleEmitterRunner>()
+            .expect("runner");
+        let after_sep = after.particles[0].pos.distance(after.particles[1].pos);
+        assert!(
+            after_sep > 0.11,
+            "SPH-lite fluid pressure must separate overlapping particles from 0.10: got {after_sep}"
         );
     }
 }

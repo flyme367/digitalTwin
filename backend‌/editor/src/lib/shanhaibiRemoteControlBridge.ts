@@ -40,13 +40,25 @@ export type RemoteScreenStateSync = {
 }
 
 export type RemoteChannelPacket =
-  | { role: "controller"; roomId: string; ts: number; command: RemoteControlCommand }
-  | { role: "screen"; roomId: string; ts: number; state: RemoteScreenStateSync }
+  | { role: "controller"; roomId: string; ts: number; originId?: string; command: RemoteControlCommand }
+  | { role: "screen"; roomId: string; ts: number; originId?: string; state: RemoteScreenStateSync }
+
+export interface RemoteRoomTransport {
+  sendRemoteRoom: (roomId: string, role: "controller" | "screen", payloadJson: string) => void
+  onRemoteRoomFrame?: (cb: (frame: { roomId: string; role: string; payloadJson: string }) => void) => () => void
+}
+
+export interface ShanhaibiRemoteChannelOptions {
+  /** Optional cross-device realtime room transport (`PublishRealtimeClient`). */
+  transport?: RemoteRoomTransport
+}
 
 export interface ShanhaibiRemoteChannelHandle {
   readonly roomId: string
   sendCommand: (command: RemoteControlCommand) => void
   broadcastState: (state: RemoteScreenStateSync) => void
+  /** Inject an inbound packet received from an external network transport (`RemoteRoomFrame`). */
+  ingestRemotePayload: (role: string, payloadJson: string) => void
   onCommand: (cb: (command: RemoteControlCommand) => void) => () => void
   onState: (cb: (state: RemoteScreenStateSync) => void) => () => void
   dispose: () => void
@@ -145,15 +157,20 @@ export function buildRemotePairingMatrixSvg(url: string, sizePx = 148): string {
  * Create a bidirectional multi-screen APP remote control channel for a given `roomId`.
  * Works across tabs via `BroadcastChannel` AND within the same process/tab via `inProcessPeersByRoom`.
  */
-export function createShanhaibiRemoteChannel(rawRoomId: string): ShanhaibiRemoteChannelHandle {
+export function createShanhaibiRemoteChannel(
+  rawRoomId: string,
+  options?: ShanhaibiRemoteChannelOptions,
+): ShanhaibiRemoteChannelHandle {
   const roomId = rawRoomId.trim() || "default"
   const channelName = `shanhaibi:app-remote:${roomId}`
+  const originId = `peer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   const cmdListeners = new Set<(cmd: RemoteControlCommand) => void>()
   const stateListeners = new Set<(st: RemoteScreenStateSync) => void>()
   let disposed = false
 
   const deliver = (pkt: RemoteChannelPacket) => {
     if (disposed || !pkt || pkt.roomId !== roomId) return
+    if (pkt.originId && pkt.originId === originId) return
     if (pkt.role === "controller" && pkt.command) {
       for (const fn of Array.from(cmdListeners)) {
         try {
@@ -209,16 +226,42 @@ export function createShanhaibiRemoteChannel(rawRoomId: string): ShanhaibiRemote
     } catch {
       // ignore closed channel errors
     }
+    if (options?.transport) {
+      try {
+        options.transport.sendRemoteRoom(roomId, pkt.role, JSON.stringify(pkt))
+      } catch {
+        // ignore disconnected transport errors
+      }
+    }
   }
+
+  const ingestRemotePayload = (_role: string, payloadJson: string) => {
+    if (disposed) return
+    try {
+      const parsed = JSON.parse(payloadJson) as RemoteChannelPacket
+      if (parsed && typeof parsed === "object") {
+        deliver(parsed)
+      }
+    } catch {
+      // ignore malformed remote payloads
+    }
+  }
+
+  const unsubTransport = options?.transport?.onRemoteRoomFrame?.((frame) => {
+    if (frame.roomId === roomId) {
+      ingestRemotePayload(frame.role, frame.payloadJson)
+    }
+  })
 
   return {
     roomId,
     sendCommand(command) {
-      emitPacket({ role: "controller", roomId, ts: Date.now(), command })
+      emitPacket({ role: "controller", roomId, ts: Date.now(), originId, command })
     },
     broadcastState(state) {
-      emitPacket({ role: "screen", roomId, ts: Date.now(), state })
+      emitPacket({ role: "screen", roomId, ts: Date.now(), originId, state })
     },
+    ingestRemotePayload,
     onCommand(cb) {
       cmdListeners.add(cb)
       return () => cmdListeners.delete(cb)
@@ -230,6 +273,7 @@ export function createShanhaibiRemoteChannel(rawRoomId: string): ShanhaibiRemote
     dispose() {
       if (disposed) return
       disposed = true
+      unsubTransport?.()
       cmdListeners.clear()
       stateListeners.clear()
       const roomPeers = inProcessPeersByRoom.get(roomId)

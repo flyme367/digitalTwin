@@ -308,20 +308,31 @@ pub(super) fn decorated_text_format(
     }
 }
 
+pub(super) struct DecoratedTextStyle {
+    pub(super) font: FontId,
+    pub(super) ink: Color32,
+    pub(super) angle: f32,
+    pub(super) decorations: u8,
+    pub(super) scale: f32,
+}
+
 pub(super) fn text_decorated(
     painter: &Painter,
     at: Pos2,
     align: Align2,
     label: &str,
-    font: FontId,
-    ink: Color32,
-    angle: f32,
-    decorations: u8,
-    scale: f32,
+    style: DecoratedTextStyle,
 ) {
     if label.is_empty() {
         return;
     }
+    let DecoratedTextStyle {
+        font,
+        ink,
+        angle,
+        decorations,
+        scale,
+    } = style;
     let mut job = egui::text::LayoutJob::default();
     job.append(label, 0.0, decorated_text_format(font, ink, decorations));
     let galley = painter.layout_job(job);

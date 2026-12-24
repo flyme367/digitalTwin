@@ -468,6 +468,9 @@ export function OptionRoleProvider({
     (descriptor: OptionRoleDescriptor) => {
       const existing = meta.relatedFields?.[descriptor.optionKey]
       if (existing) {
+        if (existing.originalStaticValue !== undefined) {
+          descriptor.onApplyValue?.(existing.originalStaticValue)
+        }
         onUpdateMeta((prev) => {
           const nextRelated = { ...prev.relatedFields }
           delete nextRelated[descriptor.optionKey]
@@ -480,6 +483,9 @@ export function OptionRoleProvider({
       const entry: OptionRelatedFieldEntry = {
         key: descriptor.optionKey,
         label: descriptor.label,
+        ...(descriptor.currentValue !== undefined
+          ? { originalStaticValue: structuredClone(descriptor.currentValue) }
+          : {}),
       }
       onUpdateMeta((prev) => ({
         ...prev,
@@ -628,6 +634,7 @@ export function OptionRoleProvider({
           anchorTop={activePopover.anchorTop}
           rightOffsetPx={activePopover.rightOffsetPx}
           savedEntry={meta.conditionStyles?.[activePopover.descriptor.optionKey]}
+          hasRelatedField={Boolean(meta.relatedFields?.[activePopover.descriptor.optionKey])}
           dataConditions={dataConditions}
           onOpenDataConditionsModal={onOpenDataConditionsModal}
           onWarn={(msg) => showToast("warning", msg)}
@@ -828,6 +835,7 @@ function ConditionStylePopoverPanel({
   anchorTop,
   rightOffsetPx,
   savedEntry,
+  hasRelatedField = false,
   dataConditions,
   onOpenDataConditionsModal,
   onWarn: _onWarn,
@@ -838,12 +846,16 @@ function ConditionStylePopoverPanel({
   anchorTop: number
   rightOffsetPx: number
   savedEntry?: OptionConditionStyleEntry
+  hasRelatedField?: boolean
   dataConditions: readonly DataConditionDef[]
   onOpenDataConditionsModal?: () => void
   onWarn: (message: string) => void
   onClose: () => void
   onSave: (entry: OptionConditionStyleEntry | null) => void
 }) {
+  const [useFallback, setUseFallback] = useState<boolean>(() =>
+    savedEntry ? savedEntry.fallbackValue !== undefined : !hasRelatedField,
+  )
   const initialFallback =
     savedEntry?.fallbackValue !== undefined
       ? structuredClone(savedEntry.fallbackValue)
@@ -1084,6 +1096,20 @@ function ConditionStylePopoverPanel({
       </div>
 
       {/* Footer */}
+      <div className="flex items-center justify-between px-3.5 pb-1.5 text-[11px] text-muted-foreground">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
+          <input
+            type="checkbox"
+            checked={useFallback}
+            onChange={(e) => setUseFallback(e.target.checked)}
+            className="size-3 accent-primary"
+          />
+          <span>未命中时应用默认回退值</span>
+        </label>
+        {hasRelatedField && !useFallback ? (
+          <span className="text-[10px] text-emerald-400">透传动态字段</span>
+        ) : null}
+      </div>
       <div className="grid grid-cols-2 gap-2.5 px-3.5 pt-1 pb-3.5">
         <button
           type="button"
@@ -1095,7 +1121,11 @@ function ConditionStylePopoverPanel({
         <button
           type="button"
           onClick={() =>
-            onSave(branches.length > 0 ? { branches, fallbackValue } : null)
+            onSave(
+              branches.length > 0
+                ? { branches, ...(useFallback ? { fallbackValue } : {}) }
+                : null,
+            )
           }
           className="h-7 rounded-[2px] bg-primary text-xs text-primary-foreground hover:bg-[#39a3ff]"
         >

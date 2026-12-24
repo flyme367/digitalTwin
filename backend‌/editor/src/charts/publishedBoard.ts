@@ -1,8 +1,4 @@
 import { Builder, ByteBuffer } from "flatbuffers"
-import { ChartRenderer } from "./renderer"
-import { ControlRenderer } from "@/controls/renderer"
-import { controlForLayer } from "@/controls/catalog"
-import { boardHeight, boardWidth } from "@/lib/boardGeometry"
 import {
   applyFluidBoardLayout,
   applyFluidGroupLayouts,
@@ -11,8 +7,13 @@ import {
   resolvePreviewDisplayMode,
 } from "@/lib/boardResponsiveLayout"
 import { normalizeSceneCharts } from "@/lib/chartDocuments"
-import { propagateSelectionTransfer, resolveLinkedImageLayer } from "@/lib/linkageSelectionRuntime"
-import { evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
+import {
+  filterNonChartRowsByLinkage,
+  propagateSelectionTransfer,
+  resolveLinkedImageLayer,
+  resolveLinkedTableLayer,
+} from "@/lib/linkageSelectionRuntime"
+import { applyWidgetConfigRowFilter, evaluateOptionRoleOverrides } from "@/lib/optionRoleRuntime"
 import type {
   DataConditionDef,
   DataSourceDef,
@@ -27,17 +28,20 @@ import {
 } from "@/lib/generated/project-catalog/project_catalog"
 import {
   DataRefreshManager,
+  applyColumnSchemasToTable,
   boardHasRowCarousel,
   boardHasTwinBindings,
   buildConditionContext,
   evaluateDataCondition,
   evaluateStateConditions,
   extractLinkageBroadcastInfo,
-  parseCsvTextLocal,
+  findResolvedTableByIdOrName,
+  normalizeRequestConcurrency,
   parsePayloadToTables,
   resolveLayerChartState,
   resolveSceneWithTwinDataBindings,
   resolveStateLayer,
+  resolveStaticSourceTables,
   resolveTwinSelectionPassParams,
   type ActiveLinkageSelection,
   type DataSourceExecutionResult,
@@ -49,7 +53,7 @@ import {
   buildAutoSwitchConfigList,
   extractLayerRowsForStateEval,
   resolveBoardStateView,
-  resolveLayerEffectiveStateId,
+  resolveLayerWithStateAndHydration,
   type BoardStateOverridesMap,
   type StateConfigEntry as UnifiedStateConfigEntry,
 } from "@/lib/componentStates"
@@ -60,11 +64,12 @@ import {
 import {
   LuaScriptWorkerHost,
   collectChangedBoundRowsLuaTelemetry,
-  collectLua54ExtensionScriptsFromScene,
-  collectLuaNodeSnapshotsFromScene,
+  collectLua54ExtensionScriptsFromScenes,
+  collectLuaNodeSnapshotsFromScenes,
   extractLuaTelemetryFromRows,
   type LuaScriptWorkerLike,
 } from "@/lib/luaScriptHost"
+import { JsExtensionHost, detectScriptLanguage } from "@/lib/jsExtensionRuntime"
 import { LuaExtensionBridge, wrapLuaWorkerHostDispatch } from "@/lib/luaExtensionBridge"
 import {
   buildBasicLayerPropPatch,
@@ -86,11 +91,23 @@ import {
   installShanhaibiIframeBridge,
   type InstalledShanhaibiIframeBridge,
 } from "@/lib/shanhaibiIframeBridge"
+import {
+  collectBoardEnterRules,
+  collectBoardLeaveRules,
+  collectComponentEnterRules,
+  collectComponentLeaveRules,
+  evaluateBoardDataConditionRules,
+  resolveMap2dInteractionTriggers,
+  resolveMap2dLinkageBindingForDrill,
+  resolveMap2dLinkageBindingForRegion,
+} from "@/lib/boardLifecycleTriggers"
 import { isBoardGroupPanel } from "@/lib/layerHierarchy"
 import {
   createMap2dDrillTracker,
+  extractWhaleMap2dEffectiveRows,
   hydrateWhaleMap2dLayerData,
   isSearchControlLayer,
+  readWhaleMap2dConfig,
   resolveSearchToMapLinkage,
 } from "@/lib/whaleMap2dRuntime"
 import {
@@ -101,6 +118,7 @@ import {
 import {
   createShanhaibiRemoteChannel,
   resolvePresenterLaserKeyDelta,
+  type RemoteRoomTransport,
   type ShanhaibiRemoteChannelHandle,
 } from "@/lib/shanhaibiRemoteControlBridge"
 import {
@@ -111,12 +129,17 @@ import {
   type EditorStateItem,
   type InteractionRule,
 } from "@/lib/editorTypes"
+import { findInteractionNode } from "@/lib/twinTargets"
+import { acknowledgeAlarms, needsReadingClock, type AlarmBook } from "@/lib/twinMeasurements"
+import { readAlarmHistory, recoverAlarmEvents, writeAlarmHistory } from "@/lib/twinAlarmHistory"
+import { applyViewNodes, sceneViewForRule, VIEW_ACTION } from "@/lib/twinSceneViews"
 import {
   MEDIA_INTERACTION_TRIGGERS,
   applyTwin3dFxActionToBoardScene,
   applyTwinNodeStateOverridesToScene,
   isMediaInteractionAction,
   isTwin3dFxAction,
+  parseWidgetCustomMediaCommand,
   pointerInteractionTrigger,
   twinInteractionRuleToLayerRule,
   type Twin3dFxAction,
@@ -127,6 +150,7 @@ import {
   applyKitRuntimeToLayers,
   collectPopupRevealDescendantIds,
   handleKitLayerClick,
+  hydrateKitLayerPublicData,
   kitTabLabels,
   resolveKitStateLayer,
   type KitClickOptions,
@@ -180,6 +204,10 @@ import {
 
 export { normalizeSceneCharts } from "@/lib/chartDocuments"
 export { decodePublishedProject, FLATBUFFERS_CONTENT_TYPE } from "@/lib/publishedProject"
+export async function openOfflineProject(file: File) {
+  const offline = await import("@/lib/portableProject")
+  return offline.openOfflineProject(file)
+}
 export { encodeWorkspaceScene } from "@/lib/workspaceSceneWire"
 export { TwinCanvasHost } from "@/lib/twinRenderer"
 export {
@@ -531,101 +559,6 @@ export function decodeDeploymentManifest(raw: unknown): PublishedProjectPayload 
   })
 }
 
-function colorHex(color: Cuboid["color"]) {
-  return `#${color
-    .map((value) =>
-      Math.round(Math.max(0, Math.min(1, value)) * 255)
-        .toString(16)
-        .padStart(2, "0")
-    )
-    .join("")}`
-}
-
-/** Legacy DOM + per-chart mount kept for compatibility. */
-export function mountPublishedBoard(canvas: HTMLCanvasElement, scene: Scene) {
-  const board = document.createElement("div")
-  board.className = "board-layers"
-  canvas.insertAdjacentElement("afterend", board)
-  const surfaces: { dispose(): void }[] = []
-
-  ;(scene.cuboids ?? []).forEach((layer, index) => {
-    if (layer.hidden) return
-    const control = controlForLayer(layer)
-    const element = document.createElement("div")
-    element.className = "board-layer"
-    Object.assign(element.style, {
-      left: `${((layer.center[0] - layer.size[0] / 2 + boardWidth / 2) / boardWidth) * 100}%`,
-      top: `${((layer.center[2] - layer.size[2] / 2 + boardHeight / 2) / boardHeight) * 100}%`,
-      width: `${(layer.size[0] / boardWidth) * 100}%`,
-      height: `${(layer.size[2] / boardHeight) * 100}%`,
-      backgroundColor: layer.chart || control ? "transparent" : colorHex(layer.color),
-    })
-    board.append(element)
-    if (!layer.chart && !control) return
-    const chartCanvas = document.createElement("canvas")
-    chartCanvas.setAttribute("aria-label", layer.name ?? (control ? "控件" : "图表"))
-    element.append(chartCanvas)
-    const onError = (error: unknown) => {
-      console.error("组件渲染失败", error)
-      const message = document.createElement("output")
-      message.textContent = error instanceof Error ? error.message : "组件加载失败"
-      element.append(message)
-    }
-    if (control) {
-      surfaces.push(
-        new ControlRenderer(
-          chartCanvas,
-          {
-            id: layer.id ?? `layer-${index}`,
-            name: layer.name ?? "控件",
-            color: colorHex(layer.color),
-            control,
-          },
-          true,
-          onError
-        )
-      )
-    } else if (layer.chart) {
-      surfaces.push(
-        new ChartRenderer(
-          chartCanvas,
-          {
-            id: layer.id ?? `layer-${index}`,
-            name: layer.name ?? "图表",
-            color: colorHex(layer.color),
-            chart: layer.chart,
-          },
-          true,
-          onError
-        )
-      )
-    }
-  })
-
-  const resize = () => {
-    const width = canvas.clientWidth
-    const height = canvas.clientHeight
-    const scale = 0.9 * Math.min(width / boardWidth, height / boardHeight)
-    const boardWidthPx = boardWidth * scale
-    const boardHeightPx = boardHeight * scale
-    Object.assign(board.style, {
-      left: `${(width - boardWidthPx) / 2}px`,
-      top: `${(height - boardHeightPx) / 2}px`,
-      width: `${boardWidthPx}px`,
-      height: `${boardHeightPx}px`,
-    })
-  }
-  resize()
-
-  return {
-    resize,
-    dispose() {
-      surfaces.forEach((surface) => surface.dispose())
-      board.remove()
-    },
-  }
-}
-
 export type MountPublishedProjectOptions = {
   capabilities?: RuntimeCapabilityReport
   initialParams?: Record<string, string>
@@ -642,7 +575,16 @@ export type MountPublishedProjectOptions = {
   onWidgetInteraction?: (event: Extract<TwinCanvasEvent, { type: "widgetInteraction" }>) => void
   onFullscreenControl?: (mode?: string) => void
   onScriptError?: (error: unknown, info: { layerId: string; scriptName: string }) => void
+  onScriptLog?: (log: { scriptId: string; level: string; message: string }) => void
   luaWorkerFactory?: () => LuaScriptWorkerLike
+  /** Publish-only opt-in: skip browser polling for server-managed remote connectors. */
+  realtimeManaged?: boolean
+  /** Publish-only optional cross-device remote room transport (`PublishRealtimeClient`). */
+  remoteTransport?: RemoteRoomTransport
+  /** Publish-only optional room ID override for remote control pairing. */
+  remoteRoomId?: string
+  /** Publish-only hook invoked when a manual refresh is requested while realtime-managed. */
+  onRealtimeRefresh?: () => void
 }
 
 function stripBoardNonMediaInteractions(board: TwinBoardInput): TwinBoardInput {
@@ -724,25 +666,7 @@ function buildResolvedTablesMap(
       map.set(ds.id, live.tables)
       continue
     }
-    let payload: unknown = ds.config?.cachedData
-    if (payload === undefined && ds.sampleJson) {
-      const conn = ds.connectorType ?? ds.type
-      const trimmed = ds.sampleJson.trim()
-      if (conn === "csv" && trimmed && !trimmed.startsWith("[") && !trimmed.startsWith("{")) {
-        payload = parseCsvTextLocal(
-          ds.sampleJson,
-          typeof ds.config?.delimiter === "string" && ds.config.delimiter ? ds.config.delimiter : ",",
-          ds.config?.headerRow !== false,
-        )
-      } else {
-        try {
-          payload = JSON.parse(ds.sampleJson)
-        } catch {
-          payload = []
-        }
-      }
-    }
-    map.set(ds.id, parsePayloadToTables(payload ?? [], ds))
+    map.set(ds.id, resolveStaticSourceTables(ds))
   }
   return map
 }
@@ -1451,6 +1375,7 @@ export function mountPublishedProject(
   }
 
   const liveSourceCache = new Map<string, DataSourceExecutionResult>()
+  const payloadWrittenSourceIds = new Set<string>()
   let linkageSelections: ActiveLinkageSelection[] = []
   let manualStateMode = "default"
   let manualBoardStateActive = false
@@ -2374,6 +2299,9 @@ export function mountPublishedProject(
   }
   // Twin 3D data-binding tween state & bound rows cache
   const twinBindingTweenState: TwinBindingTweenState = new Map()
+  let alarmBook: AlarmBook = new Map()
+  const alarmProject = project.projectId || project.id || project.publishedSlug || ""
+  const recordedAlarms = readAlarmHistory(alarmProject, "published")
   let latestBoundRowsByNode = new Map<string, Row[]>()
   let twinTweenTimer: { kind: "raf" | "timeout"; id: number | ReturnType<typeof setTimeout> } | null = null
   const emittedE8Diagnostics = new Set<string>()
@@ -2425,15 +2353,42 @@ export function mountPublishedProject(
   let remoteChannelRef: ShanhaibiRemoteChannelHandle | null = null
   let luaWorkerHost: LuaScriptWorkerHost | null = null
   let luaExtensionBridge: LuaExtensionBridge | null = null
+  let jsExtensionHost: JsExtensionHost | null = null
   const map2dDrillTracker = createMap2dDrillTracker()
   let suppressWatchedOptionSync = false
   let loadedLuaBoardId: string | null = null
   let canvasEngineReady = false
-  const projectHasLuaScripts = boards.some(
-    (b) =>
-      collectLua54ExtensionScriptsFromScene(b.scene).sources.length > 0 ||
-      boardHasRunScriptInteractions(b.scene),
-  )
+  function resolveBoardOverlayScenes(targetBoard: ProjectBoard): {
+    fore: Scene | null | undefined
+    back: Scene | null | undefined
+  } {
+    const fore =
+      targetBoard.scene.foreboard === undefined
+        ? homeBoard.scene.foreboard
+        : targetBoard.scene.foreboard
+    const back =
+      targetBoard.scene.backboard === undefined
+        ? homeBoard.scene.backboard
+        : targetBoard.scene.backboard
+    return { fore, back }
+  }
+
+  function boardStackHasRunScriptInteractions(targetBoard: ProjectBoard): boolean {
+    const { fore, back } = resolveBoardOverlayScenes(targetBoard)
+    return (
+      boardHasRunScriptInteractions(targetBoard.scene) ||
+      boardHasRunScriptInteractions(fore) ||
+      boardHasRunScriptInteractions(back)
+    )
+  }
+
+  const projectHasLuaScripts = boards.some((b) => {
+    const { fore, back } = resolveBoardOverlayScenes(b)
+    return (
+      collectLua54ExtensionScriptsFromScenes([b.scene, fore, back]).sources.length > 0 ||
+      boardStackHasRunScriptInteractions(b)
+    )
+  })
   const pendingLuaTelemetry = new Map<string, LuaTelemetrySample>()
   const pushedPublishedBoundRowSigs = new Map<string, string>()
   const prevPublishedLuaDataSigs = new Map<string, string>()
@@ -2475,12 +2430,21 @@ export function mountPublishedProject(
       luaExtensionBridge?.dispose()
       luaExtensionBridge = null
       luaWorkerHost?.dispose()
+      jsExtensionHost?.dispose()
+      jsExtensionHost = null
       luaWorkerHost = null
       loadedLuaBoardId = null
       return
     }
-    const { sources: scripts, scriptMeta } = collectLua54ExtensionScriptsFromScene(targetBoard.scene)
-    if (scripts.length === 0 && !forceBoot && !boardHasRunScriptInteractions(targetBoard.scene)) {
+    const { fore, back } = resolveBoardOverlayScenes(targetBoard)
+    const { sources: scripts, scriptMeta } = collectLua54ExtensionScriptsFromScenes([
+      targetBoard.scene,
+      fore,
+      back,
+    ])
+    if (scripts.length === 0 && !forceBoot && !boardStackHasRunScriptInteractions(targetBoard)) {
+      jsExtensionHost?.dispose()
+      jsExtensionHost = null
       if (luaWorkerHost && luaExtensionBridge && (canvasEngineReady || forceBoot) && !disposed) {
         luaExtensionBridge.syncAll({})
         luaWorkerHost.loadScripts([])
@@ -2502,10 +2466,15 @@ export function mountPublishedProject(
       luaWorkerHost = new LuaScriptWorkerHost({
         fixedHz: 5,
         ...(options?.luaWorkerFactory ? { createWorker: options.luaWorkerFactory } : {}),
-        getNodeSnapshots: () =>
-          collectLuaNodeSnapshotsFromScene(
-            currentState.doc.activeBoard.scene ?? (boards[currentIndex] ?? boards[0])?.scene,
-          ),
+        getNodeSnapshots: () => {
+          const activeB = boards[currentIndex] ?? boards[0]
+          const overlay = activeB ? resolveBoardOverlayScenes(activeB) : { fore: null, back: null }
+          return collectLuaNodeSnapshotsFromScenes([
+            currentState.doc.activeBoard.scene ?? activeB?.scene,
+            currentState.doc.foreboard?.scene ?? overlay.fore,
+            currentState.doc.backboard?.scene ?? overlay.back,
+          ])
+        },
         getCanvasHost: () => host,
         onExtensionRpc: (rpc) => {
           luaExtensionBridge?.handleRpc(rpc)
@@ -2527,6 +2496,20 @@ export function mountPublishedProject(
               }),
             )
           }
+        },
+        onLog: (log) => {
+          const line = `[publish-lua54:${log.scriptId}] ${log.message}`
+          if (log.level === "error") {
+            console.error(line)
+          } else if (log.level === "warn") {
+            console.warn(line)
+          } else {
+            console.info(line)
+          }
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("dt:lua-log", { detail: log }))
+          }
+          options?.onScriptLog?.(log)
         },
         onError: (err) => {
           console.warn(`[publish-lua54:${err.scriptId}] (${err.errorKind}) ${err.message}`)
@@ -2553,16 +2536,24 @@ export function mountPublishedProject(
         },
         getSceneNodesSnapshot: () => {
           const activeB = boards[currentIndex] ?? boards[0]
-          const cuboids = (activeB?.scene.cuboids ?? []).map((raw) => {
-            const patched = applyPatchesToLayer(activeB.id, raw)
-            if (patched.chart) {
-              return findBoardLayerWithState(patched.id)?.layer ?? patched
+          const overlay = activeB ? resolveBoardOverlayScenes(activeB) : { fore: null, back: null }
+          const cuboids: EditableLayer[] = []
+          for (const sceneEntry of getActiveScenes()) {
+            for (const raw of sceneEntry.cuboids) {
+              const patched = applyPatchesToLayer(sceneEntry.id, raw)
+              cuboids.push(
+                patched.chart ? (findBoardLayerWithState(patched.id)?.layer ?? patched) : patched,
+              )
             }
-            return patched
-          })
+          }
+          const combinedNodes3d = [
+            ...(activeB?.scene.nodes ?? []),
+            ...(overlay.fore?.nodes ?? []),
+            ...(overlay.back?.nodes ?? []),
+          ]
           return buildLuaSceneNodesSnapshot(cuboids, {
             boundRowsByNode: latestBoundRowsByNode,
-            nodes3d: activeB?.scene.nodes,
+            nodes3d: combinedNodes3d,
           })
         },
         readLayerOption: (targetId, path) =>
@@ -2700,13 +2691,33 @@ export function mountPublishedProject(
           const found = getUnstrippedLayer(targetId)
           if (!found) return null
           const cloned = buildClonedLayerEntry(found.layer, newName)
-          const b = boards.find((item) => item.id === found.boardId)
-          if (b) {
-            b.scene = {
-              ...b.scene,
-              cuboids: [...(b.scene.cuboids ?? []), cloned],
+          if (found.boardId === "foreboard" || found.boardId === "backboard") {
+            const activeB = boards[currentIndex] ?? boards[0]
+            const key = found.boardId
+            const ownerBoard =
+              activeB && activeB.scene[key] !== undefined ? activeB : homeBoard
+            const targetOverlay = ownerBoard?.scene[key]
+            if (ownerBoard && targetOverlay) {
+              ownerBoard.scene = {
+                ...ownerBoard.scene,
+                [key]: {
+                  ...targetOverlay,
+                  cuboids: [...(targetOverlay.cuboids ?? []), cloned],
+                },
+              }
+              runtimeDirty = true
+              recomputeAndSync()
             }
-            recomputeAndSync()
+          } else {
+            const b = boards.find((item) => item.id === found.boardId)
+            if (b) {
+              b.scene = {
+                ...b.scene,
+                cuboids: [...(b.scene.cuboids ?? []), cloned],
+              }
+              runtimeDirty = true
+              recomputeAndSync()
+            }
           }
           return {
             id: cloned.id,
@@ -2732,7 +2743,28 @@ export function mountPublishedProject(
           ),
       })
     }
-    luaWorkerHost.loadScripts(scripts)
+    jsExtensionHost?.dispose()
+    jsExtensionHost = null
+    const luaOnly = scripts.filter((s) => detectScriptLanguage(s.code) !== "js")
+    const jsOnly = scripts.filter((s) => detectScriptLanguage(s.code) === "js")
+    if (jsOnly.length > 0) {
+      jsExtensionHost = new JsExtensionHost({
+        adapter: {
+          getElement: () => null,
+          project: null,
+          setProjectParam: (key: string, value: string) => {
+            const existing = runtimeParams.find((p) => p.key === key)
+            if (existing) existing.value = value
+            else runtimeParams.push({ key, value })
+          },
+          getProjectParam: (key: string) => runtimeParams.find((p) => p.key === key)?.value,
+        },
+        onLog: (log) => options?.onScriptLog?.({ ...log, timestamp: Date.now() } as Parameters<NonNullable<typeof options.onScriptLog>>[0]),
+        onError: (err) => options?.onScriptError?.(new Error(err.message), { layerId: "__scene__", scriptName: err.scriptId }),
+      })
+      for (const s of jsOnly) jsExtensionHost.loadScript(s.id, s.code, s.targetNodeId)
+    }
+    luaWorkerHost.loadScripts(luaOnly)
     loadedLuaBoardId = targetBoard.id
     const extScriptIds = Object.values(scriptMeta)
       .filter((m) => m.isExtension)
@@ -3111,12 +3143,14 @@ export function mountPublishedProject(
     const effectiveSources = getEffectiveSources()
     const tablesMap = buildResolvedTablesMap(effectiveSources, liveSourceCache)
     const layerStateMode = layerStateOverrides.get(layerId) ?? currentEffectiveStateMode
-    if (!found.layer.chart) {
-      return { boardId: found.boardId, layer: resolveStateLayer(found.layer, layerStateMode) }
+    const stateLayer = resolveStateLayer(found.layer, layerStateMode)
+    if (!stateLayer.chart) {
+      return { boardId: found.boardId, layer: stateLayer }
     }
-    const board = boards[currentIndex] ?? boards[0]!
-    const allLayers = getKitResolvedLayersForScene(board.id, board.scene.cuboids ?? [])
-    const res = resolveLayerChartState(found.layer, {
+    const allLayers = getActiveScenes().flatMap((sc) =>
+      getKitResolvedLayersForScene(sc.id, sc.cuboids),
+    )
+    const res = resolveLayerChartState(stateLayer, {
       dataSources: effectiveSources,
       resolvedTablesBySourceId: tablesMap,
       dataConditions: runtimeDataConditions,
@@ -3126,7 +3160,7 @@ export function mountPublishedProject(
     })
     return {
       boardId: found.boardId,
-      layer: resolveStateLayer({ ...found.layer, chart: res.chartState }, layerStateMode),
+      layer: { ...stateLayer, chart: res.chartState },
     }
   }
 
@@ -3138,9 +3172,13 @@ export function mountPublishedProject(
       recomputeAndSync()
     },
     listLayers: () => {
-      const board = boards[currentIndex] ?? boards[0]
-      if (!board) return []
-      return (board.scene.cuboids ?? []).map((raw) => applyPatchesToLayer(board.id, raw))
+      const out: EditableLayer[] = []
+      for (const sceneEntry of getActiveScenes()) {
+        for (const raw of sceneEntry.cuboids) {
+          out.push(applyPatchesToLayer(sceneEntry.id, raw))
+        }
+      }
+      return out
     },
     getStandaloneTwinScene: () => {
       const board = boards[currentIndex] ?? boards[0]
@@ -3342,32 +3380,49 @@ export function mountPublishedProject(
     onApplySelection: (targetId, selectionRecord) => {
       const activeBoard = boards[currentIndex] ?? boards[0]
       if (!activeBoard || !targetId) return
-      setLayerPatch(activeBoard.id, targetId, {
+      const activeSceneEntries = getActiveScenes()
+      const boardIdByLayerId = new Map<string, string>()
+      const allActiveCuboids: EditableLayer[] = []
+      for (const sceneEntry of activeSceneEntries) {
+        for (const raw of sceneEntry.cuboids) {
+          const patched = applyPatchesToLayer(sceneEntry.id, raw)
+          if (patched.id) boardIdByLayerId.set(patched.id, sceneEntry.id)
+          allActiveCuboids.push(patched)
+        }
+      }
+      const srcBoardId = boardIdByLayerId.get(targetId) ?? activeBoard.id
+      setLayerPatch(srcBoardId, targetId, {
         widgetConfig: { activeSelectionTransfer: selectionRecord } as EditableLayer["widgetConfig"],
       })
-      const activeCuboids = (activeBoard.scene.cuboids ?? []) as EditableLayer[]
-      const srcLayer = activeCuboids.find((l) => l.id === targetId)
+      const srcLayer = allActiveCuboids.find((l) => l.id === targetId)
       if (srcLayer) {
         const propagated = propagateSelectionTransfer({
           sourceLayer: srcLayer,
           selection: selectionRecord,
-          allLayers: activeCuboids,
+          allLayers: allActiveCuboids,
           dataSources: getEffectiveSources(),
           forceAllowOutgoing: true,
         })
-        const overrides = getKitOverrides(activeBoard.id)
         for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+          const recvBoardId = boardIdByLayerId.get(recvId) ?? activeBoard.id
+          const overrides = getKitOverrides(recvBoardId)
           const tabIdx = propagated.tabIndexByLayerId.get(recvId)
           const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
           const keyVal = propagated.activeKeyByLayerId.get(recvId)
-          setLayerPatch(activeBoard.id, recvId, {
+          const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+          setLayerPatch(recvBoardId, recvId, {
             widgetConfig: {
-              activeSelectionTransfer: transfer,
-              ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+              activeSelectionTransfer:
+                mapFocus !== undefined && transfer
+                  ? { ...transfer, __mapFocusQuery: mapFocus }
+                  : transfer,
+              ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
             } as EditableLayer["widgetConfig"],
           })
-          if (tabIdx !== undefined) {
+          if (typeof tabIdx === "number") {
             overrides.tabByLayerId = { ...overrides.tabByLayerId, [recvId]: tabIdx }
+          } else if (tabIdx === null && overrides.tabByLayerId) {
+            delete overrides.tabByLayerId[recvId]
           }
           if (rowIdx !== undefined && rowIdx !== null) {
             overrides.activeIndexByLayerId = { ...overrides.activeIndexByLayerId, [recvId]: rowIdx }
@@ -3375,6 +3430,7 @@ export function mountPublishedProject(
           if (keyVal !== undefined && keyVal !== null) {
             overrides.activeKeyByLayerId = { ...overrides.activeKeyByLayerId, [recvId]: keyVal }
           }
+          setKitOverrides(recvBoardId, overrides)
         }
       }
       recomputeAndSync()
@@ -3382,25 +3438,38 @@ export function mountPublishedProject(
     onWithdrawSelection: (targetId) => {
       const activeBoard = boards[currentIndex] ?? boards[0]
       if (!activeBoard || !targetId) return
-      setLayerPatch(activeBoard.id, targetId, {
+      const activeSceneEntries = getActiveScenes()
+      const boardIdByLayerId = new Map<string, string>()
+      const allActiveCuboids: EditableLayer[] = []
+      for (const sceneEntry of activeSceneEntries) {
+        for (const raw of sceneEntry.cuboids) {
+          const patched = applyPatchesToLayer(sceneEntry.id, raw)
+          if (patched.id) boardIdByLayerId.set(patched.id, sceneEntry.id)
+          allActiveCuboids.push(patched)
+        }
+      }
+      const srcBoardId = boardIdByLayerId.get(targetId) ?? activeBoard.id
+      setLayerPatch(srcBoardId, targetId, {
         widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
       })
-      const activeCuboids = (activeBoard.scene.cuboids ?? []) as EditableLayer[]
-      const srcLayer = activeCuboids.find((l) => l.id === targetId)
+      const srcLayer = allActiveCuboids.find((l) => l.id === targetId)
       if (srcLayer) {
         const propagated = propagateSelectionTransfer({
           sourceLayer: srcLayer,
           selection: null,
-          allLayers: activeCuboids,
+          allLayers: allActiveCuboids,
           forceAllowOutgoing: true,
         })
-        const overrides = getKitOverrides(activeBoard.id)
         for (const recvId of propagated.selectionTransferByLayerId.keys()) {
-          setLayerPatch(activeBoard.id, recvId, {
+          const recvBoardId = boardIdByLayerId.get(recvId) ?? activeBoard.id
+          const overrides = getKitOverrides(recvBoardId)
+          setLayerPatch(recvBoardId, recvId, {
             widgetConfig: { activeSelectionTransfer: undefined } as EditableLayer["widgetConfig"],
           })
           if (overrides.activeIndexByLayerId) delete overrides.activeIndexByLayerId[recvId]
           if (overrides.activeKeyByLayerId) delete overrides.activeKeyByLayerId[recvId]
+          if (overrides.tabByLayerId) delete overrides.tabByLayerId[recvId]
+          setKitOverrides(recvBoardId, overrides)
         }
       }
       recomputeAndSync()
@@ -3501,6 +3570,36 @@ export function mountPublishedProject(
     }
     runtimeDirty = true
     options?.onParamsChange?.(runtimeParams.map((p) => ({ ...p })))
+    const paramDict: Record<string, string> = {}
+    for (const p of runtimeParams) {
+      if (p.key) paramDict[p.key] = String(p.value ?? "")
+    }
+    host?.setProjectParams(paramDict)
+    // DEF-BOARD-44: offline/non-realtime-managed published viewers must re-query ONLY sources
+    // that actually reference `{:key}` (never overwriting unrelated static/payload-write buffers).
+    if (!options?.realtimeManaged) {
+      const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const defaultParamRe = new RegExp(`\\{${escapedKey}:[^{}\\r\\n]*\\}`)
+      const tokens = [`{:${key}}`, `\${${key}}`, `{{${key}}}`]
+      const matchingSources = runtimeSources.filter((ds) => {
+        const serialized = JSON.stringify(ds)
+        return tokens.some((tok) => serialized.includes(tok)) || defaultParamRe.test(serialized)
+      })
+      if (matchingSources.length > 0) {
+        dataRefreshManager.syncSources(runtimeSources, {
+          projectParams: runtimeParams,
+          autoRefresh: true,
+          playbackOnly: false,
+          isPlayback: true,
+          requestConcurrency: publishedConcurrencyLimit,
+          runInitial: false,
+        })
+        for (const ds of matchingSources) {
+          payloadWrittenSourceIds.delete(ds.id)
+          void dataRefreshManager.refreshSource(ds.id)
+        }
+      }
+    }
   }
 
   function syncCanvasStateDataset(
@@ -3551,22 +3650,27 @@ export function mountPublishedProject(
     if (activeChartLayer?.chart) {
       const cd = activeChartLayer.chart.data as PlainRecord
       if (cd.sourceMode === "public" || cd.dataSourceMode === "public") {
+        const rawPubId = typeof cd.publicSourceId === "string" && cd.publicSourceId ? cd.publicSourceId : undefined
         const effSrcId =
-          typeof cd.publicSourceId === "string" && cd.publicSourceId && tablesMap.has(cd.publicSourceId)
-            ? cd.publicSourceId
+          rawPubId && (tablesMap.has(rawPubId) || effectiveSources.some((d) => d.id === rawPubId))
+            ? rawPubId
             : effectiveSources[0]?.id
+        const ds = effSrcId ? effectiveSources.find((d) => d.id === effSrcId) : undefined
         const tables = effSrcId ? tablesMap.get(effSrcId) : undefined
+        const pubTableId = typeof cd.publicTableId === "string" ? cd.publicTableId : undefined
         const table =
-          (typeof cd.publicTableId === "string"
-            ? tables?.find((t) => t.id === cd.publicTableId)
-            : undefined) ?? tables?.[0]
+          (tables?.length ? findResolvedTableByIdOrName(tables, pubTableId, ds) : undefined) ??
+          (ds ? findResolvedTableByIdOrName(resolveStaticSourceTables(ds), pubTableId, ds) : undefined)
         if (table) defaultStateRows = table.rows
       } else if (Array.isArray(cd.rows)) {
         defaultStateRows = cd.rows.filter(isPlainRecord)
       }
     }
     if (defaultStateRows.length === 0 && effectiveSources[0]) {
-      defaultStateRows = tablesMap.get(effectiveSources[0].id)?.[0]?.rows ?? []
+      defaultStateRows =
+        tablesMap.get(effectiveSources[0].id)?.[0]?.rows ??
+        resolveStaticSourceTables(effectiveSources[0])[0]?.rows ??
+        []
     }
 
     if (!manualBoardStateActive && !stateConfigsObj[manualStateMode]?.locked) {
@@ -3589,64 +3693,120 @@ export function mountPublishedProject(
         layerStateOverrides,
       )
       const resolvedLayers = kitResolvedLayers.map((layer) => {
-        const layerRows = extractLayerRowsForStateEval(
-          layer,
-          defaultStateRows,
-          effectiveSources,
-          tablesMap,
-        )
-        const layerStateMode = resolveLayerEffectiveStateId({
+        const res = resolveLayerWithStateAndHydration({
           layer,
           boardStateId: effectiveStateMode,
           manualLayerStateId: layerStateOverrides.get(layer.id),
-          conditionContext,
-          rows: layerRows,
-        })
-        nextResolvedLayerStateModes.set(layer.id, layerStateMode)
-        if (!layer.chart) {
-          const hydrated =
-            layer.category === "map"
-              ? hydrateWhaleMap2dLayerData(layer, {
-                  dataSources: effectiveSources,
-                  resolvedTablesBySourceId: tablesMap,
-                  linkageSelections,
-                  conditionContext,
-                })
-              : resolveLinkedImageLayer(
-                  layer,
-                  linkageSelections,
-                  kitResolvedLayers,
-                  effectiveSources,
-                  tablesMap,
-                )
-          const withState = resolveStateLayer(hydrated, layerStateMode)
-          return evaluateOptionRoleOverrides(withState, {
-            dataSources: effectiveSources,
-            resolvedTablesBySourceId: tablesMap,
-            dataConditions: runtimeDataConditions,
-            conditionContext,
-            layerRows,
-          })
-        }
-        const resolved = resolveLayerChartState(layer, {
+          defaultStateRows,
           dataSources: effectiveSources,
           resolvedTablesBySourceId: tablesMap,
-          dataConditions: runtimeDataConditions,
-          projectParams: runtimeParams,
-          linkageSelections,
-          allLayers: kitResolvedLayers,
-          rowCarouselTick,
-        })
-        if (resolved.missingRequiredSlots) missing.add(layer.id)
-        if (resolved.linked && resolved.linked.length > 0) linkedMap.set(layer.id, resolved.linked)
-        const withState = resolveStateLayer({ ...layer, chart: resolved.chartState }, layerStateMode)
-        return evaluateOptionRoleOverrides(withState, {
-          dataSources: effectiveSources,
-          resolvedTablesBySourceId: tablesMap,
-          dataConditions: runtimeDataConditions,
           conditionContext,
-          layerRows,
+          hydrateLayer: (stateLayer) => {
+            if (stateLayer.chart) {
+              const resolved = resolveLayerChartState(stateLayer, {
+                dataSources: effectiveSources,
+                resolvedTablesBySourceId: tablesMap,
+                dataConditions: runtimeDataConditions,
+                projectParams: runtimeParams,
+                linkageSelections,
+                allLayers: kitResolvedLayers,
+                rowCarouselTick,
+              })
+              return {
+                layer: { ...stateLayer, chart: resolved.chartState },
+                effectiveRows: resolved.resolvedRows,
+                alreadyFiltered: true,
+                missingRequiredSlots: resolved.missingRequiredSlots,
+                linked: resolved.linked,
+              }
+            }
+            const withKitData = stateLayer.kit
+              ? hydrateKitLayerPublicData(stateLayer, effectiveSources, tablesMap, conditionContext)
+              : stateLayer
+            if (withKitData.category === "map") {
+              const mapCtx = {
+                dataSources: effectiveSources,
+                resolvedTablesBySourceId: tablesMap,
+                linkageSelections,
+                conditionContext,
+              }
+              const mapHydrated = hydrateWhaleMap2dLayerData(withKitData, mapCtx)
+              const mapBindings = readWhaleMap2dConfig(mapHydrated).dataBindings
+              const hasMapBindings = Boolean(
+                mapBindings &&
+                  Object.values(mapBindings).some((v) => typeof v === "string" && v.trim().length > 0),
+              )
+              if (hasMapBindings) {
+                return {
+                  layer: mapHydrated,
+                  effectiveRows: extractWhaleMap2dEffectiveRows(mapHydrated, mapCtx),
+                  alreadyFiltered: true,
+                }
+              }
+              const rawRows = extractLayerRowsForStateEval(
+                mapHydrated,
+                defaultStateRows,
+                effectiveSources,
+                tablesMap,
+              )
+              const filteredRows = applyWidgetConfigRowFilter(mapHydrated, rawRows, {
+                dataSources: effectiveSources,
+                resolvedTablesBySourceId: tablesMap,
+                dataConditions: runtimeDataConditions,
+                conditionContext,
+              })
+              return {
+                layer: mapHydrated,
+                effectiveRows: [...filteredRows],
+                alreadyFiltered: true,
+              }
+            }
+            const withLinkedImg = resolveLinkedImageLayer(
+              withKitData,
+              linkageSelections,
+              kitResolvedLayers,
+              effectiveSources,
+              tablesMap,
+            )
+            const hydrated = resolveLinkedTableLayer(withLinkedImg, linkageSelections, kitResolvedLayers)
+            const rawRows = extractLayerRowsForStateEval(
+              hydrated,
+              defaultStateRows,
+              effectiveSources,
+              tablesMap,
+            )
+            const { rows: linkageFilteredRows } = filterNonChartRowsByLinkage(
+              hydrated,
+              rawRows,
+              linkageSelections,
+              kitResolvedLayers,
+            )
+            const filteredRows = applyWidgetConfigRowFilter(hydrated, linkageFilteredRows, {
+              dataSources: effectiveSources,
+              resolvedTablesBySourceId: tablesMap,
+              dataConditions: runtimeDataConditions,
+              conditionContext,
+            })
+            return {
+              layer: hydrated,
+              effectiveRows: [...filteredRows],
+              alreadyFiltered: true,
+            }
+          },
+          evaluateOptionRoles: (hydratedLayer, effectiveRows, alreadyFiltered, layerConditionContext) =>
+            evaluateOptionRoleOverrides(hydratedLayer, {
+              dataSources: effectiveSources,
+              resolvedTablesBySourceId: tablesMap,
+              dataConditions: runtimeDataConditions,
+              conditionContext: layerConditionContext,
+              layerRows: effectiveRows,
+              layerRowsAlreadyFiltered: alreadyFiltered,
+            }),
         })
+        nextResolvedLayerStateModes.set(layer.id, res.effectiveStateId)
+        if (res.missingRequiredSlots) missing.add(layer.id)
+        if (res.linked && res.linked.length > 0) linkedMap.set(layer.id, res.linked)
+        return res.layer
       })
       const baseBoardSettings = { ...DEFAULT_BOARD_SETTINGS, ...scene.settings }
       const boardView = resolveBoardStateView(
@@ -3670,9 +3830,14 @@ export function mountPublishedProject(
           projectParams: runtimeParams,
           linkageSelections,
           allLayers: resolvedLayers,
+          alarmEvents: alarmBook.get(sceneId) ?? recoverAlarmEvents(recordedAlarms.get(sceneId), withLayers),
         },
         twinBindingTweenState,
       )
+      if (twinRes.alarmEvents.length && twinRes.alarmEvents !== alarmBook.get(sceneId)) {
+        alarmBook = new Map(alarmBook).set(sceneId, twinRes.alarmEvents)
+        writeAlarmHistory(alarmProject, "published", alarmBook)
+      }
       if (twinRes.activeTweens) hasActiveTweens = true
       for (const [k, v] of twinRes.boundRowsByNode) {
         nextBoundRowsByNode.set(k, v)
@@ -3765,12 +3930,20 @@ export function mountPublishedProject(
       displayMode: resolvedDisplayMode,
     }
     let activeCuboids = baseDoc.activeBoard.scene.cuboids ?? []
-    if (rawActiveSettings.layoutMode === "fluid" && activeCuboids.length > 0) {
-      activeCuboids = applyFluidBoardLayout(activeCuboids, rawActiveSettings)
-    }
     const hostW = activeCanvas.clientWidth > 0 ? activeCanvas.clientWidth : rawActiveSettings.widthPx
     const hostH = activeCanvas.clientHeight > 0 ? activeCanvas.clientHeight : rawActiveSettings.heightPx
-    if (rawActiveSettings.displayMode === "responsive" && activeCuboids.length > 0) {
+    if (
+      rawActiveSettings.layoutMode === "fluid" &&
+      rawActiveSettings.displayMode === "responsive" &&
+      activeCuboids.length > 0
+    ) {
+      activeCuboids = applyFluidBoardLayout(activeCuboids, rawActiveSettings, {
+        widthPx: hostW,
+        heightPx: hostH,
+      })
+    } else if (rawActiveSettings.layoutMode === "fluid" && activeCuboids.length > 0) {
+      activeCuboids = applyFluidBoardLayout(activeCuboids, rawActiveSettings)
+    } else if (rawActiveSettings.displayMode === "responsive" && activeCuboids.length > 0) {
       activeCuboids = applyResponsiveBoardLayout(
         activeCuboids,
         rawActiveSettings.widthPx,
@@ -3797,10 +3970,18 @@ export function mountPublishedProject(
         displayMode: resolvedDisplayMode,
       }
       let cuboids = overlay.scene.cuboids ?? []
-      if (rawOverlaySettings.layoutMode === "fluid" && cuboids.length > 0) {
+      if (
+        rawOverlaySettings.layoutMode === "fluid" &&
+        rawOverlaySettings.displayMode === "responsive" &&
+        cuboids.length > 0
+      ) {
+        cuboids = applyFluidBoardLayout(cuboids, rawOverlaySettings, {
+          widthPx: hostW,
+          heightPx: hostH,
+        })
+      } else if (rawOverlaySettings.layoutMode === "fluid" && cuboids.length > 0) {
         cuboids = applyFluidBoardLayout(cuboids, rawOverlaySettings)
-      }
-      if (rawOverlaySettings.displayMode === "responsive" && cuboids.length > 0) {
+      } else if (rawOverlaySettings.displayMode === "responsive" && cuboids.length > 0) {
         cuboids = applyResponsiveBoardLayout(
           cuboids,
           rawOverlaySettings.widthPx,
@@ -3869,7 +4050,8 @@ export function mountPublishedProject(
       return (sc.cuboids ?? []).some((c) => checkNodes((c as EditableLayer).twinScene?.nodes))
     }
 
-    const hasStaticWire = Boolean(project.wires?.get(board.id))
+    const staticWire = project.wires?.get(board.id)
+    const hasStaticWire = Boolean(staticWire && staticWire.snapshot.byteLength > 0)
     // A precompiled DTCD contains the saved geometry, not runtime flow reflow.
     const needsFlowLayout = [doc.activeBoard, doc.foreboard, doc.backboard].some((item) =>
       Boolean(item && (item.settings?.layoutMode === "fluid" || hasFluidGroupLayouts(item.scene.cuboids ?? []))),
@@ -4045,67 +4227,37 @@ export function mountPublishedProject(
         if (direct) return direct
         const activeBoard = boards[currentIndex] ?? boards[0]
         if (!activeBoard) return undefined
-        const sepIdx = targetId.indexOf("::")
-        const explicitSlotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
-        const targetNodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
-        if (!explicitSlotId) {
-          const topHit = (activeBoard.scene.nodes ?? []).find(
-            (n) => n.id === targetNodeId || n.props?.sourceLayerId === targetNodeId,
-          )
-          if (topHit) return { id: targetId, hidden: topHit.visible === false } as EditableLayer
-        }
-        for (const raw of activeBoard.scene.cuboids ?? []) {
-          const cur = applyPatchesToLayer(activeBoard.id, raw)
-          if (explicitSlotId && cur.id !== explicitSlotId) continue
-          const hit = cur.twinScene?.nodes?.find(
-            (n) => n.id === targetNodeId || n.props?.sourceLayerId === targetNodeId,
-          )
-          if (hit) return { id: targetId, hidden: hit.visible === false } as EditableLayer
-        }
-        return undefined
+        const layers = (activeBoard.scene.cuboids ?? []).map(raw => applyPatchesToLayer(activeBoard.id, raw))
+        const hit = findInteractionNode(layers, targetId, activeBoard.scene.nodes)
+        return hit ? { id: targetId, hidden: hit.node.visible === false } as EditableLayer : undefined
       },
       updateLayer: (targetId, patch) => {
         let mutated = false
         const found = getUnstrippedLayer(targetId)
         if (found) {
           setLayerPatch(found.boardId, targetId, patch)
+          if (patch.hidden !== undefined) {
+            syncLayerVisibilityLifecycle(found.boardId, targetId, patch.hidden)
+          }
           mutated = true
         }
-        if (patch.hidden !== undefined) {
+        if (!found && patch.hidden !== undefined) {
           const activeBoard = boards[currentIndex] ?? boards[0]
-          if (activeBoard) {
-            const nextVisible = !patch.hidden
-            const sepIdx = targetId.indexOf("::")
-            const explicitSlotId = sepIdx >= 0 ? targetId.slice(0, sepIdx).trim() : ""
-            const targetNodeId = sepIdx >= 0 ? targetId.slice(sepIdx + 2).trim() : targetId
-            const matchesNode = (n: TwinSceneNode) =>
-              n.id === targetNodeId ||
-              n.props?.sourceLayerId === targetNodeId ||
-              n.props?.sourceLayerId === targetId
-            if (!explicitSlotId && (activeBoard.scene.nodes ?? []).some(matchesNode)) {
-              activeBoard.scene = {
-                ...activeBoard.scene,
-                nodes: (activeBoard.scene.nodes ?? []).map((n) =>
-                  matchesNode(n) ? { ...n, visible: nextVisible } : n,
-                ),
-              }
-              runtimeDirty = true
-              mutated = true
-            }
-            for (const raw of activeBoard.scene.cuboids ?? []) {
-              const cur = applyPatchesToLayer(activeBoard.id, raw)
-              if (explicitSlotId && cur.id !== explicitSlotId) continue
-              if (!cur.twinScene?.nodes?.some(matchesNode)) continue
-              setLayerPatch(activeBoard.id, cur.id, {
-                twinScene: {
-                  ...cur.twinScene,
-                  nodes: cur.twinScene.nodes.map((n) =>
-                    matchesNode(n) ? { ...n, visible: nextVisible } : n,
-                  ),
-                },
-              })
-              mutated = true
-            }
+          if (!activeBoard) return
+          const layers = (activeBoard.scene.cuboids ?? []).map(raw => applyPatchesToLayer(activeBoard.id, raw))
+          const hit = findInteractionNode(layers, targetId, activeBoard.scene.nodes)
+          if (!hit) return
+          const update = (n: TwinSceneNode) => n === hit.node ? { ...n, visible: !patch.hidden } : n
+          const layer = layers.find(l => l.id === hit.slotId)
+          if (layer?.twinScene?.nodes) {
+            setLayerPatch(activeBoard.id, layer.id, {
+              twinScene: { ...layer.twinScene, nodes: layer.twinScene.nodes.map(update) },
+            })
+            mutated = true
+          } else if (!hit.slotId && activeBoard.scene.nodes) {
+            activeBoard.scene = { ...activeBoard.scene, nodes: activeBoard.scene.nodes.map(update) }
+            runtimeDirty = true
+            mutated = true
           }
         }
         if (mutated) {
@@ -4117,8 +4269,10 @@ export function mountPublishedProject(
       },
       refreshData: (sourceId) => {
         if (sourceId) {
+          payloadWrittenSourceIds.delete(sourceId)
           void dataRefreshManager.refreshSource(sourceId)
         } else {
+          payloadWrittenSourceIds.clear()
           void dataRefreshManager.refreshAll()
         }
       },
@@ -4126,6 +4280,10 @@ export function mountPublishedProject(
         updateParamValue(key, value)
         recomputeAndSync()
       },
+      getProjectParams: () =>
+        Object.fromEntries(
+          runtimeParams.filter((p) => p.key).map((p) => [p.key, String(p.value ?? "")]),
+        ),
       payloadWrite: (sourceId, payload) => {
         if (!sourceId) return
         const target = runtimeSources.find((ds) => ds.id === sourceId || ds.name === sourceId)
@@ -4145,6 +4303,7 @@ export function mountPublishedProject(
             : ds,
         )
         const tables = parsePayloadToTables(parsedPayload, target)
+        payloadWrittenSourceIds.add(target.id)
         liveSourceCache.set(target.id, {
           sourceId: target.id,
           tables,
@@ -4166,6 +4325,7 @@ export function mountPublishedProject(
             ? { ...ds, sampleJson: "[]", config: { ...ds.config, cachedData: [] } }
             : ds,
         )
+        payloadWrittenSourceIds.add(target.id)
         liveSourceCache.set(target.id, {
           sourceId: target.id,
           tables: [],
@@ -4212,21 +4372,20 @@ export function mountPublishedProject(
               ? false
               : !(found.layer.hidden === true)
         setLayerPatch(found.boardId, targetId, { hidden: nextHidden })
+        if (!nextHidden) {
+          const boardCuboids = (getActiveScenes().find((s) => s.id === found.boardId)?.cuboids ?? []) as EditableLayer[]
+          for (const dId of collectPopupRevealDescendantIds(boardCuboids, targetId)) {
+            setLayerPatch(found.boardId, dId, { hidden: false })
+          }
+        }
         recomputeAndSync()
       },
       controlCarousel: (targetId, payload) => {
         const mode = (payload ?? "").trim().toLowerCase()
-        if (!targetId || targetId === "__board__" || boards.some((b) => b.id === targetId)) {
-          const nextPlaying =
-            mode === "stop" || mode === "pause"
-              ? false
-              : mode === "start" || mode === "play"
-                ? true
-                : !carouselPlaying
-          setCarouselPlaying(nextPlaying)
-          return
-        }
-        const found = getUnstrippedLayer(targetId)
+        const found =
+          targetId && targetId !== "__board__" && targetId !== "__self__"
+            ? getUnstrippedLayer(targetId)
+            : undefined
         if (found?.layer.chart) {
           const dataObj = found.layer.chart.data as PlainRecord
           const nextCarousel =
@@ -4242,7 +4401,23 @@ export function mountPublishedProject(
             },
           })
           recomputeAndSync()
+          return
         }
+        if (mode === "next" || mode === "下一张") {
+          if (boards.length > 1) selectBoardByIndex(currentIndex + 1)
+          return
+        }
+        if (mode === "prev" || mode === "previous" || mode === "上一张") {
+          if (boards.length > 1) selectBoardByIndex(currentIndex - 1)
+          return
+        }
+        const nextPlaying =
+          mode === "stop" || mode === "pause"
+            ? false
+            : mode === "start" || mode === "play"
+              ? true
+              : !carouselPlaying
+        setCarouselPlaying(nextPlaying)
       },
       widgetCustom: (targetId, payload) => {
         const resolvedId = !targetId || targetId === "__self__" ? sourceLayerId : targetId
@@ -4267,6 +4442,32 @@ export function mountPublishedProject(
             tabByLayerId: { ...prevOv.tabByLayerId, [resolvedId]: nextIdx },
           })
           recomputeAndSync()
+          return
+        }
+        if (payload?.startsWith("selectItem:") && found?.layer.kit) {
+          const arg = payload.slice("selectItem:".length)
+          const idx = Math.max(0, Math.floor(Number(arg) || 0))
+          const prevOv = getKitOverrides(found.boardId)
+          setKitOverrides(found.boardId, {
+            ...prevOv,
+            activeIndexByLayerId: { ...prevOv.activeIndexByLayerId, [resolvedId]: idx },
+          })
+          recomputeAndSync()
+          return
+        }
+        if (
+          payload === "openPopup"
+          || payload === "closePopup"
+          || payload === "hide-popup"
+          || payload === "toggle-popup"
+        ) {
+          const popupMode =
+            payload === "openPopup"
+              ? "open"
+              : payload === "toggle-popup"
+                ? "toggle"
+                : "close"
+          makeInteractionCallbacks(sourceLayerId).controlPopup?.(resolvedId, popupMode)
           return
         }
         if (
@@ -4341,8 +4542,8 @@ export function mountPublishedProject(
       emitEvent: (eventName, payload) => {
         dispatchInteractionEvent(eventName, payload, sourceLayerId)
       },
-      triggerDevEvent: (eventName, payload, layerId) => {
-        dispatchDevEvent(eventName, payload, layerId || sourceLayerId)
+      triggerDevEvent: (eventName, payload, layerId, implicitSelf) => {
+        dispatchDevEvent(eventName, payload, layerId || sourceLayerId, implicitSelf)
       },
       selectMarker: (slotId, markerId) => {
         const resolvedSlotId =
@@ -4435,7 +4636,7 @@ export function mountPublishedProject(
   ) {
     const activeBoard = boards[currentIndex] ?? boards[0]
     if (!activeBoard) return
-    const patchedScene: Scene = {
+    const patchedScene = {
       ...activeBoard.scene,
       cuboids: (activeBoard.scene.cuboids ?? []).map((raw) =>
         applyPatchesToLayer(activeBoard.id, raw),
@@ -4444,13 +4645,12 @@ export function mountPublishedProject(
     const fxRes = applyTwin3dFxActionToBoardScene(patchedScene, action, rule, sourceLayerId)
     if (!fxRes.changed) return
     if (fxRes.slotId) {
-      const updatedLayer = (fxRes.scene.cuboids ?? []).find(
-        (l) => l.id === fxRes.slotId,
-      ) as EditableLayer | undefined
-      if (updatedLayer?.twinScene) {
-        setLayerPatch(activeBoard.id, fxRes.slotId, { twinScene: updatedLayer.twinScene })
-        recomputeAndSync()
+      for (const [index, layer] of (fxRes.scene.cuboids ?? []).entries()) {
+        if (layer !== patchedScene.cuboids?.[index] && layer.id && layer.twinScene) {
+          setLayerPatch(activeBoard.id, layer.id, { twinScene: layer.twinScene })
+        }
       }
+      recomputeAndSync()
     } else if (fxRes.scene.nodes) {
       activeBoard.scene = { ...activeBoard.scene, nodes: fxRes.scene.nodes }
       runtimeDirty = true
@@ -4474,11 +4674,39 @@ export function mountPublishedProject(
     })
     if (gated.length === 0) return
 
+    if (gated.some(rule => rule.action === VIEW_ACTION && rule.order === "sequential" &&
+      rule.actionPayload?.startsWith('{"stationTour":'))) {
+      clearPendingCameraDelayTimers()
+    }
     const capturedEpoch = boardEpoch
 
     const runSingle = (rule: InteractionRule) => {
       if (disposed || capturedEpoch !== boardEpoch) return
-      if (isMediaInteractionAction(rule.action)) {
+      if (rule.action === VIEW_ACTION) {
+        const found = getUnstrippedLayer(rule.target)
+        if (!found) return
+        const slot = applyPatchesToLayer(found.boardId, found.layer)
+        const view = sceneViewForRule([slot], rule)
+        if (!view || !slot.twinScene) return
+        setLayerPatch(found.boardId, slot.id, {
+          twinScene: { ...slot.twinScene, nodes: applyViewNodes(slot.twinScene.nodes ?? [], view) },
+        })
+        const ids = new Set(getActiveScenes().find(b => b.id === found.boardId)?.cuboids.map(l => l.id))
+        for (const panel of view.panels) {
+          if (ids.has(panel.id)) setLayerPatch(found.boardId, panel.id, { hidden: !panel.visible })
+        }
+        recomputeAndSync()
+        if (view.camera) {
+          const { cameraId, presetId, durationSec, easing } = view.camera
+          makeInteractionCallbacks(eventPayload.layerId, { rule, event: eventPayload })
+            .switchCamera?.(cameraId, presetId, durationSec, easing)
+        }
+        return
+      }
+      if (
+        isMediaInteractionAction(rule.action) ||
+        (rule.action === "widget-custom" && parseWidgetCustomMediaCommand(rule.actionPayload) !== null)
+      ) {
         host?.testLayerInteraction(eventPayload.layerId, rule)
         return
       }
@@ -4517,6 +4745,7 @@ export function mountPublishedProject(
     const executeWithDelay = (rule: InteractionRule): void | Promise<void> => {
       if (disposed || capturedEpoch !== boardEpoch) return undefined
       const isCameraRule =
+        rule.action === VIEW_ACTION ||
         rule.action === "camera-preset-flyto" ||
         rule.action === "switch-camera" ||
         rule.action === "fly-to"
@@ -4540,7 +4769,7 @@ export function mountPublishedProject(
       return undefined
     }
 
-    void executeInteractionRulesWithOrder(gated, executeWithDelay)
+    void executeInteractionRulesWithOrder(gated, executeWithDelay, { honorDelayMs: false })
   }
 
   function runCustomEventRules(eventName: string, payload: unknown, layerId = "__board__") {
@@ -4574,52 +4803,40 @@ export function mountPublishedProject(
         currentState.defaultRows,
       )
     }
-    const sceneRules = (board.scene.interactions ?? []).filter(matchesEvent)
-    if (sceneRules.length > 0) {
-      const sceneLayerId = layerId && layerId !== "__board__" ? layerId : "__scene__"
-      for (const twinRule of sceneRules) {
-        const nodeRows = twinRule.targetNodeId ? latestBoundRowsByNode.get(twinRule.targetNodeId) : undefined
-        const rows = nodeRows && nodeRows.length > 0 ? nodeRows : currentState.defaultRows
-        runRuleList(
-          [toExecutableTwinRule(twinRule, undefined, board.scene.nodes, board.scene.cameras)],
-          {
-            layerId: sceneLayerId,
-            seriesIndex: 0,
-            dataIndex: 0,
-            category: String(eventName),
-            ...(payloadRow ? { row: payloadRow } : {}),
-          },
-          cc,
-          rows,
-        )
-      }
-    }
-    for (const rawLayer of board.scene.cuboids ?? []) {
-      const layer = applyPatchesToLayer(board.id, rawLayer)
-      const rules = (layer.interactions ?? []).filter(matchesEvent)
-      if (rules.length > 0) {
-        const rows = getLayerRows(layer, currentState.defaultRows)
-        runRuleList(
-          rules,
-          {
-            layerId: layer.id,
-            seriesIndex: 0,
-            dataIndex: 0,
-            category: String(eventName),
-            ...(payloadRow ? { row: payloadRow } : {}),
-          },
-          cc,
-          rows,
-        )
-      }
-      const twinLayerRules = (layer.twinScene?.interactions ?? []).filter(matchesEvent)
-      if (twinLayerRules.length > 0) {
-        const fallbackRows = getLayerRows(layer, currentState.defaultRows)
-        for (const twinRule of twinLayerRules) {
+    const { fore: activeFore, back: activeBack } = resolveBoardOverlayScenes(board)
+    const activeRuleScenes: Array<{ id: string; scene: Scene }> = [
+      { id: board.id, scene: board.scene },
+      ...(activeFore ? [{ id: "foreboard", scene: activeFore }] : []),
+      ...(activeBack ? [{ id: "backboard", scene: activeBack }] : []),
+    ]
+    for (const entry of activeRuleScenes) {
+      const sceneRules = (entry.scene.interactions ?? []).filter(matchesEvent)
+      if (sceneRules.length > 0) {
+        const sceneLayerId = layerId && layerId !== "__board__" ? layerId : "__scene__"
+        for (const twinRule of sceneRules) {
           const nodeRows = twinRule.targetNodeId ? latestBoundRowsByNode.get(twinRule.targetNodeId) : undefined
-          const rows = nodeRows && nodeRows.length > 0 ? nodeRows : fallbackRows
+          const rows = nodeRows && nodeRows.length > 0 ? nodeRows : currentState.defaultRows
           runRuleList(
-            [toExecutableTwinRule(twinRule, layer.id, layer.twinScene?.nodes, layer.twinScene?.cameras)],
+            [toExecutableTwinRule(twinRule, undefined, entry.scene.nodes, entry.scene.cameras)],
+            {
+              layerId: sceneLayerId,
+              seriesIndex: 0,
+              dataIndex: 0,
+              category: String(eventName),
+              ...(payloadRow ? { row: payloadRow } : {}),
+            },
+            cc,
+            rows,
+          )
+        }
+      }
+      for (const rawLayer of entry.scene.cuboids ?? []) {
+        const layer = applyPatchesToLayer(entry.id, rawLayer)
+        const rules = (layer.interactions ?? []).filter(matchesEvent)
+        if (rules.length > 0) {
+          const rows = getLayerRows(layer, currentState.defaultRows)
+          runRuleList(
+            rules,
             {
               layerId: layer.id,
               seriesIndex: 0,
@@ -4630,6 +4847,26 @@ export function mountPublishedProject(
             cc,
             rows,
           )
+        }
+        const twinLayerRules = (layer.twinScene?.interactions ?? []).filter(matchesEvent)
+        if (twinLayerRules.length > 0) {
+          const fallbackRows = getLayerRows(layer, currentState.defaultRows)
+          for (const twinRule of twinLayerRules) {
+            const nodeRows = twinRule.targetNodeId ? latestBoundRowsByNode.get(twinRule.targetNodeId) : undefined
+            const rows = nodeRows && nodeRows.length > 0 ? nodeRows : fallbackRows
+            runRuleList(
+              [toExecutableTwinRule(twinRule, layer.id, layer.twinScene?.nodes, layer.twinScene?.cameras)],
+              {
+                layerId: layer.id,
+                seriesIndex: 0,
+                dataIndex: 0,
+                category: String(eventName),
+                ...(payloadRow ? { row: payloadRow } : {}),
+              },
+              cc,
+              rows,
+            )
+          }
         }
       }
     }
@@ -4653,16 +4890,34 @@ export function mountPublishedProject(
     }
   }
 
-  function dispatchDevEvent(eventName: string, payload: unknown, layerId: string) {
+  function dispatchDevEvent(
+    eventName: string,
+    payload: unknown,
+    layerId: string,
+    implicitSelf = false,
+  ) {
     if (dispatchingCustomEvent) return
     dispatchingCustomEvent = true
     try {
       runCustomEventRules(eventName, payload, layerId)
-      luaExtensionBridge?.dispatchElementEvent(layerId, eventName, { eventName, payload })
+      const primaryMatched =
+        luaExtensionBridge?.dispatchElementEvent(layerId, eventName, { eventName, payload }) ?? false
+      if (layerId !== "__board__") {
+        luaExtensionBridge?.dispatchElementEvent("__board__", eventName, { eventName, payload })
+      }
+      if (!primaryMatched && (implicitSelf || !layerId || layerId === "__self__" || layerId === "__board__")) {
+        for (const sc of getActiveScenes()) {
+          for (const l of sc.cuboids) {
+            if (l.id && l.id !== layerId) {
+              luaExtensionBridge?.dispatchElementEvent(l.id, eventName, { eventName, payload })
+            }
+          }
+        }
+      }
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(
           new CustomEvent("dt:dev-event", {
-            detail: { eventName, payload, layerId, internalDispatched: true },
+            detail: { eventName, payload, layerId, implicitSelf, internalDispatched: true },
           }),
         )
       }
@@ -4676,40 +4931,28 @@ export function mountPublishedProject(
     conditionContext: ReturnType<typeof buildConditionContext>,
     defaultRows: Record<string, unknown>[],
   ) {
-    const checkRule = (rule: InteractionRule, scopeKey: string, layerId: string, rows: Record<string, unknown>[]) => {
-      if (!rule.enabled || rule.trigger !== "data-condition" || !rule.dataConditionId) return
-      const key = `${board.id}:${scopeKey}:${rule.id}`
-      const matched = isConditionMatched(rule.dataConditionId, rows, conditionContext)
-      const prev = conditionRuleStates.get(key) === true
-      conditionRuleStates.set(key, matched)
-      if (!prev && matched) {
+    evaluateBoardDataConditionRules({
+      boardId: board.id,
+      projectInteractions,
+      layers: (board.scene.cuboids ?? []).map((raw) => applyPatchesToLayer(board.id, raw)),
+      conditionContext,
+      defaultRows,
+      stateMap: conditionRuleStates,
+      getLayerRows,
+      runRule: (rule, layerId, rows) => {
         runRuleList(
           [rule],
-          { layerId, seriesIndex: 0, dataIndex: 0, category: rule.dataConditionId },
+          { layerId, seriesIndex: 0, dataIndex: 0, category: rule.dataConditionId ?? layerId },
           conditionContext,
           rows,
         )
-      }
-    }
-
-    for (const rule of projectInteractions) {
-      checkRule(rule, "__board__", "__board__", defaultRows)
-    }
-    for (const rawLayer of board.scene.cuboids ?? []) {
-      const layer = applyPatchesToLayer(board.id, rawLayer)
-      if (!Array.isArray(layer.interactions)) continue
-      const rows = getLayerRows(layer, defaultRows)
-      for (const rule of layer.interactions) {
-        checkRule(rule, layer.id, layer.id, rows)
-      }
-    }
+      },
+    })
   }
 
   function triggerBoardAndComponentEnter(board: ProjectBoard) {
     const cc = currentState.conditionContext
-    const boardEnterRules = projectInteractions.filter(
-      (r) => r.enabled && (r.trigger === "board-enter" || r.trigger === "mount" || r.trigger === "load"),
-    )
+    const boardEnterRules = collectBoardEnterRules(projectInteractions)
     if (boardEnterRules.length > 0) {
       runRuleList(
         boardEnterRules,
@@ -4718,21 +4961,56 @@ export function mountPublishedProject(
         currentState.defaultRows,
       )
     }
-    for (const rawLayer of board.scene.cuboids ?? []) {
-      const layer = applyPatchesToLayer(board.id, rawLayer)
-      if (layer.hidden) continue
-      const enterRules = (layer.interactions ?? []).filter(
-        (r) => r.enabled && r.trigger === "componentEnter",
-      )
-      if (enterRules.length > 0) {
-        const rows = getLayerRows(layer, currentState.defaultRows)
-        runRuleList(
-          enterRules,
-          { layerId: layer.id, seriesIndex: 0, dataIndex: 0, category: layer.id },
-          cc,
-          rows,
-        )
+    for (const sc of getActiveScenes()) {
+      for (const rawLayer of sc.cuboids) {
+        const layer = applyPatchesToLayer(sc.id, rawLayer)
+        const enterRules = collectComponentEnterRules(layer)
+        if (enterRules.length > 0) {
+          const rows = getLayerRows(layer, currentState.defaultRows)
+          runRuleList(
+            enterRules,
+            { layerId: layer.id, seriesIndex: 0, dataIndex: 0, category: layer.id },
+            cc,
+            rows,
+          )
+        }
       }
+    }
+  }
+
+  function triggerBoardLeave(board: ProjectBoard) {
+    const cc = currentState.conditionContext
+    const leaveRules = collectBoardLeaveRules(projectInteractions)
+    if (leaveRules.length > 0) {
+      runRuleList(
+        leaveRules,
+        { layerId: "__board__", seriesIndex: 0, dataIndex: 0, category: board.id },
+        cc,
+        currentState.defaultRows,
+      )
+    }
+  }
+
+  const prevLayerVisibility = new Map<string, boolean>()
+  function syncLayerVisibilityLifecycle(boardId: string, layerId: string, nextHidden: boolean | undefined) {
+    if (nextHidden === undefined) return
+    const key = `${boardId}:${layerId}`
+    const prevHidden = prevLayerVisibility.get(key)
+    prevLayerVisibility.set(key, nextHidden)
+    if (prevHidden === nextHidden) return
+    const found = getUnstrippedLayer(layerId)
+    if (!found) return
+    const rules = nextHidden
+      ? collectComponentLeaveRules(found.layer)
+      : collectComponentEnterRules(found.layer)
+    if (rules.length > 0) {
+      const rows = getLayerRows(found.layer, currentState.defaultRows)
+      runRuleList(
+        rules,
+        { layerId, seriesIndex: 0, dataIndex: 0, category: layerId },
+        currentState.conditionContext,
+        rows,
+      )
     }
   }
 
@@ -4916,20 +5194,60 @@ export function mountPublishedProject(
             if (evName) {
               luaExtensionBridge?.dispatchElementEvent(event.layerId, evName, parsed)
             }
-            const drilledName = typeof parsed.name === "string" ? parsed.name.trim() : ""
             const mapFound = getUnstrippedLayer(event.layerId)
-            if (mapFound?.layer.widgetConfig?.linkageOut && drilledName) {
+            const mapTriggers = resolveMap2dInteractionTriggers(parsed, evName)
+            if (mapFound && mapTriggers.length > 0) {
+              const mapRows = getLayerRows(mapFound.layer, currentState.defaultRows)
+              for (const trig of mapTriggers) {
+                const matchedRules = (mapFound.layer.interactions ?? []).filter(
+                  (r) => r.enabled && r.trigger === trig,
+                )
+                if (matchedRules.length > 0) {
+                  runRuleList(
+                    matchedRules,
+                    {
+                      layerId: event.layerId,
+                      seriesIndex: 0,
+                      dataIndex: 0,
+                      category: typeof parsed.name === "string" ? parsed.name : event.layerId,
+                      row: parsed,
+                    },
+                    currentState.conditionContext,
+                    mapRows,
+                  )
+                }
+              }
+            }
+            const drilledName = typeof parsed.name === "string" ? parsed.name.trim() : ""
+            if (mapFound?.layer.widgetConfig?.linkageOut) {
               const depth = typeof parsed.depth === "number" ? parsed.depth : 0
-              const levelField = depth === 0 ? "一级地点" : depth === 1 ? "二级地点" : "三级地点"
-              linkageSelections = [
-                ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
-                {
-                  sourceLayerId: event.layerId,
-                  sourceMode: "public",
-                  categoryField: levelField,
-                  categoryValue: drilledName,
-                },
-              ]
+              const mCfg = readWhaleMap2dConfig(mapFound.layer)
+              const binding = resolveMap2dLinkageBindingForDrill(depth, mCfg.dataBindings)
+              options?.onScriptLog?.({
+                scriptId: "map2d-drill",
+                level: "info",
+                message: `adcode=${String(parsed.adcode ?? "")} depth=${depth} field=${binding?.field ?? "withdraw"} value=${drilledName || "(全国)"}`,
+              })
+              if (!binding || !drilledName) {
+                linkageSelections = linkageSelections.filter((s) => s.sourceLayerId !== event.layerId)
+              } else {
+                const resolvedSource =
+                  binding.publicSourceId ||
+                  (binding.publicTableId
+                    ? runtimeSources.find((ds) => ds.tables?.some((t) => t.id === binding.publicTableId || t.name === binding.publicTableId))?.id
+                    : undefined)
+                linkageSelections = [
+                  ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
+                  {
+                    sourceLayerId: event.layerId,
+                    sourceMode: resolvedSource ? "public" : "local",
+                    ...(resolvedSource ? { publicSourceId: resolvedSource } : {}),
+                    ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                    categoryField: binding.field,
+                    categoryValue: drilledName,
+                  },
+                ]
+              }
               recomputeAndSync()
             }
           } else if (parsed.event === "backClicked") {
@@ -4938,29 +5256,80 @@ export function mountPublishedProject(
             luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-region-click", parsed)
             const regionName = typeof parsed.name === "string" ? parsed.name.trim() : ""
             const mapFound = getUnstrippedLayer(event.layerId)
-            if (mapFound?.layer.widgetConfig?.linkageOut && regionName) {
-              const adcode = typeof parsed.adcode === "string" ? parsed.adcode : "100000"
-              const levelField =
-                !adcode || adcode === "100000"
-                  ? "一级地点"
-                  : adcode.endsWith("0000")
-                    ? "二级地点"
-                    : "三级地点"
-              linkageSelections = [
-                ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
-                {
-                  sourceLayerId: event.layerId,
-                  sourceMode: "public",
-                  categoryField: levelField,
-                  categoryValue: regionName,
-                },
-              ]
+            const regionTriggers = resolveMap2dInteractionTriggers(parsed)
+            if (mapFound && regionTriggers.length > 0) {
+              const mapRows = getLayerRows(mapFound.layer, currentState.defaultRows)
+              for (const trig of regionTriggers) {
+                const matchedRules = (mapFound.layer.interactions ?? []).filter(
+                  (r) => r.enabled && r.trigger === trig,
+                )
+                if (matchedRules.length > 0) {
+                  runRuleList(
+                    matchedRules,
+                    {
+                      layerId: event.layerId,
+                      seriesIndex: 0,
+                      dataIndex: 0,
+                      category: regionName || event.layerId,
+                      row: parsed,
+                    },
+                    currentState.conditionContext,
+                    mapRows,
+                  )
+                }
+              }
+            }
+            if (mapFound?.layer.widgetConfig?.linkageOut) {
+              if (!regionName) {
+                linkageSelections = linkageSelections.filter((s) => s.sourceLayerId !== event.layerId)
+              } else {
+                const mCfg = readWhaleMap2dConfig(mapFound.layer)
+                const binding = resolveMap2dLinkageBindingForRegion(mCfg.activeAdcode, mCfg.dataBindings)
+                const resolvedSource =
+                  binding.publicSourceId ||
+                  (binding.publicTableId
+                    ? runtimeSources.find((ds) => ds.tables?.some((t) => t.id === binding.publicTableId || t.name === binding.publicTableId))?.id
+                    : undefined)
+                linkageSelections = [
+                  ...linkageSelections.filter((s) => s.sourceLayerId !== event.layerId),
+                  {
+                    sourceLayerId: event.layerId,
+                    sourceMode: resolvedSource ? "public" : "local",
+                    ...(resolvedSource ? { publicSourceId: resolvedSource } : {}),
+                    ...(binding.publicTableId ? { publicTableId: binding.publicTableId } : {}),
+                    categoryField: binding.field,
+                    categoryValue: regionName,
+                  },
+                ]
+              }
               recomputeAndSync()
             }
-          } else if (parsed.event === "markerClicked") {
-            luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-marker-click", parsed)
-          } else if (parsed.event === "elementClicked") {
-            luaExtensionBridge?.dispatchElementEvent(event.layerId, "map-element-click", parsed)
+          } else if (parsed.event === "markerClicked" || parsed.event === "elementClicked") {
+            const luaEv = parsed.event === "markerClicked" ? "map-marker-click" : "map-element-click"
+            luaExtensionBridge?.dispatchElementEvent(event.layerId, luaEv, parsed)
+            const mapFound = getUnstrippedLayer(event.layerId)
+            if (mapFound) {
+              const mapRows = getLayerRows(mapFound.layer, currentState.defaultRows)
+              for (const trig of resolveMap2dInteractionTriggers(parsed)) {
+                const matchedRules = (mapFound.layer.interactions ?? []).filter(
+                  (r) => r.enabled && r.trigger === trig,
+                )
+                if (matchedRules.length > 0) {
+                  runRuleList(
+                    matchedRules,
+                    {
+                      layerId: event.layerId,
+                      seriesIndex: 0,
+                      dataIndex: 0,
+                      category: typeof parsed.name === "string" ? parsed.name : event.layerId,
+                      row: parsed,
+                    },
+                    currentState.conditionContext,
+                    mapRows,
+                  )
+                }
+              }
+            }
           }
           if (isClickEvent) {
             dispatchPublishedClickToLua({ ...parsed, layerId: event.layerId }, event.layerId)
@@ -4977,26 +5346,38 @@ export function mountPublishedProject(
         let handledByKit = false
         let skipRules = false
         if (trigger === "click") {
+          const nextBook = acknowledgeAlarms(alarmBook, event.layerId, Date.now(), found.boardId)
+          if (nextBook !== alarmBook) {
+            alarmBook = nextBook
+            writeAlarmHistory(alarmProject, "published", alarmBook)
+            runtimeDirty = true
+            recomputeAndSync()
+          }
           clickHandledInBatch.add(event.layerId)
           queueMicrotask(() => {
             clickHandledInBatch.delete(event.layerId)
           })
           const dedupe =
-            event.kind === "layer-click" && found.layer.kit
+            event.kind === "layer-click"
               ? kitClickDeduper.consume(event.layerId, "layer-click")
               : null
           skipRules = Boolean(dedupe?.skipRules)
-          dispatchPublishedClickToLua(event, event.layerId)
+          if (!skipRules) {
+            dispatchPublishedClickToLua(event, event.layerId)
+          }
           handledByKit = dedupe?.skipKit
             ? Boolean(found.layer.kit)
             : applyKitClickForBoard(found.boardId, event.layerId, {})
         }
+        const isClickOpaque =
+          trigger === "click" && host ? host.isLastClickOpaqueForLayer(event.layerId) : true
         const rules = skipRules
           ? []
           : (found.layer.interactions ?? []).filter(
               (r) =>
                 r.enabled &&
                 r.trigger === trigger &&
+                !(trigger === "click" && r.excludeTransparent === true && !isClickOpaque) &&
                 !(trigger === "click" && Boolean(found.layer.chart) && r.chartClickObject === "element") &&
                 !(handledByKit && found.layer.kit && isRuleHandledByKitClick(r)),
             )
@@ -5098,7 +5479,9 @@ export function mountPublishedProject(
           }
         }
         const dedupe =
-          event.kind === "kit" ? kitClickDeduper.consume(event.layerId, "kit", event.value) : null
+          event.kind === "kit" || event.kind === "button"
+            ? kitClickDeduper.consume(event.layerId, event.kind, event.value)
+            : null
         const kitClickOpts = dedupe?.skipKit
           ? null
           : resolveKitWidgetClickOptions(found.layer, event.kind, event.value)
@@ -5114,7 +5497,16 @@ export function mountPublishedProject(
               ? (found.layer.control?.items[Math.floor(Number(event.value.slice(5)))]?.label ?? event.value)
               : event.value
           if (rawLabel) {
-            const activeCuboids = (getActiveScenes().find((s) => s.id === found.boardId)?.cuboids ?? []) as EditableLayer[]
+            const activeSceneEntries = getActiveScenes()
+            const boardIdByLayerId = new Map<string, string>()
+            const activeCuboids: EditableLayer[] = []
+            for (const sceneEntry of activeSceneEntries) {
+              for (const raw of sceneEntry.cuboids) {
+                const patched = applyPatchesToLayer(sceneEntry.id, raw)
+                if (patched.id) boardIdByLayerId.set(patched.id, sceneEntry.id)
+                activeCuboids.push(patched)
+              }
+            }
             const selObj: Record<string, unknown> = { value: rawLabel, name: rawLabel }
             const firstSelField = found.layer.widgetConfig?.selectionFields?.[0]
             if (firstSelField) selObj[firstSelField] = rawLabel
@@ -5125,19 +5517,26 @@ export function mountPublishedProject(
               dataSources: getEffectiveSources(),
             })
             if (propagated.selectionTransferByLayerId.size > 0) {
-              const overrides = getKitOverrides(found.boardId)
               for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+                const recvBoardId = boardIdByLayerId.get(recvId) ?? found.boardId
+                const overrides = getKitOverrides(recvBoardId)
                 const tabIdx = propagated.tabIndexByLayerId.get(recvId)
                 const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
                 const keyVal = propagated.activeKeyByLayerId.get(recvId)
-                setLayerPatch(found.boardId, recvId, {
+                const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+                setLayerPatch(recvBoardId, recvId, {
                   widgetConfig: {
-                    activeSelectionTransfer: transfer,
-                    ...(tabIdx !== undefined ? { activeOption: tabIdx } : {}),
+                    activeSelectionTransfer:
+                      mapFocus !== undefined && transfer
+                        ? { ...transfer, __mapFocusQuery: mapFocus }
+                        : transfer,
+                    ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
                   } as EditableLayer["widgetConfig"],
                 })
-                if (tabIdx !== undefined) {
+                if (typeof tabIdx === "number") {
                   overrides.tabByLayerId = { ...overrides.tabByLayerId, [recvId]: tabIdx }
+                } else if (tabIdx === null && overrides.tabByLayerId) {
+                  delete overrides.tabByLayerId[recvId]
                 }
                 if (rowIdx !== undefined && rowIdx !== null) {
                   overrides.activeIndexByLayerId = { ...overrides.activeIndexByLayerId, [recvId]: rowIdx }
@@ -5145,6 +5544,7 @@ export function mountPublishedProject(
                 if (keyVal !== undefined && keyVal !== null) {
                   overrides.activeKeyByLayerId = { ...overrides.activeKeyByLayerId, [recvId]: keyVal }
                 }
+                setKitOverrides(recvBoardId, overrides)
               }
               recomputeAndSync()
             }
@@ -5257,21 +5657,77 @@ export function mountPublishedProject(
         needsResync = true
       }
 
-      // 2. 选中传递 -> 写入项目参数
+      // 2. 选中传递 -> 写入项目参数 + 广播视觉高亮 (`DEF-LINK-01` / `DEF-BOARD-17`)
+      const clickKeyForSel = `${event.seriesIndex}:${event.dataIndex}:${event.category}`
+      const isCancelForSel = lastElementKeyByLayer.get(event.layerId) === clickKeyForSel
       const selPass = chartData.selectionPass as
-        | { enabled?: boolean; paramName?: string; field?: string }
+        | { enabled?: boolean; selectionOut?: boolean; paramName?: string; field?: string }
         | undefined
-      if (selPass?.enabled && selPass.paramName) {
+      if (selPass && (selPass.selectionOut || selPass.enabled)) {
         let passVal = event.category
+        const rows = Array.isArray(chartData.rows) ? chartData.rows.filter(isPlainRecord) : []
+        const matchedRow = rows[event.dataIndex]
         if (selPass.field && selPass.field !== "name") {
-          const rows = Array.isArray(chartData.rows) ? chartData.rows.filter(isPlainRecord) : []
-          const matchedRow = rows[event.dataIndex]
           if (matchedRow && Object.hasOwn(matchedRow, selPass.field)) {
             passVal = String(matchedRow[selPass.field] ?? "")
           }
         }
-        updateParamValue(selPass.paramName, passVal)
-        needsResync = true
+        if (selPass.paramName && !isCancelForSel) {
+          updateParamValue(selPass.paramName, passVal)
+          needsResync = true
+        }
+        const activeBoard = boards[currentIndex] ?? boards[0]
+        if (activeBoard) {
+          const activeCuboids = (activeBoard.scene.cuboids ?? []) as EditableLayer[]
+          const selObj: Record<string, unknown> | null = isCancelForSel
+            ? null
+            : {
+                name: event.category,
+                value: passVal,
+                ...(selPass.field ? { [selPass.field]: passVal } : {}),
+                ...matchedRow,
+              }
+          const propagated = propagateSelectionTransfer({
+            sourceLayer: layer,
+            selection: selObj,
+            allLayers: activeCuboids,
+            dataSources: getEffectiveSources(),
+          })
+          if (propagated.selectionTransferByLayerId.size > 0) {
+            const overrides = getKitOverrides(activeBoard.id)
+            for (const [recvId, transfer] of propagated.selectionTransferByLayerId) {
+              const tabIdx = propagated.tabIndexByLayerId.get(recvId)
+              const rowIdx = propagated.activeRowIndexByLayerId.get(recvId)
+              const keyVal = propagated.activeKeyByLayerId.get(recvId)
+              const mapFocus = propagated.mapFocusQueryByLayerId.get(recvId)
+              setLayerPatch(activeBoard.id, recvId, {
+                widgetConfig: {
+                  activeSelectionTransfer:
+                    mapFocus !== undefined && transfer
+                      ? { ...transfer, __mapFocusQuery: mapFocus }
+                      : transfer,
+                  ...(typeof tabIdx === "number" ? { activeOption: tabIdx } : {}),
+                } as EditableLayer["widgetConfig"],
+              })
+              if (typeof tabIdx === "number") {
+                overrides.tabByLayerId = { ...overrides.tabByLayerId, [recvId]: tabIdx }
+              } else if (tabIdx === null && overrides.tabByLayerId) {
+                delete overrides.tabByLayerId[recvId]
+              }
+              if (typeof rowIdx === "number") {
+                overrides.activeIndexByLayerId = { ...overrides.activeIndexByLayerId, [recvId]: rowIdx }
+              } else if (rowIdx === null && overrides.activeIndexByLayerId) {
+                delete overrides.activeIndexByLayerId[recvId]
+              }
+              if (typeof keyVal === "string") {
+                overrides.activeKeyByLayerId = { ...overrides.activeKeyByLayerId, [recvId]: keyVal }
+              } else if (keyVal === null && overrides.activeKeyByLayerId) {
+                delete overrides.activeKeyByLayerId[recvId]
+              }
+            }
+            needsResync = true
+          }
+        }
       }
 
       // 3. click hooks in tBarScripts (if not already fired by layer-click in same synchronous batch)
@@ -5576,6 +6032,15 @@ export function mountPublishedProject(
     },
   )
   hostReady = true
+  {
+    const initialParamDict: Record<string, string> = {}
+    for (const p of runtimeParams) {
+      if (p.key) initialParamDict[p.key] = String(p.value ?? "")
+    }
+    if (Object.keys(initialParamDict).length > 0) {
+      host.setProjectParams(initialParamDict)
+    }
+  }
 
   function recomputeAndSync() {
     if (disposed || !hostReady || !host) return
@@ -5604,25 +6069,65 @@ export function mountPublishedProject(
     evaluateDataConditionRules(board, resolved.conditionContext, resolved.defaultRows)
   }
 
-  const dataRefreshManager = new DataRefreshManager((result) => {
-    if (disposed) return
-    liveSourceCache.set(result.sourceId, result)
-    if ((luaWorkerHost || (!canvasEngineReady && projectHasLuaScripts)) && result.tables) {
-      for (const table of Object.values(result.tables)) {
-        if (!Array.isArray(table?.rows) || table.rows.length === 0) continue
-        stagePublishedLuaTelemetry(extractLuaTelemetryFromRows(table.rows.filter(isPlainRecord)))
+  const publishedConcurrencyLimit = normalizeRequestConcurrency(
+    (projectSettings.otherSettings as Record<string, unknown> | undefined)?.requestConcurrency ??
+      (projectSettings as Record<string, unknown>).requestConcurrency,
+  )
+  const dataRefreshManager = new DataRefreshManager(
+    (result) => {
+      if (disposed || payloadWrittenSourceIds.has(result.sourceId)) return
+      liveSourceCache.set(result.sourceId, result)
+      if ((luaWorkerHost || (!canvasEngineReady && projectHasLuaScripts)) && result.tables) {
+        for (const table of Object.values(result.tables)) {
+          if (!Array.isArray(table?.rows) || table.rows.length === 0) continue
+          stagePublishedLuaTelemetry(extractLuaTelemetryFromRows(table.rows.filter(isPlainRecord)))
+        }
       }
-    }
-    runtimeDirty = true
-    recomputeAndSync()
-  })
+      runtimeDirty = true
+      recomputeAndSync()
+    },
+    { concurrencyLimit: publishedConcurrencyLimit },
+  )
 
-  if (runtimeSources.length > 0) {
-    dataRefreshManager.syncSources(runtimeSources, {
+  const REALTIME_LOCAL_CONNECTOR_TYPES = new Set([
+    "postmessage",
+    "static",
+    "json",
+    "csv",
+    "excel",
+  ])
+  const localSourcesForRefresh = options?.realtimeManaged
+    ? runtimeSources.filter((ds) => {
+        const t = String(ds.connectorType ?? ds.type ?? "").trim().toLowerCase()
+        return REALTIME_LOCAL_CONNECTOR_TYPES.has(t)
+      })
+    : runtimeSources
+  if (localSourcesForRefresh.length > 0) {
+    dataRefreshManager.syncSources(localSourcesForRefresh, {
       projectParams: runtimeParams,
       autoRefresh: true,
+      requestConcurrency: publishedConcurrencyLimit,
       runInitial: true,
     })
+  }
+
+  let realtimeRafId: number | null = null
+  let realtimeFlushQueued = false
+  const flushRealtimeTableUpdates = () => {
+    realtimeRafId = null
+    realtimeFlushQueued = false
+    if (disposed) return
+    runtimeDirty = true
+    recomputeAndSync()
+  }
+  const scheduleRealtimeTableFlush = () => {
+    if (disposed || realtimeFlushQueued) return
+    realtimeFlushQueued = true
+    if (typeof requestAnimationFrame === "function") {
+      realtimeRafId = requestAnimationFrame(flushRealtimeTableUpdates)
+    } else {
+      queueMicrotask(flushRealtimeTableUpdates)
+    }
   }
 
   // Notify initial missing slots + fire initial enter/condition hooks
@@ -5638,16 +6143,26 @@ export function mountPublishedProject(
   )
 
   // Window event listeners for external/dev/custom interactions
+  // Note: `fromHostPointerTrigger` events were already dispatched for a pointer trigger that
+  // `handleCanvasEvent` executes directly via `runRuleList`; skip them here to prevent double-firing
+  // toggle/script/state actions on a single click!
   const onRefreshDataEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ sourceId?: string } | undefined>).detail
-    if (detail?.sourceId) {
-      void dataRefreshManager.refreshSource(detail.sourceId)
+    const detail = (
+      e as CustomEvent<{ sourceId?: string; targetId?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    const sid = detail?.sourceId || detail?.targetId
+    if (sid && sid !== "__board__" && sid !== "__self__") {
+      void dataRefreshManager.refreshSource(sid)
     } else {
       void dataRefreshManager.refreshAll()
     }
   }
   const onSwitchStateEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ stateId?: string; targetId?: string } | undefined>).detail
+    const detail = (
+      e as CustomEvent<{ stateId?: string; targetId?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (detail?.stateId) {
       makeInteractionCallbacks(detail.targetId ?? "__board__").switchState?.(
         detail.stateId,
@@ -5656,33 +6171,57 @@ export function mountPublishedProject(
     }
   }
   const onUpdateParamEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ key?: string; value?: string } | undefined>).detail
+    const detail = (
+      e as CustomEvent<{ key?: string; value?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (detail?.key) {
       updateParamValue(detail.key, String(detail.value ?? ""))
       recomputeAndSync()
     }
   }
   const onPayloadWriteEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ sourceId?: string; payload?: unknown } | undefined>).detail
+    const detail = (
+      e as CustomEvent<{ sourceId?: string; payload?: unknown; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (detail?.sourceId) {
       makeInteractionCallbacks("__board__").payloadWrite?.(detail.sourceId, detail.payload)
     }
   }
   const onClearPayloadEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ sourceId?: string } | undefined>).detail
+    const detail = (
+      e as CustomEvent<{ sourceId?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (detail?.sourceId) {
       makeInteractionCallbacks("__board__").clearPayload?.(detail.sourceId)
     }
   }
   const onNavigateBoardEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ boardId?: string } | undefined>).detail
-    if (detail?.boardId) {
+    const detail = (
+      e as CustomEvent<{
+        boardId?: string
+        boardName?: string
+        index?: number
+        fromHostPointerTrigger?: boolean
+      } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    if (typeof detail?.index === "number" && detail.index >= 0 && detail.index < boards.length) {
+      selectBoardByIndex(detail.index)
+    } else if (detail?.boardId) {
       selectBoard(detail.boardId)
+    } else if (detail?.boardName) {
+      const hitIdx = boards.findIndex((b) => b.name === detail.boardName)
+      if (hitIdx >= 0) selectBoardByIndex(hitIdx)
     }
   }
   const onGuestLogoutEvent = (e: Event) => {
-    const detail = (e as CustomEvent<{ internalDispatched?: boolean } | undefined>).detail
-    if (detail?.internalDispatched) return
+    const detail = (
+      e as CustomEvent<{ internalDispatched?: boolean; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.internalDispatched || detail?.fromHostPointerTrigger) return
     options?.onGuestLogout?.()
   }
   const onExternalDevEvent = (e: Event) => {
@@ -5690,21 +6229,38 @@ export function mountPublishedProject(
       eventName?: string
       payload?: unknown
       layerId?: string
+      implicitSelf?: boolean
       internalDispatched?: boolean
+      fromHostPointerTrigger?: boolean
     } | undefined>).detail
-    if (!detail || detail.internalDispatched) return
+    if (!detail || detail.internalDispatched || detail.fromHostPointerTrigger) return
     if (detail.eventName) {
       const targetLayerId = detail.layerId ?? "__board__"
       runCustomEventRules(detail.eventName, detail.payload, targetLayerId)
-      luaExtensionBridge?.dispatchElementEvent(targetLayerId, detail.eventName, {
-        eventName: detail.eventName,
-        payload: detail.payload,
-      })
+      const primaryMatched =
+        luaExtensionBridge?.dispatchElementEvent(targetLayerId, detail.eventName, {
+          eventName: detail.eventName,
+          payload: detail.payload,
+        }) ?? false
       if (targetLayerId !== "__board__") {
         luaExtensionBridge?.dispatchElementEvent("__board__", detail.eventName, {
           eventName: detail.eventName,
           payload: detail.payload,
         })
+      }
+      // DEF-BOARD-20: if emitted to implicit `__self__` (with no listener on source) or `__board__`,
+      // fan out to other board layers listening to this event.
+      if (!primaryMatched && (detail.implicitSelf || !targetLayerId || targetLayerId === "__self__" || targetLayerId === "__board__")) {
+        for (const sc of getActiveScenes()) {
+          for (const l of sc.cuboids) {
+            if (l.id && l.id !== targetLayerId) {
+              luaExtensionBridge?.dispatchElementEvent(l.id, detail.eventName, {
+                eventName: detail.eventName,
+                payload: detail.payload,
+              })
+            }
+          }
+        }
       }
     }
   }
@@ -5714,8 +6270,9 @@ export function mountPublishedProject(
       payload?: unknown
       layerId?: string
       internalDispatched?: boolean
+      fromHostPointerTrigger?: boolean
     } | undefined>).detail
-    if (!detail || detail.internalDispatched) return
+    if (!detail || detail.internalDispatched || detail.fromHostPointerTrigger) return
     if (detail.eventName) {
       runCustomEventRules(detail.eventName, detail.payload, detail.layerId ?? "__board__")
     }
@@ -5727,7 +6284,9 @@ export function mountPublishedProject(
       payload?: string
       nodeId?: string
       event?: { nodeId?: string }
+      fromHostPointerTrigger?: boolean
     } | undefined>).detail
+    if (detail?.fromHostPointerTrigger) return
     const rawTargetId = typeof detail?.targetId === "string" ? detail.targetId : ""
     const found = rawTargetId ? getUnstrippedLayer(rawTargetId) : undefined
     if (found && !isWhaleTwinLayer(found.layer) && !found.layer.twinScene) {
@@ -5744,9 +6303,10 @@ export function mountPublishedProject(
   const onFocusObjectViewEvent = (e: Event) => {
     const detail = (
       e as CustomEvent<
-        { slotId?: string; nodeId?: string; targetId?: string; durationSec?: number } | undefined
+        { slotId?: string; nodeId?: string; targetId?: string; durationSec?: number; fromHostPointerTrigger?: boolean } | undefined
       >
     ).detail
+    if (detail?.fromHostPointerTrigger) return
     const slotId = typeof detail?.slotId === "string" ? detail.slotId.trim() : ""
     const nodeId =
       typeof detail?.nodeId === "string" && detail.nodeId.trim()
@@ -5764,8 +6324,9 @@ export function mountPublishedProject(
 
   const onLayerVisibilityEvent = (e: Event) => {
     const detail = (
-      e as CustomEvent<{ targetId?: string; hidden?: boolean } | undefined>
+      e as CustomEvent<{ targetId?: string; hidden?: boolean; fromHostPointerTrigger?: boolean } | undefined>
     ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (!detail?.targetId || typeof detail.hidden !== "boolean") return
     makeInteractionCallbacks("__board__").updateLayer?.(detail.targetId, { hidden: detail.hidden })
   }
@@ -5779,10 +6340,12 @@ export function mountPublishedProject(
             nodeId?: string
             payload?: string
             event?: { layerId?: string }
+            fromHostPointerTrigger?: boolean
           }
         | undefined
       >
     ).detail
+    if (detail?.fromHostPointerTrigger) return
     if (!detail?.action || !isTwin3dFxAction(detail.action)) return
     const target = detail.slotId
       ? `${detail.slotId}::${detail.nodeId || "__all__"}`
@@ -5792,6 +6355,91 @@ export function mountPublishedProject(
       { target, ...(detail.payload !== undefined ? { actionPayload: detail.payload } : {}) },
       detail.event?.layerId ?? "",
     )
+  }
+
+  const onControlCustomEvent = (e: Event) => {
+    const detail = (
+      e as CustomEvent<{
+        targetId?: string
+        command?: string
+        payload?: string
+        fromHostPointerTrigger?: boolean
+      } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    if (!detail?.targetId || !detail.command) return
+    const command = detail.command.trim()
+    const payload = detail.payload ?? ""
+    if (
+      command === "openPopup"
+      || command === "closePopup"
+      || command === "hide-popup"
+      || command === "toggle-popup"
+    ) {
+      const popupMode =
+        command === "openPopup" ? "open" : command === "toggle-popup" ? "toggle" : "close"
+      makeInteractionCallbacks("__board__").controlPopup?.(detail.targetId, popupMode)
+      return
+    }
+    if (command === "switchTab" || command === "selectItem") {
+      makeInteractionCallbacks("__board__").widgetCustom?.(
+        detail.targetId,
+        `${command}:${payload}`,
+      )
+      return
+    }
+    makeInteractionCallbacks("__board__").widgetCustom?.(
+      detail.targetId,
+      payload ? `${command}:${payload}` : command,
+    )
+  }
+
+  const onControlCarouselEvent = (e: Event) => {
+    const detail = (
+      e as CustomEvent<{ targetId?: string; payload?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    makeInteractionCallbacks("__board__").controlCarousel?.(
+      detail?.targetId ?? "__board__",
+      detail?.payload,
+    )
+  }
+
+  const onRunScriptEvent = (e: Event) => {
+    const detail = (
+      e as CustomEvent<{ targetId?: string; payload?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    const code = detail?.payload
+    if (!code?.trim()) return
+    const layerId = detail?.targetId || "__board__"
+    makeInteractionCallbacks(layerId).runScript?.(
+      code,
+      { layerId, seriesIndex: 0, dataIndex: 0, category: "" },
+      {
+        id: "window-run-script",
+        enabled: true,
+        trigger: "click",
+        action: "run-script",
+        target: layerId,
+        actionPayload: code,
+        delayMs: 0,
+      },
+    )
+  }
+
+  const onNoopPayloadEvent = (e: Event) => {
+    const detail = (
+      e as CustomEvent<{ payloadJson?: string; event?: unknown; sourceId?: string; fromHostPointerTrigger?: boolean } | undefined>
+    ).detail
+    if (detail?.fromHostPointerTrigger) return
+    const jsonStr =
+      typeof detail?.payloadJson === "string"
+        ? detail.payloadJson
+        : JSON.stringify(detail?.event ?? detail ?? {})
+    const msg = `[交互Payload] ${jsonStr}`
+    console.info(`[publish-interact] ${msg}`)
+    options?.onScriptLog?.({ scriptId: "[系统信息]", level: "info", message: msg })
   }
 
   const onLuaTelemetryEvent = (ev: Event) => {
@@ -5813,6 +6461,10 @@ export function mountPublishedProject(
     window.addEventListener("dt:dev-event", onExternalDevEvent)
     window.addEventListener("dt:interaction-event", onExternalInteractionEvent)
     window.addEventListener("dt:control-popup", onControlPopupEvent)
+    window.addEventListener("dt:control-custom", onControlCustomEvent)
+    window.addEventListener("dt:control-carousel", onControlCarouselEvent)
+    window.addEventListener("dt:run-script", onRunScriptEvent)
+    window.addEventListener("dt:noop-payload", onNoopPayloadEvent)
     window.addEventListener("dt:focus-object-view", onFocusObjectViewEvent)
     window.addEventListener("dt:layer-visibility", onLayerVisibilityEvent)
     window.addEventListener("dt:twin-3d-fx", onTwin3dFxEvent)
@@ -5854,13 +6506,25 @@ export function mountPublishedProject(
       }
     },
     onRefreshData: () => {
-      dataRefreshManager.refreshAll()
+      if (options?.realtimeManaged && options.onRealtimeRefresh) {
+        options.onRealtimeRefresh()
+      } else {
+        dataRefreshManager.refreshAll()
+      }
     },
   })
 
   if (project.deployment?.appControlEnabled !== false) {
-    const roomKey = project.publishedSlug || project.projectId || project.id || "published"
-    remoteChannelRef = createShanhaibiRemoteChannel(roomKey)
+    const roomKey =
+      options?.remoteRoomId ||
+      project.publishedSlug ||
+      project.projectId ||
+      project.id ||
+      "published"
+    remoteChannelRef = createShanhaibiRemoteChannel(
+      roomKey,
+      options?.remoteTransport ? { transport: options.remoteTransport } : undefined,
+    )
     const publishScreenState = () => {
       const curBoard = boards[currentIndex] ?? boards[0]
       if (!curBoard || !remoteChannelRef) return
@@ -6051,6 +6715,14 @@ export function mountPublishedProject(
     const fore = board.scene.foreboard === undefined ? home.scene.foreboard : board.scene.foreboard
     const back = board.scene.backboard === undefined ? home.scene.backboard : board.scene.backboard
 
+    if ([board.scene, fore, back].some(needsReadingClock)) {
+      const clock = setInterval(() => {
+        if (disposed) return
+        runtimeDirty = true
+        recomputeAndSync()
+      }, 1000)
+      linkageAnimTimers.add(clock)
+    }
     const hasCarousel =
       boardHasRowCarousel({ cuboids: (board.scene.cuboids ?? []).map((l) => applyPatchesToLayer(board.id, l)) }) ||
       boardHasRowCarousel(fore ? { cuboids: (fore.cuboids ?? []).map((l) => applyPatchesToLayer("foreboard", l)) } : null) ||
@@ -6183,6 +6855,7 @@ export function mountPublishedProject(
     const normalized = ((idx % boards.length) + boards.length) % boards.length
     if (normalized === currentIndex) return
     const previous = currentState
+    triggerBoardLeave(previous.board)
     clearPublished3dPopups()
     lastActive3dNodeId = undefined
     clearTwinTweenTimer()
@@ -6210,11 +6883,19 @@ export function mountPublishedProject(
     }
     host?.update(currentState.doc, currentState.wire)
     if (resolved.hasActiveTweens) scheduleTwinTweenTick()
-    if (prevSettings.carouselAnimation && prevSettings.carouselAnimation !== "none") {
+    const targetAnim =
+      currentState.settings.carouselAnimation && currentState.settings.carouselAnimation !== "none"
+        ? currentState.settings.carouselAnimation
+        : prevSettings.carouselAnimation
+    const targetAnimDuration =
+      currentState.settings.carouselAnimation && currentState.settings.carouselAnimation !== "none"
+        ? (currentState.settings.carouselDurationSec ?? 1)
+        : (prevSettings.carouselDurationSec ?? 1)
+    if (targetAnim && targetAnim !== "none") {
       host?.triggerTransition(
         previous.doc.activeBoard,
-        prevSettings.carouselAnimation,
-        prevSettings.carouselDurationSec ?? 1,
+        targetAnim,
+        targetAnimDuration,
         previous.wire,
       )
     }
@@ -6289,7 +6970,160 @@ export function mountPublishedProject(
       targetY: number,
       targetZ: number,
     ) => host?.setCesiumCameraPose(posX, posY, posZ, targetX, targetY, targetZ),
-    refreshData: () => dataRefreshManager.refreshAll(),
+    refreshData: () => {
+      if (options?.realtimeManaged && options.onRealtimeRefresh) {
+        options.onRealtimeRefresh()
+        return Promise.resolve()
+      }
+      return dataRefreshManager.refreshAll()
+    },
+    getDataSourceIds: () =>
+      runtimeSources
+        .map((ds) => ds.id)
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0),
+    getRealtimeSourceIds: () =>
+      runtimeSources
+        .filter((ds) => {
+          const t = String(ds.connectorType ?? ds.type ?? "").trim().toLowerCase()
+          return !REALTIME_LOCAL_CONNECTOR_TYPES.has(t)
+        })
+        .map((ds) => ds.id)
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0),
+    applyRealtimeTable: (sourceId: string, table: ResolvedTable) => {
+      if (disposed) return
+      // Resolve direct ds.id match or webhook channel alias -> ds.id
+      let targetDs = runtimeSources.find((ds) => ds.id === sourceId)
+      if (!targetDs) {
+        targetDs = runtimeSources.find((ds) => {
+          const conn = String(ds.connectorType ?? ds.type ?? "").trim().toLowerCase()
+          if (conn !== "webhook") return false
+          const cfgChannel =
+            typeof ds.config?.channel === "string" ? ds.config.channel.trim() : ""
+          if (cfgChannel && cfgChannel === sourceId) return true
+          const ep = typeof ds.endpoint === "string" ? ds.endpoint.trim() : ""
+          if (ep) {
+            const cleaned = ep.split(/[?#]/)[0]?.replace(/\/+$/, "") ?? ""
+            const parts = cleaned.split("/").filter(Boolean)
+            if (parts.length > 0 && parts[parts.length - 1] === sourceId) return true
+          }
+          return false
+        })
+      }
+      const canonicalSourceId = targetDs?.id ?? sourceId
+      // Canonicalize table.id/table.name against ds.tables so SQL table name and frontend UUID stay aligned
+      let canonicalTable = table
+      let matchedDef: NonNullable<DataSourceDef["tables"]>[number] | undefined
+      if (targetDs?.tables?.length) {
+        const dsConn = String(targetDs.connectorType ?? targetDs.type ?? "").trim().toLowerCase()
+        matchedDef =
+          targetDs.tables.find((t) => t.id === table.id)
+          ?? targetDs.tables.find((t) => t.name === table.id || (table.name && t.name === table.name))
+          ?? targetDs.tables.find(
+            (t) =>
+              Boolean(t.eventName)
+              && (t.eventName === table.id || (table.name && t.eventName === table.name)),
+          )
+          ?? targetDs.tables.find((t) => {
+            const tid = table.id.toLowerCase()
+            const tname = (table.name || "").toLowerCase()
+            const ev = (t.eventName || "").toLowerCase()
+            return (
+              t.name.toLowerCase() === tid
+              || (tname && t.name.toLowerCase() === tname)
+              || (ev && (ev === tid || (tname && ev === tname)))
+            )
+          })
+        // Single-table sources (Webhook / API / SQL-mode DB / single-table WS) often emit default
+        // table_id == sourceId or table_name in ("table", "sql_result", "data"), or for a 1-table
+        // webhook a custom top-level payload key (e.g. `{"alerts":[...]}`): align onto the sole
+        // defined table so live updates replace static sample rows instead of appending behind prevTables[0]!
+        if (!matchedDef && targetDs.tables.length === 1) {
+          const tnameLower = (table.name || "").trim().toLowerCase()
+          const cfgSel = Array.isArray((targetDs.config as Record<string, unknown> | undefined)?.selectedTables)
+            ? ((targetDs.config as Record<string, unknown>).selectedTables as unknown[])
+            : []
+          const isSingleTableDefault =
+            dsConn === "webhook"
+            || table.id === canonicalSourceId
+            || table.id === sourceId
+            || !tnameLower
+            || tnameLower === "table"
+            || tnameLower === "sql_result"
+            || tnameLower === "data"
+            || tnameLower === "table_1"
+            || cfgSel.length <= 1
+          if (isSingleTableDefault) {
+            matchedDef = targetDs.tables[0]
+          }
+        }
+        if (matchedDef) {
+          canonicalTable = {
+            ...table,
+            id: matchedDef.id,
+            name: matchedDef.name || table.name || matchedDef.id,
+          }
+        }
+      }
+      // DEF-DATA-06 & DEF-DATA-14: apply columnSchemas (aliases + type coercion) and table transforms
+      // to live pushed realtime frames so published viewers match Editor/Preview semantics.
+      const effectiveSchemas = matchedDef?.columnSchemas ?? targetDs?.columnSchemas
+      const effectiveTransforms = matchedDef?.transforms
+      if ((effectiveSchemas && effectiveSchemas.length > 0) || (effectiveTransforms && effectiveTransforms.length > 0)) {
+        canonicalTable = applyColumnSchemasToTable(canonicalTable, effectiveSchemas, effectiveTransforms)
+      }
+      const existing = liveSourceCache.get(canonicalSourceId)
+      const prevTables = existing?.tables
+        ? [...existing.tables]
+        : targetDs
+          ? [...resolveStaticSourceTables(targetDs)]
+          : []
+      const matchIdx = prevTables.findIndex(
+        (t) =>
+          t.id === canonicalTable.id
+          || (canonicalTable.name && t.name === canonicalTable.name),
+      )
+      if (matchIdx >= 0) {
+        prevTables[matchIdx] = canonicalTable
+      } else {
+        prevTables.push(canonicalTable)
+      }
+      liveSourceCache.set(canonicalSourceId, {
+        sourceId: canonicalSourceId,
+        tables: prevTables,
+        rawPayload: null,
+        rawText: "",
+        elapsedMs: 0,
+        logs: [],
+        updatedAt: new Date().toISOString(),
+      })
+      if ((luaWorkerHost || (!canvasEngineReady && projectHasLuaScripts)) && canonicalTable.rows.length > 0) {
+        stagePublishedLuaTelemetry(extractLuaTelemetryFromRows(canonicalTable.rows.filter(isPlainRecord)))
+      }
+      scheduleRealtimeTableFlush()
+    },
+    registerRealtimeSymbols: (dtdfBytes: Uint8Array) =>
+      host?.registerRealtimeSymbols(dtdfBytes) ?? 0,
+    applyRealtimeTelemetry: (dtdfBytes: Uint8Array) =>
+      host?.applyRealtimeTelemetry(dtdfBytes) ?? 0,
+    hasRealtimeTransport: () => host?.hasRealtimeTransport() ?? false,
+    connectRealtime: (
+      configJson: string,
+      onFrame?: (dtdfBytes: Uint8Array) => void,
+      onStatus?: (state: string, transport: string, detail: string) => void,
+    ) => host?.connectRealtime(configJson, onFrame, onStatus) ?? false,
+    disconnectRealtime: () => host?.disconnectRealtime(),
+    sendRealtimeSubscribe: (subscribeJson: string) =>
+      host?.sendRealtimeSubscribe(subscribeJson) ?? false,
+    sendRealtimeControlAction: (
+      requestId: string,
+      action: string,
+      sourceId?: string,
+      targetId?: string,
+      payloadJson?: string,
+    ) => host?.sendRealtimeControlAction(requestId, action, sourceId, targetId, payloadJson) ?? false,
+    sendRealtimeRemoteRoom: (roomId: string, role: string, payloadJson: string) =>
+      host?.sendRealtimeRemoteRoom(roomId, role, payloadJson) ?? false,
+    getRealtimeStats: () => host?.getRealtimeStats() ?? null,
     getParams: () => runtimeParams.map((p) => ({ ...p })),
     setParam: (key: string, value: string) => {
       updateParamValue(key, value)
@@ -6317,6 +7151,11 @@ export function mountPublishedProject(
     dispose() {
       disposed = true
       boardEpoch += 1
+      if (realtimeRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(realtimeRafId)
+        realtimeRafId = null
+      }
+      realtimeFlushQueued = false
       clearTwinTweenTimer()
       clearCarouselTimer()
       clearDynamicChartTimers()
@@ -6342,6 +7181,8 @@ export function mountPublishedProject(
       luaExtensionBridge?.dispose()
       luaExtensionBridge = null
       luaWorkerHost?.dispose()
+      jsExtensionHost?.dispose()
+      jsExtensionHost = null
       luaWorkerHost = null
       loadedLuaBoardId = null
       dataRefreshManager.dispose()
@@ -6356,6 +7197,10 @@ export function mountPublishedProject(
         window.removeEventListener("dt:dev-event", onExternalDevEvent)
         window.removeEventListener("dt:interaction-event", onExternalInteractionEvent)
         window.removeEventListener("dt:control-popup", onControlPopupEvent)
+        window.removeEventListener("dt:control-custom", onControlCustomEvent)
+        window.removeEventListener("dt:control-carousel", onControlCarouselEvent)
+        window.removeEventListener("dt:run-script", onRunScriptEvent)
+        window.removeEventListener("dt:noop-payload", onNoopPayloadEvent)
         window.removeEventListener("dt:focus-object-view", onFocusObjectViewEvent)
         window.removeEventListener("dt:layer-visibility", onLayerVisibilityEvent)
         window.removeEventListener("dt:twin-3d-fx", onTwin3dFxEvent)

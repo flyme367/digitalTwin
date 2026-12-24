@@ -1,8 +1,8 @@
 //! ENU world origin, day/night cycle clock, Light-3D policy (`E10`), quality/MSAA, and PrePass (`U8.3`, `E3`).
 
-use std::collections::HashMap;
-
-use bevy::{prelude::*, render::render_resource::TextureUsages};
+use bevy::{
+    platform::collections::HashMap, prelude::*, render::render_resource::TextureUsages,
+};
 use digitaltwin_scene::{
     TwinAntiAliasingMode, TwinDayNightMode, TwinDayNightSettings, TwinExposureMode,
     TwinLight3dMode, TwinLight3dSettings, TwinNodeKind, TwinNodePayload, TwinPostProcessSettings,
@@ -14,6 +14,40 @@ use crate::node_props::prop_bool_opt as node_prop_bool_flag;
 
 const WGS84_SEMI_MAJOR_M: f64 = 6_378_137.0;
 const WGS84_ECCENTRICITY_SQ: f64 = 6.694_379_990_141_316e-3;
+const MANUAL_HOUR_TRANSITION_SEC: f32 = 0.55;
+
+#[derive(Debug, Clone, Copy)]
+struct ManualHourTransition {
+    target: f32,
+    from: f32,
+    delta: f32,
+    elapsed_sec: f32,
+}
+
+impl ManualHourTransition {
+    fn advance(&mut self, hour: f32, target: f32, dt_sec: f32) -> f32 {
+        if self.target != target {
+            let forward = (target - hour).rem_euclid(24.0);
+            *self = Self {
+                target,
+                from: hour,
+                delta: if forward > 12.0 {
+                    forward - 24.0
+                } else {
+                    forward
+                },
+                elapsed_sec: 0.0,
+            };
+        }
+        self.elapsed_sec =
+            (self.elapsed_sec + dt_sec.clamp(0.0, 0.1).max(0.0)).min(MANUAL_HOUR_TRANSITION_SEC);
+        if self.elapsed_sec >= MANUAL_HOUR_TRANSITION_SEC {
+            return self.target;
+        }
+        let t = self.elapsed_sec / MANUAL_HOUR_TRANSITION_SEC;
+        normalize_hour(self.from + self.delta * (t * t * (3.0 - 2.0 * t)))
+    }
+}
 
 /// Runtime day/night clock state across canvas slots (`F3.3`).
 #[derive(Resource, Debug, Clone, Default)]
@@ -26,9 +60,29 @@ pub struct SceneRuntimeClock {
     pub slot_elevations_rad: HashMap<usize, f32>,
     /// Per-slot last sampled night state (`hour < 6.0 || hour >= 18.0`).
     pub slot_is_night: HashMap<usize, bool>,
+    manual_transitions: HashMap<usize, ManualHourTransition>,
+    board_ids: HashMap<usize, String>,
 }
 
 impl SceneRuntimeClock {
+    /// Clears the previous board's clock state when a slot starts displaying a new board.
+    pub fn set_slot_board(&mut self, slot: usize, board_id: &str) {
+        if self.board_ids.get(&slot).map(String::as_str) != Some(board_id) {
+            self.clear_slot(slot);
+            self.board_ids.insert(slot, board_id.to_owned());
+        }
+    }
+
+    /// Clears clock state for a closed surface or a slot without an active 3D board.
+    pub fn clear_slot(&mut self, slot: usize) {
+        self.slot_hours.remove(&slot);
+        self.elapsed_hours.remove(&slot);
+        self.slot_elevations_rad.remove(&slot);
+        self.slot_is_night.remove(&slot);
+        self.manual_transitions.remove(&slot);
+        self.board_ids.remove(&slot);
+    }
+
     /// Advances or resolves the solar hour for `slot` from `settings`, `dt_sec`, and `unix_sec`.
     pub fn update_slot(
         &mut self,
@@ -37,8 +91,23 @@ impl SceneRuntimeClock {
         dt_sec: f32,
         unix_sec: f64,
     ) -> f32 {
+        if settings.mode != TwinDayNightMode::Manual {
+            self.manual_transitions.remove(&slot);
+        }
         let hour = match settings.mode {
-            TwinDayNightMode::Manual => normalize_hour(settings.hour),
+            TwinDayNightMode::Manual => {
+                let target = normalize_hour(settings.hour);
+                let hour = self.slot_hours.get(&slot).copied().unwrap_or(target);
+                self.manual_transitions
+                    .entry(slot)
+                    .or_insert(ManualHourTransition {
+                        target,
+                        from: target,
+                        delta: 0.0,
+                        elapsed_sec: MANUAL_HOUR_TRANSITION_SEC,
+                    })
+                    .advance(hour, target, dt_sec)
+            }
             TwinDayNightMode::Elapsed => {
                 let cycle_min = if settings.cycle_minutes.is_finite() {
                     settings.cycle_minutes.clamp(0.5, 60.0)
@@ -115,6 +184,11 @@ pub fn solar_elevation_rad(hour: f32) -> f32 {
     phase.sin() * 1.186_823_9
 }
 
+/// Fades daylight illumination after sunset while retaining some night-time fill.
+pub(crate) fn daylight_lighting_scale(elevation_rad: f32) -> f32 {
+    0.08 + 0.92 * (elevation_rad.min(0.0) * 2.85).exp()
+}
+
 /// Computes the true geometric unit direction vector **pointing toward the sun** from 24H solar
 /// clock and azimuth.
 ///
@@ -180,6 +254,7 @@ pub fn compute_solar_lighting(hour: f32, sky: &TwinSkySettings) -> SolarLighting
         0.0
     };
     let night_curve = (night_depth * night_depth).clamp(0.0, 1.0);
+    let daylight_scale = daylight_lighting_scale(elev);
 
     // Light direction points from sun towards origin; pitch negative rotates -Z downward.
     // Lower lunar elevation (0.28..0.68 rad) casts longer shadows across ground and buildings
@@ -208,11 +283,8 @@ pub fn compute_solar_lighting(hour: f32, sky: &TwinSkySettings) -> SolarLighting
     } else {
         2.0 + (base_sun.min(100.0) - 2.0).ln_1p() * 0.65
     };
-    let key_illuminance = if is_night {
-        (2_200.0 - 1_200.0 * night_curve + twilight * 1_200.0) * base_sun.clamp(0.2, 4.0)
-    } else {
-        (520.0 + day_factor * 1_650.0 + twilight * 280.0) * eff_sun
-    };
+    let key_illuminance =
+        (520.0 + day_factor * 1_650.0 + twilight * 280.0) * eff_sun * daylight_scale;
 
     let key_color = if !sky.sun.atmosphere_tint {
         // Official ShanHaiBi spec: when `颜色受大气影响` is unchecked, `太阳光颜色` is used directly
@@ -250,7 +322,7 @@ pub fn compute_solar_lighting(hour: f32, sky: &TwinSkySettings) -> SolarLighting
     .normalize_or(Vec3::NEG_Y);
     let rim_rotation = Transform::IDENTITY.looking_to(rim_dir, Vec3::Y).rotation;
     let rim_illuminance = if is_night {
-        (680.0 - 340.0 * night_curve).max(200.0)
+        (340.0 - 175.0 * night_curve) * daylight_scale
     } else {
         340.0 + day_factor * 520.0
     };
@@ -280,7 +352,7 @@ pub fn compute_solar_lighting(hour: f32, sky: &TwinSkySettings) -> SolarLighting
         bot_s.blue + (top_s.blue - bot_s.blue) * mix_t,
     );
     let ambient_brightness = if is_night {
-        (200.0 - 120.0 * night_curve + twilight * 100.0) * amb_scale.clamp(0.2, 4.0)
+        (180.0 - 100.0 * night_curve) * amb_scale.clamp(0.0, 4.0) * daylight_scale.sqrt()
     } else {
         let day_amb_eff = if amb_scale <= 0.001 {
             0.0
@@ -364,22 +436,21 @@ fn geodetic_to_ecef(lon_deg: f64, lat_deg: f64, alt_m: f64) -> [f64; 3] {
     [x, y, z]
 }
 
-/// Converts `(lon, lat, alt)` relative to `(origin_lon, origin_lat, origin_alt)` into
-/// Bevy right-handed Y-up ENU world coordinates `(East = +X, Up = +Y, South = +Z / North = -Z)`.
+/// Double-precision WGS84 ECEF->ENU offset `[east, up, south]` in meters (`DEF-TWIN-07`).
 #[must_use]
-pub fn enu_offset_vec3(
+pub fn lon_lat_alt_to_enu_f64(
     lon: f64,
     lat: f64,
     alt: f64,
     origin_lon: f64,
     origin_lat: f64,
     origin_alt: f64,
-) -> Vec3 {
+) -> [f64; 3] {
     if ![lon, lat, alt, origin_lon, origin_lat, origin_alt]
         .into_iter()
         .all(f64::is_finite)
     {
-        return Vec3::ZERO;
+        return [0.0, 0.0, 0.0];
     }
     let p = geodetic_to_ecef(lon, lat, alt);
     let o = geodetic_to_ecef(origin_lon, origin_lat, origin_alt);
@@ -395,8 +466,23 @@ pub fn enu_offset_vec3(
     let east = -sin_lon * dx + cos_lon * dy;
     let north = -sin_lat * cos_lon * dx - sin_lat * sin_lon * dy + cos_lat * dz;
     let up = cos_lat * cos_lon * dx + cos_lat * sin_lon * dy + sin_lat * dz;
+    [east, up, -north]
+}
 
-    Vec3::new(east as f32, up as f32, (-north) as f32)
+/// Converts `(lon, lat, alt)` relative to `(origin_lon, origin_lat, origin_alt)` into
+/// Bevy right-handed Y-up ENU world coordinates `(East = +X, Up = +Y, South = +Z / North = -Z)`.
+#[must_use]
+pub fn enu_offset_vec3(
+    lon: f64,
+    lat: f64,
+    alt: f64,
+    origin_lon: f64,
+    origin_lat: f64,
+    origin_alt: f64,
+) -> Vec3 {
+    let [east, up, south] =
+        lon_lat_alt_to_enu_f64(lon, lat, alt, origin_lon, origin_lat, origin_alt);
+    Vec3::new(east as f32, up as f32, south as f32)
 }
 
 fn node_origin_preset_index(node: &TwinSceneNode) -> Option<u32> {
@@ -454,29 +540,50 @@ pub fn matches_city_origin(node: &TwinSceneNode, origin: &TwinWorldOriginSetting
     true
 }
 
-/// Resolves a node's world position in the scene's ENU frame (`F3.4`).
-///
-/// Supports both `independent_origin` and adaptive multi-origin preset offsets (`origin.adaptive`).
+/// Resolves a node's world position in the scene's ENU frame (`F3.4`), optionally using
+/// full `f64` double-precision offset arithmetic when `high_pos_precision` is enabled (`DEF-TWIN-07`).
 #[must_use]
-pub fn resolve_node_enu_position(node: &TwinSceneNode, origin: &TwinWorldOriginSettings) -> Vec3 {
+pub fn resolve_node_enu_position_with_precision(
+    node: &TwinSceneNode,
+    origin: &TwinWorldOriginSettings,
+    high_pos_precision: bool,
+) -> Vec3 {
     let local = Vec3::from_array(node.position);
-    let offset = if let Some(ind) = &node.independent_origin
+    let offset_f64: [f64; 3] = if let Some(ind) = &node.independent_origin
         && ind.enabled
     {
         let [ox, oy, oz] = resolve_world_origin_llh(origin);
-        enu_offset_vec3(ind.lon, ind.lat, ind.alt, ox, oy, oz)
+        let [e, u, s] = lon_lat_alt_to_enu_f64(ind.lon, ind.lat, ind.alt, ox, oy, oz);
+        [e, u, s]
     } else if origin.adaptive
         && is_origin_compared_node(node)
         && let Some(preset_idx) = node_origin_preset_index(node)
         && let Some(preset) = origin.presets.get(preset_idx as usize)
     {
         let [ox, oy, oz] = resolve_world_origin_llh(origin);
-        enu_offset_vec3(preset.lon, preset.lat, preset.alt, ox, oy, oz)
+        let [e, u, s] = lon_lat_alt_to_enu_f64(preset.lon, preset.lat, preset.alt, ox, oy, oz);
+        [e, u, s]
     } else {
-        Vec3::ZERO
+        [0.0, 0.0, 0.0]
     };
-    let pos = local + offset;
+    let pos = if high_pos_precision {
+        Vec3::new(
+            (f64::from(local.x) + offset_f64[0]) as f32,
+            (f64::from(local.y) + offset_f64[1]) as f32,
+            (f64::from(local.z) + offset_f64[2]) as f32,
+        )
+    } else {
+        local + Vec3::new(offset_f64[0] as f32, offset_f64[1] as f32, offset_f64[2] as f32)
+    };
     if pos.is_finite() { pos } else { local }
+}
+
+/// Resolves a node's world position in the scene's ENU frame (`F3.4`).
+///
+/// Supports both `independent_origin` and adaptive multi-origin preset offsets (`origin.adaptive`).
+#[must_use]
+pub fn resolve_node_enu_position(node: &TwinSceneNode, origin: &TwinWorldOriginSettings) -> Vec3 {
+    resolve_node_enu_position_with_precision(node, origin, false)
 }
 
 /// Returns the clamped plotting scale multiplier from [`TwinSceneSettings`].
@@ -541,11 +648,59 @@ pub fn is_mobile_browser_ua(ua: &str, search: &str) -> bool {
         .any(|needle| lower.contains(needle))
 }
 
-/// Runtime Light-3D (`轻3D`) evaluation state per canvas slot (`F4.1`, `E10`).
+/// Minimum consecutive low-FPS frames (`< 24 FPS`) required before latching Light-3D on,
+/// preventing single-frame spikes and culling-induced 60 FPS <-> 20 FPS oscillation (`DEF-TWIN-20`).
+pub const LIGHT3D_LOW_FPS_HYSTERESIS_FRAMES: u32 = 30;
+/// Default Light-3D binary/snapshot cache budget (`512 MiB`).
+pub const DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES: usize = 512 * 1024 * 1024;
+/// Minimum clamped Light-3D cache budget (`64 MiB`).
+const MIN_LIGHT3D_CACHE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum clamped Light-3D cache budget (`2 GiB`).
+const MAX_LIGHT3D_CACHE_BUDGET_BYTES: usize = 2 * 1024 * 1024 * 1024;
+
+/// Normalizes `min_gpu_score` into the unified `0..=100` score scale (`DEF-TWIN-20`).
+///
+/// Values `<= 100` pass through directly; legacy 3DMark-style values `> 100` (e.g. `5000`)
+/// are scaled down by `100` and clamped to `100` so discrete GPUs are never falsely downgraded.
+#[must_use]
+pub fn normalize_light3d_min_gpu_score(raw: u32) -> u32 {
+    if raw <= 100 {
+        raw
+    } else {
+        ((f64::from(raw) / 100.0).round() as u32).clamp(1, 100)
+    }
+}
+
+/// Normalizes Light-3D `cache_bytes` accepting both MB values (`1..=65536`, e.g. `512` from UI)
+/// and raw byte values (`> 65536`, e.g. `536_870_912` from legacy presets) into bytes (`DEF-TWIN-17`).
+#[must_use]
+pub fn normalize_light3d_cache_budget_bytes(raw: u64) -> usize {
+    if raw == 0 {
+        return DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES;
+    }
+    let bytes_u64 = if raw <= 65_536 {
+        raw.saturating_mul(1024 * 1024)
+    } else {
+        raw
+    };
+    let clamped = bytes_u64.clamp(
+        MIN_LIGHT3D_CACHE_BUDGET_BYTES as u64,
+        MAX_LIGHT3D_CACHE_BUDGET_BYTES as u64,
+    );
+    usize::try_from(clamped).unwrap_or(DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES)
+}
+
+/// Runtime Light-3D (`轻3D`) evaluation state per canvas slot (`F4.1`, `E10`, `DEF-TWIN-02/17/20`).
 #[derive(Resource, Debug, Clone, Default)]
 pub struct Light3dRuntimeState {
     /// Per-slot active Light-3D boolean.
     pub slot_active: HashMap<usize, bool>,
+    /// Per-slot consecutive `< 24 FPS` frame counter for hysteresis.
+    low_fps_frames: HashMap<usize, u32>,
+    /// Per-slot one-way FPS latch preventing cull->60fps->rebuild->20fps flicker.
+    fps_latched: HashMap<usize, bool>,
+    /// Per-slot normalized Light-3D cache budget in bytes.
+    slot_cache_budget_bytes: HashMap<usize, usize>,
 }
 
 /// Inputs used to evaluate whether Light-3D fallback is active for a frame.
@@ -559,6 +714,8 @@ pub struct Light3dEvalContext {
     pub current_fps: f32,
     /// Estimated GPU score (`0..=100`).
     pub gpu_score: u32,
+    /// True when the active scene actually has at least one valid pre-rendered snapshot (`DEF-TWIN-02`).
+    pub has_valid_snapshot: bool,
 }
 
 impl Default for Light3dEvalContext {
@@ -568,26 +725,53 @@ impl Default for Light3dEvalContext {
             is_mobile_browser: false,
             current_fps: 60.0,
             gpu_score: 100,
+            has_valid_snapshot: true,
         }
     }
 }
 
 impl Light3dRuntimeState {
-    /// Evaluates and records Light-3D status for `slot` (`E10`).
+    /// Evaluates and records Light-3D status for `slot` (`E10`, `DEF-TWIN-02/17/20`).
     pub fn evaluate_slot(
         &mut self,
         slot: usize,
         settings: &TwinLight3dSettings,
         ctx: Light3dEvalContext,
     ) -> bool {
+        let budget = normalize_light3d_cache_budget_bytes(settings.cache_bytes);
+        self.slot_cache_budget_bytes.insert(slot, budget);
+
+        if settings.mode != TwinLight3dMode::AutoByPerformance {
+            self.low_fps_frames.remove(&slot);
+            self.fps_latched.remove(&slot);
+        }
+
+        if !ctx.has_valid_snapshot {
+            self.low_fps_frames.insert(slot, 0);
+            self.slot_active.insert(slot, false);
+            return false;
+        }
+
         let active = match settings.mode {
             TwinLight3dMode::Off | TwinLight3dMode::PromptBeforeLoad => false,
             TwinLight3dMode::On => true,
             TwinLight3dMode::MobileOnly => ctx.is_mobile_browser,
             TwinLight3dMode::AutoByPerformance => {
-                ctx.software_rasterizer
-                    || (ctx.current_fps > 0.0 && ctx.current_fps < 24.0)
-                    || ctx.gpu_score < settings.min_gpu_score
+                let min_score = normalize_light3d_min_gpu_score(settings.min_gpu_score);
+                let static_low = ctx.software_rasterizer || ctx.gpu_score < min_score;
+                let latched = self.fps_latched.get(&slot).copied().unwrap_or(false);
+                if !latched {
+                    if ctx.current_fps > 0.0 && ctx.current_fps < 24.0 {
+                        let count = self.low_fps_frames.entry(slot).or_insert(0);
+                        *count = count.saturating_add(1);
+                        if *count >= LIGHT3D_LOW_FPS_HYSTERESIS_FRAMES {
+                            self.fps_latched.insert(slot, true);
+                        }
+                    } else if ctx.current_fps >= 30.0 {
+                        self.low_fps_frames.insert(slot, 0);
+                    }
+                }
+                static_low || self.fps_latched.get(&slot).copied().unwrap_or(false)
             }
         };
         self.slot_active.insert(slot, active);
@@ -599,6 +783,32 @@ impl Light3dRuntimeState {
     pub fn is_active(&self, slot: usize) -> bool {
         self.slot_active.get(&slot).copied().unwrap_or(false)
     }
+
+    /// Returns the normalized Light-3D cache budget in bytes for `slot` (`DEF-TWIN-17`).
+    #[must_use]
+    pub fn cache_budget_bytes(&self, slot: usize) -> usize {
+        self.slot_cache_budget_bytes
+            .get(&slot)
+            .copied()
+            .unwrap_or(DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES)
+    }
+
+    /// Clears any latched FPS Light-3D downgrade for `slot` (e.g. on scene reload).
+    pub fn reset_slot(&mut self, slot: usize) {
+        self.slot_active.remove(&slot);
+        self.low_fps_frames.remove(&slot);
+        self.fps_latched.remove(&slot);
+        self.slot_cache_budget_bytes.remove(&slot);
+    }
+}
+
+/// Temporal eye-adaptation state for dynamic Auto Exposure per canvas slot (`DEF-TWIN-07`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AutoExposureTracker {
+    /// Current temporally adapted `EV100`.
+    pub current_ev100: f32,
+    /// Last scene elapsed time in seconds when adaptation stepped.
+    pub last_time_sec: f32,
 }
 
 /// Runtime PrePass / Deferred status per canvas slot (`F4.4`, `U8.3`, `E3`).
@@ -608,6 +818,10 @@ pub struct PrepassRuntimeState {
     pub slots: HashMap<usize, SlotPrepassStatus>,
     /// Per-slot cached post-FX fingerprint to skip redundant per-frame component inserts.
     pub(super) last_camera_sync: HashMap<usize, (Entity, u64)>,
+    /// Per-slot temporal Auto Exposure eye-adaptation state (`DEF-TWIN-07`).
+    pub auto_exposure: HashMap<usize, AutoExposureTracker>,
+    /// Per-slot shader warmup manifest/file verified from [`crate::asset_hub::BinaryAssetHub`].
+    pub warmed_files: HashMap<usize, String>,
 }
 
 /// PrePass and Deferred renderer summary for one slot.
@@ -619,6 +833,14 @@ pub struct SlotPrepassStatus {
     pub deferred_ssr_active: bool,
     /// True when Deferred rendering is enabled (SSR or local spot/point lights on WebGPU).
     pub deferred_active: bool,
+    /// True when Motion Blur computes per-object + camera velocity vectors vs camera-only (`DEF-TWIN-23`).
+    pub motion_blur_per_object: bool,
+    /// True when high position precision (`f64` ENU origin subtraction) is active (`DEF-TWIN-07`).
+    pub high_pos_precision: bool,
+    /// True when high color precision (`Hdr` 16-bit half-float target) is active (`DEF-TWIN-07`).
+    pub high_color_precision: bool,
+    /// True when the configured `warmup_file` has been preloaded in `BinaryAssetHub` (`DEF-TWIN-07`).
+    pub warmup_file_loaded: bool,
 }
 
 fn read_node_prop_bool_ssr(node: &TwinSceneNode, keys: &[&str]) -> Option<bool> {
@@ -791,6 +1013,14 @@ pub struct ResolvedQualityProfile {
     pub depth_texture_usages: TextureUsages,
     /// Depth sampling mode passed to `postfx` pipeline specialization.
     pub postfx_depth_mode: DepthSamplingMode,
+    /// Configured resolution sizing mode (`Component` vs `Screen`).
+    pub resolution_mode: digitaltwin_scene::TwinResolutionMode,
+    /// Precision flags carried from `TwinRenderQualitySettings`.
+    pub high_pos_precision: bool,
+    pub high_color_precision: bool,
+    pub high_depth_precision: bool,
+    /// True when a shader warmup manifest/file is configured.
+    pub has_warmup_file: bool,
 }
 
 /// Platform capabilities passed to [`resolve_quality_profile`].
@@ -821,6 +1051,19 @@ pub fn resolve_quality_profile(
     viewport_phys: UVec2,
     caps: BackendCapabilities,
 ) -> ResolvedQualityProfile {
+    resolve_quality_profile_with_screen(doc, viewport_phys, None, caps)
+}
+
+/// Resolves safe WebGPU/WebGL2 quality profile with explicit physical screen size so
+/// [`digitaltwin_scene::TwinResolutionMode::Screen`] and [`digitaltwin_scene::TwinResolutionMode::Component`]
+/// compute genuinely distinct render targets (`DEF-TWIN-07`).
+#[must_use]
+pub fn resolve_quality_profile_with_screen(
+    doc: &TwinSceneDocument,
+    viewport_phys: UVec2,
+    screen_phys: Option<UVec2>,
+    caps: BackendCapabilities,
+) -> ResolvedQualityProfile {
     let quality: &TwinRenderQualitySettings = &doc.scene_settings.quality;
     let pp: &TwinPostProcessSettings = &doc.scene_settings.post_process;
     let prepass_allowed = !quality.disable_prepass;
@@ -848,10 +1091,16 @@ pub fn resolve_quality_profile(
         }
     };
 
-    let resolution_override = resolve_resolution_override(quality.resolution_scale, viewport_phys);
+    let resolution_override = resolve_resolution_override_for_mode(
+        quality.resolution_mode,
+        quality.resolution_scale,
+        viewport_phys,
+        screen_phys,
+    );
 
-    let need_ao_depth =
-        prepass_allowed && pp.ao.enabled && pp.ao.mode != digitaltwin_scene::TwinAoMode::Off;
+    let need_ao_depth = prepass_allowed
+        && (quality.preload_ao
+            || (pp.ao.enabled && pp.ao.mode != digitaltwin_scene::TwinAoMode::Off));
     let need_motion_blur =
         prepass_allowed && pp.motion_blur.enabled && (caps.is_webgpu || msaa == Msaa::Off);
     let need_dof = caps.is_webgpu && prepass_allowed && pp.dof.enabled;
@@ -861,12 +1110,14 @@ pub fn resolve_quality_profile(
         && (doc.sky.sun.contact_shadows.enabled || quality.preload_contact_shadow);
     let need_env_sky_depth = doc.sky.clouds.enabled
         || doc.sky.sun.god_rays.enabled
+        || quality.preload_volumetric_light
         || doc.sky.lens_flare_intensity > 0.001;
 
     let depth_prepass = caps.is_webgpu
         && prepass_allowed
         && (use_taa
             || deferred_active
+            || quality.high_depth_precision
             || need_dof
             || need_motion_blur
             || need_ao_depth
@@ -910,6 +1161,14 @@ pub fn resolve_quality_profile(
         prepass_active: prepass_allowed,
         depth_texture_usages,
         postfx_depth_mode,
+        resolution_mode: quality.resolution_mode,
+        high_pos_precision: quality.high_pos_precision,
+        high_color_precision: quality.high_color_precision,
+        high_depth_precision: quality.high_depth_precision,
+        has_warmup_file: quality
+            .warmup_file
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty()),
     }
 }
 
@@ -928,6 +1187,59 @@ pub const fn clamp_msaa_samples(samples: u8, is_wasm: bool) -> Msaa {
             2 => Msaa::Sample2,
             3..=4 => Msaa::Sample4,
             _ => Msaa::Sample8,
+        }
+    }
+}
+
+/// Computes `MainPassResolutionOverride` distinguishing `Screen` vs `Component` sizing (`DEF-TWIN-07`).
+///
+/// - `Component`: scales `viewport_phys` directly by `resolution_scale` (`0.2..=1.0`).
+/// - `Screen`: computes target density from `screen_phys` (when available) fit to `viewport_phys`'s
+///   aspect ratio with `0.25..=1.0` screen-resolution scaling and even-pixel alignment; clamped
+///   strictly below `viewport_phys` so Bevy's main pass never exceeds attachment bounds.
+#[must_use]
+pub fn resolve_resolution_override_for_mode(
+    mode: digitaltwin_scene::TwinResolutionMode,
+    resolution_scale: f32,
+    viewport_phys: UVec2,
+    screen_phys: Option<UVec2>,
+) -> Option<UVec2> {
+    if !resolution_scale.is_finite() || viewport_phys.x <= 2 || viewport_phys.y <= 2 {
+        return None;
+    }
+    match mode {
+        digitaltwin_scene::TwinResolutionMode::Component => {
+            resolve_resolution_override(resolution_scale, viewport_phys)
+        }
+        digitaltwin_scene::TwinResolutionMode::Screen => {
+            let scale = resolution_scale.clamp(0.25, 1.0);
+            let base = screen_phys
+                .filter(|s| s.x > 2 && s.y > 2)
+                .unwrap_or(viewport_phys);
+            let max_w = viewport_phys.x.saturating_sub(1);
+            let max_h = viewport_phys.y.saturating_sub(1);
+            if max_w < 2 || max_h < 2 {
+                return None;
+            }
+            // Fit scaled screen budget into the viewport's aspect ratio.
+            let target_w_f = (base.x as f32) * scale;
+            let target_h_f = (base.y as f32) * scale;
+            let vp_aspect = (viewport_phys.x as f32) / (viewport_phys.y as f32);
+            let fit_w_f = target_w_f.min(target_h_f * vp_aspect);
+            let fit_h_f = (fit_w_f / vp_aspect).min(target_h_f);
+            if scale >= 0.999 && fit_w_f >= (viewport_phys.x as f32 - 0.5) {
+                return None;
+            }
+            let snap_even = |v: u32, max_v: u32| -> u32 {
+                let c = v.clamp(2, max_v);
+                if c > 2 && c % 2 == 1 { c - 1 } else { c }
+            };
+            let clamped_w = snap_even(fit_w_f.round() as u32, max_w);
+            let clamped_h = snap_even(fit_h_f.round() as u32, max_h);
+            if clamped_w >= viewport_phys.x || clamped_h >= viewport_phys.y {
+                return None;
+            }
+            Some(UVec2::new(clamped_w, clamped_h))
         }
     }
 }
@@ -1295,6 +1607,43 @@ mod tests {
     }
 
     #[test]
+    fn manual_hour_changes_use_the_displayed_hour_and_reset_for_a_new_board() {
+        let mut clock = SceneRuntimeClock::default();
+        clock.set_slot_board(0, "station");
+        let mut cfg = TwinDayNightSettings {
+            hour: 12.0,
+            ..Default::default()
+        };
+        assert!((clock.update_slot(0, &cfg, 0.0, 0.0) - 12.0).abs() < f32::EPSILON);
+
+        cfg.hour = 23.0;
+        let first = clock.update_slot(0, &cfg, 0.1, 0.0);
+        assert!((12.0..18.0).contains(&first));
+        assert!(!clock.is_night(0));
+        for _ in 0..5 {
+            clock.update_slot(0, &cfg, 0.1, 0.0);
+        }
+        assert!((clock.solar_hour(0) - 23.0).abs() < f32::EPSILON);
+        assert!(clock.is_night(0));
+
+        cfg.hour = 1.0;
+        for _ in 0..3 {
+            clock.update_slot(0, &cfg, 0.1, 0.0);
+            assert!(
+                clock.is_night(0),
+                "crossing midnight should stay in darkness"
+            );
+        }
+        let displayed = clock.solar_hour(0);
+        cfg.hour = 9.0;
+        assert!((clock.update_slot(0, &cfg, 0.0, 0.0) - displayed).abs() < f32::EPSILON);
+
+        clock.set_slot_board(0, "other-board");
+        assert!((clock.update_slot(0, &cfg, 0.0, 0.0) - 9.0).abs() < f32::EPSILON);
+        assert!(!clock.is_night(0));
+    }
+
+    #[test]
     fn light3d_classifies_plotting_vs_geometry_and_respects_e10() {
         assert!(is_light3d_plotting_or_helper_node(TwinNodeKind::Marker));
         assert!(is_light3d_plotting_or_helper_node(TwinNodeKind::Flyline));
@@ -1373,9 +1722,12 @@ mod tests {
     #[test]
     fn night_lighting_varies_smoothly_across_late_evening_hours() {
         let sky = TwinSkySettings::default();
+        let daylight = compute_solar_lighting(12.0, &sky);
         let s22 = compute_solar_lighting(22.0, &sky);
         let s2248 = compute_solar_lighting(22.8, &sky);
         assert!(s22.is_night && s2248.is_night);
+        assert!(s22.key_illuminance > 0.0 && s22.key_illuminance < daylight.key_illuminance * 0.1);
+        assert!(s22.ambient_brightness < daylight.ambient_brightness * 0.2);
         let rot_diff = (s22.key_rotation * Vec3::Z).distance(s2248.key_rotation * Vec3::Z);
         assert!(
             rot_diff > 0.10,
@@ -1387,13 +1739,13 @@ mod tests {
             "expected rim light direction to advance from 22:00 to 22:48, diff={rim_rot_diff}"
         );
         assert!(
-            (s22.key_illuminance - s2248.key_illuminance).abs() > 100.0,
+            s2248.key_illuminance < s22.key_illuminance * 0.95,
             "expected substantial key illuminance progression from 22:00 ({}) to 22:48 ({})",
             s22.key_illuminance,
             s2248.key_illuminance
         );
         assert!(
-            (s22.rim_illuminance - s2248.rim_illuminance).abs() > 25.0,
+            s2248.rim_illuminance < s22.rim_illuminance * 0.95,
             "expected rim illuminance progression from 22:00 ({}) to 22:48 ({})",
             s22.rim_illuminance,
             s2248.rim_illuminance
@@ -1405,7 +1757,7 @@ mod tests {
             "expected cool-to-indigo key color temperature shift from 22:00 to 22:48"
         );
         assert!(
-            (s22.ambient_brightness - s2248.ambient_brightness).abs() > 8.0,
+            s2248.ambient_brightness < s22.ambient_brightness * 0.95,
             "expected ambient brightness progression from 22:00 ({}) to 22:48 ({})",
             s22.ambient_brightness,
             s2248.ambient_brightness
@@ -1641,5 +1993,126 @@ mod tests {
             "blank-3d daytime ambient brightness should lift pitch-black crevices without wash, got {}",
             day.ambient_brightness
         );
+    }
+
+    #[test]
+    fn def_twin_02_20_light3d_snapshot_guard_30_frame_hysteresis_and_unit_normalization() {
+        assert_eq!(normalize_light3d_min_gpu_score(50), 50);
+        assert_eq!(normalize_light3d_min_gpu_score(5000), 50);
+        assert_eq!(normalize_light3d_cache_budget_bytes(512), 512 * 1024 * 1024);
+        assert_eq!(
+            normalize_light3d_cache_budget_bytes(512 * 1024 * 1024),
+            512 * 1024 * 1024
+        );
+
+        let cfg_on = digitaltwin_scene::TwinLight3dSettings {
+            mode: digitaltwin_scene::TwinLight3dMode::On,
+            min_gpu_score: 50,
+            cache_bytes: 512,
+        };
+        let mut rt = Light3dRuntimeState::default();
+        // Without a valid snapshot, Light-3D must NOT activate and blank the scene (DEF-TWIN-02).
+        let no_snap = rt.evaluate_slot(
+            0,
+            &cfg_on,
+            Light3dEvalContext {
+                has_valid_snapshot: false,
+                ..Light3dEvalContext::default()
+            },
+        );
+        assert!(!no_snap, "Light-3D must stay inactive when no valid snapshot exists");
+
+        // With valid snapshot + AutoByPerformance, FPS < 24 requires 30 consecutive frames to latch,
+        // and stays latched once active without flickering on a 60fps spike.
+        let cfg_auto = digitaltwin_scene::TwinLight3dSettings {
+            mode: digitaltwin_scene::TwinLight3dMode::AutoByPerformance,
+            min_gpu_score: 0, // GPU score passes; rely on FPS hysteresis
+            cache_bytes: 256,
+        };
+        let mut rt_hyst = Light3dRuntimeState::default();
+        for _ in 0..(LIGHT3D_LOW_FPS_HYSTERESIS_FRAMES - 1) {
+            assert!(!rt_hyst.evaluate_slot(
+                1,
+                &cfg_auto,
+                Light3dEvalContext {
+                    gpu_score: 90,
+                    current_fps: 15.0,
+                    has_valid_snapshot: true,
+                    ..Light3dEvalContext::default()
+                },
+            ));
+        }
+        assert!(
+            rt_hyst.evaluate_slot(
+                1,
+                &cfg_auto,
+                Light3dEvalContext {
+                    gpu_score: 90,
+                    current_fps: 15.0,
+                    has_valid_snapshot: true,
+                    ..Light3dEvalContext::default()
+                },
+            ),
+            "30th consecutive low-FPS frame must activate Light-3D"
+        );
+        // Once latched, a momentary 60fps spike must not deactivate and cause thrashing.
+        assert!(rt_hyst.evaluate_slot(
+            1,
+            &cfg_auto,
+            Light3dEvalContext {
+                gpu_score: 90,
+                current_fps: 60.0,
+                has_valid_snapshot: true,
+                ..Light3dEvalContext::default()
+            },
+        ));
+        assert_eq!(rt_hyst.cache_budget_bytes(1), 256 * 1024 * 1024);
+    }
+
+    #[test]
+    fn def_twin_07_screen_vs_component_resolution_and_high_precision_enu() {
+        // Component mode scales viewport directly (0.5 * 1000x600 => 500x300)
+        let comp = resolve_resolution_override_for_mode(
+            digitaltwin_scene::TwinResolutionMode::Component,
+            0.5,
+            UVec2::new(1000, 600),
+            Some(UVec2::new(1920, 1080)),
+        )
+        .expect("component resolution override");
+        assert_eq!(comp, UVec2::new(500, 300));
+
+        // Screen mode derives budget from screen_phys (0.5 * 1920x1080 = 960x540, fit to 1000x600 aspect)
+        let scr = resolve_resolution_override_for_mode(
+            digitaltwin_scene::TwinResolutionMode::Screen,
+            0.5,
+            UVec2::new(1000, 600),
+            Some(UVec2::new(1920, 1080)),
+        )
+        .expect("screen resolution override");
+        assert!(
+            scr.x > comp.x && scr.y > comp.y,
+            "Screen mode with larger screen_phys must produce higher target ({scr:?}) than Component ({comp:?})"
+        );
+
+        // high_pos_precision preserves sub-centimeter f64 ENU relative to scene origin
+        let origin = digitaltwin_scene::TwinWorldOriginSettings {
+            lon: 120.0,
+            lat: 30.0,
+            alt: 10.0,
+            ..Default::default()
+        };
+        let node = digitaltwin_scene::TwinSceneNode {
+            id: "gps-node".into(),
+            position: [0.0, 0.0, 0.0],
+            independent_origin: Some(digitaltwin_scene::TwinIndependentOrigin {
+                enabled: true,
+                lon: 120.0001,
+                lat: 30.0001,
+                alt: 15.5,
+            }),
+            ..Default::default()
+        };
+        let high = resolve_node_enu_position_with_precision(&node, &origin, true);
+        assert!(high.x > 5.0 && (high.y - 5.5).abs() < 1e-3 && high.z < -5.0);
     }
 }

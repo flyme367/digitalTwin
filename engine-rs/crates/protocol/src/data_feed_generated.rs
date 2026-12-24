@@ -670,10 +670,10 @@ impl ::flatbuffers::SimpleToVerifyInSlice for DbAuthMode {}
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 pub const ENUM_MIN_DATA_FEED_KIND: u8 = 0;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
-pub const ENUM_MAX_DATA_FEED_KIND: u8 = 11;
+pub const ENUM_MAX_DATA_FEED_KIND: u8 = 23;
 #[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
 #[allow(non_camel_case_types)]
-pub const ENUM_VALUES_DATA_FEED_KIND: [DataFeedKind; 12] = [
+pub const ENUM_VALUES_DATA_FEED_KIND: [DataFeedKind; 24] = [
   DataFeedKind::ProxyRequest,
   DataFeedKind::ProxyResponse,
   DataFeedKind::ParseRequest,
@@ -686,6 +686,18 @@ pub const ENUM_VALUES_DATA_FEED_KIND: [DataFeedKind; 12] = [
   DataFeedKind::DbQueryResponse,
   DataFeedKind::WebhookPollRequest,
   DataFeedKind::WebhookPollResponse,
+  DataFeedKind::RealtimeHello,
+  DataFeedKind::RealtimeWelcome,
+  DataFeedKind::RealtimeSubscribe,
+  DataFeedKind::RealtimeUnsubscribe,
+  DataFeedKind::RealtimeHeartbeat,
+  DataFeedKind::ColumnarTableFrame,
+  DataFeedKind::SymbolDictionaryFrame,
+  DataFeedKind::TwinTelemetryFrame,
+  DataFeedKind::PublicationSyncNotice,
+  DataFeedKind::ControlActionRequest,
+  DataFeedKind::ControlActionAck,
+  DataFeedKind::RemoteRoomFrame,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -705,9 +717,21 @@ impl DataFeedKind {
   pub const DbQueryResponse: Self = Self(9);
   pub const WebhookPollRequest: Self = Self(10);
   pub const WebhookPollResponse: Self = Self(11);
+  pub const RealtimeHello: Self = Self(12);
+  pub const RealtimeWelcome: Self = Self(13);
+  pub const RealtimeSubscribe: Self = Self(14);
+  pub const RealtimeUnsubscribe: Self = Self(15);
+  pub const RealtimeHeartbeat: Self = Self(16);
+  pub const ColumnarTableFrame: Self = Self(17);
+  pub const SymbolDictionaryFrame: Self = Self(18);
+  pub const TwinTelemetryFrame: Self = Self(19);
+  pub const PublicationSyncNotice: Self = Self(20);
+  pub const ControlActionRequest: Self = Self(21);
+  pub const ControlActionAck: Self = Self(22);
+  pub const RemoteRoomFrame: Self = Self(23);
 
   pub const ENUM_MIN: u8 = 0;
-  pub const ENUM_MAX: u8 = 11;
+  pub const ENUM_MAX: u8 = 23;
   pub const ENUM_VALUES: &'static [Self] = &[
     Self::ProxyRequest,
     Self::ProxyResponse,
@@ -721,6 +745,18 @@ impl DataFeedKind {
     Self::DbQueryResponse,
     Self::WebhookPollRequest,
     Self::WebhookPollResponse,
+    Self::RealtimeHello,
+    Self::RealtimeWelcome,
+    Self::RealtimeSubscribe,
+    Self::RealtimeUnsubscribe,
+    Self::RealtimeHeartbeat,
+    Self::ColumnarTableFrame,
+    Self::SymbolDictionaryFrame,
+    Self::TwinTelemetryFrame,
+    Self::PublicationSyncNotice,
+    Self::ControlActionRequest,
+    Self::ControlActionAck,
+    Self::RemoteRoomFrame,
   ];
   /// Returns the variant's name or "" if unknown.
   pub fn variant_name(self) -> Option<&'static str> {
@@ -737,6 +773,18 @@ impl DataFeedKind {
       Self::DbQueryResponse => Some("DbQueryResponse"),
       Self::WebhookPollRequest => Some("WebhookPollRequest"),
       Self::WebhookPollResponse => Some("WebhookPollResponse"),
+      Self::RealtimeHello => Some("RealtimeHello"),
+      Self::RealtimeWelcome => Some("RealtimeWelcome"),
+      Self::RealtimeSubscribe => Some("RealtimeSubscribe"),
+      Self::RealtimeUnsubscribe => Some("RealtimeUnsubscribe"),
+      Self::RealtimeHeartbeat => Some("RealtimeHeartbeat"),
+      Self::ColumnarTableFrame => Some("ColumnarTableFrame"),
+      Self::SymbolDictionaryFrame => Some("SymbolDictionaryFrame"),
+      Self::TwinTelemetryFrame => Some("TwinTelemetryFrame"),
+      Self::PublicationSyncNotice => Some("PublicationSyncNotice"),
+      Self::ControlActionRequest => Some("ControlActionRequest"),
+      Self::ControlActionAck => Some("ControlActionAck"),
+      Self::RemoteRoomFrame => Some("RemoteRoomFrame"),
       _ => None,
     }
   }
@@ -791,6 +839,956 @@ impl<'a> ::flatbuffers::Verifiable for DataFeedKind {
 }
 
 impl ::flatbuffers::SimpleToVerifyInSlice for DataFeedKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_TABLE_PATCH_MODE: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_TABLE_PATCH_MODE: u8 = 3;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_TABLE_PATCH_MODE: [TablePatchMode; 4] = [
+  TablePatchMode::Snapshot,
+  TablePatchMode::Append,
+  TablePatchMode::UpsertByKey,
+  TablePatchMode::Clear,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct TablePatchMode(pub u8);
+#[allow(non_upper_case_globals)]
+impl TablePatchMode {
+  pub const Snapshot: Self = Self(0);
+  pub const Append: Self = Self(1);
+  pub const UpsertByKey: Self = Self(2);
+  pub const Clear: Self = Self(3);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 3;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Snapshot,
+    Self::Append,
+    Self::UpsertByKey,
+    Self::Clear,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Snapshot => Some("Snapshot"),
+      Self::Append => Some("Append"),
+      Self::UpsertByKey => Some("UpsertByKey"),
+      Self::Clear => Some("Clear"),
+      _ => None,
+    }
+  }
+}
+impl ::core::fmt::Debug for TablePatchMode {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for TablePatchMode {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl ::flatbuffers::Push for TablePatchMode {
+    type Output = TablePatchMode;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for TablePatchMode {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> ::flatbuffers::Verifiable for TablePatchMode {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for TablePatchMode {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_COLUMN_ENCODING_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_COLUMN_ENCODING_KIND: u8 = 5;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_COLUMN_ENCODING_KIND: [ColumnEncodingKind; 6] = [
+  ColumnEncodingKind::Null,
+  ColumnEncodingKind::Float64,
+  ColumnEncodingKind::Int64,
+  ColumnEncodingKind::Bool,
+  ColumnEncodingKind::Utf8Packed,
+  ColumnEncodingKind::DictUtf8,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct ColumnEncodingKind(pub u8);
+#[allow(non_upper_case_globals)]
+impl ColumnEncodingKind {
+  pub const Null: Self = Self(0);
+  pub const Float64: Self = Self(1);
+  pub const Int64: Self = Self(2);
+  pub const Bool: Self = Self(3);
+  pub const Utf8Packed: Self = Self(4);
+  pub const DictUtf8: Self = Self(5);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 5;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Null,
+    Self::Float64,
+    Self::Int64,
+    Self::Bool,
+    Self::Utf8Packed,
+    Self::DictUtf8,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Null => Some("Null"),
+      Self::Float64 => Some("Float64"),
+      Self::Int64 => Some("Int64"),
+      Self::Bool => Some("Bool"),
+      Self::Utf8Packed => Some("Utf8Packed"),
+      Self::DictUtf8 => Some("DictUtf8"),
+      _ => None,
+    }
+  }
+}
+impl ::core::fmt::Debug for ColumnEncodingKind {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for ColumnEncodingKind {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl ::flatbuffers::Push for ColumnEncodingKind {
+    type Output = ColumnEncodingKind;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for ColumnEncodingKind {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> ::flatbuffers::Verifiable for ColumnEncodingKind {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for ColumnEncodingKind {}
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MIN_SYMBOL_KIND: u8 = 0;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+pub const ENUM_MAX_SYMBOL_KIND: u8 = 2;
+#[deprecated(since = "2.0.0", note = "Use associated constants instead. This will no longer be generated in 2021.")]
+#[allow(non_camel_case_types)]
+pub const ENUM_VALUES_SYMBOL_KIND: [SymbolKind; 3] = [
+  SymbolKind::Node,
+  SymbolKind::Metric,
+  SymbolKind::State,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[repr(transparent)]
+pub struct SymbolKind(pub u8);
+#[allow(non_upper_case_globals)]
+impl SymbolKind {
+  pub const Node: Self = Self(0);
+  pub const Metric: Self = Self(1);
+  pub const State: Self = Self(2);
+
+  pub const ENUM_MIN: u8 = 0;
+  pub const ENUM_MAX: u8 = 2;
+  pub const ENUM_VALUES: &'static [Self] = &[
+    Self::Node,
+    Self::Metric,
+    Self::State,
+  ];
+  /// Returns the variant's name or "" if unknown.
+  pub fn variant_name(self) -> Option<&'static str> {
+    match self {
+      Self::Node => Some("Node"),
+      Self::Metric => Some("Metric"),
+      Self::State => Some("State"),
+      _ => None,
+    }
+  }
+}
+impl ::core::fmt::Debug for SymbolKind {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    if let Some(name) = self.variant_name() {
+      f.write_str(name)
+    } else {
+      f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+    }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for SymbolKind {
+  type Inner = Self;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+    Self(b)
+  }
+}
+
+impl ::flatbuffers::Push for SymbolKind {
+    type Output = SymbolKind;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+    }
+}
+
+impl ::flatbuffers::EndianScalar for SymbolKind {
+  type Scalar = u8;
+  #[inline]
+  fn to_little_endian(self) -> u8 {
+    self.0.to_le()
+  }
+  #[inline]
+  #[allow(clippy::wrong_self_convention)]
+  fn from_little_endian(v: u8) -> Self {
+    let b = u8::from_le(v);
+    Self(b)
+  }
+}
+
+impl<'a> ::flatbuffers::Verifiable for SymbolKind {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    u8::run_verifier(v, pos)
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for SymbolKind {}
+// struct TwinPoseSample, aligned to 8
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct TwinPoseSample(pub [u8; 56]);
+impl Default for TwinPoseSample { 
+  fn default() -> Self { 
+    Self([0; 56])
+  }
+}
+impl ::core::fmt::Debug for TwinPoseSample {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    f.debug_struct("TwinPoseSample")
+      .field("node_hash", &self.node_hash())
+      .field("patch_mask", &self.patch_mask())
+      .field("state_hash_low32", &self.state_hash_low32())
+      .field("pos_x", &self.pos_x())
+      .field("pos_y", &self.pos_y())
+      .field("pos_z", &self.pos_z())
+      .field("rot_x", &self.rot_x())
+      .field("rot_y", &self.rot_y())
+      .field("rot_z", &self.rot_z())
+      .field("scale_x", &self.scale_x())
+      .field("scale_y", &self.scale_y())
+      .field("scale_z", &self.scale_z())
+      .field("opacity", &self.opacity())
+      .finish()
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for TwinPoseSample {}
+impl<'a> ::flatbuffers::Follow<'a> for TwinPoseSample {
+  type Inner = &'a TwinPoseSample;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    unsafe { <&'a TwinPoseSample>::follow(buf, loc) }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for &'a TwinPoseSample {
+  type Inner = &'a TwinPoseSample;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    unsafe { ::flatbuffers::follow_cast_ref::<TwinPoseSample>(buf, loc) }
+  }
+}
+impl<'b> ::flatbuffers::Push for TwinPoseSample {
+    type Output = TwinPoseSample;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        let src = unsafe { ::core::slice::from_raw_parts(self as *const TwinPoseSample as *const u8, <Self as ::flatbuffers::Push>::size()) };
+        dst.copy_from_slice(src);
+    }
+    #[inline]
+    fn alignment() -> ::flatbuffers::PushAlignment {
+        ::flatbuffers::PushAlignment::new(8)
+    }
+}
+
+impl<'a> ::flatbuffers::Verifiable for TwinPoseSample {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.in_buffer::<Self>(pos)
+  }
+}
+
+impl<'a> TwinPoseSample {
+  #[allow(clippy::too_many_arguments)]
+  pub fn new(
+    node_hash: u64,
+    patch_mask: u32,
+    state_hash_low32: u32,
+    pos_x: f32,
+    pos_y: f32,
+    pos_z: f32,
+    rot_x: f32,
+    rot_y: f32,
+    rot_z: f32,
+    scale_x: f32,
+    scale_y: f32,
+    scale_z: f32,
+    opacity: f32,
+  ) -> Self {
+    let mut s = Self([0; 56]);
+    s.set_node_hash(node_hash);
+    s.set_patch_mask(patch_mask);
+    s.set_state_hash_low32(state_hash_low32);
+    s.set_pos_x(pos_x);
+    s.set_pos_y(pos_y);
+    s.set_pos_z(pos_z);
+    s.set_rot_x(rot_x);
+    s.set_rot_y(rot_y);
+    s.set_rot_z(rot_z);
+    s.set_scale_x(scale_x);
+    s.set_scale_y(scale_y);
+    s.set_scale_z(scale_z);
+    s.set_opacity(opacity);
+    s
+  }
+
+  pub fn node_hash(&self) -> u64 {
+    let mut mem = ::core::mem::MaybeUninit::<<u64 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[0..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_node_hash(&mut self, x: u64) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[0..].as_mut_ptr(),
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn patch_mask(&self) -> u32 {
+    let mut mem = ::core::mem::MaybeUninit::<<u32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[8..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_patch_mask(&mut self, x: u32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[8..].as_mut_ptr(),
+        ::core::mem::size_of::<<u32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn state_hash_low32(&self) -> u32 {
+    let mut mem = ::core::mem::MaybeUninit::<<u32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[12..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_state_hash_low32(&mut self, x: u32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[12..].as_mut_ptr(),
+        ::core::mem::size_of::<<u32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn pos_x(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[16..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_pos_x(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[16..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn pos_y(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[20..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_pos_y(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[20..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn pos_z(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[24..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_pos_z(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[24..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn rot_x(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[28..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_rot_x(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[28..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn rot_y(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[32..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_rot_y(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[32..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn rot_z(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[36..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_rot_z(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[36..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn scale_x(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[40..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_scale_x(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[40..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn scale_y(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[44..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_scale_y(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[44..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn scale_z(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[48..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_scale_z(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[48..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn opacity(&self) -> f32 {
+    let mut mem = ::core::mem::MaybeUninit::<<f32 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[52..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_opacity(&mut self, x: f32) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[52..].as_mut_ptr(),
+        ::core::mem::size_of::<<f32 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+}
+
+// struct TwinMetricSample, aligned to 8
+#[repr(transparent)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct TwinMetricSample(pub [u8; 32]);
+impl Default for TwinMetricSample { 
+  fn default() -> Self { 
+    Self([0; 32])
+  }
+}
+impl ::core::fmt::Debug for TwinMetricSample {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+    f.debug_struct("TwinMetricSample")
+      .field("node_hash", &self.node_hash())
+      .field("metric_hash", &self.metric_hash())
+      .field("timestamp_ms", &self.timestamp_ms())
+      .field("value", &self.value())
+      .finish()
+  }
+}
+
+impl ::flatbuffers::SimpleToVerifyInSlice for TwinMetricSample {}
+impl<'a> ::flatbuffers::Follow<'a> for TwinMetricSample {
+  type Inner = &'a TwinMetricSample;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    unsafe { <&'a TwinMetricSample>::follow(buf, loc) }
+  }
+}
+impl<'a> ::flatbuffers::Follow<'a> for &'a TwinMetricSample {
+  type Inner = &'a TwinMetricSample;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    unsafe { ::flatbuffers::follow_cast_ref::<TwinMetricSample>(buf, loc) }
+  }
+}
+impl<'b> ::flatbuffers::Push for TwinMetricSample {
+    type Output = TwinMetricSample;
+    #[inline]
+    unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+        let src = unsafe { ::core::slice::from_raw_parts(self as *const TwinMetricSample as *const u8, <Self as ::flatbuffers::Push>::size()) };
+        dst.copy_from_slice(src);
+    }
+    #[inline]
+    fn alignment() -> ::flatbuffers::PushAlignment {
+        ::flatbuffers::PushAlignment::new(8)
+    }
+}
+
+impl<'a> ::flatbuffers::Verifiable for TwinMetricSample {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.in_buffer::<Self>(pos)
+  }
+}
+
+impl<'a> TwinMetricSample {
+  #[allow(clippy::too_many_arguments)]
+  pub fn new(
+    node_hash: u64,
+    metric_hash: u64,
+    timestamp_ms: u64,
+    value: f64,
+  ) -> Self {
+    let mut s = Self([0; 32]);
+    s.set_node_hash(node_hash);
+    s.set_metric_hash(metric_hash);
+    s.set_timestamp_ms(timestamp_ms);
+    s.set_value(value);
+    s
+  }
+
+  pub fn node_hash(&self) -> u64 {
+    let mut mem = ::core::mem::MaybeUninit::<<u64 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[0..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_node_hash(&mut self, x: u64) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[0..].as_mut_ptr(),
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn metric_hash(&self) -> u64 {
+    let mut mem = ::core::mem::MaybeUninit::<<u64 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[8..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_metric_hash(&mut self, x: u64) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[8..].as_mut_ptr(),
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn timestamp_ms(&self) -> u64 {
+    let mut mem = ::core::mem::MaybeUninit::<<u64 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[16..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_timestamp_ms(&mut self, x: u64) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[16..].as_mut_ptr(),
+        ::core::mem::size_of::<<u64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+  pub fn value(&self) -> f64 {
+    let mut mem = ::core::mem::MaybeUninit::<<f64 as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        self.0[24..].as_ptr(),
+        mem.as_mut_ptr() as *mut u8,
+        ::core::mem::size_of::<<f64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+      mem.assume_init()
+    })
+  }
+
+  pub fn set_value(&mut self, x: f64) {
+    let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+    // Safety:
+    // Created from a valid Table for this object
+    // Which contains a valid value in this slot
+    unsafe {
+      ::core::ptr::copy_nonoverlapping(
+        &x_le as *const _ as *const u8,
+        self.0[24..].as_mut_ptr(),
+        ::core::mem::size_of::<<f64 as ::flatbuffers::EndianScalar>::Scalar>(),
+      );
+    }
+  }
+
+}
+
 pub enum DataKvEntryOffset {}
 #[derive(Copy, Clone, PartialEq)]
 
@@ -1950,6 +2948,7 @@ impl<'a> DataProxyResponseMsg<'a> {
   pub const VT_PARSED_TABLE: ::flatbuffers::VOffsetT = 12;
   pub const VT_ELAPSED_MS: ::flatbuffers::VOffsetT = 14;
   pub const VT_BODY_VALUE: ::flatbuffers::VOffsetT = 16;
+  pub const VT_PARSED_TABLES: ::flatbuffers::VOffsetT = 18;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1962,6 +2961,7 @@ impl<'a> DataProxyResponseMsg<'a> {
   ) -> ::flatbuffers::WIPOffset<DataProxyResponseMsg<'bldr>> {
     let mut builder = DataProxyResponseMsgBuilder::new(_fbb);
     builder.add_elapsed_ms(args.elapsed_ms);
+    if let Some(x) = args.parsed_tables { builder.add_parsed_tables(x); }
     if let Some(x) = args.body_value { builder.add_body_value(x); }
     if let Some(x) = args.parsed_table { builder.add_parsed_table(x); }
     if let Some(x) = args.body_text { builder.add_body_text(x); }
@@ -2021,6 +3021,13 @@ impl<'a> DataProxyResponseMsg<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<DataValue>>(DataProxyResponseMsg::VT_BODY_VALUE, None)}
   }
+  #[inline]
+  pub fn parsed_tables(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<DataParsedTable<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<DataParsedTable>>>>(DataProxyResponseMsg::VT_PARSED_TABLES, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for DataProxyResponseMsg<'_> {
@@ -2036,6 +3043,7 @@ impl ::flatbuffers::Verifiable for DataProxyResponseMsg<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<DataParsedTable>>("parsed_table", Self::VT_PARSED_TABLE, false)?
      .visit_field::<u64>("elapsed_ms", Self::VT_ELAPSED_MS, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<DataValue>>("body_value", Self::VT_BODY_VALUE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<DataParsedTable>>>>("parsed_tables", Self::VT_PARSED_TABLES, false)?
      .finish();
     Ok(())
   }
@@ -2048,6 +3056,7 @@ pub struct DataProxyResponseMsgArgs<'a> {
     pub parsed_table: Option<::flatbuffers::WIPOffset<DataParsedTable<'a>>>,
     pub elapsed_ms: u64,
     pub body_value: Option<::flatbuffers::WIPOffset<DataValue<'a>>>,
+    pub parsed_tables: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<DataParsedTable<'a>>>>>,
 }
 impl<'a> Default for DataProxyResponseMsgArgs<'a> {
   #[inline]
@@ -2060,6 +3069,7 @@ impl<'a> Default for DataProxyResponseMsgArgs<'a> {
       parsed_table: None,
       elapsed_ms: 0,
       body_value: None,
+      parsed_tables: None,
     }
   }
 }
@@ -2098,6 +3108,10 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> DataProxyResponseMsgBuilder<'
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<DataValue>>(DataProxyResponseMsg::VT_BODY_VALUE, body_value);
   }
   #[inline]
+  pub fn add_parsed_tables(&mut self, parsed_tables: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<DataParsedTable<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(DataProxyResponseMsg::VT_PARSED_TABLES, parsed_tables);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> DataProxyResponseMsgBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DataProxyResponseMsgBuilder {
@@ -2122,6 +3136,7 @@ impl ::core::fmt::Debug for DataProxyResponseMsg<'_> {
       ds.field("parsed_table", &self.parsed_table());
       ds.field("elapsed_ms", &self.elapsed_ms());
       ds.field("body_value", &self.body_value());
+      ds.field("parsed_tables", &self.parsed_tables());
       ds.finish()
   }
 }
@@ -4225,6 +5240,2630 @@ impl ::core::fmt::Debug for WebhookPollResponse<'_> {
       ds.finish()
   }
 }
+pub enum ColumnarColumnOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ColumnarColumn<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ColumnarColumn<'a> {
+  type Inner = ColumnarColumn<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ColumnarColumn<'a> {
+  pub const VT_NAME: ::flatbuffers::VOffsetT = 4;
+  pub const VT_ENCODING: ::flatbuffers::VOffsetT = 6;
+  pub const VT_NULL_BITMAP: ::flatbuffers::VOffsetT = 8;
+  pub const VT_F64_VALUES: ::flatbuffers::VOffsetT = 10;
+  pub const VT_I64_VALUES: ::flatbuffers::VOffsetT = 12;
+  pub const VT_BOOL_VALUES: ::flatbuffers::VOffsetT = 14;
+  pub const VT_UTF8_BYTES: ::flatbuffers::VOffsetT = 16;
+  pub const VT_UTF8_OFFSETS: ::flatbuffers::VOffsetT = 18;
+  pub const VT_DICT_STRINGS: ::flatbuffers::VOffsetT = 20;
+  pub const VT_DICT_INDICES: ::flatbuffers::VOffsetT = 22;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ColumnarColumn { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ColumnarColumnArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ColumnarColumn<'bldr>> {
+    let mut builder = ColumnarColumnBuilder::new(_fbb);
+    if let Some(x) = args.dict_indices { builder.add_dict_indices(x); }
+    if let Some(x) = args.dict_strings { builder.add_dict_strings(x); }
+    if let Some(x) = args.utf8_offsets { builder.add_utf8_offsets(x); }
+    if let Some(x) = args.utf8_bytes { builder.add_utf8_bytes(x); }
+    if let Some(x) = args.bool_values { builder.add_bool_values(x); }
+    if let Some(x) = args.i64_values { builder.add_i64_values(x); }
+    if let Some(x) = args.f64_values { builder.add_f64_values(x); }
+    if let Some(x) = args.null_bitmap { builder.add_null_bitmap(x); }
+    if let Some(x) = args.name { builder.add_name(x); }
+    builder.add_encoding(args.encoding);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn name(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ColumnarColumn::VT_NAME, None).unwrap()}
+  }
+  #[inline]
+  pub fn encoding(&self) -> ColumnEncodingKind {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<ColumnEncodingKind>(ColumnarColumn::VT_ENCODING, Some(ColumnEncodingKind::Null)).unwrap()}
+  }
+  #[inline]
+  pub fn null_bitmap(&self) -> Option<::flatbuffers::Vector<'a, u8>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u8>>>(ColumnarColumn::VT_NULL_BITMAP, None)}
+  }
+  #[inline]
+  pub fn f64_values(&self) -> Option<::flatbuffers::Vector<'a, f64>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, f64>>>(ColumnarColumn::VT_F64_VALUES, None)}
+  }
+  #[inline]
+  pub fn i64_values(&self) -> Option<::flatbuffers::Vector<'a, i64>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, i64>>>(ColumnarColumn::VT_I64_VALUES, None)}
+  }
+  #[inline]
+  pub fn bool_values(&self) -> Option<::flatbuffers::Vector<'a, bool>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, bool>>>(ColumnarColumn::VT_BOOL_VALUES, None)}
+  }
+  #[inline]
+  pub fn utf8_bytes(&self) -> Option<::flatbuffers::Vector<'a, u8>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u8>>>(ColumnarColumn::VT_UTF8_BYTES, None)}
+  }
+  #[inline]
+  pub fn utf8_offsets(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(ColumnarColumn::VT_UTF8_OFFSETS, None)}
+  }
+  #[inline]
+  pub fn dict_strings(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(ColumnarColumn::VT_DICT_STRINGS, None)}
+  }
+  #[inline]
+  pub fn dict_indices(&self) -> Option<::flatbuffers::Vector<'a, u32>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, u32>>>(ColumnarColumn::VT_DICT_INDICES, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ColumnarColumn<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("name", Self::VT_NAME, true)?
+     .visit_field::<ColumnEncodingKind>("encoding", Self::VT_ENCODING, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("null_bitmap", Self::VT_NULL_BITMAP, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, f64>>>("f64_values", Self::VT_F64_VALUES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, i64>>>("i64_values", Self::VT_I64_VALUES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, bool>>>("bool_values", Self::VT_BOOL_VALUES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u8>>>("utf8_bytes", Self::VT_UTF8_BYTES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>("utf8_offsets", Self::VT_UTF8_OFFSETS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("dict_strings", Self::VT_DICT_STRINGS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, u32>>>("dict_indices", Self::VT_DICT_INDICES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ColumnarColumnArgs<'a> {
+    pub name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub encoding: ColumnEncodingKind,
+    pub null_bitmap: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
+    pub f64_values: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, f64>>>,
+    pub i64_values: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, i64>>>,
+    pub bool_values: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, bool>>>,
+    pub utf8_bytes: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u8>>>,
+    pub utf8_offsets: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
+    pub dict_strings: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub dict_indices: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, u32>>>,
+}
+impl<'a> Default for ColumnarColumnArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ColumnarColumnArgs {
+      name: None, // required field
+      encoding: ColumnEncodingKind::Null,
+      null_bitmap: None,
+      f64_values: None,
+      i64_values: None,
+      bool_values: None,
+      utf8_bytes: None,
+      utf8_offsets: None,
+      dict_strings: None,
+      dict_indices: None,
+    }
+  }
+}
+
+pub struct ColumnarColumnBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ColumnarColumnBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_name(&mut self, name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_NAME, name);
+  }
+  #[inline]
+  pub fn add_encoding(&mut self, encoding: ColumnEncodingKind) {
+    self.fbb_.push_slot::<ColumnEncodingKind>(ColumnarColumn::VT_ENCODING, encoding, ColumnEncodingKind::Null);
+  }
+  #[inline]
+  pub fn add_null_bitmap(&mut self, null_bitmap: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u8>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_NULL_BITMAP, null_bitmap);
+  }
+  #[inline]
+  pub fn add_f64_values(&mut self, f64_values: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , f64>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_F64_VALUES, f64_values);
+  }
+  #[inline]
+  pub fn add_i64_values(&mut self, i64_values: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , i64>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_I64_VALUES, i64_values);
+  }
+  #[inline]
+  pub fn add_bool_values(&mut self, bool_values: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , bool>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_BOOL_VALUES, bool_values);
+  }
+  #[inline]
+  pub fn add_utf8_bytes(&mut self, utf8_bytes: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u8>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_UTF8_BYTES, utf8_bytes);
+  }
+  #[inline]
+  pub fn add_utf8_offsets(&mut self, utf8_offsets: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u32>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_UTF8_OFFSETS, utf8_offsets);
+  }
+  #[inline]
+  pub fn add_dict_strings(&mut self, dict_strings: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_DICT_STRINGS, dict_strings);
+  }
+  #[inline]
+  pub fn add_dict_indices(&mut self, dict_indices: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , u32>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarColumn::VT_DICT_INDICES, dict_indices);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ColumnarColumnBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ColumnarColumnBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ColumnarColumn<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, ColumnarColumn::VT_NAME,"name");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ColumnarColumn<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ColumnarColumn");
+      ds.field("name", &self.name());
+      ds.field("encoding", &self.encoding());
+      ds.field("null_bitmap", &self.null_bitmap());
+      ds.field("f64_values", &self.f64_values());
+      ds.field("i64_values", &self.i64_values());
+      ds.field("bool_values", &self.bool_values());
+      ds.field("utf8_bytes", &self.utf8_bytes());
+      ds.field("utf8_offsets", &self.utf8_offsets());
+      ds.field("dict_strings", &self.dict_strings());
+      ds.field("dict_indices", &self.dict_indices());
+      ds.finish()
+  }
+}
+pub enum ColumnarTableFrameOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ColumnarTableFrame<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ColumnarTableFrame<'a> {
+  type Inner = ColumnarTableFrame<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ColumnarTableFrame<'a> {
+  pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_TABLE_ID: ::flatbuffers::VOffsetT = 6;
+  pub const VT_TABLE_NAME: ::flatbuffers::VOffsetT = 8;
+  pub const VT_SEQUENCE: ::flatbuffers::VOffsetT = 10;
+  pub const VT_TIMESTAMP_MS: ::flatbuffers::VOffsetT = 12;
+  pub const VT_MODE: ::flatbuffers::VOffsetT = 14;
+  pub const VT_PRIMARY_KEY_COL: ::flatbuffers::VOffsetT = 16;
+  pub const VT_ROW_COUNT: ::flatbuffers::VOffsetT = 18;
+  pub const VT_CONTENT_HASH: ::flatbuffers::VOffsetT = 20;
+  pub const VT_UNCHANGED: ::flatbuffers::VOffsetT = 22;
+  pub const VT_COLUMNS: ::flatbuffers::VOffsetT = 24;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ColumnarTableFrame { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ColumnarTableFrameArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ColumnarTableFrame<'bldr>> {
+    let mut builder = ColumnarTableFrameBuilder::new(_fbb);
+    builder.add_content_hash(args.content_hash);
+    builder.add_timestamp_ms(args.timestamp_ms);
+    builder.add_sequence(args.sequence);
+    if let Some(x) = args.columns { builder.add_columns(x); }
+    builder.add_row_count(args.row_count);
+    if let Some(x) = args.primary_key_col { builder.add_primary_key_col(x); }
+    if let Some(x) = args.table_name { builder.add_table_name(x); }
+    if let Some(x) = args.table_id { builder.add_table_id(x); }
+    if let Some(x) = args.source_id { builder.add_source_id(x); }
+    builder.add_unchanged(args.unchanged);
+    builder.add_mode(args.mode);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn source_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ColumnarTableFrame::VT_SOURCE_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn table_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ColumnarTableFrame::VT_TABLE_ID, None)}
+  }
+  #[inline]
+  pub fn table_name(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ColumnarTableFrame::VT_TABLE_NAME, None)}
+  }
+  #[inline]
+  pub fn sequence(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ColumnarTableFrame::VT_SEQUENCE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn timestamp_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ColumnarTableFrame::VT_TIMESTAMP_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn mode(&self) -> TablePatchMode {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<TablePatchMode>(ColumnarTableFrame::VT_MODE, Some(TablePatchMode::Snapshot)).unwrap()}
+  }
+  #[inline]
+  pub fn primary_key_col(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ColumnarTableFrame::VT_PRIMARY_KEY_COL, None)}
+  }
+  #[inline]
+  pub fn row_count(&self) -> u32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u32>(ColumnarTableFrame::VT_ROW_COUNT, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn content_hash(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(ColumnarTableFrame::VT_CONTENT_HASH, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn unchanged(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ColumnarTableFrame::VT_UNCHANGED, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn columns(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ColumnarColumn<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ColumnarColumn>>>>(ColumnarTableFrame::VT_COLUMNS, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ColumnarTableFrame<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("source_id", Self::VT_SOURCE_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("table_id", Self::VT_TABLE_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("table_name", Self::VT_TABLE_NAME, false)?
+     .visit_field::<u64>("sequence", Self::VT_SEQUENCE, false)?
+     .visit_field::<u64>("timestamp_ms", Self::VT_TIMESTAMP_MS, false)?
+     .visit_field::<TablePatchMode>("mode", Self::VT_MODE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("primary_key_col", Self::VT_PRIMARY_KEY_COL, false)?
+     .visit_field::<u32>("row_count", Self::VT_ROW_COUNT, false)?
+     .visit_field::<u64>("content_hash", Self::VT_CONTENT_HASH, false)?
+     .visit_field::<bool>("unchanged", Self::VT_UNCHANGED, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<ColumnarColumn>>>>("columns", Self::VT_COLUMNS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ColumnarTableFrameArgs<'a> {
+    pub source_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub table_name: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sequence: u64,
+    pub timestamp_ms: u64,
+    pub mode: TablePatchMode,
+    pub primary_key_col: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub row_count: u32,
+    pub content_hash: u64,
+    pub unchanged: bool,
+    pub columns: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<ColumnarColumn<'a>>>>>,
+}
+impl<'a> Default for ColumnarTableFrameArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ColumnarTableFrameArgs {
+      source_id: None, // required field
+      table_id: None,
+      table_name: None,
+      sequence: 0,
+      timestamp_ms: 0,
+      mode: TablePatchMode::Snapshot,
+      primary_key_col: None,
+      row_count: 0,
+      content_hash: 0,
+      unchanged: false,
+      columns: None,
+    }
+  }
+}
+
+pub struct ColumnarTableFrameBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ColumnarTableFrameBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_source_id(&mut self, source_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarTableFrame::VT_SOURCE_ID, source_id);
+  }
+  #[inline]
+  pub fn add_table_id(&mut self, table_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarTableFrame::VT_TABLE_ID, table_id);
+  }
+  #[inline]
+  pub fn add_table_name(&mut self, table_name: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarTableFrame::VT_TABLE_NAME, table_name);
+  }
+  #[inline]
+  pub fn add_sequence(&mut self, sequence: u64) {
+    self.fbb_.push_slot::<u64>(ColumnarTableFrame::VT_SEQUENCE, sequence, 0);
+  }
+  #[inline]
+  pub fn add_timestamp_ms(&mut self, timestamp_ms: u64) {
+    self.fbb_.push_slot::<u64>(ColumnarTableFrame::VT_TIMESTAMP_MS, timestamp_ms, 0);
+  }
+  #[inline]
+  pub fn add_mode(&mut self, mode: TablePatchMode) {
+    self.fbb_.push_slot::<TablePatchMode>(ColumnarTableFrame::VT_MODE, mode, TablePatchMode::Snapshot);
+  }
+  #[inline]
+  pub fn add_primary_key_col(&mut self, primary_key_col: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarTableFrame::VT_PRIMARY_KEY_COL, primary_key_col);
+  }
+  #[inline]
+  pub fn add_row_count(&mut self, row_count: u32) {
+    self.fbb_.push_slot::<u32>(ColumnarTableFrame::VT_ROW_COUNT, row_count, 0);
+  }
+  #[inline]
+  pub fn add_content_hash(&mut self, content_hash: u64) {
+    self.fbb_.push_slot::<u64>(ColumnarTableFrame::VT_CONTENT_HASH, content_hash, 0);
+  }
+  #[inline]
+  pub fn add_unchanged(&mut self, unchanged: bool) {
+    self.fbb_.push_slot::<bool>(ColumnarTableFrame::VT_UNCHANGED, unchanged, false);
+  }
+  #[inline]
+  pub fn add_columns(&mut self, columns: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<ColumnarColumn<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ColumnarTableFrame::VT_COLUMNS, columns);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ColumnarTableFrameBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ColumnarTableFrameBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ColumnarTableFrame<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, ColumnarTableFrame::VT_SOURCE_ID,"source_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ColumnarTableFrame<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ColumnarTableFrame");
+      ds.field("source_id", &self.source_id());
+      ds.field("table_id", &self.table_id());
+      ds.field("table_name", &self.table_name());
+      ds.field("sequence", &self.sequence());
+      ds.field("timestamp_ms", &self.timestamp_ms());
+      ds.field("mode", &self.mode());
+      ds.field("primary_key_col", &self.primary_key_col());
+      ds.field("row_count", &self.row_count());
+      ds.field("content_hash", &self.content_hash());
+      ds.field("unchanged", &self.unchanged());
+      ds.field("columns", &self.columns());
+      ds.finish()
+  }
+}
+pub enum SymbolEntryOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct SymbolEntry<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for SymbolEntry<'a> {
+  type Inner = SymbolEntry<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> SymbolEntry<'a> {
+  pub const VT_HASH: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SLOT_ID: ::flatbuffers::VOffsetT = 6;
+  pub const VT_SYMBOL: ::flatbuffers::VOffsetT = 8;
+  pub const VT_KIND: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    SymbolEntry { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args SymbolEntryArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<SymbolEntry<'bldr>> {
+    let mut builder = SymbolEntryBuilder::new(_fbb);
+    builder.add_hash(args.hash);
+    if let Some(x) = args.symbol { builder.add_symbol(x); }
+    if let Some(x) = args.slot_id { builder.add_slot_id(x); }
+    builder.add_kind(args.kind);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn hash(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(SymbolEntry::VT_HASH, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn slot_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(SymbolEntry::VT_SLOT_ID, None)}
+  }
+  #[inline]
+  pub fn symbol(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(SymbolEntry::VT_SYMBOL, None).unwrap()}
+  }
+  #[inline]
+  pub fn kind(&self) -> SymbolKind {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<SymbolKind>(SymbolEntry::VT_KIND, Some(SymbolKind::Node)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for SymbolEntry<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u64>("hash", Self::VT_HASH, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("slot_id", Self::VT_SLOT_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("symbol", Self::VT_SYMBOL, true)?
+     .visit_field::<SymbolKind>("kind", Self::VT_KIND, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct SymbolEntryArgs<'a> {
+    pub hash: u64,
+    pub slot_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub symbol: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub kind: SymbolKind,
+}
+impl<'a> Default for SymbolEntryArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    SymbolEntryArgs {
+      hash: 0,
+      slot_id: None,
+      symbol: None, // required field
+      kind: SymbolKind::Node,
+    }
+  }
+}
+
+pub struct SymbolEntryBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> SymbolEntryBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_hash(&mut self, hash: u64) {
+    self.fbb_.push_slot::<u64>(SymbolEntry::VT_HASH, hash, 0);
+  }
+  #[inline]
+  pub fn add_slot_id(&mut self, slot_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(SymbolEntry::VT_SLOT_ID, slot_id);
+  }
+  #[inline]
+  pub fn add_symbol(&mut self, symbol: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(SymbolEntry::VT_SYMBOL, symbol);
+  }
+  #[inline]
+  pub fn add_kind(&mut self, kind: SymbolKind) {
+    self.fbb_.push_slot::<SymbolKind>(SymbolEntry::VT_KIND, kind, SymbolKind::Node);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> SymbolEntryBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    SymbolEntryBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<SymbolEntry<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, SymbolEntry::VT_SYMBOL,"symbol");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for SymbolEntry<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("SymbolEntry");
+      ds.field("hash", &self.hash());
+      ds.field("slot_id", &self.slot_id());
+      ds.field("symbol", &self.symbol());
+      ds.field("kind", &self.kind());
+      ds.finish()
+  }
+}
+pub enum SymbolDictionaryFrameOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct SymbolDictionaryFrame<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for SymbolDictionaryFrame<'a> {
+  type Inner = SymbolDictionaryFrame<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> SymbolDictionaryFrame<'a> {
+  pub const VT_GENERATION: ::flatbuffers::VOffsetT = 4;
+  pub const VT_ENTRIES: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    SymbolDictionaryFrame { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args SymbolDictionaryFrameArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<SymbolDictionaryFrame<'bldr>> {
+    let mut builder = SymbolDictionaryFrameBuilder::new(_fbb);
+    builder.add_generation(args.generation);
+    if let Some(x) = args.entries { builder.add_entries(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn generation(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(SymbolDictionaryFrame::VT_GENERATION, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn entries(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SymbolEntry<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SymbolEntry>>>>(SymbolDictionaryFrame::VT_ENTRIES, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for SymbolDictionaryFrame<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u64>("generation", Self::VT_GENERATION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<SymbolEntry>>>>("entries", Self::VT_ENTRIES, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct SymbolDictionaryFrameArgs<'a> {
+    pub generation: u64,
+    pub entries: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SymbolEntry<'a>>>>>,
+}
+impl<'a> Default for SymbolDictionaryFrameArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    SymbolDictionaryFrameArgs {
+      generation: 0,
+      entries: None,
+    }
+  }
+}
+
+pub struct SymbolDictionaryFrameBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> SymbolDictionaryFrameBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_generation(&mut self, generation: u64) {
+    self.fbb_.push_slot::<u64>(SymbolDictionaryFrame::VT_GENERATION, generation, 0);
+  }
+  #[inline]
+  pub fn add_entries(&mut self, entries: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<SymbolEntry<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(SymbolDictionaryFrame::VT_ENTRIES, entries);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> SymbolDictionaryFrameBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    SymbolDictionaryFrameBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<SymbolDictionaryFrame<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for SymbolDictionaryFrame<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("SymbolDictionaryFrame");
+      ds.field("generation", &self.generation());
+      ds.field("entries", &self.entries());
+      ds.finish()
+  }
+}
+pub enum TwinTelemetryFrameOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct TwinTelemetryFrame<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for TwinTelemetryFrame<'a> {
+  type Inner = TwinTelemetryFrame<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> TwinTelemetryFrame<'a> {
+  pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SEQUENCE: ::flatbuffers::VOffsetT = 6;
+  pub const VT_TIMESTAMP_MS: ::flatbuffers::VOffsetT = 8;
+  pub const VT_DICT_GENERATION: ::flatbuffers::VOffsetT = 10;
+  pub const VT_POSES: ::flatbuffers::VOffsetT = 12;
+  pub const VT_METRICS: ::flatbuffers::VOffsetT = 14;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    TwinTelemetryFrame { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args TwinTelemetryFrameArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<TwinTelemetryFrame<'bldr>> {
+    let mut builder = TwinTelemetryFrameBuilder::new(_fbb);
+    builder.add_dict_generation(args.dict_generation);
+    builder.add_timestamp_ms(args.timestamp_ms);
+    builder.add_sequence(args.sequence);
+    if let Some(x) = args.metrics { builder.add_metrics(x); }
+    if let Some(x) = args.poses { builder.add_poses(x); }
+    if let Some(x) = args.source_id { builder.add_source_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn source_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(TwinTelemetryFrame::VT_SOURCE_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn sequence(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(TwinTelemetryFrame::VT_SEQUENCE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn timestamp_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(TwinTelemetryFrame::VT_TIMESTAMP_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn dict_generation(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(TwinTelemetryFrame::VT_DICT_GENERATION, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn poses(&self) -> Option<::flatbuffers::Vector<'a, TwinPoseSample>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, TwinPoseSample>>>(TwinTelemetryFrame::VT_POSES, None)}
+  }
+  #[inline]
+  pub fn metrics(&self) -> Option<::flatbuffers::Vector<'a, TwinMetricSample>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, TwinMetricSample>>>(TwinTelemetryFrame::VT_METRICS, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for TwinTelemetryFrame<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("source_id", Self::VT_SOURCE_ID, true)?
+     .visit_field::<u64>("sequence", Self::VT_SEQUENCE, false)?
+     .visit_field::<u64>("timestamp_ms", Self::VT_TIMESTAMP_MS, false)?
+     .visit_field::<u64>("dict_generation", Self::VT_DICT_GENERATION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, TwinPoseSample>>>("poses", Self::VT_POSES, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, TwinMetricSample>>>("metrics", Self::VT_METRICS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct TwinTelemetryFrameArgs<'a> {
+    pub source_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sequence: u64,
+    pub timestamp_ms: u64,
+    pub dict_generation: u64,
+    pub poses: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, TwinPoseSample>>>,
+    pub metrics: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, TwinMetricSample>>>,
+}
+impl<'a> Default for TwinTelemetryFrameArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    TwinTelemetryFrameArgs {
+      source_id: None, // required field
+      sequence: 0,
+      timestamp_ms: 0,
+      dict_generation: 0,
+      poses: None,
+      metrics: None,
+    }
+  }
+}
+
+pub struct TwinTelemetryFrameBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> TwinTelemetryFrameBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_source_id(&mut self, source_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(TwinTelemetryFrame::VT_SOURCE_ID, source_id);
+  }
+  #[inline]
+  pub fn add_sequence(&mut self, sequence: u64) {
+    self.fbb_.push_slot::<u64>(TwinTelemetryFrame::VT_SEQUENCE, sequence, 0);
+  }
+  #[inline]
+  pub fn add_timestamp_ms(&mut self, timestamp_ms: u64) {
+    self.fbb_.push_slot::<u64>(TwinTelemetryFrame::VT_TIMESTAMP_MS, timestamp_ms, 0);
+  }
+  #[inline]
+  pub fn add_dict_generation(&mut self, dict_generation: u64) {
+    self.fbb_.push_slot::<u64>(TwinTelemetryFrame::VT_DICT_GENERATION, dict_generation, 0);
+  }
+  #[inline]
+  pub fn add_poses(&mut self, poses: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , TwinPoseSample>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(TwinTelemetryFrame::VT_POSES, poses);
+  }
+  #[inline]
+  pub fn add_metrics(&mut self, metrics: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , TwinMetricSample>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(TwinTelemetryFrame::VT_METRICS, metrics);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TwinTelemetryFrameBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    TwinTelemetryFrameBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<TwinTelemetryFrame<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, TwinTelemetryFrame::VT_SOURCE_ID,"source_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for TwinTelemetryFrame<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("TwinTelemetryFrame");
+      ds.field("source_id", &self.source_id());
+      ds.field("sequence", &self.sequence());
+      ds.field("timestamp_ms", &self.timestamp_ms());
+      ds.field("dict_generation", &self.dict_generation());
+      ds.field("poses", &self.poses());
+      ds.field("metrics", &self.metrics());
+      ds.finish()
+  }
+}
+pub enum RealtimeParamPairOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeParamPair<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeParamPair<'a> {
+  type Inner = RealtimeParamPair<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeParamPair<'a> {
+  pub const VT_KEY: ::flatbuffers::VOffsetT = 4;
+  pub const VT_VALUE: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeParamPair { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeParamPairArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RealtimeParamPair<'bldr>> {
+    let mut builder = RealtimeParamPairBuilder::new(_fbb);
+    if let Some(x) = args.value { builder.add_value(x); }
+    if let Some(x) = args.key { builder.add_key(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn key(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeParamPair::VT_KEY, None).unwrap()}
+  }
+  #[inline]
+  pub fn value(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeParamPair::VT_VALUE, None).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeParamPair<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("key", Self::VT_KEY, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("value", Self::VT_VALUE, true)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeParamPairArgs<'a> {
+    pub key: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub value: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for RealtimeParamPairArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RealtimeParamPairArgs {
+      key: None, // required field
+      value: None, // required field
+    }
+  }
+}
+
+pub struct RealtimeParamPairBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeParamPairBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_key(&mut self, key: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeParamPair::VT_KEY, key);
+  }
+  #[inline]
+  pub fn add_value(&mut self, value: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeParamPair::VT_VALUE, value);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeParamPairBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeParamPairBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeParamPair<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, RealtimeParamPair::VT_KEY,"key");
+    self.fbb_.required(o, RealtimeParamPair::VT_VALUE,"value");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeParamPair<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeParamPair");
+      ds.field("key", &self.key());
+      ds.field("value", &self.value());
+      ds.finish()
+  }
+}
+pub enum SourceSeqCursorOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct SourceSeqCursor<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for SourceSeqCursor<'a> {
+  type Inner = SourceSeqCursor<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> SourceSeqCursor<'a> {
+  pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SEQUENCE: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    SourceSeqCursor { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args SourceSeqCursorArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<SourceSeqCursor<'bldr>> {
+    let mut builder = SourceSeqCursorBuilder::new(_fbb);
+    builder.add_sequence(args.sequence);
+    if let Some(x) = args.source_id { builder.add_source_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn source_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(SourceSeqCursor::VT_SOURCE_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn sequence(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(SourceSeqCursor::VT_SEQUENCE, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for SourceSeqCursor<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("source_id", Self::VT_SOURCE_ID, true)?
+     .visit_field::<u64>("sequence", Self::VT_SEQUENCE, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct SourceSeqCursorArgs<'a> {
+    pub source_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sequence: u64,
+}
+impl<'a> Default for SourceSeqCursorArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    SourceSeqCursorArgs {
+      source_id: None, // required field
+      sequence: 0,
+    }
+  }
+}
+
+pub struct SourceSeqCursorBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> SourceSeqCursorBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_source_id(&mut self, source_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(SourceSeqCursor::VT_SOURCE_ID, source_id);
+  }
+  #[inline]
+  pub fn add_sequence(&mut self, sequence: u64) {
+    self.fbb_.push_slot::<u64>(SourceSeqCursor::VT_SEQUENCE, sequence, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> SourceSeqCursorBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    SourceSeqCursorBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<SourceSeqCursor<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, SourceSeqCursor::VT_SOURCE_ID,"source_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for SourceSeqCursor<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("SourceSeqCursor");
+      ds.field("source_id", &self.source_id());
+      ds.field("sequence", &self.sequence());
+      ds.finish()
+  }
+}
+pub enum RealtimeHelloOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeHello<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeHello<'a> {
+  type Inner = RealtimeHello<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeHello<'a> {
+  pub const VT_SLUG: ::flatbuffers::VOffsetT = 4;
+  pub const VT_REVISION: ::flatbuffers::VOffsetT = 6;
+  pub const VT_BOARD_ID: ::flatbuffers::VOffsetT = 8;
+  pub const VT_CLIENT_KIND: ::flatbuffers::VOffsetT = 10;
+  pub const VT_GUEST_PASSWORD: ::flatbuffers::VOffsetT = 12;
+  pub const VT_PARAMS: ::flatbuffers::VOffsetT = 14;
+  pub const VT_LAST_TABLE_SEQS: ::flatbuffers::VOffsetT = 16;
+  pub const VT_LAST_TELEMETRY_SEQ: ::flatbuffers::VOffsetT = 18;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeHello { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeHelloArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RealtimeHello<'bldr>> {
+    let mut builder = RealtimeHelloBuilder::new(_fbb);
+    builder.add_last_telemetry_seq(args.last_telemetry_seq);
+    if let Some(x) = args.last_table_seqs { builder.add_last_table_seqs(x); }
+    if let Some(x) = args.params { builder.add_params(x); }
+    if let Some(x) = args.guest_password { builder.add_guest_password(x); }
+    if let Some(x) = args.client_kind { builder.add_client_kind(x); }
+    if let Some(x) = args.board_id { builder.add_board_id(x); }
+    if let Some(x) = args.revision { builder.add_revision(x); }
+    if let Some(x) = args.slug { builder.add_slug(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn slug(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeHello::VT_SLUG, None).unwrap()}
+  }
+  #[inline]
+  pub fn revision(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeHello::VT_REVISION, None)}
+  }
+  #[inline]
+  pub fn board_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeHello::VT_BOARD_ID, None)}
+  }
+  #[inline]
+  pub fn client_kind(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeHello::VT_CLIENT_KIND, None)}
+  }
+  #[inline]
+  pub fn guest_password(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeHello::VT_GUEST_PASSWORD, None)}
+  }
+  #[inline]
+  pub fn params(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair>>>>(RealtimeHello::VT_PARAMS, None)}
+  }
+  #[inline]
+  pub fn last_table_seqs(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceSeqCursor<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceSeqCursor>>>>(RealtimeHello::VT_LAST_TABLE_SEQS, None)}
+  }
+  #[inline]
+  pub fn last_telemetry_seq(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeHello::VT_LAST_TELEMETRY_SEQ, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeHello<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("slug", Self::VT_SLUG, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("revision", Self::VT_REVISION, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("board_id", Self::VT_BOARD_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("client_kind", Self::VT_CLIENT_KIND, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("guest_password", Self::VT_GUEST_PASSWORD, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<RealtimeParamPair>>>>("params", Self::VT_PARAMS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<SourceSeqCursor>>>>("last_table_seqs", Self::VT_LAST_TABLE_SEQS, false)?
+     .visit_field::<u64>("last_telemetry_seq", Self::VT_LAST_TELEMETRY_SEQ, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeHelloArgs<'a> {
+    pub slug: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub revision: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub board_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub client_kind: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub guest_password: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub params: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'a>>>>>,
+    pub last_table_seqs: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<SourceSeqCursor<'a>>>>>,
+    pub last_telemetry_seq: u64,
+}
+impl<'a> Default for RealtimeHelloArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RealtimeHelloArgs {
+      slug: None, // required field
+      revision: None,
+      board_id: None,
+      client_kind: None,
+      guest_password: None,
+      params: None,
+      last_table_seqs: None,
+      last_telemetry_seq: 0,
+    }
+  }
+}
+
+pub struct RealtimeHelloBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeHelloBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_slug(&mut self, slug: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_SLUG, slug);
+  }
+  #[inline]
+  pub fn add_revision(&mut self, revision: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_REVISION, revision);
+  }
+  #[inline]
+  pub fn add_board_id(&mut self, board_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_BOARD_ID, board_id);
+  }
+  #[inline]
+  pub fn add_client_kind(&mut self, client_kind: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_CLIENT_KIND, client_kind);
+  }
+  #[inline]
+  pub fn add_guest_password(&mut self, guest_password: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_GUEST_PASSWORD, guest_password);
+  }
+  #[inline]
+  pub fn add_params(&mut self, params: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_PARAMS, params);
+  }
+  #[inline]
+  pub fn add_last_table_seqs(&mut self, last_table_seqs: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<SourceSeqCursor<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeHello::VT_LAST_TABLE_SEQS, last_table_seqs);
+  }
+  #[inline]
+  pub fn add_last_telemetry_seq(&mut self, last_telemetry_seq: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeHello::VT_LAST_TELEMETRY_SEQ, last_telemetry_seq, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeHelloBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeHelloBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeHello<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, RealtimeHello::VT_SLUG,"slug");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeHello<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeHello");
+      ds.field("slug", &self.slug());
+      ds.field("revision", &self.revision());
+      ds.field("board_id", &self.board_id());
+      ds.field("client_kind", &self.client_kind());
+      ds.field("guest_password", &self.guest_password());
+      ds.field("params", &self.params());
+      ds.field("last_table_seqs", &self.last_table_seqs());
+      ds.field("last_telemetry_seq", &self.last_telemetry_seq());
+      ds.finish()
+  }
+}
+pub enum RealtimeWelcomeOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeWelcome<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeWelcome<'a> {
+  type Inner = RealtimeWelcome<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeWelcome<'a> {
+  pub const VT_SESSION_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SERVER_REVISION: ::flatbuffers::VOffsetT = 6;
+  pub const VT_SYNC_MODE: ::flatbuffers::VOffsetT = 8;
+  pub const VT_SERVER_TIME_MS: ::flatbuffers::VOffsetT = 10;
+  pub const VT_ACCEPTED_TRANSPORT: ::flatbuffers::VOffsetT = 12;
+  pub const VT_DICT_GENERATION: ::flatbuffers::VOffsetT = 14;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeWelcome { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeWelcomeArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RealtimeWelcome<'bldr>> {
+    let mut builder = RealtimeWelcomeBuilder::new(_fbb);
+    builder.add_dict_generation(args.dict_generation);
+    builder.add_server_time_ms(args.server_time_ms);
+    if let Some(x) = args.accepted_transport { builder.add_accepted_transport(x); }
+    if let Some(x) = args.server_revision { builder.add_server_revision(x); }
+    if let Some(x) = args.session_id { builder.add_session_id(x); }
+    builder.add_sync_mode(args.sync_mode);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn session_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeWelcome::VT_SESSION_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn server_revision(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeWelcome::VT_SERVER_REVISION, None)}
+  }
+  #[inline]
+  pub fn sync_mode(&self) -> u8 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u8>(RealtimeWelcome::VT_SYNC_MODE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn server_time_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeWelcome::VT_SERVER_TIME_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn accepted_transport(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeWelcome::VT_ACCEPTED_TRANSPORT, None)}
+  }
+  #[inline]
+  pub fn dict_generation(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeWelcome::VT_DICT_GENERATION, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeWelcome<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("session_id", Self::VT_SESSION_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("server_revision", Self::VT_SERVER_REVISION, false)?
+     .visit_field::<u8>("sync_mode", Self::VT_SYNC_MODE, false)?
+     .visit_field::<u64>("server_time_ms", Self::VT_SERVER_TIME_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("accepted_transport", Self::VT_ACCEPTED_TRANSPORT, false)?
+     .visit_field::<u64>("dict_generation", Self::VT_DICT_GENERATION, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeWelcomeArgs<'a> {
+    pub session_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub server_revision: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sync_mode: u8,
+    pub server_time_ms: u64,
+    pub accepted_transport: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub dict_generation: u64,
+}
+impl<'a> Default for RealtimeWelcomeArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RealtimeWelcomeArgs {
+      session_id: None, // required field
+      server_revision: None,
+      sync_mode: 0,
+      server_time_ms: 0,
+      accepted_transport: None,
+      dict_generation: 0,
+    }
+  }
+}
+
+pub struct RealtimeWelcomeBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeWelcomeBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_session_id(&mut self, session_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeWelcome::VT_SESSION_ID, session_id);
+  }
+  #[inline]
+  pub fn add_server_revision(&mut self, server_revision: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeWelcome::VT_SERVER_REVISION, server_revision);
+  }
+  #[inline]
+  pub fn add_sync_mode(&mut self, sync_mode: u8) {
+    self.fbb_.push_slot::<u8>(RealtimeWelcome::VT_SYNC_MODE, sync_mode, 0);
+  }
+  #[inline]
+  pub fn add_server_time_ms(&mut self, server_time_ms: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeWelcome::VT_SERVER_TIME_MS, server_time_ms, 0);
+  }
+  #[inline]
+  pub fn add_accepted_transport(&mut self, accepted_transport: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeWelcome::VT_ACCEPTED_TRANSPORT, accepted_transport);
+  }
+  #[inline]
+  pub fn add_dict_generation(&mut self, dict_generation: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeWelcome::VT_DICT_GENERATION, dict_generation, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeWelcomeBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeWelcomeBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeWelcome<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, RealtimeWelcome::VT_SESSION_ID,"session_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeWelcome<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeWelcome");
+      ds.field("session_id", &self.session_id());
+      ds.field("server_revision", &self.server_revision());
+      ds.field("sync_mode", &self.sync_mode());
+      ds.field("server_time_ms", &self.server_time_ms());
+      ds.field("accepted_transport", &self.accepted_transport());
+      ds.field("dict_generation", &self.dict_generation());
+      ds.finish()
+  }
+}
+pub enum RealtimeSubscribeOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeSubscribe<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeSubscribe<'a> {
+  type Inner = RealtimeSubscribe<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeSubscribe<'a> {
+  pub const VT_BOARD_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_SOURCE_IDS: ::flatbuffers::VOffsetT = 6;
+  pub const VT_PARAMS: ::flatbuffers::VOffsetT = 8;
+  pub const VT_REMOTE_ROOM_ID: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeSubscribe { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeSubscribeArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RealtimeSubscribe<'bldr>> {
+    let mut builder = RealtimeSubscribeBuilder::new(_fbb);
+    if let Some(x) = args.remote_room_id { builder.add_remote_room_id(x); }
+    if let Some(x) = args.params { builder.add_params(x); }
+    if let Some(x) = args.source_ids { builder.add_source_ids(x); }
+    if let Some(x) = args.board_id { builder.add_board_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn board_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeSubscribe::VT_BOARD_ID, None)}
+  }
+  #[inline]
+  pub fn source_ids(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(RealtimeSubscribe::VT_SOURCE_IDS, None)}
+  }
+  #[inline]
+  pub fn params(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'a>>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair>>>>(RealtimeSubscribe::VT_PARAMS, None)}
+  }
+  #[inline]
+  pub fn remote_room_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeSubscribe::VT_REMOTE_ROOM_ID, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeSubscribe<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("board_id", Self::VT_BOARD_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("source_ids", Self::VT_SOURCE_IDS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<RealtimeParamPair>>>>("params", Self::VT_PARAMS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("remote_room_id", Self::VT_REMOTE_ROOM_ID, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeSubscribeArgs<'a> {
+    pub board_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub source_ids: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub params: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'a>>>>>,
+    pub remote_room_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for RealtimeSubscribeArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RealtimeSubscribeArgs {
+      board_id: None,
+      source_ids: None,
+      params: None,
+      remote_room_id: None,
+    }
+  }
+}
+
+pub struct RealtimeSubscribeBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeSubscribeBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_board_id(&mut self, board_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeSubscribe::VT_BOARD_ID, board_id);
+  }
+  #[inline]
+  pub fn add_source_ids(&mut self, source_ids: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeSubscribe::VT_SOURCE_IDS, source_ids);
+  }
+  #[inline]
+  pub fn add_params(&mut self, params: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<RealtimeParamPair<'b >>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeSubscribe::VT_PARAMS, params);
+  }
+  #[inline]
+  pub fn add_remote_room_id(&mut self, remote_room_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeSubscribe::VT_REMOTE_ROOM_ID, remote_room_id);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeSubscribeBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeSubscribeBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeSubscribe<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeSubscribe<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeSubscribe");
+      ds.field("board_id", &self.board_id());
+      ds.field("source_ids", &self.source_ids());
+      ds.field("params", &self.params());
+      ds.field("remote_room_id", &self.remote_room_id());
+      ds.finish()
+  }
+}
+pub enum RealtimeUnsubscribeOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeUnsubscribe<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeUnsubscribe<'a> {
+  type Inner = RealtimeUnsubscribe<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeUnsubscribe<'a> {
+  pub const VT_SOURCE_IDS: ::flatbuffers::VOffsetT = 4;
+  pub const VT_REMOTE_ROOM_ID: ::flatbuffers::VOffsetT = 6;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeUnsubscribe { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeUnsubscribeArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RealtimeUnsubscribe<'bldr>> {
+    let mut builder = RealtimeUnsubscribeBuilder::new(_fbb);
+    if let Some(x) = args.remote_room_id { builder.add_remote_room_id(x); }
+    if let Some(x) = args.source_ids { builder.add_source_ids(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn source_ids(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>(RealtimeUnsubscribe::VT_SOURCE_IDS, None)}
+  }
+  #[inline]
+  pub fn remote_room_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RealtimeUnsubscribe::VT_REMOTE_ROOM_ID, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeUnsubscribe<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("source_ids", Self::VT_SOURCE_IDS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("remote_room_id", Self::VT_REMOTE_ROOM_ID, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeUnsubscribeArgs<'a> {
+    pub source_ids: Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+    pub remote_room_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for RealtimeUnsubscribeArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RealtimeUnsubscribeArgs {
+      source_ids: None,
+      remote_room_id: None,
+    }
+  }
+}
+
+pub struct RealtimeUnsubscribeBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeUnsubscribeBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_source_ids(&mut self, source_ids: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b , ::flatbuffers::ForwardsUOffset<&'b  str>>>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeUnsubscribe::VT_SOURCE_IDS, source_ids);
+  }
+  #[inline]
+  pub fn add_remote_room_id(&mut self, remote_room_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RealtimeUnsubscribe::VT_REMOTE_ROOM_ID, remote_room_id);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeUnsubscribeBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeUnsubscribeBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeUnsubscribe<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeUnsubscribe<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeUnsubscribe");
+      ds.field("source_ids", &self.source_ids());
+      ds.field("remote_room_id", &self.remote_room_id());
+      ds.finish()
+  }
+}
+pub enum RealtimeHeartbeatOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RealtimeHeartbeat<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RealtimeHeartbeat<'a> {
+  type Inner = RealtimeHeartbeat<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RealtimeHeartbeat<'a> {
+  pub const VT_NONCE: ::flatbuffers::VOffsetT = 4;
+  pub const VT_CLIENT_TIME_MS: ::flatbuffers::VOffsetT = 6;
+  pub const VT_SERVER_TIME_MS: ::flatbuffers::VOffsetT = 8;
+  pub const VT_IS_PONG: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RealtimeHeartbeat { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RealtimeHeartbeatArgs
+  ) -> ::flatbuffers::WIPOffset<RealtimeHeartbeat<'bldr>> {
+    let mut builder = RealtimeHeartbeatBuilder::new(_fbb);
+    builder.add_server_time_ms(args.server_time_ms);
+    builder.add_client_time_ms(args.client_time_ms);
+    builder.add_nonce(args.nonce);
+    builder.add_is_pong(args.is_pong);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn nonce(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeHeartbeat::VT_NONCE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn client_time_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeHeartbeat::VT_CLIENT_TIME_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn server_time_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RealtimeHeartbeat::VT_SERVER_TIME_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn is_pong(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(RealtimeHeartbeat::VT_IS_PONG, Some(false)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RealtimeHeartbeat<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<u64>("nonce", Self::VT_NONCE, false)?
+     .visit_field::<u64>("client_time_ms", Self::VT_CLIENT_TIME_MS, false)?
+     .visit_field::<u64>("server_time_ms", Self::VT_SERVER_TIME_MS, false)?
+     .visit_field::<bool>("is_pong", Self::VT_IS_PONG, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RealtimeHeartbeatArgs {
+    pub nonce: u64,
+    pub client_time_ms: u64,
+    pub server_time_ms: u64,
+    pub is_pong: bool,
+}
+impl<'a> Default for RealtimeHeartbeatArgs {
+  #[inline]
+  fn default() -> Self {
+    RealtimeHeartbeatArgs {
+      nonce: 0,
+      client_time_ms: 0,
+      server_time_ms: 0,
+      is_pong: false,
+    }
+  }
+}
+
+pub struct RealtimeHeartbeatBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RealtimeHeartbeatBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_nonce(&mut self, nonce: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeHeartbeat::VT_NONCE, nonce, 0);
+  }
+  #[inline]
+  pub fn add_client_time_ms(&mut self, client_time_ms: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeHeartbeat::VT_CLIENT_TIME_MS, client_time_ms, 0);
+  }
+  #[inline]
+  pub fn add_server_time_ms(&mut self, server_time_ms: u64) {
+    self.fbb_.push_slot::<u64>(RealtimeHeartbeat::VT_SERVER_TIME_MS, server_time_ms, 0);
+  }
+  #[inline]
+  pub fn add_is_pong(&mut self, is_pong: bool) {
+    self.fbb_.push_slot::<bool>(RealtimeHeartbeat::VT_IS_PONG, is_pong, false);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RealtimeHeartbeatBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RealtimeHeartbeatBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RealtimeHeartbeat<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RealtimeHeartbeat<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RealtimeHeartbeat");
+      ds.field("nonce", &self.nonce());
+      ds.field("client_time_ms", &self.client_time_ms());
+      ds.field("server_time_ms", &self.server_time_ms());
+      ds.field("is_pong", &self.is_pong());
+      ds.finish()
+  }
+}
+pub enum PublicationSyncNoticeOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct PublicationSyncNotice<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for PublicationSyncNotice<'a> {
+  type Inner = PublicationSyncNotice<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> PublicationSyncNotice<'a> {
+  pub const VT_SLUG: ::flatbuffers::VOffsetT = 4;
+  pub const VT_NEW_REVISION: ::flatbuffers::VOffsetT = 6;
+  pub const VT_ETAG: ::flatbuffers::VOffsetT = 8;
+  pub const VT_SYNC_MODE: ::flatbuffers::VOffsetT = 10;
+  pub const VT_PUBLISHED_AT_MS: ::flatbuffers::VOffsetT = 12;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    PublicationSyncNotice { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args PublicationSyncNoticeArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<PublicationSyncNotice<'bldr>> {
+    let mut builder = PublicationSyncNoticeBuilder::new(_fbb);
+    builder.add_published_at_ms(args.published_at_ms);
+    if let Some(x) = args.etag { builder.add_etag(x); }
+    if let Some(x) = args.new_revision { builder.add_new_revision(x); }
+    if let Some(x) = args.slug { builder.add_slug(x); }
+    builder.add_sync_mode(args.sync_mode);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn slug(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(PublicationSyncNotice::VT_SLUG, None).unwrap()}
+  }
+  #[inline]
+  pub fn new_revision(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(PublicationSyncNotice::VT_NEW_REVISION, None).unwrap()}
+  }
+  #[inline]
+  pub fn etag(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(PublicationSyncNotice::VT_ETAG, None)}
+  }
+  #[inline]
+  pub fn sync_mode(&self) -> u8 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u8>(PublicationSyncNotice::VT_SYNC_MODE, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn published_at_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(PublicationSyncNotice::VT_PUBLISHED_AT_MS, Some(0)).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for PublicationSyncNotice<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("slug", Self::VT_SLUG, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("new_revision", Self::VT_NEW_REVISION, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("etag", Self::VT_ETAG, false)?
+     .visit_field::<u8>("sync_mode", Self::VT_SYNC_MODE, false)?
+     .visit_field::<u64>("published_at_ms", Self::VT_PUBLISHED_AT_MS, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct PublicationSyncNoticeArgs<'a> {
+    pub slug: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub new_revision: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub etag: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub sync_mode: u8,
+    pub published_at_ms: u64,
+}
+impl<'a> Default for PublicationSyncNoticeArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    PublicationSyncNoticeArgs {
+      slug: None, // required field
+      new_revision: None, // required field
+      etag: None,
+      sync_mode: 0,
+      published_at_ms: 0,
+    }
+  }
+}
+
+pub struct PublicationSyncNoticeBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> PublicationSyncNoticeBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_slug(&mut self, slug: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(PublicationSyncNotice::VT_SLUG, slug);
+  }
+  #[inline]
+  pub fn add_new_revision(&mut self, new_revision: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(PublicationSyncNotice::VT_NEW_REVISION, new_revision);
+  }
+  #[inline]
+  pub fn add_etag(&mut self, etag: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(PublicationSyncNotice::VT_ETAG, etag);
+  }
+  #[inline]
+  pub fn add_sync_mode(&mut self, sync_mode: u8) {
+    self.fbb_.push_slot::<u8>(PublicationSyncNotice::VT_SYNC_MODE, sync_mode, 0);
+  }
+  #[inline]
+  pub fn add_published_at_ms(&mut self, published_at_ms: u64) {
+    self.fbb_.push_slot::<u64>(PublicationSyncNotice::VT_PUBLISHED_AT_MS, published_at_ms, 0);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> PublicationSyncNoticeBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    PublicationSyncNoticeBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<PublicationSyncNotice<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, PublicationSyncNotice::VT_SLUG,"slug");
+    self.fbb_.required(o, PublicationSyncNotice::VT_NEW_REVISION,"new_revision");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for PublicationSyncNotice<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("PublicationSyncNotice");
+      ds.field("slug", &self.slug());
+      ds.field("new_revision", &self.new_revision());
+      ds.field("etag", &self.etag());
+      ds.field("sync_mode", &self.sync_mode());
+      ds.field("published_at_ms", &self.published_at_ms());
+      ds.finish()
+  }
+}
+pub enum ControlActionRequestOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ControlActionRequest<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ControlActionRequest<'a> {
+  type Inner = ControlActionRequest<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ControlActionRequest<'a> {
+  pub const VT_REQUEST_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_ACTION: ::flatbuffers::VOffsetT = 6;
+  pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 8;
+  pub const VT_TARGET_ID: ::flatbuffers::VOffsetT = 10;
+  pub const VT_PAYLOAD_JSON: ::flatbuffers::VOffsetT = 12;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ControlActionRequest { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ControlActionRequestArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ControlActionRequest<'bldr>> {
+    let mut builder = ControlActionRequestBuilder::new(_fbb);
+    if let Some(x) = args.payload_json { builder.add_payload_json(x); }
+    if let Some(x) = args.target_id { builder.add_target_id(x); }
+    if let Some(x) = args.source_id { builder.add_source_id(x); }
+    if let Some(x) = args.action { builder.add_action(x); }
+    if let Some(x) = args.request_id { builder.add_request_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn request_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionRequest::VT_REQUEST_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn action(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionRequest::VT_ACTION, None).unwrap()}
+  }
+  #[inline]
+  pub fn source_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionRequest::VT_SOURCE_ID, None)}
+  }
+  #[inline]
+  pub fn target_id(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionRequest::VT_TARGET_ID, None)}
+  }
+  #[inline]
+  pub fn payload_json(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionRequest::VT_PAYLOAD_JSON, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ControlActionRequest<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("request_id", Self::VT_REQUEST_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("action", Self::VT_ACTION, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("source_id", Self::VT_SOURCE_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("target_id", Self::VT_TARGET_ID, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("payload_json", Self::VT_PAYLOAD_JSON, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ControlActionRequestArgs<'a> {
+    pub request_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub action: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub source_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub target_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub payload_json: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for ControlActionRequestArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ControlActionRequestArgs {
+      request_id: None, // required field
+      action: None, // required field
+      source_id: None,
+      target_id: None,
+      payload_json: None,
+    }
+  }
+}
+
+pub struct ControlActionRequestBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ControlActionRequestBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_request_id(&mut self, request_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionRequest::VT_REQUEST_ID, request_id);
+  }
+  #[inline]
+  pub fn add_action(&mut self, action: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionRequest::VT_ACTION, action);
+  }
+  #[inline]
+  pub fn add_source_id(&mut self, source_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionRequest::VT_SOURCE_ID, source_id);
+  }
+  #[inline]
+  pub fn add_target_id(&mut self, target_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionRequest::VT_TARGET_ID, target_id);
+  }
+  #[inline]
+  pub fn add_payload_json(&mut self, payload_json: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionRequest::VT_PAYLOAD_JSON, payload_json);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ControlActionRequestBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ControlActionRequestBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ControlActionRequest<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, ControlActionRequest::VT_REQUEST_ID,"request_id");
+    self.fbb_.required(o, ControlActionRequest::VT_ACTION,"action");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ControlActionRequest<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ControlActionRequest");
+      ds.field("request_id", &self.request_id());
+      ds.field("action", &self.action());
+      ds.field("source_id", &self.source_id());
+      ds.field("target_id", &self.target_id());
+      ds.field("payload_json", &self.payload_json());
+      ds.finish()
+  }
+}
+pub enum ControlActionAckOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct ControlActionAck<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for ControlActionAck<'a> {
+  type Inner = ControlActionAck<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> ControlActionAck<'a> {
+  pub const VT_REQUEST_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_OK: ::flatbuffers::VOffsetT = 6;
+  pub const VT_MESSAGE: ::flatbuffers::VOffsetT = 8;
+  pub const VT_PAYLOAD_JSON: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    ControlActionAck { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args ControlActionAckArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<ControlActionAck<'bldr>> {
+    let mut builder = ControlActionAckBuilder::new(_fbb);
+    if let Some(x) = args.payload_json { builder.add_payload_json(x); }
+    if let Some(x) = args.message { builder.add_message(x); }
+    if let Some(x) = args.request_id { builder.add_request_id(x); }
+    builder.add_ok(args.ok);
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn request_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionAck::VT_REQUEST_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn ok(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(ControlActionAck::VT_OK, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn message(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionAck::VT_MESSAGE, None)}
+  }
+  #[inline]
+  pub fn payload_json(&self) -> Option<&'a str> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(ControlActionAck::VT_PAYLOAD_JSON, None)}
+  }
+}
+
+impl ::flatbuffers::Verifiable for ControlActionAck<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("request_id", Self::VT_REQUEST_ID, true)?
+     .visit_field::<bool>("ok", Self::VT_OK, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("message", Self::VT_MESSAGE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("payload_json", Self::VT_PAYLOAD_JSON, false)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct ControlActionAckArgs<'a> {
+    pub request_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub ok: bool,
+    pub message: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub payload_json: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for ControlActionAckArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    ControlActionAckArgs {
+      request_id: None, // required field
+      ok: false,
+      message: None,
+      payload_json: None,
+    }
+  }
+}
+
+pub struct ControlActionAckBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> ControlActionAckBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_request_id(&mut self, request_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionAck::VT_REQUEST_ID, request_id);
+  }
+  #[inline]
+  pub fn add_ok(&mut self, ok: bool) {
+    self.fbb_.push_slot::<bool>(ControlActionAck::VT_OK, ok, false);
+  }
+  #[inline]
+  pub fn add_message(&mut self, message: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionAck::VT_MESSAGE, message);
+  }
+  #[inline]
+  pub fn add_payload_json(&mut self, payload_json: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(ControlActionAck::VT_PAYLOAD_JSON, payload_json);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> ControlActionAckBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    ControlActionAckBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<ControlActionAck<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, ControlActionAck::VT_REQUEST_ID,"request_id");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for ControlActionAck<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("ControlActionAck");
+      ds.field("request_id", &self.request_id());
+      ds.field("ok", &self.ok());
+      ds.field("message", &self.message());
+      ds.field("payload_json", &self.payload_json());
+      ds.finish()
+  }
+}
+pub enum RemoteRoomFrameOffset {}
+#[derive(Copy, Clone, PartialEq)]
+
+pub struct RemoteRoomFrame<'a> {
+  pub _tab: ::flatbuffers::Table<'a>,
+}
+
+impl<'a> ::flatbuffers::Follow<'a> for RemoteRoomFrame<'a> {
+  type Inner = RemoteRoomFrame<'a>;
+  #[inline]
+  unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+    Self { _tab: unsafe { ::flatbuffers::Table::new(buf, loc) } }
+  }
+}
+
+impl<'a> RemoteRoomFrame<'a> {
+  pub const VT_ROOM_ID: ::flatbuffers::VOffsetT = 4;
+  pub const VT_ROLE: ::flatbuffers::VOffsetT = 6;
+  pub const VT_TIMESTAMP_MS: ::flatbuffers::VOffsetT = 8;
+  pub const VT_PAYLOAD_JSON: ::flatbuffers::VOffsetT = 10;
+
+  #[inline]
+  pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+    RemoteRoomFrame { _tab: table }
+  }
+  #[allow(unused_mut)]
+  pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+    _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+    args: &'args RemoteRoomFrameArgs<'args>
+  ) -> ::flatbuffers::WIPOffset<RemoteRoomFrame<'bldr>> {
+    let mut builder = RemoteRoomFrameBuilder::new(_fbb);
+    builder.add_timestamp_ms(args.timestamp_ms);
+    if let Some(x) = args.payload_json { builder.add_payload_json(x); }
+    if let Some(x) = args.role { builder.add_role(x); }
+    if let Some(x) = args.room_id { builder.add_room_id(x); }
+    builder.finish()
+  }
+
+
+  #[inline]
+  pub fn room_id(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RemoteRoomFrame::VT_ROOM_ID, None).unwrap()}
+  }
+  #[inline]
+  pub fn role(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RemoteRoomFrame::VT_ROLE, None).unwrap()}
+  }
+  #[inline]
+  pub fn timestamp_ms(&self) -> u64 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<u64>(RemoteRoomFrame::VT_TIMESTAMP_MS, Some(0)).unwrap()}
+  }
+  #[inline]
+  pub fn payload_json(&self) -> &'a str {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<&str>>(RemoteRoomFrame::VT_PAYLOAD_JSON, None).unwrap()}
+  }
+}
+
+impl ::flatbuffers::Verifiable for RemoteRoomFrame<'_> {
+  #[inline]
+  fn run_verifier(
+    v: &mut ::flatbuffers::Verifier, pos: usize
+  ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+    v.visit_table(pos)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("room_id", Self::VT_ROOM_ID, true)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("role", Self::VT_ROLE, true)?
+     .visit_field::<u64>("timestamp_ms", Self::VT_TIMESTAMP_MS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("payload_json", Self::VT_PAYLOAD_JSON, true)?
+     .finish();
+    Ok(())
+  }
+}
+pub struct RemoteRoomFrameArgs<'a> {
+    pub room_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub role: Option<::flatbuffers::WIPOffset<&'a str>>,
+    pub timestamp_ms: u64,
+    pub payload_json: Option<::flatbuffers::WIPOffset<&'a str>>,
+}
+impl<'a> Default for RemoteRoomFrameArgs<'a> {
+  #[inline]
+  fn default() -> Self {
+    RemoteRoomFrameArgs {
+      room_id: None, // required field
+      role: None, // required field
+      timestamp_ms: 0,
+      payload_json: None, // required field
+    }
+  }
+}
+
+pub struct RemoteRoomFrameBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+  fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+  start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+}
+impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> RemoteRoomFrameBuilder<'a, 'b, A> {
+  #[inline]
+  pub fn add_room_id(&mut self, room_id: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RemoteRoomFrame::VT_ROOM_ID, room_id);
+  }
+  #[inline]
+  pub fn add_role(&mut self, role: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RemoteRoomFrame::VT_ROLE, role);
+  }
+  #[inline]
+  pub fn add_timestamp_ms(&mut self, timestamp_ms: u64) {
+    self.fbb_.push_slot::<u64>(RemoteRoomFrame::VT_TIMESTAMP_MS, timestamp_ms, 0);
+  }
+  #[inline]
+  pub fn add_payload_json(&mut self, payload_json: ::flatbuffers::WIPOffset<&'b  str>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(RemoteRoomFrame::VT_PAYLOAD_JSON, payload_json);
+  }
+  #[inline]
+  pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RemoteRoomFrameBuilder<'a, 'b, A> {
+    let start = _fbb.start_table();
+    RemoteRoomFrameBuilder {
+      fbb_: _fbb,
+      start_: start,
+    }
+  }
+  #[inline]
+  pub fn finish(self) -> ::flatbuffers::WIPOffset<RemoteRoomFrame<'a>> {
+    let o = self.fbb_.end_table(self.start_);
+    self.fbb_.required(o, RemoteRoomFrame::VT_ROOM_ID,"room_id");
+    self.fbb_.required(o, RemoteRoomFrame::VT_ROLE,"role");
+    self.fbb_.required(o, RemoteRoomFrame::VT_PAYLOAD_JSON,"payload_json");
+    ::flatbuffers::WIPOffset::new(o.value())
+  }
+}
+
+impl ::core::fmt::Debug for RemoteRoomFrame<'_> {
+  fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+    let mut ds = f.debug_struct("RemoteRoomFrame");
+      ds.field("room_id", &self.room_id());
+      ds.field("role", &self.role());
+      ds.field("timestamp_ms", &self.timestamp_ms());
+      ds.field("payload_json", &self.payload_json());
+      ds.finish()
+  }
+}
 pub enum DataFeedEnvelopeOffset {}
 #[derive(Copy, Clone, PartialEq)]
 
@@ -4254,6 +7893,18 @@ impl<'a> DataFeedEnvelope<'a> {
   pub const VT_DB_QUERY_RESPONSE: ::flatbuffers::VOffsetT = 24;
   pub const VT_WEBHOOK_POLL_REQUEST: ::flatbuffers::VOffsetT = 26;
   pub const VT_WEBHOOK_POLL_RESPONSE: ::flatbuffers::VOffsetT = 28;
+  pub const VT_REALTIME_HELLO: ::flatbuffers::VOffsetT = 30;
+  pub const VT_REALTIME_WELCOME: ::flatbuffers::VOffsetT = 32;
+  pub const VT_REALTIME_SUBSCRIBE: ::flatbuffers::VOffsetT = 34;
+  pub const VT_REALTIME_UNSUBSCRIBE: ::flatbuffers::VOffsetT = 36;
+  pub const VT_REALTIME_HEARTBEAT: ::flatbuffers::VOffsetT = 38;
+  pub const VT_COLUMNAR_TABLE: ::flatbuffers::VOffsetT = 40;
+  pub const VT_SYMBOL_DICTIONARY: ::flatbuffers::VOffsetT = 42;
+  pub const VT_TWIN_TELEMETRY: ::flatbuffers::VOffsetT = 44;
+  pub const VT_PUBLICATION_SYNC: ::flatbuffers::VOffsetT = 46;
+  pub const VT_CONTROL_ACTION_REQUEST: ::flatbuffers::VOffsetT = 48;
+  pub const VT_CONTROL_ACTION_ACK: ::flatbuffers::VOffsetT = 50;
+  pub const VT_REMOTE_ROOM: ::flatbuffers::VOffsetT = 52;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -4265,6 +7916,18 @@ impl<'a> DataFeedEnvelope<'a> {
     args: &'args DataFeedEnvelopeArgs<'args>
   ) -> ::flatbuffers::WIPOffset<DataFeedEnvelope<'bldr>> {
     let mut builder = DataFeedEnvelopeBuilder::new(_fbb);
+    if let Some(x) = args.remote_room { builder.add_remote_room(x); }
+    if let Some(x) = args.control_action_ack { builder.add_control_action_ack(x); }
+    if let Some(x) = args.control_action_request { builder.add_control_action_request(x); }
+    if let Some(x) = args.publication_sync { builder.add_publication_sync(x); }
+    if let Some(x) = args.twin_telemetry { builder.add_twin_telemetry(x); }
+    if let Some(x) = args.symbol_dictionary { builder.add_symbol_dictionary(x); }
+    if let Some(x) = args.columnar_table { builder.add_columnar_table(x); }
+    if let Some(x) = args.realtime_heartbeat { builder.add_realtime_heartbeat(x); }
+    if let Some(x) = args.realtime_unsubscribe { builder.add_realtime_unsubscribe(x); }
+    if let Some(x) = args.realtime_subscribe { builder.add_realtime_subscribe(x); }
+    if let Some(x) = args.realtime_welcome { builder.add_realtime_welcome(x); }
+    if let Some(x) = args.realtime_hello { builder.add_realtime_hello(x); }
     if let Some(x) = args.webhook_poll_response { builder.add_webhook_poll_response(x); }
     if let Some(x) = args.webhook_poll_request { builder.add_webhook_poll_request(x); }
     if let Some(x) = args.db_query_response { builder.add_db_query_response(x); }
@@ -4373,6 +8036,90 @@ impl<'a> DataFeedEnvelope<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<WebhookPollResponse>>(DataFeedEnvelope::VT_WEBHOOK_POLL_RESPONSE, None)}
   }
+  #[inline]
+  pub fn realtime_hello(&self) -> Option<RealtimeHello<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RealtimeHello>>(DataFeedEnvelope::VT_REALTIME_HELLO, None)}
+  }
+  #[inline]
+  pub fn realtime_welcome(&self) -> Option<RealtimeWelcome<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RealtimeWelcome>>(DataFeedEnvelope::VT_REALTIME_WELCOME, None)}
+  }
+  #[inline]
+  pub fn realtime_subscribe(&self) -> Option<RealtimeSubscribe<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RealtimeSubscribe>>(DataFeedEnvelope::VT_REALTIME_SUBSCRIBE, None)}
+  }
+  #[inline]
+  pub fn realtime_unsubscribe(&self) -> Option<RealtimeUnsubscribe<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RealtimeUnsubscribe>>(DataFeedEnvelope::VT_REALTIME_UNSUBSCRIBE, None)}
+  }
+  #[inline]
+  pub fn realtime_heartbeat(&self) -> Option<RealtimeHeartbeat<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RealtimeHeartbeat>>(DataFeedEnvelope::VT_REALTIME_HEARTBEAT, None)}
+  }
+  #[inline]
+  pub fn columnar_table(&self) -> Option<ColumnarTableFrame<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<ColumnarTableFrame>>(DataFeedEnvelope::VT_COLUMNAR_TABLE, None)}
+  }
+  #[inline]
+  pub fn symbol_dictionary(&self) -> Option<SymbolDictionaryFrame<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<SymbolDictionaryFrame>>(DataFeedEnvelope::VT_SYMBOL_DICTIONARY, None)}
+  }
+  #[inline]
+  pub fn twin_telemetry(&self) -> Option<TwinTelemetryFrame<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<TwinTelemetryFrame>>(DataFeedEnvelope::VT_TWIN_TELEMETRY, None)}
+  }
+  #[inline]
+  pub fn publication_sync(&self) -> Option<PublicationSyncNotice<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<PublicationSyncNotice>>(DataFeedEnvelope::VT_PUBLICATION_SYNC, None)}
+  }
+  #[inline]
+  pub fn control_action_request(&self) -> Option<ControlActionRequest<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<ControlActionRequest>>(DataFeedEnvelope::VT_CONTROL_ACTION_REQUEST, None)}
+  }
+  #[inline]
+  pub fn control_action_ack(&self) -> Option<ControlActionAck<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<ControlActionAck>>(DataFeedEnvelope::VT_CONTROL_ACTION_ACK, None)}
+  }
+  #[inline]
+  pub fn remote_room(&self) -> Option<RemoteRoomFrame<'a>> {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<::flatbuffers::ForwardsUOffset<RemoteRoomFrame>>(DataFeedEnvelope::VT_REMOTE_ROOM, None)}
+  }
 }
 
 impl ::flatbuffers::Verifiable for DataFeedEnvelope<'_> {
@@ -4394,6 +8141,18 @@ impl ::flatbuffers::Verifiable for DataFeedEnvelope<'_> {
      .visit_field::<::flatbuffers::ForwardsUOffset<DbQueryResponse>>("db_query_response", Self::VT_DB_QUERY_RESPONSE, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<WebhookPollRequest>>("webhook_poll_request", Self::VT_WEBHOOK_POLL_REQUEST, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<WebhookPollResponse>>("webhook_poll_response", Self::VT_WEBHOOK_POLL_RESPONSE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RealtimeHello>>("realtime_hello", Self::VT_REALTIME_HELLO, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RealtimeWelcome>>("realtime_welcome", Self::VT_REALTIME_WELCOME, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RealtimeSubscribe>>("realtime_subscribe", Self::VT_REALTIME_SUBSCRIBE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RealtimeUnsubscribe>>("realtime_unsubscribe", Self::VT_REALTIME_UNSUBSCRIBE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RealtimeHeartbeat>>("realtime_heartbeat", Self::VT_REALTIME_HEARTBEAT, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<ColumnarTableFrame>>("columnar_table", Self::VT_COLUMNAR_TABLE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<SymbolDictionaryFrame>>("symbol_dictionary", Self::VT_SYMBOL_DICTIONARY, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<TwinTelemetryFrame>>("twin_telemetry", Self::VT_TWIN_TELEMETRY, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<PublicationSyncNotice>>("publication_sync", Self::VT_PUBLICATION_SYNC, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<ControlActionRequest>>("control_action_request", Self::VT_CONTROL_ACTION_REQUEST, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<ControlActionAck>>("control_action_ack", Self::VT_CONTROL_ACTION_ACK, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<RemoteRoomFrame>>("remote_room", Self::VT_REMOTE_ROOM, false)?
      .finish();
     Ok(())
   }
@@ -4412,6 +8171,18 @@ pub struct DataFeedEnvelopeArgs<'a> {
     pub db_query_response: Option<::flatbuffers::WIPOffset<DbQueryResponse<'a>>>,
     pub webhook_poll_request: Option<::flatbuffers::WIPOffset<WebhookPollRequest<'a>>>,
     pub webhook_poll_response: Option<::flatbuffers::WIPOffset<WebhookPollResponse<'a>>>,
+    pub realtime_hello: Option<::flatbuffers::WIPOffset<RealtimeHello<'a>>>,
+    pub realtime_welcome: Option<::flatbuffers::WIPOffset<RealtimeWelcome<'a>>>,
+    pub realtime_subscribe: Option<::flatbuffers::WIPOffset<RealtimeSubscribe<'a>>>,
+    pub realtime_unsubscribe: Option<::flatbuffers::WIPOffset<RealtimeUnsubscribe<'a>>>,
+    pub realtime_heartbeat: Option<::flatbuffers::WIPOffset<RealtimeHeartbeat<'a>>>,
+    pub columnar_table: Option<::flatbuffers::WIPOffset<ColumnarTableFrame<'a>>>,
+    pub symbol_dictionary: Option<::flatbuffers::WIPOffset<SymbolDictionaryFrame<'a>>>,
+    pub twin_telemetry: Option<::flatbuffers::WIPOffset<TwinTelemetryFrame<'a>>>,
+    pub publication_sync: Option<::flatbuffers::WIPOffset<PublicationSyncNotice<'a>>>,
+    pub control_action_request: Option<::flatbuffers::WIPOffset<ControlActionRequest<'a>>>,
+    pub control_action_ack: Option<::flatbuffers::WIPOffset<ControlActionAck<'a>>>,
+    pub remote_room: Option<::flatbuffers::WIPOffset<RemoteRoomFrame<'a>>>,
 }
 impl<'a> Default for DataFeedEnvelopeArgs<'a> {
   #[inline]
@@ -4430,6 +8201,18 @@ impl<'a> Default for DataFeedEnvelopeArgs<'a> {
       db_query_response: None,
       webhook_poll_request: None,
       webhook_poll_response: None,
+      realtime_hello: None,
+      realtime_welcome: None,
+      realtime_subscribe: None,
+      realtime_unsubscribe: None,
+      realtime_heartbeat: None,
+      columnar_table: None,
+      symbol_dictionary: None,
+      twin_telemetry: None,
+      publication_sync: None,
+      control_action_request: None,
+      control_action_ack: None,
+      remote_room: None,
     }
   }
 }
@@ -4492,6 +8275,54 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> DataFeedEnvelopeBuilder<'a, '
     self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<WebhookPollResponse>>(DataFeedEnvelope::VT_WEBHOOK_POLL_RESPONSE, webhook_poll_response);
   }
   #[inline]
+  pub fn add_realtime_hello(&mut self, realtime_hello: ::flatbuffers::WIPOffset<RealtimeHello<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RealtimeHello>>(DataFeedEnvelope::VT_REALTIME_HELLO, realtime_hello);
+  }
+  #[inline]
+  pub fn add_realtime_welcome(&mut self, realtime_welcome: ::flatbuffers::WIPOffset<RealtimeWelcome<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RealtimeWelcome>>(DataFeedEnvelope::VT_REALTIME_WELCOME, realtime_welcome);
+  }
+  #[inline]
+  pub fn add_realtime_subscribe(&mut self, realtime_subscribe: ::flatbuffers::WIPOffset<RealtimeSubscribe<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RealtimeSubscribe>>(DataFeedEnvelope::VT_REALTIME_SUBSCRIBE, realtime_subscribe);
+  }
+  #[inline]
+  pub fn add_realtime_unsubscribe(&mut self, realtime_unsubscribe: ::flatbuffers::WIPOffset<RealtimeUnsubscribe<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RealtimeUnsubscribe>>(DataFeedEnvelope::VT_REALTIME_UNSUBSCRIBE, realtime_unsubscribe);
+  }
+  #[inline]
+  pub fn add_realtime_heartbeat(&mut self, realtime_heartbeat: ::flatbuffers::WIPOffset<RealtimeHeartbeat<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RealtimeHeartbeat>>(DataFeedEnvelope::VT_REALTIME_HEARTBEAT, realtime_heartbeat);
+  }
+  #[inline]
+  pub fn add_columnar_table(&mut self, columnar_table: ::flatbuffers::WIPOffset<ColumnarTableFrame<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<ColumnarTableFrame>>(DataFeedEnvelope::VT_COLUMNAR_TABLE, columnar_table);
+  }
+  #[inline]
+  pub fn add_symbol_dictionary(&mut self, symbol_dictionary: ::flatbuffers::WIPOffset<SymbolDictionaryFrame<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<SymbolDictionaryFrame>>(DataFeedEnvelope::VT_SYMBOL_DICTIONARY, symbol_dictionary);
+  }
+  #[inline]
+  pub fn add_twin_telemetry(&mut self, twin_telemetry: ::flatbuffers::WIPOffset<TwinTelemetryFrame<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<TwinTelemetryFrame>>(DataFeedEnvelope::VT_TWIN_TELEMETRY, twin_telemetry);
+  }
+  #[inline]
+  pub fn add_publication_sync(&mut self, publication_sync: ::flatbuffers::WIPOffset<PublicationSyncNotice<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<PublicationSyncNotice>>(DataFeedEnvelope::VT_PUBLICATION_SYNC, publication_sync);
+  }
+  #[inline]
+  pub fn add_control_action_request(&mut self, control_action_request: ::flatbuffers::WIPOffset<ControlActionRequest<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<ControlActionRequest>>(DataFeedEnvelope::VT_CONTROL_ACTION_REQUEST, control_action_request);
+  }
+  #[inline]
+  pub fn add_control_action_ack(&mut self, control_action_ack: ::flatbuffers::WIPOffset<ControlActionAck<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<ControlActionAck>>(DataFeedEnvelope::VT_CONTROL_ACTION_ACK, control_action_ack);
+  }
+  #[inline]
+  pub fn add_remote_room(&mut self, remote_room: ::flatbuffers::WIPOffset<RemoteRoomFrame<'b >>) {
+    self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<RemoteRoomFrame>>(DataFeedEnvelope::VT_REMOTE_ROOM, remote_room);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> DataFeedEnvelopeBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     DataFeedEnvelopeBuilder {
@@ -4522,6 +8353,18 @@ impl ::core::fmt::Debug for DataFeedEnvelope<'_> {
       ds.field("db_query_response", &self.db_query_response());
       ds.field("webhook_poll_request", &self.webhook_poll_request());
       ds.field("webhook_poll_response", &self.webhook_poll_response());
+      ds.field("realtime_hello", &self.realtime_hello());
+      ds.field("realtime_welcome", &self.realtime_welcome());
+      ds.field("realtime_subscribe", &self.realtime_subscribe());
+      ds.field("realtime_unsubscribe", &self.realtime_unsubscribe());
+      ds.field("realtime_heartbeat", &self.realtime_heartbeat());
+      ds.field("columnar_table", &self.columnar_table());
+      ds.field("symbol_dictionary", &self.symbol_dictionary());
+      ds.field("twin_telemetry", &self.twin_telemetry());
+      ds.field("publication_sync", &self.publication_sync());
+      ds.field("control_action_request", &self.control_action_request());
+      ds.field("control_action_ack", &self.control_action_ack());
+      ds.field("remote_room", &self.remote_room());
       ds.finish()
   }
 }

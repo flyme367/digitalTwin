@@ -91,6 +91,7 @@ table DataProxyResponseMsg {
   parsed_table:DataParsedTable;
   elapsed_ms:ulong = 0;
   body_value:DataValue;
+  parsed_tables:[DataParsedTable];
 }
 
 table DataParseRequestMsg {
@@ -237,7 +238,197 @@ enum DataFeedKind : ubyte {
   DbQueryRequest = 8,
   DbQueryResponse = 9,
   WebhookPollRequest = 10,
-  WebhookPollResponse = 11
+  WebhookPollResponse = 11,
+  RealtimeHello = 12,
+  RealtimeWelcome = 13,
+  RealtimeSubscribe = 14,
+  RealtimeUnsubscribe = 15,
+  RealtimeHeartbeat = 16,
+  ColumnarTableFrame = 17,
+  SymbolDictionaryFrame = 18,
+  TwinTelemetryFrame = 19,
+  PublicationSyncNotice = 20,
+  ControlActionRequest = 21,
+  ControlActionAck = 22,
+  RemoteRoomFrame = 23
+}
+
+// ---------------------------------------------------------------------------
+// DTDF v2: Zero-copy 3D telemetry structs & columnar table frames
+// ---------------------------------------------------------------------------
+
+// 56-byte, 8-byte-aligned zero-copy 3D node transform & visibility patch.
+struct TwinPoseSample {
+  node_hash:ulong;
+  patch_mask:uint;
+  state_hash_low32:uint;
+  pos_x:float;
+  pos_y:float;
+  pos_z:float;
+  rot_x:float;
+  rot_y:float;
+  rot_z:float;
+  scale_x:float;
+  scale_y:float;
+  scale_z:float;
+  opacity:float;
+}
+
+// 32-byte, 8-byte-aligned zero-copy telemetry metric sample for Lua 5.4 & 3D HUD.
+struct TwinMetricSample {
+  node_hash:ulong;
+  metric_hash:ulong;
+  timestamp_ms:ulong;
+  value:double;
+}
+
+enum TablePatchMode : ubyte {
+  Snapshot = 0,
+  Append = 1,
+  UpsertByKey = 2,
+  Clear = 3
+}
+
+enum ColumnEncodingKind : ubyte {
+  Null = 0,
+  Float64 = 1,
+  Int64 = 2,
+  Bool = 3,
+  Utf8Packed = 4,
+  DictUtf8 = 5
+}
+
+table ColumnarColumn {
+  name:string (required);
+  encoding:ColumnEncodingKind = Null;
+  null_bitmap:[ubyte];
+  f64_values:[double];
+  i64_values:[long];
+  bool_values:[bool];
+  utf8_bytes:[ubyte];
+  utf8_offsets:[uint];
+  dict_strings:[string];
+  dict_indices:[uint];
+}
+
+table ColumnarTableFrame {
+  source_id:string (required);
+  table_id:string;
+  table_name:string;
+  sequence:ulong = 0;
+  timestamp_ms:ulong = 0;
+  mode:TablePatchMode = Snapshot;
+  primary_key_col:string;
+  row_count:uint = 0;
+  content_hash:ulong = 0;
+  unchanged:bool = false;
+  columns:[ColumnarColumn];
+}
+
+enum SymbolKind : ubyte {
+  Node = 0,
+  Metric = 1,
+  State = 2
+}
+
+table SymbolEntry {
+  hash:ulong = 0;
+  slot_id:string;
+  symbol:string (required);
+  kind:SymbolKind = Node;
+}
+
+table SymbolDictionaryFrame {
+  generation:ulong = 0;
+  entries:[SymbolEntry];
+}
+
+table TwinTelemetryFrame {
+  source_id:string (required);
+  sequence:ulong = 0;
+  timestamp_ms:ulong = 0;
+  dict_generation:ulong = 0;
+  poses:[TwinPoseSample];
+  metrics:[TwinMetricSample];
+}
+
+table RealtimeParamPair {
+  key:string (required);
+  value:string (required);
+}
+
+table SourceSeqCursor {
+  source_id:string (required);
+  sequence:ulong = 0;
+}
+
+table RealtimeHello {
+  slug:string (required);
+  revision:string;
+  board_id:string;
+  client_kind:string;
+  guest_password:string;
+  params:[RealtimeParamPair];
+  last_table_seqs:[SourceSeqCursor];
+  last_telemetry_seq:ulong = 0;
+}
+
+table RealtimeWelcome {
+  session_id:string (required);
+  server_revision:string;
+  sync_mode:ubyte = 0;
+  server_time_ms:ulong = 0;
+  accepted_transport:string;
+  dict_generation:ulong = 0;
+}
+
+table RealtimeSubscribe {
+  board_id:string;
+  source_ids:[string];
+  params:[RealtimeParamPair];
+  remote_room_id:string;
+}
+
+table RealtimeUnsubscribe {
+  source_ids:[string];
+  remote_room_id:string;
+}
+
+table RealtimeHeartbeat {
+  nonce:ulong = 0;
+  client_time_ms:ulong = 0;
+  server_time_ms:ulong = 0;
+  is_pong:bool = false;
+}
+
+table PublicationSyncNotice {
+  slug:string (required);
+  new_revision:string (required);
+  etag:string;
+  sync_mode:ubyte = 0;
+  published_at_ms:ulong = 0;
+}
+
+table ControlActionRequest {
+  request_id:string (required);
+  action:string (required);
+  source_id:string;
+  target_id:string;
+  payload_json:string;
+}
+
+table ControlActionAck {
+  request_id:string (required);
+  ok:bool = false;
+  message:string;
+  payload_json:string;
+}
+
+table RemoteRoomFrame {
+  room_id:string (required);
+  role:string (required);
+  timestamp_ms:ulong = 0;
+  payload_json:string (required);
 }
 
 table DataFeedEnvelope {
@@ -254,6 +445,18 @@ table DataFeedEnvelope {
   db_query_response:DbQueryResponse;
   webhook_poll_request:WebhookPollRequest;
   webhook_poll_response:WebhookPollResponse;
+  realtime_hello:RealtimeHello;
+  realtime_welcome:RealtimeWelcome;
+  realtime_subscribe:RealtimeSubscribe;
+  realtime_unsubscribe:RealtimeUnsubscribe;
+  realtime_heartbeat:RealtimeHeartbeat;
+  columnar_table:ColumnarTableFrame;
+  symbol_dictionary:SymbolDictionaryFrame;
+  twin_telemetry:TwinTelemetryFrame;
+  publication_sync:PublicationSyncNotice;
+  control_action_request:ControlActionRequest;
+  control_action_ack:ControlActionAck;
+  remote_room:RemoteRoomFrame;
 }
 
 root_type DataFeedEnvelope;

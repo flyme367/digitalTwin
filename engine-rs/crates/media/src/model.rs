@@ -45,9 +45,9 @@ pub enum AnimKind {
 /// 轮播切换箭头显隐策略。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Arrows {
-    #[default]
     Always,
     Hover,
+    #[default]
     Never,
 }
 
@@ -113,7 +113,7 @@ impl Default for PdfButtonFontSpec {
     fn default() -> Self {
         Self {
             family: String::new(),
-            size: 14.0,
+            size: 30.0,
             color: 0xffff_ffff,
             bold: false,
             italic: false,
@@ -199,6 +199,11 @@ pub struct Media {
     /// 响应式布局（存储字段，引擎不消费）。
     pub responsive_x: u8,
     pub responsive_y: u8,
+    pub show_border: bool,
+    pub show_background: bool,
+    pub use_nine_patch: bool,
+    /// `[top, right, bottom, left]` 点九切分边距（px）。
+    pub nine_patch: [f32; 4],
 }
 
 impl Default for Media {
@@ -239,7 +244,7 @@ impl Default for Media {
             button_height: 10.0,
             button_color: 0xffff_ffff,
             button_radius: 0.0,
-            arrows: Arrows::Always,
+            arrows: Arrows::Never,
             prev_arrow_url: String::new(),
             next_arrow_url: String::new(),
             playing: false,
@@ -259,16 +264,20 @@ impl Default for Media {
             keep_stream_when_hidden: false,
             load_timeout: 5.0,
             auto_size: false,
-            loading_color: 0xff33_3333,
+            loading_color: 0x3333_33ff,
             pdf_button_size: 30.0,
             button_font: None,
             click_next: false,
             border_style: BorderStyle::Solid,
             background_url: String::new(),
-            background_fit: 0,
+            background_fit: 1,
             background_blur: 0.0,
             responsive_x: 0,
             responsive_y: 0,
+            show_border: false,
+            show_background: false,
+            use_nine_patch: false,
+            nine_patch: [10.0, 10.0, 10.0, 10.0],
         }
     }
 }
@@ -348,17 +357,17 @@ pub fn decode_media(bytes: &[u8]) -> Result<Media, String> {
     let default = Media::default();
     let post = snapshot.post_process();
     let post_process = post.map_or(default.post_process, |p| {
-        let identity_ignored = |value: f32, fallback: f32| {
-            if value.is_finite() && value > 0.0 {
+        let non_negative = |value: f32, fallback: f32| {
+            if value.is_finite() && value >= 0.0 {
                 value
             } else {
                 fallback
             }
         };
         PostProcess {
-            contrast: identity_ignored(p.contrast(), 1.0).clamp(0.0, 10.0),
-            saturate: identity_ignored(p.saturate(), 1.0).clamp(0.0, 100.0),
-            brightness: identity_ignored(p.brightness(), 1.0).clamp(0.0, 100.0),
+            contrast: non_negative(p.contrast(), 1.0).clamp(0.0, 10.0),
+            saturate: non_negative(p.saturate(), 1.0).clamp(0.0, 100.0),
+            brightness: non_negative(p.brightness(), 1.0).clamp(0.0, 100.0),
             hue: finite(p.hue(), 0.0).clamp(-360.0, 360.0),
             blur: finite(p.blur(), 0.0).clamp(0.0, 100.0),
         }
@@ -434,8 +443,8 @@ pub fn decode_media(bytes: &[u8]) -> Result<Media, String> {
         button_radius: finite(snapshot.button_radius(), 0.0).clamp(0.0, 100.0),
         arrows: match snapshot.arrows() {
             wire::MediaArrows::Hover => Arrows::Hover,
-            wire::MediaArrows::Never => Arrows::Never,
-            _ => Arrows::Always,
+            wire::MediaArrows::Always => Arrows::Always,
+            _ => Arrows::Never,
         },
         prev_arrow_url: text(snapshot.prev_arrow_url()),
         next_arrow_url: text(snapshot.next_arrow_url()),
@@ -470,7 +479,7 @@ pub fn decode_media(bytes: &[u8]) -> Result<Media, String> {
         pdf_button_size: finite(snapshot.pdf_button_size(), 30.0).clamp(16.0, 120.0),
         button_font: snapshot.button_font().map(|f| PdfButtonFontSpec {
             family: text(f.family()),
-            size: finite(f.size(), 14.0).clamp(8.0, 72.0),
+            size: finite(f.size(), 30.0).clamp(8.0, 72.0),
             color: f.color(),
             bold: f.bold(),
             italic: f.italic(),
@@ -489,6 +498,15 @@ pub fn decode_media(bytes: &[u8]) -> Result<Media, String> {
         background_blur: finite(snapshot.background_blur(), 0.0).clamp(0.0, 40.0),
         responsive_x: snapshot.responsive_x().min(4),
         responsive_y: snapshot.responsive_y().min(4),
+        show_border: snapshot.show_border(),
+        show_background: snapshot.show_background(),
+        use_nine_patch: snapshot.use_nine_patch(),
+        nine_patch: [
+            finite(snapshot.nine_patch_top(), 10.0).clamp(0.0, 4096.0),
+            finite(snapshot.nine_patch_right(), 10.0).clamp(0.0, 4096.0),
+            finite(snapshot.nine_patch_bottom(), 10.0).clamp(0.0, 4096.0),
+            finite(snapshot.nine_patch_left(), 10.0).clamp(0.0, 4096.0),
+        ],
     })
 }
 
@@ -548,6 +566,7 @@ pub fn same_texture_identity(a: &Media, b: &Media) -> bool {
         && a.selected_url == b.selected_url
         && a.prev_arrow_url == b.prev_arrow_url
         && a.next_arrow_url == b.next_arrow_url
+        && a.background_url == b.background_url
         && a.post_process == b.post_process
         && a.transparent_black == b.transparent_black
 }
@@ -654,12 +673,15 @@ mod tests {
         assert!(same_texture_identity(&a, &b));
         b.src_urls = vec!["b.png".into()];
         assert!(!same_texture_identity(&a, &b));
+        let mut c = a.clone();
+        c.background_url = "bg.png".into();
+        assert!(!same_texture_identity(&a, &c));
     }
 
     #[test]
-    fn post_process_zero_falls_back_to_identity() {
+    fn post_process_preserves_zero_and_falls_back_for_negative() {
         let mut fbb = FlatBufferBuilder::new();
-        let post = wire::PostProcess::new(0.0, 0.0, 0.0, 90.0, 4.0);
+        let post = wire::PostProcess::new(-1.0, 0.0, 0.0, 90.0, 4.0);
         let root = MediaSnapshot::create(
             &mut fbb,
             &MediaSnapshotArgs {
@@ -671,6 +693,8 @@ mod tests {
         wire::finish_media_snapshot_buffer(&mut fbb, root);
         let media = decode_media(fbb.finished_data()).expect("decode");
         assert_eq!(media.post_process.contrast, 1.0);
+        assert_eq!(media.post_process.saturate, 0.0);
+        assert_eq!(media.post_process.brightness, 0.0);
         assert_eq!(media.post_process.hue, 90.0);
         assert_eq!(media.post_process.blur, 4.0);
         assert_ne!(media.post_process.hue, 0.0);
@@ -696,6 +720,13 @@ mod tests {
 
         assert!(decode_media(&make_dtmd("rtsp://cam.local:554/stream")).is_ok());
         assert!(decode_media(&make_dtmd("rtmp://live.example.com/app/stream")).is_ok());
+        assert!(decode_media(&make_dtmd("ws://live.example.com:8080/cam.flv")).is_ok());
+        assert!(decode_media(&make_dtmd("wss://live.example.com/cam.flv")).is_ok());
+        assert!(decode_media(&make_dtmd("ws://")).is_ok());
+        assert!(decode_media(&make_dtmd("dt-media://a1b2c3-d4e5.png")).is_ok());
+        assert!(decode_media(&make_dtmd("dt-media://..")).is_err());
+        assert!(decode_media(&make_dtmd("dt-media://a/b")).is_err());
+        assert!(decode_media(&make_dtmd("ws://bad host/cam.flv")).is_err());
         assert!(decode_media(&make_dtmd("javascript:alert(1)")).is_err());
         assert!(decode_media(&make_dtmd("data:image/svg+xml,<svg/>")).is_err());
         assert!(decode_media(&make_dtmd("data:image/png;charset=utf-8,xss")).is_err());

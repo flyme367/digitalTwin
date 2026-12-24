@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react"
 import { CheckCircle2, CircleAlert, Copy, Download, ExternalLink, FileUp, Link2, Send } from "lucide-react"
+import { ProjectPackageField, useProjectPackage } from "@/components/ProjectPackageField"
+import type { PortableOptions, ProjectPackage } from "@/lib/portableProject"
 import { scanProjectAssets, type AssetCheckIssue } from "@/components/modals/AssetCheckModal"
 import {
   DeploymentSettingsFields,
@@ -51,8 +53,8 @@ const titles: Record<ProjectAction["kind"], string> = {
   move: "移动到文件夹",
   delete: "删除项目",
   publish: "发布项目",
-  "export-dtpj": "导出项目文件 (.dtpj)",
-  "import-dtpj": "导入项目文件 (.dtpj)",
+  "export-dtpj": "导出项目文件 (.dtpj / .zip)",
+  "import-dtpj": "导入项目文件 (.dtpj / .zip)",
   purge: "永久删除项目",
   "empty-trash": "清空回收站",
 }
@@ -269,7 +271,7 @@ export type ProjectDialogProps = {
   destinations: MoveOption[]
   onClose: () => void
   onSubmit: SubmitAction
-  onExportDeployment?: (deployment: DeploymentSettingsConfig) => Promise<void> | void
+  onExportDeployment?: (deployment: DeploymentSettingsConfig, portable?: PortableOptions) => Promise<void> | void
   boards?: EditableBoard[]
   foreboard?: EditableBoard | null
   backboard?: EditableBoard | null
@@ -318,8 +320,12 @@ export function ProjectDialogBody({
   const [error, setError] = useState("")
   const [convertDynamicToStatic, setConvertDynamicToStatic] = useState(false)
   const [importFileBytes, setImportFileBytes] = useState<Uint8Array | null>(null)
+  const packageState = useProjectPackage()
+  const [archive, setArchive] = useState<ProjectPackage | null>(null)
   const [importFileName, setImportFileName] = useState("")
-  const [importProjectName, setImportProjectName] = useState("")
+  const [customProjectName, setImportProjectName] = useState<string | null>(null)
+  const importProjectName = customProjectName ??
+    (archive?.name.trim() || importFileName.replace(/\.(?:dtpj|zip)$/i, "")).slice(0, 120)
   const [openAfterImport, setOpenAfterImport] = useState(true)
   const [restoreDynamicSources, setRestoreDynamicSources] = useState(true)
   const staticSnapshotCheckboxId = useId()
@@ -365,9 +371,9 @@ export function ProjectDialogBody({
                 : action.kind === "empty-trash"
                   ? "确认清空回收站？清空后所有项目与文件夹将被永久删除且无法恢复。"
                   : action.kind === "export-dtpj"
-                    ? `将「${project?.name}」导出为可移植的 .dtpj 项目文件。`
+                    ? `将「${project?.name}」导出为 .dtpj 或含本地素材的 ZIP。`
                     : action.kind === "import-dtpj"
-                      ? "选择本地 .dtpj 项目文件导入到当前工作台。"
+                      ? "请选择 .dtpj 文件或工作台导出的 ZIP 工程包。"
                       : published
                         ? `「${published.name}」现在可以通过下方链接直接打开。`
                         : `发布「${project?.name}」当前已保存的场景，访客可通过链接打开独立渲染页。`
@@ -379,35 +385,45 @@ export function ProjectDialogBody({
 
   async function handleImportFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
-    if (!file) {
-      setImportFileBytes(null)
-      setImportFileName("")
-      return
-    }
+    setImportFileBytes(null)
+    setImportFileName("")
+    setArchive(null)
+    setError("")
+    packageState.setProgress("")
+    if (!file) return
+    updateBusy(true)
     try {
+      if (file.size > 256 * 1024 * 1024) throw new Error("工程包上限为 256 MB。")
       const buf = await file.arrayBuffer()
       const bytes = new Uint8Array(buf)
       if (bytes.byteLength < 8) {
         setImportFileBytes(null)
         setImportFileName("")
-        setError("所选文件为空或字节数过短，请先选择有效的 .dtpj 项目文件。")
+        setError("所选文件为空或不完整，请重新选择 .dtpj 文件或 ZIP 工程包。")
         return
       }
       const magic = String.fromCharCode(bytes[4] ?? 0, bytes[5] ?? 0, bytes[6] ?? 0, bytes[7] ?? 0)
       if (magic !== "DTPJ") {
+        const { isProjectPackage, readProjectPackage } = await import("@/lib/portableProject")
+        if (isProjectPackage(bytes)) {
+          const parsed = readProjectPackage(bytes)
+          setArchive(parsed)
+          setImportFileBytes(parsed.snapshot)
+          setImportFileName(file.name)
+          return
+        }
         setImportFileBytes(null)
         setImportFileName("")
-        setError("所选文件缺少 DTPJ 文件头标识，请导入有效的 .dtpj 项目文件。")
+        setError("无法识别项目格式，请选择 .dtpj 文件或工作台导出的 ZIP 工程包。")
         return
       }
       setImportFileBytes(bytes)
       setImportFileName(file.name)
-      if (!importProjectName.trim()) {
-        setImportProjectName(file.name.replace(/\.dtpj$/i, ""))
-      }
       setError("")
-    } catch {
-      setError("读取 .dtpj 文件失败，请重新选择。")
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "读取工程文件失败，请重新选择。")
+    } finally {
+      updateBusy(false)
     }
   }
 
@@ -415,7 +431,7 @@ export function ProjectDialogBody({
     event.preventDefault()
     if (busy || (isName && !value.trim())) return
     if (isImportDtpj && !importFileBytes?.byteLength) {
-      setError("请先选择有效的 .dtpj 项目文件。")
+      setError("请先选择 .dtpj 文件或 ZIP 工程包。")
       return
     }
     if (hasB7Block) {
@@ -426,7 +442,7 @@ export function ProjectDialogBody({
     setError("")
     try {
       if (isExportDtpj && project) {
-        await projectsApi.exportDtpj(project.id, { convertDynamicToStatic })
+        await projectsApi.exportDtpj(project.id, { convertDynamicToStatic, portable: packageState.options })
         recordLocalHistorySnapshot({
           projectId: project.id,
           label: `导出项目文件：${project.name}`,
@@ -437,7 +453,12 @@ export function ProjectDialogBody({
         return
       }
       if (isImportDtpj && importFileBytes) {
-        const imported = await projectsApi.importDtpj(importFileBytes, {
+        const snapshot = archive
+          ? await (await import("@/lib/portableProject")).restoreProjectPackage(
+              archive, projectsApi.uploadAsset, packageState.setProgress,
+            )
+          : importFileBytes
+        const imported = await projectsApi.importDtpj(snapshot, {
           restoreDynamicSources,
           name: importProjectName.trim() || undefined,
           ...(folderId ? { folderId } : {}),
@@ -488,10 +509,11 @@ export function ProjectDialogBody({
       const outcome = await executeWithB7Guard(b7Errors, async () => {
         const normalized = normalizeDeploymentSettings(deployment)
         if (onExportDeployment) {
-          await onExportDeployment(normalized)
+          await onExportDeployment(normalized, packageState.options)
         } else {
           const baseSettings = project.projectSettings ?? project.settings
           await deploymentApi.download(project.id, {
+            portable: packageState.options,
             name: project.name,
             boards: project.boards,
             settings: { ...baseSettings, deployment: normalized },
@@ -621,6 +643,8 @@ export function ProjectDialogBody({
 
         {isExportDtpj && (
           <div className="flex flex-col gap-3">
+            <ProjectPackageField state={packageState} disabled={busy}
+              getProject={project ? () => projectsApi.get(project.id) : undefined} />
             <label
               htmlFor={staticSnapshotCheckboxId}
               className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border bg-background/60 p-3 text-xs"
@@ -647,22 +671,25 @@ export function ProjectDialogBody({
         {isImportDtpj && (
           <FieldGroup className="gap-3.5">
             <Field>
-              <FieldLabel htmlFor={importFileInputId} className="text-xs">选择 .dtpj 文件</FieldLabel>
+              <FieldLabel htmlFor={importFileInputId} className="text-xs">选择 .dtpj 文件或 .zip 工程包</FieldLabel>
               <Input
                 id={importFileInputId}
                 type="file"
-                accept=".dtpj,application/x-flatbuffers"
+                accept=".dtpj,.zip,application/zip,application/x-flatbuffers"
                 disabled={busy}
                 onChange={(e) => void handleImportFileChange(e)}
                 className="h-9 cursor-pointer py-1.5 text-xs"
               />
               {importFileName && (
                 <FieldDescription className="text-[11px]">
-                  已选择：{importFileName}（{Math.max(1, Math.round((importFileBytes?.byteLength ?? 0) / 1024))} KB）
+                  {archive
+                    ? importFileName + " · " + archive.entries.length + " 项素材已校验，导入时写入当前工作台。外部或未打包链接 " + archive.remoteCount + " 项。"
+                    : importFileName + "（" + Math.max(1, Math.round((importFileBytes?.byteLength ?? 0) / 1024)) + " KB）"}
                 </FieldDescription>
               )}
             </Field>
             <Field>
+              {archive && busy && <output className="text-xs text-muted-foreground">{packageState.progress}</output>}
               <FieldLabel htmlFor="import-project-name" className="text-xs">项目名称（可选）</FieldLabel>
               <Input
                 id="import-project-name"
@@ -712,6 +739,9 @@ export function ProjectDialogBody({
             onExportDeployment={() => void handleExportOffline()}
           />
         )}
+
+        {isPublish && !published && <ProjectPackageField state={packageState} disabled={busy || hasB7Block} deploy
+          getProject={project ? () => project.boards?.length ? project : projectsApi.get(project.id) : undefined} />}
 
         {error && (
           <Alert variant="destructive">
@@ -773,7 +803,7 @@ export function ProjectDialogBody({
               ) : isImportDtpj ? (
                 <FileUp data-icon="inline-start" />
               ) : null}
-              {isPublish && link ? "更新发布" : labels[action.kind]}
+              {isPublish && link ? "更新发布" : isExportDtpj && packageState.includeAssets ? "导出 .zip" : labels[action.kind]}
             </Button>
           )}
         </div>

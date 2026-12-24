@@ -315,6 +315,10 @@ pub struct MapMarker {
     pub icon_url: Option<String>,
     /// Linked popup panel layer ID.
     pub popup_layer_id: Option<String>,
+    /// Data-bound popup content string (`markerPopupField`).
+    pub popup_content: Option<String>,
+    /// Data-bound hover tooltip string (`markerTooltipField`).
+    pub tooltip: Option<String>,
     /// Optional marker group ID.
     pub group_id: Option<String>,
     /// Optional region adcode used for hide-outside-region filtering.
@@ -353,6 +357,8 @@ pub struct MapFlyline {
     pub show_label: Option<bool>,
     /// Linked popup layer ID.
     pub popup_layer_id: Option<String>,
+    /// Data-bound hover tooltip string (`flylineTooltipField`).
+    pub tooltip: Option<String>,
 }
 
 /// Styled polyline / route item supporting stripe & arrow flow animations.
@@ -472,6 +478,24 @@ pub struct HeatPoint {
     pub value: f64,
 }
 
+/// Data-bound meteorological observation sample hydrated from `weatherDataField`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WeatherSample {
+    /// Longitude in degrees.
+    pub lon: f64,
+    /// Latitude in degrees.
+    pub lat: f64,
+    /// Optional scalar metric (e.g. pressure, temperature, rainfall, wind speed).
+    pub value: Option<f64>,
+    /// Optional zonal (eastward) wind vector component `u`.
+    pub u: Option<f64>,
+    /// Optional meridional (northward) wind vector component `v`.
+    pub v: Option<f64>,
+    /// Optional raw textual observation.
+    pub raw: Option<String>,
+}
+
 /// Path animation attached to a marker or route.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -560,6 +584,8 @@ pub struct OutlineRegionDatum {
     pub value: f64,
     /// Optional explicit `[lon, lat]`.
     pub lon_lat: Option<[f64; 2]>,
+    /// Optional custom tooltip text (`baseTooltipField` / `breathingTooltipField`).
+    pub tooltip: Option<String>,
 }
 
 /// Outline map legend configuration (`图例`).
@@ -1360,6 +1386,10 @@ pub struct OutlineMapConfig {
     pub ranges: Vec<ChoroplethRange>,
     /// Region metric values.
     pub data: Vec<OutlineRegionDatum>,
+    /// Dedicated breathing-point layer data (isolated from base `data` when both are bound).
+    pub breathing_data: Vec<OutlineRegionDatum>,
+    /// Dedicated bar-column layer data (isolated from base `data` when both are bound).
+    pub bar_data: Vec<OutlineRegionDatum>,
 }
 
 impl Default for OutlineMapConfig {
@@ -1448,6 +1478,8 @@ impl Default for OutlineMapConfig {
             padding: OutlinePaddingConfig::default(),
             ranges: Vec::new(),
             data: Vec::new(),
+            breathing_data: Vec::new(),
+            bar_data: Vec::new(),
         }
     }
 }
@@ -1710,6 +1742,8 @@ pub struct WhaleMap2dConfig {
     pub wind_field_opacity: f32,
     /// Optional custom U/V vector grid JSON.
     pub wind_field_uv_json: Option<String>,
+    /// Data-bound meteorological samples hydrated from `weatherDataField`.
+    pub weather_samples: Vec<WeatherSample>,
     /// Synoptic meteorological heatmap overlay (`GIS -> 气象 -> 气象热力图`).
     pub weather_heatmap: WeatherHeatmapConfig,
     /// Animated ocean swell wave overlay (`GIS -> 气象 -> 波浪`).
@@ -1851,6 +1885,7 @@ impl Default for WhaleMap2dConfig {
             wind_field_line_width: 1.4,
             wind_field_opacity: 0.78,
             wind_field_uv_json: None,
+            weather_samples: Vec::new(),
             weather_heatmap: WeatherHeatmapConfig::default(),
             weather_wave: WeatherWaveConfig::default(),
             weather_isoline: WeatherIsolineConfig::default(),

@@ -9,8 +9,6 @@
 //!   (`PendingMarkerGltf` -> `WorldAssetRoot`)
 //! - `Carousel` & `Distance` auto-select and `NodeVisualRegistry` bounds registration.
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::{AssetId, LoadState, RenderAssetUsages},
     camera::visibility::RenderLayers,
@@ -18,6 +16,7 @@ use bevy::{
     light::{NotShadowCaster, NotShadowReceiver},
     math::Affine2,
     mesh::PrimitiveTopology,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };
@@ -3421,14 +3420,14 @@ mod tests {
             ..Default::default()
         };
         let batch_state =
-            std::sync::Arc::new(std::sync::Mutex::new(SlotMarkerBatchState::default()));
+            std::sync::Arc::new(parking_lot::Mutex::new(SlotMarkerBatchState::default()));
         let batch_state_hook = batch_state.clone();
         let sys = app.world_mut().register_system(
             move |mut commands: Commands,
                   mut meshes: ResMut<Assets<Mesh>>,
                   mut materials: ResMut<Assets<StandardMaterial>>,
                   mut registry: ResMut<NodeVisualRegistry>| {
-                let mut state_guard = batch_state_hook.lock().expect("batch state lock");
+                let mut state_guard = batch_state_hook.lock();
                 let mut collector = MarkerBatchCollector::new(
                     &selected_markers,
                     hovered_marker.as_ref(),
@@ -3480,7 +3479,7 @@ mod tests {
         );
         app.world_mut().run_system(sys).expect("run batch test");
         let mut out = SlotMarkerBatchState::default();
-        std::mem::swap(&mut out, &mut batch_state.lock().expect("lock"));
+        std::mem::swap(&mut out, &mut batch_state.lock());
         out
     }
 
@@ -3678,7 +3677,7 @@ mod tests {
             .collect();
         assert_eq!(initial_chunks.len(), 2);
 
-        let state_arc = std::sync::Arc::new(std::sync::Mutex::new(state));
+        let state_arc = std::sync::Arc::new(parking_lot::Mutex::new(state));
         let state_for_split = state_arc.clone();
 
         // Step A: Select 1 marker item -> only its chunk is rebuilt; sibling chunk entity survives.
@@ -3687,7 +3686,7 @@ mod tests {
                   mut meshes: ResMut<Assets<Mesh>>,
                   mut materials: ResMut<Assets<StandardMaterial>>,
                   mut registry: ResMut<NodeVisualRegistry>| {
-                let mut st = state_for_split.lock().expect("lock");
+                let mut st = state_for_split.lock();
                 let render_layer = RenderLayers::layer(0);
                 let extracted = split_marker_items_out_of_batch(
                     &[("marker-0".to_owned(), "item-0".to_owned())],
@@ -3708,7 +3707,7 @@ mod tests {
             .run_system(split_item_sys)
             .expect("split item");
         {
-            let st = state_arc.lock().expect("lock");
+            let st = state_arc.lock();
             assert_eq!(st.chunk_count(), 2);
             assert_eq!(st.batched_item_count(), 199);
             assert!(
@@ -3737,7 +3736,7 @@ mod tests {
                   mut meshes: ResMut<Assets<Mesh>>,
                   mut materials: ResMut<Assets<StandardMaterial>>,
                   mut registry: ResMut<NodeVisualRegistry>| {
-                let mut st = state_for_hover_patch.lock().expect("lock");
+                let mut st = state_for_hover_patch.lock();
                 let render_layer = RenderLayers::layer(0);
                 let hover_extracted = split_marker_items_out_of_batch(
                     &[("marker-1".to_owned(), "item-0".to_owned())],
@@ -3778,7 +3777,7 @@ mod tests {
             .expect("split hover and node");
 
         {
-            let st = state_arc.lock().expect("lock");
+            let st = state_arc.lock();
             assert_eq!(st.batched_item_count(), 197);
             assert!(st.dynamic_unbatched_nodes.contains("marker-2"));
         }

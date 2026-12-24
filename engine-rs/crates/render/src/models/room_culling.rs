@@ -1,8 +1,10 @@
 //! Room occlusion culling (`F9.5`): interior/exterior/sky/foliage visibility toggling.
 
-use std::collections::{HashMap, HashSet};
-
-use bevy::{camera::visibility::RenderLayers, prelude::*};
+use bevy::{
+    camera::visibility::RenderLayers,
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 use digitaltwin_scene::{TwinNodePayload, TwinPropValue, TwinSceneNode};
 
 use crate::{env::ProceduralSkyDome, node_props::prop_bool, scene3d::TwinSceneEntity};

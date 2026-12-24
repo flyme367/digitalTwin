@@ -13,6 +13,7 @@ struct SnapshotRow {
     id: String,
     draft_snapshot: Option<String>,
     published_snapshot: Option<String>,
+    published_vault_snapshot: Option<String>,
 }
 
 struct Replacement {
@@ -66,7 +67,7 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
         return import_archive(&mysql, &storage, &directory).await;
     }
     let rows: Vec<SnapshotRow> = sqlx::query_as(
-        "SELECT id, draft_snapshot, published_snapshot FROM projects WHERE kind = 'project' ORDER BY id",
+        "SELECT id, draft_snapshot, published_snapshot, published_vault_snapshot FROM projects WHERE kind = 'project' ORDER BY id",
     )
     .fetch_all(&mysql)
     .await
@@ -79,6 +80,7 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
         for (namespace, hash) in [
             ("drafts", row.draft_snapshot.as_deref()),
             ("publications", row.published_snapshot.as_deref()),
+            ("publications_vault", row.published_vault_snapshot.as_deref()),
         ] {
             let Some(hash) = hash else { continue };
             scanned += 1;
@@ -131,10 +133,10 @@ pub(crate) async fn run_cli(args: &[String]) -> anyhow::Result<()> {
     if apply && !replacements.is_empty() {
         let mut transaction = mysql.begin().await?;
         for replacement in &replacements {
-            let statement = if replacement.namespace == "drafts" {
-                "UPDATE projects SET draft_snapshot = ? WHERE id = ? AND draft_snapshot = ?"
-            } else {
-                "UPDATE projects SET published_snapshot = ? WHERE id = ? AND published_snapshot = ?"
+            let statement = match replacement.namespace {
+                "drafts" => "UPDATE projects SET draft_snapshot = ? WHERE id = ? AND draft_snapshot = ?",
+                "publications_vault" => "UPDATE projects SET published_vault_snapshot = ? WHERE id = ? AND published_vault_snapshot = ?",
+                _ => "UPDATE projects SET published_snapshot = ? WHERE id = ? AND published_snapshot = ?",
             };
             let updated = sqlx::query(statement)
                 .bind(&replacement.next_hash)
@@ -178,6 +180,7 @@ async fn import_archive(
         let namespace = match fields[1] {
             "drafts" => "drafts",
             "publications" => "publications",
+            "publications_vault" => "publications_vault",
             _ => bail!("invalid snapshot namespace"),
         };
         let hash = fields[3];
@@ -208,10 +211,10 @@ async fn import_archive(
     }
     let mut transaction = mysql.begin().await?;
     for (project_id, namespace, hash) in &replacements {
-        let query = if *namespace == "drafts" {
-            "UPDATE projects SET draft_snapshot = ? WHERE id = ? AND deleted_at IS NOT NULL AND draft_snapshot IS NULL"
-        } else {
-            "UPDATE projects SET published_snapshot = ? WHERE id = ? AND deleted_at IS NOT NULL AND published_snapshot IS NULL"
+        let query = match *namespace {
+            "drafts" => "UPDATE projects SET draft_snapshot = ? WHERE id = ? AND deleted_at IS NOT NULL AND draft_snapshot IS NULL",
+            "publications_vault" => "UPDATE projects SET published_vault_snapshot = ? WHERE id = ? AND deleted_at IS NOT NULL AND published_vault_snapshot IS NULL",
+            _ => "UPDATE projects SET published_snapshot = ? WHERE id = ? AND deleted_at IS NOT NULL AND published_snapshot IS NULL",
         };
         let result = sqlx::query(query)
             .bind(hash)

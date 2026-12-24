@@ -699,7 +699,7 @@ describe("M3 UI Component & SSR Parity Verification", () => {
         initialSource: pmAppendSource,
       }),
     )
-    assert.ok(pmHtml.includes("postMessageTips2"))
+    assert.ok(pmHtml.includes("PostMessage消息"))
     assert.ok(pmHtml.includes("linkId"))
     assert.ok(pmHtml.includes("最大数据量"))
     assert.ok(pmHtml.includes('value="50"'))
@@ -739,7 +739,7 @@ describe("M3 UI Component & SSR Parity Verification", () => {
     const mssqlHtml = renderToStaticMarkup(
       React.createElement(ConnectorFormBody, { ...baseProps, connectorType: "sqlserver" }),
     )
-    for (const tok of ["新的SqlSever", "1433", "sa", "版本", "SSL/TLS", "信任服务器证书"]) {
+    for (const tok of ["新的SQL Server", "1433", "sa", "版本", "SSL/TLS", "信任服务器证书"]) {
       assert.ok(mssqlHtml.includes(tok), `SQL Server form missing ${tok}`)
     }
 
@@ -2804,7 +2804,7 @@ describe("M3 UI Component & SSR Parity Verification", () => {
     assert.deepEqual(clearedUnmatched[0]?.columns, ["msg"])
   })
 
-  it("r) All 30 connectors ship compressed WebP preview thumbnails and render in catalog & detail views", () => {
+  it("r) All 29 connectors ship compressed WebP preview thumbnails and render in catalog & detail views", () => {
     const thumbsDir = path.resolve(EDITOR_SRC_DIR, "..", "public", "data-source-thumbs")
     const catalogHtml = renderToStaticMarkup(
       React.createElement(ConnectorCatalogGrid, {
@@ -2839,13 +2839,16 @@ describe("M3 UI Component & SSR Parity Verification", () => {
       )
     }
 
-    assert.equal(CONNECTOR_CATALOG.length, 30)
-    assert.ok(totalBytes <= 32 * 1024, `Expected combined 30 WebP thumbnails <= 32KB, got ${totalBytes}B`)
+    assert.equal(CONNECTOR_CATALOG.length, 29)
+    assert.ok(!CONNECTOR_CATALOG.some((c) => c.type === "washi-iot" || c.type === "banban-lowcode"))
+    assert.ok(totalBytes <= 32 * 1024, `Expected combined 28 WebP thumbnails <= 32KB, got ${totalBytes}B`)
 
-    // Alias resolution & unknown fallback
+    // Alias resolution & unknown / removed fallback
     assert.equal(getConnectorThumbnailUrl("mssql"), "/data-source-thumbs/sqlserver.webp")
     assert.equal(getConnectorThumbnailUrl("pgsql"), "/data-source-thumbs/postgresql.webp")
     assert.equal(getConnectorThumbnailUrl("dm8"), "/data-source-thumbs/dm.webp")
+    assert.equal(getConnectorThumbnailUrl("washi-iot"), null)
+    assert.equal(getConnectorThumbnailUrl("banban-lowcode"), null)
     assert.equal(getConnectorThumbnailUrl("unknown-custom-db"), null)
 
     // ConnectionDetailPanel header renders WebP thumbnail

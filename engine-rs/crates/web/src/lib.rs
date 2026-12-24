@@ -4,6 +4,8 @@ mod binary_upload;
 mod external_textures;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown", feature = "map2d"))]
 mod map2d_loader;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown", feature = "publish-realtime"))]
+mod realtime_wasm;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub mod twin_canvas;
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]

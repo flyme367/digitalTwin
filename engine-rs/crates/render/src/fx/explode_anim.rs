@@ -1,10 +1,11 @@
 //! Sub-mesh explosion & gather animation with zero-pivot E6 guard (`F14.4`, `E6`).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use bevy::camera::primitives::MeshAabb;
 use bevy::ecs::system::SystemParam;
 use bevy::gltf::GltfMeshName;
+use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 use digitaltwin_scene::{TwinEasingKind, TwinNodeKind, TwinNodePayload, TwinSceneDocument};
 
@@ -850,7 +851,7 @@ mod tests {
     use bevy::camera::visibility::RenderLayers;
     use bevy::prelude::*;
     use digitaltwin_scene::{TwinNodeKind, TwinNodePayload, TwinSceneDocument, TwinSceneNode};
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]

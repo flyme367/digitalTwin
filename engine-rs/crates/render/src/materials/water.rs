@@ -1,16 +1,12 @@
 //! Water material extension (`WaterExtension`) and Ocean/Lake/Pool/River mesh synthesis (`F11.1`, `F13.2`).
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, OnceLock},
-};
-
 use bevy::{
     asset::{AssetId, RenderAssetUsages, uuid_handle},
     light::{NotShadowCaster, NotShadowReceiver},
     math::Affine2,
     mesh::{Indices, PrimitiveTopology},
     pbr::{ExtendedMaterial, MaterialExtension, StandardMaterial},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderType},
     shader::ShaderRef,
@@ -20,6 +16,7 @@ use digitaltwin_scene::{
     TwinWaterKind, TwinWaterMaterialConfig, TwinWaterSurfaceType, TwinWaterWaveKind,
     TwinWaterWaveshape,
 };
+use parking_lot::Mutex;
 
 use crate::{
     asset_hub::BinaryAssetHub,
@@ -401,19 +398,13 @@ impl WaterUpgradeSpec {
     }
 }
 
-type PendingWaterQueue = Mutex<Vec<(AssetId<StandardMaterial>, WaterUpgradeSpec)>>;
-
-fn pending_water_queue() -> &'static PendingWaterQueue {
-    static QUEUE: OnceLock<PendingWaterQueue> = OnceLock::new();
-    QUEUE.get_or_init(|| Mutex::new(Vec::new()))
-}
+static PENDING_WATER_QUEUE: Mutex<Vec<(AssetId<StandardMaterial>, WaterUpgradeSpec)>> =
+    Mutex::new(Vec::new());
 
 /// Enqueues a `StandardMaterial` created for a `TwinMaterialKind::Water` reference so
 /// `MaterialsPlugin`'s `PostUpdate` pass can promote `Primitive` water meshes (e.g. `spring-blue-060`).
 pub fn enqueue_water_standard_material(id: AssetId<StandardMaterial>, spec: WaterUpgradeSpec) {
-    let mut guard = pending_water_queue()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut guard = PENDING_WATER_QUEUE.lock();
     if guard.len() >= 1024 {
         guard.drain(0..512);
     }
@@ -430,9 +421,7 @@ pub struct WaterStandardMaterialRegistry {
 impl WaterStandardMaterialRegistry {
     /// Drains all newly queued water material IDs from [`resolve_node_material`].
     pub fn drain_pending(&mut self) {
-        let mut guard = pending_water_queue()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = PENDING_WATER_QUEUE.lock();
         for (id, spec) in guard.drain(..) {
             self.specs.insert(id, spec);
         }
@@ -444,9 +433,7 @@ impl WaterStandardMaterialRegistry {
         let Some(assets) = std_materials else {
             return;
         };
-        let mut guard = pending_water_queue()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = PENDING_WATER_QUEUE.lock();
         if guard.is_empty() {
             return;
         }
@@ -3430,7 +3417,7 @@ fn position_world_to_clip(world_position: vec3<f32>) -> vec4<f32> { return vec4<
         use crate::registry::NodeVisualRegistry;
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let lake_node = TwinSceneNode {
             id: "lake-bounds-frustum".to_owned(),

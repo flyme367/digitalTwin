@@ -18,11 +18,8 @@ import { InspectorPanel, getTwin3dTriggerOptions } from "@/components/InspectorP
 import { PlottingNodeInspector } from "@/components/inspector/PlottingNodeInspector"
 import { TwinNodeInspector } from "@/components/inspector/TwinNodeInspector"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import {
-  DEFAULT_BOARD_SETTINGS,
-  TWIN_3D_PRESETS,
-  type EditableScene,
-} from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS, type EditableScene } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import { TwinNodePayload } from "@/lib/generated/canvas-document/twin-node-payload"
 import { TWIN_3D_CATEGORY_TREE } from "@/lib/twin3dCatalog"
 import { serializeCanvasDocument } from "@/lib/twinRenderer"

@@ -487,7 +487,7 @@ describe("M2 Pure-TS Data Engine, DTDF Wire & Usage Conditions", () => {
 
   it("exposes all 13 red-boxed connectors with exact official defaults, plan badges, and schemas", () => {
     assert.equal(CONNECTOR_CATEGORIES.length, 4)
-    assert.ok(CONNECTOR_CATALOG.length >= 29)
+    assert.equal(CONNECTOR_CATALOG.length, 29)
     const redBoxed = getRedBoxedConnectors()
     assert.equal(redBoxed.length, RED_BOXED_CONNECTOR_TYPES.length)
     assert.equal(redBoxed.length, 13)
@@ -496,12 +496,12 @@ describe("M2 Pure-TS Data Engine, DTDF Wire & Usage Conditions", () => {
       api: { officialId: "connectors_apiV2", planTier: "free", dataCategory: "dynamic", defaultName: "apiv2", dialogTitle: "连接API" },
       websocket: { officialId: "connectors_websocket", planTier: "basic", dataCategory: "dynamic", defaultName: "新的Websocket数据", dialogTitle: "添加Websocket连接" },
       webhook: { officialId: "connectors_webhook", planTier: "basic", dataCategory: "dynamic", defaultName: "新的Webhook数据", dialogTitle: "添加Webhook连接" },
-      postmessage: { officialId: "connectors_post-message", planTier: "basic", dataCategory: "dynamic", defaultName: "postMessageTips2", dialogTitle: "postMessageTips" },
+      postmessage: { officialId: "connectors_post-message", planTier: "basic", dataCategory: "dynamic", defaultName: "PostMessage消息", dialogTitle: "连接PostMessage" },
       excel: { officialId: "connectors_excel", planTier: "free", dataCategory: "static", defaultName: "新的Excel数据", dialogTitle: "连接Excel" },
       csv: { officialId: "connectors_csv", planTier: "free", dataCategory: "static", defaultName: "新的CSV数据", dialogTitle: "连接CSV" },
       json: { officialId: "connectors_json", planTier: "free", dataCategory: "static", defaultName: "新的JSON数据", dialogTitle: "连接JSON" },
       mysql: { officialId: "connectors_mysql", planTier: "free", dataCategory: "dynamic", defaultName: "新的Mysql", dialogTitle: "连接Mysql" },
-      sqlserver: { officialId: "connectors_mssql", planTier: "free", dataCategory: "dynamic", defaultName: "新的SqlSever", dialogTitle: "连接SqlSever" },
+      sqlserver: { officialId: "connectors_mssql", planTier: "free", dataCategory: "dynamic", defaultName: "新的SQL Server", dialogTitle: "连接SQL Server" },
       postgresql: { officialId: "connectors_pgsql", planTier: "free", dataCategory: "dynamic", defaultName: "新的Pgsql", dialogTitle: "连接Pgsql" },
       mongodb: { officialId: "connectors_mongodb", planTier: "free", dataCategory: "dynamic", defaultName: "新的MongoDB", dialogTitle: "连接MongoDB" },
       influxdb: { officialId: "connectors_influxdb", planTier: "basic", dataCategory: "dynamic", defaultName: "新的InfluxDB", dialogTitle: "连接InfluxDB" },

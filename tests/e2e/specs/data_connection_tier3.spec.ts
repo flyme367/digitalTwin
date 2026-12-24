@@ -1825,8 +1825,8 @@ test.describe("Tier 3 — 数据连接 Cross-Feature Pairwise Combinatorial E2E"
       await expect(pgDialog).toBeHidden();
 
       // 2. SQL Server login failure
-      await selectConnectorCard(dialog, /SqlSever数据库/i);
-      const mssqlDialog = getSubDialog(page, /连接SqlSever/i);
+      await selectConnectorCard(dialog, /SQL Server数据库/i);
+      const mssqlDialog = getSubDialog(page, /连接SQL Server/i);
       await fillControl(mssqlDialog, /主机号/, mssqlMock.host);
       await fillControl(mssqlDialog, /端口号/, String(mssqlMock.port));
       await fillControl(mssqlDialog, /用户名/, "sa");

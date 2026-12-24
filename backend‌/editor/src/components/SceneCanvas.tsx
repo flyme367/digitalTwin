@@ -3,7 +3,7 @@ import { Box } from "lucide-react"
 import { boardHeight, boardWidth } from "@/lib/boardGeometry"
 import { DEFAULT_BOARD_SETTINGS, type BoardSettings } from "@/lib/editorTypes"
 import type { Scene } from "@/lib/projects"
-import { TwinCanvasHost, type TwinBoardInput, type TwinHostStatus } from "@/lib/twinRenderer"
+import type { TwinAssetProgress, TwinBoardInput, TwinCanvasHost, TwinHostStatus } from "@/lib/twinRenderer"
 import { CanvasLoadingOverlay } from "@/components/CanvasLoadingOverlay"
 import { cn } from "@/lib/utils"
 import {
@@ -79,6 +79,7 @@ export function SceneCanvas({
   const hostRef = useRef<TwinCanvasHost | null>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [assetProgress, setAssetProgress] = useState<TwinAssetProgress | null>(null)
   const isBoard = scene.view === "board"
 
   const docInput = useMemo(
@@ -157,10 +158,12 @@ export function SceneCanvas({
     const element = canvas.current
     if (!element) return
 
+    let disposed = false
+    let host: TwinCanvasHost | null = null
     let activeElement = element
     let lastGestureScale = 1
     const onWheel = (event: WheelEvent) => {
-      if (!interactive) return
+      if (!interactive || !host) return
       event.preventDefault()
       const rect = activeElement.getBoundingClientRect()
       const { dx, dy } = normalizeViewportWheelDeltas({
@@ -195,7 +198,7 @@ export function SceneCanvas({
           : 1
     }
     const onGestureChange = (rawEvent: Event) => {
-      if (!interactive) return
+      if (!interactive || !host) return
       rawEvent.preventDefault()
       const event = rawEvent as SafariGestureEvent
       const nextScale =
@@ -242,7 +245,7 @@ export function SceneCanvas({
       event.preventDefault()
     }
     const onNativePointerDown = (event: PointerEvent) => {
-      if (!interactive) return
+      if (!interactive || !host) return
       const selection = window.getSelection?.()
       if (selection && selection.rangeCount > 0) {
         selection.removeAllRanges()
@@ -258,7 +261,7 @@ export function SceneCanvas({
       )
     }
     const onNativePointerMove = (event: PointerEvent) => {
-      if (!interactive) return
+      if (!interactive || !host) return
       if (typeof document !== "undefined" && document.pointerLockElement === activeElement) {
         if (event.movementX !== 0 || event.movementY !== 0) {
           host.pointerMoveDelta(event.movementX, event.movementY)
@@ -269,12 +272,12 @@ export function SceneCanvas({
       host.pointerMove(event.clientX - r.left, event.clientY - r.top, event.shiftKey, false)
     }
     const onNativePointerUp = (event: PointerEvent) => {
-      if (!interactive) return
+      if (!interactive || !host) return
       const r = activeElement.getBoundingClientRect()
       host.pointerUp(event.clientX - r.left, event.clientY - r.top, true)
     }
     const onNativePointerLeave = () => {
-      if (interactive) host.pointerLeave()
+      if (interactive && host) host.pointerLeave()
     }
     const unbindReplacedListeners = (target: HTMLCanvasElement) => {
       if (interactive) {
@@ -293,43 +296,6 @@ export function SceneCanvas({
       }
     }
 
-    const host = new TwinCanvasHost(
-      element,
-      initialDocRef.current,
-      () => {},
-      (status: TwinHostStatus) => {
-        setReady(Boolean(status.ready))
-        setFailed(Boolean(status.error))
-      },
-      undefined,
-      undefined,
-      undefined,
-      (nextCanvas, prevCanvas) => {
-        unbindReplacedListeners(prevCanvas)
-        activeElement = nextCanvas
-        canvas.current = nextCanvas
-        if (interactive) {
-          nextCanvas.addEventListener("wheel", onWheel, { passive: false })
-          nextCanvas.addEventListener("gesturestart", onGestureStart as EventListener, {
-            passive: false,
-          })
-          nextCanvas.addEventListener("gesturechange", onGestureChange as EventListener, {
-            passive: false,
-          })
-          nextCanvas.addEventListener("gestureend", onGestureEnd as EventListener, {
-            passive: false,
-          })
-          nextCanvas.addEventListener("dragstart", onNativeDragStart)
-          nextCanvas.addEventListener("mousedown", onNativeMouseDown)
-          nextCanvas.addEventListener("pointerdown", onNativePointerDown)
-          nextCanvas.addEventListener("pointermove", onNativePointerMove)
-          nextCanvas.addEventListener("pointerup", onNativePointerUp)
-          nextCanvas.addEventListener("pointerleave", onNativePointerLeave)
-        }
-      },
-    )
-    hostRef.current = host
-
     if (interactive) {
       element.addEventListener("wheel", onWheel, { passive: false })
       element.addEventListener("gesturestart", onGestureStart as EventListener, { passive: false })
@@ -337,9 +303,60 @@ export function SceneCanvas({
       element.addEventListener("gestureend", onGestureEnd as EventListener, { passive: false })
     }
 
+    import("@/lib/twinRenderer")
+      .then(({ TwinCanvasHost: LoadedHost }) => {
+        if (disposed) return
+        host = new LoadedHost(
+          element,
+          initialDocRef.current,
+          () => {},
+          (status: TwinHostStatus) => {
+            if (disposed) return
+            setReady(Boolean(status.ready))
+            setFailed(Boolean(status.error))
+            if (status.assetProgress) {
+              setAssetProgress(status.assetProgress)
+            }
+          },
+          undefined,
+          undefined,
+          undefined,
+          (nextCanvas, prevCanvas) => {
+            unbindReplacedListeners(prevCanvas)
+            activeElement = nextCanvas
+            canvas.current = nextCanvas
+            if (interactive) {
+              nextCanvas.addEventListener("wheel", onWheel, { passive: false })
+              nextCanvas.addEventListener("gesturestart", onGestureStart as EventListener, {
+                passive: false,
+              })
+              nextCanvas.addEventListener("gesturechange", onGestureChange as EventListener, {
+                passive: false,
+              })
+              nextCanvas.addEventListener("gestureend", onGestureEnd as EventListener, {
+                passive: false,
+              })
+              nextCanvas.addEventListener("dragstart", onNativeDragStart)
+              nextCanvas.addEventListener("mousedown", onNativeMouseDown)
+              nextCanvas.addEventListener("pointerdown", onNativePointerDown)
+              nextCanvas.addEventListener("pointermove", onNativePointerMove)
+              nextCanvas.addEventListener("pointerup", onNativePointerUp)
+              nextCanvas.addEventListener("pointerleave", onNativePointerLeave)
+            }
+          },
+        )
+        hostRef.current = host
+        host.update(initialDocRef.current)
+      })
+      .catch(() => {
+        if (!disposed) setFailed(true)
+      })
+
     return () => {
+      disposed = true
       unbindReplacedListeners(activeElement)
-      host.dispose()
+      host?.dispose()
+      host = null
       hostRef.current = null
     }
   }, [decorative, interactive])
@@ -420,7 +437,7 @@ export function SceneCanvas({
         }}
       />
       {!decorative && !ready && !failed && (
-        <CanvasLoadingOverlay isBoard={isBoard} compact />
+        <CanvasLoadingOverlay isBoard={isBoard} assetProgress={assetProgress} compact />
       )}
       {failed && (
         <div

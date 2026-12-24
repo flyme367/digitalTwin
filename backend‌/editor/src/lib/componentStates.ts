@@ -1,6 +1,9 @@
 import type { DataSourceDef } from "@/lib/api"
 import {
   evaluateStateConditions,
+  findResolvedTableByIdOrName,
+  resolveStateLayer,
+  resolveStaticSourceTables,
   type ResolvedTable,
   type Row,
   type StateAutoSwitchConfig,
@@ -196,7 +199,7 @@ export function getLayerLockedSections(layer: EditableLayer | null | undefined):
 }
 
 /**
- * 山海鲸默认：组件「大小&位置」在多状态间默认锁定（跨状态同步），除非显式解锁。
+ * 山海鲸默认：组件「大小&位置」在多状态间默认锁定（跨状态同步），除非显式解锁（`DEF-STATE-01`）。
  */
 export function isLayerGeometryStateSynced(layer: EditableLayer | null | undefined): boolean {
   if (!layer) return false
@@ -204,7 +207,7 @@ export function isLayerGeometryStateSynced(layer: EditableLayer | null | undefin
   if (Object.hasOwn(locks, "size-position")) {
     return locks["size-position"] === true
   }
-  return false
+  return true
 }
 
 export function buildLayerSectionLockPatch(
@@ -585,22 +588,37 @@ export function extractLayerRowsForStateEval(
 ): Row[] {
   const readSourceRows = (srcId: string | undefined, tableId?: string): Row[] => {
     if (!srcId) return []
-    const tables = resolvedTablesBySourceId?.get(srcId)
-    const table =
-      (tableId ? tables?.find((t) => t.id === tableId) : undefined) ?? tables?.[0]
-    if (table && table.rows.length > 0) return table.rows
     const ds = dataSources.find((d) => d.id === srcId || d.name === srcId)
-    const staticTable = (tableId ? ds?.tables?.find((t) => t.id === tableId) : undefined) ?? ds?.tables?.[0]
-    if (staticTable?.rows && staticTable.rows.length > 0) return staticTable.rows as Row[]
+    const effectiveId = ds?.id ?? srcId
+    const tables = resolvedTablesBySourceId?.get(effectiveId)
+    if (tables && tables.length > 0) {
+      const table = findResolvedTableByIdOrName(tables, tableId, ds)
+      if (table && table.rows.length > 0) return table.rows
+      if (tableId) {
+        if (ds) {
+          const staticTables = resolveStaticSourceTables(ds)
+          const staticMatch = findResolvedTableByIdOrName(staticTables, tableId, ds)
+          if (staticMatch && staticMatch.rows.length > 0) return staticMatch.rows
+        }
+        return []
+      }
+    }
+    if (ds) {
+      const staticTables = resolveStaticSourceTables(ds)
+      const staticTable = findResolvedTableByIdOrName(staticTables, tableId, ds)
+      if (staticTable && staticTable.rows.length > 0) return staticTable.rows
+    }
     return []
   }
 
   if (layer.chart) {
     const cd = asRecord(layer.chart.data)
     if (cd?.sourceMode === "public" || cd?.dataSourceMode === "public") {
+      const rawPubId = typeof cd.publicSourceId === "string" && cd.publicSourceId ? cd.publicSourceId : undefined
       const effSrcId =
-        typeof cd.publicSourceId === "string" && cd.publicSourceId && resolvedTablesBySourceId?.has(cd.publicSourceId)
-          ? cd.publicSourceId
+        rawPubId &&
+        (resolvedTablesBySourceId?.has(rawPubId) || dataSources.some((d) => d.id === rawPubId))
+          ? rawPubId
           : dataSources[0]?.id
       const rows = readSourceRows(effSrcId, typeof cd.publicTableId === "string" ? cd.publicTableId : undefined)
       if (rows.length > 0) return rows
@@ -621,7 +639,12 @@ export function extractLayerRowsForStateEval(
       || (typeof kOpts?.__dt_public_source_id === "string" ? kOpts.__dt_public_source_id : "")
       || (typeof kSrcOpts?.__dt_public_source_id === "string" ? kSrcOpts.__dt_public_source_id : "")
     if (pubId) {
-      const rows = readSourceRows(pubId)
+      const tblId =
+        (typeof kitRec?.publicTableId === "string" ? kitRec.publicTableId : "")
+        || (typeof kOpts?.__dt_public_table_id === "string" ? kOpts.__dt_public_table_id : "")
+        || (typeof kSrcOpts?.__dt_public_table_id === "string" ? kSrcOpts.__dt_public_table_id : "")
+        || undefined
+      const rows = readSourceRows(pubId, tblId)
       if (rows.length > 0) return rows
     }
     const pd = asRecord(layer.kit.source?.privateData)
@@ -641,7 +664,37 @@ export function extractLayerRowsForStateEval(
     }
   }
 
-  // Native Text / Table / Media / Control bound table or textRows
+  // Native Text / Table / Media / Control bound table, fieldMappings, relatedFields, filter source or textRows
+  if (layer.widgetConfig?.dataBinding?.sourceId) {
+    const rows = readSourceRows(
+      layer.widgetConfig.dataBinding.sourceId,
+      layer.widgetConfig.dataBinding.tableId,
+    )
+    if (rows.length > 0) return rows
+  }
+  const firstFieldMapping = layer.widgetConfig?.fieldMappings?.find(
+    (fm) => typeof fm.sourceId === "string" && fm.sourceId.trim().length > 0,
+  )
+  if (firstFieldMapping?.sourceId) {
+    const rows = readSourceRows(firstFieldMapping.sourceId, firstFieldMapping.tableId)
+    if (rows.length > 0) return rows
+  }
+  const relatedFields = layer.widgetConfig?.optionRoleMeta?.relatedFields
+  if (relatedFields) {
+    for (const rel of Object.values(relatedFields)) {
+      if (typeof rel?.boundSourceId === "string" && rel.boundSourceId.trim().length > 0) {
+        const rows = readSourceRows(rel.boundSourceId, rel.boundTableId || rel.boundTableName)
+        if (rows.length > 0) return rows
+      }
+    }
+  }
+  if (layer.widgetConfig?.dataFilterSourceId) {
+    const rows = readSourceRows(
+      layer.widgetConfig.dataFilterSourceId,
+      layer.widgetConfig.dataFilterTableId,
+    )
+    if (rows.length > 0) return rows
+  }
   if (layer.widgetConfig?.dataFilterTableId) {
     const rows = readSourceRows(layer.widgetConfig.dataFilterTableId)
     if (rows.length > 0) return rows
@@ -656,19 +709,53 @@ export function extractLayerRowsForStateEval(
       return obj
     })
   }
-  // 2D Map / 3D Twin bindings
-  const mapBindings = asRecord(asRecord(asRecord(layer.widgetConfig)?.whaleMap2d)?.dataBindings)
+  // 2D Map / 3D Twin bindings (supports `source::table::field`, `source::field`, `source.table.field`, `source.field`)
+  let mapBindings = asRecord(asRecord(asRecord(layer.widgetConfig)?.whaleMap2d)?.dataBindings)
+  if (!mapBindings && typeof layer.widgetConfig?.content === "string" && layer.widgetConfig.content.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(layer.widgetConfig.content) as Record<string, unknown>
+      mapBindings = asRecord(asRecord(parsed?.__whaleMap2d)?.dataBindings)
+    } catch {
+      // ignore non-JSON content
+    }
+  }
   if (mapBindings) {
-    const firstRef = Object.values(mapBindings).find((v): v is string => typeof v === "string" && v.includes("::"))
-    if (firstRef) {
-      const srcToken = firstRef.slice(0, firstRef.indexOf("::")).trim()
-      const rows = readSourceRows(srcToken)
+    for (const rawVal of Object.values(mapBindings)) {
+      if (typeof rawVal !== "string") continue
+      const trimmed = rawVal.trim()
+      if (!trimmed) continue
+      let srcToken: string | undefined
+      let tblToken: string | undefined
+      if (trimmed.includes("::")) {
+        const parts = trimmed.split("::").map((p) => p.trim()).filter(Boolean)
+        if (parts.length >= 3) {
+          srcToken = parts[0]
+          tblToken = parts[1]
+        } else if (parts.length === 2) {
+          srcToken = parts[0]
+        }
+      } else if (trimmed.includes(".")) {
+        const parts = trimmed.split(".").map((p) => p.trim()).filter(Boolean)
+        if (parts.length >= 3) {
+          srcToken = parts[0]
+          tblToken = parts[1]
+        } else if (parts.length === 2) {
+          srcToken = parts[0]
+        }
+      }
+      if (!srcToken) continue
+      const rows = readSourceRows(srcToken, tblToken)
       if (rows.length > 0) return rows
+      // If `srcToken` directly names a sub-table inside any datasource
+      for (const ds of dataSources) {
+        const subRows = readSourceRows(ds.id, srcToken)
+        if (subRows.length > 0) return subRows
+      }
     }
   }
   if (Array.isArray(layer.twinScene?.dataBindings)) {
     for (const b of layer.twinScene.dataBindings) {
-      const rows = readSourceRows(b.sourceId)
+      const rows = readSourceRows(b.sourceId, b.fieldMap?.tableId)
       if (rows.length > 0) return rows
     }
   }
@@ -778,4 +865,361 @@ export function resolveLayerEffectiveStateId(params: {
   }
 
   return hasCompStates ? editorActive : boardStateId || "default"
+}
+
+/**
+ * 阶段 ① 基础状态解析（不含依赖筛选后有效行的数据条件自动切态）：
+ * 用于先将显式状态（手动切态 / 编辑态选中状态 / 跟随看板状态 / 旧版看板 stateOverrides）应用到图层，
+ * 再执行数据水合与筛选，修复 `DEF-STATE-02`（状态隔离数据源顺序倒置）。
+ */
+export function resolveLayerBaseStateId(params: {
+  layer: EditableLayer
+  boardStateId: string
+  manualLayerStateId?: string
+  preferEditorActiveState?: boolean
+}): string {
+  const {
+    layer,
+    boardStateId,
+    manualLayerStateId,
+    preferEditorActiveState = false,
+  } = params
+
+  if (manualLayerStateId) return manualLayerStateId
+
+  const compStates = getLayerComponentStates(layer)
+  const compConfigs = getLayerStateConfigs(layer)
+  const editorActive = getLayerActiveComponentStateId(layer)
+  const hasCompStates = hasExplicitComponentStates(layer)
+
+  if (preferEditorActiveState && hasCompStates && editorActive !== "default") {
+    return editorActive
+  }
+
+  if (hasCompStates && boardStateId) {
+    for (const st of compStates) {
+      const cfg = compConfigs[st.id]
+      if (cfg?.followBoardStateId && cfg.followBoardStateId === boardStateId) {
+        return st.id
+      }
+    }
+  }
+
+  if (hasCompStates && editorActive !== "default") {
+    return editorActive
+  }
+
+  if (boardStateId && boardStateId !== "default") {
+    const bag = getLayerMetaBag(layer)
+    const ovMap = asRecord(bag?.stateOverrides)
+    if (ovMap && Object.hasOwn(ovMap, boardStateId)) {
+      return boardStateId
+    }
+  }
+
+  return hasCompStates ? editorActive : boardStateId || "default"
+}
+
+export type LayerHydrationStageResult = {
+  layer: EditableLayer
+  effectiveRows?: Row[]
+  alreadyFiltered?: boolean
+  missingRequiredSlots?: boolean
+  linked?: number[]
+}
+
+/**
+ * 四端统一的 4 阶段图层解析管线（编辑态 / 编辑预览 / 独立预览 / 发布页）：
+ * ① 基础状态解析（确保手动/跟随/编辑态切换隔离的数据源在拉数前生效，`DEF-STATE-02`）
+ * ② 数据水合、筛选与联动（产出最终有效行）
+ * ③ 基于最终有效行评估数据驱动多状态（防止滤除行误触发 `stateConfigs`，`DEF-STATE-03`）；
+ *    若切入新状态，基于新状态执行一次有界再水合，保证目标状态隔离数据源同步生效
+ * ④ 基于最终有效行评估 `optionRoleMeta.conditionStyles` 与字段映射
+ */
+function extractPrimaryBoundSourceKey(
+  layer: EditableLayer,
+  dataSources: readonly DataSourceDef[],
+): { sourceId: string; tableId?: string } | null {
+  if (layer.chart) {
+    const cd = asRecord(layer.chart.data)
+    if (cd?.sourceMode === "public" || cd?.dataSourceMode === "public") {
+      const rawPubId =
+        typeof cd.publicSourceId === "string" && cd.publicSourceId.trim()
+          ? cd.publicSourceId.trim()
+          : dataSources[0]?.id
+      if (rawPubId) {
+        const tblId =
+          typeof cd.publicTableId === "string" && cd.publicTableId.trim()
+            ? cd.publicTableId.trim()
+            : undefined
+        return { sourceId: rawPubId, tableId: tblId }
+      }
+    }
+  }
+  if (layer.kit) {
+    const kitRec = asRecord(layer.kit)
+    const kSrcOpts = asRecord(layer.kit.source?.options)
+    const kOpts = asRecord(kitRec?.options)
+    const pubId =
+      (typeof kitRec?.publicSourceId === "string" ? kitRec.publicSourceId.trim() : "") ||
+      (typeof kOpts?.__dt_public_source_id === "string" ? kOpts.__dt_public_source_id.trim() : "") ||
+      (typeof kSrcOpts?.__dt_public_source_id === "string"
+        ? kSrcOpts.__dt_public_source_id.trim()
+        : "")
+    if (pubId) {
+      const tblId =
+        (typeof kitRec?.publicTableId === "string" ? kitRec.publicTableId.trim() : "") ||
+        (typeof kOpts?.__dt_public_table_id === "string" ? kOpts.__dt_public_table_id.trim() : "") ||
+        (typeof kSrcOpts?.__dt_public_table_id === "string"
+          ? kSrcOpts.__dt_public_table_id.trim()
+          : "") ||
+        undefined
+      return { sourceId: pubId, tableId: tblId }
+    }
+  }
+  if (layer.widgetConfig?.dataBinding?.sourceId) {
+    return {
+      sourceId: layer.widgetConfig.dataBinding.sourceId.trim(),
+      tableId: layer.widgetConfig.dataBinding.tableId?.trim() || undefined,
+    }
+  }
+  const firstFieldMapping = layer.widgetConfig?.fieldMappings?.find(
+    (fm) => typeof fm.sourceId === "string" && fm.sourceId.trim().length > 0,
+  )
+  if (firstFieldMapping?.sourceId) {
+    return {
+      sourceId: firstFieldMapping.sourceId.trim(),
+      tableId: firstFieldMapping.tableId?.trim() || undefined,
+    }
+  }
+  const relatedFields = layer.widgetConfig?.optionRoleMeta?.relatedFields
+  if (relatedFields) {
+    for (const rel of Object.values(relatedFields)) {
+      if (typeof rel?.boundSourceId === "string" && rel.boundSourceId.trim().length > 0) {
+        return {
+          sourceId: rel.boundSourceId.trim(),
+          tableId: (rel.boundTableId || rel.boundTableName)?.trim() || undefined,
+        }
+      }
+    }
+  }
+  if (layer.widgetConfig?.dataFilterSourceId) {
+    return {
+      sourceId: layer.widgetConfig.dataFilterSourceId.trim(),
+      tableId: layer.widgetConfig.dataFilterTableId?.trim() || undefined,
+    }
+  }
+  if (layer.widgetConfig?.dataFilterTableId) {
+    const raw = layer.widgetConfig.dataFilterTableId.trim()
+    const matchedDs = dataSources.find((d) => d.id === raw || d.name === raw)
+    if (matchedDs) return { sourceId: matchedDs.id }
+    return { sourceId: raw }
+  }
+  let mapBindings = asRecord(asRecord(asRecord(layer.widgetConfig)?.whaleMap2d)?.dataBindings)
+  if (
+    !mapBindings &&
+    typeof layer.widgetConfig?.content === "string" &&
+    layer.widgetConfig.content.trim().startsWith("{")
+  ) {
+    try {
+      const parsed = JSON.parse(layer.widgetConfig.content) as Record<string, unknown>
+      mapBindings = asRecord(asRecord(parsed?.__whaleMap2d)?.dataBindings)
+    } catch {
+      // ignore non-JSON content
+    }
+  }
+  if (mapBindings) {
+    for (const rawVal of Object.values(mapBindings)) {
+      if (typeof rawVal !== "string") continue
+      const trimmed = rawVal.trim()
+      if (!trimmed) continue
+      const parts = trimmed.includes("::")
+        ? trimmed.split("::").map((p) => p.trim()).filter(Boolean)
+        : trimmed.includes(".")
+          ? trimmed.split(".").map((p) => p.trim()).filter(Boolean)
+          : []
+      if (parts.length >= 2) {
+        const srcToken = parts[0]!
+        const tblToken = parts.length >= 3 ? parts[1] : undefined
+        const ds = dataSources.find((d) => d.id === srcToken || d.name === srcToken)
+        if (ds) return { sourceId: ds.id, tableId: tblToken }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Scopes `conditionContext` to a layer's post-filter `effectiveRows` for the layer's OWN bound
+ * source/table so conditions referencing `sourceId: ds.id` or `ds.id:tableId` evaluate against
+ * surviving filtered rows rather than unfiltered raw source rows (`DEF-STATE-03`), while leaving
+ * unrelated cross-source or sibling-table entries untouched.
+ */
+export function scopeConditionContextForLayer(
+  conditionContext: KitConditionContext,
+  layer: EditableLayer,
+  effectiveRows: Row[],
+  dataSources: readonly DataSourceDef[],
+): KitConditionContext {
+  const bound = extractPrimaryBoundSourceKey(layer, dataSources)
+  if (!bound) return conditionContext
+  const ds = dataSources.find((d) => d.id === bound.sourceId || d.name === bound.sourceId)
+  const canonicalSourceId = ds?.id ?? bound.sourceId
+  const nextSources: Record<string, Record<string, unknown>> = { ...conditionContext.sources }
+  const overrideEntry = (key: string) => {
+    const prev = nextSources[key]
+    const prevCols = Array.isArray(prev?.columns) ? prev.columns : undefined
+    const cols =
+      prevCols && prevCols.length > 0
+        ? prevCols
+        : effectiveRows[0]
+          ? Object.keys(effectiveRows[0])
+          : []
+    nextSources[key] = { ...prev, columns: cols, rows: effectiveRows }
+  }
+
+  const matchedTableDef =
+    bound.tableId && ds?.tables?.length
+      ? ds.tables.find((t) => t.id === bound.tableId || t.name === bound.tableId)
+      : ds?.tables?.[0]
+  const isPrimaryOrSingleTable =
+    !bound.tableId ||
+    !ds?.tables?.length ||
+    ds.tables.length <= 1 ||
+    ds.tables[0]?.id === matchedTableDef?.id
+
+  if (bound.tableId) {
+    overrideEntry(`${canonicalSourceId}:${bound.tableId}`)
+    if (matchedTableDef?.id && matchedTableDef.id !== bound.tableId) {
+      overrideEntry(`${canonicalSourceId}:${matchedTableDef.id}`)
+    }
+    if (matchedTableDef?.name && matchedTableDef.name !== bound.tableId) {
+      overrideEntry(`${canonicalSourceId}:${matchedTableDef.name}`)
+    }
+  } else if (matchedTableDef) {
+    if (matchedTableDef.id) overrideEntry(`${canonicalSourceId}:${matchedTableDef.id}`)
+    if (matchedTableDef.name) overrideEntry(`${canonicalSourceId}:${matchedTableDef.name}`)
+  }
+
+  if (isPrimaryOrSingleTable) {
+    overrideEntry(canonicalSourceId)
+  }
+
+  return {
+    ...conditionContext,
+    sources: nextSources,
+    currentSourceId: bound.tableId ? `${canonicalSourceId}:${bound.tableId}` : canonicalSourceId,
+  }
+}
+
+export function resolveLayerWithStateAndHydration(input: {
+  layer: EditableLayer
+  boardStateId: string
+  manualLayerStateId?: string
+  preferEditorActiveState?: boolean
+  defaultStateRows: Row[]
+  dataSources: readonly DataSourceDef[]
+  resolvedTablesBySourceId?: ReadonlyMap<string, ResolvedTable[]>
+  conditionContext: KitConditionContext
+  hydrateLayer: (stateLayer: EditableLayer) => LayerHydrationStageResult
+  evaluateOptionRoles: (
+    layer: EditableLayer,
+    effectiveRows: Row[],
+    alreadyFiltered: boolean,
+    layerConditionContext: KitConditionContext,
+  ) => EditableLayer
+}): {
+  layer: EditableLayer
+  effectiveStateId: string
+  effectiveRows: Row[]
+  missingRequiredSlots: boolean
+  linked?: number[]
+} {
+  const {
+    layer,
+    boardStateId,
+    manualLayerStateId,
+    preferEditorActiveState = false,
+    defaultStateRows,
+    dataSources,
+    resolvedTablesBySourceId,
+    conditionContext,
+    hydrateLayer,
+    evaluateOptionRoles,
+  } = input
+
+  // Stage 1: Resolve non-row-dependent base state BEFORE hydrating data
+  const baseStateId = resolveLayerBaseStateId({
+    layer,
+    boardStateId,
+    manualLayerStateId,
+    preferEditorActiveState,
+  })
+  const baseStateLayer =
+    baseStateId && baseStateId !== "default" ? resolveStateLayer(layer, baseStateId) : layer
+
+  // Stage 2: Hydrate data, filters & linkage on the base-state layer
+  let hydrated = hydrateLayer(baseStateLayer)
+  let effectiveRows =
+    hydrated.effectiveRows !== undefined
+      ? hydrated.effectiveRows
+      : extractLayerRowsForStateEval(
+          hydrated.layer,
+          defaultStateRows,
+          dataSources,
+          resolvedTablesBySourceId,
+        )
+  let alreadyFiltered = Boolean(hydrated.alreadyFiltered)
+  let layerConditionContext = scopeConditionContextForLayer(
+    conditionContext,
+    hydrated.layer,
+    effectiveRows,
+    dataSources,
+  )
+
+  // Stage 3: Evaluate data-driven component multi-state strictly on post-filter effective rows
+  const finalStateId = resolveLayerEffectiveStateId({
+    layer,
+    boardStateId,
+    manualLayerStateId,
+    conditionContext: layerConditionContext,
+    rows: effectiveRows,
+    preferEditorActiveState,
+  })
+  if (finalStateId !== baseStateId) {
+    const switchedLayer =
+      finalStateId && finalStateId !== "default" ? resolveStateLayer(layer, finalStateId) : layer
+    hydrated = hydrateLayer(switchedLayer)
+    effectiveRows =
+      hydrated.effectiveRows !== undefined
+        ? hydrated.effectiveRows
+        : extractLayerRowsForStateEval(
+            hydrated.layer,
+            defaultStateRows,
+            dataSources,
+            resolvedTablesBySourceId,
+          )
+    alreadyFiltered = Boolean(hydrated.alreadyFiltered)
+    layerConditionContext = scopeConditionContextForLayer(
+      conditionContext,
+      hydrated.layer,
+      effectiveRows,
+      dataSources,
+    )
+  }
+
+  // Stage 4: Evaluate optionRole overrides & conditionStyles strictly on post-filter effective rows
+  const finalLayer = evaluateOptionRoles(
+    hydrated.layer,
+    effectiveRows,
+    alreadyFiltered,
+    layerConditionContext,
+  )
+  return {
+    layer: finalLayer,
+    effectiveStateId: finalStateId,
+    effectiveRows,
+    missingRequiredSlots: Boolean(hydrated.missingRequiredSlots),
+    linked: hydrated.linked,
+  }
 }

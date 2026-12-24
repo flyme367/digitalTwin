@@ -19,7 +19,7 @@ use bevy::{
     shader::ShaderRef,
 };
 use digitaltwin_scene::{TwinNodeKind, TwinNodePayload, TwinSceneDocument, TwinSceneNode};
-use std::collections::HashMap;
+use bevy::platform::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Internal shader handle for soft Fresnel volumetric Tyndall light shafts (`tyndall_beam.wgsl`).
@@ -1697,7 +1697,7 @@ pub fn step_fx_lights(
         for (gizmo, mut vis) in &mut gizmos_q {
             let is_editor = reg
                 .slot_interaction(gizmo.slot)
-                .map_or(true, |snap| snap.is_editor);
+                .is_none_or(|snap| snap.is_editor);
             let desired = if is_editor {
                 Visibility::Inherited
             } else {
@@ -1768,7 +1768,7 @@ mod tests {
     use bevy::camera::visibility::RenderLayers;
     use bevy::prelude::*;
     use digitaltwin_scene::{TwinNodeKind, TwinNodePayload, TwinSceneDocument, TwinSceneNode};
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     #[test]
     fn spot_and_point_lights_respect_night_only_and_volumetric_fog_gate() {
@@ -2207,7 +2207,7 @@ mod tests {
         app.init_resource::<Assets<StandardMaterial>>();
         app.init_resource::<NodeVisualRegistry>();
 
-        let mat_map = std::collections::HashMap::new();
+        let mat_map = bevy::platform::collections::HashMap::new();
         {
             let world = app.world_mut();
             world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {

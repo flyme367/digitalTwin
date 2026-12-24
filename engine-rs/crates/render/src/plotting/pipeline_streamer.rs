@@ -312,7 +312,17 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         .map(str::trim)
         .filter(|u| !u.is_empty())
         .map(str::to_owned);
+    let clean_alpha_url = alpha_texture_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned);
     let clean_emissive_url = emissive_texture_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(str::to_owned);
+    let clean_rough_metal_url = rough_metal_texture_url
         .as_deref()
         .map(str::trim)
         .filter(|u| !u.is_empty())
@@ -321,25 +331,25 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
     let base_tex = clean_base_url
         .as_deref()
         .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, false)));
-    let _alpha_tex = alpha_texture_url
+    let alpha_tex = clean_alpha_url
         .as_deref()
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
         .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, true)));
     let emissive_tex = clean_emissive_url
         .as_deref()
         .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, false)));
-    let rough_metal_tex = rough_metal_texture_url
+    let rough_metal_tex = clean_rough_metal_url
         .as_deref()
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
         .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, true)));
-    let has_requested_tex = clean_base_url.is_some() || clean_emissive_url.is_some();
-    let use_procedural_fallback =
-        !has_requested_tex && base_tex.is_none() && emissive_tex.is_none();
+    let has_requested_tex = clean_base_url.is_some()
+        || clean_emissive_url.is_some()
+        || clean_alpha_url.is_some();
+    let use_procedural_fallback = !has_requested_tex
+        && base_tex.is_none()
+        && emissive_tex.is_none()
+        && alpha_tex.is_none();
 
     let mut repeat_textures = Vec::new();
-    for h in [&base_tex, &emissive_tex, &rough_metal_tex]
+    for h in [&base_tex, &alpha_tex, &emissive_tex, &rough_metal_tex]
         .into_iter()
         .flatten()
     {
@@ -406,7 +416,8 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         0.0,
         1.0,
     );
-    let alpha_mode = if alpha_texture_url.is_some() || ctx.node.opacity < 0.99 {
+    let needs_alpha_composite = clean_alpha_url.is_some();
+    let alpha_mode = if needs_alpha_composite || ctx.node.opacity < 0.99 {
         AlphaMode::Blend
     } else {
         AlphaMode::Opaque
@@ -417,7 +428,7 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         base_color_texture: base_tex.clone(),
         emissive: active_emissive,
         emissive_texture: emissive_tex.clone(),
-        metallic_roughness_texture: rough_metal_tex,
+        metallic_roughness_texture: rough_metal_tex.clone(),
         metallic,
         unlit: is_unlit,
         perceptual_roughness: 0.42,
@@ -459,15 +470,22 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
     ));
     if (clean_base_url.is_some() && base_tex.is_none())
         || (clean_emissive_url.is_some() && emissive_tex.is_none())
+        || needs_alpha_composite
+        || (clean_rough_metal_url.is_some() && rough_metal_tex.is_none())
     {
         ecmd.insert(PendingPlottingMaterialTextures {
             material: mat.clone(),
             base_url: clean_base_url,
             emissive_url: clean_emissive_url,
+            alpha_url: clean_alpha_url,
+            rough_metal_url: clean_rough_metal_url,
             base_bound: base_tex.is_some(),
             emissive_bound: emissive_tex.is_some(),
+            alpha_bound: !needs_alpha_composite,
+            rough_metal_bound: rough_metal_tex.is_some(),
             repeat_u: true,
             repeat_v: true,
+            ..PendingPlottingMaterialTextures::default()
         });
     }
     apply_shadow_flags(&mut ecmd, ctx.node, false);
@@ -873,6 +891,7 @@ pub fn spawn_streamer_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             emissive_bound: false,
             repeat_u: true,
             repeat_v: false,
+            ..PendingPlottingMaterialTextures::default()
         });
     }
     apply_shadow_flags(&mut ecmd, ctx.node, true);
@@ -1239,6 +1258,7 @@ pub fn spawn_polygon_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             emissive_bound: true,
             repeat_u: true,
             repeat_v: true,
+            ..PendingPlottingMaterialTextures::default()
         });
     }
     apply_shadow_flags(&mut ecmd, ctx.node, false);

@@ -4,7 +4,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet, hash_map::DefaultHasher},
+    collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
 };
 
@@ -13,6 +13,7 @@ use bevy::{
     camera::{primitives::MeshAabb, visibility::RenderLayers},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshAccessError, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use digitaltwin_scene::{
@@ -609,17 +610,6 @@ pub(crate) fn classify_static_primitive_candidate<'doc, 'ctx>(
     None
 }
 
-/// Merges a heterogeneous slice of `(template_mesh, world_transform)` into one single-draw-call
-/// `TriangleList` [`Mesh`] centered at `chunk_center`.
-#[cfg_attr(not(test), allow(dead_code))]
-#[must_use]
-pub(crate) fn merge_primitive_chunk_meshes(
-    items: &[(&Mesh, Transform)],
-    chunk_center: Vec3,
-) -> Option<Mesh> {
-    merge_primitive_chunk_meshes_with_usage(items, chunk_center, RenderAssetUsages::default())
-}
-
 #[must_use]
 pub(crate) fn merge_primitive_chunk_meshes_with_usage(
     items: &[(&Mesh, Transform)],
@@ -1213,6 +1203,12 @@ mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
 
+    /// Merges a heterogeneous slice of `(template_mesh, world_transform)` into one single-draw-call
+    /// `TriangleList` [`Mesh`] centered at `chunk_center`.
+    fn merge_primitive_chunk_meshes(items: &[(&Mesh, Transform)], chunk_center: Vec3) -> Option<Mesh> {
+        merge_primitive_chunk_meshes_with_usage(items, chunk_center, RenderAssetUsages::default())
+    }
+
     #[test]
     fn merge_primitive_chunk_meshes_merges_heterogeneous_shapes_and_guards_normals() {
         let box_m = build_primitive_mesh(TwinPrimitiveShape::Box, 0.5, 1.0, 1.0, 1.0, 1.0, 12, &[]);
@@ -1381,8 +1377,12 @@ mod tests {
         app.init_resource::<NodeVisualRegistry>();
         app.init_resource::<crate::SceneRuntimeClock>();
         app.init_resource::<crate::Light3dRuntimeState>();
-        let mut state =
-            crate::surface::TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = crate::surface::TwinSurfaceState::new(
+            doc,
+            std::collections::HashMap::new(),
+            std::collections::HashMap::new(),
+            0.0,
+        );
         state.sync_viewport_size(800.0, 600.0);
         app.insert_resource(BatchTestSurfaceRes(
             state,

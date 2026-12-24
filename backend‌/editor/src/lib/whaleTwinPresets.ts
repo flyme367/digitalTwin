@@ -1111,7 +1111,7 @@ function buildWhaleTwinBuildingAScene(): Scene {
   ss.axisHelper = false
   ss.grid = { enabled: false, size: 200, step: 10 }
   ss.dayNight = { mode: "manual", hour: 15.41, cycleMinutes: 60, timezone: 8 }
-  ss.light3d = { mode: "autoByPerformance", minGpuScore: 60, cacheBytes: 512 * 1024 * 1024 }
+  ss.light3d = { mode: "autoByPerformance", minGpuScore: 60, cacheBytes: 512 }
   ss.worldOrigin = {
     adaptive: false,
     lon: 120.0,

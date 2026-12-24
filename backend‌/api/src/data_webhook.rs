@@ -105,6 +105,20 @@ fn parse_webhook_payload(headers: &HeaderMap, body: &[u8]) -> Result<Value, ApiE
         .map_err(|err| ApiError::InvalidDetail(format!("Webhook JSON 解析失败: {err}")))
 }
 
+const WEBHOOK_INGEST_LUA: &str = r#"
+local list_key, count_key, stream_key = KEYS[1], KEYS[2], KEYS[3]
+local serialized, trim_start, ttl_secs, max_buf, now_ms = ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5]
+redis.call('RPUSH', list_key, serialized)
+redis.call('LTRIM', list_key, trim_start, -1)
+redis.call('EXPIRE', list_key, ttl_secs)
+local seq = redis.call('INCR', count_key)
+redis.call('EXPIRE', count_key, ttl_secs)
+redis.call('XADD', stream_key, 'MAXLEN', '~', max_buf, '*', 'seq', seq, 'ts', now_ms, 'payload', serialized)
+redis.call('EXPIRE', stream_key, ttl_secs)
+local len = redis.call('LLEN', list_key)
+return { seq, len }
+"#;
+
 pub(crate) async fn ingest(
     State(state): State<AppState>,
     Path((project_id, channel)): Path<(String, String)>,
@@ -113,6 +127,25 @@ pub(crate) async fn ingest(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let project_id = validate_project_id(&project_id)?;
     let channel = validate_channel(&channel)?;
+    // DEF-DATA-10: enforce token/HMAC auth when channel secret is configured + rate-limit ingest
+    let channel_cfg = crate::realtime::verify_json_webhook_auth_and_config(
+        &state,
+        &headers,
+        &project_id,
+        &channel,
+        &body,
+    )
+    .await?;
+    if !state
+        .realtime
+        .check_ingest_rate_limit(&project_id, Some(&channel))
+        .await
+    {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({ "ok": false, "error": "Webhook 写入频率超限" })),
+        ));
+    }
     let payload = parse_webhook_payload(&headers, &body)?;
 
     let now_ms = SystemTime::now()
@@ -124,36 +157,30 @@ pub(crate) async fn ingest(
     });
     let serialized = serde_json::to_string(&envelope)?;
     let (list_key, count_key) = redis_keys(&project_id, &channel);
+    let stream_key = format!("dt:stream:wh:{project_id}:{channel}");
 
     let mut conn = state.redis.clone();
     let trim_start = -isize::try_from(MAX_WEBHOOK_BUFFER).unwrap_or(1000);
-    let (list_len,): (u64,) = redis::pipe()
-        .atomic()
-        .cmd("RPUSH")
+    let (seq, list_len): (u64, u64) = redis::cmd("EVAL")
+        .arg(WEBHOOK_INGEST_LUA)
+        .arg(3_usize)
         .arg(&list_key)
+        .arg(&count_key)
+        .arg(&stream_key)
         .arg(&serialized)
-        .ignore()
-        .cmd("LTRIM")
-        .arg(&list_key)
         .arg(trim_start)
-        .arg(-1_isize)
-        .ignore()
-        .cmd("EXPIRE")
-        .arg(&list_key)
         .arg(WEBHOOK_TTL_SECS)
-        .ignore()
-        .cmd("INCR")
-        .arg(&count_key)
-        .ignore()
-        .cmd("EXPIRE")
-        .arg(&count_key)
-        .arg(WEBHOOK_TTL_SECS)
-        .ignore()
-        .cmd("LLEN")
-        .arg(&list_key)
+        .arg(MAX_WEBHOOK_BUFFER)
+        .arg(now_ms)
         .query_async(&mut conn)
         .await
         .map_err(|err| ApiError::BadGateway(format!("Redis 写入 Webhook 数据失败: {err}")))?;
+
+    // Fan out directly to all realtime subscribers honoring vault `streamMode` & `maxRows`.
+    state
+        .realtime
+        .publish_webhook_event_with_config(&project_id, &channel, payload, seq, now_ms, channel_cfg)
+        .await;
 
     Ok((
         StatusCode::OK,
@@ -163,6 +190,57 @@ pub(crate) async fn ingest(
             "stored": list_len,
         })),
     ))
+}
+
+/// `POST /api/webhooks/{project_id}/{channel}/dtdf`
+///
+/// Accepts authenticated, rate-limited raw DTDF v2 `ColumnarTableFrame` or `TwinTelemetryFrame`
+/// payloads directly from IoT gateways / PLC collectors, bypassing JSON parsing.
+pub(crate) async fn ingest_dtdf(
+    State(state): State<AppState>,
+    Path((project_id, channel)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    use axum::response::IntoResponse;
+    let project_id = validate_project_id(&project_id)?;
+    let channel = validate_channel(&channel)?;
+    crate::realtime::verify_ingest_auth(&state, &headers, &project_id, Some(&channel), &body)
+        .await?;
+    if !state
+        .realtime
+        .check_ingest_rate_limit(&project_id, Some(&channel))
+        .await
+    {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(
+                header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("1"),
+            )],
+            Json(json!({ "ok": false, "error": "遥测写入频率超限" })),
+        )
+            .into_response());
+    }
+    let (lane, payload_source, seq) = crate::realtime::classify_ingested_dtdf(&body)?;
+    if payload_source != channel {
+        return Err(ApiError::InvalidDetail(format!(
+            "DTDF source_id '{payload_source}' 与路径频道 '{channel}' 不匹配"
+        )));
+    }
+    state
+        .realtime
+        .publish_raw_dtdf(&project_id, &channel, lane, seq, body)
+        .await;
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "channel": channel,
+            "sequence": seq,
+        })),
+    )
+        .into_response())
 }
 
 pub(crate) async fn poll(
@@ -558,6 +636,7 @@ mod tests {
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
 
         let app = Router::new()
@@ -953,6 +1032,7 @@ mod tests {
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
 
         // 1. clear=false hits timeout on attempt 1 (180ms > 120ms), retries once, and succeeds

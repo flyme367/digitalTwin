@@ -521,8 +521,30 @@ scene3d(obj?:KitScene3d):KitScene3d|null {
   return offset ? (obj || new KitScene3d()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
+shapeSvgPath():string|null
+shapeSvgPath(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+shapeSvgPath(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 178);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+shapeLineArrowStart():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 180);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+shapeLineArrowEnd():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 182);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+shapeAnimKind():number {
+  const offset = this.bb!.__offset(this.bb_pos, 184);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : 0;
+}
+
 static startKitSnapshot(builder:flatbuffers.Builder) {
-  builder.startObject(87);
+  builder.startObject(91);
 }
 
 static addKind(builder:flatbuffers.Builder, kind:KitKind) {
@@ -921,6 +943,22 @@ static addScene3d(builder:flatbuffers.Builder, scene3dOffset:flatbuffers.Offset)
   builder.addFieldOffset(86, scene3dOffset, 0);
 }
 
+static addShapeSvgPath(builder:flatbuffers.Builder, shapeSvgPathOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(87, shapeSvgPathOffset, 0);
+}
+
+static addShapeLineArrowStart(builder:flatbuffers.Builder, shapeLineArrowStart:boolean) {
+  builder.addFieldInt8(88, +shapeLineArrowStart, +false);
+}
+
+static addShapeLineArrowEnd(builder:flatbuffers.Builder, shapeLineArrowEnd:boolean) {
+  builder.addFieldInt8(89, +shapeLineArrowEnd, +false);
+}
+
+static addShapeAnimKind(builder:flatbuffers.Builder, shapeAnimKind:number) {
+  builder.addFieldInt8(90, shapeAnimKind, 0);
+}
+
 static endKitSnapshot(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -1023,7 +1061,11 @@ unpack(): KitSnapshotT {
     this.calFirstWeekday(),
     this.calDaysInMonth(),
     this.calToday(),
-    (this.scene3d() !== null ? this.scene3d()!.unpack() : null)
+    (this.scene3d() !== null ? this.scene3d()!.unpack() : null),
+    this.shapeSvgPath(),
+    this.shapeLineArrowStart(),
+    this.shapeLineArrowEnd(),
+    this.shapeAnimKind()
   );
 }
 
@@ -1116,6 +1158,10 @@ unpackTo(_o: KitSnapshotT): void {
   _o.calDaysInMonth = this.calDaysInMonth();
   _o.calToday = this.calToday();
   _o.scene3d = (this.scene3d() !== null ? this.scene3d()!.unpack() : null);
+  _o.shapeSvgPath = this.shapeSvgPath();
+  _o.shapeLineArrowStart = this.shapeLineArrowStart();
+  _o.shapeLineArrowEnd = this.shapeLineArrowEnd();
+  _o.shapeAnimKind = this.shapeAnimKind();
 }
 }
 
@@ -1207,7 +1253,11 @@ constructor(
   public calFirstWeekday: number = 0,
   public calDaysInMonth: number = 30,
   public calToday: number = 1,
-  public scene3d: KitScene3dT|null = null
+  public scene3d: KitScene3dT|null = null,
+  public shapeSvgPath: string|Uint8Array|null = null,
+  public shapeLineArrowStart: boolean = false,
+  public shapeLineArrowEnd: boolean = false,
+  public shapeAnimKind: number = 0
 ){}
 
 
@@ -1240,6 +1290,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const menuBgImageKey = (this.menuBgImageKey !== null ? builder.createString(this.menuBgImageKey!) : 0);
   const menuIconKey = (this.menuIconKey !== null ? builder.createString(this.menuIconKey!) : 0);
   const scene3d = (this.scene3d !== null ? this.scene3d!.pack(builder) : 0);
+  const shapeSvgPath = (this.shapeSvgPath !== null ? builder.createString(this.shapeSvgPath!) : 0);
 
   KitSnapshot.startKitSnapshot(builder);
   KitSnapshot.addKind(builder, this.kind);
@@ -1329,6 +1380,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   KitSnapshot.addCalDaysInMonth(builder, this.calDaysInMonth);
   KitSnapshot.addCalToday(builder, this.calToday);
   KitSnapshot.addScene3d(builder, scene3d);
+  KitSnapshot.addShapeSvgPath(builder, shapeSvgPath);
+  KitSnapshot.addShapeLineArrowStart(builder, this.shapeLineArrowStart);
+  KitSnapshot.addShapeLineArrowEnd(builder, this.shapeLineArrowEnd);
+  KitSnapshot.addShapeAnimKind(builder, this.shapeAnimKind);
 
   return KitSnapshot.endKitSnapshot(builder);
 }

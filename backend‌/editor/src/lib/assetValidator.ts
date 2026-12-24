@@ -8,7 +8,7 @@ export type AssetValidationOptions = {
 }
 
 export const SUPPORTED_3D_ASSET_ACCEPT =
-  ".glb,.gltf,.obj,.obj3,.stl,.ply,.splat,.hdr,.ktx2,.dds,.3dl,.cube,.geojson,.json,.fbx,.rvt,.osgb,.glbx,.gltfx,.dta"
+  ".glb,.gltf,.obj,.obj3,.stl,.ply,.splat,.hdr,.ktx2,.dds,.3dl,.cube,.geojson,.json,.shp,.mvt,.pbf,.gml,.xml,.b3dm,.pnts,.i3dm,.cmpt,.fbx,.rvt,.osgb,.glbx,.gltfx,.dta"
 
 export type AssetValidationResult = {
   ok: boolean
@@ -151,6 +151,32 @@ export function validateAssetFileInput(
   return res
 }
 
+function includesAsciiBytes(haystack: Uint8Array, needle: string): boolean {
+  const nLen = needle.length
+  if (nLen === 0 || haystack.length < nLen) return false
+  const first = needle.charCodeAt(0)
+  outer: for (let i = 0; i <= haystack.length - nLen; i += 1) {
+    if (haystack[i] !== first) continue
+    for (let j = 1; j < nLen; j += 1) {
+      if (haystack[i + j] !== needle.charCodeAt(j)) continue outer
+    }
+    return true
+  }
+  return false
+}
+
+function isValidFbxBytes(bytes: Uint8Array): boolean {
+  if (bytes.length >= 27 && startsWithAscii(bytes, "Kaydara FBX Binary  \0")) {
+    return true
+  }
+  const head = bytes.subarray(0, Math.min(bytes.length, 64 * 1024))
+  return (
+    (includesAsciiBytes(head, "; FBX") || includesAsciiBytes(head, "FBXHeaderExtension:")) &&
+    includesAsciiBytes(bytes, "Vertices:") &&
+    includesAsciiBytes(bytes, "PolygonVertexIndex:")
+  )
+}
+
 function validateAssetFileInputInner(
   file: { name: string; size: number },
   bytes: Uint8Array,
@@ -195,13 +221,21 @@ function validateAssetFileInputInner(
     }
   }
 
-  if (startsWithAscii(bytes, "Kaydara FBX Binary")) {
+  if (startsWithAscii(bytes, "Kaydara FBX Binary  \0")) {
+    if (!isValidFbxBytes(bytes)) {
+      return {
+        ok: false,
+        format: "fbx",
+        mimeType: "model/fbx",
+        warnings: [],
+        error: "损坏的二进制 FBX 文件：缺少完整文件头；请重新导出标准 FBX 7.x 或转换为 .glb 后上传。",
+      }
+    }
     return {
-      ok: false,
+      ok: true,
       format: "fbx",
-      mimeType: "application/octet-stream",
-      warnings: [],
-      error: "FBX 格式需先通过 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传。",
+      mimeType: "model/fbx",
+      warnings: ["FBX 已启用纯 Rust 网格直读；复杂动画/骨骼/专有材质建议导出 .glb 以获最佳保真度。"],
     }
   }
 
@@ -228,12 +262,20 @@ function validateAssetFileInputInner(
         error: "原始 .osgb 倾斜摄影格式暂不支持直接上传，请先使用 GISBox 转换为 3D Tiles (tileset.json) 后再上传。",
       }
     case "fbx":
+      if (!isValidFbxBytes(bytes)) {
+        return {
+          ok: false,
+          format: "fbx",
+          mimeType: "model/fbx",
+          warnings: [],
+          error: "无效的 .fbx 文件：仅支持标准 Kaydara FBX 7.x 二进制或含 Vertices/PolygonVertexIndex 的 ASCII FBX。",
+        }
+      }
       return {
-        ok: false,
+        ok: true,
         format: "fbx",
-        mimeType: "application/octet-stream",
-        warnings: [],
-        error: "FBX 格式需先通过 Blender / Maya / 3ds Max 导出为 .glb 或 .gltf 后再上传。",
+        mimeType: "model/fbx",
+        warnings: ["FBX 已启用纯 Rust 网格直读；复杂动画/骨骼/专有材质建议导出 .glb 以获最佳保真度。"],
       }
     case "rvt":
     case "dta":
@@ -483,6 +525,86 @@ function validateAssetFileInputInner(
         mimeType: ext === "geojson" ? "application/geo+json" : "application/json",
         warnings: [],
       }
+    }
+    case "shp": {
+      const validShp =
+        bytes.length >= 100 &&
+        ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) === 9994 &&
+        readUint32Le(bytes, 28) === 1000
+      if (!validShp) {
+        return {
+          ok: false,
+          format: "shp",
+          mimeType: "application/x-esri-shape",
+          warnings: [],
+          error: "无效的 .shp Shapefile 文件：缺少 ESRI 9994 文件头或版本 1000。",
+        }
+      }
+      return { ok: true, format: "shp", mimeType: "application/x-esri-shape", warnings: [] }
+    }
+    case "mvt":
+    case "pbf": {
+      const isGzip = bytes.length >= 10 && bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08
+      const head = textDecoder.decode(bytes.subarray(0, Math.min(bytes.length, 64))).trimStart().toLowerCase()
+      const looksHtml = head.startsWith("<html") || head.startsWith("<!doctype") || head.startsWith("<script")
+      if (bytes.length === 0 || (!isGzip && looksHtml)) {
+        return {
+          ok: false,
+          format: ext,
+          mimeType: "application/vnd.mapbox-vector-tile",
+          warnings: [],
+          error: `无效的 .${ext} 矢量瓦片文件。`,
+        }
+      }
+      return { ok: true, format: ext, mimeType: "application/vnd.mapbox-vector-tile", warnings: [] }
+    }
+    case "gml":
+    case "xml": {
+      const mimeType = ext === "gml" ? "application/gml+xml" : "application/xml"
+      const rawText = bytes.includes(0) ? null : decodeUtf8Strict(bytes)
+      const trimmed = rawText?.replace(/^\uFEFF/, "").trim() ?? ""
+      const lower = trimmed.toLowerCase()
+      const validXml =
+        trimmed.startsWith("<") &&
+        trimmed.endsWith(">") &&
+        (trimmed.includes("</") || trimmed.includes("/>")) &&
+        !lower.includes("<!entity") &&
+        !lower.includes("<!doctype") &&
+        !lower.includes("<script") &&
+        !lower.includes("javascript:")
+      if (!validXml) {
+        return {
+          ok: false,
+          format: ext,
+          mimeType,
+          warnings: [],
+          error: `无效的 .${ext} 矢量 XML/GML 文件。`,
+        }
+      }
+      return { ok: true, format: ext, mimeType, warnings: [] }
+    }
+    case "b3dm":
+    case "pnts":
+    case "i3dm":
+    case "cmpt": {
+      const minHeader = ext === "i3dm" ? 32 : ext === "cmpt" ? 16 : 28
+      const mimeType = `application/x-3dtiles-${ext}`
+      const validTile =
+        bytes.length >= minHeader &&
+        startsWithAscii(bytes, ext) &&
+        readUint32Le(bytes, 4) === 1 &&
+        readUint32Le(bytes, 8) >= minHeader &&
+        readUint32Le(bytes, 8) <= bytes.length
+      if (!validTile) {
+        return {
+          ok: false,
+          format: ext,
+          mimeType,
+          warnings: [],
+          error: `无效的 .${ext} 3D Tiles 瓦片：缺少 ${ext} v1 文件头或长度不合法。`,
+        }
+      }
+      return { ok: true, format: ext, mimeType, warnings: [] }
     }
     case "3dl":
     case "cube": {

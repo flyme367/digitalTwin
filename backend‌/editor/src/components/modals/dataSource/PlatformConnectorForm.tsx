@@ -19,15 +19,9 @@ import {
   type ConnectorFormProps,
 } from "./types"
 
-type PlatformKind = "shanhaibi-manager" | "washi-iot" | "banban-lowcode"
+type PlatformKind = "shanhaibi-manager"
 
-function resolvePlatformKind(connectorType: string): PlatformKind {
-  const bare = String(connectorType || "")
-    .trim()
-    .toLowerCase()
-    .replace(/^connectors_/, "")
-  if (bare === "washi-iot" || bare === "wakestone") return "washi-iot"
-  if (bare === "banban-lowcode" || bare === "nocode-data") return "banban-lowcode"
+function resolvePlatformKind(_connectorType: string): PlatformKind {
   return "shanhaibi-manager"
 }
 
@@ -52,28 +46,6 @@ const PLATFORM_DEFAULTS: Record<
     defaultAuthMethod: "appKeyToken",
     defaultMethod: "POST",
   },
-  "washi-iot": {
-    endpointPlaceholder: "https://iot.example.com",
-    defaultApiPath: "/api/points",
-    apiPathPresets: [
-      { label: "实时测点 (/api/points)", path: "/api/points" },
-      { label: "设备状态 (/api/v1/devices/telemetry)", path: "/api/v1/devices/telemetry" },
-      { label: "自定义路径", path: "" },
-    ],
-    defaultAuthMethod: "bearer",
-    defaultMethod: "GET",
-  },
-  "banban-lowcode": {
-    endpointPlaceholder: "https://lowcode.example.com",
-    defaultApiPath: "/api/view",
-    apiPathPresets: [
-      { label: "视图数据 (/api/view)", path: "/api/view" },
-      { label: "表单记录 (/api/v1/forms/records)", path: "/api/v1/forms/records" },
-      { label: "自定义路径", path: "" },
-    ],
-    defaultAuthMethod: "bearer",
-    defaultMethod: "POST",
-  },
 }
 
 export function buildPlatformConfigSignature(source: DataSourceDef): string {
@@ -88,10 +60,6 @@ export function buildPlatformConfigSignature(source: DataSourceDef): string {
     appKey: String(cfg.appKey ?? "").trim(),
     token: String(cfg.token ?? ""),
     datasetId: String(cfg.datasetId ?? "").trim(),
-    tenantId: String(cfg.tenantId ?? "").trim(),
-    deviceIds: String(cfg.deviceIds ?? "").trim(),
-    appId: String(cfg.appId ?? "").trim(),
-    viewId: String(cfg.viewId ?? "").trim(),
     timeoutMs: String(cfg.timeoutMs ?? "15000").trim(),
   })
 }
@@ -513,64 +481,6 @@ export function PlatformConnectorForm({
               className="h-8 rounded-[2px] text-xs"
             />
           </div>
-        ) : null}
-
-        {platformKind === "washi-iot" ? (
-          <>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="platform-tenant-id" className="text-xs">
-                租户 ID
-              </Label>
-              <Input
-                id="platform-tenant-id"
-                value={String(cfg.tenantId ?? "")}
-                onChange={(e) => updateConfig({ tenantId: e.target.value })}
-                placeholder="请输入租户 ID"
-                className="h-8 rounded-[2px] text-xs"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="platform-device-ids" className="text-xs">
-                设备 ID (逗号分隔)
-              </Label>
-              <Input
-                id="platform-device-ids"
-                value={String(cfg.deviceIds ?? "")}
-                onChange={(e) => updateConfig({ deviceIds: e.target.value })}
-                placeholder="dev-01,dev-02"
-                className="h-8 rounded-[2px] text-xs"
-              />
-            </div>
-          </>
-        ) : null}
-
-        {platformKind === "banban-lowcode" ? (
-          <>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="platform-app-id" className="text-xs">
-                应用 ID
-              </Label>
-              <Input
-                id="platform-app-id"
-                value={String(cfg.appId ?? "")}
-                onChange={(e) => updateConfig({ appId: e.target.value })}
-                placeholder="请输入应用 ID"
-                className="h-8 rounded-[2px] text-xs"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="platform-view-id" className="text-xs">
-                视图 ID
-              </Label>
-              <Input
-                id="platform-view-id"
-                value={String(cfg.viewId ?? "")}
-                onChange={(e) => updateConfig({ viewId: e.target.value })}
-                placeholder="请输入表单/流程视图 ID"
-                className="h-8 rounded-[2px] text-xs"
-              />
-            </div>
-          </>
         ) : null}
 
         <div className="flex flex-col gap-1">

@@ -480,6 +480,7 @@ pub fn spawn_flyline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 emissive_bound: emissive_tex.is_some() || clean_emissive_url.is_none(),
                 repeat_u: true,
                 repeat_v: true,
+                ..PendingPlottingMaterialTextures::default()
             });
         }
         apply_shadow_flags(&mut ecmd, ctx.node, true);
@@ -1044,6 +1045,7 @@ pub fn spawn_fence_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 emissive_bound: emissive_tex.is_some(),
                 repeat_u: true,
                 repeat_v: true,
+                ..PendingPlottingMaterialTextures::default()
             });
         }
         apply_shadow_flags(&mut ecmd, ctx.node, true);
@@ -1175,6 +1177,7 @@ pub fn spawn_fence_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                     emissive_bound: false,
                     repeat_u: true,
                     repeat_v: true,
+                    ..PendingPlottingMaterialTextures::default()
                 });
             }
             apply_shadow_flags(&mut ecmd, ctx.node, true);

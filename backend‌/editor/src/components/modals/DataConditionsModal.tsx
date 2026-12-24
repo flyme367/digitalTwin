@@ -40,6 +40,7 @@ import {
   mapConditionSelector,
   parseCsvTextLocal,
   parsePayloadToTables,
+  validateDataConditionDef,
   type ExtendedDataConditionRule,
   type ResolvedTable,
 } from "@/lib/dataEngine"
@@ -815,6 +816,15 @@ export function DataConditionsBody({
       name: cond.name.trim() || `条件${idx + 1}`,
       folder: cond.folder?.trim() ?? "",
     }))
+    // DEF-DATA-19: validate every condition before saving so empty-field/empty-group rules cannot slip through.
+    for (const cond of normalized) {
+      const check = validateDataConditionDef(cond)
+      if (!check.ok) {
+        setActiveId(cond.id)
+        setAlertError(`条件「${cond.name}」配置不完整：${check.error}`)
+        return
+      }
+    }
     setAlertError(null)
     onSave(normalized, folders)
     if (typeof window !== "undefined") {
@@ -1338,13 +1348,11 @@ export function DataConditionsBody({
                                       position="popper"
                                       className="z-[72] border border-border bg-secondary text-foreground shadow-md"
                                     >
-                                      {srcId === "$current" ? (
-                                        <SelectGroup>
-                                          <SelectItem value="$current" className="text-xs">
-                                            当前组件数据
-                                          </SelectItem>
-                                        </SelectGroup>
-                                      ) : null}
+                                      <SelectGroup>
+                                        <SelectItem value="$current" className="text-xs">
+                                          当前组件数据
+                                        </SelectItem>
+                                      </SelectGroup>
                                       {dataSources.map((ds) => {
                                         const tables = resolvedTablesBySourceId.get(ds.id) ?? []
                                         if (tables.length > 0) {

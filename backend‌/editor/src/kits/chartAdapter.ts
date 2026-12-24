@@ -9,6 +9,7 @@ import { applyUniversalRowFilter, type DataFilterConfig, type Row as EngineRow }
 import type { WidgetKind } from "@/vendor/data-wind/data/editor"
 import { histogramBins } from "@/vendor/data-wind/data/histogram"
 import type { ReferenceKitWidget } from "./types"
+import { parseCssPaint, rgbaToHexa } from "@/lib/cssPaint"
 
 type ChartRow = Parameters<typeof boxPlotRows>[0][number]
 
@@ -27,6 +28,7 @@ export interface KitGradientStop {
 export interface KitGradientSpec {
   angle: number
   colors: KitGradientStop[]
+  radial?: boolean
 }
 
 export interface KitTextFontSpec {
@@ -223,6 +225,15 @@ export function kitColorRgba(value: unknown): RgbaColor | undefined {
   if (!raw || raw.toLowerCase() === "transparent" || raw.toLowerCase() === "none") {
     return { r: 0, g: 0, b: 0, a: 0 }
   }
+  const lower = raw.toLowerCase()
+  if (lower.startsWith("linear-gradient(") || lower.startsWith("radial-gradient(")) {
+    const parsed = parseCssPaint(raw)
+    if (parsed && (parsed.kind === "linear" || parsed.kind === "radial") && parsed.stops.length > 0) {
+      const visible = parsed.stops.find((s) => s.rgba.a > 0) ?? parsed.stops[0]!
+      return { r: visible.rgba.r, g: visible.rgba.g, b: visible.rgba.b, a: visible.rgba.a }
+    }
+    return undefined
+  }
   if (raw.startsWith("#")) {
     const hex = raw.slice(1)
     if (/^[0-9a-f]{3}$/i.test(hex)) {
@@ -314,7 +325,7 @@ export function kitColorCss(value: unknown, fallback?: string): string | undefin
   return `rgba(${rgba.r}, ${rgba.g}, ${rgba.b}, ${Number(rgba.a.toFixed(3))})`
 }
 
-/** Parse shanhaibi `{ angle, colors: [{ color, position }] }` or plain color into gradient stops. */
+/** Parse shanhaibi `{ angle, colors: [{ color, position }] }`, CSS gradient, or plain color into gradient stops. */
 export function kitGradient(value: unknown): KitGradientSpec | undefined {
   if (Array.isArray(value)) {
     for (const entry of value) {
@@ -322,6 +333,19 @@ export function kitGradient(value: unknown): KitGradientSpec | undefined {
       if (parsed) return parsed
     }
     return undefined
+  }
+  if (typeof value === "string") {
+    const parsedCss = parseCssPaint(value)
+    if (parsedCss && (parsedCss.kind === "linear" || parsedCss.kind === "radial")) {
+      return {
+        angle: parsedCss.kind === "linear" ? parsedCss.angleDeg : 180,
+        radial: parsedCss.kind === "radial",
+        colors: parsedCss.stops.map((s) => ({
+          color: rgbaToHexa(s.rgba),
+          position: s.position,
+        })),
+      }
+    }
   }
   const rec = kitRecord(value)
   if (rec && Array.isArray(rec.colors) && rec.colors.length > 0) {
@@ -342,6 +366,7 @@ export function kitGradient(value: unknown): KitGradientSpec | undefined {
     if (rawStops.length === 0) return undefined
     return {
       angle: kitNumber(rec.angle, 180),
+      radial: rec.radial === true || rec.type === "radial",
       colors: rawStops,
     }
   }
@@ -698,6 +723,9 @@ function mapSpecialRows(
   valueKeys: string[],
   fieldMeta: { uid: string; alias: string; type: string }[],
 ): { rows: ChartRow[]; seriesLabels?: string[]; extra?: Record<string, unknown> } {
+  if (rawRows.length === 0) {
+    return { rows: [] }
+  }
   switch (widgetType) {
     case "widget.echarts.histogram": {
       const valKey = valueKeys[0] ?? Object.keys(rawRows[0] ?? {})[0] ?? "f_title"
@@ -1023,16 +1051,33 @@ export function filteredKitRows(
       conditionId: kitString(opts["filter-condition-select"]),
     }
   } else if (filterMode === "direct-judge") {
+    const rawTbl = kitString(opts["filter-table"]).trim()
+    const sep = rawTbl.includes("::") ? "::" : rawTbl.includes(":") ? ":" : ""
+    const sepIdx = sep ? rawTbl.indexOf(sep) : -1
+    const directSourceId =
+      sepIdx > 0 ? rawTbl.slice(0, sepIdx).trim() : rawTbl && rawTbl !== "$current" ? rawTbl : undefined
+    const directTableId = sepIdx > 0 ? rawTbl.slice(sepIdx + sep.length).trim() : undefined
     spec = {
       enabled: true,
       mode: "direct",
+      directSourceId,
+      directTableId,
       directField: kitString(opts["filter-table-field"]).trim(),
       directOperator: kitString(opts["filter-table-field-condition"], "eq"),
       directValue: kitString(opts["filter-table-field-value"]),
     }
   }
   if (!spec) return rawRows
-  return applyUniversalRowFilter(rawRows as EngineRow[], spec, conditionCtx) as Record<string, unknown>[]
+  const extCtx = conditionCtx as (KitConditionContext & {
+    dataSources?: readonly import("@/lib/api").DataSourceDef[]
+    resolvedTablesBySourceId?: ReadonlyMap<string, import("@/lib/data/tableParser").ResolvedTable[]>
+  }) | undefined
+  return applyUniversalRowFilter(rawRows as EngineRow[], spec, conditionCtx, undefined, {
+    primarySourceId: kitString(opts.__dt_public_source_id) || undefined,
+    primaryTableId: kitString(opts.__dt_public_table_id) || undefined,
+    dataSources: extCtx?.dataSources,
+    resolvedTablesBySourceId: extCtx?.resolvedTablesBySourceId,
+  }) as Record<string, unknown>[]
 }
 
 /**
@@ -1050,8 +1095,16 @@ export function kitWidgetToChartState(
   const opts = kitRecord(source.options) ?? {}
   const { categoryKeys, valueKeys, fieldMeta } = getFieldKeys(source)
 
+  const unfilteredRows = kitRows(source)
   let rawRows = filteredKitRows(source, conditionCtx)
-  if (rawRows.length === 0) {
+  const hasActiveFilter =
+    Boolean(kitRecord(opts["filter-condition"])?.groups) ||
+    (Boolean(opts.filter) &&
+      typeof opts["filter-condition"] === "string" &&
+      opts["filter-condition"] !== "no-condition")
+  // DEF-BOARD-42: when an active filter eliminates all rows (or rows existed before filtering),
+  // keep `rawRows = []` instead of reviving fake sample rows from `fallbackChartRows`.
+  if (rawRows.length === 0 && !hasActiveFilter && unfilteredRows.length === 0) {
     rawRows = fallbackChartRows(widgetType)
   }
 

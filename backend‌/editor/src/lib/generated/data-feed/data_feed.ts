@@ -3,6 +3,11 @@
 
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
+export { ColumnEncodingKind } from './column-encoding-kind.js';
+export { ColumnarColumn, ColumnarColumnT } from './columnar-column.js';
+export { ColumnarTableFrame, ColumnarTableFrameT } from './columnar-table-frame.js';
+export { ControlActionAck, ControlActionAckT } from './control-action-ack.js';
+export { ControlActionRequest, ControlActionRequestT } from './control-action-request.js';
 export { DataFeedEnvelope, DataFeedEnvelopeT } from './data-feed-envelope.js';
 export { DataFeedKind } from './data-feed-kind.js';
 export { DataHeader, DataHeaderT } from './data-header.js';
@@ -29,5 +34,21 @@ export { DbQueryMode } from './db-query-mode.js';
 export { DbQueryRequest, DbQueryRequestT } from './db-query-request.js';
 export { DbQueryResponse, DbQueryResponseT } from './db-query-response.js';
 export { DbTableInfo, DbTableInfoT } from './db-table-info.js';
+export { PublicationSyncNotice, PublicationSyncNoticeT } from './publication-sync-notice.js';
+export { RealtimeHeartbeat, RealtimeHeartbeatT } from './realtime-heartbeat.js';
+export { RealtimeHello, RealtimeHelloT } from './realtime-hello.js';
+export { RealtimeParamPair, RealtimeParamPairT } from './realtime-param-pair.js';
+export { RealtimeSubscribe, RealtimeSubscribeT } from './realtime-subscribe.js';
+export { RealtimeUnsubscribe, RealtimeUnsubscribeT } from './realtime-unsubscribe.js';
+export { RealtimeWelcome, RealtimeWelcomeT } from './realtime-welcome.js';
+export { RemoteRoomFrame, RemoteRoomFrameT } from './remote-room-frame.js';
+export { SourceSeqCursor, SourceSeqCursorT } from './source-seq-cursor.js';
+export { SymbolDictionaryFrame, SymbolDictionaryFrameT } from './symbol-dictionary-frame.js';
+export { SymbolEntry, SymbolEntryT } from './symbol-entry.js';
+export { SymbolKind } from './symbol-kind.js';
+export { TablePatchMode } from './table-patch-mode.js';
+export { TwinMetricSample, TwinMetricSampleT } from './twin-metric-sample.js';
+export { TwinPoseSample, TwinPoseSampleT } from './twin-pose-sample.js';
+export { TwinTelemetryFrame, TwinTelemetryFrameT } from './twin-telemetry-frame.js';
 export { WebhookPollRequest, WebhookPollRequestT } from './webhook-poll-request.js';
 export { WebhookPollResponse, WebhookPollResponseT } from './webhook-poll-response.js';

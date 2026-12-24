@@ -147,6 +147,7 @@ export interface KitLayerMeta {
   selected?: boolean
   popupOpen?: boolean
   closeOnOutside?: boolean
+  collapsedNodeKeys?: string[]
   interactionsByState?: Record<string, InteractionRule[]>
   zIndex?: number
 }
@@ -160,6 +161,7 @@ export interface KitRuntimeOverrides {
   pageByLayerId?: Record<string, number>
   selectedByLayerId?: Record<string, boolean>
   popupOpenByLayerId?: Record<string, boolean>
+  collapsedTreeKeysByLayerId?: Record<string, string[]>
   optionsByLayerId?: Record<string, Record<string, unknown>>
   privateDataByLayerId?: Record<string, Record<string, unknown>>
 }

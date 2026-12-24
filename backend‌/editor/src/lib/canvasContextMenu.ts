@@ -272,12 +272,6 @@ export function buildCopiedBoardLayers(opts: {
 
   const parents = resolveLayerParents(mutableSource)
   const expandedIdSet = new Set(expanded.map((layer) => layer.id))
-  const kitUidMap = new Map<string, string>()
-  for (const src of expanded) {
-    if (src.kit?.sourceUid && !kitUidMap.has(src.kit.sourceUid)) {
-      kitUidMap.set(src.kit.sourceUid, generateId())
-    }
-  }
 
   const trimmedCustom = targetIds.length === 1 ? customName?.trim() : undefined
   const clonedRootIds: string[] = []
@@ -299,34 +293,10 @@ export function buildCopiedBoardLayers(opts: {
         ? undefined
         : layer.parentId
 
-    let nextKit = layer.kit
-    if (nextKit) {
-      const remappedSourceUid = nextKit.sourceUid
-        ? (kitUidMap.get(nextKit.sourceUid) ?? nextKit.sourceUid)
-        : undefined
-      const remappedParentUid = nextKit.parentUid
-        ? kitUidMap.get(nextKit.parentUid) ?? (isSameBoard ? nextKit.parentUid : undefined)
-        : undefined
-      nextKit = {
-        ...nextKit,
-        ...(remappedSourceUid ? { sourceUid: remappedSourceUid } : {}),
-        parentUid: remappedParentUid,
-        ...(nextKit.source
-          ? {
-              source: {
-                ...nextKit.source,
-                ...(remappedSourceUid ? { uid: remappedSourceUid } : {}),
-              },
-            }
-          : {}),
-      }
-    }
-
     const updated: EditableLayer = {
       ...layer,
       parentId: nextParentId,
       ...(!isSameBoard ? { groupId: undefined, groupName: undefined, groupStack: undefined } : {}),
-      ...(nextKit ? { kit: nextKit } : {}),
     }
     return nextName !== undefined &&
       (isCustomRenamed || (Boolean(src.name?.trim()) && nextName !== src.name))

@@ -630,14 +630,20 @@ export class LuaExtensionBridge {
     })
   }
 
-  public dispatchElementEvent(targetId: string, eventName: string, payload?: unknown): void {
-    if (this.disposed || !targetId || !eventName) return
-    if (!this.hasSubscriber(targetId, eventName)) return
+  public dispatchElementEvent(targetId: string, eventName: string, payload?: unknown): boolean {
+    if (this.disposed || !targetId || !eventName) return false
+    if (!this.hasSubscriber(targetId, eventName)) return false
     this.sendInternalEvent(targetId, "__shb_element_event__", {
       targetId,
       eventName,
       payload: payload ?? {},
     })
+    return true
+  }
+
+  public hasElementListener(targetId: string, eventName: string): boolean {
+    if (this.disposed || !targetId || !eventName) return false
+    return this.hasSubscriber(targetId, eventName)
   }
 
   public dispatchExternalMessage(

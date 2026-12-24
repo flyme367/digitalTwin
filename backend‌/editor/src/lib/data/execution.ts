@@ -8,15 +8,13 @@ import {
   type DbKindType,
   type DbQueryModeType,
 } from "@/lib/dataFeedWire"
-import {
-  dataDbApi,
-  dataParseApi,
-  dataWebhookApi,
-  type ConnectionHistoryEntry,
-  type DataProxyRequest,
-  type DataSourceDef,
-  type DataTableDef,
-  type ProjectParamItem,
+import { dataDbApi, dataParseApi, dataWebhookApi } from "@/lib/dataFeedApi"
+import type {
+  ConnectionHistoryEntry,
+  DataProxyRequest,
+  DataSourceDef,
+  DataTableDef,
+  ProjectParamItem,
 } from "@/lib/api"
 import {
   applyApiSigning,
@@ -31,6 +29,7 @@ import {
   tryParseJson,
   type PmScriptContext,
 } from "@/lib/data/authCrypto"
+import { findNonAsciiHeaderWarnings } from "@/lib/data/pmCryptoShim"
 import {
   getConnectorMeta,
   isHttpSqlConnectorType,
@@ -48,12 +47,14 @@ import {
   normalizePayloadRows,
   parseCsvTextLocal,
   parsePayloadToTables,
+  resolveStaticSourceTables,
   type ResolvedTable,
   type Row,
 } from "@/lib/data/tableParser"
 import {
   AsyncSemaphore,
   applyStreamRowsMode,
+  decodeCsvBytesWithEncoding,
   detectExcelFormat,
   normalizeRequestConcurrency,
   resolveStreamMaxRows,
@@ -72,11 +73,30 @@ function asRecord(value: unknown): Row {
 
 class HttpStatusError extends Error {
   status: number
-  constructor(status: number, message?: string) {
+  rawText?: string
+  rawPayload?: unknown
+  constructor(status: number, message?: string, rawText?: string, rawPayload?: unknown) {
     super(message ?? `HTTP ${status} 请求失败`)
     this.name = "HttpStatusError"
     this.status = status
+    this.rawText = rawText
+    this.rawPayload = rawPayload
   }
+}
+
+function buildHttpStatusError(status: number, rawText?: string, rawPayload?: unknown): HttpStatusError {
+  let detail = ""
+  if (isPlainRecord(rawPayload)) {
+    const errField = rawPayload.error ?? rawPayload.message ?? rawPayload.msg ?? rawPayload.detail
+    if (typeof errField === "string" && errField.trim()) {
+      detail = errField.trim()
+    }
+  }
+  if (!detail && typeof rawText === "string" && rawText.trim()) {
+    detail = rawText.trim().slice(0, 240)
+  }
+  const message = detail ? `HTTP ${status} 请求失败: ${detail}` : `HTTP ${status} 请求失败`
+  return new HttpStatusError(status, message, rawText, rawPayload)
 }
 
 export type DataSourceExecutionResult = {
@@ -447,14 +467,22 @@ function buildDbConnectPayload(
       ? extractBinaryBytesFromConfig(cfg, ["sqliteBytes", "contentBytes"], ["sqliteBase64", "contentBase64"])
       : undefined
   const token = typeof cfg.token === "string" ? interpolateVariables(cfg.token, vars) : undefined
+  const influxVersion = typeof cfg.influxVersion === "string" ? cfg.influxVersion.trim() : undefined
+  const isInfluxV1 = kind === "influxdb" && influxVersion === "InfluxDB 1"
   const authMode: DbAuthModeType =
     kind === "sqlite"
       ? "none"
-      : kind === "influxdb" || token
-        ? "token"
-        : kind === "mongodb" && !cfg.username && !cfg.password
-          ? "none"
-          : "password"
+      : isInfluxV1
+        ? cfg.username || cfg.password
+          ? "password"
+          : token
+            ? "token"
+            : "none"
+        : kind === "influxdb" || token
+          ? "token"
+          : kind === "mongodb" && !cfg.username && !cfg.password
+            ? "none"
+            : "password"
   const explicitServerVersion =
     typeof cfg.serverVersion === "string" && cfg.serverVersion.trim()
       ? cfg.serverVersion.trim()
@@ -469,7 +497,20 @@ function buildDbConnectPayload(
       ? connector
       : explicitServerVersion
   const rawSchema = typeof cfg.schema === "string" ? interpolateVariables(cfg.schema, vars).trim() : ""
-  const schema = rawSchema || (kind === "postgres" && cfg.schema === undefined ? "public" : "")
+  const mongoAuthSource =
+    kind === "mongodb" && typeof cfg.authSource === "string"
+      ? interpolateVariables(cfg.authSource, vars).trim()
+      : ""
+  const influxRangeStart =
+    kind === "influxdb" && typeof cfg.rangeStart === "string"
+      ? interpolateVariables(cfg.rangeStart, vars).trim()
+      : ""
+  const schema =
+    kind === "mongodb"
+      ? mongoAuthSource || rawSchema
+      : kind === "influxdb"
+        ? influxRangeStart || rawSchema
+        : rawSchema || (kind === "postgres" && cfg.schema === undefined ? "public" : "")
 
   return {
     kind,
@@ -489,7 +530,7 @@ function buildDbConnectPayload(
     trustServerCertificate: Boolean(cfg.trustServerCertificate),
     serverVersion: wireFlavor,
     deployment: typeof cfg.deployment === "string" ? cfg.deployment : undefined,
-    influxVersion: typeof cfg.influxVersion === "string" ? cfg.influxVersion : undefined,
+    influxVersion,
     org: typeof cfg.org === "string" ? interpolateVariables(cfg.org, vars) : undefined,
     token,
     authMode,
@@ -713,14 +754,43 @@ export function assertReadOnlyHttpSql(rawSql: string): void {
     "PG_SLEEP",
     "WAITFOR",
     "URL",
+    "URLCLUSTER",
     "REMOTE",
     "REMOTE_SECURE",
+    "REMOTESECURE",
+    "CLUSTER",
+    "CLUSTERALLREPLICAS",
     "FILE",
+    "FILECLUSTER",
     "HDFS",
+    "HDFSCLUSTER",
     "S3",
+    "S3CLUSTER",
+    "GCS",
     "JDBC",
+    "ODBC",
     "MYSQL",
     "POSTGRESQL",
+    "AZUREBLOBSTORAGE",
+    "AZUREBLOBSTORAGECLUSTER",
+    "INPUT",
+    "EXECUTABLE",
+    "EXECUTABLEPOOL",
+    "DICTIONARY",
+    "COSN",
+    "OSS",
+    "HIVE",
+    "ICEBERG",
+    "ICEBERGS3",
+    "ICEBERGAZURE",
+    "ICEBERGHDFS",
+    "DELTALAKE",
+    "DELTALAKES3",
+    "HUDI",
+    "PAIMON",
+    "MONGODB",
+    "REDIS",
+    "SQLITE",
   ])
 
   for (let idx = 0; idx < tokens.length; idx += 1) {
@@ -1017,7 +1087,7 @@ async function runClickHouseHttpSql(
       isPlainRecord(res.data) && typeof res.data.exception === "string"
         ? res.data.exception
         : res.rawText.trim() || `ClickHouse HTTP ${res.status} 请求失败`
-    throw new HttpStatusError(res.status, errDetail)
+    throw new HttpStatusError(res.status, errDetail, res.rawText, res.data)
   }
   const table = parseClickHouseResponse(res.data, res.rawText, tableName)
   return { table, rawPayload: res.data, rawText: res.rawText, status: res.status }
@@ -1073,7 +1143,7 @@ async function runTdengineRestSql(
       isPlainRecord(res.data) && typeof res.data.desc === "string"
         ? res.data.desc
         : res.rawText.trim() || `TDengine HTTP ${res.status} 请求失败`
-    throw new HttpStatusError(res.status, errDetail)
+    throw new HttpStatusError(res.status, errDetail, res.rawText, res.data)
   }
   const table = parseTdengineResponse(res.data, res.rawText, tableName)
   return { table, rawPayload: res.data, rawText: res.rawText, status: res.status }
@@ -1162,20 +1232,6 @@ function buildPlatformHttpRequest(
     const datasetId =
       typeof cfg.datasetId === "string" ? interpolateVariables(cfg.datasetId, vars, projectParamMap).trim() : ""
     if (datasetId) payloadFields.datasetId = datasetId
-  } else if (bare === "washi-iot" || bare === "wakestone") {
-    const tenantId =
-      typeof cfg.tenantId === "string" ? interpolateVariables(cfg.tenantId, vars, projectParamMap).trim() : ""
-    const deviceIds =
-      typeof cfg.deviceIds === "string" ? interpolateVariables(cfg.deviceIds, vars, projectParamMap).trim() : ""
-    if (tenantId) payloadFields.tenantId = tenantId
-    if (deviceIds) payloadFields.deviceIds = deviceIds
-  } else if (bare === "banban-lowcode" || bare === "nocode-data") {
-    const appId =
-      typeof cfg.appId === "string" ? interpolateVariables(cfg.appId, vars, projectParamMap).trim() : ""
-    const viewId =
-      typeof cfg.viewId === "string" ? interpolateVariables(cfg.viewId, vars, projectParamMap).trim() : ""
-    if (appId) payloadFields.appId = appId
-    if (viewId) payloadFields.viewId = viewId
   }
 
   let body: unknown = undefined
@@ -1638,6 +1694,10 @@ export async function executeDataSource(
         query: signedQuery,
         body: preparedBody.body,
       })
+      const headerWarnings = findNonAsciiHeaderWarnings(resolvedAuth.headers)
+      for (const w of headerWarnings) {
+        logs.push(`[warn] ${w}`)
+      }
 
       let payload: unknown
       let rawText = ""
@@ -1658,7 +1718,7 @@ export async function executeDataSource(
           context.signal,
         )
         if (res.status >= 400) {
-          throw new HttpStatusError(res.status)
+          throw buildHttpStatusError(res.status, res.rawText, res.data)
         }
         payload = res.data
         rawText = res.rawText
@@ -1726,6 +1786,7 @@ export async function executeDataSource(
         status,
         elapsedMs: Date.now() - started,
         logs,
+        ...(headerWarnings.length > 0 ? { warnings: headerWarnings } : {}),
         updatedAt: new Date().toISOString(),
       }
     }
@@ -1738,6 +1799,16 @@ export async function executeDataSource(
       const delimiter = typeof cfg.delimiter === "string" && cfg.delimiter ? cfg.delimiter : ","
       const sheetName = typeof cfg.sheetName === "string" && cfg.sheetName ? cfg.sheetName : undefined
       const headerRow = cfg.headerRow !== false
+      const csvEncoding =
+        typeof cfg.encoding === "string" && cfg.encoding.trim()
+          ? cfg.encoding.trim().toLowerCase()
+          : "utf-8"
+      const isGbkCsv =
+        connector === "csv" &&
+        (csvEncoding === "gbk" ||
+          csvEncoding === "gb18030" ||
+          csvEncoding === "gb2312" ||
+          csvEncoding === "cp936")
       const filename = typeof cfg.filename === "string" ? cfg.filename : undefined
       const rawEndpoint =
         typeof source.endpoint === "string"
@@ -1750,8 +1821,10 @@ export async function executeDataSource(
       if (contentBytes && (contentBytes.byteLength > 0 || connector === "csv")) {
         let csvValidatedText: string | undefined
         if (connector === "csv") {
-          const utf8Check = validateCsvUtf8Bytes(contentBytes)
-          if (!utf8Check.ok) {
+          const decodedCheck = isGbkCsv
+            ? decodeCsvBytesWithEncoding(contentBytes, csvEncoding)
+            : validateCsvUtf8Bytes(contentBytes)
+          if (!decodedCheck.ok) {
             return {
               sourceId: source.id,
               tables: [],
@@ -1759,11 +1832,11 @@ export async function executeDataSource(
               rawText: "",
               elapsedMs: Date.now() - started,
               logs,
-              error: utf8Check.error,
+              error: decodedCheck.error,
               updatedAt: new Date().toISOString(),
             }
           }
-          csvValidatedText = utf8Check.text
+          csvValidatedText = decodedCheck.text
         }
         const excelFormat = connector === "excel" ? detectExcelFormat(filename, contentBytes) : "csv"
         try {
@@ -1771,7 +1844,9 @@ export async function executeDataSource(
             {
               format: excelFormat,
               filename,
-              contentBytes,
+              ...(isGbkCsv && csvValidatedText !== undefined
+                ? { contentText: csvValidatedText }
+                : { contentBytes }),
               delimiter,
               sheetName,
               headerRow,
@@ -1799,8 +1874,10 @@ export async function executeDataSource(
         const decodedBytes = !contentText && contentBase64 ? base64ToBytes(contentBase64) : undefined
         let csvValidatedText = contentText
         if (connector === "csv" && decodedBytes && decodedBytes.byteLength > 0) {
-          const utf8Check = validateCsvUtf8Bytes(decodedBytes)
-          if (!utf8Check.ok) {
+          const decodedCheck = isGbkCsv
+            ? decodeCsvBytesWithEncoding(decodedBytes, csvEncoding)
+            : validateCsvUtf8Bytes(decodedBytes)
+          if (!decodedCheck.ok) {
             return {
               sourceId: source.id,
               tables: [],
@@ -1808,11 +1885,11 @@ export async function executeDataSource(
               rawText: "",
               elapsedMs: Date.now() - started,
               logs,
-              error: utf8Check.error,
+              error: decodedCheck.error,
               updatedAt: new Date().toISOString(),
             }
           }
-          csvValidatedText = utf8Check.text
+          csvValidatedText = decodedCheck.text
         }
         const excelFormat =
           connector === "excel" ? detectExcelFormat(filename, decodedBytes) : "csv"
@@ -1821,8 +1898,12 @@ export async function executeDataSource(
             {
               format: excelFormat,
               filename,
-              ...(contentText ? { contentText } : {}),
-              ...(contentBase64 ? { contentBase64 } : {}),
+              ...(isGbkCsv && csvValidatedText
+                ? { contentText: csvValidatedText }
+                : {
+                    ...(contentText ? { contentText } : {}),
+                    ...(contentBase64 ? { contentBase64 } : {}),
+                  }),
               delimiter,
               sheetName,
               headerRow,
@@ -1859,12 +1940,19 @@ export async function executeDataSource(
                 )).wireAuth)
               : undefined,
             timeoutMs: 15_000,
-            parseFormat: connector === "csv" ? "csv" : "json",
+            parseFormat:
+              connector === "csv"
+                ? "csv"
+                : connector === "excel"
+                  ? /\.xls(?:$|[?#])/i.test(rawEndpoint)
+                    ? "xls"
+                    : "xlsx"
+                  : "json",
           },
           context.signal,
         )
         if (res.status >= 400) {
-          throw new HttpStatusError(res.status)
+          throw buildHttpStatusError(res.status, res.rawText, res.data)
         }
         rawTextOut = res.rawText
         if (connector === "csv") {
@@ -1879,6 +1967,22 @@ export async function executeDataSource(
           payload = res.data
         }
       } else {
+        const hasPopulatedInlineTables = Boolean(
+          source.tables?.some((t) => Array.isArray(t.rows) && t.rows.length > 0),
+        )
+        if (hasPopulatedInlineTables) {
+          const inlineTables = resolveStaticSourceTables(source)
+          const rawJson = source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? [])
+          return {
+            sourceId: source.id,
+            tables: inlineTables,
+            rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+            rawText: rawJson,
+            elapsedMs: Date.now() - started,
+            logs,
+            updatedAt: new Date().toISOString(),
+          }
+        }
         const sample = source.sampleJson || "[]"
         const trimmed = sample.trim()
         rawTextOut = sample
@@ -1974,7 +2078,7 @@ export async function executeDataSource(
           context.signal,
         )
         if (res.status >= 400) {
-          throw new HttpStatusError(res.status)
+          throw buildHttpStatusError(res.status, res.rawText, res.data)
         }
         if (res.data !== undefined && res.data !== null && typeof res.data === "object") {
           const tables = parsePayloadToTables(res.data, source)
@@ -2016,6 +2120,23 @@ export async function executeDataSource(
         }
       }
 
+      if (
+        !(typeof cfg.rawText === "string" && cfg.rawText.trim()) &&
+        source.tables &&
+        (source.tables.length > 1 || !(typeof source.sampleJson === "string" && source.sampleJson.trim())) &&
+        source.tables.some((t) => Array.isArray(t.rows) && t.rows.length > 0)
+      ) {
+        const inlineTables = resolveStaticSourceTables(source)
+        return {
+          sourceId: source.id,
+          tables: inlineTables,
+          rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+          rawText: source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? []),
+          elapsedMs: Date.now() - started,
+          logs,
+          updatedAt: new Date().toISOString(),
+        }
+      }
       const rawText =
         typeof cfg.rawText === "string" && cfg.rawText.trim()
           ? cfg.rawText
@@ -2116,7 +2237,7 @@ export async function executeDataSource(
             if (isSocketIo) {
               if (tables.length > 0) {
                 for (const tbl of tables) {
-                  const evName = tbl.eventName || tbl.name || "table"
+                  const evName = interpolateVariables(tbl.eventName || tbl.name || "table", vars, projectParamMap)
                   const paramsStr = interpolateVariables(
                     tbl.eventParams ?? (typeof cfg.eventParams === "string" ? cfg.eventParams : ""),
                     vars,
@@ -2126,7 +2247,11 @@ export async function executeDataSource(
                   ws.send(`42${JSON.stringify([evName, paramsObj])}`)
                 }
               } else {
-                const evName = typeof cfg.eventName === "string" && cfg.eventName ? cfg.eventName : "table"
+                const evName = interpolateVariables(
+                  typeof cfg.eventName === "string" && cfg.eventName ? cfg.eventName : "table",
+                  vars,
+                  projectParamMap,
+                )
                 const paramsStr = interpolateVariables(
                   typeof cfg.eventParams === "string" ? cfg.eventParams : "",
                   vars,
@@ -2135,20 +2260,44 @@ export async function executeDataSource(
                 ws.send(`42${JSON.stringify([evName, parseEventParamsString(paramsStr)])}`)
               }
             } else {
-              const eventName =
-                tables[0]?.eventName ||
-                (typeof cfg.eventName === "string" ? cfg.eventName : "")
-              const rawParams =
-                tables[0]?.eventParams ??
-                (typeof cfg.eventParams === "string" ? cfg.eventParams : "")
-              if (eventName || rawParams) {
-                const interpolatedParams = interpolateVariables(rawParams, vars, projectParamMap)
-                ws.send(
-                  JSON.stringify({
-                    ...(eventName ? { event: eventName } : {}),
-                    params: parseEventParamsString(interpolatedParams),
-                  }),
+              if (tables.length > 0) {
+                for (const tbl of tables) {
+                  const eventName = interpolateVariables(
+                    tbl.eventName ||
+                      (tables.length > 1 ? tbl.name : "") ||
+                      (typeof cfg.eventName === "string" ? cfg.eventName : ""),
+                    vars,
+                    projectParamMap,
+                  )
+                  const rawParams =
+                    tbl.eventParams ??
+                    (typeof cfg.eventParams === "string" ? cfg.eventParams : "")
+                  if (eventName || rawParams) {
+                    const interpolatedParams = interpolateVariables(rawParams, vars, projectParamMap)
+                    ws.send(
+                      JSON.stringify({
+                        ...(eventName ? { event: eventName } : {}),
+                        params: parseEventParamsString(interpolatedParams),
+                      }),
+                    )
+                  }
+                }
+              } else {
+                const eventName = interpolateVariables(
+                  typeof cfg.eventName === "string" ? cfg.eventName : "",
+                  vars,
+                  projectParamMap,
                 )
+                const rawParams = typeof cfg.eventParams === "string" ? cfg.eventParams : ""
+                if (eventName || rawParams) {
+                  const interpolatedParams = interpolateVariables(rawParams, vars, projectParamMap)
+                  ws.send(
+                    JSON.stringify({
+                      ...(eventName ? { event: eventName } : {}),
+                      params: parseEventParamsString(interpolatedParams),
+                    }),
+                  )
+                }
               }
             }
           }
@@ -2245,6 +2394,23 @@ export async function executeDataSource(
           tables,
           rawPayload: wsFrame.payload,
           rawText: wsFrame.rawText,
+          elapsedMs: Date.now() - started,
+          logs,
+          updatedAt: new Date().toISOString(),
+        }
+      }
+      if (
+        !(typeof cfg.rawText === "string" && cfg.rawText.trim()) &&
+        source.tables &&
+        (source.tables.length > 1 || !(typeof source.sampleJson === "string" && source.sampleJson.trim())) &&
+        source.tables.some((t) => Array.isArray(t.rows) && t.rows.length > 0)
+      ) {
+        const inlineTables = resolveStaticSourceTables(source)
+        return {
+          sourceId: source.id,
+          tables: inlineTables,
+          rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+          rawText: source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? []),
           elapsedMs: Date.now() - started,
           logs,
           updatedAt: new Date().toISOString(),
@@ -2398,6 +2564,23 @@ export async function executeDataSource(
           updatedAt: new Date().toISOString(),
         }
       }
+      if (
+        !(typeof cfg.rawText === "string" && cfg.rawText.trim()) &&
+        source.tables &&
+        (source.tables.length > 1 || !(typeof source.sampleJson === "string" && source.sampleJson.trim())) &&
+        source.tables.some((t) => Array.isArray(t.rows) && t.rows.length > 0)
+      ) {
+        const inlineTables = resolveStaticSourceTables(source)
+        return {
+          sourceId: source.id,
+          tables: inlineTables,
+          rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+          rawText: source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? []),
+          elapsedMs: Date.now() - started,
+          logs,
+          updatedAt: new Date().toISOString(),
+        }
+      }
       const rawText =
         typeof cfg.rawText === "string" && cfg.rawText.trim()
           ? cfg.rawText
@@ -2417,6 +2600,23 @@ export async function executeDataSource(
 
     if (connector === "postmessage") {
       const cfg = asRecord(source.config)
+      if (
+        !(typeof cfg.rawText === "string" && cfg.rawText.trim()) &&
+        source.tables &&
+        (source.tables.length > 1 || !(typeof source.sampleJson === "string" && source.sampleJson.trim())) &&
+        source.tables.some((t) => Array.isArray(t.rows) && t.rows.length > 0)
+      ) {
+        const inlineTables = resolveStaticSourceTables(source)
+        return {
+          sourceId: source.id,
+          tables: inlineTables,
+          rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+          rawText: source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? []),
+          elapsedMs: Date.now() - started,
+          logs,
+          updatedAt: new Date().toISOString(),
+        }
+      }
       const rawText =
         typeof cfg.rawText === "string" && cfg.rawText.trim()
           ? cfg.rawText
@@ -2434,14 +2634,14 @@ export async function executeDataSource(
       }
     }
 
-    // Platform connectors (shb-data-manager / shanhaibi-manager, washi-iot, banban-lowcode)
+    // Platform connector (shb-data-manager / shanhaibi-manager)
     const cfg = asRecord(source.config)
     if (isPlatformConnectorType(connector)) {
       const { request, error } = buildPlatformHttpRequest(source, connector, vars, projectParamMap)
       if (request) {
         const res = await executeHttpTransport(request, context.signal)
         if (res.status >= 400) {
-          throw new HttpStatusError(res.status)
+          throw buildHttpStatusError(res.status, res.rawText, res.data)
         }
         const tables = parsePayloadToTables(res.data, source)
         return {
@@ -2515,6 +2715,7 @@ export async function executeDataSource(
             name: singleExisting?.name ?? res.table.name,
           },
           singleExisting?.columnSchemas ?? source.columnSchemas,
+          singleExisting?.transforms,
         )
         return {
           sourceId: source.id,
@@ -2601,6 +2802,7 @@ export async function executeDataSource(
                 name: matchingDef?.name ?? tblName,
               },
               matchingDef?.columnSchemas ?? source.columnSchemas,
+              matchingDef?.transforms,
             ),
           )
         }
@@ -2635,6 +2837,12 @@ export async function executeDataSource(
       if (interpolatedSql.trim()) {
         assertReadOnlyHttpSql(interpolatedSql)
       }
+      // Also enforce readonly SQL guard on every per-table custom SQL (`DEF-DATA-04`)
+      for (const tbl of source.tables ?? []) {
+        if (typeof tbl.sql === "string" && tbl.sql.trim()) {
+          assertReadOnlyHttpSql(interpolateVariables(tbl.sql, vars, projectParamMap))
+        }
+      }
       const res = await executeHttpTransport(
         {
           url: bridgeUrl,
@@ -2651,7 +2859,7 @@ export async function executeDataSource(
         context.signal,
       )
       if (res.status >= 400) {
-        throw new HttpStatusError(res.status)
+        throw buildHttpStatusError(res.status, res.rawText, res.data)
       }
       if (isPlainRecord(res.data)) {
         if (res.data.ok === false) {
@@ -2745,7 +2953,14 @@ export async function executeDataSource(
                 ? "sql"
                 : "tables"
 
-        const rawSql = typeof effectiveSqlRaw === "string" ? interpolateDoubleBracesOnly(effectiveSqlRaw, vars) : undefined
+        // For MongoDB, pass raw filter JSON template so Rust `parse_safe_mongo_filter`
+        // performs AST-level parameter substitution (preventing NoSQL filter injection).
+        const rawSql =
+          typeof effectiveSqlRaw === "string"
+            ? dbKind === "mongodb"
+              ? effectiveSqlRaw
+              : interpolateDoubleBracesOnly(effectiveSqlRaw, vars)
+            : undefined
         if (mode === "flux") {
           const fluxCheck = validateInfluxFluxQuery(rawSql)
           if (!fluxCheck.ok) {
@@ -2768,13 +2983,19 @@ export async function executeDataSource(
             ? [cfg.collection.trim()]
             : (source.tables ?? []).map((t) => t.name).filter(Boolean)
 
+        const queryParams: Record<string, string> = {
+          ...vars,
+          ...(dbKind === "influxdb" && typeof cfg.rangeStart === "string" && cfg.rangeStart.trim()
+            ? { __influxRangeStart: interpolateVariables(cfg.rangeStart, vars, projectParamMap).trim() }
+            : {}),
+        }
         const queryRes = await dataDbApi.query(
           {
             ...connectPayload,
             mode,
             selectedTables,
             ...(rawSql ? { sql: rawSql } : {}),
-            params: vars,
+            params: queryParams,
             ...(typeof cfg.maxRows === "number" && Number.isFinite(cfg.maxRows)
               ? { maxRows: Math.max(1, Math.trunc(cfg.maxRows)) }
               : {}),
@@ -2808,7 +3029,11 @@ export async function executeDataSource(
             columnTypes,
             rows,
           }
-          return applyColumnSchemasToTable(resolved, matchingDef?.columnSchemas ?? source.columnSchemas)
+          return applyColumnSchemasToTable(
+            resolved,
+            matchingDef?.columnSchemas ?? source.columnSchemas,
+            matchingDef?.transforms,
+          )
         })
 
         return {
@@ -2825,6 +3050,21 @@ export async function executeDataSource(
     }
 
     // Static / JSON / Sample fallback for unconfigured Streams & DBs
+    if (
+      !(typeof cfg.rawText === "string" && cfg.rawText.trim()) &&
+      source.tables?.some((t) => Array.isArray(t.rows) && t.rows.length > 0)
+    ) {
+      const inlineTables = resolveStaticSourceTables(source)
+      return {
+        sourceId: source.id,
+        tables: inlineTables,
+        rawPayload: inlineTables.length === 1 ? inlineTables[0]!.rows : { tables: inlineTables },
+        rawText: source.sampleJson || JSON.stringify(inlineTables[0]?.rows ?? []),
+        elapsedMs: Date.now() - started,
+        logs,
+        updatedAt: new Date().toISOString(),
+      }
+    }
     const rawText =
       typeof cfg.rawText === "string" && cfg.rawText.trim()
         ? cfg.rawText
@@ -2844,12 +3084,43 @@ export async function executeDataSource(
     const message = err instanceof Error ? err.message : String(err)
     const fallbackPayload = tryParseJson(source.sampleJson || "[]")
     const tables = parsePayloadToTables(fallbackPayload, source)
+    const errRec = err && typeof err === "object" ? (err as Record<string, unknown>) : undefined
+    const statusFromErr =
+      err instanceof HttpStatusError
+        ? err.status
+        : typeof errRec?.status === "number" && Number.isFinite(errRec.status)
+          ? errRec.status
+          : undefined
+    const rawTextFromErr =
+      err instanceof HttpStatusError
+        ? err.rawText
+        : typeof errRec?.rawText === "string"
+          ? errRec.rawText
+          : undefined
+    const hasErrRawText = typeof rawTextFromErr === "string" && rawTextFromErr.trim().length > 0
+    const isHttpOrProxyError =
+      statusFromErr !== undefined || errRec?.isProxyApiError === true
+    const effectiveRawText = hasErrRawText
+      ? rawTextFromErr!
+      : isHttpOrProxyError
+        ? message
+        : source.sampleJson && source.sampleJson.trim() !== "" && source.sampleJson.trim() !== "[]"
+          ? source.sampleJson
+          : ""
+    const effectiveRawPayload =
+      err instanceof HttpStatusError && err.rawPayload !== undefined
+        ? err.rawPayload
+        : hasErrRawText
+          ? tryParseJson(rawTextFromErr!)
+          : isHttpOrProxyError
+            ? null
+            : fallbackPayload
     return {
       sourceId: source.id,
       tables,
-      rawPayload: fallbackPayload,
-      rawText: source.sampleJson || "[]",
-      ...(err instanceof HttpStatusError ? { status: err.status } : {}),
+      rawPayload: effectiveRawPayload,
+      rawText: effectiveRawText,
+      ...(statusFromErr !== undefined ? { status: statusFromErr } : {}),
       elapsedMs: Date.now() - started,
       logs,
       error: message,
@@ -2974,6 +3245,52 @@ function extractWebhookTableDeltas(
   })
 
   return { deltaTables, currentPollTableTotalRows }
+}
+
+export interface PostMessageFilterConfig {
+  origin?: string
+  linkId?: string
+  messageType?: string
+}
+
+/**
+ * Shared PostMessage event matcher used by BOTH runtime stream subscriptions AND the
+ * StreamConnectorForm test listener (`DEF-DATA-15`).
+ * Strictly enforces `origin`, `linkId`, and `messageType` (rejecting non-object/bare-array
+ * payloads whenever `linkId` or `messageType` is configured).
+ */
+export function matchPostMessageEvent(
+  event: Pick<MessageEvent, "origin" | "data">,
+  config: PostMessageFilterConfig,
+): { matched: true; payload: unknown } | { matched: false } {
+  const expectedOrigin = typeof config.origin === "string" && config.origin.trim() ? config.origin.trim() : "*"
+  const expectedLinkId = typeof config.linkId === "string" ? config.linkId.trim() : ""
+  const expectedType = typeof config.messageType === "string" ? config.messageType.trim() : ""
+
+  if (expectedOrigin !== "*" && event.origin !== expectedOrigin) {
+    return { matched: false }
+  }
+  const payload = typeof event.data === "string" ? tryParseJson(event.data) : event.data
+  if (expectedLinkId) {
+    if (
+      !isPlainRecord(payload) ||
+      !("linkId" in payload) ||
+      String(payload.linkId ?? "") !== expectedLinkId
+    ) {
+      return { matched: false }
+    }
+  }
+  if (expectedType) {
+    if (
+      !isPlainRecord(payload) ||
+      !("type" in payload) ||
+      String(payload.type ?? "") !== expectedType
+    ) {
+      return { matched: false }
+    }
+  }
+  const inner = isPlainRecord(payload) && "data" in payload ? payload.data : payload
+  return { matched: true, payload: inner }
 }
 
 export function createStreamSubscription(
@@ -3121,19 +3438,42 @@ export function createStreamSubscription(
           ws.send(`42${JSON.stringify([cfg.eventName, parseEventParamsString(paramsStr)])}`)
         }
       } else {
-        const eventName =
-          tables[0]?.eventName ||
-          (typeof cfg.eventName === "string" ? cfg.eventName : "")
-        const rawParams =
-          tables[0]?.eventParams ??
-          (typeof cfg.eventParams === "string" ? cfg.eventParams : "")
-        if (eventName || rawParams) {
-          ws.send(
-            JSON.stringify({
-              ...(eventName ? { event: eventName } : {}),
-              params: parseEventParamsString(interpolateVariables(rawParams, vars, projectParamMap)),
-            }),
+        if (tables.length > 0) {
+          for (const tbl of tables) {
+            const eventName = interpolateVariables(
+              tbl.eventName ||
+                (tables.length > 1 ? tbl.name : "") ||
+                (typeof cfg.eventName === "string" ? cfg.eventName : ""),
+              vars,
+              projectParamMap,
+            )
+            const rawParams =
+              tbl.eventParams ??
+              (typeof cfg.eventParams === "string" ? cfg.eventParams : "")
+            if (eventName || rawParams) {
+              ws.send(
+                JSON.stringify({
+                  ...(eventName ? { event: eventName } : {}),
+                  params: parseEventParamsString(interpolateVariables(rawParams, vars, projectParamMap)),
+                }),
+              )
+            }
+          }
+        } else {
+          const eventName = interpolateVariables(
+            typeof cfg.eventName === "string" ? cfg.eventName : "",
+            vars,
+            projectParamMap,
           )
+          const rawParams = typeof cfg.eventParams === "string" ? cfg.eventParams : ""
+          if (eventName || rawParams) {
+            ws.send(
+              JSON.stringify({
+                ...(eventName ? { event: eventName } : {}),
+                params: parseEventParamsString(interpolateVariables(rawParams, vars, projectParamMap)),
+              }),
+            )
+          }
         }
       }
     }
@@ -3220,24 +3560,15 @@ export function createStreamSubscription(
   }
 
   if (connector === "postmessage" && typeof window !== "undefined") {
-    const expectedOrigin = typeof cfg.origin === "string" && cfg.origin.trim() ? cfg.origin.trim() : "*"
-    const expectedType = typeof cfg.messageType === "string" ? cfg.messageType.trim() : ""
-    const expectedLinkId = typeof cfg.linkId === "string" ? cfg.linkId.trim() : ""
+    const pmFilterConfig = {
+      origin: typeof cfg.origin === "string" ? cfg.origin : "*",
+      messageType: typeof cfg.messageType === "string" ? cfg.messageType : "",
+      linkId: typeof cfg.linkId === "string" ? cfg.linkId : "",
+    }
     const handler = (event: MessageEvent) => {
-      if (expectedOrigin !== "*" && event.origin !== expectedOrigin) return
-      const payload = typeof event.data === "string" ? tryParseJson(event.data) : event.data
-      if (expectedLinkId) {
-        if (
-          !isPlainRecord(payload) ||
-          !("linkId" in payload) ||
-          String(payload.linkId ?? "") !== expectedLinkId
-        ) {
-          return
-        }
-      }
-      if (expectedType && isPlainRecord(payload) && payload.type !== expectedType) return
-      const inner = isPlainRecord(payload) && "data" in payload ? payload.data : payload
-      pushPayload(inner)
+      const matched = matchPostMessageEvent(event, pmFilterConfig)
+      if (!matched.matched) return
+      pushPayload(matched.payload)
     }
     window.addEventListener("message", handler)
     return {
@@ -3561,16 +3892,36 @@ export class DataRefreshManager {
   private activeAutoRefresh = false
   private playbackOnly = false
   private isPlayback = true
+  private getActiveSourceIds?: () => ReadonlySet<string> | null
   private semaphore: AsyncSemaphore
 
   constructor(
     onResult: (result: DataSourceExecutionResult) => void,
-    options?: { concurrencyLimit?: number; playbackOnly?: boolean; isPlayback?: boolean },
+    options?: {
+      concurrencyLimit?: number
+      playbackOnly?: boolean
+      isPlayback?: boolean
+      getActiveSourceIds?: () => ReadonlySet<string> | null
+    },
   ) {
     this.onResult = onResult
-    this.semaphore = new AsyncSemaphore(normalizeRequestConcurrency(options?.concurrencyLimit ?? 0))
+    this.semaphore = new AsyncSemaphore(normalizeRequestConcurrency(options?.concurrencyLimit ?? 0), {
+      maxQueueSize: 256,
+      acquireTimeoutMs: 60_000,
+    })
     this.playbackOnly = Boolean(options?.playbackOnly)
     this.isPlayback = options?.isPlayback ?? true
+    this.getActiveSourceIds = options?.getActiveSourceIds
+  }
+
+  setActiveSourceIdsFilter(fn?: () => ReadonlySet<string> | null): void {
+    this.getActiveSourceIds = fn
+  }
+
+  private isSourceActiveForPolling(sourceId: string): boolean {
+    if (!this.getActiveSourceIds) return true
+    const allowed = this.getActiveSourceIds()
+    return allowed === null || allowed.has(sourceId)
   }
 
   setConcurrencyLimit(limit: number): void {
@@ -3640,22 +3991,33 @@ export class DataRefreshManager {
         const sourceSec = resolveRefreshIntervalSec(source)
         if (sourceSec > 0) {
           const timer = setInterval(() => {
-            void this.refreshSource(source.id)
+            if (!this.isSourceActiveForPolling(source.id)) return
+            void this.refreshSource(source.id, { respectTableNone: true })
           }, sourceSec * 1000)
           this.timers.set(source.id, timer)
         }
-        const scheduledTableSecs = new Set<number>()
+        // Group table-level override timers by interval so each cadence updates ONLY its target tables (`DEF-DATA-18`)
+        const tableSecGroups = new Map<number, Set<string>>()
         for (const table of source.tables ?? []) {
           if (table.refreshPolicy && table.refreshPolicy.mode !== "follow_source") {
             const tableSec = resolveTableRefreshIntervalSec(source, table)
-            if (tableSec > 0 && tableSec !== sourceSec && !scheduledTableSecs.has(tableSec)) {
-              scheduledTableSecs.add(tableSec)
-              const tableTimer = setInterval(() => {
-                void this.refreshSource(source.id)
-              }, tableSec * 1000)
-              this.timers.set(`${source.id}::table::${table.id}`, tableTimer)
+            if (tableSec > 0 && tableSec !== sourceSec) {
+              let group = tableSecGroups.get(tableSec)
+              if (!group) {
+                group = new Set<string>()
+                tableSecGroups.set(tableSec, group)
+              }
+              group.add(table.id)
+              if (table.name) group.add(table.name)
             }
           }
+        }
+        for (const [tableSec, targetTableIds] of tableSecGroups.entries()) {
+          const tableTimer = setInterval(() => {
+            if (!this.isSourceActiveForPolling(source.id)) return
+            void this.refreshSource(source.id, { targetTableIds })
+          }, tableSec * 1000)
+          this.timers.set(`${source.id}::tableSec::${tableSec}`, tableTimer)
         }
       }
     }
@@ -3668,6 +4030,7 @@ export class DataRefreshManager {
   private finalizeExecutedResult(
     source: DataSourceDef,
     result: DataSourceExecutionResult,
+    options?: { targetTableIds?: ReadonlySet<string>; respectTableNone?: boolean },
   ): { result: DataSourceExecutionResult; shouldEmit: boolean } {
     const connector = normalizeExecutionConnector(source.connectorType || source.type)
     const isStream = connector === "webhook" || connector === "websocket" || connector === "postmessage"
@@ -3691,13 +4054,44 @@ export class DataRefreshManager {
         shouldEmit: false,
       }
     }
-    if (!result.error && result.tables.some((t) => t.rows.length > 0)) {
+    if (!result.error) {
       const prevTables = this.lastLiveTablesBySourceId.get(source.id)
-      const nextTables =
-        isStream && prevTables
+      let nextTables =
+        isStream && prevTables && result.tables.some((t) => t.rows.length > 0)
           ? mergeStreamLiveTables(prevTables, result.tables, source.tables)
           : result.tables
-      this.lastLiveTablesBySourceId.set(source.id, nextTables)
+
+      // Preserve non-target sibling tables on per-table override ticks (`DEF-DATA-18`)
+      if (options?.targetTableIds && options.targetTableIds.size > 0 && prevTables && prevTables.length > 0) {
+        const targets = options.targetTableIds
+        nextTables = nextTables.map((tbl) => {
+          if (targets.has(tbl.id) || targets.has(tbl.name)) return tbl
+          const cached = prevTables.find((p) => p.id === tbl.id || p.name === tbl.name)
+          return cached ?? tbl
+        })
+      }
+
+      // Preserve tables whose table-level refresh policy is disabled ("none") on source-level periodic ticks (`DEF-DATA-18`)
+      if (options?.respectTableNone && prevTables && prevTables.length > 0 && source.tables?.length) {
+        const disabledTableKeys = new Set<string>()
+        for (const t of source.tables) {
+          if (t.refreshPolicy && resolveTableRefreshIntervalSec(source, t) === 0) {
+            disabledTableKeys.add(t.id)
+            if (t.name) disabledTableKeys.add(t.name)
+          }
+        }
+        if (disabledTableKeys.size > 0) {
+          nextTables = nextTables.map((tbl) => {
+            if (!disabledTableKeys.has(tbl.id) && !disabledTableKeys.has(tbl.name)) return tbl
+            const cached = prevTables.find((p) => p.id === tbl.id || p.name === tbl.name)
+            return cached ?? tbl
+          })
+        }
+      }
+
+      if (nextTables.some((t) => t.rows.length > 0) || !prevTables) {
+        this.lastLiveTablesBySourceId.set(source.id, nextTables)
+      }
       return {
         result: nextTables === result.tables ? result : { ...result, tables: nextTables },
         shouldEmit: true,
@@ -3706,12 +4100,15 @@ export class DataRefreshManager {
     return { result, shouldEmit: true }
   }
 
-  async refreshSource(sourceId: string): Promise<DataSourceExecutionResult | null> {
+  async refreshSource(
+    sourceId: string,
+    options?: { targetTableIds?: ReadonlySet<string>; respectTableNone?: boolean },
+  ): Promise<DataSourceExecutionResult | null> {
     const source = this.sources.find((s) => s.id === sourceId)
     if (!source || isPassiveStreamSource(source)) return null
     const run = () => executeDataSource(source, { projectParams: this.projectParams })
     const rawResult = await (this.semaphore.getLimit() === 0 ? run() : this.semaphore.run(run))
-    const finalized = this.finalizeExecutedResult(source, rawResult)
+    const finalized = this.finalizeExecutedResult(source, rawResult, options)
     if (finalized.shouldEmit) {
       this.onResult(finalized.result)
     }
@@ -3720,7 +4117,9 @@ export class DataRefreshManager {
 
   async refreshAll(): Promise<DataSourceExecutionResult[]> {
     const limit = this.semaphore.getLimit()
-    const runnableSources = this.sources.filter((source) => !isPassiveStreamSource(source))
+    const runnableSources = this.sources.filter(
+      (source) => !isPassiveStreamSource(source) && this.isSourceActiveForPolling(source.id),
+    )
     const rawResults = await Promise.all(
       runnableSources.map((source) => {
         const run = () => executeDataSource(source, { projectParams: this.projectParams })

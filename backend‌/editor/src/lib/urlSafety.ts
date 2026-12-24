@@ -244,6 +244,10 @@ export function isSafeWireUrl(raw: string): boolean {
   if (lower.startsWith("data:image/")) {
     return isSafeDataImageUri(raw)
   }
+  if (lower.startsWith("dt-media://")) {
+    const id = raw.slice(11)
+    return id.length > 0 && id !== "." && id !== ".." && /^[A-Za-z0-9._-]+$/.test(id)
+  }
   if (lower.startsWith("blob:") || lower.startsWith("dtmedia:")) {
     return true
   }
@@ -285,8 +289,16 @@ export function isSafeMediaStreamUrl(raw: string): boolean {
     return false
   }
   const lower = raw.toLowerCase()
-  if (lower.startsWith("rtsp://") || lower.startsWith("rtmp://")) {
-    const afterScheme = raw.slice(7)
+  const streamSchemeLen =
+    lower.startsWith("rtsp://") || lower.startsWith("rtmp://")
+      ? 7
+      : lower.startsWith("wss://")
+        ? 6
+        : lower.startsWith("ws://")
+          ? 5
+          : 0
+  if (streamSchemeLen > 0) {
+    const afterScheme = raw.slice(streamSchemeLen)
     if (afterScheme.length === 0) return true
     const beforeQf = afterScheme.split(/[?#]/)[0] ?? ""
     if (!beforeQf) return false

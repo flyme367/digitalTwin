@@ -16,18 +16,7 @@ import {
   type Vector,
 } from "@/lib/projects"
 import {
-  DTDF_CONTENT_TYPE,
   clampDbPort,
-  decodeDataParseResponse,
-  decodeDataProxyResponse,
-  decodeDbConnectResponse,
-  decodeDbQueryResponse,
-  decodeWebhookPollResponse,
-  encodeDataParseRequest,
-  encodeDataProxyRequest,
-  encodeDbConnectRequest,
-  encodeDbQueryRequest,
-  encodeWebhookPollRequest,
   mapConnectorToDbKind,
   validateWebhookIdentifiers,
   type DataParseRequest,
@@ -49,6 +38,14 @@ import {
   type WebhookPollResponsePayload,
 } from "@/lib/dataFeedWire"
 import {
+  FbHttpError,
+  dataDbApi,
+  dataParseApi,
+  dataProxyApi,
+  dataWebhookApi,
+  fbRequest,
+} from "@/lib/dataFeedApi"
+import {
   DTPC_CONTENT_TYPE,
   decodeAssetFolderDetail,
   decodeAssetFolderList,
@@ -62,10 +59,10 @@ import {
   decodeAuthSessionResp,
   decodeDtpcOk,
   decodeMultipartUploadStatusResp,
-  decodeProjectDetail,
+  decodeProjectDetailAsync,
   decodeProjectExportResp,
   decodeProjectHistoryList,
-  decodeProjectList,
+  decodeProjectListAsync,
   encodeAssetFolderUpsert,
   encodeAssetGcReq,
   encodeAssetTemplateUpsert,
@@ -88,13 +85,7 @@ import {
 export type { ProjectHistoryVersionItem }
 import { authHeaders, clearAuthToken, loadAuthToken } from "@/lib/authSession"
 import { loadAssetScope } from "@/lib/workspaceSettings"
-import {
-  FLATBUFFERS_CONTENT_TYPE,
-  compilePublishedProject,
-  compilePublishedProjectBytes,
-  decodePublishedProject,
-  type DeploymentSettingsConfig,
-} from "@/lib/publishedProject"
+import type { DeploymentSettingsConfig } from "@/lib/publishedProject"
 
 export {
   downloadProject,
@@ -271,6 +262,20 @@ export type DataTableFieldMapping = {
   dataField: string
 }
 
+export type DataTableTransformStep =
+  | {
+      id?: string
+      type: "filter"
+      field: string
+      operator: "eq" | "neq" | "contains" | "notContains" | "gt" | "gte" | "lt" | "lte" | "empty" | "notEmpty"
+      value?: string
+    }
+  | { id?: string; type: "sort"; field: string; direction: "asc" | "desc" }
+  | { id?: string; type: "deduplicate"; fields?: string[] }
+  | { id?: string; type: "fillNull"; field: string; value: unknown }
+  | { id?: string; type: "replaceText"; field: string; search: string; replace: string }
+  | { id?: string; type: "computedColumn"; targetField: string; expression: string }
+
 export type DataTableDef = {
   id: string
   name: string
@@ -279,6 +284,7 @@ export type DataTableDef = {
   rows?: Record<string, unknown>[]
   columnSchemas?: DataColumnSchema[]
   columnTypes?: Record<string, DataColumnType>
+  transforms?: DataTableTransformStep[]
   refreshPolicy?: DataRefreshPolicy
   rowCarousel?: boolean
   sql?: string
@@ -463,6 +469,7 @@ export type DeploymentManifest = {
 }
 
 export type ExportDeploymentInput = {
+  portable?: import("./portableProject").PortableOptions
   name?: string
   boards?: ProjectBoard[]
   settings?: ProjectSettings
@@ -603,64 +610,7 @@ export function normalizeProjectWithExtras(raw: ProjectWithExtras): ProjectWithE
   }
 }
 
-class FbHttpError extends Error {
-  status: number
-  isProxyApiError: boolean
-
-  constructor(message: string, status: number, isProxyApiError = false) {
-    super(message)
-    this.name = "FbHttpError"
-    this.status = status
-    this.isProxyApiError = isProxyApiError
-  }
-}
-
-async function fbRequest(
-  path: string,
-  method = "GET",
-  body?: Uint8Array | Blob,
-  signal?: AbortSignal,
-  extraHeaders?: HeadersInit,
-  contentType = FLATBUFFERS_CONTENT_TYPE,
-): Promise<ArrayBuffer> {
-  const headers = new Headers(extraHeaders)
-  if (body instanceof Blob) {
-    headers.set("Content-Type", body.type || contentType)
-  } else if (body !== undefined) {
-    headers.set("Content-Type", contentType)
-  }
-  const fetchBody: BodyInit | undefined =
-    body instanceof Blob
-      ? body
-      : body !== undefined
-        ? body.buffer instanceof ArrayBuffer
-          ? (body as Uint8Array<ArrayBuffer>)
-          : body.slice()
-        : undefined
-  const response = await fetch(path, {
-    method,
-    signal,
-    headers,
-    body: fetchBody,
-  })
-
-  if (!response.ok) {
-    if (response.status === 413) {
-      throw new FbHttpError("提交的数据超过服务器限制。", response.status, true)
-    }
-    const respType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim()
-    if (respType === DTPC_CONTENT_TYPE) {
-      const msg = decodeDtpcErrorMessage(await response.arrayBuffer())
-      throw new FbHttpError(msg ?? `请求失败（${response.status}）`, response.status, true)
-    }
-    const text = await response.text().catch(() => "")
-    throw new FbHttpError(text.trim() || `请求失败（${response.status}）`, response.status, false)
-  }
-
-  return response.status === 204 ? new ArrayBuffer(0) : response.arrayBuffer()
-}
-
-function buildDtpjDraftBytes(
+async function buildDtpjDraftBytes(
   id: string,
   name: string,
   input: {
@@ -670,11 +620,12 @@ function buildDtpjDraftBytes(
     expectedRevision?: string | null
     deployment?: DeploymentSettingsConfig
   },
-): Uint8Array | undefined {
+): Promise<Uint8Array | undefined> {
   const effectiveDeployment = input.deployment ?? input.settings?.deployment
   if (!input.boards?.length && !input.scene && !input.settings && !effectiveDeployment) {
     return undefined
   }
+  const { compilePublishedProjectBytes } = await import("@/lib/publishedProject")
   return compilePublishedProjectBytes({
     id,
     name: name.trim() || "未命名项目",
@@ -701,7 +652,11 @@ function buildDtpjDraftBytes(
   })
 }
 
-function decodedDtpjToDeploymentManifest(id: string, buf: ArrayBuffer): DeploymentManifest {
+async function decodedDtpjToDeploymentManifest(
+  id: string,
+  buf: ArrayBuffer,
+): Promise<DeploymentManifest> {
+  const { decodePublishedProject } = await import("@/lib/publishedProject")
   const decoded = decodePublishedProject(buf)
   return {
     version: 1,
@@ -720,13 +675,18 @@ function decodedDtpjToDeploymentManifest(id: string, buf: ArrayBuffer): Deployme
 }
 
 export function downloadDtpjBytes(bytes: Uint8Array, filename = "project.dtpj") {
+  downloadProjectBytes(bytes, filename, false)
+}
+
+function downloadProjectBytes(bytes: Uint8Array, filename: string, packaged: boolean) {
   const safeName = filename.trim().replace(/[\\/:*?"<>|]/g, "-") || "project.dtpj"
-  const finalName = safeName.toLowerCase().endsWith(".dtpj") ? safeName : `${safeName}.dtpj`
+  const finalName = packaged ? safeName.replace(/\.(?:dtpj|zip)$/i, "") + ".zip"
+    : safeName.toLowerCase().endsWith(".dtpj") ? safeName : `${safeName}.dtpj`
   const payload =
     bytes.buffer instanceof ArrayBuffer
       ? (bytes as Uint8Array<ArrayBuffer>)
       : new Uint8Array(bytes)
-  const file = new Blob([payload], { type: FLATBUFFERS_CONTENT_TYPE })
+  const file = new Blob([payload], { type: packaged ? "application/zip" : DTPC_CONTENT_TYPE })
   const url = URL.createObjectURL(file)
   const anchor = document.createElement("a")
   anchor.href = url
@@ -738,17 +698,17 @@ export function downloadDtpjBytes(bytes: Uint8Array, filename = "project.dtpj") 
 export const projectsApi = {
   templates: (signal?: AbortSignal) => baseProjectsApi.templates(signal),
   list: (signal?: AbortSignal) =>
-    fbRequest("/api/projects", "GET", undefined, signal).then((buf) =>
-      decodeProjectList(buf).map(normalizeProjectWithExtras),
-    ),
+    fbRequest("/api/projects", "GET", undefined, signal)
+      .then((buf) => decodeProjectListAsync(buf))
+      .then((items) => items.map(normalizeProjectWithExtras)),
   trash: (signal?: AbortSignal) =>
-    fbRequest("/api/projects/trash", "GET", undefined, signal).then((buf) =>
-      decodeProjectList(buf).map(normalizeProjectWithExtras),
-    ),
+    fbRequest("/api/projects/trash", "GET", undefined, signal)
+      .then((buf) => decodeProjectListAsync(buf))
+      .then((items) => items.map(normalizeProjectWithExtras)),
   restore: (id: string) =>
-    fbRequest(`${projectEndpoint(id)}/restore`, "POST").then((buf) =>
-      normalizeProjectWithExtras(decodeProjectDetail(buf)),
-    ),
+    fbRequest(`${projectEndpoint(id)}/restore`, "POST")
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProjectWithExtras),
   purge: (id: string) =>
     fbRequest(`${projectEndpoint(id)}/purge`, "DELETE").then(() => undefined),
   emptyTrash: () =>
@@ -765,6 +725,7 @@ export const projectsApi = {
     options?: {
       convertDynamicToStatic?: boolean
       filename?: string
+      portable?: import("./portableProject").PortableOptions
       dtpjSnapshot?: Uint8Array
     },
   ) => {
@@ -782,7 +743,10 @@ export const projectsApi = {
     )
     const { dtpjBytes, filename } = decodeProjectExportResp(buf)
     const chosenName = options?.filename?.trim() ? options.filename.trim() : filename
-    downloadDtpjBytes(dtpjBytes, chosenName)
+    if (options?.portable) {
+      const { createProjectPackage } = await import("./portableProject")
+      downloadProjectBytes(await createProjectPackage(dtpjBytes, "editor", options.portable), chosenName, true)
+    } else downloadDtpjBytes(dtpjBytes, chosenName)
     return { dtpjBytes, filename: chosenName }
   },
   importDtpj: (
@@ -801,22 +765,22 @@ export const projectsApi = {
       undefined,
       undefined,
       DTPC_CONTENT_TYPE,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+    ).then((buf) => decodeProjectDetailAsync(buf)).then(normalizeProjectWithExtras),
   get: (id: string, signal?: AbortSignal) =>
-    fbRequest(projectEndpoint(id), "GET", undefined, signal).then((buf) =>
-      normalizeProjectWithExtras(decodeProjectDetail(buf)),
-    ),
-  create: (input: ProjectCreateInput) => {
+    fbRequest(projectEndpoint(id), "GET", undefined, signal)
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProjectWithExtras),
+  create: async (input: ProjectCreateInput) => {
     const dtpjSnapshot =
       input.kind === "project"
-        ? buildDtpjDraftBytes("00000000-0000-4000-8000-000000000000", input.name, {
+        ? await buildDtpjDraftBytes("00000000-0000-4000-8000-000000000000", input.name, {
             scene: input.scene,
             boards: input.boards,
             settings: input.settings,
             deployment: input.settings?.deployment,
           })
         : undefined
-    return fbRequest(
+    const buf = await fbRequest(
       "/api/projects",
       "POST",
       encodeProjectUpsert({
@@ -829,17 +793,18 @@ export const projectsApi = {
       undefined,
       undefined,
       DTPC_CONTENT_TYPE,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf)))
+    )
+    return normalizeProjectWithExtras(await decodeProjectDetailAsync(buf))
   },
-  update: (id: string, input: ProjectPatchInput) => {
-    const dtpjSnapshot = buildDtpjDraftBytes(id, input.name ?? "未命名项目", {
+  update: async (id: string, input: ProjectPatchInput) => {
+    const dtpjSnapshot = await buildDtpjDraftBytes(id, input.name ?? "未命名项目", {
       scene: input.scene,
       boards: input.boards,
       settings: input.settings,
       expectedRevision: input.expectedRevision,
       deployment: input.settings?.deployment,
     })
-    return fbRequest(
+    const buf = await fbRequest(
       projectEndpoint(id),
       "PATCH",
       encodeProjectUpsert({
@@ -858,7 +823,8 @@ export const projectsApi = {
       undefined,
       undefined,
       DTPC_CONTENT_TYPE,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf)))
+    )
+    return normalizeProjectWithExtras(await decodeProjectDetailAsync(buf))
   },
   rename: (id: string, name: string) =>
     fbRequest(
@@ -868,7 +834,7 @@ export const projectsApi = {
       undefined,
       undefined,
       DTPC_CONTENT_TYPE,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+    ).then((buf) => decodeProjectDetailAsync(buf)).then(normalizeProjectWithExtras),
   updateSettings: async (id: string, settings: ProjectSettings) => {
     const current = await projectsApi.get(id)
     return projectsApi.update(id, {
@@ -894,24 +860,24 @@ export const projectsApi = {
       "GET",
       undefined,
       signal,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+    ).then((buf) => decodeProjectDetailAsync(buf)).then(normalizeProjectWithExtras),
   restoreHistoryVersion: (id: string, versionId: string) =>
     fbRequest(
       `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}/restore`,
       "POST",
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+    ).then((buf) => decodeProjectDetailAsync(buf)).then(normalizeProjectWithExtras),
   remove: (id: string) => baseProjectsApi.remove(id),
   duplicate: (id: string) =>
-    fbRequest(`${projectEndpoint(id)}/duplicate`, "POST").then((buf) =>
-      normalizeProjectWithExtras(decodeProjectDetail(buf)),
-    ),
-  saveAs: (id: string, input: SaveAsInput) => {
-    const dtpjSnapshot = buildDtpjDraftBytes(id, input.name, {
+    fbRequest(`${projectEndpoint(id)}/duplicate`, "POST")
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProjectWithExtras),
+  saveAs: async (id: string, input: SaveAsInput) => {
+    const dtpjSnapshot = await buildDtpjDraftBytes(id, input.name, {
       boards: input.boards,
       settings: input.settings,
       deployment: input.settings?.deployment,
     })
-    return fbRequest(
+    const buf = await fbRequest(
       `${projectEndpoint(id)}/save-as`,
       "POST",
       encodeProjectUpsert({
@@ -922,80 +888,80 @@ export const projectsApi = {
       undefined,
       undefined,
       DTPC_CONTENT_TYPE,
-    ).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf)))
+    )
+    return normalizeProjectWithExtras(await decodeProjectDetailAsync(buf))
   },
   publish: (id: string, snapshot: Blob, expectedHash: string | null) =>
     fbRequest(`${projectEndpoint(id)}/publish`, "POST", snapshot, undefined, {
       "X-Expected-Published-Hash": expectedHash ?? "none",
-    }).then((buf) => normalizeProjectWithExtras(decodeProjectDetail(buf))),
+    }).then((buf) => decodeProjectDetailAsync(buf)).then(normalizeProjectWithExtras),
   getDeployment: (id: string, signal?: AbortSignal) =>
     fbRequest(`${projectEndpoint(id)}/deployment`, "GET", undefined, signal).then((buf) =>
       decodedDtpjToDeploymentManifest(id, buf),
     ),
-  exportDeployment: (id: string, input?: ExportDeploymentInput) => {
-    const payloadBytes =
-      input?.boards?.length || input?.settings || input?.deployment
-        ? compilePublishedProjectBytes({
-            id,
-            name: input.name ?? "未命名项目",
-            kind: "project",
-            folderId: null,
-            tags: [],
-            templateId: null,
-            scene: null,
-            boards: input.boards,
-            draftRevision: null,
-            publishedHash: null,
-            createdAt: "",
-            updatedAt: "",
-            publishedSlug: null,
-            settings: input.settings,
-            projectSettings: input.settings,
-            ...(input.deployment ? { deployment: input.deployment } : {}),
-            mode: "published",
-            exportedAtMs: Date.now(),
-          })
-        : undefined
-    return fbRequest(`${projectEndpoint(id)}/deployment`, "POST", payloadBytes).then((buf) =>
-      decodedDtpjToDeploymentManifest(id, buf),
-    )
+  exportDeployment: async (id: string, input?: ExportDeploymentInput) => {
+    let payloadBytes: Uint8Array | undefined
+    if (input?.boards?.length || input?.settings || input?.deployment) {
+      const { compilePublishedProjectBytes } = await import("@/lib/publishedProject")
+      payloadBytes = compilePublishedProjectBytes({
+        id,
+        name: input.name ?? "未命名项目",
+        kind: "project",
+        folderId: null,
+        tags: [],
+        templateId: null,
+        scene: null,
+        boards: input.boards,
+        draftRevision: null,
+        publishedHash: null,
+        createdAt: "",
+        updatedAt: "",
+        publishedSlug: null,
+        settings: input.settings,
+        projectSettings: input.settings,
+        ...(input.deployment ? { deployment: input.deployment } : {}),
+        mode: "published",
+        exportedAtMs: Date.now(),
+      })
+    }
+    const buf = await fbRequest(`${projectEndpoint(id)}/deployment`, "POST", payloadBytes)
+    return decodedDtpjToDeploymentManifest(id, buf)
   },
   downloadDeploymentFile: async (id: string, input?: ExportDeploymentInput) => {
     const effectiveDeployment =
       input?.deployment ?? input?.settings?.deployment
-    const payloadBytes =
-      input?.boards?.length || input?.settings || effectiveDeployment
-        ? compilePublishedProjectBytes({
-            id,
-            name: input?.name ?? "未命名项目",
-            kind: "project",
-            folderId: null,
-            tags: [],
-            templateId: null,
-            scene: null,
-            boards: input?.boards,
-            draftRevision: null,
-            publishedHash: null,
-            createdAt: "",
-            updatedAt: "",
-            publishedSlug: null,
-            settings: input?.settings,
-            projectSettings: input?.settings,
-            ...(effectiveDeployment ? { deployment: effectiveDeployment } : {}),
-            mode: "published",
-            exportedAtMs: Date.now(),
-          })
-        : undefined
+    let payloadBytes: Uint8Array | undefined
+    if (input?.boards?.length || input?.settings || effectiveDeployment) {
+      const { compilePublishedProjectBytes } = await import("@/lib/publishedProject")
+      payloadBytes = compilePublishedProjectBytes({
+        id,
+        name: input?.name ?? "未命名项目",
+        kind: "project",
+        folderId: null,
+        tags: [],
+        templateId: null,
+        scene: null,
+        boards: input?.boards,
+        draftRevision: null,
+        publishedHash: null,
+        createdAt: "",
+        updatedAt: "",
+        publishedSlug: null,
+        settings: input?.settings,
+        projectSettings: input?.settings,
+        ...(effectiveDeployment ? { deployment: effectiveDeployment } : {}),
+        mode: "published",
+        exportedAtMs: Date.now(),
+      })
+    }
     const buf = await fbRequest(`${projectEndpoint(id)}/deployment`, "POST", payloadBytes)
-    const manifest = decodedDtpjToDeploymentManifest(id, buf)
-    const file = new Blob([buf], { type: FLATBUFFERS_CONTENT_TYPE })
-    const url = URL.createObjectURL(file)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    const safeName = (manifest.name || "project").replace(/[\\/:*?"<>|]/g, "-")
-    anchor.download = `${safeName}-deploy.dtpj`
-    anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const manifest = await decodedDtpjToDeploymentManifest(id, buf)
+    const deployName = (manifest.name || "project") + "-deploy.dtpj"
+    if (input?.portable) {
+      const { createProjectPackage } = await import("./portableProject")
+      const archive = await createProjectPackage(new Uint8Array(buf), "published", input.portable)
+      downloadProjectBytes(archive, deployName, true)
+    } else downloadDtpjBytes(new Uint8Array(buf), deployName)
     return manifest
   },
   publishWebLink: async (
@@ -1003,6 +969,7 @@ export const projectsApi = {
     project: ProjectWithExtras,
     expectedHash: string | null,
   ) => {
+    const { compilePublishedProject } = await import("@/lib/publishedProject")
     const deployment =
       project.deployment ?? project.projectSettings?.deployment ?? project.settings?.deployment
     const snapshot = compilePublishedProject({
@@ -1012,7 +979,7 @@ export const projectsApi = {
     const buf = await fbRequest(`${projectEndpoint(id)}/publish`, "POST", snapshot, undefined, {
       "X-Expected-Published-Hash": expectedHash ?? "none",
     })
-    const published = normalizeProjectWithExtras(decodeProjectDetail(buf))
+    const published = normalizeProjectWithExtras(await decodeProjectDetailAsync(buf))
     return {
       project: published,
       url: published.publishedSlug ? publishedUrl(published.publishedSlug) : "",
@@ -1031,95 +998,7 @@ export const deploymentApi = {
     projectsApi.downloadDeploymentFile(id, input),
 }
 
-export const dataProxyApi = {
-  execute: (input: DataProxyRequest, signal?: AbortSignal) =>
-    fbRequest(
-      "/api/data-proxy",
-      "POST",
-      encodeDataProxyRequest(input),
-      signal,
-      undefined,
-      DTDF_CONTENT_TYPE,
-    ).then((buf) => decodeDataProxyResponse(new Uint8Array(buf))),
-}
-
-export const dataParseApi = {
-  parse: (input: DataParseRequest, signal?: AbortSignal) =>
-    fbRequest(
-      "/api/data-parse",
-      "POST",
-      encodeDataParseRequest(input),
-      signal,
-      undefined,
-      DTDF_CONTENT_TYPE,
-    ).then((buf) => decodeDataParseResponse(new Uint8Array(buf))),
-}
-
-export const dataDbApi = {
-  connect: (input: DbConnectRequestPayload, signal?: AbortSignal) =>
-    fbRequest(
-      "/api/data-db/connect",
-      "POST",
-      encodeDbConnectRequest(input),
-      signal,
-      undefined,
-      DTDF_CONTENT_TYPE,
-    ).then((buf) => decodeDbConnectResponse(new Uint8Array(buf))),
-  query: (input: DbQueryRequestPayload, signal?: AbortSignal) =>
-    fbRequest(
-      "/api/data-db/query",
-      "POST",
-      encodeDbQueryRequest(input),
-      signal,
-      undefined,
-      DTDF_CONTENT_TYPE,
-    ).then((buf) => decodeDbQueryResponse(new Uint8Array(buf))),
-}
-
-export const dataWebhookApi = {
-  poll: (input: WebhookPollRequestPayload, signal?: AbortSignal) => {
-    const check = validateWebhookIdentifiers(input.projectId, input.channel)
-    if (!check.ok) return Promise.reject(new Error(check.error))
-    return fbRequest(
-      "/api/data-webhook/poll",
-      "POST",
-      encodeWebhookPollRequest({
-        ...input,
-        projectId: check.projectId,
-        channel: check.channel,
-      }),
-      signal,
-      undefined,
-      DTDF_CONTENT_TYPE,
-    ).then((buf) => decodeWebhookPollResponse(new Uint8Array(buf)))
-  },
-  getData: (
-    projectId: string,
-    channel: string,
-    options?: { clear?: boolean; maxRows?: number },
-    signal?: AbortSignal,
-  ) => {
-    const check = validateWebhookIdentifiers(projectId, channel)
-    if (!check.ok) return Promise.reject(new Error(check.error))
-    const params = new URLSearchParams()
-    if (options?.clear !== undefined) params.set("clear", String(options.clear))
-    if (options?.maxRows !== undefined) {
-      params.set("max_rows", String(Math.max(1, Math.trunc(options.maxRows))))
-    }
-    const qs = params.toString()
-    return fbRequest(
-      `/api/webhooks/${encodeURIComponent(check.projectId)}/${encodeURIComponent(check.channel)}/data${qs ? `?${qs}` : ""}`,
-      "GET",
-      undefined,
-      signal,
-    ).then((buf) => decodeWebhookPollResponse(new Uint8Array(buf)))
-  },
-  buildIngestUrl: (projectId: string, channel: string, origin?: string) => {
-    const trimmedOrigin = origin?.trim().replace(/\/+$/, "") ?? ""
-    const path = `/api/webhooks/${encodeURIComponent(projectId.trim())}/${encodeURIComponent(channel.trim())}`
-    return trimmedOrigin ? `${trimmedOrigin}${path}` : path
-  },
-}
+export { dataDbApi, dataParseApi, dataProxyApi, dataWebhookApi }
 
 function assetScopeHeaders(): HeadersInit {
   if (loadAuthToken()) {

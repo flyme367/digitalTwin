@@ -3,6 +3,7 @@ import type {
   DataSourceDef,
   DataTableDef,
   DataTableFieldMapping,
+  DataTableTransformStep,
   ParsedTable,
 } from "@/lib/api"
 import type { ColumnDataType } from "@/lib/data/connectors"
@@ -80,8 +81,46 @@ export function inferColumnsMeta(
   return { columns, columnTypes }
 }
 
-export function coerceCellByType(raw: unknown, type: ColumnDataType): unknown {
+const THOUSANDS_NUMBER_RE = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/
+
+function isValidDateCellString(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return false
+  // Guard against JS Date.parse silent calendar rollover (e.g. "2026-02-31" -> March 3)
+  const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[\sT])/.exec(trimmed)
+  if (ymd) {
+    const year = Number(ymd[1])
+    const month = Number(ymd[2])
+    const day = Number(ymd[3])
+    if (month < 1 || month > 12 || day < 1 || day > 31) return false
+    const check = new Date(Date.UTC(year, month - 1, day))
+    if (
+      check.getUTCFullYear() !== year ||
+      check.getUTCMonth() + 1 !== month ||
+      check.getUTCDate() !== day
+    ) {
+      return false
+    }
+  }
+  if (chartDate(trimmed) !== undefined) return true
+  if (
+    /^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[\sT]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(
+      trimmed,
+    ) &&
+    Number.isFinite(Date.parse(trimmed))
+  ) {
+    return true
+  }
+  return false
+}
+
+export function coerceCellByType(
+  raw: unknown,
+  type: ColumnDataType,
+  options?: { preserveNull?: boolean },
+): unknown {
   if (raw === null || raw === undefined) {
+    if (options?.preserveNull) return null
     switch (type) {
       case "number":
         return null
@@ -100,13 +139,21 @@ export function coerceCellByType(raw: unknown, type: ColumnDataType): unknown {
       if (typeof raw === "number") return Number.isFinite(raw) ? raw : null
       const text = String(raw).trim()
       if (!text) return null
-      const num = Number(text)
+      const normalized = THOUSANDS_NUMBER_RE.test(text) ? text.replace(/,/g, "") : text
+      const num = Number(normalized)
       return Number.isFinite(num) ? num : null
     }
     case "boolean": {
       if (typeof raw === "boolean") return raw
       const text = String(raw).trim().toLowerCase()
-      return text === "true" || text === "1" || text === "是"
+      return (
+        text === "true"
+        || text === "1"
+        || text === "是"
+        || text === "yes"
+        || text === "on"
+        || text === "y"
+      )
     }
     case "array": {
       if (Array.isArray(raw)) return raw
@@ -124,10 +171,262 @@ export function coerceCellByType(raw: unknown, type: ColumnDataType): unknown {
         return t !== "" && Number.isFinite(n) ? n : t
       })
     }
-    case "date":
+    case "date": {
+      if (raw instanceof Date) {
+        return Number.isFinite(raw.getTime()) ? raw.toISOString() : null
+      }
+      if (typeof raw === "number") {
+        if (!Number.isFinite(raw)) return null
+        const dt = new Date(raw)
+        return Number.isFinite(dt.getTime()) ? dt.toISOString() : null
+      }
+      const text = typeof raw === "string" ? raw.trim() : String(raw).trim()
+      if (!text) return null
+      return isValidDateCellString(text) ? text : null
+    }
     case "string":
     default:
       return typeof raw === "string" ? raw : String(raw)
+  }
+}
+
+export type TableTransformStep = DataTableTransformStep
+
+function evalSafeComputedExpr(expr: string, row: Row): unknown {
+  const trimmed = expr.trim()
+  if (!trimmed) return ""
+  // Substitute `{col}` tokens with row values
+  let hasNonNumeric = false
+  const substituted = trimmed.replace(/\{([^{}]+)\}/g, (_m, col: string) => {
+    const val = row[col.trim()]
+    if (val === null || val === undefined || val === "") {
+      return "0"
+    }
+    if (typeof val === "number" && Number.isFinite(val)) return String(val)
+    const str = String(val).trim()
+    const num = Number(THOUSANDS_NUMBER_RE.test(str) ? str.replace(/,/g, "") : str)
+    if (str !== "" && Number.isFinite(num)) return String(num)
+    hasNonNumeric = true
+    return str
+  })
+  if (hasNonNumeric || !/^[\d.+\-*/()\s]+$/.test(substituted)) {
+    // String template fallback
+    return trimmed.replace(/\{([^{}]+)\}/g, (_m, col: string) => {
+      const v = row[col.trim()]
+      return v === null || v === undefined ? "" : String(v)
+    })
+  }
+  // Safe recursive-descent arithmetic evaluator (+ - * / parentheses)
+  let pos = 0
+  const src = substituted
+  const MAX_EXPR_DEPTH = 64
+  const skipWs = () => {
+    while (pos < src.length && /\s/.test(src[pos]!)) pos += 1
+  }
+  const parseExpr = (depth: number): number => {
+    if (depth > MAX_EXPR_DEPTH) return NaN
+    let left = parseTerm(depth + 1)
+    while (true) {
+      skipWs()
+      const ch = src[pos]
+      if (ch === "+" || ch === "-") {
+        pos += 1
+        const right = parseTerm(depth + 1)
+        left = ch === "+" ? left + right : left - right
+      } else {
+        break
+      }
+    }
+    return left
+  }
+  const parseTerm = (depth: number): number => {
+    if (depth > MAX_EXPR_DEPTH) return NaN
+    let left = parseFactor(depth + 1)
+    while (true) {
+      skipWs()
+      const ch = src[pos]
+      if (ch === "*" || ch === "/") {
+        pos += 1
+        const right = parseFactor(depth + 1)
+        left = ch === "*" ? left * right : right === 0 ? NaN : left / right
+      } else {
+        break
+      }
+    }
+    return left
+  }
+  const parseFactor = (depth: number): number => {
+    if (depth > MAX_EXPR_DEPTH) return NaN
+    skipWs()
+    const ch = src[pos]
+    if (ch === "-") {
+      pos += 1
+      return -parseFactor(depth + 1)
+    }
+    if (ch === "+") {
+      pos += 1
+      return parseFactor(depth + 1)
+    }
+    if (ch === "(") {
+      pos += 1
+      const val = parseExpr(depth + 1)
+      skipWs()
+      if (src[pos] !== ")") return NaN
+      pos += 1
+      return val
+    }
+    const start = pos
+    while (pos < src.length && /[\d.]/.test(src[pos]!)) pos += 1
+    if (start === pos) return NaN
+    return Number(src.slice(start, pos))
+  }
+  const result = parseExpr(0)
+  skipWs()
+  if (pos !== src.length) return null
+  return Number.isFinite(result) ? Math.round(result * 1e10) / 1e10 : null
+}
+
+/**
+ * Applies a serializable list of data-wrangling transforms (`DEF-DATA-14`) across Editor,
+ * Preview, and `/publish/` realtime frames using a single shared post-processing pipeline.
+ */
+export function applyTableTransforms(
+  table: ResolvedTable,
+  transforms?: readonly TableTransformStep[],
+): ResolvedTable {
+  if (!transforms || transforms.length === 0) return table
+  let rows = table.rows.map((r) => ({ ...r }))
+  const columns = [...table.columns]
+  const columnTypes = { ...table.columnTypes }
+
+  for (const step of transforms) {
+    switch (step.type) {
+      case "filter": {
+        const expected = String(step.value ?? "")
+        rows = rows.filter((row) => {
+          const val = row[step.field]
+          const isEmpty = val === null || val === undefined || val === ""
+          if (step.operator === "empty") return isEmpty
+          if (step.operator === "notEmpty") return !isEmpty
+          if (isEmpty) return false
+          const text = String(val)
+          switch (step.operator) {
+            case "eq":
+              return text === expected
+            case "neq":
+              return text !== expected
+            case "contains":
+              return text.includes(expected)
+            case "notContains":
+              return !text.includes(expected)
+            case "gt":
+            case "gte":
+            case "lt":
+            case "lte": {
+              const a = Number(val)
+              const b = Number(expected)
+              if (Number.isFinite(a) && Number.isFinite(b) && expected.trim() !== "") {
+                if (step.operator === "gt") return a > b
+                if (step.operator === "gte") return a >= b
+                if (step.operator === "lt") return a < b
+                return a <= b
+              }
+              if (step.operator === "gt") return text > expected
+              if (step.operator === "gte") return text >= expected
+              if (step.operator === "lt") return text < expected
+              return text <= expected
+            }
+            default:
+              return true
+          }
+        })
+        break
+      }
+      case "sort": {
+        const dir = step.direction === "desc" ? -1 : 1
+        const toSortableNum = (v: unknown): number => {
+          if (typeof v === "number") return Number.isFinite(v) ? v : NaN
+          if (typeof v === "string") {
+            const t = v.trim()
+            if (!t) return NaN
+            const n = Number(THOUSANDS_NUMBER_RE.test(t) ? t.replace(/,/g, "") : t)
+            return Number.isFinite(n) ? n : NaN
+          }
+          return NaN
+        }
+        rows = [...rows].sort((a, b) => {
+          const av = a[step.field]
+          const bv = b[step.field]
+          const aEmpty = av === null || av === undefined || (typeof av === "string" && av.trim() === "")
+          const bEmpty = bv === null || bv === undefined || (typeof bv === "string" && bv.trim() === "")
+          if (aEmpty && bEmpty) return 0
+          if (aEmpty) return 1
+          if (bEmpty) return -1
+          if (av === bv) return 0
+          const an = toSortableNum(av)
+          const bn = toSortableNum(bv)
+          if (Number.isFinite(an) && Number.isFinite(bn)) {
+            return (an - bn) * dir
+          }
+          return String(av).localeCompare(String(bv)) * dir
+        })
+        break
+      }
+      case "deduplicate": {
+        const keyFields = step.fields && step.fields.length > 0 ? step.fields : columns
+        const seen = new Set<string>()
+        rows = rows.filter((row) => {
+          const key = JSON.stringify(keyFields.map((f) => row[f] ?? null))
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
+        break
+      }
+      case "fillNull": {
+        rows = rows.map((row) => {
+          const v = row[step.field]
+          if (v === null || v === undefined || v === "") {
+            return { ...row, [step.field]: step.value }
+          }
+          return row
+        })
+        break
+      }
+      case "replaceText": {
+        if (step.search) {
+          rows = rows.map((row) => {
+            const v = row[step.field]
+            if (typeof v === "string") {
+              return { ...row, [step.field]: v.split(step.search).join(step.replace) }
+            }
+            return row
+          })
+        }
+        break
+      }
+      case "computedColumn": {
+        const target = step.targetField.trim()
+        if (target) {
+          rows = rows.map((row) => ({
+            ...row,
+            [target]: evalSafeComputedExpr(step.expression, row),
+          }))
+          if (!columns.includes(target)) {
+            columns.push(target)
+          }
+          columnTypes[target] = inferColumnType(rows.map((r) => r[target]))
+        }
+        break
+      }
+    }
+  }
+
+  return {
+    ...table,
+    columns,
+    columnTypes,
+    rows,
   }
 }
 
@@ -156,6 +455,7 @@ export function normalizeColumnTypeLabel(rawType: string | undefined): ColumnDat
 export function applyColumnSchemasToTable(
   table: ResolvedTable,
   schemas?: readonly DataColumnSchema[],
+  transforms?: readonly TableTransformStep[],
 ): ResolvedTable {
   const activeSchemas: DataColumnSchema[] = schemas && schemas.length > 0
     ? schemas.map((s) => ({
@@ -171,10 +471,11 @@ export function applyColumnSchemasToTable(
       }))
 
   if (!schemas || schemas.length === 0) {
-    return {
+    const base: ResolvedTable = {
       ...table,
       columnSchemas: activeSchemas,
     }
+    return transforms && transforms.length > 0 ? applyTableTransforms(base, transforms) : base
   }
 
   const byOriginal = new Map<string, DataColumnSchema>()
@@ -253,13 +554,14 @@ export function applyColumnSchemasToTable(
     }
   }
 
-  return {
+  const result: ResolvedTable = {
     ...table,
     columns: nextColumns,
     columnTypes: nextColumnTypes,
     columnSchemas: reconciledSchemas,
     rows: nextRows,
   }
+  return transforms && transforms.length > 0 ? applyTableTransforms(result, transforms) : result
 }
 
 /* -------------------------------------------------------------------------- */
@@ -780,9 +1082,18 @@ export function parsePayloadToTables(
       const directMatch = explicitMatches[idx]
       const positionalCandidate = payload.tables[idx]
       const claimedBySibling = Boolean(positionalCandidate && claimedTables.has(positionalCandidate))
+      // For Excel multi-sheet workbooks, preserve existing `tableDef.id` by sheet index
+      // when sheet names were renamed/aliased and the sheet count matches (`Opt Cat 5`).
+      const allowExcelIndexFallback =
+        connector === "excel" &&
+        !claimedBySibling &&
+        Boolean(positionalCandidate) &&
+        payload.tables.length === definedTables.length
       matchedTable =
         directMatch ??
-        (definedTables.length === 1 && !claimedBySibling ? positionalCandidate : undefined)
+        ((definedTables.length === 1 || allowExcelIndexFallback) && !claimedBySibling
+          ? positionalCandidate
+          : undefined)
       if (matchedTable) {
         extracted = matchedTable
       } else {
@@ -963,7 +1274,7 @@ export function parsePayloadToTables(
       rows,
     }
     const schemas = tableDef.columnSchemas ?? source.columnSchemas
-    const finalTable = applyColumnSchemasToTable(resolved, schemas)
+    const finalTable = applyColumnSchemasToTable(resolved, schemas, tableDef.transforms)
     if (isolatedToSibling) {
       UNMENTIONED_SIBLING_TABLES.add(finalTable)
     }
@@ -975,6 +1286,7 @@ export function parseCsvTextLocal(
   text: string,
   delimiter = ",",
   hasHeader = true,
+  coerceNumbers = true,
 ): { columns: string[]; rows: Row[] } {
   const normalized = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n")
   if (!normalized.trim()) return { columns: [], rows: [] }
@@ -1024,9 +1336,127 @@ export function parseCsvTextLocal(
     columns.forEach((col, idx) => {
       const raw = cells[idx] ?? ""
       const num = Number(raw)
-      row[col] = raw !== "" && Number.isFinite(num) ? num : raw
+      row[col] = coerceNumbers && raw !== "" && Number.isFinite(num) ? num : raw
     })
     return row
   })
   return { columns, rows }
+}
+
+/**
+ * Resolves static / inline tables from a `DataSourceDef`, preserving ALL populated sheets/tables
+ * in `ds.tables` (e.g. multi-sheet Excel / multi-table JSON / SQLite) rather than collapsing to
+ * `ds.sampleJson` (Sheet 1 only).
+ */
+export function resolveStaticSourceTables(
+  ds: Pick<
+    DataSourceDef,
+    "id" | "name" | "type" | "connectorType" | "sampleJson" | "tables" | "config" | "parseMode" | "jsonPath" | "columnSchemas"
+  >,
+): ResolvedTable[] {
+  const inlineTables: ResolvedTable[] = Array.isArray(ds.tables)
+    ? ds.tables.map((t, idx) => {
+        const rows = Array.isArray(t.rows) ? t.rows.filter(isPlainRecord) : []
+        const inferred = inferColumnsMeta(rows, t.columnTypes)
+        const base: ResolvedTable = {
+          id: t.id || `table_${idx + 1}`,
+          name: t.name || t.id || `table_${idx + 1}`,
+          jsonPath: t.jsonPath,
+          columns: t.columns && t.columns.length > 0 ? t.columns : inferred.columns,
+          columnTypes: t.columnTypes ?? inferred.columnTypes,
+          columnSchemas: t.columnSchemas,
+          rows,
+        }
+        return applyColumnSchemasToTable(base, t.columnSchemas ?? ds.columnSchemas, t.transforms)
+      })
+    : []
+  const populatedInlineCount = inlineTables.filter((t) => t.rows.length > 0).length
+
+  const cfg = asRecord(ds.config)
+  if (cfg.cachedData !== undefined) {
+    const cachedTables = parsePayloadToTables(cfg.cachedData, ds)
+    const populatedCachedCount = cachedTables.filter((t) => t.rows.length > 0).length
+    if (populatedInlineCount > populatedCachedCount) {
+      return inlineTables
+    }
+    if (cachedTables.length > 0) {
+      return cachedTables
+    }
+  }
+
+  if (populatedInlineCount > 0) {
+    return inlineTables
+  }
+
+  const rawSample =
+    typeof cfg.rawText === "string" && cfg.rawText.trim()
+      ? cfg.rawText
+      : ds.sampleJson || "[]"
+  const conn = String(ds.connectorType ?? ds.type ?? "").trim().toLowerCase()
+  const trimmed = rawSample.trim()
+  let payload: unknown = []
+  if (conn === "csv" && trimmed && !trimmed.startsWith("[") && !trimmed.startsWith("{")) {
+    const local = parseCsvTextLocal(
+      rawSample,
+      typeof cfg.delimiter === "string" && cfg.delimiter ? cfg.delimiter : ",",
+      cfg.headerRow !== false,
+    )
+    payload = { ...local, tables: [local] }
+  } else if (trimmed) {
+    try {
+      payload = JSON.parse(trimmed)
+    } catch {
+      payload = []
+    }
+  }
+  const parsed = parsePayloadToTables(payload, ds)
+  if (parsed.length > 0) return parsed
+  return inlineTables
+}
+
+/**
+ * Dual-key lookup (`table.id` + `table.name` + `ds.tables` cross-reference) for resolved tables.
+ * Prevents `DEF-CHART-11` cross-table data contamination: when an explicit `publicTableId` misses
+ * on a multi-table source, returns `undefined` instead of silently falling back to `tables[0]`.
+ */
+export function findResolvedTableByIdOrName(
+  tables: readonly ResolvedTable[] | undefined,
+  publicTableId: string | undefined,
+  ds?: Pick<DataSourceDef, "id" | "tables">,
+): ResolvedTable | undefined {
+  if (!tables || tables.length === 0) return undefined
+  const wanted = publicTableId?.trim()
+  if (!wanted) return tables[0]
+
+  const byId = tables.find((t) => t.id === wanted)
+  if (byId) return byId
+
+  const byName = tables.find((t) => t.name === wanted)
+  if (byName) return byName
+
+  if (ds?.tables && ds.tables.length > 0) {
+    const def = ds.tables.find((d) => d.id === wanted || d.name === wanted)
+    if (def) {
+      const byDef = tables.find(
+        (t) =>
+          (def.id && (t.id === def.id || t.name === def.id)) ||
+          (def.name && (t.name === def.name || t.id === def.name)),
+      )
+      if (byDef) return byDef
+    }
+  }
+
+  const isSingleTableSource = tables.length === 1 && (!ds?.tables || ds.tables.length <= 1)
+  if (isSingleTableSource) {
+    const sole = tables[0]!
+    const matchesSole =
+      (ds?.id && sole.id === ds.id) ||
+      sole.name === "sql_result" ||
+      sole.name === "table" ||
+      !ds?.tables?.length ||
+      ds.tables.some((d) => d.id === wanted || d.name === wanted)
+    if (matchesSole) return sole
+  }
+
+  return undefined
 }

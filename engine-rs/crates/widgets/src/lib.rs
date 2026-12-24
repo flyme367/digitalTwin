@@ -127,6 +127,8 @@ pub struct RenderContextData<'a> {
     pub editor_hovered_layer: Option<&'a str>,
     /// Whether a pointer click occurred this frame.
     pub clicked: bool,
+    /// Whether the primary pointer button is currently held down (drag seek/volume).
+    pub primary_down: bool,
     /// Whether a pointer double-click occurred this frame (used by 2D map drill-down).
     pub double_clicked: bool,
     /// Optional 2D GIS map layer ID currently open in interactive 鲸地图 edit mode.
@@ -148,6 +150,51 @@ pub struct RenderContextData<'a> {
     pub map2d: Option<&'a mut digitaltwin_map2d::Map2dRuntime>,
 }
 
+/// Controls which compositing slice of the board stack [`draw_document_with_pass`] emits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BoardCompositeSlice {
+    /// Paint the entire stack (`backboard` + `active_board` + `foreboard` + editor overlays)
+    /// in a single `egui` pass (default path when GPU foreboard backdrop blur is inactive).
+    #[default]
+    Full,
+    /// Paint only the underlying boards (`backboard` + `active_board`) into the offscreen
+    /// composited texture consumed by the WebGPU foreboard backdrop-blur render pass.
+    UnderlayOnly,
+    /// Paint only the `foreboard` (and editor overlays) on top of the GPU-blurred composited
+    /// underlay texture, skipping the opaque frosted-overlay fallback.
+    ForeboardOnly,
+}
+
+/// Pass configuration controlling multi-pass WebGPU foreboard backdrop-blur compositing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BoardPaintPass {
+    /// Which compositing slice of the document stack to draw.
+    pub slice: BoardCompositeSlice,
+    /// Whether the WebGPU foreground backdrop-blur render pass is actively blurring the
+    /// underlying composited texture behind the foreboard this frame.
+    pub gpu_backdrop_blur_active: bool,
+}
+
+impl BoardPaintPass {
+    /// Single-pass default covering all layers with frosted-overlay fallback if needed.
+    pub const FULL: Self = Self {
+        slice: BoardCompositeSlice::Full,
+        gpu_backdrop_blur_active: false,
+    };
+
+    /// Underlay pass (`backboard` + `active_board`) rendered into the offscreen target.
+    pub const UNDERLAY_ONLY: Self = Self {
+        slice: BoardCompositeSlice::UnderlayOnly,
+        gpu_backdrop_blur_active: false,
+    };
+
+    /// Foreboard pass rendered on top of the WebGPU-blurred composited underlay texture.
+    pub const FOREBOARD_WITH_GPU_BLUR: Self = Self {
+        slice: BoardCompositeSlice::ForeboardOnly,
+        gpu_backdrop_blur_active: true,
+    };
+}
+
 /// Draws a complete Shanhaibi document (editor stage or finished preview/published frame).
 /// Returns the computed [`ArtboardTransform`] for ruler and input synchronization.
 pub fn draw_document(
@@ -157,8 +204,23 @@ pub fn draw_document(
     overlay: &EditorOverlayState,
     data: &mut RenderContextData<'_>,
 ) -> ArtboardTransform {
-    let transform = artboard::draw_stage_and_boards(ctx, doc, viewport_rect, data);
-    if doc.mode == digitaltwin_scene::RenderMode::Editor {
+    draw_document_with_pass(ctx, doc, viewport_rect, overlay, data, BoardPaintPass::FULL)
+}
+
+/// Draws a selected compositing slice of a Shanhaibi document for single-pass or multi-pass
+/// WebGPU foreground backdrop-blur rendering.
+pub fn draw_document_with_pass(
+    ctx: &egui::Context,
+    doc: &CanvasDocument,
+    viewport_rect: Rect,
+    overlay: &EditorOverlayState,
+    data: &mut RenderContextData<'_>,
+    pass: BoardPaintPass,
+) -> ArtboardTransform {
+    let transform = artboard::draw_stage_and_boards_with_pass(ctx, doc, viewport_rect, data, pass);
+    if doc.mode == digitaltwin_scene::RenderMode::Editor
+        && pass.slice != BoardCompositeSlice::UnderlayOnly
+    {
         overlay::draw_editor_overlays(ctx, doc, viewport_rect, transform, overlay, data);
     }
     transform
@@ -259,6 +321,7 @@ mod tests {
             pointer: Some(egui::pos2(300.0, 200.0)),
             editor_hovered_layer: None,
             clicked: false,
+            primary_down: false,
             double_clicked: false,
             map2d_editing_layer_id: None,
             elapsed_sec: 1.5,

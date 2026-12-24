@@ -713,16 +713,27 @@ fn draw_calendar(painter: &Painter, kit: &KitVisual, rect: Rect, scale: f32, alp
     }
 }
 
-fn draw_timing(
-    painter: &Painter,
-    kit: &KitVisual,
-    rect: Rect,
-    scale: f32,
-    alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
-    elapsed_sec: f64,
-) {
-    let secs = (elapsed_sec.max(0.0).floor()) as u64;
+/// Computes formatted timer text honoring `timing-mode` (`clockwise` vs countdown/`anticlockwise`)
+/// and `timing-unit` (`seconds` / `minutes` / `hours` / `hh:mm:ss`).
+pub(crate) fn format_timing_display(kit: &KitVisual, elapsed_sec: f64) -> String {
+    let mode = kit.subtext.trim().to_ascii_lowercase();
+    let is_countdown = matches!(
+        mode.as_str(),
+        "anticlockwise" | "countdown" | "down" | "reverse" | "倒计时"
+    );
+    let secs = if is_countdown {
+        let initial = if kit.control_max > 0.0 {
+            kit.control_max
+        } else if kit.control_value > 0.0 {
+            kit.control_value
+        } else {
+            60.0
+        };
+        (initial - elapsed_sec.max(0.0)).max(0.0).ceil() as u64
+    } else {
+        let base = kit.control_value.max(0.0);
+        (base + elapsed_sec.max(0.0)).floor() as u64
+    };
     let h = (secs / 3600) % 100;
     let m = (secs % 3600) / 60;
     let s = secs % 60;
@@ -741,11 +752,20 @@ fn draw_timing(
             let _ = write!(&mut formatted, "{h:02}:{m:02}:{s:02}");
         }
     }
-    let display = if formatted.is_empty() {
-        kit.value.as_str()
-    } else {
-        formatted.as_str()
-    };
+    formatted
+}
+
+fn draw_timing(
+    painter: &Painter,
+    kit: &KitVisual,
+    rect: Rect,
+    scale: f32,
+    alpha: f32,
+    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    elapsed_sec: f64,
+) {
+    let formatted = format_timing_display(kit, elapsed_sec);
+    let display = formatted.as_str();
 
     if kit.flip_digits {
         let chars: Vec<char> = display.chars().collect();
@@ -2014,11 +2034,30 @@ fn draw_tree(
     let show_check = (kit.control_flags & 64) != 0;
     let sel_font = kit.kpi_title_style.unwrap_or(kit.text_style);
 
+    let mut visible_row = 0usize;
+    let mut collapsed_depth: Option<u8> = None;
+
     for (idx, item) in kit.items.iter().enumerate() {
-        let y = inner.top() + idx as f32 * row_h;
+        // Parse "depth|hasChildren|expanded" before laying out so collapsed subtrees are hidden.
+        let mut parts = item.value.split('|');
+        let depth = parts.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+        let has_children = parts.next().is_some_and(|s| s == "1");
+        let expanded = parts.next().is_none_or(|s| s == "1");
+
+        if collapsed_depth.is_some_and(|d| depth > d) {
+            continue;
+        }
+        collapsed_depth = if has_children && !expanded {
+            Some(depth)
+        } else {
+            None
+        };
+
+        let y = inner.top() + visible_row as f32 * row_h;
         if y >= inner.bottom() {
             break;
         }
+        visible_row += 1;
         let row_rect = Rect::from_min_size(
             pos2(inner.left(), y),
             vec2(inner.width(), row_h.min(inner.bottom() - y)),
@@ -2046,15 +2085,14 @@ fn draw_tree(
             draw_fill_style(painter, df, row_rect, scale, alpha, textures);
         }
 
-        // Parse "depth|hasChildren|expanded"
-        let mut parts = item.value.split('|');
-        let depth = parts.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
-        let has_children = parts.next().is_some_and(|s| s == "1");
-        let expanded = parts.next().is_none_or(|s| s == "1");
-
         let mut x = row_rect.left() + 8.0 * scale + f32::from(depth) * indent_step;
+        let mut arrow_hit: Option<Rect> = None;
         if has_children {
             let arrow_c = pos2(x + icon_sz * 0.5, row_rect.center().y);
+            arrow_hit = Some(Rect::from_center_size(
+                arrow_c,
+                vec2((icon_sz + 10.0 * scale).max(16.0 * scale), row_h),
+            ));
             if expanded {
                 draw_down_triangle(painter, arrow_c, icon_sz, icon_col);
             } else {
@@ -2101,6 +2139,13 @@ fn draw_tree(
         );
 
         if pointer.is_some_and(|p| p.clicked) && row_hovered {
+            if let Some(hit) = arrow_hit
+                && pointer
+                    .and_then(|p| p.position)
+                    .is_some_and(|pos| hit.contains(pos))
+            {
+                return Some(format!("expand:{idx}"));
+            }
             return Some(format!("item:{idx}"));
         }
     }
@@ -2403,5 +2448,166 @@ mod tests {
         assert!(hover_tex.contains(&tex_active), "hovered search button should draw active nine-patch texture");
         assert!(!hover_tex.contains(&tex_default), "hovered search button must not draw default texture");
         assert!(hover_colors.contains(&0xff55_00ff));
+    }
+
+    #[test]
+    fn timing_countdown_honors_anticlockwise_and_clamps_to_zero() {
+        let mut kit = KitVisual {
+            kind: KitKind::Timing,
+            unit: "seconds".to_owned(),
+            subtext: "anticlockwise".to_owned(),
+            control_max: 90.0,
+            ..KitVisual::default()
+        };
+        assert_eq!(super::format_timing_display(&kit, 0.0), "90");
+        assert_eq!(super::format_timing_display(&kit, 15.0), "75");
+        assert_eq!(super::format_timing_display(&kit, 120.0), "0");
+
+        kit.unit = "minutes".to_owned();
+        assert_eq!(super::format_timing_display(&kit, 25.0), "01:05");
+
+        kit.subtext = "clockwise".to_owned();
+        kit.control_value = 10.0;
+        kit.unit = "seconds".to_owned();
+        assert_eq!(super::format_timing_display(&kit, 5.0), "15");
+    }
+
+    #[test]
+    fn tree_collapsed_node_hides_descendants_and_chevron_emits_expand() {
+        let kit = KitVisual {
+            kind: KitKind::Tree,
+            design_width: 240.0,
+            design_height: 200.0,
+            table_row_height: 32.0,
+            item_gap_x: 24.0,
+            control_size: 16.0,
+            control_pad_top: 8.0,
+            control_pad_left: 8.0,
+            control_pad_right: 8.0,
+            control_pad_bottom: 8.0,
+            items: vec![
+                KitItem {
+                    label: "RootA".to_owned(),
+                    value: "0|1|0".to_owned(),
+                    icon_key: String::new(),
+                    selected: false,
+                    ratio: -1.0,
+                    color: 0,
+                },
+                KitItem {
+                    label: "HiddenChild".to_owned(),
+                    value: "1|0|1".to_owned(),
+                    icon_key: String::new(),
+                    selected: false,
+                    ratio: -1.0,
+                    color: 0,
+                },
+                KitItem {
+                    label: "RootB".to_owned(),
+                    value: "0|0|1".to_owned(),
+                    icon_key: String::new(),
+                    selected: false,
+                    ratio: -1.0,
+                    color: 0,
+                },
+            ],
+            ..KitVisual::default()
+        };
+        let ctx = Context::default();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(240.0, 200.0));
+        let textures = HashMap::new();
+        ctx.begin_pass(RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        // Click chevron of RootA at row 0 (x ≈ 8 + 8 + 4 = 20, y ≈ 8 + 16 = 24)
+        let cmd = draw_with_time(
+            &painter,
+            &kit,
+            rect,
+            1.0,
+            1.0,
+            &textures,
+            Some(KitPointer {
+                position: Some(pos2(20.0, 24.0)),
+                clicked: true,
+            }),
+            0.0,
+        );
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        assert_eq!(cmd.as_deref(), Some("expand:0"));
+
+        // Click second visible row (which must be RootB at idx 2 since HiddenChild at idx 1 is collapsed)
+        ctx.begin_pass(RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter2 = ctx.layer_painter(LayerId::background());
+        let cmd2 = draw_with_time(
+            &painter2,
+            &kit,
+            rect,
+            1.0,
+            1.0,
+            &textures,
+            Some(KitPointer {
+                position: Some(pos2(120.0, 8.0 + 32.0 + 16.0)),
+                clicked: true,
+            }),
+            0.0,
+        );
+        let mut frame2 = ctx.end_pass();
+        frame2.textures_delta.clear();
+        assert_eq!(cmd2.as_deref(), Some("item:2"));
+    }
+
+    #[test]
+    fn popup_with_child_header_skips_duplicate_title_and_honors_close_btn_color() {
+        let kit = KitVisual {
+            kind: KitKind::Popup,
+            design_width: 430.0,
+            design_height: 266.0,
+            text: String::new(),
+            control_flags: 4 | 8,
+            control_size: 16.0,
+            control_offset_x: 12.0,
+            control_offset_y: 12.0,
+            table_even_bg: 0x1818_18ff,
+            ..KitVisual::default()
+        };
+        let ctx = Context::default();
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(430.0, 266.0));
+        let textures = HashMap::new();
+        ctx.begin_pass(RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        let cmd = draw_with_time(
+            &painter,
+            &kit,
+            rect,
+            1.0,
+            1.0,
+            &textures,
+            Some(KitPointer {
+                position: Some(pos2(430.0 - 20.0, 19.0)),
+                clicked: true,
+            }),
+            0.0,
+        );
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        assert_eq!(cmd.as_deref(), Some("close"));
+        let has_text = frame
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, bevy_egui::egui::Shape::Text(_)));
+        assert!(
+            !has_text,
+            "popup with child header flag (8) and empty text must not paint fallback title"
+        );
     }
 }

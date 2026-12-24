@@ -54,11 +54,11 @@ import {
 } from "@/kits/optionSchema"
 import {
   DEFAULT_BOARD_SETTINGS,
-  TWIN_3D_PRESETS,
   type EditableLayer,
   type EditableScene,
   type Twin3DPreset,
 } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import { TwinNodePayload } from "@/lib/generated/canvas-document/twin-node-payload"
 import {
   canDeleteTwinNode,

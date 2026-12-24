@@ -8,6 +8,7 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+flate2 = { workspace = true }
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
 serde = { version = "1.0", features = ["derive"] }

@@ -1854,11 +1854,13 @@ fn paint_ranking_badge(
         center,
         Align2::CENTER_CENTER,
         &text,
-        font,
-        ink,
-        0.0,
-        ext.ranking_decorations,
-        view.scale,
+        style::DecoratedTextStyle {
+            font,
+            ink,
+            angle: 0.0,
+            decorations: ext.ranking_decorations,
+            scale: view.scale,
+        },
     );
 }
 
@@ -1919,6 +1921,7 @@ fn series_line(
                     unit_size,
                     unit_font,
                     unit_decor,
+                    unit_col,
                 ) = if use_right {
                     (
                         ext.line_label_right_position,
@@ -1941,6 +1944,7 @@ fn series_line(
                         ext.line_label_right_unit_size,
                         ext.line_label_right_unit_font,
                         ext.line_label_right_unit_decorations,
+                        ext.line_label_unit_color,
                     )
                 } else {
                     (
@@ -1960,6 +1964,7 @@ fn series_line(
                         ext.line_label_unit_size,
                         ext.line_label_unit_font,
                         ext.line_label_unit_decorations,
+                        ext.line_label_unit_color,
                     )
                 };
                 let below = pos_mode == LabelPosition::Inside;
@@ -1995,10 +2000,11 @@ fn series_line(
                         ((if unit_size > 0.0 { unit_size } else { size }) * view.scale).max(1.0),
                         unit_font,
                     );
+                    let unit_ink = style::color_or(unit_col, ink);
                     job.append(
                         unit_trimmed,
                         0.0,
-                        style::decorated_text_format(ufont, ink, unit_decor),
+                        style::decorated_text_format(ufont, unit_ink, unit_decor),
                     );
                 }
                 let galley = view.painter.layout_job(job);
@@ -4566,6 +4572,9 @@ pub fn points(view: &mut View<'_>) {
     }
     axes.frame(view, None);
     let numeric_x = rows.iter().all(|row| row.x.is_some_and(f64::is_finite));
+    let ext = view.chart.style.ext();
+    let x_log_base = (numeric_x && ext.x_log_base > 1.0 && ext.x_log_base.is_finite())
+        .then_some(ext.x_log_base);
     let mut x_scale = Scale::new(
         rows.iter()
             .filter_map(|row| row.x.filter(|v| v.is_finite())),
@@ -4573,12 +4582,27 @@ pub fn points(view: &mut View<'_>) {
         None,
         None,
     );
-    let padding = (x_scale.max - x_scale.min) * 0.06;
-    x_scale.min -= padding;
-    x_scale.max += padding;
+    if x_log_base.is_none() {
+        let padding = (x_scale.max - x_scale.min) * 0.06;
+        x_scale.min -= padding;
+        x_scale.max += padding;
+    }
+    let map_x_unit = |val: f64| -> f32 {
+        if let Some(base) = x_log_base {
+            if !val.is_finite() || val <= 0.0 || !x_scale.max.is_finite() || x_scale.max <= 0.0 {
+                return x_scale.unit(val);
+            }
+            let lo_exp = x_scale.min.max(1.0).log(base).floor();
+            let hi_exp = x_scale.max.max(base).log(base).ceil();
+            let span = (hi_exp - lo_exp).max(1.0e-6);
+            ((val.max(1.0e-6).log(base) - lo_exp) / span).clamp(0.0, 1.0) as f32
+        } else {
+            x_scale.unit(val)
+        }
+    };
     let x_at = |index: usize, row: &Row| {
         let fraction = if numeric_x {
-            x_scale.unit(row.x.filter(|v| v.is_finite()).unwrap_or_default())
+            map_x_unit(row.x.filter(|v| v.is_finite()).unwrap_or_default())
         } else {
             category(index, rows.len(), true)
         };
@@ -4605,6 +4629,24 @@ pub fn points(view: &mut View<'_>) {
             };
             axes.x_mark(view, x, &value);
         }
+    } else if let Some(base) = x_log_base {
+        let lo = x_scale.min.max(1.0).log(base).floor() as i32;
+        let hi = x_scale.max.max(base).log(base).ceil() as i32;
+        let count = (hi - lo + 1).clamp(2, 12);
+        let skip = (count as usize).div_ceil(max_labels).max(1);
+        for i in 0..count {
+            let tick_val = base.powi(lo + i);
+            let x = bounds.left() + bounds.width() * map_x_unit(tick_val);
+            if style.grid_x {
+                axes.grid(view, x, true);
+            }
+            let lbl = if (i as usize).is_multiple_of(skip) {
+                view.value(tick_val)
+            } else {
+                String::new()
+            };
+            axes.x_mark(view, x, &lbl);
+        }
     } else if numeric_x && !view.chart.ticks.is_empty() {
         let ticks = &view.chart.ticks;
         let skip = ticks.len().div_ceil(max_labels).max(1);
@@ -4612,7 +4654,7 @@ pub fn points(view: &mut View<'_>) {
             if !(x_scale.min..=x_scale.max).contains(&tick.position) {
                 continue;
             }
-            let x = bounds.left() + bounds.width() * x_scale.unit(tick.position);
+            let x = bounds.left() + bounds.width() * map_x_unit(tick.position);
             if style.grid_x {
                 axes.grid(view, x, true);
             }

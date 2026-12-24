@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>发布场景</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="./style.css?v=m5-1">
+    <link rel="stylesheet" href="./style.css?v=m5-2">
   </head>
   <body>
     <main class="viewport">
@@ -96,6 +96,8 @@
         <button type="button" class="bar-btn fullscreen-btn" title="全屏切换" aria-label="全屏切换">全屏</button>
       </nav>
 
+      <div class="fullscreen-notice" role="status" hidden></div>
+
       <div class="cloud-ime-overlay" hidden>
         <input type="text" class="cloud-ime-input" placeholder="输入中文后发送" aria-label="中文输入辅助">
         <button type="button" class="bar-btn cloud-ime-send">发送</button>
@@ -163,14 +165,14 @@
         <p class="status" role="status" hidden></p>
 
         <div class="offline-loader" hidden>
-          <p class="offline-hint">选择或拖拽导出的 <code>*-deploy.dtpj</code> 部署文件离线打开</p>
+          <p class="offline-hint">选择或拖入 <code>*-deploy.dtpj</code> 部署文件或含素材的 <code>.zip</code> 工程包</p>
           <label class="offline-btn">
             选择部署文件
-            <input type="file" class="offline-file-input" accept=".dtpj,application/x-flatbuffers,application/octet-stream" hidden>
+            <input type="file" class="offline-file-input" accept=".dtpj,.zip,application/zip,application/x-flatbuffers,application/octet-stream" hidden>
           </label>
         </div>
       </div>
     </main>
-    <script type="module" src="./main.js?v=m5-8"></script>
+    <script type="module" src="./main.js?v=m5-13"></script>
   </body>
 </html>

@@ -1,10 +1,9 @@
 //! Pure-Rust `.cube` and `.3dl` 3D LUT parser and GPU `TextureDimension::D3` registry.
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::{
         Extent3d, TextureDataOrder, TextureDescriptor, TextureDimension, TextureFormat,

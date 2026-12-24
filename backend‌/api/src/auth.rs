@@ -109,6 +109,68 @@ impl AuthConfig {
     pub(crate) fn require_auth(&self) -> bool {
         self.require_auth
     }
+
+    /// Issues an HMAC-SHA256-signed guest-auth token bound to `(slug, password_sha256_hex, exp)`.
+    pub(crate) fn issue_guest_token(
+        &self,
+        slug: &str,
+        password_sha256_hex: &str,
+        now_secs: i64,
+        ttl_secs: i64,
+    ) -> (String, u64) {
+        let exp = now_secs.saturating_add(ttl_secs.max(60));
+        let payload = serde_json::json!({
+            "sl": slug,
+            "ph": password_sha256_hex,
+            "exp": exp,
+        });
+        let payload_b64 = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).unwrap_or_default());
+        let key = hmac::Key::new(HMAC_SHA256, &self.signing_key);
+        let sig = hmac::sign(&key, payload_b64.as_bytes());
+        let sig_b64 = URL_SAFE_NO_PAD.encode(sig.as_ref());
+        let expires_at_ms = u64::try_from(exp.saturating_mul(1000).max(0)).unwrap_or(0);
+        (format!("dtgt1.{payload_b64}.{sig_b64}"), expires_at_ms)
+    }
+
+    /// Verifies a server-issued `dtgt1.*` guest-auth token against `(slug, password_sha256_hex)`.
+    pub(crate) fn verify_guest_token(
+        &self,
+        token: &str,
+        slug: &str,
+        password_sha256_hex: &str,
+        now_secs: i64,
+    ) -> bool {
+        let Some(rest) = token.strip_prefix("dtgt1.") else {
+            return false;
+        };
+        let Some((payload_b64, sig_b64)) = rest.split_once('.') else {
+            return false;
+        };
+        if payload_b64.is_empty() || sig_b64.is_empty() || sig_b64.contains('.') {
+            return false;
+        }
+        let Ok(sig_bytes) = URL_SAFE_NO_PAD.decode(sig_b64) else {
+            return false;
+        };
+        let key = hmac::Key::new(HMAC_SHA256, &self.signing_key);
+        if hmac::verify(&key, payload_b64.as_bytes(), &sig_bytes).is_err() {
+            return false;
+        }
+        let Ok(payload_bytes) = URL_SAFE_NO_PAD.decode(payload_b64) else {
+            return false;
+        };
+        let Ok(claims) = serde_json::from_slice::<GuestTokenClaims>(&payload_bytes) else {
+            return false;
+        };
+        claims.exp > now_secs && claims.sl == slug && claims.ph == password_sha256_hex
+    }
+}
+
+#[derive(Deserialize)]
+struct GuestTokenClaims {
+    sl: String,
+    ph: String,
+    exp: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -301,6 +363,14 @@ pub(crate) fn resolve_owner_scope(
         identity: None,
         bound_by_auth: false,
     })
+}
+
+/// Returns `true` when the request carries a valid, unexpired workspace session token.
+pub(crate) fn has_valid_session(auth: &AuthConfig, headers: &HeaderMap) -> bool {
+    let Some(token) = extract_bearer_or_cookie_token(headers) else {
+        return false;
+    };
+    verify_token(auth, &token, Utc::now().timestamp()).is_ok()
 }
 
 fn is_valid_username(raw: &str) -> bool {

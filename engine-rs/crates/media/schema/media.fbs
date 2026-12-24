@@ -44,7 +44,7 @@ struct PostProcess {
 /// PDF 翻页按钮字体（family 为空时用默认比例字体）。
 table PdfButtonFont {
   family:string;
-  size:float = 14;
+  size:float = 30;
   /// 0xRRGGBBAA.
   color:uint = 0xffffffff;
   bold:bool;
@@ -139,6 +139,14 @@ table MediaSnapshot {
   responsive_x:ubyte = 0;
   /// 纵向：0 上 1 下 2 垂直居中 3 上下固定 4 垂直缩放。
   responsive_y:ubyte = 0;
+  // ---- 边框/背景总开关与点九设置（向后兼容追加字段）----
+  show_border:bool = false;
+  show_background:bool = false;
+  use_nine_patch:bool = false;
+  nine_patch_top:float = 10;
+  nine_patch_right:float = 10;
+  nine_patch_bottom:float = 10;
+  nine_patch_left:float = 10;
 }
 
 /// Live decoder state pushed at low frequency via `update_media_runtime`.

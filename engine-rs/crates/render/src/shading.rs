@@ -5,12 +5,11 @@
 //! `PrimitiveTopology::LineList` edge meshes while preserving original mesh and material handles
 //! in [`ShadingOverrideBackup`] for lossless restoration back to `Rendered`.
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::{AssetId, RenderAssetUsages},
     ecs::system::SystemParam,
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::Face,
 };

@@ -10,7 +10,6 @@ pub mod vegetation;
 pub mod water;
 
 use std::{
-    collections::{HashMap, HashSet},
     hash::{Hash, Hasher},
     marker::PhantomData,
     sync::atomic::{AtomicU64, Ordering},
@@ -19,6 +18,7 @@ use std::{
 use bevy::{
     asset::{AssetId, load_internal_asset, uuid::Uuid},
     pbr::{MaterialPlugin, StandardMaterial},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     transform::TransformSystems,
 };
@@ -53,7 +53,9 @@ use bevy::ecs::system::SystemParam;
 use crate::{
     asset_hub::BinaryAssetHub,
     env::{SlotSurfaceModifiers, WeatherRuntimeState},
-    plotting::video_fusion::VideoFusionRegistry,
+    plotting::video_fusion::{
+        MAX_SIMULTANEOUS_VF_PROJECTORS, VideoFusionProjector, VideoFusionRegistry,
+    },
     scene3d::{
         NodeSpawnContext, NodeSpawnOutcome, TwinSceneEntity, canon_f32_bits, look_at_stable,
     },
@@ -519,6 +521,7 @@ fn compute_pbr_ext_batch_key(base: &StandardMaterial, ext: &PbrSurfaceExtension)
     canon_f32_bits(u.holo_liquid_color.x).hash(&mut h);
     canon_f32_bits(u.holo_liquid_color.y).hash(&mut h);
     canon_f32_bits(u.holo_liquid_color.z).hash(&mut h);
+    canon_f32_bits(u.sss_sun_dir.w).hash(&mut h);
     h.finish()
 }
 
@@ -532,6 +535,8 @@ struct SlotEnvUniformData {
     bake_bounds: Vec4,
     bake_texture: Option<Handle<Image>>,
     weather_mods: Option<(f32, f32)>,
+    sun_dir: Option<Vec3>,
+    motion_blur_per_object: bool,
 }
 
 fn resolve_slot_env(
@@ -539,6 +544,8 @@ fn resolve_slot_env(
     ao_registry: &AoRegionRegistry,
     ao_bake_cache: Option<&AoBakeCache>,
     weather_state: Option<&WeatherRuntimeState>,
+    sun_state: Option<&crate::env::SunShadowRuntimeState>,
+    prepass_state: Option<&crate::postfx::PrepassRuntimeState>,
 ) -> SlotEnvUniformData {
     let ao_vols = ao_registry.get_slot(slot);
     let (ao_centers_radius, ao_extents_intensity, ao_count_u) =
@@ -576,6 +583,10 @@ fn resolve_slot_env(
             mods.snow_cover.clamp(0.0, 1.0),
         )
     });
+    let sun_dir = sun_state.and_then(|ss| ss.slot_sun_dir(slot));
+    let motion_blur_per_object = prepass_state
+        .and_then(|ps| ps.slots.get(&slot))
+        .is_none_or(|s| s.motion_blur_per_object);
     SlotEnvUniformData {
         ao_count: ao_count_u as f32,
         ao_centers_radius,
@@ -585,6 +596,8 @@ fn resolve_slot_env(
         bake_bounds,
         bake_texture,
         weather_mods,
+        sun_dir,
+        motion_blur_per_object,
     }
 }
 
@@ -607,20 +620,30 @@ fn apply_slot_env_to_uniforms(
         uniforms.weather_params.x = wet;
         uniforms.weather_params.y = snow;
     }
+    if let Some(dir) = env.sun_dir {
+        uniforms.sss_sun_dir.x = dir.x;
+        uniforms.sss_sun_dir.y = dir.y;
+        uniforms.sss_sun_dir.z = dir.z;
+    }
+    uniforms.motion_and_extra.x = if env.motion_blur_per_object { 1.0 } else { 0.0 };
     env.bake_texture.clone()
 }
 
-fn resolve_vf_projection(
-    vf_reg: &VideoFusionRegistry,
-    binary_hub: Option<&BinaryAssetHub>,
-    slot: usize,
-    node_id: &str,
+#[derive(Clone, Debug)]
+struct MultiVfHit {
+    count: usize,
+    view_projs: [Mat4; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    alphas: [f32; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    biases: [f32; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    uv_rects: [Vec4; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    texture: Option<Handle<Image>>,
+    revision: u64,
+}
+
+fn compute_vf_projector_matrix(
+    proj: &VideoFusionProjector,
     receiver_pos: [f32; 3],
-) -> Option<(Mat4, f32, f32, Option<Handle<Image>>)> {
-    let (_, proj) = vf_reg
-        .projectors
-        .iter()
-        .find(|((s, _), p)| *s == slot && p.active_receiver_ids.iter().any(|id| id == node_id))?;
+) -> Mat4 {
     let pose = proj.camera_pose.unwrap_or_else(|| {
         let pos = proj.world_position;
         let target =
@@ -651,13 +674,108 @@ fn resolve_vf_projection(
     )
     .to_matrix()
     .inverse();
-    let tex = binary_hub.and_then(|hub| hub.resolve_image(&proj.video_url, false));
-    Some((
-        proj_mat * view_mat,
-        proj.alpha.clamp(0.0, 1.0),
-        proj.depth_bias,
-        tex,
-    ))
+    proj_mat * view_mat
+}
+
+fn resolve_vf_projections(
+    vf_reg: &mut VideoFusionRegistry,
+    binary_hub: Option<&BinaryAssetHub>,
+    images: Option<&mut Assets<Image>>,
+    slot: usize,
+    node_id: &str,
+    receiver_pos: [f32; 3],
+) -> Option<MultiVfHit> {
+    let mut matching_ids: Vec<String> = vf_reg
+        .projectors
+        .iter()
+        .filter(|((s, _), p)| *s == slot && p.active_receiver_ids.iter().any(|id| id == node_id))
+        .map(|((_, pid), _)| pid.clone())
+        .collect();
+    if matching_ids.is_empty() {
+        return None;
+    }
+    matching_ids.sort();
+    matching_ids.truncate(MAX_SIMULTANEOUS_VF_PROJECTORS);
+
+    let mut view_projs = [Mat4::IDENTITY; MAX_SIMULTANEOUS_VF_PROJECTORS];
+    let mut alphas = [0.0_f32; MAX_SIMULTANEOUS_VF_PROJECTORS];
+    let mut biases = [0.0_f32; MAX_SIMULTANEOUS_VF_PROJECTORS];
+    let mut tex_inputs: Vec<Option<(Handle<Image>, u64)>> = Vec::with_capacity(matching_ids.len());
+
+    for (i, pid) in matching_ids.iter().enumerate() {
+        if let Some(proj) = vf_reg.projectors.get(&(slot, pid.clone())) {
+            view_projs[i] = compute_vf_projector_matrix(proj, receiver_pos);
+            alphas[i] = proj.alpha.clamp(0.0, 1.0);
+            biases[i] = proj.depth_bias;
+        }
+        let (tex_opt, rev) = vf_reg.resolve_projector_texture(slot, pid, binary_hub);
+        tex_inputs.push(tex_opt.map(|h| (h, rev)));
+    }
+
+    let count = matching_ids.len();
+    if count == 1 {
+        let (texture, revision) = match tex_inputs.into_iter().next().flatten() {
+            Some((h, r)) => (Some(h), r),
+            None => (None, 0),
+        };
+        // Emit zero-area UV rects when the video texture is not yet decoded so `pbr_ext.wgsl`
+        // skips sampling Bevy's opaque white 1×1 fallback texture while still exposing the matrix.
+        let uv_rects = if texture.is_some() {
+            [Vec4::new(0.0, 0.0, 1.0, 1.0); MAX_SIMULTANEOUS_VF_PROJECTORS]
+        } else {
+            [Vec4::ZERO; MAX_SIMULTANEOUS_VF_PROJECTORS]
+        };
+        return Some(MultiVfHit {
+            count: 1,
+            view_projs,
+            alphas,
+            biases,
+            uv_rects,
+            texture,
+            revision,
+        });
+    }
+
+    let cache_key = matching_ids.join("|");
+    if let Some(imgs) = images
+        && let Some((atlas_h, uv_rects, rev)) =
+            vf_reg.pack_multi_projector_atlas(slot, &cache_key, &tex_inputs, imgs)
+    {
+        return Some(MultiVfHit {
+            count,
+            view_projs,
+            alphas,
+            biases,
+            uv_rects,
+            texture: Some(atlas_h),
+            revision: rev,
+        });
+    }
+
+    // Fallback when CPU `Assets<Image>` is unavailable (e.g., headless unit test without image data)
+    // or no projector textures have loaded yet: expose all projector matrices/metas while only
+    // enabling the UV rect for the slot whose texture is actually bound (preventing white-box
+    // fallback artifacts or cross-slot texture leakage).
+    let mut uv_rects = [Vec4::ZERO; MAX_SIMULTANEOUS_VF_PROJECTORS];
+    let first_tex = tex_inputs
+        .into_iter()
+        .enumerate()
+        .find_map(|(idx, item)| item.map(|tex| (idx, tex)));
+    let (texture, revision) = if let Some((idx, (h, r))) = first_tex {
+        uv_rects[idx] = Vec4::new(0.0, 0.0, 1.0, 1.0);
+        (Some(h), r)
+    } else {
+        (None, 0)
+    };
+    Some(MultiVfHit {
+        count,
+        view_projs,
+        alphas,
+        biases,
+        uv_rects,
+        texture,
+        revision,
+    })
 }
 
 type PbrExtEntityQuery<'w, 's> = Query<
@@ -699,7 +817,10 @@ struct PbrExtRuntimeParams<'w, 's> {
     ao_registry: Res<'w, AoRegionRegistry>,
     ao_bake_cache: Option<Res<'w, AoBakeCache>>,
     weather_state: Option<Res<'w, WeatherRuntimeState>>,
-    vf_registry: Option<Res<'w, VideoFusionRegistry>>,
+    sun_state: Option<Res<'w, crate::env::SunShadowRuntimeState>>,
+    prepass_state: Option<Res<'w, crate::postfx::PrepassRuntimeState>>,
+    vf_registry: Option<ResMut<'w, VideoFusionRegistry>>,
+    images: Option<ResMut<'w, Assets<Image>>>,
     binary_hub: Option<Res<'w, BinaryAssetHub>>,
     visual_registry: Option<Res<'w, crate::registry::NodeVisualRegistry>>,
     batch_q: Query<'w, 's, &'static SharedPbrExtBatch>,
@@ -782,24 +903,29 @@ fn compute_material_dynamic_rgba_signature(
     sig
 }
 
-type VfHit = (Mat4, f32, f32, Option<Handle<Image>>);
+type VfHit = MultiVfHit;
 type DecalHit = (f32, Mat4, Handle<Image>);
 
 fn resolve_entity_vf_hit(
-    vf_receivers: &HashSet<(usize, &str)>,
-    vf_registry: Option<&VideoFusionRegistry>,
+    vf_receivers: &HashSet<(usize, String)>,
+    vf_registry: Option<&mut VideoFusionRegistry>,
     binary_hub: Option<&BinaryAssetHub>,
+    images: Option<&mut Assets<Image>>,
     allow_vf_flag: f32,
     target: (usize, &str),
     receiver_pos: Option<Vec3>,
 ) -> Option<VfHit> {
-    if vf_receivers.is_empty() || allow_vf_flag <= 0.5 || !vf_receivers.contains(&target) {
+    if vf_receivers.is_empty()
+        || allow_vf_flag <= 0.5
+        || !vf_receivers.contains(&(target.0, target.1.to_owned()))
+    {
         return None;
     }
     let vf_reg = vf_registry?;
-    resolve_vf_projection(
+    resolve_vf_projections(
         vf_reg,
         binary_hub,
+        images,
         target.0,
         target.1,
         receiver_pos.map_or([0.0, 0.0, 0.0], |v| v.to_array()),
@@ -824,16 +950,31 @@ fn resolve_entity_decal_hit(
 fn apply_vf_hit_to_uniforms(
     uniforms: &mut PbrExtUniform,
     vf_hit: Option<VfHit>,
-) -> Option<Handle<Image>> {
-    if let Some((view_proj, alpha, bias, tex)) = vf_hit {
-        uniforms.vf_view_proj = view_proj;
+) -> (Option<Handle<Image>>, u64) {
+    if let Some(hit) = vf_hit {
+        uniforms.vf_view_proj = hit.view_projs[0];
         uniforms.clip_and_vf_meta.y = 1.0;
-        uniforms.clip_and_vf_meta.z = alpha;
-        uniforms.clip_and_vf_meta.w = bias;
-        tex
+        uniforms.clip_and_vf_meta.z = hit.alphas[0];
+        uniforms.clip_and_vf_meta.w = hit.biases[0];
+        uniforms.vf_uv_rects = hit.uv_rects;
+        for i in 0..3 {
+            let slot_idx = i + 1;
+            if slot_idx < hit.count {
+                uniforms.vf_extra_view_projs[i] = hit.view_projs[slot_idx];
+                uniforms.vf_extra_metas[i] =
+                    Vec4::new(1.0, hit.alphas[slot_idx], hit.biases[slot_idx], 0.0);
+            } else {
+                uniforms.vf_extra_view_projs[i] = Mat4::IDENTITY;
+                uniforms.vf_extra_metas[i] = Vec4::ZERO;
+            }
+        }
+        (hit.texture, hit.revision)
     } else {
         uniforms.clip_and_vf_meta.y = 0.0;
-        None
+        uniforms.vf_extra_view_projs = [Mat4::IDENTITY; 3];
+        uniforms.vf_extra_metas = [Vec4::ZERO; 3];
+        uniforms.vf_uv_rects = [Vec4::new(0.0, 0.0, 1.0, 1.0); 4];
+        (None, 0)
     }
 }
 
@@ -923,7 +1064,7 @@ fn sync_pbr_ext_runtime(
         })
         .collect();
 
-    let vf_receivers: HashSet<(usize, &str)> = params
+    let vf_receivers: HashSet<(usize, String)> = params
         .vf_registry
         .as_deref()
         .map(|reg| {
@@ -932,7 +1073,7 @@ fn sync_pbr_ext_runtime(
                 .flat_map(|((slot, _), proj)| {
                     proj.active_receiver_ids
                         .iter()
-                        .map(move |id| (*slot, id.as_str()))
+                        .map(move |id| (*slot, id.clone()))
                 })
                 .collect()
         })
@@ -976,6 +1117,8 @@ fn sync_pbr_ext_runtime(
                 &params.ao_registry,
                 params.ao_bake_cache.as_deref(),
                 params.weather_state.as_deref(),
+                params.sun_state.as_deref(),
+                params.prepass_state.as_deref(),
             )
         });
         let mut desired = current.extension.uniforms;
@@ -1052,8 +1195,9 @@ fn sync_pbr_ext_runtime(
             let target = (twin_ent.slot, twin_ent.layer_id.as_str());
             let vf_hit = resolve_entity_vf_hit(
                 &vf_receivers,
-                params.vf_registry.as_deref(),
+                params.vf_registry.as_deref_mut(),
                 params.binary_hub.as_deref(),
+                params.images.as_deref_mut(),
                 current.extension.uniforms.params1.w,
                 target,
                 receiver_world_pos,
@@ -1076,8 +1220,9 @@ fn sync_pbr_ext_runtime(
                 isolated_mat.extension.uniforms.highlight_color = live_col;
             }
             if vf_hit.is_some() {
-                isolated_mat.extension.vf_texture =
+                let (vf_tex, _) =
                     apply_vf_hit_to_uniforms(&mut isolated_mat.extension.uniforms, vf_hit);
+                isolated_mat.extension.vf_texture = vf_tex;
             }
             if decal_hit.is_some() {
                 isolated_mat.extension.decal_texture =
@@ -1113,6 +1258,8 @@ fn sync_pbr_ext_runtime(
                 &params.ao_registry,
                 params.ao_bake_cache.as_deref(),
                 params.weather_state.as_deref(),
+                params.sun_state.as_deref(),
+                params.prepass_state.as_deref(),
             )
         });
 
@@ -1134,13 +1281,14 @@ fn sync_pbr_ext_runtime(
 
         let vf_hit = resolve_entity_vf_hit(
             &vf_receivers,
-            params.vf_registry.as_deref(),
+            params.vf_registry.as_deref_mut(),
             params.binary_hub.as_deref(),
+            params.images.as_deref_mut(),
             desired.params1.w,
             target,
             receiver_world_pos,
         );
-        let desired_vf_tex = apply_vf_hit_to_uniforms(&mut desired, vf_hit);
+        let (desired_vf_tex, vf_rev) = apply_vf_hit_to_uniforms(&mut desired, vf_hit);
 
         let decal_hit = resolve_entity_decal_hit(
             &active_decals,
@@ -1176,15 +1324,16 @@ fn sync_pbr_ext_runtime(
         sync_time_uniforms(&mut desired, elapsed_sec);
         let uv_spd = Vec2::new(desired.uv_scroll_params.x, desired.uv_scroll_params.y);
         let scroll_active = dt_sec > 0.0 && uv_spd.length_squared() > 1e-8;
-        let rgba_sig = if has_dynamic_rgba {
-            params.binary_hub.as_deref().map_or(0, |hub| {
+        let rgba_sig = if has_dynamic_rgba || vf_rev > 0 {
+            let hub_sig = params.binary_hub.as_deref().map_or(0, |hub| {
                 compute_material_dynamic_rgba_signature(
                     hub,
                     &current.base,
                     current.extension.alpha_texture.as_ref(),
                     desired_vf_tex.as_ref(),
                 )
-            })
+            });
+            hub_sig.wrapping_add(vf_rev.wrapping_mul(0x517c_c1b7_2722_0a95))
         } else {
             0
         };
@@ -1239,6 +1388,8 @@ fn sync_pbr_ext_runtime(
                 &params.ao_registry,
                 params.ao_bake_cache.as_deref(),
                 params.weather_state.as_deref(),
+                params.sun_state.as_deref(),
+                params.prepass_state.as_deref(),
             )
         });
         let mut sel_rim = pending.extension.uniforms.ao_bake_params.x;
@@ -1303,6 +1454,9 @@ fn sync_pbr_ext_runtime(
                 canon_ext.uniforms.clip_planes = [Vec4::ZERO; 4];
                 canon_ext.uniforms.clip_and_vf_meta = Vec4::ZERO;
                 canon_ext.uniforms.vf_view_proj = Mat4::IDENTITY;
+                canon_ext.uniforms.vf_extra_view_projs = [Mat4::IDENTITY; 3];
+                canon_ext.uniforms.vf_extra_metas = [Vec4::ZERO; 3];
+                canon_ext.uniforms.vf_uv_rects = [Vec4::new(0.0, 0.0, 1.0, 1.0); 4];
                 canon_ext.uniforms.decal_meta.y = 0.0;
                 canon_ext.uniforms.decal_meta.z = 0.0;
                 canon_ext.uniforms.decal_world_to_local = Mat4::IDENTITY;
@@ -1329,8 +1483,9 @@ fn sync_pbr_ext_runtime(
             let shared_id = shared_h.id();
             let vf_hit = resolve_entity_vf_hit(
                 &vf_receivers,
-                params.vf_registry.as_deref(),
+                params.vf_registry.as_deref_mut(),
                 params.binary_hub.as_deref(),
+                params.images.as_deref_mut(),
                 pending.extension.uniforms.params1.w,
                 pending_target,
                 receiver_pos,
@@ -1345,7 +1500,8 @@ fn sync_pbr_ext_runtime(
                 priv_ext.decal_texture =
                     apply_decal_hit_to_uniforms(&mut priv_ext.uniforms, decal_hit);
                 if vf_hit.is_some() {
-                    priv_ext.vf_texture = apply_vf_hit_to_uniforms(&mut priv_ext.uniforms, vf_hit);
+                    let (vf_tex, _) = apply_vf_hit_to_uniforms(&mut priv_ext.uniforms, vf_hit);
+                    priv_ext.vf_texture = vf_tex;
                 }
                 sync_time_uniforms(&mut priv_ext.uniforms, elapsed_sec);
                 let priv_h = insert_ext_material_with_rgba_sig(
@@ -1614,7 +1770,6 @@ mod tests {
     #[test]
     fn resolve_node_material_queues_water_material_and_applies_pbr_10_sections() {
         let mut mats = Assets::<StandardMaterial>::default();
-        let mut mat_map = HashMap::new();
         let water_def = TwinMaterialDef {
             id: "spring-water".to_owned(),
             name: "Spring Water".to_owned(),
@@ -1622,6 +1777,7 @@ mod tests {
             water: Some(TwinWaterMaterialConfig::default()),
             ..TwinMaterialDef::default()
         };
+        let mut mat_map = HashMap::new();
         mat_map.insert(water_def.id.as_str(), &water_def);
 
         let node = TwinSceneNode {
@@ -1903,6 +2059,9 @@ mod tests {
                 far: 40.0,
                 depth_bias: 0.002,
                 video_url: String::new(),
+                protocol_type: None,
+                rtsp_transport: None,
+                allow_h265: false,
                 alpha: 0.9,
                 alpha_map_url: None,
                 camera_pose: None,
@@ -2037,6 +2196,9 @@ mod tests {
                 far: 200.0,
                 depth_bias: 0.01,
                 video_url: video_url.clone(),
+                protocol_type: None,
+                rtsp_transport: None,
+                allow_h265: false,
                 alpha: 0.9,
                 alpha_map_url: None,
                 camera_pose: None,
@@ -2507,7 +2669,12 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(
+            doc,
+            std::collections::HashMap::new(),
+            std::collections::HashMap::new(),
+            0.0,
+        );
         let mut revisions = SyncedRevisions::default();
         let st_ptr = &state as *const TwinSurfaceState as usize;
         let revs_ptr = &mut revisions as *mut SyncedRevisions as usize;

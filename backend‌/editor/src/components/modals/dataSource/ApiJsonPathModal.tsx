@@ -357,7 +357,13 @@ export interface ApiJsonPathEditorProps {
   refetching?: boolean
 }
 
-const JSONPATH_FIELD_TYPES: readonly ColumnDataType[] = ["number", "string", "array"]
+const JSONPATH_FIELD_TYPES: readonly ColumnDataType[] = [
+  "string",
+  "number",
+  "date",
+  "boolean",
+  "array",
+]
 
 export function buildJsonPathTableCommit(
   source: DataSourceDef,

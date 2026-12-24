@@ -3,7 +3,8 @@ import fs from "node:fs"
 import path from "node:path"
 import { describe, it } from "node:test"
 
-import { TWIN_3D_PRESETS, type EditableScene } from "@/lib/editorTypes"
+import { type EditableScene } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import { extractGlbPbrMaterials } from "@/lib/glbMaterialExtractor"
 import { getLoadedModelLibManifest } from "@/lib/twin3dModelLibCatalog"
 import {

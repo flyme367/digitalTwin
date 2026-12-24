@@ -19,10 +19,10 @@ import {
   COMPONENT_SUBCATEGORIES,
   createDefaultTwinScene,
   DEFAULT_BOARD_SETTINGS,
-  TWIN_3D_PRESETS,
   type EditableLayer,
   type EditableScene,
 } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import { getTwin3DSecondaryCategories } from "@/lib/twin3dCatalog"
 import { isMap3dRootNode } from "@/lib/twinMap3dAuthoring"
 import {

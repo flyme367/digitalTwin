@@ -12,6 +12,15 @@ path = "src/lib.rs"
 name = "digitaltwin-player"
 path = "src/main.rs"
 
+[features]
+default = []
+# Opt-in Bevy Remote Protocol (BRP) over localhost HTTP for external `bevy_brp_mcp` (0.24.1).
+# Uses first-party `bevy_remote` directly (no `bevy_brp_extras`, whose `image = "=0.25.9"` pin
+# downgrades `image`/`moxcms` workspace-wide, enables `serde_json/preserve_order`, and forces
+# `bevy_remote/bevy_render` port `15703`). Kept off by default to avoid extra deps/size and an
+# open localhost RPC port.
+mcp = ["dep:bevy_remote"]
+
 [dependencies]
 bevy = { workspace = true, features = [
     "std",
@@ -37,10 +46,11 @@ bevy = { workspace = true, features = [
     "jpeg",
     "ktx2",
     "png",
-    "reflect_auto_register",
     "webp",
 ] }
 bevy_egui.workspace = true
+bevy_remote = { workspace = true, optional = true, features = ["http", "bevy_asset"] }
+bytes = "1"
 digitaltwin-charts.workspace = true
 digitaltwin-controls.workspace = true
 digitaltwin-kits.workspace = true
@@ -50,6 +60,24 @@ digitaltwin-render.workspace = true
 digitaltwin-scene.workspace = true
 digitaltwin-scripting.workspace = true
 egui = { workspace = true, features = ["default_fonts"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+hex = "0.4"
+httparse = "1"
+parking_lot.workspace = true
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio"] }
+rustc-hash.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "stream", "rustls-tls-webpki-roots"] }
+url = "2"
+web-transport-quinn = "0.14"
+webpki-roots = "1"
+
+[dev-dependencies]
+rcgen = "0.13"
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

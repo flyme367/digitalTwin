@@ -224,6 +224,10 @@ pub struct BoardSettings {
     pub carousel_duration_sec: f32,
     /// Time each board stays visible in seconds.
     pub carousel_interval_sec: f32,
+    /// Optional 9-slice insets `[top, right, bottom, left]` in design px when `background_fill_mode == Stretch`.
+    pub background_nine_patch: Option<[f32; 4]>,
+    /// Optional CSS 9-way linear/radial gradient string for the board background.
+    pub background_gradient_css: Option<String>,
 }
 
 impl Default for BoardSettings {
@@ -243,6 +247,8 @@ impl Default for BoardSettings {
             carousel_animation: CarouselAnimation::None,
             carousel_duration_sec: 1.0,
             carousel_interval_sec: 3.0,
+            background_nine_patch: None,
+            background_gradient_css: None,
         }
     }
 }
@@ -278,6 +284,8 @@ pub struct WidgetStyle {
     pub rotate_y_deg: f32,
     /// Optional 9-slice insets `[top, right, bottom, left]` in design px when panel background fill mode is `Stretch`.
     pub panel_background_nine_patch: Option<[f32; 4]>,
+    /// Optional raw CSS `linear-gradient(...)` / `radial-gradient(...)` for 9-direction panel fills (`DEF-BOARD-24`).
+    pub panel_background_gradient_css: Option<String>,
 }
 
 impl Default for WidgetStyle {
@@ -297,6 +305,7 @@ impl Default for WidgetStyle {
             rotate_x_deg: 0.0,
             rotate_y_deg: 0.0,
             panel_background_nine_patch: None,
+            panel_background_gradient_css: None,
         }
     }
 }
@@ -308,6 +317,36 @@ pub struct TextWord {
     pub label: String,
     /// Relative weight used to determine font size.
     pub weight: f64,
+}
+
+/// Merged cell region inside a Chinese-style report table (`text-report`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextReportMerge {
+    /// Zero-based body row index.
+    pub row: usize,
+    /// Zero-based column index.
+    pub col: usize,
+    /// Number of rows spanned (`>= 1`).
+    pub row_span: usize,
+    /// Number of columns spanned (`>= 1`).
+    pub col_span: usize,
+}
+
+/// Per-cell visual override inside a Chinese-style report table (`text-report`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextReportCellStyle {
+    /// Zero-based body row index.
+    pub row: usize,
+    /// Zero-based column index.
+    pub col: usize,
+    /// Optional cell background color (`[r, g, b, a]`).
+    pub bg: Option<[u8; 4]>,
+    /// Optional cell text color (`[r, g, b, a]`).
+    pub color: Option<[u8; 4]>,
+    /// Whether cell text is emphasized.
+    pub bold: bool,
+    /// Cell horizontal text alignment.
+    pub text_align: TextAlign,
 }
 
 /// Per-preset interactive and content configuration.
@@ -353,6 +392,142 @@ pub struct WidgetConfig {
     pub should_load: bool,
     /// Optional registered media key or URL for the outer wrapper cover image.
     pub cover_media_key: Option<String>,
+    /// Optional font family name.
+    pub font_family: Option<String>,
+    /// Extra inter-character spacing in board pixels.
+    pub font_spacing: f32,
+    /// First-line text indentation in board pixels.
+    pub font_indent: f32,
+    /// Whether italic styling is enabled.
+    pub italic: bool,
+    /// Text overflow policy (`truncate`, `break`, `ellipsis`).
+    pub text_overflow: Option<String>,
+    /// Vertical text alignment (`top`, `middle`, `bottom`).
+    pub v_align: Option<String>,
+    /// Outer glow color (`[r, g, b, a]`).
+    pub glow_color: Option<[u8; 4]>,
+    /// Outer glow blur radius in board pixels.
+    pub glow_blur: f32,
+    /// Outer glow horizontal offset in board pixels.
+    pub glow_offset_x: f32,
+    /// Outer glow vertical offset in board pixels.
+    pub glow_offset_y: f32,
+    /// Drop shadow color (`[r, g, b, a]`).
+    pub shadow_color: Option<[u8; 4]>,
+    /// Drop shadow blur radius in board pixels.
+    pub shadow_blur: f32,
+    /// Drop shadow horizontal offset in board pixels.
+    pub shadow_offset_x: f32,
+    /// Drop shadow vertical offset in board pixels.
+    pub shadow_offset_y: f32,
+    /// Whether display animation (`scroll`/`carousel`/`blink`/`marquee`) is active.
+    pub play_animation: bool,
+    /// Display animation mode (`scroll`, `carousel`, `blink`, `marquee`).
+    pub animation_type: Option<String>,
+    /// Single animation cycle duration in seconds.
+    pub animation_duration_sec: f32,
+    /// Animation delay in seconds.
+    pub animation_delay_sec: f32,
+    /// Whether display animation loops.
+    pub animation_loop: bool,
+    /// Explicit multiline line height multiplier (`0` = default).
+    pub line_height: f32,
+    /// Independent primary text color (`[r, g, b, a]`).
+    pub text_color: Option<[u8; 4]>,
+    /// Independent title color (`[r, g, b, a]`).
+    pub title_color: Option<[u8; 4]>,
+    /// Independent title font size (`0` = derived from primary font size).
+    pub title_font_size: f32,
+    /// Independent unit color (`[r, g, b, a]`).
+    pub unit_color: Option<[u8; 4]>,
+    /// Independent unit font size (`0` = derived from primary font size).
+    pub unit_font_size: f32,
+    /// Unit placement relative to metric value (`right`, `left`, `top`, `bottom`).
+    pub unit_position: Option<String>,
+    /// Whether numeric values use thousands separators.
+    pub number_grouping: bool,
+    /// Fixed decimal precision (`< 0` preserves raw decimal digits).
+    pub number_decimals: i32,
+    /// Optional prefix prepended to formatted numeric values.
+    pub number_prefix: Option<String>,
+    /// Optional suffix appended to formatted numeric values.
+    pub number_suffix: Option<String>,
+    /// Custom upward trend color (`[r, g, b, a]`).
+    pub trend_up_color: Option<[u8; 4]>,
+    /// Custom flat trend color (`[r, g, b, a]`).
+    pub trend_flat_color: Option<[u8; 4]>,
+    /// Custom downward trend color (`[r, g, b, a]`).
+    pub trend_down_color: Option<[u8; 4]>,
+    /// Custom upward trend icon glyph.
+    pub trend_up_icon: Option<String>,
+    /// Custom flat trend icon glyph.
+    pub trend_flat_icon: Option<String>,
+    /// Custom downward trend icon glyph.
+    pub trend_down_icon: Option<String>,
+    /// Index column header label (`text-table-index`).
+    pub table_index_header: Option<String>,
+    /// Starting ordinal number for index column (`text-table-index`).
+    pub table_index_start: i32,
+    /// Explicit index column width in board pixels (`0` = auto compact).
+    pub table_index_width: f32,
+    /// Custom table header fill color.
+    pub table_header_bg: Option<[u8; 4]>,
+    /// Custom table header text color.
+    pub table_header_color: Option<[u8; 4]>,
+    /// Custom table even row fill color.
+    pub table_row_bg: Option<[u8; 4]>,
+    /// Custom table odd row fill color.
+    pub table_odd_row_bg: Option<[u8; 4]>,
+    /// Custom table body text color.
+    pub table_row_color: Option<[u8; 4]>,
+    /// Custom table gridline color.
+    pub table_border_color: Option<[u8; 4]>,
+    /// Whether full cell gridlines are rendered on standard tables.
+    pub table_show_grid: bool,
+    /// Whether an auto-computed summary footer row is shown.
+    pub table_show_summary: bool,
+    /// Label for the summary row first column.
+    pub table_summary_label: Option<String>,
+    /// Whether a leading checkbox column is rendered.
+    pub table_show_checkbox: bool,
+    /// Optional trailing action button column label.
+    pub table_action_label: Option<String>,
+    /// Page size (`0` = no pagination).
+    pub table_page_size: usize,
+    /// Zero-based active page index.
+    pub table_current_page: usize,
+    /// Zero-based highlighted/selected row index (`-1` = none, `DEF-BOARD-17`).
+    pub table_active_row: i32,
+    /// Optional customizable selection-transfer highlight color (defaults to `#38bdf8`).
+    pub selection_highlight_color: Option<[u8; 4]>,
+    /// Per-column horizontal alignment overrides.
+    pub table_col_aligns: Vec<TextAlign>,
+    /// Merged cell ranges for `text-report`.
+    pub report_merges: Vec<TextReportMerge>,
+    /// Per-cell style overrides for `text-report`.
+    pub report_cell_styles: Vec<TextReportCellStyle>,
+    /// Custom color palette for `text-word-cloud`.
+    pub cloud_colors: Vec<[u8; 4]>,
+    /// Layout shape mask for `text-word-cloud` (`ellipse`, `circle`, `diamond`, `rect`, `triangle`, `star`).
+    pub cloud_shape: Option<String>,
+    /// Word padding in board pixels for `text-word-cloud`.
+    pub cloud_padding: f32,
+    /// Whether hovering a word displays a tooltip.
+    pub cloud_show_tooltip: bool,
+    /// Word orientation mode (`mixed`, `horizontal`, `diagonal`).
+    pub cloud_angle_mode: Option<String>,
+    /// Custom digit card background fill for `text-flip-counter`.
+    pub flip_card_bg: Option<[u8; 4]>,
+    /// Custom digit card border color for `text-flip-counter`.
+    pub flip_card_border: Option<[u8; 4]>,
+    /// Digit card corner radius in board pixels.
+    pub flip_card_radius: f32,
+    /// Spacing between digit cards in board pixels.
+    pub flip_card_gap: f32,
+    /// Flip transition animation duration in milliseconds.
+    pub flip_anim_duration_ms: u32,
+    /// Whether digit cards are drawn behind digits.
+    pub flip_show_card: bool,
 }
 
 impl Default for WidgetConfig {
@@ -378,6 +553,74 @@ impl Default for WidgetConfig {
             mouse_through: false,
             should_load: true,
             cover_media_key: None,
+            font_family: None,
+            font_spacing: 0.0,
+            font_indent: 0.0,
+            italic: false,
+            text_overflow: None,
+            v_align: None,
+            glow_color: None,
+            glow_blur: 0.0,
+            glow_offset_x: 0.0,
+            glow_offset_y: 0.0,
+            shadow_color: None,
+            shadow_blur: 0.0,
+            shadow_offset_x: 0.0,
+            shadow_offset_y: 0.0,
+            play_animation: false,
+            animation_type: None,
+            animation_duration_sec: 0.0,
+            animation_delay_sec: 0.0,
+            animation_loop: true,
+            line_height: 0.0,
+            text_color: None,
+            title_color: None,
+            title_font_size: 0.0,
+            unit_color: None,
+            unit_font_size: 0.0,
+            unit_position: None,
+            number_grouping: false,
+            number_decimals: -1,
+            number_prefix: None,
+            number_suffix: None,
+            trend_up_color: None,
+            trend_flat_color: None,
+            trend_down_color: None,
+            trend_up_icon: None,
+            trend_flat_icon: None,
+            trend_down_icon: None,
+            table_index_header: None,
+            table_index_start: 1,
+            table_index_width: 0.0,
+            table_header_bg: None,
+            table_header_color: None,
+            table_row_bg: None,
+            table_odd_row_bg: None,
+            table_row_color: None,
+            table_border_color: None,
+            table_show_grid: false,
+            table_show_summary: false,
+            table_summary_label: None,
+            table_show_checkbox: false,
+            table_action_label: None,
+            table_page_size: 0,
+            table_current_page: 0,
+            table_active_row: -1,
+            selection_highlight_color: None,
+            table_col_aligns: Vec::new(),
+            report_merges: Vec::new(),
+            report_cell_styles: Vec::new(),
+            cloud_colors: Vec::new(),
+            cloud_shape: None,
+            cloud_padding: 0.0,
+            cloud_show_tooltip: true,
+            cloud_angle_mode: None,
+            flip_card_bg: None,
+            flip_card_border: None,
+            flip_card_radius: 0.0,
+            flip_card_gap: 0.0,
+            flip_anim_duration_ms: 350,
+            flip_show_card: true,
         }
     }
 }

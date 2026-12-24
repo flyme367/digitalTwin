@@ -412,6 +412,20 @@ async function probeRuntimeCapabilitiesImpl(
   }
 }
 
+export function normalizeLight3dMinGpuScore(raw: number | undefined): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) return 50
+  if (raw <= 100) return Math.round(raw)
+  return Math.max(1, Math.min(100, Math.round(raw / 100)))
+}
+
+export function normalizeLight3dCacheMb(raw: number | undefined): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) return 512
+  if (raw >= 1024 * 1024) {
+    return Math.max(64, Math.min(2048, Math.round(raw / (1024 * 1024))))
+  }
+  return Math.max(64, Math.min(2048, Math.round(raw)))
+}
+
 export function evaluateLight3dPolicy(
   settings: TwinLight3dSettings | undefined,
   probe: RuntimeCapabilityReport,
@@ -436,7 +450,12 @@ export function evaluateLight3dPolicy(
         reason: "promptBeforeLoad",
       }
     case "autoByPerformance": {
-      const minScore = settings?.minGpuScore ?? 50
+      const minScore =
+        settings?.minGpuScore === undefined
+          ? 50
+          : settings.minGpuScore <= 0
+            ? 0
+            : normalizeLight3dMinGpuScore(settings.minGpuScore)
       return {
         active: probe.isSoftwareRasterizer || probe.gpuScore < minScore,
         promptRequired: false,
@@ -512,6 +531,14 @@ export function parseLight3dViewpoint(
   return { position, target, ...(fov !== undefined ? { fov } : {}) }
 }
 
+const TRANSPARENT_1X1_PLACEHOLDER_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+function isValidLight3dSnapshotUrl(url: string | undefined): boolean {
+  const trimmed = url?.trim() ?? ""
+  return trimmed.length > 0 && trimmed !== TRANSPARENT_1X1_PLACEHOLDER_PNG
+}
+
 export function resolveActiveLight3dSnapshot(cam: TwinCameraDef | undefined | null): {
   index: number
   name: string
@@ -530,9 +557,8 @@ export function resolveActiveLight3dSnapshot(cam: TwinCameraDef | undefined | nu
       : -1
   const snap = idx >= 0 ? snaps[idx] : undefined
   const imageUrl =
-    snap?.images?.map((u) => u.trim()).find((u) => u.length > 0) ||
-    cam.light3dPrerenderUrl?.trim() ||
-    ""
+    snap?.images?.map((u) => u.trim()).find((u) => isValidLight3dSnapshotUrl(u)) ||
+    (isValidLight3dSnapshotUrl(cam.light3dPrerenderUrl) ? cam.light3dPrerenderUrl!.trim() : "")
   if (!imageUrl) return null
   return {
     index: idx,

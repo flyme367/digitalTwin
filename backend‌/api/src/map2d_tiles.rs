@@ -85,8 +85,20 @@ fn is_allowed_preset_url(url: &Url) -> bool {
     TRUSTED_PRESET_HOSTS.contains(&lower.as_str())
 }
 
+#[cfg(test)]
 fn validate_tile_url_with_policy(raw: &str, policy: TileUpstreamPolicy) -> Result<Url, &'static str> {
-    let url = validate_external_tile_url(raw)?;
+    validate_tile_url_with_proxy(raw, policy, None)
+}
+
+fn validate_tile_url_with_proxy(
+    raw: &str,
+    policy: TileUpstreamPolicy,
+    proxy_cfg: Option<&data_proxy::DataProxyConfig>,
+) -> Result<Url, &'static str> {
+    let url = match policy {
+        TileUpstreamPolicy::UserProxy => validate_external_tile_url_with_proxy(raw, proxy_cfg)?,
+        TileUpstreamPolicy::TrustedPreset => validate_external_tile_url(raw)?,
+    };
     if policy == TileUpstreamPolicy::TrustedPreset && !is_allowed_preset_url(&url) {
         return Err("tile upstream host is not in trusted preset allowlist");
     }
@@ -99,10 +111,15 @@ pub(crate) struct Map2dConfig {
     pub(crate) kits_dir: PathBuf,
     pub(crate) cache_dir: PathBuf,
     pub(crate) offline: bool,
+    pub(crate) proxy: data_proxy::DataProxyConfig,
 }
 
 impl Map2dConfig {
-    pub(crate) fn from_dirs(kits_dir: PathBuf, project_data_dir: &Path) -> Self {
+    pub(crate) fn from_dirs_with_proxy(
+        kits_dir: PathBuf,
+        project_data_dir: &Path,
+        proxy: data_proxy::DataProxyConfig,
+    ) -> Self {
         let offline = std::env::var("MAP2D_OFFLINE")
             .ok()
             .is_some_and(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"));
@@ -110,6 +127,7 @@ impl Map2dConfig {
             kits_dir,
             cache_dir: project_data_dir.join("map2d_tile_cache"),
             offline,
+            proxy,
         }
     }
 }
@@ -346,6 +364,13 @@ fn tile_response(
 }
 
 fn validate_external_tile_url(raw: &str) -> Result<Url, &'static str> {
+    validate_external_tile_url_with_proxy(raw, None)
+}
+
+pub(crate) fn validate_external_tile_url_with_proxy(
+    raw: &str,
+    proxy_cfg: Option<&data_proxy::DataProxyConfig>,
+) -> Result<Url, &'static str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > 2048 {
         return Err("invalid tile URL length");
@@ -357,19 +382,34 @@ fn validate_external_tile_url(raw: &str) -> Result<Url, &'static str> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err("tile URLs must not embed credentials");
     }
+    let port = url.port_or_known_default().ok_or("invalid tile URL port")?;
     let host = url.host_str().ok_or("tile URL missing host")?;
-    let lower_host = host.trim_matches(['[', ']']).to_ascii_lowercase();
-    if lower_host == "localhost"
+    let lower_host = host
+        .trim_matches(['[', ']'])
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let host_allowed = proxy_cfg.is_some_and(|cfg| cfg.is_host_allowed(&lower_host, port));
+    let allow_private = proxy_cfg.is_some_and(data_proxy::DataProxyConfig::allow_private);
+    if (lower_host == "localhost"
         || lower_host.ends_with(".localhost")
         || lower_host.ends_with(".internal")
-        || lower_host.ends_with(".local")
+        || lower_host.ends_with(".local"))
+        && !host_allowed
+        && !allow_private
     {
         return Err("private or local tile host is forbidden");
     }
-    if let Ok(ip) = lower_host.parse::<IpAddr>()
-        && data_proxy::is_forbidden_ip(ip)
-    {
-        return Err("forbidden IP address in tile URL");
+    if let Ok(ip) = lower_host.parse::<IpAddr>() {
+        let explicitly_allowed =
+            host_allowed || proxy_cfg.is_some_and(|cfg| cfg.is_ip_allowed(ip, port));
+        if !explicitly_allowed {
+            if data_proxy::is_always_blocked_proxy_ip(ip) {
+                return Err("forbidden IP address in tile URL");
+            }
+            if !allow_private && data_proxy::is_forbidden_ip(ip) {
+                return Err("forbidden IP address in tile URL");
+            }
+        }
     }
     Ok(url)
 }
@@ -377,11 +417,13 @@ fn validate_external_tile_url(raw: &str) -> Result<Url, &'static str> {
 async fn resolve_safe_tile_addrs(
     url: &Url,
     policy: TileUpstreamPolicy,
+    proxy_cfg: Option<&data_proxy::DataProxyConfig>,
 ) -> Result<(Vec<std::net::SocketAddr>, String, String, bool), &'static str> {
     let is_https = url.scheme() == "https";
     let port = url.port_or_known_default().ok_or("invalid tile URL port")?;
     let host_raw = url.host_str().ok_or("tile URL missing host")?;
     let host = host_raw.trim_matches(['[', ']']).to_owned();
+    let host_lower = host.trim_end_matches('.').to_ascii_lowercase();
     let host_header = if url.port().is_some() {
         format!("{host_raw}:{port}")
     } else {
@@ -400,21 +442,51 @@ async fn resolve_safe_tile_addrs(
         return Err("tile upstream host resolved to no addresses");
     }
     for addr in &addrs {
-        if is_forbidden_tile_ip(addr.ip(), policy) {
-            return Err("tile upstream resolved to a forbidden IP address");
+        let ip = addr.ip();
+        match policy {
+            TileUpstreamPolicy::TrustedPreset => {
+                if is_forbidden_tile_ip(ip, policy) {
+                    return Err("tile upstream resolved to a forbidden IP address");
+                }
+            }
+            TileUpstreamPolicy::UserProxy => {
+                let explicitly_allowed = proxy_cfg.is_some_and(|cfg| {
+                    cfg.is_ip_allowed(ip, addr.port()) || cfg.is_host_allowed(&host_lower, port)
+                });
+                if explicitly_allowed {
+                    continue;
+                }
+                if data_proxy::is_always_blocked_proxy_ip(ip) {
+                    return Err("tile upstream resolved to a forbidden IP address");
+                }
+                let allow_private =
+                    proxy_cfg.is_some_and(data_proxy::DataProxyConfig::allow_private);
+                if !allow_private && is_forbidden_tile_ip(ip, policy) {
+                    return Err("tile upstream resolved to a forbidden IP address");
+                }
+            }
         }
     }
     Ok((addrs, host, host_header, is_https))
 }
 
+#[cfg(test)]
 async fn fetch_remote_tile(
     initial_url: &str,
     policy: TileUpstreamPolicy,
 ) -> Result<(Vec<u8>, Option<String>), &'static str> {
-    let mut current = validate_tile_url_with_policy(initial_url, policy)?;
+    fetch_remote_tile_with_proxy(initial_url, policy, None).await
+}
+
+async fn fetch_remote_tile_with_proxy(
+    initial_url: &str,
+    policy: TileUpstreamPolicy,
+    proxy_cfg: Option<&data_proxy::DataProxyConfig>,
+) -> Result<(Vec<u8>, Option<String>), &'static str> {
+    let mut current = validate_tile_url_with_proxy(initial_url, policy, proxy_cfg)?;
     for _hop in 0..=MAX_REDIRECT_HOPS {
         let (addrs, sni_name, host_header, is_https) =
-            resolve_safe_tile_addrs(&current, policy).await?;
+            resolve_safe_tile_addrs(&current, policy, proxy_cfg).await?;
         let path_and_query = match current.query() {
             Some(q) => format!("{}?{q}", current.path()),
             None => current.path().to_owned(),
@@ -470,7 +542,7 @@ async fn fetch_remote_tile(
             let next_url = current
                 .join(location)
                 .map_err(|_| "invalid redirect URL")?;
-            current = validate_tile_url_with_policy(next_url.as_str(), policy)?;
+            current = validate_tile_url_with_proxy(next_url.as_str(), policy, proxy_cfg)?;
             continue;
         }
         if status != StatusCode::OK {
@@ -562,7 +634,7 @@ pub(crate) async fn serve_preset_tile(
     }
 
     for url in preset.formatted_upstream_urls(z, x, y) {
-        match fetch_remote_tile(&url, TileUpstreamPolicy::TrustedPreset).await {
+        match fetch_remote_tile_with_proxy(&url, TileUpstreamPolicy::TrustedPreset, None).await {
             Ok((bytes, ct_opt)) => {
                 persist_cache_atomic(&cache_path, &bytes).await;
                 let ct = detect_tile_content_type(&bytes, ct_opt.as_deref());
@@ -600,7 +672,7 @@ pub(crate) async fn get_tile_proxy(
     Extension(cfg): Extension<Map2dConfig>,
     Query(query): Query<TileProxyQuery>,
 ) -> Response {
-    let validated = match validate_external_tile_url(&query.url) {
+    let validated = match validate_external_tile_url_with_proxy(&query.url, Some(&cfg.proxy)) {
         Ok(u) => u,
         Err(msg) => return json_error(StatusCode::BAD_REQUEST, msg, None),
     };
@@ -623,7 +695,13 @@ pub(crate) async fn get_tile_proxy(
         );
     }
 
-    match fetch_remote_tile(validated.as_str(), TileUpstreamPolicy::UserProxy).await {
+    match fetch_remote_tile_with_proxy(
+        validated.as_str(),
+        TileUpstreamPolicy::UserProxy,
+        Some(&cfg.proxy),
+    )
+    .await
+    {
         Ok((bytes, ct_opt)) => {
             persist_cache_atomic(&cache_path, &bytes).await;
             let ct = detect_tile_content_type(&bytes, ct_opt.as_deref());
@@ -792,9 +870,13 @@ pub(crate) async fn serve_geo_scope(cfg: &Map2dConfig, scope_raw: &str, allow_up
     }
 
     if let Ok(adcode) = map3d_geo::validate_adcode(&scope) {
-        let upstream_resp =
-            map3d_geo::serve_map3d_geo_from_dir(&cfg.kits_dir, adcode, allow_upstream && !cfg.offline)
-                .await;
+        let upstream_resp = map3d_geo::serve_map3d_geo_from_dirs(
+            &cfg.kits_dir,
+            &cfg.cache_dir.join("map3d_geo"),
+            adcode,
+            allow_upstream && !cfg.offline,
+        )
+        .await;
         if upstream_resp.status() == StatusCode::OK {
             let source_is_local = upstream_resp
                 .headers()
@@ -840,11 +922,15 @@ fn is_valid_geojson_payload(bytes: &[u8]) -> bool {
         .is_some()
 }
 
-async fn fetch_remote_geojson(initial_url: &str) -> Result<Vec<u8>, &'static str> {
-    let mut current = validate_tile_url_with_policy(initial_url, TileUpstreamPolicy::UserProxy)?;
+async fn fetch_remote_geojson(
+    initial_url: &str,
+    proxy_cfg: Option<&data_proxy::DataProxyConfig>,
+) -> Result<Vec<u8>, &'static str> {
+    let mut current =
+        validate_tile_url_with_proxy(initial_url, TileUpstreamPolicy::UserProxy, proxy_cfg)?;
     for _hop in 0..=MAX_REDIRECT_HOPS {
         let (addrs, sni_name, host_header, is_https) =
-            resolve_safe_tile_addrs(&current, TileUpstreamPolicy::UserProxy).await?;
+            resolve_safe_tile_addrs(&current, TileUpstreamPolicy::UserProxy, proxy_cfg).await?;
         let path_and_query = match current.query() {
             Some(q) => format!("{}?{q}", current.path()),
             None => current.path().to_owned(),
@@ -901,8 +987,11 @@ async fn fetch_remote_geojson(initial_url: &str) -> Result<Vec<u8>, &'static str
             let next_url = current
                 .join(location)
                 .map_err(|_| "invalid redirect URL")?;
-            current =
-                validate_tile_url_with_policy(next_url.as_str(), TileUpstreamPolicy::UserProxy)?;
+            current = validate_tile_url_with_proxy(
+                next_url.as_str(),
+                TileUpstreamPolicy::UserProxy,
+                proxy_cfg,
+            )?;
             continue;
         }
         if status != StatusCode::OK {
@@ -932,7 +1021,7 @@ pub(crate) async fn get_geo_proxy(
     Extension(cfg): Extension<Map2dConfig>,
     Query(query): Query<TileProxyQuery>,
 ) -> Response {
-    let validated = match validate_external_tile_url(&query.url) {
+    let validated = match validate_external_tile_url_with_proxy(&query.url, Some(&cfg.proxy)) {
         Ok(u) => u,
         Err(msg) => return json_error(StatusCode::BAD_REQUEST, msg, None),
     };
@@ -955,7 +1044,7 @@ pub(crate) async fn get_geo_proxy(
             Some("offline"),
         );
     }
-    match fetch_remote_geojson(validated.as_str()).await {
+    match fetch_remote_geojson(validated.as_str(), Some(&cfg.proxy)).await {
         Ok(bytes) => {
             persist_cache_atomic(&cache_path, &bytes).await;
             json_geo_response(bytes, "geo-upstream")
@@ -986,6 +1075,11 @@ mod tests {
         for bad in [
             "http://127.0.0.1/tile.png",
             "http://localhost:8080/tile.png",
+            "http://localhost./tile.png",
+            "http://localhost.:8080/tile.png",
+            "http://sub.localhost./tile.png",
+            "http://printer.local./tile.png",
+            "http://svc.internal./tile.png",
             "http://169.254.169.254/latest/meta-data/",
             "http://10.0.0.5/tile.png",
             "http://192.168.1.1/tile.png",
@@ -1132,6 +1226,7 @@ mod tests {
             kits_dir: tmp.join("kits"),
             cache_dir: tmp.join("cache"),
             offline: true,
+            proxy: data_proxy::DataProxyConfig::default(),
         };
         let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
         let tile_path = cfg.cache_dir.join("amap_road_nolbl/4/13/6.tile");
@@ -1172,6 +1267,7 @@ mod tests {
             kits_dir,
             cache_dir: std::env::temp_dir().join(format!("dt_map2d_geo_{}", Uuid::new_v4())),
             offline: true,
+            proxy: data_proxy::DataProxyConfig::default(),
         };
 
         for scope in [
@@ -1256,5 +1352,143 @@ mod tests {
                 "{file} {feature}: got {got:?}, expected near {expected:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn user_proxy_respects_data_proxy_allowlist_and_allow_private_while_blocking_metadata() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let png_bytes: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+        let geo_bytes = br#"{"type":"FeatureCollection","features":[]}"#;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let srv = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 2048];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                if req.starts_with("GET /geo.json") {
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        geo_bytes.len()
+                    );
+                    let _ = sock.write_all(header.as_bytes()).await;
+                    let _ = sock.write_all(geo_bytes).await;
+                } else {
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        png_bytes.len()
+                    );
+                    let _ = sock.write_all(header.as_bytes()).await;
+                    let _ = sock.write_all(png_bytes).await;
+                }
+            }
+        });
+
+        let tmp = std::env::temp_dir().join(format!("dt_map2d_proxy_policy_{}", Uuid::new_v4()));
+        let tile_url = format!("http://127.0.0.1:{port}/tile.png");
+        let geo_url = format!("http://127.0.0.1:{port}/geo.json");
+
+        // 1. Default strict config blocks loopback with 400.
+        let strict_cfg = Map2dConfig {
+            kits_dir: tmp.join("kits"),
+            cache_dir: tmp.join("cache_strict"),
+            offline: false,
+            proxy: data_proxy::DataProxyConfig::default(),
+        };
+        let blocked_tile = get_tile_proxy(
+            Extension(strict_cfg.clone()),
+            Query(TileProxyQuery { url: tile_url.clone() }),
+        )
+        .await;
+        assert_eq!(blocked_tile.status(), StatusCode::BAD_REQUEST);
+        let blocked_geo = get_geo_proxy(
+            Extension(strict_cfg.clone()),
+            Query(TileProxyQuery { url: geo_url.clone() }),
+        )
+        .await;
+        assert_eq!(blocked_geo.status(), StatusCode::BAD_REQUEST);
+        let blocked_trailing_dot_tile = get_tile_proxy(
+            Extension(strict_cfg.clone()),
+            Query(TileProxyQuery {
+                url: format!("http://localhost.:{port}/tile.png"),
+            }),
+        )
+        .await;
+        assert_eq!(blocked_trailing_dot_tile.status(), StatusCode::BAD_REQUEST);
+        let blocked_trailing_dot_geo = get_geo_proxy(
+            Extension(strict_cfg),
+            Query(TileProxyQuery {
+                url: format!("http://localhost.:{port}/geo.json"),
+            }),
+        )
+        .await;
+        assert_eq!(blocked_trailing_dot_geo.status(), StatusCode::BAD_REQUEST);
+
+        // 2. DATA_PROXY_ALLOWLIST permits matching host:port on both tile-proxy and geo-proxy.
+        let allowlist_cfg = Map2dConfig {
+            kits_dir: tmp.join("kits"),
+            cache_dir: tmp.join("cache_allowlist"),
+            offline: false,
+            proxy: data_proxy::DataProxyConfig::parse_with_options(
+                &format!("127.0.0.1:{port}"),
+                false,
+            ),
+        };
+        let ok_tile = get_tile_proxy(
+            Extension(allowlist_cfg.clone()),
+            Query(TileProxyQuery { url: tile_url.clone() }),
+        )
+        .await;
+        assert_eq!(ok_tile.status(), StatusCode::OK);
+        let ok_geo = get_geo_proxy(
+            Extension(allowlist_cfg),
+            Query(TileProxyQuery { url: geo_url.clone() }),
+        )
+        .await;
+        assert_eq!(ok_geo.status(), StatusCode::OK);
+
+        // 3. DATA_PROXY_ALLOW_PRIVATE=true permits loopback/private/TUN while still blocking metadata IP.
+        let priv_cfg = Map2dConfig {
+            kits_dir: tmp.join("kits"),
+            cache_dir: tmp.join("cache_private"),
+            offline: false,
+            proxy: data_proxy::DataProxyConfig::parse_with_options("", true),
+        };
+        let ok_tile_priv = get_tile_proxy(
+            Extension(priv_cfg.clone()),
+            Query(TileProxyQuery { url: tile_url }),
+        )
+        .await;
+        assert_eq!(ok_tile_priv.status(), StatusCode::OK);
+        let ok_geo_priv = get_geo_proxy(
+            Extension(priv_cfg.clone()),
+            Query(TileProxyQuery { url: geo_url }),
+        )
+        .await;
+        assert_eq!(ok_geo_priv.status(), StatusCode::OK);
+        let blocked_meta = get_geo_proxy(
+            Extension(priv_cfg.clone()),
+            Query(TileProxyQuery {
+                url: "http://169.254.169.254/latest/meta-data/".to_owned(),
+            }),
+        )
+        .await;
+        assert_eq!(blocked_meta.status(), StatusCode::BAD_REQUEST);
+        assert!(
+            validate_external_tile_url_with_proxy(
+                "http://198.18.0.70/4/13/6.png",
+                Some(&priv_cfg.proxy)
+            )
+            .is_ok()
+        );
+
+        srv.abort();
+        let _ = tokio::fs::remove_dir_all(&tmp).await;
     }
 }

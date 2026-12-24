@@ -7,7 +7,8 @@ use std::fmt;
 use digitaltwin_scene::{
     ActiveRole, BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument,
     CarouselAnimation, DisplayMode, LayerNode, LayoutMode, RenderMode, SceneView, TextAlign,
-    TextWord, WidgetBorderStyle, WidgetCategory, WidgetConfig, WidgetStyle, ZoomMode,
+    TextReportCellStyle, TextReportMerge, TextWord, WidgetBorderStyle, WidgetCategory,
+    WidgetConfig, WidgetStyle, ZoomMode,
 };
 use flatbuffers::{FlatBufferBuilder, VerifierOptions, WIPOffset};
 
@@ -807,6 +808,15 @@ fn encode_board_settings<'a>(
         .background_media_key
         .as_deref()
         .map(|s| fbb.create_string(s));
+    let background_gradient_css = settings
+        .background_gradient_css
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| fbb.create_string(s));
+    let (np_enabled, np_top, np_right, np_bottom, np_left) = match settings.background_nine_patch {
+        Some([top, right, bottom, left]) => (true, top, right, bottom, left),
+        None => (false, 0.0, 0.0, 0.0, 0.0),
+    };
 
     doc_wire::BoardSettings::create(
         fbb,
@@ -825,6 +835,12 @@ fn encode_board_settings<'a>(
             carousel_animation: encode_carousel_anim(settings.carousel_animation),
             carousel_duration_sec: settings.carousel_duration_sec,
             carousel_interval_sec: settings.carousel_interval_sec,
+            background_nine_patch_enabled: np_enabled,
+            background_nine_patch_top: np_top,
+            background_nine_patch_right: np_right,
+            background_nine_patch_bottom: np_bottom,
+            background_nine_patch_left: np_left,
+            background_gradient_css,
         },
     )
 }
@@ -865,6 +881,24 @@ fn decode_board_settings(
         ));
     }
 
+    let background_nine_patch = if w.background_nine_patch_enabled() {
+        let top = w.background_nine_patch_top();
+        let right = w.background_nine_patch_right();
+        let bottom = w.background_nine_patch_bottom();
+        let left = w.background_nine_patch_left();
+        if [top, right, bottom, left]
+            .into_iter()
+            .all(|v| v.is_finite() && v >= 0.0)
+        {
+            Some([top, right, bottom, left])
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let background_gradient_css = opt_non_empty(w.background_gradient_css());
+
     Ok(BoardSettings {
         width_px,
         height_px,
@@ -880,6 +914,8 @@ fn decode_board_settings(
         carousel_animation: decode_carousel_anim(w.carousel_animation()),
         carousel_duration_sec: dur,
         carousel_interval_sec: interval,
+        background_nine_patch,
+        background_gradient_css,
     })
 }
 
@@ -891,6 +927,10 @@ fn encode_widget_style<'a>(
     let panel_background = style.panel_background.map(rgba_wire);
     let panel_background_media_key = style
         .panel_background_media_key
+        .as_deref()
+        .map(|s| fbb.create_string(s));
+    let panel_background_gradient_css = style
+        .panel_background_gradient_css
         .as_deref()
         .map(|s| fbb.create_string(s));
 
@@ -921,6 +961,7 @@ fn encode_widget_style<'a>(
             panel_background_nine_patch_right: np_right,
             panel_background_nine_patch_bottom: np_bottom,
             panel_background_nine_patch_left: np_left,
+            panel_background_gradient_css,
         },
     )
 }
@@ -987,6 +1028,15 @@ fn decode_widget_style(
         None
     };
 
+    let panel_background_gradient_css = opt_non_empty(w.panel_background_gradient_css());
+    if let Some(ref css) = panel_background_gradient_css
+        && css.len() > 2048
+    {
+        return Err(ProtocolError::Validation(
+            "widget style panel_background_gradient_css exceeds limit".to_owned(),
+        ));
+    }
+
     Ok(WidgetStyle {
         rotation_deg,
         opacity,
@@ -1002,6 +1052,7 @@ fn decode_widget_style(
         rotate_x_deg,
         rotate_y_deg,
         panel_background_nine_patch,
+        panel_background_gradient_css,
     })
 }
 
@@ -1077,6 +1128,94 @@ fn encode_widget_config<'a>(
     };
 
     let cover_media_key = cfg.cover_media_key.as_deref().map(|s| fbb.create_string(s));
+    let font_family = cfg.font_family.as_deref().map(|s| fbb.create_string(s));
+    let text_overflow = cfg.text_overflow.as_deref().map(|s| fbb.create_string(s));
+    let v_align = cfg.v_align.as_deref().map(|s| fbb.create_string(s));
+    let glow_color = cfg.glow_color.map(rgba_wire);
+    let shadow_color = cfg.shadow_color.map(rgba_wire);
+    let animation_type = cfg.animation_type.as_deref().map(|s| fbb.create_string(s));
+    let text_color = cfg.text_color.map(rgba_wire);
+    let title_color = cfg.title_color.map(rgba_wire);
+    let unit_color = cfg.unit_color.map(rgba_wire);
+    let unit_position = cfg.unit_position.as_deref().map(|s| fbb.create_string(s));
+    let number_prefix = cfg.number_prefix.as_deref().map(|s| fbb.create_string(s));
+    let number_suffix = cfg.number_suffix.as_deref().map(|s| fbb.create_string(s));
+    let trend_up_color = cfg.trend_up_color.map(rgba_wire);
+    let trend_flat_color = cfg.trend_flat_color.map(rgba_wire);
+    let trend_down_color = cfg.trend_down_color.map(rgba_wire);
+    let trend_up_icon = cfg.trend_up_icon.as_deref().map(|s| fbb.create_string(s));
+    let trend_flat_icon = cfg.trend_flat_icon.as_deref().map(|s| fbb.create_string(s));
+    let trend_down_icon = cfg.trend_down_icon.as_deref().map(|s| fbb.create_string(s));
+    let table_index_header = cfg.table_index_header.as_deref().map(|s| fbb.create_string(s));
+    let table_header_bg = cfg.table_header_bg.map(rgba_wire);
+    let table_header_color = cfg.table_header_color.map(rgba_wire);
+    let table_row_bg = cfg.table_row_bg.map(rgba_wire);
+    let table_odd_row_bg = cfg.table_odd_row_bg.map(rgba_wire);
+    let table_row_color = cfg.table_row_color.map(rgba_wire);
+    let table_border_color = cfg.table_border_color.map(rgba_wire);
+    let table_summary_label = cfg.table_summary_label.as_deref().map(|s| fbb.create_string(s));
+    let table_action_label = cfg.table_action_label.as_deref().map(|s| fbb.create_string(s));
+    let table_col_aligns = if cfg.table_col_aligns.is_empty() {
+        None
+    } else {
+        let items: Vec<_> = cfg.table_col_aligns.iter().copied().map(encode_text_align).collect();
+        Some(fbb.create_vector(&items))
+    };
+    let report_merges = if cfg.report_merges.is_empty() {
+        None
+    } else {
+        let items: Vec<_> = cfg
+            .report_merges
+            .iter()
+            .map(|m| {
+                doc_wire::TextReportMerge::create(
+                    fbb,
+                    &doc_wire::TextReportMergeArgs {
+                        row: u32::try_from(m.row).unwrap_or(u32::MAX),
+                        col: u32::try_from(m.col).unwrap_or(u32::MAX),
+                        row_span: u32::try_from(m.row_span.max(1)).unwrap_or(1),
+                        col_span: u32::try_from(m.col_span.max(1)).unwrap_or(1),
+                    },
+                )
+            })
+            .collect();
+        Some(fbb.create_vector(&items))
+    };
+    let report_cell_styles = if cfg.report_cell_styles.is_empty() {
+        None
+    } else {
+        let items: Vec<_> = cfg
+            .report_cell_styles
+            .iter()
+            .map(|s| {
+                let bg = s.bg.map(rgba_wire);
+                let color = s.color.map(rgba_wire);
+                doc_wire::TextReportCellStyle::create(
+                    fbb,
+                    &doc_wire::TextReportCellStyleArgs {
+                        row: u32::try_from(s.row).unwrap_or(u32::MAX),
+                        col: u32::try_from(s.col).unwrap_or(u32::MAX),
+                        bg: bg.as_ref(),
+                        color: color.as_ref(),
+                        bold: s.bold,
+                        text_align: encode_text_align(s.text_align),
+                    },
+                )
+            })
+            .collect();
+        Some(fbb.create_vector(&items))
+    };
+    let cloud_colors = if cfg.cloud_colors.is_empty() {
+        None
+    } else {
+        let items: Vec<_> = cfg.cloud_colors.iter().copied().map(rgba_wire).collect();
+        Some(fbb.create_vector(&items))
+    };
+    let cloud_shape = cfg.cloud_shape.as_deref().map(|s| fbb.create_string(s));
+    let cloud_angle_mode = cfg.cloud_angle_mode.as_deref().map(|s| fbb.create_string(s));
+    let flip_card_bg = cfg.flip_card_bg.map(rgba_wire);
+    let flip_card_border = cfg.flip_card_border.map(rgba_wire);
+    let selection_highlight_color = cfg.selection_highlight_color.map(rgba_wire);
 
     doc_wire::WidgetConfig::create(
         fbb,
@@ -1101,6 +1240,74 @@ fn encode_widget_config<'a>(
             mouse_through: cfg.mouse_through,
             should_load: cfg.should_load,
             cover_media_key,
+            font_family,
+            font_spacing: cfg.font_spacing,
+            font_indent: cfg.font_indent,
+            italic: cfg.italic,
+            text_overflow,
+            v_align,
+            glow_color: glow_color.as_ref(),
+            glow_blur: cfg.glow_blur,
+            glow_offset_x: cfg.glow_offset_x,
+            glow_offset_y: cfg.glow_offset_y,
+            shadow_color: shadow_color.as_ref(),
+            shadow_blur: cfg.shadow_blur,
+            shadow_offset_x: cfg.shadow_offset_x,
+            shadow_offset_y: cfg.shadow_offset_y,
+            play_animation: cfg.play_animation,
+            animation_type,
+            animation_duration_sec: cfg.animation_duration_sec,
+            animation_delay_sec: cfg.animation_delay_sec,
+            animation_loop: cfg.animation_loop,
+            line_height: cfg.line_height,
+            text_color: text_color.as_ref(),
+            title_color: title_color.as_ref(),
+            title_font_size: cfg.title_font_size,
+            unit_color: unit_color.as_ref(),
+            unit_font_size: cfg.unit_font_size,
+            unit_position,
+            number_grouping: cfg.number_grouping,
+            number_decimals: cfg.number_decimals,
+            number_prefix,
+            number_suffix,
+            trend_up_color: trend_up_color.as_ref(),
+            trend_flat_color: trend_flat_color.as_ref(),
+            trend_down_color: trend_down_color.as_ref(),
+            trend_up_icon,
+            trend_flat_icon,
+            trend_down_icon,
+            table_index_header,
+            table_index_start: cfg.table_index_start,
+            table_index_width: cfg.table_index_width,
+            table_header_bg: table_header_bg.as_ref(),
+            table_header_color: table_header_color.as_ref(),
+            table_row_bg: table_row_bg.as_ref(),
+            table_odd_row_bg: table_odd_row_bg.as_ref(),
+            table_row_color: table_row_color.as_ref(),
+            table_border_color: table_border_color.as_ref(),
+            table_show_grid: cfg.table_show_grid,
+            table_show_summary: cfg.table_show_summary,
+            table_summary_label,
+            table_show_checkbox: cfg.table_show_checkbox,
+            table_action_label,
+            table_page_size: u32::try_from(cfg.table_page_size).unwrap_or(u32::MAX),
+            table_current_page: u32::try_from(cfg.table_current_page).unwrap_or(u32::MAX),
+            table_active_row: cfg.table_active_row,
+            selection_highlight_color: selection_highlight_color.as_ref(),
+            table_col_aligns,
+            report_merges,
+            report_cell_styles,
+            cloud_colors,
+            cloud_shape,
+            cloud_padding: cfg.cloud_padding,
+            cloud_show_tooltip: cfg.cloud_show_tooltip,
+            cloud_angle_mode,
+            flip_card_bg: flip_card_bg.as_ref(),
+            flip_card_border: flip_card_border.as_ref(),
+            flip_card_radius: cfg.flip_card_radius,
+            flip_card_gap: cfg.flip_card_gap,
+            flip_anim_duration_ms: cfg.flip_anim_duration_ms,
+            flip_show_card: cfg.flip_show_card,
         },
     )
 }
@@ -1168,6 +1375,106 @@ fn decode_widget_config(
         mouse_through: w.mouse_through(),
         should_load: w.should_load(),
         cover_media_key,
+        font_family: opt_non_empty(w.font_family()),
+        font_spacing: w.font_spacing(),
+        font_indent: w.font_indent(),
+        italic: w.italic(),
+        text_overflow: opt_non_empty(w.text_overflow()),
+        v_align: opt_non_empty(w.v_align()),
+        glow_color: w.glow_color().map(rgba_from_wire),
+        glow_blur: w.glow_blur(),
+        glow_offset_x: w.glow_offset_x(),
+        glow_offset_y: w.glow_offset_y(),
+        shadow_color: w.shadow_color().map(rgba_from_wire),
+        shadow_blur: w.shadow_blur(),
+        shadow_offset_x: w.shadow_offset_x(),
+        shadow_offset_y: w.shadow_offset_y(),
+        play_animation: w.play_animation(),
+        animation_type: opt_non_empty(w.animation_type()),
+        animation_duration_sec: w.animation_duration_sec(),
+        animation_delay_sec: w.animation_delay_sec(),
+        animation_loop: w.animation_loop(),
+        line_height: w.line_height(),
+        text_color: w.text_color().map(rgba_from_wire),
+        title_color: w.title_color().map(rgba_from_wire),
+        title_font_size: w.title_font_size(),
+        unit_color: w.unit_color().map(rgba_from_wire),
+        unit_font_size: w.unit_font_size(),
+        unit_position: opt_non_empty(w.unit_position()),
+        number_grouping: w.number_grouping(),
+        number_decimals: w.number_decimals(),
+        number_prefix: opt_non_empty(w.number_prefix()),
+        number_suffix: opt_non_empty(w.number_suffix()),
+        trend_up_color: w.trend_up_color().map(rgba_from_wire),
+        trend_flat_color: w.trend_flat_color().map(rgba_from_wire),
+        trend_down_color: w.trend_down_color().map(rgba_from_wire),
+        trend_up_icon: opt_non_empty(w.trend_up_icon()),
+        trend_flat_icon: opt_non_empty(w.trend_flat_icon()),
+        trend_down_icon: opt_non_empty(w.trend_down_icon()),
+        table_index_header: opt_non_empty(w.table_index_header()),
+        table_index_start: w.table_index_start(),
+        table_index_width: w.table_index_width(),
+        table_header_bg: w.table_header_bg().map(rgba_from_wire),
+        table_header_color: w.table_header_color().map(rgba_from_wire),
+        table_row_bg: w.table_row_bg().map(rgba_from_wire),
+        table_odd_row_bg: w.table_odd_row_bg().map(rgba_from_wire),
+        table_row_color: w.table_row_color().map(rgba_from_wire),
+        table_border_color: w.table_border_color().map(rgba_from_wire),
+        table_show_grid: w.table_show_grid(),
+        table_show_summary: w.table_show_summary(),
+        table_summary_label: opt_non_empty(w.table_summary_label()),
+        table_show_checkbox: w.table_show_checkbox(),
+        table_action_label: opt_non_empty(w.table_action_label()),
+        table_page_size: w.table_page_size() as usize,
+        table_current_page: w.table_current_page() as usize,
+        table_active_row: w.table_active_row(),
+        selection_highlight_color: w.selection_highlight_color().map(rgba_from_wire),
+        table_col_aligns: w
+            .table_col_aligns()
+            .map(|list| list.iter().map(decode_text_align).collect())
+            .unwrap_or_default(),
+        report_merges: w
+            .report_merges()
+            .map(|list| {
+                list.iter()
+                    .map(|m| TextReportMerge {
+                        row: m.row() as usize,
+                        col: m.col() as usize,
+                        row_span: (m.row_span() as usize).max(1),
+                        col_span: (m.col_span() as usize).max(1),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        report_cell_styles: w
+            .report_cell_styles()
+            .map(|list| {
+                list.iter()
+                    .map(|s| TextReportCellStyle {
+                        row: s.row() as usize,
+                        col: s.col() as usize,
+                        bg: s.bg().map(rgba_from_wire),
+                        color: s.color().map(rgba_from_wire),
+                        bold: s.bold(),
+                        text_align: decode_text_align(s.text_align()),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        cloud_colors: w
+            .cloud_colors()
+            .map(|list| list.iter().map(rgba_from_wire).collect())
+            .unwrap_or_default(),
+        cloud_shape: opt_non_empty(w.cloud_shape()),
+        cloud_padding: w.cloud_padding(),
+        cloud_show_tooltip: w.cloud_show_tooltip(),
+        cloud_angle_mode: opt_non_empty(w.cloud_angle_mode()),
+        flip_card_bg: w.flip_card_bg().map(rgba_from_wire),
+        flip_card_border: w.flip_card_border().map(rgba_from_wire),
+        flip_card_radius: w.flip_card_radius(),
+        flip_card_gap: w.flip_card_gap(),
+        flip_anim_duration_ms: w.flip_anim_duration_ms(),
+        flip_show_card: w.flip_show_card(),
     })
 }
 
@@ -3857,6 +4164,8 @@ mod tests {
         layer.id = "chart-nine-patch".to_owned();
         layer.style.panel_background_fill_mode = digitaltwin_scene::BackgroundFillMode::Stretch;
         layer.style.panel_background_nine_patch = Some([12.0, 16.0, 14.0, 18.0]);
+        layer.style.panel_background_gradient_css =
+            Some("linear-gradient(90deg, #ff0000ff 0%, #00ff00ff 100%)".to_owned());
         doc.active_board.layers.push(layer);
 
         let mut plain_layer = base_layer;
@@ -3876,6 +4185,10 @@ mod tests {
         assert_eq!(
             np.style.panel_background_nine_patch,
             Some([12.0, 16.0, 14.0, 18.0])
+        );
+        assert_eq!(
+            np.style.panel_background_gradient_css.as_deref(),
+            Some("linear-gradient(90deg, #ff0000ff 0%, #00ff00ff 100%)")
         );
         let plain = decoded
             .document

@@ -14,16 +14,10 @@ import {
 } from "@/lib/topologyCatalog"
 export { TOPOLOGY_PRESETS, type TopologyPresetMeta } from "@/lib/topologyCatalog"
 export * from "@/lib/twinSceneTypes"
-export {
-  OFFICIAL_3D_SUBCOMPONENT_COUNT,
-  TWIN_3D_CATEGORIES,
-  TWIN_3D_CATEGORY_TREE,
-  TWIN_3D_PRESETS,
-  getTwin3DSecondaryCategories,
-  getTwin3DTertiaryTags,
-  type Twin3DAddAction,
-  type Twin3DCategoryTree,
-  type Twin3DSecondaryCategory,
+export type {
+  Twin3DAddAction,
+  Twin3DCategoryTree,
+  Twin3DSecondaryCategory,
 } from "@/lib/twin3dCatalog"
 import {
   chartCatalog,
@@ -54,7 +48,100 @@ export type ComponentCategoryId =
 
 export type WidgetTextAlign = "left" | "center" | "right"
 
+export type LayerFieldMapping = {
+  id: string
+  sourceId?: string
+  tableId?: string
+  sourceField: string
+  targetProp: string
+  defaultValue?: string
+}
+
+export type LayerTableDataBinding = {
+  sourceId?: string
+  tableId?: string
+  columns?: string[]
+  wordField?: string
+  weightField?: string
+}
+
+export type ReportCellBinding = {
+  sourceId: string
+  tableId?: string
+  field: string
+  rowIndex?: number
+}
+
+export type WidgetTextNumberFormat = {
+  useGrouping?: boolean
+  decimals?: number
+  prefix?: string
+  suffix?: string
+}
+
+export type WidgetTableConfig = {
+  showIndex?: boolean
+  indexHeader?: string
+  indexStart?: number
+  indexWidth?: number
+  headerBg?: string
+  headerColor?: string
+  rowBg?: string
+  oddRowBg?: string
+  rowColor?: string
+  borderColor?: string
+  showGrid?: boolean
+  showSummary?: boolean
+  summaryLabel?: string
+  showCheckbox?: boolean
+  actionColumnLabel?: string
+  pageSize?: number
+  currentPage?: number
+  colAligns?: WidgetTextAlign[]
+}
+
+export type WidgetReportMergedCell = {
+  row: number
+  col: number
+  rowSpan: number
+  colSpan: number
+}
+
+export type WidgetReportCellStyle = {
+  bg?: string
+  color?: string
+  bold?: boolean
+  align?: WidgetTextAlign
+}
+
+export type WidgetReportConfig = {
+  mergedCells?: WidgetReportMergedCell[]
+  cellStyles?: Record<string, WidgetReportCellStyle>
+}
+
+export type WidgetWordCloudConfig = {
+  colors?: string[]
+  shape?: "ellipse" | "circle" | "diamond" | "rect" | "triangle" | "star"
+  padding?: number
+  showTooltip?: boolean
+  angleMode?: "horizontal" | "mixed" | "diagonal"
+}
+
+export type WidgetFlipConfig = {
+  cardBg?: string
+  cardBorderColor?: string
+  cardRadius?: number
+  cardGap?: number
+  animDurationMs?: number
+  showCard?: boolean
+}
+
+/** Default selection-transfer highlight color applied when a receiving component has no custom color. */
+export const DEFAULT_SELECTION_HIGHLIGHT_COLOR = "#38bdf8"
+
 export type WidgetConfig = {
+  sceneViews?: import("@/lib/twinSceneViews").SceneView[]
+  topologyConnector?: import("@/lib/topologyRuntime").TopologyConnectorBinding
   title?: string
   subtitle?: string
   value?: string
@@ -120,6 +207,8 @@ export type WidgetConfig = {
   selectionMode?: "whitelist" | "blacklist"
   selectionElements?: string[]
   selectionFields?: string[]
+  /** Customizable highlight color when receiving selection transfer (defaults to `#38bdf8`). */
+  selectionHighlightColor?: string
   dataFilterEnabled?: boolean
   dataFilterMode?: "no-condition" | "data-row" | "data-rows" | "data-condition" | "direct-judge"
   dataFilterValue?: string
@@ -145,6 +234,37 @@ export type WidgetConfig = {
   topologyRole?: string
   topologyShape?: string
   optionRoleMeta?: OptionRoleMetaMap
+  /** 持久化字段绑定（文本 / 媒体 / 旧轨控件统一消费） */
+  fieldMappings?: LayerFieldMapping[]
+  /** 表格 / 报表 / 词云外部数据表绑定 */
+  dataBinding?: LayerTableDataBinding
+  /** 中国式报表单元格级独立数据绑定（key = "row,col"） */
+  reportCellBindings?: Record<string, ReportCellBinding>
+  /** 文本高级样式与格式化配置 */
+  textColor?: string
+  fontWeight?: string
+  lineHeight?: number
+  borderStyle?: "solid" | "dashed" | "dotted" | "none"
+  panelBackgroundImage?: string
+  useNinePatch?: boolean
+  titleColor?: string
+  titleFontSize?: number
+  unitColor?: string
+  unitFontSize?: number
+  unitPosition?: "right" | "left" | "top" | "bottom"
+  numberFormat?: WidgetTextNumberFormat
+  trendUpColor?: string
+  trendFlatColor?: string
+  trendDownColor?: string
+  trendUpIcon?: string
+  trendFlatIcon?: string
+  trendDownIcon?: string
+  tableConfig?: WidgetTableConfig
+  reportConfig?: WidgetReportConfig
+  wordCloudConfig?: WidgetWordCloudConfig
+  flipConfig?: WidgetFlipConfig
+  dataFilterSourceId?: string
+  tableActiveRow?: number
 }
 
 export type OptionValueKind =
@@ -170,7 +290,7 @@ export type OptionConditionBranch = {
 
 export type OptionConditionStyleEntry = {
   branches: OptionConditionBranch[]
-  fallbackValue: unknown
+  fallbackValue?: unknown
 }
 
 export type OptionAnimationItem = {
@@ -193,7 +313,11 @@ export type OptionRelatedFieldEntry = {
   key: string
   label: string
   boundSourceId?: string
+  boundTableId?: string
+  boundTableName?: string
   boundField?: string
+  /** 绑定前的静态值备份，移除动态数据项时用于恢复（DEF-BOARD-40） */
+  originalStaticValue?: unknown
 }
 
 export type OptionRoleMetaMap = {
@@ -408,6 +532,10 @@ export type InteractionRule = {
   allItems?: string
   cancelTrigger?: boolean
   triggerThreshold?: number
+  /** 图片「点击」触发器：排除空白（透明）区域。 */
+  excludeTransparent?: boolean
+  /** 音频「到达节点时」触发器：绑定的节点名称。 */
+  audioNodeName?: string
 }
 
 export type BoardDataSource = {
@@ -629,7 +757,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "默认媒体",
     themes: ["dark", "asset"],
     description: "山海鲸图片组件：默认/选中双态、后期滤镜与展示动画",
-    defaultSize2D: [480, 270, 1],
+    defaultSize2D: [200, 200, 1],
     defaultSize3D: [2.8, 1.6, 0.3],
     defaultColor: [0.38, 0.52, 0.74],
   },
@@ -640,9 +768,20 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "默认媒体",
     themes: ["dark", "asset"],
     description: "山海鲸视频组件：本地/网络视频播放与画布内控制条",
-    defaultSize2D: [480, 270, 1],
+    defaultSize2D: [200, 200, 1],
     defaultSize3D: [2.8, 1.6, 0.3],
     defaultColor: [0.25, 0.44, 0.68],
+  },
+  {
+    id: "media-monitor",
+    name: "监控",
+    category: "media",
+    subCategory: "默认媒体",
+    themes: ["dark", "asset"],
+    description: "山海鲸监控组件：HLS/FLV 直播流与 LIVE 控制条",
+    defaultSize2D: [200, 200, 1],
+    defaultSize3D: [2.8, 1.6, 0.3],
+    defaultColor: [0.3, 0.62, 0.9],
   },
   {
     id: "media-carousel",
@@ -651,7 +790,7 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "默认媒体",
     themes: ["dark", "asset"],
     description: "山海鲸轮播图组件：平移/翻转过渡、卡片模式与切换按钮",
-    defaultSize2D: [480, 270, 1],
+    defaultSize2D: [200, 200, 1],
     defaultSize3D: [2.8, 1.6, 0.3],
     defaultColor: [0.12, 0.48, 0.82],
   },
@@ -662,31 +801,9 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "默认媒体",
     themes: ["dark", "asset"],
     description: "山海鲸轮播视频组件：多段视频顺序循环播放",
-    defaultSize2D: [480, 270, 1],
+    defaultSize2D: [200, 200, 1],
     defaultSize3D: [2.8, 1.6, 0.3],
     defaultColor: [0.06, 0.56, 0.94],
-  },
-  {
-    id: "media-audio",
-    name: "音频",
-    category: "media",
-    subCategory: "默认媒体",
-    themes: ["dark", "asset"],
-    description: "山海鲸音频组件：胶囊控制条与音量调节",
-    defaultSize2D: [360, 72, 1],
-    defaultSize3D: [2.4, 0.6, 0.2],
-    defaultColor: [0.38, 0.75, 0.55],
-  },
-  {
-    id: "media-monitor",
-    name: "监控",
-    category: "media",
-    subCategory: "默认媒体",
-    themes: ["dark", "asset"],
-    description: "山海鲸监控组件：HLS/FLV 直播流与 LIVE 控制条",
-    defaultSize2D: [480, 270, 1],
-    defaultSize3D: [2.8, 1.6, 0.3],
-    defaultColor: [0.3, 0.62, 0.9],
   },
   {
     id: "media-pdf",
@@ -695,9 +812,20 @@ export const BUILTIN_PRESETS: ComponentPreset[] = [
     subCategory: "默认媒体",
     themes: ["dark", "asset"],
     description: "山海鲸基础PDF组件：翻页按钮与页码指示",
-    defaultSize2D: [480, 360, 1],
+    defaultSize2D: [1047, 586, 1],
     defaultSize3D: [2.8, 2.0, 0.3],
     defaultColor: [0.72, 0.48, 0.2],
+  },
+  {
+    id: "media-audio",
+    name: "音频",
+    category: "media",
+    subCategory: "默认媒体",
+    themes: ["dark", "asset"],
+    description: "山海鲸音频组件：胶囊控制条与音量调节",
+    defaultSize2D: [457, 54, 1],
+    defaultSize3D: [2.4, 0.6, 0.2],
+    defaultColor: [0.38, 0.75, 0.55],
   },
   {
     id: "control-tabs",
@@ -1443,14 +1571,14 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [12, 9.2, 13.5], target: [0, 1.1, 0] },
         cuboids: [
           { name: "城市底座", category: "3d", presetId: "3d-ground", center: [0, -0.18, 0], size: [10.5, 0.36, 8.5], color: [0.11, 0.18, 0.28] },
-          { name: "地标主塔", category: "3d", presetId: "3d-building", center: [0, 2.4, -0.8], size: [1.4, 4.8, 1.4], color: [0.18, 0.58, 0.98] },
-          { name: "金融大厦 A", category: "3d", presetId: "3d-building", center: [-2.4, 1.7, -0.4], size: [1.3, 3.4, 1.3], color: [0.22, 0.72, 0.96] },
-          { name: "金融大厦 B", category: "3d", presetId: "3d-building", center: [2.3, 1.45, -0.6], size: [1.3, 2.9, 1.3], color: [0.28, 0.48, 0.94] },
-          { name: "会展中心", category: "3d", presetId: "3d-building", center: [0.2, 0.75, 2.1], size: [3.2, 1.5, 1.6], color: [0.16, 0.76, 0.82] },
         ],
       },
       {
         extraNodes: [
+          { id: "city-landmark-glow", name: "地标主塔", kind: "gltfModel", position: [0, 0, -0.8], scale: [1.0, 1.0, 1.0], props: { modelUrl: "/kits/modellib/glb/buildings/glow-city-blue.glb", gltfUrl: "/kits/modellib/glb/buildings/glow-city-blue.glb" } },
+          { id: "city-cbd-spire", name: "金融大厦 A", kind: "gltfModel", position: [-2.6, 0, -0.4], scale: [0.85, 0.85, 0.85], props: { modelUrl: "/kits/modellib/glb/buildings/com-cbd-spire.glb", gltfUrl: "/kits/modellib/glb/buildings/com-cbd-spire.glb" } },
+          { id: "city-finance-center", name: "金融大厦 B", kind: "gltfModel", position: [2.5, 0, -0.6], scale: [0.85, 0.85, 0.85], props: { modelUrl: "/kits/modellib/glb/buildings/com-finance-center.glb", gltfUrl: "/kits/modellib/glb/buildings/com-finance-center.glb" } },
+          { id: "city-expo-hall", name: "会展中心", kind: "gltfModel", position: [0.2, 0, 2.1], scale: [0.9, 0.9, 0.9], props: { modelUrl: "/kits/modellib/glb/buildings/com-expo-hall.glb", gltfUrl: "/kits/modellib/glb/buildings/com-expo-hall.glb" } },
           { id: "city-streamer", name: "城市动脉流光", kind: "streamer", props: { "streamer-width": 1.2, "animation-speed": 120 } },
           { id: "city-flyline", name: "数据汇聚飞线", kind: "flyline", props: { curvature: 0.4 } },
         ],
@@ -1555,11 +1683,12 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [6.5, 4.2, 7.5], target: [0, 0.8, 0] },
         cuboids: [
           { name: "展示圆台", category: "3d", presetId: "3d-ground", center: [0, -0.12, 0], size: [4.2, 0.24, 4.2], color: [0.16, 0.19, 0.24] },
-          { name: "核心展品", category: "3d", presetId: "3d-equipment", center: [0, 0.95, 0], size: [1.6, 1.9, 1.6], color: [0.86, 0.68, 0.28] },
         ],
       },
       {
         extraNodes: [
+          { id: "product-hero-model", name: "核心展品", kind: "gltfModel", position: [0, 0, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/modellib/glb/datacenter-kit/abb-vfd.glb", gltfUrl: "/kits/modellib/glb/datacenter-kit/abb-vfd.glb" } },
+          { id: "product-accent-model", name: "配套展品", kind: "gltfModel", position: [1.35, 0, 0.9], scale: [1, 1, 1], props: { modelUrl: "/kits/modellib/glb/samples/smart-speaker.glb", gltfUrl: "/kits/modellib/glb/samples/smart-speaker.glb" } },
           { id: "product-key-light", name: "主舞台聚光灯", kind: "spotLight", position: [2, 5, 3] },
           { id: "product-carousel", name: "展品轮播动画", kind: "carouselAnimation", props: { "interval-sec": 4, "duration-sec": 1 } },
         ],
@@ -1576,12 +1705,16 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [11, 7.2, 11.5], target: [0, 0.6, 0] },
         cuboids: [
           { name: "管廊地坪", category: "3d", presetId: "3d-ground", center: [0, -0.15, 0], size: [9.6, 0.3, 6.8], color: [0.18, 0.22, 0.27] },
-          { name: "主泵站", category: "3d", presetId: "3d-equipment", center: [-2.4, 0.8, 0], size: [1.5, 1.6, 1.5], color: [0.24, 0.68, 0.88] },
-          { name: "储罐单元", category: "3d", presetId: "3d-equipment", center: [2.4, 1, -0.6], size: [1.4, 2, 1.4], color: [0.52, 0.64, 0.72] },
         ],
       },
       {
         extraNodes: [
+          { id: "pipeline-compressor", name: "主泵站压缩机", kind: "gltfModel", position: [-2.6, 0, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/modellib/glb/industrial-kit/air-compressor.glb", gltfUrl: "/kits/modellib/glb/industrial-kit/air-compressor.glb" } },
+          { id: "pipeline-tank", name: "储罐单元", kind: "gltfModel", position: [2.6, 0, -0.6], scale: [0.65, 0.65, 0.65], props: { modelUrl: "/kits/modellib/glb/equipment/sedimentation-tank.glb", gltfUrl: "/kits/modellib/glb/equipment/sedimentation-tank.glb" } },
+          { id: "pipeline-seg-straight", name: "直管段", kind: "gltfModel", position: [-0.8, 0.6, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/station-authoring/straight.glb", gltfUrl: "/kits/station-authoring/straight.glb" } },
+          { id: "pipeline-seg-elbow", name: "弯头连接", kind: "gltfModel", position: [0.8, 0.6, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/station-authoring/elbow.glb", gltfUrl: "/kits/station-authoring/elbow.glb" } },
+          { id: "pipeline-seg-tee", name: "三通节点", kind: "gltfModel", position: [0, 0.6, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/station-authoring/tee.glb", gltfUrl: "/kits/station-authoring/tee.glb" } },
+          { id: "pipeline-seg-flange", name: "法兰接口", kind: "gltfModel", position: [-1.6, 0.6, 0], scale: [1, 1, 1], props: { modelUrl: "/kits/station-authoring/flange.glb", gltfUrl: "/kits/station-authoring/flange.glb" } },
           {
             id: "main-pipeline",
             name: "主管网",
@@ -1600,12 +1733,14 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [13, 10, 14], target: [0, 0.4, 0] },
         cuboids: [
           { name: "地球局部曲面", category: "3d", presetId: "3d-ground", center: [0, -0.15, 0], size: [10.2, 0.3, 8.2], color: [0.11, 0.24, 0.39] },
-          { name: "3D Tiles 区块", category: "3d", presetId: "3d-building", center: [0, 1, 0], size: [2.2, 2, 2.2], color: [0.32, 0.72, 0.92] },
         ],
       },
       {
         includeGisFolder: true,
-        extraNodes: [{ id: "cesium-tiles3d", name: "Cesium 3D Tiles 图层", kind: "tiles3d" }],
+        extraNodes: [
+          { id: "cesium-tiles3d", name: "Cesium 3D Tiles 图层", kind: "tiles3d", props: { url: "/kits/assets/tileset.json", tilesetUrl: "/kits/assets/tileset.json", maxScreenSpaceError: 16 } },
+          { id: "cesium-ref-city", name: "参考建筑群", kind: "gltfModel", position: [0, 0, 0], scale: [0.85, 0.85, 0.85], props: { modelUrl: "/kits/modellib/glb/buildings/guiyang-ref.glb", gltfUrl: "/kits/modellib/glb/buildings/guiyang-ref.glb" } },
+        ],
       },
     )
     if (sc.sceneSettings) {
@@ -1622,12 +1757,14 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [11.8, 8.6, 12.2], target: [0, 0.8, 0] },
         cuboids: [
           { name: "测绘地面", category: "3d", presetId: "3d-ground", center: [0, -0.15, 0], size: [9.5, 0.3, 7.6], color: [0.24, 0.27, 0.25] },
-          { name: "倾斜摄影建筑群", category: "3d", presetId: "3d-building", center: [-1.1, 1.1, 0.2], size: [2.2, 2.2, 1.8], color: [0.64, 0.62, 0.58] },
         ],
       },
       {
         includeGisFolder: true,
-        extraNodes: [{ id: "oblique-tiles3d", name: "倾斜摄影实景模型", kind: "tiles3d" }],
+        extraNodes: [
+          { id: "oblique-tiles3d", name: "倾斜摄影实景模型", kind: "tiles3d", props: { url: "/kits/assets/tileset.json", tilesetUrl: "/kits/assets/tileset.json", maxScreenSpaceError: 16 } },
+          { id: "oblique-companion-glb", name: "倾斜摄影建筑样板", kind: "gltfModel", position: [-1.1, 0, 0.2], scale: [0.9, 0.9, 0.9], props: { modelUrl: "/kits/modellib/glb/buildings/oblique-sample.glb", gltfUrl: "/kits/modellib/glb/buildings/oblique-sample.glb" } },
+        ],
       },
     )
   }
@@ -1639,14 +1776,16 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [12.4, 8.8, 12.8], target: [0, 0.4, 0] },
         cuboids: [
           { name: "河道岸坡", category: "3d", presetId: "3d-ground", center: [0, -0.15, 0], size: [10, 0.3, 8], color: [0.24, 0.3, 0.25] },
-          { name: "拦河大坝", category: "3d", presetId: "3d-building", center: [0, 0.9, -1.2], size: [6.8, 1.8, 1], color: [0.54, 0.58, 0.62] },
           { name: "库区水体", category: "3d", presetId: "3d-water", center: [0, 0.25, 1.4], size: [7.2, 0.16, 4], color: [0.12, 0.62, 0.82] },
         ],
       },
       {
         includeGisFolder: true,
         extraNodes: [
-          { id: "reservoir-tiles3d", name: "河道倾斜摄影模型", kind: "tiles3d" },
+          { id: "reservoir-tiles3d", name: "河道倾斜摄影模型", kind: "tiles3d", props: { url: "/kits/assets/tileset-reservoir.json", tilesetUrl: "/kits/assets/tileset-reservoir.json", maxScreenSpaceError: 16 } },
+          { id: "reservoir-dam-glb", name: "拦河闸坝", kind: "gltfModel", position: [0, 0, -1.2], scale: [0.85, 0.85, 0.85], props: { modelUrl: "/kits/modellib/glb/buildings/sluice-dam.glb", gltfUrl: "/kits/modellib/glb/buildings/sluice-dam.glb" } },
+          { id: "reservoir-mountain-a", name: "左岸山体", kind: "gltfModel", position: [-4.2, 0, -2.5], scale: [0.7, 0.7, 0.7], props: { modelUrl: "/kits/modellib/glb/environment/mountain-a.glb", gltfUrl: "/kits/modellib/glb/environment/mountain-a.glb" } },
+          { id: "reservoir-mountain-b", name: "右岸山体", kind: "gltfModel", position: [4.2, 0, -2.5], scale: [0.7, 0.7, 0.7], props: { modelUrl: "/kits/modellib/glb/environment/mountain-b.glb", gltfUrl: "/kits/modellib/glb/environment/mountain-b.glb" } },
           { id: "reservoir-water", name: "库区水面", kind: "water", props: { waterKind: "lake", sizeX: 120, sizeZ: 80 } },
         ],
       },
@@ -1660,11 +1799,15 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [11, 6.2, 12], target: [0, 0.3, 0] },
         cuboids: [
           { name: "海床地形", category: "3d", presetId: "3d-ground", center: [0, -0.2, 0], size: [10, 0.4, 8], color: [0.05, 0.22, 0.34] },
-          { name: "海底观测舱", category: "3d", presetId: "3d-equipment", center: [0, 0.7, 0], size: [1.6, 1.4, 1.6], color: [0.24, 0.76, 0.92] },
         ],
       },
       {
         extraNodes: [
+          { id: "undersea-station", name: "海底观测舱", kind: "gltfModel", position: [0, 0, 0], scale: [0.55, 0.55, 0.55], props: { modelUrl: "/kits/modellib/glb/equipment/sedimentation-tank.glb", gltfUrl: "/kits/modellib/glb/equipment/sedimentation-tank.glb" } },
+          { id: "undersea-dolphin", name: "海豚", kind: "gltfModel", position: [2.2, 1.8, 1.2], scale: [0.85, 0.85, 0.85], props: { modelUrl: "/kits/modellib/glb/people-animals/dolphin.glb", gltfUrl: "/kits/modellib/glb/people-animals/dolphin.glb" } },
+          { id: "undersea-rock-1", name: "海床礁石 1", kind: "gltfModel", position: [-2.8, 0, 1.6], scale: [0.9, 0.9, 0.9], props: { modelUrl: "/kits/modellib/glb/environment/rock-1.glb", gltfUrl: "/kits/modellib/glb/environment/rock-1.glb" } },
+          { id: "undersea-rock-2", name: "海床礁石 2", kind: "gltfModel", position: [2.9, 0, -1.5], scale: [0.75, 0.75, 0.75], props: { modelUrl: "/kits/modellib/glb/environment/rock-2.glb", gltfUrl: "/kits/modellib/glb/environment/rock-2.glb" } },
+          { id: "undersea-rock-3", name: "海床礁石 3", kind: "gltfModel", position: [-1.8, 0, -2.1], scale: [0.65, 0.65, 0.65], props: { modelUrl: "/kits/modellib/glb/environment/rock-3.glb", gltfUrl: "/kits/modellib/glb/environment/rock-3.glb" } },
           { id: "undersea-ocean", name: "海面折射层", kind: "water", position: [0, 4.5, 0], props: { waterKind: "ocean" } },
           { id: "undersea-light", name: "深海探测光源", kind: "pointLight", position: [0, 2.5, 1.5] },
         ],
@@ -1681,11 +1824,25 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [5.8, 2.8, 6.8], target: [0, 0.75, 0] },
         cuboids: [
           { name: "环幕展厅地坪", category: "3d", presetId: "3d-ground", center: [0, -0.06, 0], size: [12, 0.12, 12], color: [0.8, 0.83, 0.87] },
-          { name: "演示车型主体", category: "3d", presetId: "3d-equipment", center: [0, 0.72, 0], size: [1.9, 1.35, 4.2], color: [0.95, 0.96, 0.98] },
         ],
       },
       {
         extraNodes: [
+          {
+            id: "demo-vehicle-hero",
+            name: "演示车型主体",
+            kind: "gltfModel",
+            position: [0, 0, 0],
+            scale: [1, 1, 1],
+            props: {
+              modelUrl: "/kits/modellib/glb/vehicles/car-white.glb",
+              gltfUrl: "/kits/modellib/glb/vehicles/car-white.glb",
+              colorVariants: [
+                { label: "珍珠白", modelUrl: "/kits/modellib/glb/vehicles/car-white.glb", color: "#f2f4f8" },
+                { label: "熔岩橙", modelUrl: "/kits/modellib/glb/vehicles/coupe-orange.glb", color: "#ea580c" },
+              ],
+            },
+          },
           { id: "demo-spotlight", name: "环幕柔光灯", kind: "spotLight", position: [0, 5.5, 2] },
           { id: "demo-hotspots", name: "车型热点标注", kind: "marker", position: [0, 1.6, 0] },
         ],
@@ -1695,6 +1852,22 @@ export function createDefaultTwinScene(presetId?: string): Scene {
     return sc
   }
   if (presetId === "3d-whaletwin-pointcloud") {
+    const sampleInstances = Array.from({ length: 128 }, (_, idx) => {
+      const ring = Math.floor(idx / 16)
+      const seg = idx % 16
+      const angle = (seg / 16) * Math.PI * 2
+      const radius = 1.2 + (ring % 4) * 0.65
+      const y = 0.2 + Math.floor(ring / 4) * 1.15 + ((seg % 3) * 0.18)
+      return {
+        position: [
+          Number((Math.cos(angle) * radius).toFixed(3)),
+          Number(y.toFixed(3)),
+          Number((Math.sin(angle) * radius).toFixed(3)),
+        ] as [number, number, number],
+        scale: [0.12, 0.12, 0.12] as [number, number, number],
+        color: ring < 4 ? "#38bdf8" : "#2dd4bf",
+      }
+    })
     return withV2Defaults(
       {
         view: "scene",
@@ -1702,12 +1875,33 @@ export function createDefaultTwinScene(presetId?: string): Scene {
         camera: { position: [11, 8, 11.5], target: [0, 0.8, 0] },
         cuboids: [
           { name: "点云基准网格", category: "3d", presetId: "3d-ground", center: [0, -0.1, 0], size: [9.6, 0.2, 7.6], color: [0.07, 0.1, 0.16] },
-          { name: "点云采样结构", category: "3d", presetId: "3d-building", center: [0, 1.1, 0], size: [2.2, 2.2, 2.2], color: [0.22, 0.9, 0.82] },
         ],
       },
       {
         extraNodes: [
-          { id: "pointcloud-instances", name: "激光点云采样层", kind: "instancedMesh", position: [0, 1.1, 0] },
+          {
+            id: "pointcloud-ply-scan",
+            name: "激光点云扫描模型",
+            kind: "gltfModel",
+            position: [0, 0, 0],
+            scale: [1, 1, 1],
+            props: {
+              modelUrl: "/kits/whaletwin/assets/sample-lidar.ply",
+              splatUrl: "/kits/whaletwin/assets/sample-lidar.ply",
+              isPointCloud: true,
+            },
+          },
+          {
+            id: "pointcloud-instances",
+            name: "激光点云采样层",
+            kind: "instancedMesh",
+            position: [0, 0, 0],
+            props: {
+              pointSize: 4,
+              instances: sampleInstances,
+              splatUrl: "/kits/whaletwin/assets/sample-lidar.ply",
+            },
+          },
         ],
       },
     )
@@ -2017,8 +2211,19 @@ export function findLastSafe<T>(
   return index === -1 ? undefined : arr[index]
 }
 
+function rotatedLayerHalfExtents(size: Vector, rotationDeg?: number): [number, number] {
+  const w = Math.abs(size[0])
+  const h = Math.abs(size[2])
+  const deg = typeof rotationDeg === "number" && Number.isFinite(rotationDeg) ? rotationDeg : 0
+  if (deg % 360 === 0) return [w / 2, h / 2]
+  const rad = (deg * Math.PI) / 180
+  const cos = Math.abs(Math.cos(rad))
+  const sin = Math.abs(Math.sin(rad))
+  return [(w * cos + h * sin) / 2, (w * sin + h * cos) / 2]
+}
+
 export function computeAlignedCenters(
-  layers: readonly Pick<EditableLayer, "id" | "center" | "size" | "locked">[],
+  layers: readonly Pick<EditableLayer, "id" | "center" | "size" | "locked" | "rotation">[],
   action: AlignmentAction,
   board: boolean,
   boundsWidth: number,
@@ -2032,36 +2237,39 @@ export function computeAlignedCenters(
   const halfY = board ? boundsHeight / 2 : 4
 
   if (targets.length >= 2 && action !== "center-h" && action !== "center-v") {
-    const minLeft = Math.min(...targets.map((l) => l.center[0] - l.size[0] / 2))
-    const maxRight = Math.max(...targets.map((l) => l.center[0] + l.size[0] / 2))
-    const minTop = Math.min(...targets.map((l) => l.center[2] - l.size[2] / 2))
-    const maxBottom = Math.max(...targets.map((l) => l.center[2] + l.size[2] / 2))
+    const extents = new Map(
+      targets.map((l) => [l.id, rotatedLayerHalfExtents(l.size, board ? l.rotation : 0)] as const),
+    )
+    const minLeft = Math.min(...targets.map((l) => l.center[0] - (extents.get(l.id)?.[0] ?? l.size[0] / 2)))
+    const maxRight = Math.max(...targets.map((l) => l.center[0] + (extents.get(l.id)?.[0] ?? l.size[0] / 2)))
+    const minTop = Math.min(...targets.map((l) => l.center[2] - (extents.get(l.id)?.[1] ?? l.size[2] / 2)))
+    const maxBottom = Math.max(...targets.map((l) => l.center[2] + (extents.get(l.id)?.[1] ?? l.size[2] / 2)))
     const midX = (minLeft + maxRight) / 2
     const midZ = (minTop + maxBottom) / 2
 
     for (const layer of targets) {
       const [cx, cy, cz] = layer.center
-      const [sx, , sz] = layer.size
+      const [hx, hz] = extents.get(layer.id) ?? [layer.size[0] / 2, layer.size[2] / 2]
       let nextX = cx
       let nextZ = cz
       switch (action) {
         case "top":
-          nextZ = minTop + sz / 2
+          nextZ = minTop + hz
           break
         case "middle-v":
           nextZ = midZ
           break
         case "bottom":
-          nextZ = maxBottom - sz / 2
+          nextZ = maxBottom - hz
           break
         case "left":
-          nextX = minLeft + sx / 2
+          nextX = minLeft + hx
           break
         case "center-x":
           nextX = midX
           break
         case "right":
-          nextX = maxRight - sx / 2
+          nextX = maxRight - hx
           break
       }
       result.set(layer.id, [Number(nextX.toFixed(3)), cy, Number(nextZ.toFixed(3))])
@@ -2071,7 +2279,7 @@ export function computeAlignedCenters(
 
   for (const layer of targets) {
     const [cx, cy, cz] = layer.center
-    const [sx, , sz] = layer.size
+    const [hx, hz] = rotatedLayerHalfExtents(layer.size, board ? layer.rotation : 0)
     let nextX = cx
     let nextZ = cz
     switch (action) {
@@ -2084,16 +2292,16 @@ export function computeAlignedCenters(
         nextZ = 0
         break
       case "top":
-        nextZ = board ? -(halfY - sz / 2) : -halfY
+        nextZ = board ? -(halfY - hz) : -halfY
         break
       case "bottom":
-        nextZ = board ? halfY - sz / 2 : halfY
+        nextZ = board ? halfY - hz : halfY
         break
       case "left":
-        nextX = board ? -(halfX - sx / 2) : -halfX
+        nextX = board ? -(halfX - hx) : -halfX
         break
       case "right":
-        nextX = board ? halfX - sx / 2 : halfX
+        nextX = board ? halfX - hx : halfX
         break
     }
     result.set(layer.id, [Number(nextX.toFixed(3)), cy, Number(nextZ.toFixed(3))])
@@ -2102,7 +2310,7 @@ export function computeAlignedCenters(
 }
 
 export function computeDistributedCenters(
-  layers: readonly Pick<EditableLayer, "id" | "center" | "size" | "locked" | "hidden">[],
+  layers: readonly Pick<EditableLayer, "id" | "center" | "size" | "locked" | "hidden" | "rotation">[],
   action: DistributeAction,
 ): Map<string, Vector> {
   const targets = layers.filter((layer) => !layer.locked && !layer.hidden)
@@ -2113,8 +2321,12 @@ export function computeDistributedCenters(
   const axis: 0 | 2 = isHorizontal ? 0 : 2
   const edgeSign = action === "left" || action === "top" ? -1 : action === "right" || action === "bottom" ? 1 : 0
 
-  const coordOf = (layer: Pick<EditableLayer, "center" | "size">) =>
-    layer.center[axis] + (edgeSign * layer.size[axis]) / 2
+  const halfOf = (layer: Pick<EditableLayer, "size" | "rotation">) => {
+    const [hx, hz] = rotatedLayerHalfExtents(layer.size, layer.rotation)
+    return axis === 0 ? hx : hz
+  }
+  const coordOf = (layer: Pick<EditableLayer, "center" | "size" | "rotation">) =>
+    layer.center[axis] + edgeSign * halfOf(layer)
 
   const sorted = targets.slice().sort((a, b) => coordOf(a) - coordOf(b))
   const minCoord = coordOf(sorted[0])
@@ -2124,7 +2336,7 @@ export function computeDistributedCenters(
   for (let i = 0; i < sorted.length; i += 1) {
     const layer = sorted[i]
     const targetEdgeOrCenter = minCoord + i * step
-    const nextAxisVal = Number((targetEdgeOrCenter - (edgeSign * layer.size[axis]) / 2).toFixed(3))
+    const nextAxisVal = Number((targetEdgeOrCenter - edgeSign * halfOf(layer)).toFixed(3))
     const nextCenter: Vector = [...layer.center]
     nextCenter[axis] = nextAxisVal
     result.set(layer.id, nextCenter)

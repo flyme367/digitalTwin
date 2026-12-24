@@ -345,6 +345,7 @@ test.describe("ShanHaiBi 4.7.14 Layer & Canvas Context Menu Parity", () => {
       await expect(boardTabMenu).toBeVisible();
       expect((await boardTabMenu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim())).toEqual([
         "重命名",
+        "复制",
         "删除",
       ]);
       await page.keyboard.press("Escape");

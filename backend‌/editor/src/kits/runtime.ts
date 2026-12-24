@@ -15,6 +15,7 @@ import { defaultMediaState, type MediaState } from "@/media/catalog"
 import { MEDIA_SAMPLE_PATHS } from "@/media/mediaSamples"
 import { extractProjectAssetMime } from "@/lib/canvasImages"
 import { isBoardGroupPanel, resolveLayerParents } from "@/lib/layerHierarchy"
+import { resolveSelectionActiveIndexForLayer } from "@/lib/linkageSelectionRuntime"
 import type { KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 import {
   filteredKitRows,
@@ -45,7 +46,6 @@ import type {
 } from "./types"
 import {
   defaultKitWeatherSample,
-  kitWeatherCity,
   kitWeatherConditionKey,
   kitWeatherIconKey,
 } from "./weather"
@@ -306,11 +306,92 @@ export function resolveKitTextContent(
   return kitString(opts.text, fallback)
 }
 
+function extractChoiceFieldKeys(raw: unknown): string[] {
+  if (typeof raw === "string" && raw.trim()) return [raw.trim()]
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : []
+  const out: string[] = []
+  for (const item of list) {
+    if (typeof item === "string" && item.trim()) {
+      out.push(item.trim())
+      continue
+    }
+    const rec = kitRecord(item)
+    if (!rec) continue
+    if (Array.isArray(rec.uid) && rec.uid.length > 0) {
+      const last = kitString(rec.uid[rec.uid.length - 1]).trim()
+      if (last) out.push(last)
+    } else if (typeof rec.uid === "string" && rec.uid.trim()) {
+      out.push(rec.uid.trim())
+    } else if (typeof rec.id === "string" && rec.id.trim()) {
+      out.push(rec.id.trim())
+    } else if (typeof rec.field === "string" && rec.field.trim()) {
+      out.push(rec.field.trim())
+    }
+  }
+  return out
+}
+
+function readRowChoiceLabel(
+  row: Record<string, unknown>,
+  fieldKeys: readonly string[],
+  fallback: string,
+): string {
+  for (const key of fieldKeys) {
+    if (Object.prototype.hasOwnProperty.call(row, key)) {
+      const val = row[key]
+      if (val !== null && val !== undefined && String(val).trim() !== "") {
+        return String(val)
+      }
+    }
+  }
+  const conventional = row.label ?? row.name ?? row.opt_label ?? row.f_name ?? row.f_1
+  if (conventional !== null && conventional !== undefined && String(conventional).trim() !== "") {
+    return String(conventional)
+  }
+  for (const val of Object.values(row)) {
+    if (
+      val !== null &&
+      val !== undefined &&
+      (typeof val === "string" || typeof val === "number" || typeof val === "boolean") &&
+      String(val).trim() !== ""
+    ) {
+      return String(val)
+    }
+  }
+  return fallback
+}
+
 export function kitChoiceItems(
   source: ReferenceKitWidget,
   conditionCtx?: KitConditionContext,
 ): ControlItem[] {
   const opts = kitRecord(source.options) ?? {}
+  const optionSetting = kitString(opts["dropdown-option-setting"], "").trim().toLowerCase()
+  const boundFieldKeys = extractChoiceFieldKeys(
+    opts["dropdown-item-fields"] ?? opts["axis-keys"] ?? opts["axis-category"],
+  )
+  const useDataDriven =
+    optionSetting === "data" ||
+    (boundFieldKeys.length > 0 && optionSetting !== "custom" && optionSetting !== "static")
+
+  if (useDataDriven) {
+    const rows = filteredKitRows(source, conditionCtx)
+    if (rows.length > 0) {
+      const seen = new Set<string>()
+      const dataItems: ControlItem[] = []
+      for (let idx = 0; idx < rows.length; idx++) {
+        const label = readRowChoiceLabel(rows[idx]!, boundFieldKeys, `项${idx + 1}`)
+        if (label && !seen.has(label)) {
+          seen.add(label)
+          dataItems.push({ label })
+        }
+      }
+      if (dataItems.length > 0) {
+        return dataItems
+      }
+    }
+  }
+
   const dropdownOpts = opts["dropdown-value-text-option"]
   if (Array.isArray(dropdownOpts) && dropdownOpts.length > 0) {
     return dropdownOpts.map((val, idx) => ({
@@ -341,11 +422,121 @@ export function kitChoiceItems(
   const rows = filteredKitRows(source, conditionCtx)
   if (rows.length > 0) {
     return rows.map((row, idx) => ({
-      label: kitString(row.label ?? row.name ?? row.f_name ?? row.f_1, `项${idx + 1}`),
+      label: readRowChoiceLabel(row, boundFieldKeys, `项${idx + 1}`),
     }))
   }
 
   return [{ label: "选项一" }, { label: "选项二" }]
+}
+
+/**
+ * Hydrates a Kit layer whose data source mode is `public` (`__dt_public_source_id` /
+ * `__dt_public_table_id`) with the latest resolved rows (preferring live polled tables from
+ * `resolvedTablesBySourceId`, falling back to `dataSources`). Never mutates input layer.
+ */
+export function hydrateKitLayerPublicData(
+  layer: EditableLayer,
+  dataSources: readonly { id: string; name?: string; sampleJson?: string; tables?: readonly { id: string; name?: string; columns?: readonly unknown[]; rows?: readonly Record<string, unknown>[] }[] }[],
+  resolvedTablesBySourceId?: ReadonlyMap<string, ReadonlyArray<{ id: string; name?: string; columns?: readonly string[]; rows: readonly Record<string, unknown>[] }>>,
+  conditionCtx?: KitConditionContext,
+): EditableLayer {
+  if (!layer.kit?.source) return layer
+  const source = layer.kit.source
+  const opts = kitRecord(source.options) ?? {}
+  const pdRec = kitRecord(source.privateData) ?? {}
+  const kitRec = kitRecord(layer.kit)
+  const directOpts = kitRecord(kitRec?.options) ?? {}
+  const sourceMode = kitString(opts.__dt_source_mode ?? directOpts.__dt_source_mode ?? pdRec.__dt_source_mode, "")
+  const publicSourceId =
+    kitString(
+      opts.__dt_public_source_id ??
+        directOpts.__dt_public_source_id ??
+        pdRec.__dt_public_source_id ??
+        kitRec?.publicSourceId,
+      "",
+    ).trim()
+  if (sourceMode === "local") return layer
+  if (!publicSourceId && sourceMode !== "public") return layer
+
+  const ds =
+    (publicSourceId
+      ? dataSources.find((d) => d.id === publicSourceId || d.name === publicSourceId)
+      : undefined) ?? (sourceMode === "public" ? dataSources[0] : undefined)
+  const effSourceId = ds?.id ?? publicSourceId
+  if (!effSourceId) return layer
+
+  const publicTableId = kitString(
+    opts.__dt_public_table_id ?? directOpts.__dt_public_table_id ?? pdRec.__dt_public_table_id,
+    "",
+  ).trim()
+  const resolvedTables = resolvedTablesBySourceId?.get(effSourceId)
+  let rows: readonly Record<string, unknown>[] | undefined
+  let cols: string[] = []
+
+  if (resolvedTables && resolvedTables.length > 0) {
+    const tbl = publicTableId
+      ? resolvedTables.find((t) => t.id === publicTableId || t.name === publicTableId)
+      : resolvedTables[0]
+    if (tbl) {
+      rows = tbl.rows
+      cols = Array.isArray(tbl.columns) ? tbl.columns.map(String) : []
+    } else if (publicTableId && resolvedTables.length > 1) {
+      // DEF-BOARD-15: never fall back to tables[0] when explicit multi-table binding misses.
+      rows = []
+    }
+  }
+  if (!rows && ds?.tables && ds.tables.length > 0) {
+    const tbl = publicTableId
+      ? ds.tables.find((t) => t.id === publicTableId || t.name === publicTableId)
+      : ds.tables[0]
+    if (tbl && Array.isArray(tbl.rows)) {
+      rows = tbl.rows
+      cols = Array.isArray(tbl.columns)
+        ? tbl.columns.map((c) => (typeof c === "string" ? c : String((c as { name?: string })?.name ?? ""))).filter(Boolean)
+        : []
+    } else if (publicTableId && ds.tables.length > 1) {
+      rows = []
+    }
+  }
+  if (!rows && ds?.sampleJson) {
+    try {
+      const parsed: unknown = JSON.parse(ds.sampleJson)
+      if (Array.isArray(parsed)) {
+        rows = parsed.filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object" && !Array.isArray(r)))
+      }
+    } catch {
+      // ignore malformed sampleJson
+    }
+  }
+  if (!rows) return layer
+
+  if (cols.length === 0 && rows[0]) {
+    cols = Object.keys(rows[0])
+  }
+  const fields = cols.map((col) => {
+    const sample = rows?.find((r) => r[col] !== null && r[col] !== undefined)?.[col]
+    return {
+      uid: col,
+      alias: col,
+      type: typeof sample === "number" ? "number" : "string",
+    }
+  })
+
+  const nextSource: ReferenceKitWidget = {
+    ...source,
+    privateData: {
+      ...kitRecord(source.privateData),
+      fields,
+      rows: rows as Record<string, unknown>[],
+    },
+  }
+  const derived = deriveLayerFromKitSource(layer, nextSource, conditionCtx)
+  return {
+    ...derived,
+    kit: derived.kit
+      ? { ...derived.kit, source: nextSource }
+      : { ...layer.kit, source: nextSource },
+  }
 }
 
 /** Extract tree/grouped choice items if nested children exist in privateData. */
@@ -1541,22 +1732,42 @@ function deriveWidgetPresentation(
       }
     }
 
-    case "widget.basic.time-scale":
+    case "widget.basic.time-scale": {
+      const rawTime = opts["current-time"]
+      let formattedTime = "07:12"
+      if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
+        const clamped = clamp(rawTime, 0, 24)
+        const hh = Math.floor(clamped) % 24
+        const mm = Math.round((clamped - Math.floor(clamped)) * 60) % 60
+        formattedTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+      } else if (typeof rawTime === "string" && rawTime.trim()) {
+        const numeric = Number(rawTime.trim())
+        if (Number.isFinite(numeric)) {
+          const clamped = clamp(numeric, 0, 24)
+          const hh = Math.floor(clamped) % 24
+          const mm = Math.round((clamped - Math.floor(clamped)) * 60) % 60
+          formattedTime = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+        } else {
+          formattedTime = rawTime.trim()
+        }
+      }
       return {
         category: "control",
         presetId: "control-timeline",
         control: normalizeControlState(
           "timeline",
-          { value: kitString(opts["current-time"], "12:00") },
+          { value: formattedTime },
           bg.transparentBg,
           bg.panelBackground,
         ),
         widgetConfigPatch: {},
       }
+    }
 
     case "widget.basic.weather-v2": {
-      const sample = defaultKitWeatherSample(opts)
-      const city = kitWeatherCity(opts)
+      const boundWeatherRow = filteredKitRows(effectiveSource)[0]
+      const sample = defaultKitWeatherSample(opts, undefined, boundWeatherRow)
+      const city = sample.city
       const condKey = kitWeatherConditionKey(sample.condition)
       const iconKey = kitWeatherIconKey(sample.condition)
       const textFont = kitTextFont(opts["weather-text-font"], 14, "#e2e8f0")
@@ -1681,6 +1892,7 @@ export function deriveLayerFromKitSource(
     selected: presentation.extraKit?.selected ?? baseLayer.kit?.selected,
     popupOpen: presentation.extraKit?.popupOpen ?? baseLayer.kit?.popupOpen,
     closeOnOutside: presentation.extraKit?.closeOnOutside ?? baseLayer.kit?.closeOnOutside,
+    collapsedNodeKeys: baseLayer.kit?.collapsedNodeKeys,
     interactionsByState: baseLayer.kit?.interactionsByState,
   }
 
@@ -2026,6 +2238,7 @@ export function applyKitRuntimeToLayers(
     const hasActiveIdx = overrides.activeIndexByLayerId?.[id] !== undefined
     const hasPage = overrides.pageByLayerId?.[id] !== undefined
     const hasPopup = overrides.popupOpenByLayerId?.[id] !== undefined
+    const hasCollapsedTree = overrides.collapsedTreeKeysByLayerId?.[id] !== undefined
     const hasOpts = overrides.optionsByLayerId?.[id] !== undefined
     const hasPd = overrides.privateDataByLayerId?.[id] !== undefined
     const hasHidden = overrides.hiddenByLayerId?.[id] !== undefined
@@ -2039,6 +2252,7 @@ export function applyKitRuntimeToLayers(
       hasActiveIdx ||
       hasPage ||
       hasPopup ||
+      hasCollapsedTree ||
       hasOpts ||
       hasPd
     ) {
@@ -2064,22 +2278,36 @@ export function applyKitRuntimeToLayers(
         activePageIndex: hasPage ? overrides.pageByLayerId![id] : layer.kit.activePageIndex,
         selected: hasSelected ? overrides.selectedByLayerId![id] : layer.kit.selected,
         popupOpen: hasPopup ? overrides.popupOpenByLayerId![id] : layer.kit.popupOpen,
+        collapsedNodeKeys: hasCollapsedTree
+          ? overrides.collapsedTreeKeysByLayerId![id]
+          : layer.kit.collapsedNodeKeys,
       }
       next = deriveLayerFromKitSource({ ...layer, kit: nextKit }, nextSource)
 
-      if ((hasActiveKey || hasActiveIdx) && next.control) {
-        let idx = -1
-        if (hasActiveKey) {
-          const targetKey = overrides.activeKeyByLayerId![id]
-          idx = next.control.items.findIndex((item) => item.label === String(targetKey))
-        } else if (hasActiveIdx && next.control.items.length > 0) {
-          idx = clamp(Math.floor(overrides.activeIndexByLayerId![id]), 0, next.control.items.length - 1)
-        }
+      if (hasActiveKey || hasActiveIdx) {
+        const idx = resolveSelectionActiveIndexForLayer(
+          next,
+          hasActiveKey ? overrides.activeKeyByLayerId![id] : undefined,
+          hasActiveIdx ? overrides.activeIndexByLayerId![id] : undefined,
+        )
         if (idx >= 0) {
+          const matchedLabel = next.control?.items[idx]?.label
           next = {
             ...next,
             kit: next.kit ? { ...next.kit, activeItemIndex: idx } : next.kit,
-            control: { ...next.control, active: idx, value: next.control.items[idx].label },
+            ...(next.control
+              ? {
+                  control: {
+                    ...next.control,
+                    active: idx,
+                    value:
+                      matchedLabel ??
+                      (hasActiveKey
+                        ? String(overrides.activeKeyByLayerId![id])
+                        : next.control.value),
+                  },
+                }
+              : {}),
             widgetConfig: { ...next.widgetConfig, activeOption: idx },
           }
         }
@@ -2208,6 +2436,7 @@ export interface KitClickOptions {
   tabIndex?: number
   itemKey?: string | number
   itemIndex?: number
+  expandIndex?: number
   pageIndex?: number
   outside?: boolean
   command?: string
@@ -2226,6 +2455,10 @@ function normalizeKitClickPayload(
     if (trimmed.startsWith("item:")) {
       const idx = Number(trimmed.slice(5))
       return Number.isFinite(idx) ? { itemIndex: Math.floor(idx), command: trimmed } : { command: trimmed }
+    }
+    if (trimmed.startsWith("expand:")) {
+      const idx = Number(trimmed.slice(7))
+      return Number.isFinite(idx) ? { expandIndex: Math.floor(idx), command: trimmed } : { command: trimmed }
     }
     if (trimmed.startsWith("page:")) {
       const idx = Number(trimmed.slice(5))
@@ -2246,6 +2479,8 @@ function normalizeKitClickPayload(
       : typeof rec.__kitItemIndex === "number"
         ? rec.__kitItemIndex
         : undefined
+  const expandIndex =
+    typeof rec.expandIndex === "number" ? rec.expandIndex : undefined
   const pageIndex =
     typeof rec.pageIndex === "number"
       ? rec.pageIndex
@@ -2257,6 +2492,7 @@ function normalizeKitClickPayload(
   return {
     tabIndex,
     itemIndex,
+    expandIndex,
     pageIndex,
     itemKey,
     outside: Boolean(rec.outside),
@@ -2334,10 +2570,14 @@ function collectExcludedPopupIds(
     }
   }
   for (const rule of activeRules) {
+    const isCustomPopup =
+      (rule.action === "widget-custom" || rule.action === "componentCustom") &&
+      (rule.actionPayload === "openPopup" || rule.actionPayload === "toggle-popup")
     if (
       rule.action !== "control-popup" &&
       rule.action !== "toggle-layer" &&
-      rule.action !== "show-layer"
+      rule.action !== "show-layer" &&
+      !isCustomPopup
     ) {
       continue
     }
@@ -2395,6 +2635,7 @@ export function handleKitLayerClick(
     activeIndexByLayerId: { ...prevOverrides.activeIndexByLayerId },
     pageByLayerId: { ...prevOverrides.pageByLayerId },
     popupOpenByLayerId: { ...prevOverrides.popupOpenByLayerId },
+    collapsedTreeKeysByLayerId: { ...prevOverrides.collapsedTreeKeysByLayerId },
     optionsByLayerId: { ...prevOverrides.optionsByLayerId },
     privateDataByLayerId: { ...prevOverrides.privateDataByLayerId },
   }
@@ -2419,7 +2660,15 @@ export function handleKitLayerClick(
 
   const clicked = layers.find((l) => l.id === clickedLayerId)
   if (!clicked || !clicked.kit) {
-    closeOutsidePopups()
+    closeOutsidePopups(
+      clicked
+        ? collectExcludedPopupIds(
+            layers,
+            clicked,
+            (clicked.interactions ?? []).filter((r) => r.enabled !== false),
+          )
+        : undefined,
+    )
     return next
   }
 
@@ -2451,11 +2700,16 @@ export function handleKitLayerClick(
         : (currentIdx + 1) % Math.max(1, labels.length)
     next.tabByLayerId![clicked.id] = nextIdx
   } else if (widgetType === "widget.group.popup") {
-    const currentlyOpen =
-      next.popupOpenByLayerId![clicked.id] ?? clicked.kit.popupOpen ?? !clicked.hidden
-    const toggled = !currentlyOpen
-    next.popupOpenByLayerId![clicked.id] = toggled
-    next.hiddenByLayerId![clicked.id] = !toggled
+    if (clickOpts.command === "close") {
+      next.popupOpenByLayerId![clicked.id] = false
+      next.hiddenByLayerId![clicked.id] = true
+    } else {
+      const currentlyOpen =
+        next.popupOpenByLayerId![clicked.id] ?? clicked.kit.popupOpen ?? !clicked.hidden
+      const toggled = !currentlyOpen
+      next.popupOpenByLayerId![clicked.id] = toggled
+      next.hiddenByLayerId![clicked.id] = !toggled
+    }
   } else if (
     widgetType === "widget.basic.button-v2" ||
     widgetType === "widget.basic.button" ||
@@ -2513,7 +2767,26 @@ export function handleKitLayerClick(
     widgetType === "widget.basic.tree" ||
     widgetType === "widget.basic.progress-bar"
   ) {
-    if (clickOpts.itemIndex !== undefined) {
+    if (widgetType === "widget.basic.tree" && clickOpts.expandIndex !== undefined) {
+      const idx = Math.max(0, Math.floor(clickOpts.expandIndex))
+      const treeItems = extractKitTreeItems(
+        clicked.kit.source,
+        kitRecord(clicked.kit.source.options) ?? {},
+      )
+      const targetItem = treeItems[idx]
+      const nodeKey = targetItem
+        ? `${targetItem.depth ?? 0}:${targetItem.label}:${idx}`
+        : String(idx)
+      const currentCollapsed = new Set(
+        next.collapsedTreeKeysByLayerId![clicked.id] ?? clicked.kit.collapsedNodeKeys ?? [],
+      )
+      if (currentCollapsed.has(nodeKey)) {
+        currentCollapsed.delete(nodeKey)
+      } else {
+        currentCollapsed.add(nodeKey)
+      }
+      next.collapsedTreeKeysByLayerId![clicked.id] = [...currentCollapsed]
+    } else if (clickOpts.itemIndex !== undefined) {
       const clampedIdx = Math.max(0, Math.floor(clickOpts.itemIndex))
       next.activeIndexByLayerId![clicked.id] = clampedIdx
     } else if (widgetType === "widget.basic.dropdown-v2") {

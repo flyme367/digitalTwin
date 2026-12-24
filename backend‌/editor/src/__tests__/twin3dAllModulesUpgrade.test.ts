@@ -9,7 +9,8 @@ import { PlottingNodeInspector } from "@/components/inspector/PlottingNodeInspec
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { kitPieceOptionDefinitionsFor } from "@/kits/optionSchema"
 import { isVideoTextureUrl } from "@/lib/canvasImages"
-import { TWIN_3D_PRESETS, createDefaultTwinScene, type EditableScene } from "@/lib/editorTypes"
+import { createDefaultTwinScene, type EditableScene } from "@/lib/editorTypes"
+import { TWIN_3D_PRESETS } from "@/lib/twin3dCatalog"
 import { createLinkedMeshInstance } from "@/lib/twinModelAuthoring"
 import { syncPlottingManagerPayloads } from "@/lib/twinPlottingAuthoring"
 import {

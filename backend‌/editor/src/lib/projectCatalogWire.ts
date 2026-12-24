@@ -33,9 +33,25 @@ import type {
   AssetTemplate,
   ProjectWithExtras,
 } from "@/lib/api"
-import { decodePublishedProject } from "@/lib/publishedProject"
+import { DTPC_CONTENT_TYPE, decodeDtpcErrorMessage } from "@/lib/dtpcError"
+import { getPublishedProjectDecoder } from "@/lib/publishedProjectRegistry"
 
-export const DTPC_CONTENT_TYPE = "application/x-flatbuffers"
+export { DTPC_CONTENT_TYPE, decodeDtpcErrorMessage }
+
+function decodeEmbeddedDtpj(bytes: ArrayBuffer) {
+  const decoder = getPublishedProjectDecoder()
+  if (!decoder) {
+    throw new Error("发布快照解码器尚未加载，请使用异步解码接口。")
+  }
+  return decoder(bytes)
+}
+
+async function ensurePublishedProjectDecoder(): Promise<void> {
+  if (!getPublishedProjectDecoder()) {
+    await import("@/lib/publishedProject")
+  }
+}
+
 const MAX_CATALOG_DEPTH = 64
 const MAX_CATALOG_NODES = 250_000
 
@@ -197,21 +213,6 @@ export function encodeProjectUpsert(input: ProjectUpsertWireInput): Uint8Array {
   return builder.asUint8Array()
 }
 
-export function decodeDtpcErrorMessage(bytes: ArrayBuffer): string | null {
-  if (bytes.byteLength < 8) return null
-  try {
-    const bb = new ByteBuffer(new Uint8Array(bytes))
-    if (!ProjectCatalogEnvelope.bufferHasIdentifier(bb)) return null
-    const env = ProjectCatalogEnvelope.getRootAsProjectCatalogEnvelope(bb)
-    if (env.kind() === CatalogMessageKind.Error) {
-      return env.errorMessage() ?? null
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
 function assertDtpcFraming(bytes: Uint8Array): ByteBuffer {
   if (bytes.byteLength < 12) {
     throw new Error("响应不是有效的 DTPC FlatBuffers。")
@@ -260,8 +261,7 @@ function readEnvelope(bytes: ArrayBuffer): ProjectCatalogEnvelope {
   }
 }
 
-function decodeWithEnvelope<T>(bytes: ArrayBuffer, fn: (env: ProjectCatalogEnvelope) => T): T {
-  const env = readEnvelope(bytes)
+function runEnvelopeDecoder<T>(env: ProjectCatalogEnvelope, fn: (e: ProjectCatalogEnvelope) => T): T {
   try {
     return fn(env)
   } catch (err) {
@@ -272,77 +272,108 @@ function decodeWithEnvelope<T>(bytes: ArrayBuffer, fn: (env: ProjectCatalogEnvel
   }
 }
 
+function decodeWithEnvelope<T>(bytes: ArrayBuffer, fn: (env: ProjectCatalogEnvelope) => T): T {
+  return runEnvelopeDecoder(readEnvelope(bytes), fn)
+}
+
+function projectListHasEmbeddedDtpj(env: ProjectCatalogEnvelope): boolean {
+  const listMsg = env.projectList()
+  if (!listMsg) return false
+  for (let i = 0; i < listMsg.itemsLength(); i += 1) {
+    const summary = listMsg.items(i)?.dtpjSummaryArray()
+    if (summary && summary.byteLength >= 8) return true
+  }
+  return false
+}
+
+function decodeProjectListFromEnvelope(env: ProjectCatalogEnvelope): ProjectWithExtras[] {
+  if (env.kind() !== CatalogMessageKind.ProjectList) {
+    throw new Error("DTPC 响应类型不是 ProjectList。")
+  }
+  const listMsg = env.projectList()
+  if (!listMsg) return []
+  const items: ProjectWithExtras[] = []
+  for (let i = 0; i < listMsg.itemsLength(); i += 1) {
+    const meta = listMsg.items(i)
+    if (!meta) continue
+    const base = decodeMeta(meta)
+    const summaryBytes = meta.dtpjSummaryArray()
+    if (summaryBytes && summaryBytes.byteLength >= 8) {
+      const decoded = decodeEmbeddedDtpj(
+        summaryBytes.buffer.slice(
+          summaryBytes.byteOffset,
+          summaryBytes.byteOffset + summaryBytes.byteLength,
+        ) as ArrayBuffer,
+      )
+      items.push({
+        ...base,
+        boards: decoded.boards,
+        scene: decoded.boards?.[0]?.scene ?? null,
+      })
+    } else {
+      items.push(base)
+    }
+  }
+  return items
+}
+
 export function decodeProjectList(bytes: ArrayBuffer): ProjectWithExtras[] {
-  return decodeWithEnvelope(bytes, (env) => {
-    if (env.kind() !== CatalogMessageKind.ProjectList) {
-      throw new Error("DTPC 响应类型不是 ProjectList。")
-    }
-    const listMsg = env.projectList()
-    if (!listMsg) return []
-    const items: ProjectWithExtras[] = []
-    for (let i = 0; i < listMsg.itemsLength(); i += 1) {
-      const meta = listMsg.items(i)
-      if (!meta) continue
-      const base = decodeMeta(meta)
-      const summaryBytes = meta.dtpjSummaryArray()
-      if (summaryBytes && summaryBytes.byteLength >= 8) {
-        const decoded = decodePublishedProject(
-          summaryBytes.buffer.slice(
-            summaryBytes.byteOffset,
-            summaryBytes.byteOffset + summaryBytes.byteLength,
-          ) as ArrayBuffer,
-        )
-        items.push({
-          ...base,
-          boards: decoded.boards,
-          scene: decoded.boards?.[0]?.scene ?? null,
-        })
-      } else {
-        items.push(base)
-      }
-    }
-    return items
-  })
+  return decodeWithEnvelope(bytes, decodeProjectListFromEnvelope)
+}
+
+export async function decodeProjectListAsync(bytes: ArrayBuffer): Promise<ProjectWithExtras[]> {
+  const env = readEnvelope(bytes)
+  if (env.kind() === CatalogMessageKind.ProjectList && runEnvelopeDecoder(env, projectListHasEmbeddedDtpj)) {
+    await ensurePublishedProjectDecoder()
+  }
+  return runEnvelopeDecoder(env, decodeProjectListFromEnvelope)
+}
+
+function projectDetailHasEmbeddedDtpj(env: ProjectCatalogEnvelope): boolean {
+  const snap = env.projectDetail()?.dtpjSnapshotArray()
+  return Boolean(snap && snap.byteLength >= 8)
+}
+
+function decodeProjectDetailFromEnvelope(env: ProjectCatalogEnvelope): ProjectWithExtras {
+  if (env.kind() !== CatalogMessageKind.ProjectDetail) {
+    throw new Error("DTPC 响应类型不是 ProjectDetail。")
+  }
+  const detail = env.projectDetail()
+  const meta = detail?.meta()
+  if (!detail || !meta) {
+    throw new Error("DTPC 响应缺少项目详情。")
+  }
+  const base = decodeMeta(meta)
+  const snapBytes = detail.dtpjSnapshotArray()
+  if (!snapBytes || snapBytes.byteLength < 8) {
+    return base
+  }
+  const decoded = decodeEmbeddedDtpj(
+    snapBytes.buffer.slice(snapBytes.byteOffset, snapBytes.byteOffset + snapBytes.byteLength) as ArrayBuffer,
+  )
+  const resolvedSettings = decoded.projectSettings ?? (decoded.deployment ? {} : undefined)
+  const mergedSettings =
+    resolvedSettings && decoded.deployment && !resolvedSettings.deployment
+      ? { ...resolvedSettings, deployment: decoded.deployment }
+      : resolvedSettings
+  return {
+    ...base,
+    boards: decoded.boards,
+    scene: decoded.boards?.[0]?.scene ?? null,
+    ...(decoded.activeBoardId ? { activeBoardId: decoded.activeBoardId } : {}),
+    ...(decoded.dataSources ? { dataSources: decoded.dataSources } : {}),
+    ...(decoded.dataConditions ? { dataConditions: decoded.dataConditions } : {}),
+    ...(decoded.interactions ? { interactions: decoded.interactions } : {}),
+    ...(decoded.states ? { states: decoded.states } : {}),
+    ...(decoded.deployment ? { deployment: decoded.deployment } : {}),
+    ...(mergedSettings
+      ? { projectSettings: mergedSettings, settings: mergedSettings }
+      : {}),
+  }
 }
 
 export function decodeProjectDetail(bytes: ArrayBuffer): ProjectWithExtras {
-  return decodeWithEnvelope(bytes, (env) => {
-    if (env.kind() !== CatalogMessageKind.ProjectDetail) {
-      throw new Error("DTPC 响应类型不是 ProjectDetail。")
-    }
-    const detail = env.projectDetail()
-    const meta = detail?.meta()
-    if (!detail || !meta) {
-      throw new Error("DTPC 响应缺少项目详情。")
-    }
-    const base = decodeMeta(meta)
-    const snapBytes = detail.dtpjSnapshotArray()
-    if (!snapBytes || snapBytes.byteLength < 8) {
-      return base
-    }
-    const decoded = decodePublishedProject(
-      snapBytes.buffer.slice(snapBytes.byteOffset, snapBytes.byteOffset + snapBytes.byteLength) as ArrayBuffer,
-    )
-    const resolvedSettings = decoded.projectSettings ?? (decoded.deployment ? {} : undefined)
-    const mergedSettings =
-      resolvedSettings && decoded.deployment && !resolvedSettings.deployment
-        ? { ...resolvedSettings, deployment: decoded.deployment }
-        : resolvedSettings
-    return {
-      ...base,
-      boards: decoded.boards,
-      scene: decoded.boards?.[0]?.scene ?? null,
-      ...(decoded.activeBoardId ? { activeBoardId: decoded.activeBoardId } : {}),
-      ...(decoded.dataSources ? { dataSources: decoded.dataSources } : {}),
-      ...(decoded.dataConditions ? { dataConditions: decoded.dataConditions } : {}),
-      ...(decoded.interactions ? { interactions: decoded.interactions } : {}),
-      ...(decoded.states ? { states: decoded.states } : {}),
-      ...(decoded.deployment ? { deployment: decoded.deployment } : {}),
-      ...(mergedSettings
-        ? { projectSettings: mergedSettings, settings: mergedSettings }
-        : {}),
-    }
-  })
+  return decodeWithEnvelope(bytes, decodeProjectDetailFromEnvelope)
 }
 
 function decodeTemplateCategory(kind: TemplateCategoryKind): ProjectTemplateCategory {
@@ -360,39 +391,67 @@ function decodeTemplateCategory(kind: TemplateCategoryKind): ProjectTemplateCate
   }
 }
 
-export function decodeTemplateCatalog(bytes: ArrayBuffer): ProjectTemplate[] {
-  return decodeWithEnvelope(bytes, (env) => {
-    if (env.kind() !== CatalogMessageKind.TemplateCatalog) {
-      throw new Error("DTPC 响应类型不是 TemplateCatalog。")
-    }
-    const catalog = env.templateCatalog()
-    if (!catalog) return []
-    const out: ProjectTemplate[] = []
-    for (let i = 0; i < catalog.templatesLength(); i += 1) {
-      const item = catalog.templates(i)
-      if (!item) continue
-      const snap = item.dtpjSnapshotArray()
-      let scene = { view: "board" as const, cuboids: [] as ProjectTemplate["scene"]["cuboids"] }
-      if (snap && snap.byteLength >= 8) {
-        const decoded = decodePublishedProject(
-          snap.buffer.slice(snap.byteOffset, snap.byteOffset + snap.byteLength) as ArrayBuffer,
-        )
-        if (decoded.boards?.[0]?.scene) {
-          scene = decoded.boards[0].scene as typeof scene
-        }
+function templateCatalogHasEmbeddedDtpj(env: ProjectCatalogEnvelope): boolean {
+  const catalog = env.templateCatalog()
+  if (!catalog) return false
+  for (let i = 0; i < catalog.templatesLength(); i += 1) {
+    const snap = catalog.templates(i)?.dtpjSnapshotArray()
+    if (snap && snap.byteLength >= 8) return true
+  }
+  return false
+}
+
+function decodeTemplateCatalogFromEnvelope(env: ProjectCatalogEnvelope): ProjectTemplate[] {
+  if (env.kind() !== CatalogMessageKind.TemplateCatalog) {
+    throw new Error("DTPC 响应类型不是 TemplateCatalog。")
+  }
+  const catalog = env.templateCatalog()
+  if (!catalog) return []
+  const out: ProjectTemplate[] = []
+  for (let i = 0; i < catalog.templatesLength(); i += 1) {
+    const item = catalog.templates(i)
+    if (!item) continue
+    const snap = item.dtpjSnapshotArray()
+    let scene = { view: "board" as const, cuboids: [] as ProjectTemplate["scene"]["cuboids"] }
+    if (snap && snap.byteLength >= 8) {
+      const decoded = decodeEmbeddedDtpj(
+        snap.buffer.slice(snap.byteOffset, snap.byteOffset + snap.byteLength) as ArrayBuffer,
+      )
+      if (decoded.boards?.[0]?.scene) {
+        scene = decoded.boards[0].scene as typeof scene
       }
-      out.push({
-        id: item.id() ?? "",
-        category: decodeTemplateCategory(item.category()),
-        name: item.name() ?? "",
-        description: item.description() ?? "",
-        suggestedName: item.suggestedName() ?? "",
-        scene,
-        dtpjByteLength: snap ? snap.byteLength : 0,
-      })
     }
-    return out
-  })
+    out.push({
+      id: item.id() ?? "",
+      category: decodeTemplateCategory(item.category()),
+      name: item.name() ?? "",
+      description: item.description() ?? "",
+      suggestedName: item.suggestedName() ?? "",
+      scene,
+      dtpjByteLength: snap ? snap.byteLength : 0,
+    })
+  }
+  return out
+}
+
+export function decodeTemplateCatalog(bytes: ArrayBuffer): ProjectTemplate[] {
+  return decodeWithEnvelope(bytes, decodeTemplateCatalogFromEnvelope)
+}
+
+export async function decodeProjectDetailAsync(bytes: ArrayBuffer): Promise<ProjectWithExtras> {
+  const env = readEnvelope(bytes)
+  if (env.kind() === CatalogMessageKind.ProjectDetail && runEnvelopeDecoder(env, projectDetailHasEmbeddedDtpj)) {
+    await ensurePublishedProjectDecoder()
+  }
+  return runEnvelopeDecoder(env, decodeProjectDetailFromEnvelope)
+}
+
+export async function decodeTemplateCatalogAsync(bytes: ArrayBuffer): Promise<ProjectTemplate[]> {
+  const env = readEnvelope(bytes)
+  if (env.kind() === CatalogMessageKind.TemplateCatalog && runEnvelopeDecoder(env, templateCatalogHasEmbeddedDtpj)) {
+    await ensurePublishedProjectDecoder()
+  }
+  return runEnvelopeDecoder(env, decodeTemplateCatalogFromEnvelope)
 }
 
 export function encodeProjectTrashActionReq(input: {

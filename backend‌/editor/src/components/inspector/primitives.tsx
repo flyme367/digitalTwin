@@ -91,6 +91,24 @@ export function normalizeSixHex(color: string | null | undefined): string | null
   return null
 }
 
+export function normalizeHexPreservingAlpha(color: string | null | undefined): string | null {
+  if (typeof color !== "string") return null
+  const text = color.trim()
+  if (!text) return null
+  if (isCssGradientColor(text)) return text
+  const hex = text.replace(/^#/, "")
+  if (/^[\da-fA-F]{8}$/.test(hex)) return `#${hex.toUpperCase()}`
+  if (/^[\da-fA-F]{4}$/.test(hex)) {
+    return `#${[...hex].map((part) => part.repeat(2)).join("").toUpperCase()}`
+  }
+  if (/^[\da-fA-F]{6}$/.test(hex)) return `#${hex.toUpperCase()}`
+  if (/^[\da-fA-F]{3}$/.test(hex)) {
+    return `#${[...hex].map((part) => part.repeat(2)).join("").toUpperCase()}`
+  }
+  if (/^rgba?\(/i.test(text) || text.toLowerCase() === "transparent") return text
+  return null
+}
+
 export function hexToRgbChannels(hex6: string): { r: number; g: number; b: number } {
   const normalized = normalizeSixHex(hex6) ?? "#000000"
   return {
@@ -594,6 +612,7 @@ export function ColorPickerRow({
   fallbackHex,
   disabled = false,
   compact = false,
+  allowGradient = true,
   onChange,
   onReset,
   rowMenu,
@@ -609,6 +628,7 @@ export function ColorPickerRow({
   disabled?: boolean
   canReset?: boolean
   compact?: boolean
+  allowGradient?: boolean
   onChange: (hex: string) => void
   onReset?: () => void
   rowMenu?: ReactNode
@@ -620,7 +640,7 @@ export function ColorPickerRow({
   const gradientActive = isCssGradientColor(value)
   const resolvedColor = gradientActive
     ? (value as string).trim()
-    : (normalizeSixHex(value) ?? fallbackHex)
+    : (normalizeHexPreservingAlpha(value) ?? fallbackHex)
   const ctx = useOptionRoleContext()
   const showRoleTrigger = !compact && !hideRoleMenu && (ctx ? ctx.inStyleTab : true)
   const descriptor: OptionRoleDescriptor = {
@@ -726,6 +746,7 @@ export function ColorPickerRow({
 
               <ColorPickerPopover
                 value={resolvedColor}
+                allowGradient={allowGradient}
                 onChange={(hexa) => onChange(hexa)}
                 onConfirm={() => setOpen(false)}
               />

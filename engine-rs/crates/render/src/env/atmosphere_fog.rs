@@ -2,8 +2,6 @@
 //! dual height `DistanceFog`, WebGPU `VolumetricFog`, volumetric clouds, god rays,
 //! and localized `VolumetricCloud` material (`F6.3`–`F6.5`, `F7.1`–`F7.3`).
 
-use std::collections::HashMap;
-
 #[cfg(feature = "webgpu")]
 use bevy::{
     camera::visibility::RenderLayers,
@@ -16,6 +14,7 @@ use bevy::{
 use bevy::{
     mesh::MeshVertexBufferLayoutRef,
     pbr::{DistanceFog, FogFalloff, MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::{
         RenderApp,
@@ -374,7 +373,8 @@ pub fn build_env_sky_render_settings(
         TwinCloudQuality::Medium => 0.5,
         TwinCloudQuality::High => 1.0,
     };
-    let steps = (f32::from(cl.primary_steps.clamp(8, 1024)) * quality_scale)
+    let light_step_factor = (f32::from(cl.light_steps.clamp(1, 32)) / 6.0).clamp(0.5, 1.5);
+    let steps = (f32::from(cl.primary_steps.clamp(8, 1024)) * quality_scale * light_step_factor)
         .round()
         .clamp(6.0, 48.0);
 
@@ -414,11 +414,18 @@ pub fn build_env_sky_render_settings(
         .control_mode
         .as_deref()
         .is_some_and(|m| m.eq_ignore_ascii_case("simple"));
-    let eff_coverage = cl.coverage.clamp(0.0, 1.0);
+    let cloud_type_norm = cl.cloud_type.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+    let (type_cov_mul, type_dens_mul, type_alt_offset) = match cloud_type_norm.as_str() {
+        "stratus" | "layer" | "1" => (1.15, 0.9, -200.0),
+        "storm" | "cumulonimbus" | "2" => (1.25, 1.25, -400.0),
+        "cirrus" | "thin" | "3" => (0.7, 0.65, 1200.0),
+        _ => (1.0, 1.0, 0.0),
+    };
+    let eff_coverage = (cl.coverage * type_cov_mul).clamp(0.0, 1.0);
     let eff_density = if is_simple_control {
-        (0.22 + eff_coverage * 0.45).clamp(0.05, 1.0)
+        ((0.22 + eff_coverage * 0.45) * type_dens_mul).clamp(0.05, 1.0)
     } else {
-        cl.density.clamp(0.0, 1.5)
+        (cl.density * type_dens_mul).clamp(0.0, 1.5)
     };
 
     let gr = &sky.sun.god_rays;
@@ -448,7 +455,7 @@ pub fn build_env_sky_render_settings(
                 eff_density,
             ),
             cloud_shape: Vec4::new(
-                cl.altitude_m.clamp(50.0, 20_000.0),
+                (cl.altitude_m + type_alt_offset).clamp(50.0, 20_000.0),
                 cl.thickness_m.clamp(50.0, 20_000.0),
                 cl.repeat.clamp(0.25, 16.0),
                 cl.erosion_strength.clamp(0.0, 1.0),
@@ -720,10 +727,14 @@ pub fn sync_atmosphere_and_fog(
                 && sky.ibl.reflection_intensity > 0.001
             {
                 let multi_scat_gain = 0.65 + 0.35 * atmo_cfg.multi_scattering.clamp(0.0, 2.0);
+                let daylight = crate::postfx::quality::daylight_lighting_scale(
+                    clock.solar_elevation_rad(input.slot),
+                );
                 let intensity = (sky.ibl.reflection_intensity.clamp(0.0, 10.0)
                     * 0.78
                     * multi_scat_gain
-                    * auto_secondary_scale)
+                    * auto_secondary_scale
+                    * daylight)
                     .clamp(0.005, 4.0);
                 let bits = intensity.to_bits();
                 if prev_atmo.as_ref().is_none_or(|p| {
@@ -750,7 +761,7 @@ pub fn sync_atmosphere_and_fog(
             };
 
             let next_sun_disk = input.key_light.map(|key_entity| {
-                let show_disk = sky.sun.intensity > 0.01 && sky.sun.affect_sky;
+                let show_disk = !solar.is_night && sky.sun.intensity > 0.01 && sky.sun.affect_sky;
                 if prev_atmo
                     .as_ref()
                     .is_none_or(|p| p.key_light_sun_disk != Some((key_entity, show_disk)))

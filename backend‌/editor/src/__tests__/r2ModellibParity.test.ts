@@ -6,7 +6,7 @@ import {
   TWIN_3D_CATEGORY_TREE,
   TWIN_3D_PRESETS,
   getTwin3DSecondaryCategories,
-} from "@/lib/editorTypes"
+} from "@/lib/twin3dCatalog"
 
 interface RootManifestCategory {
   slug: string
@@ -177,7 +177,7 @@ describe("R2 3D ModelLib Manifest, 100% GLB Coverage & TWIN_3D_PRESETS Parity", 
     }
   })
 
-  it("maintains TWIN_3D_PRESETS model >= 969, vegetation === 52 (3 free + 49 VIP), 25 model subcategories, and valid GLB + thumb files", () => {
+  it("maintains TWIN_3D_PRESETS model >= 969, vegetation === 52 (3 free + 49 VIP), 26 model subcategories, and valid GLB + thumb files", () => {
     const modelPresets = TWIN_3D_PRESETS.filter((p) => p.twinCategory === "model")
     assert.ok(
       modelPresets.length >= 969,
@@ -185,8 +185,8 @@ describe("R2 3D ModelLib Manifest, 100% GLB Coverage & TWIN_3D_PRESETS Parity", 
     )
 
     const modelSubcategories = getTwin3DSecondaryCategories("model")
-    assert.equal(modelSubcategories.length, 25, "Expected exact 25 model secondary categories")
-    assert.equal(TWIN_3D_CATEGORY_TREE.model.length, 25)
+    assert.equal(modelSubcategories.length, 26, "Expected 26 model secondary categories with the station library")
+    assert.equal(TWIN_3D_CATEGORY_TREE.model.length, 26)
 
     const vegPresets = modelPresets.filter((p) => p.subCategory === "植被")
     assert.equal(vegPresets.length, 52, "Expected exact 52 vegetation presets")

@@ -943,7 +943,7 @@ test.describe("Tier 4 — 数据连接 Real-World Multi-Feature Application Scen
   });
 
   // T4.4
-  test("T4.4 Heterogeneous Multi-Source Warehouse Inspection (SQLite .db + UTF-8 CSV + JSON with B/S copy lock + Pgsql/SqlSever/MongoDB/InfluxDB forms & contracts + .connections search + read-only 数据明细 + Save/Reload)", async ({
+  test("T4.4 Heterogeneous Multi-Source Warehouse Inspection (SQLite .db + UTF-8 CSV + JSON with B/S copy lock + Pgsql/SQL Server/MongoDB/InfluxDB forms & contracts + .connections search + read-only 数据明细 + Save/Reload)", async ({
     page,
     request,
   }) => {
@@ -1005,10 +1005,10 @@ test.describe("Tier 4 — 数据连接 Real-World Multi-Feature Application Scen
       await influxV3.getByRole("button", { name: /^确定$/ }).last().click();
       await expect(influxV3).toBeHidden();
 
-      // 5. Inspect Pgsql, SqlSever, MongoDB form fields & wire contract errors
+      // 5. Inspect Pgsql, SQL Server, MongoDB form fields & wire contract errors
       for (const dbSpec of [
         { card: /Pgsql数据库/i, title: /连接Pgsql/i, host: pgMock.host, port: pgMock.port, user: "postgres" },
-        { card: /SqlSever数据库/i, title: /连接SqlSever/i, host: mssqlMock.host, port: mssqlMock.port, user: "sa" },
+        { card: /SQL Server数据库/i, title: /连接SQL Server/i, host: mssqlMock.host, port: mssqlMock.port, user: "sa" },
         { card: /MongoDB数据库/i, title: /连接MongoDB/i, host: mongoMock.host, port: mongoMock.port, user: "root" },
       ]) {
         await dialog.getByRole("button", { name: /添加新数据/ }).first().click();

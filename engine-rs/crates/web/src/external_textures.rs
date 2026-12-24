@@ -1,6 +1,9 @@
 //! Zero-copy browser external image uploads (`HTMLVideoElement`, `HTMLCanvasElement`,
 //! `ImageBitmap`) copied directly into Bevy GPU textures via `wgpu::Queue::copy_external_image_to_texture`.
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use bevy::platform::collections::HashMap;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::collections::HashMap;
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -431,10 +434,8 @@ impl Plugin for ExternalTextureCopyPlugin {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use super::{
-        ExternalUploadQueue, ScheduledCopyQueue, effective_dst_premultiplied_alpha,
+        ExternalUploadQueue, HashMap, ScheduledCopyQueue, effective_dst_premultiplied_alpha,
         validate_cpu_image_upload,
     };
 

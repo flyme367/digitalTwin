@@ -9,10 +9,10 @@ import {
   decodeMultipartUploadInitResp,
   decodeMultipartUploadPartResp,
   decodeMultipartUploadStatusResp,
-  decodeProjectDetail,
+  decodeProjectDetailAsync,
   decodeProjectHistoryList,
-  decodeProjectList,
-  decodeTemplateCatalog,
+  decodeProjectListAsync,
+  decodeTemplateCatalogAsync,
   encodeMultipartUploadCompleteReq,
   encodeMultipartUploadInitReq,
   encodeProjectUpsert,
@@ -181,7 +181,6 @@ async function computeBlobSha256Hex(blob: Blob): Promise<string | undefined> {
     return undefined
   }
 }
-import { compilePublishedProject, compilePublishedProjectBytes } from "@/lib/publishedProject"
 import type { TwinNodeKind, TwinSceneDocumentFields } from "@/lib/twinSceneTypes"
 
 export type Vector = [number, number, number]
@@ -352,20 +351,22 @@ function normalizeProject(project: Project): Project {
 
 export const projectsApi = {
   templates: (signal?: AbortSignal) =>
-    requestBinary("/api/project-templates", "GET", undefined, signal).then((buf) =>
-      decodeTemplateCatalog(buf).map((template) => ({
-        ...template,
-        scene: normalizeSceneCharts(template.scene),
-      })),
-    ),
+    requestBinary("/api/project-templates", "GET", undefined, signal)
+      .then((buf) => decodeTemplateCatalogAsync(buf))
+      .then((templates) =>
+        templates.map((template) => ({
+          ...template,
+          scene: normalizeSceneCharts(template.scene),
+        })),
+      ),
   list: (signal?: AbortSignal) =>
-    requestBinary("/api/projects", "GET", undefined, signal).then((buf) =>
-      decodeProjectList(buf).map(normalizeProject),
-    ),
+    requestBinary("/api/projects", "GET", undefined, signal)
+      .then((buf) => decodeProjectListAsync(buf))
+      .then((items) => items.map(normalizeProject)),
   get: (id: string, signal?: AbortSignal) =>
-    requestBinary(projectEndpoint(id), "GET", undefined, signal).then((buf) =>
-      normalizeProject(decodeProjectDetail(buf)),
-    ),
+    requestBinary(projectEndpoint(id), "GET", undefined, signal)
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
   create: (input: ProjectCreate) =>
     requestBinary(
       "/api/projects",
@@ -376,8 +377,10 @@ export const projectsApi = {
         folderId: input.folderId,
         ...(input.kind === "project" ? { templateId: input.templateId } : {}),
       }),
-    ).then((buf) => normalizeProject(decodeProjectDetail(buf))),
-  update: (
+    )
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
+  update: async (
     id: string,
     input: ProjectEdit & {
       scene?: Scene | null
@@ -386,26 +389,27 @@ export const projectsApi = {
       historySnapshotUrl?: string | null
     },
   ) => {
-    const dtpjSnapshot =
-      input.boards?.length || input.scene
-        ? compilePublishedProjectBytes({
-            id,
-            name: input.name ?? "未命名项目",
-            kind: "project",
-            folderId: input.folderId ?? null,
-            tags: input.tags ?? [],
-            templateId: null,
-            scene: input.scene ?? null,
-            boards: input.boards,
-            draftRevision: input.expectedRevision ?? null,
-            publishedHash: null,
-            createdAt: "",
-            updatedAt: "",
-            publishedSlug: null,
-            mode: "editor",
-          })
-        : undefined
-    return requestBinary(
+    let dtpjSnapshot: Uint8Array | undefined
+    if (input.boards?.length || input.scene) {
+      const { compilePublishedProjectBytes } = await import("@/lib/publishedProject")
+      dtpjSnapshot = compilePublishedProjectBytes({
+        id,
+        name: input.name ?? "未命名项目",
+        kind: "project",
+        folderId: input.folderId ?? null,
+        tags: input.tags ?? [],
+        templateId: null,
+        scene: input.scene ?? null,
+        boards: input.boards,
+        draftRevision: input.expectedRevision ?? null,
+        publishedHash: null,
+        createdAt: "",
+        updatedAt: "",
+        publishedSlug: null,
+        mode: "editor",
+      })
+    }
+    const buf = await requestBinary(
       projectEndpoint(id),
       "PATCH",
       encodeProjectUpsert({
@@ -421,7 +425,8 @@ export const projectsApi = {
           ? { historySnapshotUrl: input.historySnapshotUrl }
           : {}),
       }),
-    ).then((buf) => normalizeProject(decodeProjectDetail(buf)))
+    )
+    return normalizeProject(await decodeProjectDetailAsync(buf))
   },
   uploadAsset: async (
     blob: Blob,
@@ -599,13 +604,15 @@ export const projectsApi = {
   remove: (id: string) =>
     requestBinary(projectEndpoint(id), "DELETE").then(() => undefined),
   duplicate: (id: string) =>
-    requestBinary(`${projectEndpoint(id)}/duplicate`, "POST").then((buf) =>
-      normalizeProject(decodeProjectDetail(buf)),
-    ),
+    requestBinary(`${projectEndpoint(id)}/duplicate`, "POST")
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
   publish: (id: string, snapshot: Blob, expectedHash: string | null) =>
     requestBinary(`${projectEndpoint(id)}/publish`, "POST", snapshot, undefined, {
       "X-Expected-Published-Hash": expectedHash ?? "none",
-    }).then((buf) => normalizeProject(decodeProjectDetail(buf))),
+    })
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
   listHistory: (id: string, signal?: AbortSignal): Promise<ProjectHistoryVersionItem[]> =>
     requestBinary(`${projectEndpoint(id)}/history`, "GET", undefined, signal).then((buf) =>
       decodeProjectHistoryList(buf),
@@ -616,12 +623,16 @@ export const projectsApi = {
       "GET",
       undefined,
       signal,
-    ).then((buf) => normalizeProject(decodeProjectDetail(buf))),
+    )
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
   restoreHistoryVersion: (id: string, versionId: string) =>
     requestBinary(
       `${projectEndpoint(id)}/history/${encodeURIComponent(versionId)}/restore`,
       "POST",
-    ).then((buf) => normalizeProject(decodeProjectDetail(buf))),
+    )
+      .then((buf) => decodeProjectDetailAsync(buf))
+      .then(normalizeProject),
 }
 
 export function publishedUrl(slug: string) {
@@ -665,7 +676,8 @@ export function folderTrail(
   return trail
 }
 
-export function downloadProject(project: Project) {
+export async function downloadProject(project: Project) {
+  const { compilePublishedProject } = await import("@/lib/publishedProject")
   const safeName = project.name.replace(/[\\/:*?"<>|]/g, "-") || "project"
   const file = compilePublishedProject({ ...project, mode: "published" })
   const url = URL.createObjectURL(file)

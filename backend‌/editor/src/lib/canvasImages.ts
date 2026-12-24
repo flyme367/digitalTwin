@@ -13,7 +13,7 @@ export type ImageSurface = {
 const MAX_UPLOAD_EDGE = 4096
 const MAX_VIDEO_TEXTURE_EDGE = 512
 const VIDEO_FRAME_INTERVAL_MS = 42
-const VIDEO_TEXTURE_RE = /\.(webm|mp4|mov|m4v|m3u8)(\?.*)?$/i
+const VIDEO_TEXTURE_RE = /\.(webm|mp4|mov|m4v|m3u8|flv)(\?.*)?$/i
 const SVG_IMAGE_RE = /\.svg(\?.*)?$/i
 const URL_TEMPLATE_PLACEHOLDER_RE = /\{(?:z|x|y|reverseY|quadkey|bbox|TileMatrix|TileCol|TileRow)\}/i
 
@@ -31,14 +31,15 @@ const CPU_REQUIRED_LINEAR_STEM_RE =
 const CPU_REQUIRED_MATERIAL_SHORT_STEM_RE = /(?:[_-])(?:n|rm|ao|alpha)$/i
 
 export const BINARY_ASSET_EXT_RE =
-  /\.(glb|gltf|hdr|exr|ktx2|dds|obj|obj3|stl|ply|splat|3dl|cube|bin|geojson|json|b3dm|pnts|i3dm|cmpt)(\?.*)?$/i
+  /\.(glb|gltf|fbx|hdr|exr|ktx2|dds|obj|obj3|stl|ply|splat|3dl|cube|bin|geojson|json|shp|mvt|pbf|gml|xml|b3dm|pnts|i3dm|cmpt)(\?.*)?$/i
 
 export const NON_IMAGE_MEDIA_RE =
-  /\.(mp4|webm|mov|m4v|m3u8|glb|gltf|hdr|exr|ktx2|obj|obj3|stl|ply|splat|dds|3dl|cube|bin|geojson|json|b3dm|pnts|i3dm|cmpt)(\?.*)?$/i
+  /\.(mp4|webm|mov|m4v|m3u8|flv|glb|gltf|fbx|hdr|exr|ktx2|obj|obj3|stl|ply|splat|dds|3dl|cube|bin|geojson|json|shp|mvt|pbf|gml|xml|b3dm|pnts|i3dm|cmpt)(\?.*)?$/i
 
 const BINARY_ASSET_MIMES = new Set([
   "model/gltf-binary",
   "model/gltf+json",
+  "model/fbx",
   "model/obj",
   "model/stl",
   "model/ply",
@@ -51,12 +52,24 @@ const BINARY_ASSET_MIMES = new Set([
   "image/x-exr",
   "application/geo+json",
   "application/json",
+  "application/x-esri-shape",
+  "application/vnd.shp",
+  "application/vnd.mapbox-vector-tile",
+  "application/x-protobuf",
+  "application/gml+xml",
+  "application/xml",
+  "text/xml",
+  "application/x-3dtiles-b3dm",
+  "application/x-3dtiles-pnts",
+  "application/x-3dtiles-i3dm",
+  "application/x-3dtiles-cmpt",
 ])
 
 const VIDEO_ASSET_MIMES = new Set([
   "video/mp4",
   "video/webm",
   "video/quicktime",
+  "video/x-flv",
   "application/vnd.apple.mpegurl",
 ])
 
@@ -71,10 +84,26 @@ const BROWSER_IMAGE_MIMES = new Set([
 ])
 
 const imageDecodeCache = new Map<string, Promise<DecodedRgbaImage>>()
+const offlineAssetTypes = new Map<string, string>()
+
+/** Object URLs lack file suffixes. Keep the media type for the life of the local viewer. */
+export function offlineAssetUrl(asset: Blob) {
+  const url = URL.createObjectURL(asset)
+  offlineAssetTypes.set(url, asset.type)
+  return {
+    url,
+    dispose() {
+      offlineAssetTypes.delete(url)
+      imageDecodeCache.delete(url)
+      URL.revokeObjectURL(url)
+    },
+  }
+}
 
 export function extractProjectAssetMime(url: string): string | null {
   const trimmed = url.trim()
   if (!trimmed) return null
+  if (trimmed.startsWith("blob:")) return offlineAssetTypes.get(trimmed) ?? null
   let pathname = trimmed.split(/[?#]/)[0] ?? ""
   if (/^https?:\/\//i.test(pathname)) {
     try {
@@ -135,13 +164,24 @@ export function isVideoTextureUrl(url: string): boolean {
   return mime !== null && VIDEO_ASSET_MIMES.has(mime)
 }
 
-export function decodeImageToRgba(url: string): Promise<DecodedRgbaImage> {
-  const cached = imageDecodeCache.get(url)
-  if (cached) return cached
+export function buildAssetProxyFallbackUrl(url: string): string | null {
+  const trimmed = url.trim()
+  if (!/^https?:\/\//i.test(trimmed)) return null
+  if (typeof window !== "undefined" && window.location?.origin) {
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.origin === window.location.origin) return null
+    } catch {
+      return null
+    }
+  }
+  return `/api/asset-proxy?url=${encodeURIComponent(trimmed)}`
+}
 
-  const pending = new Promise<DecodedRgbaImage>((resolve, reject) => {
+function loadRgbaFromImageSrc(src: string): Promise<DecodedRgbaImage> {
+  return new Promise<DecodedRgbaImage>((resolve, reject) => {
     const img = new Image()
-    if (!url.startsWith("data:") && !url.startsWith("blob:")) {
+    if (!src.startsWith("data:") && !src.startsWith("blob:")) {
       img.crossOrigin = "anonymous"
     }
     img.onload = () => {
@@ -173,11 +213,26 @@ export function decodeImageToRgba(url: string): Promise<DecodedRgbaImage> {
       }
     }
     img.onerror = () => reject(new Error("纹理图片解码失败"))
-    img.src = url
-  }).catch((error: unknown) => {
-    imageDecodeCache.delete(url)
-    throw error
+    img.src = src
   })
+}
+
+export function decodeImageToRgba(url: string): Promise<DecodedRgbaImage> {
+  const cached = imageDecodeCache.get(url)
+  if (cached) return cached
+
+  const pending = loadRgbaFromImageSrc(url)
+    .catch((directError: unknown) => {
+      const proxyUrl = buildAssetProxyFallbackUrl(url)
+      if (!proxyUrl) throw directError
+      return loadRgbaFromImageSrc(proxyUrl).catch(() => {
+        throw directError
+      })
+    })
+    .catch((error: unknown) => {
+      imageDecodeCache.delete(url)
+      throw error
+    })
 
   imageDecodeCache.set(url, pending)
   return pending
@@ -358,7 +413,25 @@ export async function decodeImageToBitmap(
   if (typeof fetch !== "function" || typeof createImageBitmap !== "function") {
     throw new Error("当前环境不支持 ImageBitmap 零拷贝解码")
   }
-  const response = await fetch(url)
+  let response: Response
+  try {
+    response = await fetch(url)
+  } catch (directErr) {
+    const proxyUrl = buildAssetProxyFallbackUrl(url)
+    if (!proxyUrl) throw directErr
+    response = await fetch(proxyUrl).catch(() => {
+      throw directErr
+    })
+  }
+  if (!response.ok) {
+    const proxyUrl = buildAssetProxyFallbackUrl(url)
+    if (proxyUrl) {
+      const proxied = await fetch(proxyUrl).catch(() => null)
+      if (proxied && proxied.ok) {
+        response = proxied
+      }
+    }
+  }
   if (!response.ok) {
     throw new Error(`纹理图片请求失败 (${response.status})`)
   }
@@ -681,6 +754,8 @@ type VideoTextureEntry = {
   onVideoError: () => void
   onVideoLoaded: () => void
   onVideoCanPlay: () => void
+  hls?: { destroy(): void }
+  mpegts?: { destroy(): void; unload?(): void; detachMediaElement?(): void }
 }
 
 const TRANSPARENT_WEBM_POSTERS: Readonly<Record<string, string>> = {
@@ -721,6 +796,7 @@ function reconstructLuminanceAlphaIfOpaqueBlack(data: Uint8ClampedArray): void {
 /** Decode looping transparent `.webm`/`.mp4` kit element textures (e.g. main-video2 icons) to Bevy RGBA textures. */
 export class CanvasVideoTextures {
   private readonly entries = new Map<string, VideoTextureEntry>()
+  private readonly reportedUnsupportedStreams = new Set<string>()
   private raf = 0
   private currentSurface?: () => ImageSurface | undefined
   private cpuReadbackKeys?: ReadonlySet<string>
@@ -748,8 +824,27 @@ export class CanvasVideoTextures {
       }
     }
     const active = new Map<string, string>()
+    const activeUnsupported = new Set<string>()
     for (const [key, url] of urls) {
-      if (url && isVideoTextureUrl(url)) active.set(key, url)
+      if (!url) continue
+      const trimmed = url.trim()
+      if (/^(?:rtsp|rtmp):\/\//i.test(trimmed)) {
+        activeUnsupported.add(trimmed)
+        if (!this.reportedUnsupportedStreams.has(trimmed)) {
+          this.reportedUnsupportedStreams.add(trimmed)
+          onError?.(
+            trimmed,
+            `浏览器无法直连 RTSP/RTMP 流（${trimmed}），请配置 HLS (.m3u8) / HTTP-FLV (.flv) 网关地址`,
+          )
+        }
+        continue
+      }
+      if (isVideoTextureUrl(trimmed)) active.set(key, trimmed)
+    }
+    for (const prev of this.reportedUnsupportedStreams) {
+      if (!activeUnsupported.has(prev)) {
+        this.reportedUnsupportedStreams.delete(prev)
+      }
     }
     let clearedError = false
     for (const [key, entry] of this.entries) {
@@ -759,6 +854,16 @@ export class CanvasVideoTextures {
         entry.video.removeEventListener("error", entry.onVideoError)
         entry.video.removeEventListener("loadeddata", entry.onVideoLoaded)
         entry.video.removeEventListener("canplay", entry.onVideoCanPlay)
+        entry.hls?.destroy()
+        entry.hls = undefined
+        try {
+          entry.mpegts?.unload?.()
+          entry.mpegts?.detachMediaElement?.()
+          entry.mpegts?.destroy()
+        } catch {
+          // ignore mpegts teardown errors
+        }
+        entry.mpegts = undefined
         entry.video.pause()
         entry.video.removeAttribute("src")
         entry.video.load()
@@ -809,10 +914,10 @@ export class CanvasVideoTextures {
           })
           .catch(() => {})
       }
-      const reportError = () => {
+      const reportError = (detail?: string) => {
         if (!entry.active || entry.errorReported || entry.hasPosterFallback) return
         entry.errorReported = true
-        onError?.(url, `视频加载失败: ${url}`)
+        onError?.(url, detail ?? `视频加载失败（如为 H.265/HEVC 流请确认浏览器解码支持）: ${url}`)
       }
       entry.onVideoError = () => {
         reportError()
@@ -834,14 +939,78 @@ export class CanvasVideoTextures {
       video.addEventListener("error", entry.onVideoError)
       video.addEventListener("loadeddata", entry.onVideoLoaded)
       video.addEventListener("canplay", entry.onVideoCanPlay)
-      video.src = url
+      const isHlsUrl = /\.m3u8(\?.*)?$/i.test(url) || extractProjectAssetMime(url) === "application/vnd.apple.mpegurl"
+      const isFlvUrl = /\.flv(\?.*)?$/i.test(url) || extractProjectAssetMime(url) === "video/x-flv"
+      if (isHlsUrl && !video.canPlayType("application/vnd.apple.mpegurl")) {
+        void import("hls.js")
+          .then(({ default: Hls }) => {
+            if (!entry.active) return
+            if (!Hls.isSupported()) {
+              reportError()
+              return
+            }
+            const hls = new Hls({ enableWorker: true, lowLatencyMode: true })
+            entry.hls = hls
+            hls.on(Hls.Events.ERROR, (_evt, data) => {
+              if (data?.fatal) reportError()
+            })
+            hls.loadSource(url)
+            hls.attachMedia(video)
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              if (!entry.active) return
+              void video.play().catch(() => {})
+            })
+          })
+          .catch(() => reportError())
+      } else if (isFlvUrl) {
+        void import("mpegts.js")
+          .then((mod) => {
+            const mpegts = (mod.default ?? mod) as {
+              isSupported?: () => boolean
+              createPlayer?: (
+                mediaDataSource: { type: string; url: string; isLive?: boolean; cors?: boolean },
+                config?: { enableWorker?: boolean; enableStashBuffer?: boolean },
+              ) => {
+                attachMediaElement(el: HTMLMediaElement): void
+                load(): void
+                play(): Promise<void> | void
+                on?(event: string, listener: () => void): void
+                unload?(): void
+                detachMediaElement?(): void
+                destroy(): void
+              }
+              Events?: { ERROR?: string }
+            }
+            if (!entry.active) return
+            if (!mpegts.isSupported?.() || !mpegts.createPlayer) {
+              reportError()
+              return
+            }
+            const isLiveFlv =
+              /^https?:\/\//i.test(url) && !url.includes("/api/project-assets/")
+            const player = mpegts.createPlayer(
+              { type: "flv", url, isLive: isLiveFlv, cors: true },
+              { enableWorker: true, enableStashBuffer: !isLiveFlv },
+            )
+            entry.mpegts = player
+            if (mpegts.Events?.ERROR) {
+              player.on?.(mpegts.Events.ERROR, () => reportError())
+            }
+            player.attachMediaElement(video)
+            player.load()
+            void Promise.resolve(player.play()).catch(() => {})
+          })
+          .catch(() => reportError())
+      } else {
+        video.src = url
+        void video.play().catch((err: unknown) => {
+          if (!entry.active) return
+          if (video.error || (err instanceof Error && err.name === "NotSupportedError")) {
+            reportError()
+          }
+        })
+      }
       this.entries.set(key, entry)
-      void video.play().catch((err: unknown) => {
-        if (!entry.active) return
-        if (video.error || (err instanceof Error && err.name === "NotSupportedError")) {
-          reportError()
-        }
-      })
     }
     if (this.entries.size > 0 && !this.raf) {
       this.schedule()
@@ -919,6 +1088,16 @@ export class CanvasVideoTextures {
       entry.video.removeEventListener("error", entry.onVideoError)
       entry.video.removeEventListener("loadeddata", entry.onVideoLoaded)
       entry.video.removeEventListener("canplay", entry.onVideoCanPlay)
+      entry.hls?.destroy()
+      entry.hls = undefined
+      try {
+        entry.mpegts?.unload?.()
+        entry.mpegts?.detachMediaElement?.()
+        entry.mpegts?.destroy()
+      } catch {
+        // ignore mpegts teardown errors
+      }
+      entry.mpegts = undefined
       entry.video.pause()
       entry.video.removeAttribute("src")
       entry.video.load()

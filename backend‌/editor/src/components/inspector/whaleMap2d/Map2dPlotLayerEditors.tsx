@@ -361,11 +361,12 @@ function VectorStyleSections({
             />
           </PropertyRow>
           <PropertyRow label="线条类型" disabled={disabled}>
-            <div className="grid flex-1 grid-cols-2 overflow-hidden rounded-[2px] border border-border">
+            <div className="grid flex-1 grid-cols-3 overflow-hidden rounded-[2px] border border-border">
               {(
                 [
                   ["solid", "实线"],
                   ["dashed", "虚线"],
+                  ["dotted", "点线"],
                 ] as const
               ).map(([lt, label]) => (
                 <button
@@ -2279,11 +2280,12 @@ export function ShapeLayerEditor({
             />
           </PropertyRow>
           <PropertyRow label="边框类型" disabled={disabled}>
-            <div className="grid flex-1 grid-cols-2 overflow-hidden rounded-[2px] border border-border">
+            <div className="grid flex-1 grid-cols-3 overflow-hidden rounded-[2px] border border-border">
               {(
                 [
                   ["solid", "实线"],
                   ["dashed", "虚线"],
+                  ["dotted", "点线"],
                 ] as const
               ).map(([lt, lbl]) => (
                 <button

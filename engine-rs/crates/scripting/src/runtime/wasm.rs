@@ -6,11 +6,13 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex},
+    collections::VecDeque,
+    sync::Arc,
 };
 
+use bevy::platform::collections::HashMap;
 use js_sys::{Array, ArrayBuffer, Reflect, Uint8Array};
+use parking_lot::Mutex;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{ErrorEvent, MessageEvent, Worker, WorkerOptions, WorkerType};
 
@@ -28,7 +30,7 @@ struct ActiveWasmWorker {
 
 thread_local! {
     static NEXT_WORKER_ID: Cell<u32> = const { Cell::new(1) };
-    static WORKERS: RefCell<HashMap<u32, ActiveWasmWorker>> = RefCell::new(HashMap::new());
+    static WORKERS: RefCell<HashMap<u32, ActiveWasmWorker>> = const { RefCell::new(HashMap::new()) };
 }
 
 #[derive(Clone)]
@@ -52,9 +54,7 @@ impl WasmSender {
         match &self.transport {
             WasmTransport::Worker { worker_id } => post_binary_to_worker(*worker_id, &bytes),
             WasmTransport::BinaryQueue { outbound } => {
-                let mut q = outbound
-                    .lock()
-                    .map_err(|_| ScriptBridgeError::Disconnected)?;
+                let mut q = outbound.lock();
                 if q.len() >= 64 {
                     return Err(ScriptBridgeError::ChannelFull);
                 }
@@ -71,7 +71,7 @@ pub(super) struct WasmReceiver {
 
 impl WasmReceiver {
     pub(super) fn try_recv(&self) -> Option<ScriptCommand> {
-        self.inbound.lock().ok()?.pop_front()
+        self.inbound.lock().pop_front()
     }
 }
 
@@ -106,7 +106,7 @@ impl WasmBinaryPort {
     /// Pops the next encoded `DTLB` [`ScriptInput`] frame destined for the Wasmoon Web Worker.
     #[must_use]
     pub fn pop_outbound(&self) -> Option<Vec<u8>> {
-        self.outbound.lock().ok()?.pop_front()
+        self.outbound.lock().pop_front()
     }
 
     /// Decodes a `DTLB` [`ScriptCommand`] batch returned from the Wasmoon Web Worker and enqueues
@@ -117,19 +117,13 @@ impl WasmBinaryPort {
     pub fn push_inbound_binary(&self, bytes: &[u8]) -> Result<usize, ScriptBridgeError> {
         let cmds = decode_script_commands(bytes)?;
         let count = cmds.len();
-        let mut q = self
-            .inbound
-            .lock()
-            .map_err(|_| ScriptBridgeError::Disconnected)?;
-        q.extend(cmds);
+        self.inbound.lock().extend(cmds);
         Ok(count)
     }
 
     /// Injects a synthesized [`ScriptCommand`] (e.g. a watchdog timeout error) directly into Bevy.
     pub fn push_command(&self, command: ScriptCommand) {
-        if let Ok(mut q) = self.inbound.lock() {
-            q.push_back(command);
-        }
+        self.inbound.lock().push_back(command);
     }
 }
 
@@ -192,31 +186,25 @@ pub(super) fn attach_worker(
         };
         match decode_script_commands(&bytes) {
             Ok(commands) => {
-                if let Ok(mut q) = msg_inbound.lock() {
-                    q.extend(commands);
-                }
+                msg_inbound.lock().extend(commands);
             }
             Err(err) => {
-                if let Ok(mut q) = msg_inbound.lock() {
-                    q.push_back(ScriptCommand::ScriptError {
-                        script_id: "__worker__".to_owned(),
-                        kind: ScriptErrorKind::Runtime,
-                        message: format!("failed to decode DTLB worker batch: {err}"),
-                    });
-                }
+                msg_inbound.lock().push_back(ScriptCommand::ScriptError {
+                    script_id: "__worker__".to_owned(),
+                    kind: ScriptErrorKind::Runtime,
+                    message: format!("failed to decode DTLB worker batch: {err}"),
+                });
             }
         }
     });
 
     let err_inbound = Arc::clone(&inbound);
     let on_error = Closure::<dyn FnMut(ErrorEvent)>::new(move |event: ErrorEvent| {
-        if let Ok(mut q) = err_inbound.lock() {
-            q.push_back(ScriptCommand::ScriptError {
-                script_id: "__worker__".to_owned(),
-                kind: ScriptErrorKind::WorkerCrashed,
-                message: event.message(),
-            });
-        }
+        err_inbound.lock().push_back(ScriptCommand::ScriptError {
+            script_id: "__worker__".to_owned(),
+            kind: ScriptErrorKind::WorkerCrashed,
+            message: event.message(),
+        });
     });
 
     worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));

@@ -1146,8 +1146,8 @@ function FieldRow({
               {([
                 [boldKey, "加粗", "font-bold", "B", false],
                 [italicKey, "倾斜", "italic", "I", false],
-                [underlineKey, "下划线", "underline", "U", true],
-                [strikeKey, "删除线", "line-through", "S", true],
+                [underlineKey, "下划线", "underline", "U", false],
+                [strikeKey, "删除线", "line-through", "S", false],
               ] as const).map(([key, label, styleClass, glyph, unsupportedOnChart]) =>
                 key ? (
                   <button
@@ -4575,7 +4575,10 @@ export function ChartConfigPanel({
     )
   }
 
-  const condStylesRecord = record(chart.propertyConditionStyles)
+  const rootCondStylesRecord = record(layer.chart?.data?.propertyConditionStyles)
+  const legacyCondStylesRecord = record(chart.propertyConditionStyles)
+  const condStylesRecord =
+    Object.keys(rootCondStylesRecord).length > 0 ? rootCondStylesRecord : legacyCondStylesRecord
   const currentCondRules = condStyleTarget
     ? (condStyleTarget.fieldKey === "colors"
         ? (Array.isArray(chart.colorConditions)
@@ -4653,17 +4656,27 @@ export function ChartConfigPanel({
         initialField={condStyleTarget?.fieldKey}
         onOpenDataConditionsModal={onOpenDataConditionsModal}
         onSave={(enabled, nextRules) => {
-          if (!condStyleTarget) return
+          if (!condStyleTarget || !layer.chart) return
           const nextMap = { ...condStylesRecord, [condStyleTarget.fieldKey]: nextRules }
-          updateChartOption({
-            propertyConditionStyles: nextMap,
-            ...(condStyleTarget.fieldKey === "colors"
-              ? {
-                  colorConditions: nextRules,
-                  colorConditionRules: nextRules,
-                  colorConditionsEnabled: enabled,
-                }
-              : {}),
+          // DEF-BOARD-34: persist canonical path at `chart.data.propertyConditionStyles`.
+          onUpdateLayer(layer.id, {
+            chart: {
+              ...layer.chart,
+              data: {
+                ...layer.chart.data,
+                propertyConditionStyles: nextMap,
+                ...(condStyleTarget.fieldKey === "colors"
+                  ? {
+                      chart: {
+                        ...chart,
+                        colorConditions: nextRules,
+                        colorConditionRules: nextRules,
+                        colorConditionsEnabled: enabled,
+                      },
+                    }
+                  : {}),
+              },
+            },
           })
         }}
       />

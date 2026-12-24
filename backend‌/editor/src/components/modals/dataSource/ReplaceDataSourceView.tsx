@@ -18,6 +18,7 @@ import {
   REPLACE_NO_OP_LABEL,
   applyDataSourceReplacement,
   checkReplaceStructureCompatibility,
+  collectUsedBindingsAcrossLayers,
   inspectReplacePrecondition,
   suggestReplaceFieldMappings,
   type ReplaceFieldMapping,
@@ -58,161 +59,12 @@ export interface ReplaceDataSourceViewProps {
   onToast?: (message: string, variant?: "info" | "error" | "success") => void
 }
 
-function addUsedField(map: Map<string, Set<string>>, tableKey: string, fieldName: unknown) {
-  if (typeof fieldName !== "string") return
-  const clean = fieldName.trim()
-  if (!clean || clean === "$row" || clean === "$reverse-row" || clean === "$count") return
-  let set = map.get(tableKey)
-  if (!set) {
-    set = new Set<string>()
-    map.set(tableKey, set)
-  }
-  set.add(clean)
-}
-
-function collectKitFieldNames(raw: unknown, out: Set<string>) {
-  if (!raw) return
-  if (Array.isArray(raw)) {
-    for (const item of raw) collectKitFieldNames(item, out)
-    return
-  }
-  if (typeof raw === "string") {
-    const clean = raw.trim()
-    if (clean) out.add(clean)
-    return
-  }
-  if (typeof raw === "object") {
-    const rec = raw as Record<string, unknown>
-    if (Array.isArray(rec.uid) && rec.uid.length > 0) {
-      const last = rec.uid[rec.uid.length - 1]
-      if (typeof last === "string" && last.trim()) out.add(last.trim())
-    }
-    if (typeof rec.id === "string" && rec.id.trim()) out.add(rec.id.trim())
-    if (typeof rec.field === "string" && rec.field.trim()) out.add(rec.field.trim())
-    if (rec["related-field"] !== undefined) collectKitFieldNames(rec["related-field"], out)
-  }
-}
-
 export function collectUsedFieldsBySourceTable(
   layers: readonly EditableLayer[] = [],
   dataSources: readonly DataSourceDef[] = [],
   dataConditions: readonly DataConditionDef[] = [],
 ): Map<string, Set<string>> {
-  const result = new Map<string, Set<string>>()
-  const firstTableBySource = new Map<string, string>()
-  for (const ds of dataSources) {
-    firstTableBySource.set(ds.id, ds.tables?.[0]?.id || "default")
-  }
-  const resolveKey = (sourceId: unknown, tableId: unknown): string | null => {
-    if (typeof sourceId !== "string" || !sourceId) return null
-    const tid =
-      typeof tableId === "string" && tableId
-        ? tableId
-        : (firstTableBySource.get(sourceId) ?? "default")
-    return `${sourceId}:${tid}`
-  }
-
-  for (const layer of layers) {
-    const chartData = layer.chart?.data as Record<string, unknown> | undefined
-    if (chartData && typeof chartData === "object" && chartData.sourceMode === "public") {
-      const key = resolveKey(chartData.publicSourceId, chartData.publicTableId)
-      if (key) {
-        const fb = chartData.fieldBindings
-        if (fb && typeof fb === "object" && !Array.isArray(fb)) {
-          for (const arr of Object.values(fb as Record<string, unknown>)) {
-            if (Array.isArray(arr)) {
-              for (const item of arr) {
-                if (item && typeof item === "object") {
-                  addUsedField(result, key, (item as Record<string, unknown>).field)
-                }
-              }
-            }
-          }
-        }
-        const ciCols = (chartData.chartInput as Record<string, unknown> | undefined)?.columns
-        if (ciCols && typeof ciCols === "object") {
-          for (const val of Object.values(ciCols as Record<string, unknown>)) {
-            addUsedField(result, key, val)
-          }
-        }
-        for (const fieldsKey of ["tBarFields", "chartFields"] as const) {
-          const rawFields = chartData[fieldsKey] as Record<string, unknown> | undefined
-          if (rawFields && typeof rawFields === "object") {
-            addUsedField(result, key, rawFields.category)
-            addUsedField(result, key, rawFields.series)
-            if (Array.isArray(rawFields.values)) {
-              for (const v of rawFields.values) addUsedField(result, key, v)
-            }
-          }
-        }
-        if (Array.isArray(chartData.conditionFields)) {
-          for (const cf of chartData.conditionFields) {
-            if (cf && typeof cf === "object") {
-              addUsedField(result, key, (cf as Record<string, unknown>).name)
-            }
-          }
-        }
-      }
-    }
-
-    const kitObj = layer.kit as unknown as Record<string, unknown> | undefined
-    if (kitObj && typeof kitObj === "object") {
-      const kitSources = [
-        kitObj.sourceMode === "public"
-          ? { sid: kitObj.publicSourceId, tid: kitObj.publicTableId, opts: kitObj }
-          : null,
-        kitObj.options &&
-        typeof kitObj.options === "object" &&
-        (kitObj.options as Record<string, unknown>).__dt_source_mode === "public"
-          ? {
-              sid: (kitObj.options as Record<string, unknown>).__dt_public_source_id,
-              tid: (kitObj.options as Record<string, unknown>).__dt_public_table_id,
-              opts: kitObj.options as Record<string, unknown>,
-            }
-          : null,
-        kitObj.source &&
-        typeof kitObj.source === "object" &&
-        (kitObj.source as Record<string, unknown>).options &&
-        typeof (kitObj.source as Record<string, unknown>).options === "object" &&
-        ((kitObj.source as Record<string, unknown>).options as Record<string, unknown>).__dt_source_mode ===
-          "public"
-          ? {
-              sid: ((kitObj.source as Record<string, unknown>).options as Record<string, unknown>)
-                .__dt_public_source_id,
-              tid: ((kitObj.source as Record<string, unknown>).options as Record<string, unknown>)
-                .__dt_public_table_id,
-              opts: (kitObj.source as Record<string, unknown>).options as Record<string, unknown>,
-            }
-          : null,
-      ]
-      for (const entry of kitSources) {
-        if (!entry) continue
-        const key = resolveKey(entry.sid, entry.tid)
-        if (!key) continue
-        const found = new Set<string>()
-        for (const [k, v] of Object.entries(entry.opts)) {
-          if (k === "related-fields" || k === "data-condition-fields" || k.startsWith("axis-") || k.startsWith("overlay_")) {
-            collectKitFieldNames(v, found)
-          }
-        }
-        for (const f of found) addUsedField(result, key, f)
-      }
-    }
-  }
-
-  for (const cond of dataConditions) {
-    for (const grp of cond.groups ?? []) {
-      for (const rule of grp.rules ?? []) {
-        const src = rule.sourceId ?? ""
-        if (!src || src === "$current" || src === "builtin:project-params") continue
-        const [sid, tid] = src.includes(":") ? src.split(":", 2) : [src, undefined]
-        const key = resolveKey(sid, tid)
-        if (key) addUsedField(result, key, rule.field)
-      }
-    }
-  }
-
-  return result
+  return collectUsedBindingsAcrossLayers(layers, dataSources, dataConditions).usedFieldsByTableKey
 }
 
 export function buildTableEntries(

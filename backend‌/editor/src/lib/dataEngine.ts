@@ -6,7 +6,6 @@ import { filterConditionRows, type KitConditionContext } from "@/vendor/data-win
 import { aggregateNumericValues, withGradientBarDefaultAggregation } from "@/vendor/data-wind/data/columnChart"
 import { buildSunburstTreeFromFlat, normalizeSunburstNode } from "@/vendor/data-wind/data/chartDataTransforms"
 
-import { tryParseJson } from "@/lib/data/authCrypto"
 import { evaluateUniversalLinkage } from "@/lib/linkageSelectionRuntime"
 import type { ColumnDataType } from "@/lib/data/connectors"
 import {
@@ -15,9 +14,9 @@ import {
   type ExtendedDataConditionDef,
 } from "@/lib/data/operations"
 import {
+  findResolvedTableByIdOrName,
   inferColumnsMeta,
-  parseCsvTextLocal,
-  parsePayloadToTables,
+  resolveStaticSourceTables,
   type ResolvedTable,
   type Row,
 } from "@/lib/data/tableParser"
@@ -25,6 +24,7 @@ import {
 export {
   CONNECTOR_CATALOG,
   CONNECTOR_CATEGORIES,
+  DATA_COLUMN_TYPES,
   RED_BOXED_CONNECTOR_TYPES,
   REFRESH_FREQUENCY_OPTIONS,
   computeDataSourceConfigFingerprint,
@@ -48,15 +48,18 @@ export {
   AsyncSemaphore,
   CSV_UTF8_ERROR_MESSAGE,
   FILE_COPY_TO_ROOT_NOTE,
+  MAX_UPLOAD_DATA_FILE_BYTES,
   READ_ONLY_DATA_NOTICE,
   REPLACE_EMPTY_NOTICE,
   applyStreamRowsMode,
   checkConnectorPlanAccess,
+  decodeCsvBytesWithEncoding,
   defaultAccumulativeMaxRows,
   detectExcelFormat,
   enforceFileCopyPolicy,
   extractProjectParamPlaceholders,
   getConnectorPlanRequirement,
+  hydrateParamsFromSearch,
   inspectReplacePrecondition,
   isSourceDataReadOnly,
   normalizeRequestConcurrency,
@@ -90,11 +93,20 @@ export {
 } from "@/lib/data/authCrypto"
 
 export {
+  CryptoJSShim,
+  createPostmanHeadersProxy,
+  findNonAsciiHeaderWarnings,
+  type PostmanHeaderMap,
+} from "@/lib/data/pmCryptoShim"
+
+export {
   applyColumnSchemasToTable,
   applyFieldMappingsToRows,
+  applyTableTransforms,
   coerceCellByType,
   evaluateJsonPath,
   extractJsonTreeNodes,
+  findResolvedTableByIdOrName,
   inferColumnType,
   inferColumnsMeta,
   isUnmentionedSiblingTable,
@@ -102,11 +114,13 @@ export {
   normalizePayloadRows,
   parseCsvTextLocal,
   parsePayloadToTables,
+  resolveStaticSourceTables,
   selectNextLayerNodes,
   type ExtraJsonFieldDef,
   type JsonTreeNode,
   type ResolvedTable,
   type Row,
+  type TableTransformStep,
 } from "@/lib/data/tableParser"
 
 export {
@@ -118,6 +132,7 @@ export {
   applyDataSourceReplacement,
   buildConditionContext,
   checkReplaceStructureCompatibility,
+  collectUsedBindingsAcrossLayers,
   evaluateDataCondition,
   evaluateStateConditions,
   filterDataConditions,
@@ -141,6 +156,7 @@ export {
 
 export {
   DataRefreshManager,
+  assertReadOnlyHttpSql,
   buildSocketIoUrl,
   createStreamSubscription,
   decodeWsBinaryBytes,
@@ -148,6 +164,7 @@ export {
   formatConnectionHistoryLabel,
   isEmptyWebhookPollPayload,
   isPassiveStreamSource,
+  matchPostMessageEvent,
   mergeStreamLiveTables,
   parseEventParamsString,
   parseSocketIoFrame,
@@ -158,6 +175,7 @@ export {
   validateInfluxFluxQuery,
   type DataRefreshManagerOptions,
   type DataSourceExecutionResult,
+  type PostMessageFilterConfig,
   type SocketIoFrame,
 } from "@/lib/data/execution"
 
@@ -991,8 +1009,15 @@ export type LinkageConfig = {
 
 export type SelectionPassConfig = {
   enabled?: boolean
+  mode?: "all" | "include" | "exclude"
+  elements?: string[]
   targetLayerId?: string
   fields?: { sourceField: string; targetKey: string }[]
+  selectionFields?: string[]
+  field?: string
+  paramName?: string
+  selectionOut?: boolean
+  selectionIn?: boolean
 }
 
 export type DataFilterConfig = {
@@ -1003,9 +1028,47 @@ export type DataFilterConfig = {
   startRow?: number
   limitCount?: number
   directSourceId?: string
+  directTableId?: string
   directField?: string
   directOperator?: string
   directValue?: string
+}
+
+/**
+ * Resolves table rows for cross-source `direct` filtering (`DEF-CHART-05`).
+ * Supports composite `${sourceId}:${tableId}` keys as well as standalone `directTableId`.
+ * Never falls back to `tables[0]` when an explicit `tableId` misses on a multi-table source.
+ */
+export function resolveFilterSourceRows(
+  directSourceId: string | undefined,
+  directTableId: string | undefined,
+  dataSources?: readonly DataSourceDef[],
+  resolvedTablesBySourceId?: ReadonlyMap<string, readonly ResolvedTable[]>,
+): Row[] | null {
+  const rawSrc = (directSourceId ?? "").trim()
+  if (!rawSrc || rawSrc === "__current__" || rawSrc === "__self__") return null
+  const colonIdx = rawSrc.indexOf(":")
+  const srcId = colonIdx > 0 && !directTableId ? rawSrc.slice(0, colonIdx).trim() : rawSrc
+  const tblId =
+    (directTableId ?? "").trim() || (colonIdx > 0 ? rawSrc.slice(colonIdx + 1).trim() : "")
+  const ds = dataSources?.find((d) => d.id === srcId || d.name === srcId)
+  const resolved = resolvedTablesBySourceId?.get(ds?.id ?? srcId)
+  if (resolved && resolved.length > 0) {
+    const tbl = tblId
+      ? findResolvedTableByIdOrName(resolved, tblId, ds)
+      : resolved[0]
+    return tbl ? tbl.rows : []
+  }
+  if (ds) {
+    const staticTables = resolveStaticSourceTables(ds)
+    if (staticTables.length > 0) {
+      const tbl = tblId
+        ? findResolvedTableByIdOrName(staticTables, tblId, ds)
+        : staticTables[0]
+      return tbl ? tbl.rows : []
+    }
+  }
+  return []
 }
 
 /**
@@ -1132,6 +1195,10 @@ function applyFilterConfig(
   filterCfg: DataFilterConfig,
   context: KitConditionContext | undefined,
   fallbackCondId?: string,
+  primarySourceId?: string,
+  primaryTableId?: string,
+  dataSources?: readonly DataSourceDef[],
+  resolvedTablesBySourceId?: ReadonlyMap<string, readonly ResolvedTable[]>,
 ): IndexedChartRow[] {
   if (filterCfg.enabled === false) return rows
   const mode = filterCfg.mode ?? (fallbackCondId ? "condition" : "none")
@@ -1158,6 +1225,30 @@ function applyFilterConfig(
     }
   }
   if (mode === "direct") {
+    const rawDirectSrc = (filterCfg.directSourceId ?? "").trim()
+    const colonIdx = rawDirectSrc.indexOf(":")
+    const effDirectSrc = colonIdx > 0 && !filterCfg.directTableId ? rawDirectSrc.slice(0, colonIdx).trim() : rawDirectSrc
+    const effDirectTbl = (filterCfg.directTableId ?? "").trim() || (colonIdx > 0 ? rawDirectSrc.slice(colonIdx + 1).trim() : "")
+    const isCrossSource =
+      Boolean(effDirectSrc) &&
+      effDirectSrc !== "__current__" &&
+      effDirectSrc !== "__self__" &&
+      (effDirectSrc !== (primarySourceId ?? "") || (Boolean(effDirectTbl) && effDirectTbl !== (primaryTableId ?? "")))
+    if (isCrossSource) {
+      const extRows = resolveFilterSourceRows(
+        effDirectSrc,
+        effDirectTbl || undefined,
+        dataSources,
+        resolvedTablesBySourceId,
+      )
+      if (!extRows || extRows.length === 0) return []
+      const matched = evaluateDirectJudgeRowFilter(extRows, {
+        field: filterCfg.directField,
+        operator: filterCfg.directOperator,
+        value: filterCfg.directValue,
+      })
+      return matched.length > 0 ? rows : []
+    }
     const values = rows.map(({ row }) => ({ ...row }))
     const selected = new Set(evaluateDirectJudgeRowFilter(values, {
       field: filterCfg.directField,
@@ -1178,20 +1269,50 @@ export function applyUniversalRowFilter(
   filterCfg: DataFilterConfig | undefined,
   context?: KitConditionContext,
   fallbackCondId?: string,
+  sourceCtx?: {
+    primarySourceId?: string
+    primaryTableId?: string
+    dataSources?: readonly DataSourceDef[]
+    resolvedTablesBySourceId?: ReadonlyMap<string, readonly ResolvedTable[]>
+  },
 ): Row[] {
   if (!filterCfg || rows.length === 0) return [...rows]
   const indexed = rows.map((row, sourceIndex) => ({ row, sourceIndex }))
-  return applyFilterConfig(indexed, filterCfg, context, fallbackCondId).map((item) => item.row)
+  return applyFilterConfig(
+    indexed,
+    filterCfg,
+    context,
+    fallbackCondId,
+    sourceCtx?.primarySourceId,
+    sourceCtx?.primaryTableId,
+    sourceCtx?.dataSources,
+    sourceCtx?.resolvedTablesBySourceId,
+  ).map((item) => item.row)
 }
 
 function applyAllFilterModes(
   rows: IndexedChartRow[],
   data: Row,
   context: KitConditionContext,
+  sourceCtx?: {
+    primarySourceId?: string
+    primaryTableId?: string
+    dataSources?: readonly DataSourceDef[]
+    resolvedTablesBySourceId?: ReadonlyMap<string, readonly ResolvedTable[]>
+  },
 ): IndexedChartRow[] {
   const filterCfg = asRecord(data.dataFilter) as DataFilterConfig
   const fallbackCondId = String(data.tBarFilter ?? data.chartInputFilter ?? "") || undefined
-  return applyFilterConfig(rows, filterCfg, context, fallbackCondId)
+  return applyFilterConfig(
+    rows,
+    filterCfg,
+    context,
+    fallbackCondId,
+    sourceCtx?.primarySourceId,
+    sourceCtx?.primaryTableId,
+    sourceCtx?.dataSources,
+    sourceCtx?.resolvedTablesBySourceId,
+  )
 }
 
 function detectMissingRequiredSlots(layer: EditableLayer, data: Row): boolean {
@@ -1277,32 +1398,25 @@ export function resolveLayerChartState(
     : []
 
   if (sourceMode === "public" && publicSourceId) {
+    const ds = runtimeContext.dataSources?.find((s) => s.id === publicSourceId)
     const tables = runtimeContext.resolvedTablesBySourceId?.get(publicSourceId)
     if (tables && tables.length > 0) {
-      const table = (publicTableId ? tables.find((t) => t.id === publicTableId) : undefined) ?? tables[0]!
-      baseRows = table.rows
-    } else {
-      const ds = runtimeContext.dataSources?.find((s) => s.id === publicSourceId)
-      if (ds) {
-        const dsCfg = asRecord(ds.config)
-        let dsPayload: unknown = dsCfg.cachedData
-        if (dsPayload === undefined) {
-          const dsConnector = ds.connectorType ?? ds.type
-          const dsSample = ds.sampleJson || "[]"
-          const dsTrimmed = dsSample.trim()
-          dsPayload =
-            dsConnector === "csv" && dsTrimmed && !dsTrimmed.startsWith("[") && !dsTrimmed.startsWith("{")
-              ? parseCsvTextLocal(
-                  dsSample,
-                  typeof dsCfg.delimiter === "string" && dsCfg.delimiter ? dsCfg.delimiter : ",",
-                  dsCfg.headerRow !== false,
-                )
-              : tryParseJson(dsSample)
-        }
-        const tables = parsePayloadToTables(dsPayload, ds)
-        const table = (publicTableId ? tables.find((t) => t.id === publicTableId) : undefined) ?? tables[0]
-        if (table) baseRows = table.rows
+      const table = findResolvedTableByIdOrName(tables, publicTableId, ds)
+      if (table) {
+        baseRows = table.rows
+      } else if (publicTableId && ds) {
+        // Explicit table missed in live cache (e.g. another sibling table arrived first):
+        // fall back ONLY to that same table's own static definition, NEVER tables[0].
+        const staticTables = resolveStaticSourceTables(ds)
+        const staticMatch = findResolvedTableByIdOrName(staticTables, publicTableId, ds)
+        baseRows = staticMatch ? staticMatch.rows : []
+      } else {
+        baseRows = []
       }
+    } else if (ds) {
+      const staticTables = resolveStaticSourceTables(ds)
+      const table = findResolvedTableByIdOrName(staticTables, publicTableId, ds)
+      baseRows = table ? table.rows : []
     }
   }
 
@@ -1338,9 +1452,20 @@ export function resolveLayerChartState(
   )
 
   // All 4 filter modes (rowIndex & limit handled here; condition handled here if dataFilter.mode === "condition")
-  const filteredRows = applyAllFilterModes(linkedRows.map((row, index) => ({
-    row, sourceIndex: linkedIndices[index]!,
-  })), data, conditionContext)
+  const filteredRows = applyAllFilterModes(
+    linkedRows.map((row, index) => ({
+      row,
+      sourceIndex: linkedIndices[index]!,
+    })),
+    data,
+    conditionContext,
+    {
+      primarySourceId: publicSourceId,
+      primaryTableId: typeof data.publicTableId === "string" ? data.publicTableId : undefined,
+      dataSources: runtimeContext.dataSources,
+      resolvedTablesBySourceId: runtimeContext.resolvedTablesBySourceId,
+    },
+  )
   let resolvedRows = filteredRows.map(({ row }) => row)
   let resolvedIndices = filteredRows.map(({ sourceIndex }) => sourceIndex)
 
@@ -1386,7 +1511,9 @@ export function resolveLayerChartState(
       if ((!hasExplicitCat || (!catMatches && currentCat !== "")) || (!valMatches && currentVal !== "")) {
         const meta = inferColumnsMeta(resolvedRows)
         const nonNumCols = meta.columns.filter((c) => meta.columnTypes[c] !== "number")
-        const numCols = meta.columns.filter((c) => meta.columnTypes[c] === "number")
+        const rawNumCols = meta.columns.filter((c) => meta.columnTypes[c] === "number")
+        const nonPkNumCols = rawNumCols.filter((c) => !/^_?id$/i.test(c))
+        const numCols = nonPkNumCols.length > 0 ? nonPkNumCols : rawNumCols
         const inferredCat = catMatches
           ? currentCat
           : (["name", "category", "分类", "label", "title"].find((k) => sampleKeys.includes(k)) ?? nonNumCols[0] ?? sampleKeys[0]!)
@@ -1395,9 +1522,38 @@ export function resolveLayerChartState(
           : (numCols.length > 0 ? numCols.slice(0, 2) : sampleKeys.filter((k) => k !== inferredCat).slice(0, 2))
         if (inferredVals.length === 0 && sampleKeys.length > 0) inferredVals.push(sampleKeys[0]!)
 
+        // DEF-CHART-07: auto-map extended multi-dimension slots (source/target/start/end/min/max/x/ranges).
+        const extendedCols: Record<string, string> = {}
+        let nonNumCursor = 0
+        let numCursor = 0
+        for (const slot of schema.slots) {
+          if (slot.key === "name" || slot.key === "value" || slot.key === "value2") continue
+          const curBindingList = fieldBindings[slot.key]
+          const curCol =
+            (typeof ciCols[slot.key] === "string" ? String(ciCols[slot.key]) : undefined)
+            ?? (Array.isArray(curBindingList) ? String(asRecord(curBindingList[0]).field ?? "") : undefined)
+          if (curCol && sampleKeys.includes(curCol)) continue
+          if (slot.defaultColumn && sampleKeys.includes(slot.defaultColumn)) {
+            extendedCols[slot.key] = slot.defaultColumn
+            continue
+          }
+          if (!slot.numeric) {
+            const pool = nonNumCols.length > 0 ? nonNumCols : sampleKeys
+            const pick = pool[nonNumCursor] ?? pool[nonNumCursor % pool.length]
+            nonNumCursor += 1
+            if (pick) extendedCols[slot.key] = pick
+          } else {
+            const pool = numCols.length > 0 ? numCols : sampleKeys.filter((k) => k !== inferredCat)
+            const pick = pool[numCursor] ?? pool[0]
+            numCursor += 1
+            if (pick) extendedCols[slot.key] = pick
+          }
+        }
+
         const nextChartFields = { ...fieldsObj, category: inferredCat, values: inferredVals }
         const nextCiCols = {
           ...ciCols,
+          ...extendedCols,
           ...(schema.slots.some((s) => s.key === "name") ? { name: inferredCat } : {}),
           ...(inferredVals[0] ? { value: inferredVals[0] } : {}),
           ...(inferredVals[1] ? { value2: inferredVals[1] } : {}),
@@ -1663,6 +1819,69 @@ export function resolveLayerChartState(
         ...dataOverrides,
         tBarSort: "none",
         chartInputSort: "none",
+      }
+    }
+  }
+
+  // DEF-BOARD-17: highlight matching bars/slices on target chart when receiving `activeSelectionTransfer`
+  // (never removes rows — selection transfer highlights only, unlike data linkage).
+  const activeSelTransfer = layer.widgetConfig?.activeSelectionTransfer
+  if (activeSelTransfer && typeof activeSelTransfer === "object" && resolvedRows.length > 0) {
+    const selEntries = Object.entries(activeSelTransfer as Record<string, unknown>).filter(
+      ([k, v]) => !k.startsWith("__") && v !== undefined && v !== null && String(v).trim() !== "",
+    )
+    if (selEntries.length > 0) {
+      const selPassRec = asRecord(data.selectionPass)
+      const selFields = [
+        ...(Array.isArray(layer.widgetConfig?.selectionFields) ? layer.widgetConfig.selectionFields : []),
+        ...(typeof selPassRec.field === "string" && selPassRec.field.trim() ? [selPassRec.field.trim()] : []),
+      ]
+      const matchedRows: number[] = []
+      resolvedRows.forEach((row, idx) => {
+        const hit = selEntries.some(([k, v]) => {
+          const valStr = String(v)
+          if (Object.prototype.hasOwnProperty.call(row, k)) {
+            return String(row[k] ?? "") === valStr
+          }
+          if (selFields.length > 0) {
+            return selFields.some(
+              (sf) => Object.prototype.hasOwnProperty.call(row, sf) && String(row[sf] ?? "") === valStr,
+            )
+          }
+          return String(row.name ?? row.label ?? "") === valStr
+        })
+        if (hit) matchedRows.push(idx)
+      })
+      if (matchedRows.length > 0) {
+        const existingChartOpts = asRecord(dataOverrides.chart ?? data.chart)
+        const existingColorConds = Array.isArray(existingChartOpts.colorConditions)
+          ? existingChartOpts.colorConditions
+          : Array.isArray(data.colorConditions)
+            ? data.colorConditions
+            : []
+        const rawHighlight =
+          (typeof layer.widgetConfig?.selectionHighlightColor === "string" &&
+            layer.widgetConfig.selectionHighlightColor.trim()) ||
+          (typeof selPassRec.highlightColor === "string" && selPassRec.highlightColor.trim()) ||
+          "#38bdf8ff"
+        const highlightColor =
+          /^#[\da-f]{6}$/i.test(rawHighlight) ? `${rawHighlight}ff` : rawHighlight
+        dataOverrides = {
+          ...dataOverrides,
+          chart: {
+            ...existingChartOpts,
+            colorConditionsEnabled: true,
+            colorConditions: [
+              ...existingColorConds,
+              {
+                series: -1,
+                color: highlightColor,
+                borderColor: "#ffffffff",
+                matchedRows,
+              },
+            ],
+          },
+        }
       }
     }
   }
@@ -2004,16 +2223,23 @@ export function deleteChartColumnData(
 }
 
 const STATE_LAYER_STYLE_KEYS = [
+  "hidden",
   "opacity",
   "center",
   "size",
   "rotation",
+  "rotateX",
+  "rotateY",
   "color",
   "fontSize",
   "borderColor",
   "borderWidth",
   "borderRadius",
+  "borderStyle",
   "panelBackground",
+  "panelBackgroundImage",
+  "panelBackgroundFillMode",
+  "panelBackgroundBlur",
 ] as const
 
 const STATE_WIDGET_META_KEYS = new Set([
@@ -2052,32 +2278,55 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
     ? ((layer.chart.data as Record<string, unknown>).stateOverrides as Record<string, Record<string, unknown>> | undefined)
     : ((layer.widgetConfig as Record<string, unknown> | undefined)?.stateOverrides as Record<string, Record<string, unknown>> | undefined)
   const ov = overridesMap?.[stateMode]
-  if (!ov) return layer
-  const chartOv = ov.chart && typeof ov.chart === "object" ? (ov.chart as Record<string, unknown>) : undefined
+  const kitNativeStateOpts =
+    layer.kit?.source?.statesOptions &&
+    typeof layer.kit.source.statesOptions[stateMode] === "object" &&
+    layer.kit.source.statesOptions[stateMode] !== null
+      ? (layer.kit.source.statesOptions[stateMode] as Record<string, unknown>)
+      : undefined
+  if (!ov && !kitNativeStateOpts) return layer
+  const safeOv = ov ?? {}
+  const chartOv = safeOv.chart && typeof safeOv.chart === "object" ? (safeOv.chart as Record<string, unknown>) : undefined
   const chartDataOv =
-    ov.chartData && typeof ov.chartData === "object" ? (ov.chartData as Record<string, unknown>) : undefined
+    safeOv.chartData && typeof safeOv.chartData === "object" ? (safeOv.chartData as Record<string, unknown>) : undefined
   const kitOv =
-    ov.kit && typeof ov.kit === "object" ? (ov.kit as Record<string, unknown>) : undefined
+    safeOv.kit && typeof safeOv.kit === "object" ? (safeOv.kit as Record<string, unknown>) : undefined
   const wcOv =
-    ov.widgetConfig && typeof ov.widgetConfig === "object"
-      ? (ov.widgetConfig as Record<string, unknown>)
+    safeOv.widgetConfig && typeof safeOv.widgetConfig === "object"
+      ? (safeOv.widgetConfig as Record<string, unknown>)
       : undefined
   const controlOv =
-    ov.control && typeof ov.control === "object" ? (ov.control as Record<string, unknown>) : undefined
+    safeOv.control && typeof safeOv.control === "object" ? (safeOv.control as Record<string, unknown>) : undefined
   const mediaOv =
-    ov.media && typeof ov.media === "object" ? (ov.media as Record<string, unknown>) : undefined
+    safeOv.media && typeof safeOv.media === "object" ? (safeOv.media as Record<string, unknown>) : undefined
+  const twinSceneOv =
+    Object.hasOwn(safeOv, "twinScene") && safeOv.twinScene && typeof safeOv.twinScene === "object"
+      ? (safeOv.twinScene as EditableLayer["twinScene"])
+      : undefined
   return {
     ...layer,
-    ...(Object.hasOwn(ov, "opacity") && typeof ov.opacity === "number" ? { opacity: ov.opacity } : {}),
-    ...(Object.hasOwn(ov, "center") && Array.isArray(ov.center) ? { center: ov.center as Vector } : {}),
-    ...(Object.hasOwn(ov, "size") && Array.isArray(ov.size) ? { size: ov.size as Vector } : {}),
-    ...(Object.hasOwn(ov, "rotation") && typeof ov.rotation === "number" ? { rotation: ov.rotation } : {}),
-    ...(Object.hasOwn(ov, "color") && Array.isArray(ov.color) ? { color: ov.color as Vector } : {}),
-    ...(Object.hasOwn(ov, "fontSize") && typeof ov.fontSize === "number" ? { fontSize: ov.fontSize } : {}),
-    ...(Object.hasOwn(ov, "borderColor") ? { borderColor: ov.borderColor as string | null } : {}),
-    ...(Object.hasOwn(ov, "borderWidth") && typeof ov.borderWidth === "number" ? { borderWidth: ov.borderWidth } : {}),
-    ...(Object.hasOwn(ov, "borderRadius") && typeof ov.borderRadius === "number" ? { borderRadius: ov.borderRadius } : {}),
-    ...(Object.hasOwn(ov, "panelBackground") ? { panelBackground: ov.panelBackground as string | null } : {}),
+    ...(Object.hasOwn(safeOv, "hidden") && typeof safeOv.hidden === "boolean" ? { hidden: safeOv.hidden } : {}),
+    ...(Object.hasOwn(safeOv, "opacity") && typeof safeOv.opacity === "number" ? { opacity: safeOv.opacity } : {}),
+    ...(Object.hasOwn(safeOv, "center") && Array.isArray(safeOv.center) ? { center: safeOv.center as Vector } : {}),
+    ...(Object.hasOwn(safeOv, "size") && Array.isArray(safeOv.size) ? { size: safeOv.size as Vector } : {}),
+    ...(Object.hasOwn(safeOv, "rotation") && typeof safeOv.rotation === "number" ? { rotation: safeOv.rotation } : {}),
+    ...(Object.hasOwn(safeOv, "rotateX") && typeof safeOv.rotateX === "number" ? { rotateX: safeOv.rotateX } : {}),
+    ...(Object.hasOwn(safeOv, "rotateY") && typeof safeOv.rotateY === "number" ? { rotateY: safeOv.rotateY } : {}),
+    ...(Object.hasOwn(safeOv, "color") && Array.isArray(safeOv.color) ? { color: safeOv.color as Vector } : {}),
+    ...(Object.hasOwn(safeOv, "fontSize") && typeof safeOv.fontSize === "number" ? { fontSize: safeOv.fontSize } : {}),
+    ...(Object.hasOwn(safeOv, "borderColor") ? { borderColor: safeOv.borderColor as string | null } : {}),
+    ...(Object.hasOwn(safeOv, "borderWidth") && typeof safeOv.borderWidth === "number" ? { borderWidth: safeOv.borderWidth } : {}),
+    ...(Object.hasOwn(safeOv, "borderRadius") && typeof safeOv.borderRadius === "number" ? { borderRadius: safeOv.borderRadius } : {}),
+    ...(Object.hasOwn(safeOv, "borderStyle") ? { borderStyle: safeOv.borderStyle as EditableLayer["borderStyle"] } : {}),
+    ...(Object.hasOwn(safeOv, "panelBackground") ? { panelBackground: safeOv.panelBackground as string | null } : {}),
+    ...(Object.hasOwn(safeOv, "panelBackgroundImage") ? { panelBackgroundImage: safeOv.panelBackgroundImage as string } : {}),
+    ...(Object.hasOwn(safeOv, "panelBackgroundFillMode")
+      ? { panelBackgroundFillMode: safeOv.panelBackgroundFillMode as EditableLayer["panelBackgroundFillMode"] }
+      : {}),
+    ...(Object.hasOwn(safeOv, "panelBackgroundBlur") && typeof safeOv.panelBackgroundBlur === "number"
+      ? { panelBackgroundBlur: safeOv.panelBackgroundBlur }
+      : {}),
+    ...(twinSceneOv ? { twinScene: twinSceneOv } : {}),
     ...(wcOv
       ? {
           widgetConfig: {
@@ -2102,12 +2351,13 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
           } as EditableLayer["media"],
         }
       : {}),
-    ...(layer.kit && kitOv
+    ...(layer.kit && (kitOv || kitNativeStateOpts)
       ? {
           kit: {
             ...layer.kit,
-            ...(kitOv.publicSourceId !== undefined ? { publicSourceId: kitOv.publicSourceId } : {}),
-            ...(kitOv.options && typeof kitOv.options === "object"
+            activeStateId: stateMode,
+            ...(kitOv?.publicSourceId !== undefined ? { publicSourceId: kitOv.publicSourceId } : {}),
+            ...(kitOv?.options && typeof kitOv.options === "object"
               ? {
                   options: {
                     ...((layer.kit as unknown as Record<string, unknown>).options as Record<string, unknown> | undefined),
@@ -2117,7 +2367,7 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
               : {}),
             source: {
               ...layer.kit.source,
-              ...(kitOv.sourceData && typeof kitOv.sourceData === "object"
+              ...(kitOv?.sourceData && typeof kitOv.sourceData === "object"
                 ? {
                     data: {
                       ...(layer.kit.source.data as Record<string, unknown> | undefined),
@@ -2125,11 +2375,14 @@ export function resolveStateLayer(layer: EditableLayer, stateMode: string): Edit
                     },
                   }
                 : {}),
-              ...(kitOv.sourceOptions && typeof kitOv.sourceOptions === "object"
+              ...(kitNativeStateOpts || (kitOv?.sourceOptions && typeof kitOv.sourceOptions === "object")
                 ? {
                     options: {
                       ...(layer.kit.source.options as Record<string, unknown> | undefined),
-                      ...(kitOv.sourceOptions as Record<string, unknown>),
+                      ...kitNativeStateOpts,
+                      ...(kitOv?.sourceOptions && typeof kitOv.sourceOptions === "object"
+                        ? (kitOv.sourceOptions as Record<string, unknown>)
+                        : {}),
                     },
                   }
                 : {}),
@@ -2232,6 +2485,13 @@ export function applyStateAwareLayerPatch(
       "sourceMode",
       "dataSourceMode",
       "chartInput",
+      "sort",
+      "linkage",
+      "selectionPass",
+      "chartColumnNames",
+      "propertyConditionStyles",
+      "conditionStyles",
+      "dynamicFields",
     ] as const
     if (effectivePatch.chart) {
       const nextChartDataRec = effectivePatch.chart.data as Record<string, unknown>
@@ -2273,10 +2533,11 @@ export function applyStateAwareLayerPatch(
   const hasControlPatch = effectivePatch.control !== undefined
   const hasMediaPatch = effectivePatch.media !== undefined
   const hasKitPatch = effectivePatch.kit !== undefined
+  const hasTwinScenePatch = effectivePatch.twinScene !== undefined
 
   if (
     !layer.chart &&
-    (hasStateStyleProp || hasWidgetConfigPatch || hasControlPatch || hasMediaPatch || hasKitPatch || Object.keys(syncedGeomPatch).length > 0)
+    (hasStateStyleProp || hasWidgetConfigPatch || hasControlPatch || hasMediaPatch || hasKitPatch || hasTwinScenePatch || Object.keys(syncedGeomPatch).length > 0)
   ) {
     const baseWc = (layer.widgetConfig ?? {}) as Record<string, unknown>
     const rawOverrides = baseWc.stateOverrides as Record<string, Record<string, unknown>> | undefined
@@ -2420,6 +2681,14 @@ export function applyStateAwareLayerPatch(
       }
       if (Object.keys(kitOv).length > 0) nextOv.kit = kitOv
       else delete nextOv.kit
+    }
+
+    if (hasTwinScenePatch) {
+      if (effectivePatch.twinScene === undefined || shallowValueEqual(layer.twinScene, effectivePatch.twinScene)) {
+        delete nextOv.twinScene
+      } else {
+        nextOv.twinScene = effectivePatch.twinScene
+      }
     }
 
     overridesMap[stateMode] = nextOv

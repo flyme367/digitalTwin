@@ -42,7 +42,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { FormulaVariableInput } from "@/components/inspector/FormulaVariableInput"
+import { ObjectTargetPicker } from "@/components/inspector/ObjectTargetPicker"
+import { isObjectEffect, isVisibilityAction, resolveInteractionTarget, type TargetCatalog } from "@/lib/twinTargets"
 import { getLayerComponentStates } from "@/lib/componentStates"
+import type { DataConditionDef, DataSourceDef, ProjectParamItem } from "@/lib/api"
 import type {
   EditableLayer,
   EditorStateItem,
@@ -68,10 +72,14 @@ export type InteractionBatchModalProps = {
   triggerOptions: readonly InteractionBatchTriggerOption[]
   actionGroups: readonly InteractionBatchActionGroup[]
   targetLayers: readonly EditableLayer[]
+  objectTargets?: TargetCatalog
   currentLayer: EditableLayer | null
   boardName: string
   boardStates: readonly EditorStateItem[]
   boards?: readonly { id: string; name: string }[]
+  dataConditions?: readonly DataConditionDef[]
+  projectParams?: readonly ProjectParamItem[]
+  dataSources?: readonly DataSourceDef[]
   disabled?: boolean
   onPlayRule?: (rule: InteractionRule) => void
   onCommit: (nextRules: InteractionRule[]) => void
@@ -141,10 +149,14 @@ function InteractionBatchModalBody({
   triggerOptions,
   actionGroups,
   targetLayers,
+  objectTargets,
   currentLayer,
   boardName,
   boardStates,
   boards = [],
+  dataConditions = [],
+  projectParams = [],
+  dataSources,
   disabled = false,
   onPlayRule,
   onCommit,
@@ -189,10 +201,15 @@ function InteractionBatchModalBody({
       return (
         (r.name ?? "").toLowerCase().includes(kw) ||
         r.action.toLowerCase().includes(kw) ||
-        r.target.toLowerCase().includes(kw)
+        r.target.toLowerCase().includes(kw) ||
+        objectTargets?.resolve(r.target)?.label.toLowerCase().includes(kw)
       )
     })
-  }, [draftRules, currentTrigger, searchKeyword])
+  }, [draftRules, currentTrigger, searchKeyword, objectTargets])
+
+  const invalidCount = objectTargets
+    ? draftRules.filter(rule => rule.enabled && resolveInteractionTarget(objectTargets, rule) === undefined).length
+    : 0
 
   const resolveStatesForTarget = useCallback((target: string): EditorStateItem[] => {
     if (target === "__board__") {
@@ -618,7 +635,13 @@ function InteractionBatchModalBody({
                           <span>目标组件</span>
                           <Crosshair className="size-3" aria-hidden="true" />
                         </span>
-                        {rule.action === "navigate-board" ? (
+                        {objectTargets && (isVisibilityAction(rule.action) || isObjectEffect(rule.action) ||
+                          (rule.action === "control-popup" && !objectTargets.local)) ? (
+                          <ObjectTargetPicker ariaLabel="批量目标对象" catalog={objectTargets}
+                            action={rule.action} target={rule.target} disabled={disabled}
+                            self={Boolean(currentLayer || rule.target === "__self__")}
+                            onChange={target => updateRule(rule.id, { target })} />
+                        ) : rule.action === "navigate-board" ? (
                           <Select
                             value={rule.target || boards[0]?.id || ""}
                             disabled={disabled}
@@ -719,20 +742,25 @@ function InteractionBatchModalBody({
                               </SelectGroup>
                             </SelectContent>
                           </Select>
-                        ) : (
+                        ) : rule.action === "emit-event" || rule.action === "trigger-dev-event" ? (
                           <Input
-                            value={rule.actionPayload ?? rule.eventName ?? ""}
+                            value={rule.eventName ?? ""}
                             disabled={disabled}
-                            placeholder={rule.action === "open-url" ? "https://..." : "可选参数"}
+                            placeholder="事件名称"
                             aria-label="批量动作参数"
-                            onChange={(e) =>
-                              updateRule(
-                                rule.id,
-                                rule.action === "emit-event" || rule.action === "trigger-dev-event"
-                                  ? { eventName: e.target.value }
-                                  : { actionPayload: e.target.value },
-                              )
-                            }
+                            onChange={(e) => updateRule(rule.id, { eventName: e.target.value })}
+                            className="h-7 rounded-[2px] border-input bg-background px-2 text-xs"
+                          />
+                        ) : (
+                          <FormulaVariableInput
+                            value={rule.actionPayload ?? ""}
+                            disabled={disabled}
+                            placeholder={rule.action === "open-url" ? "https://... 或 {:param}" : "静态值或 {:payload.*} / {:param}"}
+                            ariaLabel="批量动作参数"
+                            layer={currentLayer}
+                            projectParams={projectParams}
+                            dataSources={dataSources}
+                            onChange={(nextValue) => updateRule(rule.id, { actionPayload: nextValue })}
                             className="h-7 rounded-[2px] border-input bg-background px-2 text-xs"
                           />
                         )}
@@ -767,6 +795,76 @@ function InteractionBatchModalBody({
                         </Select>
                       </div>
                     </div>
+
+                    {/* 扩展行：延迟执行 (delayMs) 与数据条件绑定 (dataConditionId) (`DEF-BOARD-33`) */}
+                    <div className="flex flex-wrap items-center gap-3 border-t border-border/50 px-3 py-2 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-muted-foreground">延迟 (ms)</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={60000}
+                          step={50}
+                          value={Number.isFinite(rule.delayMs) ? rule.delayMs : 0}
+                          disabled={disabled}
+                          aria-label="批量延迟毫秒"
+                          onChange={(e) => {
+                            const next = Number(e.target.value)
+                            updateRule(rule.id, {
+                              delayMs: Number.isFinite(next) ? Math.max(0, Math.min(60000, Math.round(next))) : 0,
+                            })
+                          }}
+                          className="h-6 w-24 rounded-[2px] border-input bg-background px-2 text-xs"
+                        />
+                      </div>
+                      {rule.trigger === "data-condition" ? (
+                        <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                          <span className="shrink-0 text-[11px] text-muted-foreground">数据条件</span>
+                          {dataConditions.length > 0 ? (
+                            <Select
+                              value={rule.dataConditionId || "__none__"}
+                              disabled={disabled}
+                              onValueChange={(val) =>
+                                updateRule(rule.id, {
+                                  dataConditionId: val === "__none__" ? undefined : val,
+                                })
+                              }
+                            >
+                              <SelectTrigger
+                                size="sm"
+                                aria-label="批量数据条件"
+                                className="h-6 min-w-0 flex-1 rounded-[2px] border-input bg-background text-xs"
+                              >
+                                <SelectValue placeholder="请选择数据条件..." />
+                              </SelectTrigger>
+                              <SelectContent className="z-[70]">
+                                <SelectGroup>
+                                  <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                                    未绑定条件
+                                  </SelectItem>
+                                  {dataConditions.map((cond) => (
+                                    <SelectItem key={cond.id} value={cond.id} className="text-xs">
+                                      {cond.name || cond.id}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Input
+                              value={rule.dataConditionId ?? ""}
+                              disabled={disabled}
+                              placeholder="输入数据条件 ID"
+                              aria-label="批量数据条件 ID"
+                              onChange={(e) =>
+                                updateRule(rule.id, { dataConditionId: e.target.value.trim() || undefined })
+                              }
+                              className="h-6 min-w-0 flex-1 rounded-[2px] border-input bg-background px-2 text-xs"
+                            />
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 )
               })
@@ -775,6 +873,9 @@ function InteractionBatchModalBody({
         </div>
       </div>
 
+      {invalidCount > 0 && <div role="alert" className="px-5 text-xs text-destructive">
+        {invalidCount} 条动作的目标无效，请重新选择或停用。
+      </div>}
       {/* 底部：取消 / 确认 */}
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-background px-5 py-3">
         <Button
@@ -789,9 +890,12 @@ function InteractionBatchModalBody({
         <Button
           type="button"
           size="sm"
-          disabled={disabled}
+          disabled={disabled || invalidCount > 0}
           onClick={() => {
-            onCommit(draftRules)
+            onCommit(draftRules.map(rule => {
+              const target = objectTargets && resolveInteractionTarget(objectTargets, rule)
+              return target && target !== rule.target ? { ...rule, target } : rule
+            }))
             onOpenChange(false)
           }}
           className="h-8 rounded-[2px] bg-primary px-5 text-xs font-normal text-white hover:bg-primary/90"

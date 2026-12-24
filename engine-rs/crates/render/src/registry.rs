@@ -1,8 +1,12 @@
 //! Per-slot 3D node entity, material, bounds, and monomer visual registry.
 
-use std::collections::HashMap;
+use std::collections::HashMap as StdHashMap;
 
-use bevy::{pbr::StandardMaterial, prelude::*};
+use bevy::{
+    pbr::StandardMaterial,
+    platform::collections::{HashMap, hash_map::Entry},
+    prelude::*,
+};
 use digitaltwin_scene::TwinCameraDef;
 
 /// Axis-aligned world bounds (`center`, `size`) resolved for a 3D scene node.
@@ -103,6 +107,72 @@ fn ray_triangle_intersect_double_sided(
     }
     let t = e2.dot(q) * inv_det;
     (t.is_finite() && t >= 0.0).then_some(t)
+}
+
+/// Accumulates a single editor click across the visible meshes of a model.
+/// Vertex and index buffers stay in Bevy and are only read when requested.
+#[derive(Default)]
+pub struct ModelRaycast {
+    tested: bool,
+    nearest: Option<f32>,
+}
+
+impl ModelRaycast {
+    /// Intersects indexed triangle geometry in local space. Not normalizing the
+    /// transformed direction keeps distances comparable under non-uniform scales.
+    pub fn test(
+        &mut self,
+        mesh: &Mesh,
+        world: &GlobalTransform,
+        origin: [f32; 3],
+        direction: [f32; 3],
+    ) {
+        use bevy::camera::primitives::MeshAabb;
+
+        let Ok(triangles) = mesh.triangles() else {
+            return;
+        };
+        let transform = world.affine();
+        if transform.matrix3.determinant().abs() < f32::MIN_POSITIVE {
+            return;
+        }
+        let inverse = transform.inverse();
+        let ro = inverse.transform_point3(Vec3::from(origin));
+        let rd = inverse.transform_vector3(Vec3::from(direction));
+        if !ro.is_finite() || !rd.is_finite() {
+            return;
+        }
+        self.tested = true;
+        if let Some(bounds) = mesh.get_aabb() {
+            let center = Vec3::from(bounds.center);
+            let ext = Vec3::from(bounds.half_extents);
+            let Some((near, _)) = ray_aabb_slab_interval(ro, rd, center - ext, center + ext) else {
+                return;
+            };
+            if self.nearest.is_some_and(|t| t < near) {
+                return;
+            }
+        }
+        for triangle in triangles {
+            let [a, b, c] = triangle.vertices;
+            if let Some(t) = ray_triangle_intersect_double_sided(ro, rd, a, b, c)
+                && self.nearest.is_none_or(|best| t < best)
+            {
+                self.nearest = Some(t);
+            }
+        }
+    }
+
+    /// Unloaded or GPU-only models retain their existing bounds-based picking.
+    /// A ray through a gap between loaded meshes must not hit the overall bounds.
+    #[must_use]
+    pub fn distance_or_bounds(&self, bounds_distance: f32) -> Option<f32> {
+        if self.tested {
+            self.nearest
+        } else {
+            Some(bounds_distance)
+        }
+    }
 }
 
 impl TerrainHeightfieldCollider {
@@ -828,13 +898,13 @@ impl NodeVisualRegistry {
     ) {
         let next = (position, yaw_rad);
         match self.live_node_poses.entry((slot, node_id.to_owned())) {
-            std::collections::hash_map::Entry::Occupied(mut occ) => {
+            Entry::Occupied(mut occ) => {
                 if *occ.get() != next {
                     occ.insert(next);
                     bump_non_zero(&mut self.live_poses_revisions, slot);
                 }
             }
-            std::collections::hash_map::Entry::Vacant(vac) => {
+            Entry::Vacant(vac) => {
                 vac.insert(next);
                 bump_non_zero(&mut self.live_poses_revisions, slot);
             }
@@ -843,7 +913,7 @@ impl NodeVisualRegistry {
 
     /// Snapshots all live animated `(position, yaw_rad)` entries for `slot`.
     #[must_use]
-    pub fn slot_live_node_poses_snapshot(&self, slot: usize) -> HashMap<String, ([f32; 3], f32)> {
+    pub fn slot_live_node_poses_snapshot(&self, slot: usize) -> StdHashMap<String, ([f32; 3], f32)> {
         self.live_node_poses
             .iter()
             .filter(|((s, _), _)| *s == slot)
@@ -861,13 +931,13 @@ impl NodeVisualRegistry {
     ) {
         let next = (position, target);
         match self.live_camera_poses.entry((slot, camera_id.to_owned())) {
-            std::collections::hash_map::Entry::Occupied(mut occ) => {
+            Entry::Occupied(mut occ) => {
                 if *occ.get() != next {
                     occ.insert(next);
                     bump_non_zero(&mut self.live_poses_revisions, slot);
                 }
             }
-            std::collections::hash_map::Entry::Vacant(vac) => {
+            Entry::Vacant(vac) => {
                 vac.insert(next);
                 bump_non_zero(&mut self.live_poses_revisions, slot);
             }
@@ -1113,6 +1183,15 @@ impl NodeVisualRegistry {
         }
     }
 
+    /// Reads resolved world-space AABB bounds for `(slot, node_id)`, if registered.
+    #[must_use]
+    pub fn get_world_bounds(&self, slot: usize, node_id: &str) -> Option<NodeWorldBounds> {
+        self.records
+            .get(&slot)
+            .and_then(|m| m.get(node_id))
+            .and_then(|rec| rec.world_bounds)
+    }
+
     /// Stores dynamic selection/hover highlight metadata for `(slot, node_id)`.
     pub fn set_highlight_meta(&mut self, slot: usize, node_id: &str, meta: NodeHighlightMeta) {
         self.records
@@ -1245,6 +1324,24 @@ impl NodeVisualRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_raycast_ignores_gaps_and_keeps_world_distance_under_scale() {
+        let mesh = Mesh::from(Cuboid::new(2.0, 2.0, 2.0));
+        let mut ray = ModelRaycast::default();
+        let forward = [0.0, 0.0, -1.0];
+        assert_eq!(ray.distance_or_bounds(1.0), Some(1.0));
+        for x in [-3.0, 3.0] {
+            let pose = GlobalTransform::from_translation(Vec3::new(x, 0.0, -3.0));
+            ray.test(&mesh, &pose, [0.0; 3], forward);
+        }
+        assert_eq!(ray.distance_or_bounds(1.0), None);
+        for z in [-10.0, -6.0, -12.0] {
+            let pose = Transform::from_xyz(0.0, 0.0, z).with_scale(Vec3::new(0.5, 1.0, 2.0));
+            ray.test(&mesh, &pose.into(), [0.0; 3], forward);
+        }
+        assert_eq!(ray.distance_or_bounds(1.0), Some(4.0));
+    }
 
     #[test]
     fn registry_tracks_entities_bounds_and_clears_per_slot() {

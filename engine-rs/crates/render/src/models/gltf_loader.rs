@@ -1,8 +1,6 @@
 //! GLB/GLTF/`.obj3` and extended geometry model loader, `WorldInstanceReady` observer,
 //! negative-determinant `cull_mode` inversion, sub-mesh visibility/tinting, and `PostUpdate` AABB sync.
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::LoadState,
     camera::{
@@ -12,6 +10,7 @@ use bevy::{
     ecs::system::SystemParam,
     gltf::{Gltf, GltfMesh, GltfMeshName},
     light::{NotShadowCaster, NotShadowReceiver},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::Face,
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
@@ -600,8 +599,7 @@ pub fn spawn_gltf_model_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
 
     // Collect per-submesh overrides from expanded `gltfSubMesh` proxies and `库模型` inline tree nodes.
     let mut sub_mesh_overrides: HashMap<String, GltfSubMeshOverride> = HashMap::new();
-    let mut inline_parents_with_inline_kids: std::collections::HashSet<&str> =
-        std::collections::HashSet::new();
+    let mut inline_parents_with_inline_kids: HashSet<&str> = HashSet::new();
     let mut belonging_inline_ids: Vec<&str> = Vec::new();
     for candidate in &ctx.twin_doc.nodes {
         let ckpt = prop_str(candidate, &["kitPieceType"]);
@@ -2085,6 +2083,57 @@ pub fn tick_gltf_preheat_warmup(
     }
 }
 
+/// Explicitly registers all Bevy types spawned by `bevy_gltf`'s `WorldAsset` scenes so
+/// `WorldAssetSpawner` succeeds without enabling `bevy/reflect_auto_register`.
+pub fn register_gltf_reflect_types(app: &mut App) {
+    app.register_type::<Name>()
+        .register_type::<Transform>()
+        .register_type::<GlobalTransform>()
+        .register_type::<TransformTreeChanged>()
+        .register_type::<Visibility>()
+        .register_type::<InheritedVisibility>()
+        .register_type::<ViewVisibility>()
+        .register_type::<bevy::camera::visibility::VisibilityClass>()
+        .register_type::<bevy::camera::visibility::NoFrustumCulling>()
+        .register_type::<bevy::camera::visibility::DynamicSkinnedMeshBounds>()
+        .register_type::<bevy::camera::primitives::Aabb>()
+        .register_type::<Mesh3d>()
+        .register_type::<MeshMaterial3d<StandardMaterial>>()
+        .register_type::<bevy::mesh::skinning::SkinnedMesh>()
+        .register_type::<bevy::mesh::morph::MeshMorphWeights>()
+        .register_type::<bevy::mesh::morph::MorphWeights>()
+        .register_type::<AnimationPlayer>()
+        .register_type::<AnimationTransitions>()
+        .register_type::<bevy::animation::AnimationTargetId>()
+        .register_type::<bevy::animation::AnimatedBy>()
+        .register_type::<Children>()
+        .register_type::<ChildOf>()
+        .register_type::<bevy::gltf::GltfSceneName>()
+        .register_type::<bevy::gltf::GltfMeshName>()
+        .register_type::<bevy::gltf::GltfMaterialName>()
+        .register_type::<bevy::gltf::GltfExtras>()
+        .register_type::<bevy::gltf::GltfSceneExtras>()
+        .register_type::<bevy::gltf::GltfMeshExtras>()
+        .register_type::<bevy::gltf::GltfMaterialExtras>()
+        .register_type::<DirectionalLight>()
+        .register_type::<PointLight>()
+        .register_type::<SpotLight>()
+        .register_type::<bevy::light::CascadeShadowConfig>()
+        .register_type::<bevy::camera::Camera3d>()
+        .register_type::<bevy::camera::Projection>()
+        .register_type::<bevy::camera::Camera>()
+        .register_type::<bevy::camera::CameraMainTextureUsages>()
+        .register_type::<bevy::camera::RenderTarget>()
+        .register_type::<bevy::camera::primitives::Frustum>()
+        .register_type::<bevy::camera::primitives::CascadesFrusta>()
+        .register_type::<bevy::camera::primitives::CubemapFrusta>()
+        .register_type::<bevy::camera::visibility::VisibleEntities>()
+        .register_type::<bevy::light::Cascades>()
+        .register_type::<bevy::camera::visibility::CascadesVisibleEntities>()
+        .register_type::<bevy::camera::visibility::CubemapVisibleEntities>()
+        .register_type::<bevy::camera::visibility::VisibleMeshEntities>();
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -2197,7 +2246,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: mat_h,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -2285,7 +2334,7 @@ mod tests {
         use super::poll_pending_gltf_models;
         use crate::{asset_hub::BinaryAssetHub, models::mesh_formats::ModelsMeshCache};
         use bevy::gltf::{Gltf, GltfMesh};
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()));
@@ -2341,7 +2390,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: mat_h,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -2402,7 +2451,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: mat_h2,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -2502,7 +2551,7 @@ mod tests {
                     override_material: true,
                     is_water_material: false,
                     fallback_material: override_mat.clone(),
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -2585,7 +2634,7 @@ mod tests {
                 override_material: true,
                 is_water_material: true,
                 fallback_material: water_mat.clone(),
-                sub_mesh_overrides: std::collections::HashMap::new(),
+                sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
             },
         ));
 
@@ -2660,7 +2709,7 @@ mod tests {
             TwinPropValue::StrList(vec!["#ff0000".to_owned(), "#00ff00".to_owned()]),
         );
 
-        let mut sub_mesh_overrides = std::collections::HashMap::new();
+        let mut sub_mesh_overrides = bevy::platform::collections::HashMap::new();
         super::apply_by_name_list_overrides(&node, true, true, &mut sub_mesh_overrides);
         assert_eq!(sub_mesh_overrides.len(), 3);
 
@@ -2790,7 +2839,7 @@ mod tests {
             .resource_mut::<Assets<WorldAsset>>()
             .add(WorldAsset::new(scene_world));
 
-        let mut sub_mesh_overrides = std::collections::HashMap::new();
+        let mut sub_mesh_overrides = bevy::platform::collections::HashMap::new();
         sub_mesh_overrides.insert(
             "GlassCanopy".to_owned(),
             super::GltfSubMeshOverride {
@@ -2986,7 +3035,7 @@ mod tests {
 
     #[test]
     fn spawn_gltf_model_inherits_parent_ao_and_own_decal_flags() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::{camera::visibility::RenderLayers, ecs::system::RunSystemOnce};
         use digitaltwin_scene::TwinNodePayload;
@@ -3131,7 +3180,7 @@ mod tests {
             models::mesh_formats::ModelsMeshCache,
         };
         use bevy::gltf::{Gltf, GltfMesh};
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default()));
@@ -3185,7 +3234,7 @@ mod tests {
             override_material: false,
             is_water_material: false,
             fallback_material: mat_h.clone(),
-            sub_mesh_overrides: std::collections::HashMap::new(),
+            sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
         };
         let unknown_root = app
             .world_mut()
@@ -3377,7 +3426,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: mat_h,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
                 super::EnclosureWallTiles(vec![
                     Transform::from_translation(Vec3::new(0.0, 0.0, 2.5)),
@@ -3523,7 +3572,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: mat_h,
-                    sub_mesh_overrides: std::collections::HashMap::new(),
+                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
                 },
             ))
             .id();
@@ -3535,7 +3584,7 @@ mod tests {
     #[test]
     fn multi_material_inline_primitives_preserve_translucent_and_emissive_without_wildcard_clobber()
     {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use bevy::ecs::system::RunSystemOnce;
         use digitaltwin_scene::{
@@ -3733,7 +3782,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut materials: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -4001,7 +4050,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut materials: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -4226,7 +4275,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut materials: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -4388,7 +4437,7 @@ mod tests {
                 override_material: true,
                 is_water_material: false,
                 fallback_material: override_mat,
-                sub_mesh_overrides: std::collections::HashMap::new(),
+                sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
             },
         ));
 
@@ -4504,7 +4553,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut mats: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -4709,7 +4758,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut mats: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -5029,7 +5078,7 @@ mod tests {
                 override_material: false,
                 is_water_material: false,
                 fallback_material: base_mat.clone(),
-                sub_mesh_overrides: std::collections::HashMap::new(),
+                sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
             },
         ));
 
@@ -5065,7 +5114,7 @@ mod tests {
                 "#ffaa00".to_owned(),
             ]),
         );
-        let mut multi_overrides = std::collections::HashMap::new();
+        let mut multi_overrides = bevy::platform::collections::HashMap::new();
         super::apply_by_name_list_overrides(&multi_node, true, true, &mut multi_overrides);
 
         let world_asset_multi = app
@@ -5135,7 +5184,7 @@ mod tests {
             "color-mesh-values".to_owned(),
             TwinPropValue::StrList(vec!["#00ffff".to_owned(), "#ff00ff".to_owned()]),
         );
-        let mut inst2_overrides = std::collections::HashMap::new();
+        let mut inst2_overrides = bevy::platform::collections::HashMap::new();
         super::apply_by_name_list_overrides(&inst2_node, true, true, &mut inst2_overrides);
         app.world_mut().spawn((
             WorldAssetRoot(world_asset_multi),
@@ -5170,12 +5219,12 @@ mod tests {
         app.update();
         app.update();
 
-        let mut single_results: std::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
-            std::collections::HashMap::new();
-        let mut multi_results: std::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
-            std::collections::HashMap::new();
-        let mut inst2_results: std::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
-            std::collections::HashMap::new();
+        let mut single_results: bevy::platform::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
+            bevy::platform::collections::HashMap::new();
+        let mut multi_results: bevy::platform::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
+            bevy::platform::collections::HashMap::new();
+        let mut inst2_results: bevy::platform::collections::HashMap<String, (Visibility, bool, [f32; 3])> =
+            bevy::platform::collections::HashMap::new();
         for (marker, name, vis, inh_vis, mat3d) in app
             .world_mut()
             .query::<(
@@ -5331,7 +5380,7 @@ mod tests {
             .resource_mut::<Assets<WorldAsset>>()
             .add(WorldAsset::new(sub_world));
 
-        let mut overrides = std::collections::HashMap::new();
+        let mut overrides = bevy::platform::collections::HashMap::new();
         overrides.insert(
             "Tower_Keep".to_owned(),
             super::GltfSubMeshOverride {
@@ -5576,7 +5625,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut materials: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -5832,7 +5881,7 @@ mod tests {
                 move |mut commands: Commands,
                       mut meshes: ResMut<Assets<Mesh>>,
                       mut materials: ResMut<Assets<StandardMaterial>>| {
-                    let mat_map: std::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
+                    let mat_map: bevy::platform::collections::HashMap<&str, &TwinMaterialDef> = doc_clone
                         .materials
                         .iter()
                         .map(|m| (m.id.as_str(), m))
@@ -5945,6 +5994,157 @@ mod tests {
             lightbar.blue > 0.85 && lightbar.red < 0.20,
             "blue lightbar must stay bright blue (#1050f5), got {:?}",
             lightbar
+        );
+    }
+
+    #[test]
+    fn register_gltf_reflect_types_covers_all_bevy_gltf_world_asset_components() {
+        use bevy::{
+            animation::{AnimatedBy, AnimationTargetId},
+            camera::primitives::Aabb,
+            camera::visibility::{DynamicSkinnedMeshBounds, NoFrustumCulling},
+            gltf::{
+                GltfExtras, GltfMaterialExtras, GltfMaterialName, GltfMeshExtras, GltfMeshName,
+                GltfSceneExtras, GltfSceneName,
+            },
+            mesh::{
+                morph::{MeshMorphWeights, MorphWeights},
+                skinning::SkinnedMesh,
+            },
+        };
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            TransformPlugin,
+            WorldSerializationPlugin,
+        ));
+        app.init_asset::<Mesh>();
+        app.init_asset::<StandardMaterial>();
+        app.init_asset::<bevy::mesh::skinning::SkinnedMeshInverseBindposes>();
+        super::register_gltf_reflect_types(&mut app);
+
+        let mesh_h = app
+            .world_mut()
+            .resource_mut::<Assets<Mesh>>()
+            .add(Cuboid::new(1.0, 1.0, 1.0));
+        let mat_h = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let ibp_h = app
+            .world_mut()
+            .resource_mut::<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>()
+            .add(bevy::mesh::skinning::SkinnedMeshInverseBindposes::from(
+                Vec::<Mat4>::new(),
+            ));
+
+        let mut sub_world = World::new();
+        let root = sub_world
+            .spawn((
+                Transform::IDENTITY,
+                Visibility::default(),
+                Name::new("Scene0"),
+                GltfSceneName("Scene0".to_owned()),
+                GltfSceneExtras {
+                    value: "{}".to_owned(),
+                },
+                AnimationPlayer::default(),
+                AnimationTransitions::default(),
+            ))
+            .id();
+        let joint = sub_world
+            .spawn((
+                Transform::IDENTITY,
+                Visibility::default(),
+                Name::new("Joint"),
+                AnimationTargetId::from_name(&Name::new("Joint")),
+                AnimatedBy(root),
+                GltfExtras {
+                    value: "{}".to_owned(),
+                },
+                ChildOf(root),
+            ))
+            .id();
+        let morph_parent = sub_world
+            .spawn((
+                Transform::IDENTITY,
+                Visibility::default(),
+                Name::new("MorphNode"),
+                MorphWeights::new(vec![0.0], None).expect("morph weights"),
+                ChildOf(root),
+            ))
+            .id();
+        sub_world
+            .spawn((
+                Mesh3d(mesh_h),
+                MeshMaterial3d(mat_h),
+                Transform::IDENTITY,
+                Visibility::default(),
+                Name::new("SkinnedMesh"),
+                GltfMeshName("Mesh0".to_owned()),
+                GltfMaterialName("Mat0".to_owned()),
+                GltfExtras {
+                    value: "{}".to_owned(),
+                },
+                GltfMeshExtras {
+                    value: "{}".to_owned(),
+                },
+                GltfMaterialExtras {
+                    value: "{}".to_owned(),
+                },
+                ChildOf(morph_parent),
+            ))
+            .insert((
+                Aabb::default(),
+                NoFrustumCulling,
+                DynamicSkinnedMeshBounds,
+                SkinnedMesh {
+                    inverse_bindposes: ibp_h,
+                    joints: vec![joint],
+                },
+                MeshMorphWeights::Reference(morph_parent),
+            ));
+        sub_world.spawn((
+            Camera3d::default(),
+            Projection::default(),
+            Camera::default(),
+            Transform::IDENTITY,
+            Visibility::default(),
+            ChildOf(root),
+        ));
+        sub_world.spawn((
+            DirectionalLight::default(),
+            Transform::IDENTITY,
+            Visibility::default(),
+            ChildOf(root),
+        ));
+        sub_world.spawn((
+            PointLight::default(),
+            Transform::IDENTITY,
+            Visibility::default(),
+            ChildOf(root),
+        ));
+        sub_world.spawn((
+            SpotLight::default(),
+            Transform::IDENTITY,
+            Visibility::default(),
+            ChildOf(root),
+        ));
+
+        let type_registry = app.world().resource::<AppTypeRegistry>().clone();
+        let mut entity_map = bevy::ecs::entity::EntityHashMap::default();
+        let world_asset = WorldAsset::new(sub_world);
+        let result = world_asset.write_to_world_with(
+            app.world_mut(),
+            &mut entity_map,
+            &type_registry,
+        );
+        assert!(
+            result.is_ok(),
+            "WorldAsset spawn must succeed without reflect_auto_register: {:?}",
+            result.err()
         );
     }
 }

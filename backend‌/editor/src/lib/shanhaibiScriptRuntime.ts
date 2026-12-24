@@ -1356,11 +1356,15 @@ function extractLuaCustomPropertyDefs(rawCode: string): ExtractedCustomPropDef[]
  * Lua `get_<name>` / `-- @readonly`, and primitive public fields) from a Lua 5.4 Extension
  * script for auto-generating the Inspector Custom Property Panel (`自定义属性面板`).
  */
+import { extractJsExtensionCustomPropertyDefs, detectScriptLanguage } from "@/lib/jsExtensionRuntime"
+
 export function extractExtensionCustomPropertyDefs(
   rawCode: string | undefined | null,
 ): ExtractedCustomPropDef[] {
   if (typeof rawCode !== "string" || !rawCode.trim()) return []
-  return extractLuaCustomPropertyDefs(rawCode)
+  return detectScriptLanguage(rawCode) === "js"
+    ? extractJsExtensionCustomPropertyDefs(rawCode)
+    : extractLuaCustomPropertyDefs(rawCode)
 }
 
 /* ============================================================================

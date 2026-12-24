@@ -11,7 +11,7 @@ use egui::{
 
 use crate::{
     basemap::paint_galley_with_halo,
-    config::{MapMarker, WhaleMap2dConfig},
+    config::{EndpointStyleConfig, MapMarker, WhaleMap2dConfig},
     geojson::GeoCollection,
     paint_gis::closed_ring_path_safe,
     paint_outline::paint_styled_closed_ring,
@@ -49,6 +49,23 @@ pub struct PlottingHitOutcome {
     pub clicked_marker: Option<HitMarker>,
     /// Clicked clickable industry element, if any.
     pub clicked_element: Option<HitElement>,
+    /// Whether a marker or flyline hover tooltip card was rendered this frame.
+    pub hovered_tooltip_painted: bool,
+}
+
+#[derive(Debug, Clone)]
+struct FloatingOverlayCard {
+    anchor: Pos2,
+    title: String,
+    value: Option<f64>,
+    body: String,
+}
+
+#[derive(Debug, Default)]
+struct MarkerPaintResult {
+    clicked: Option<HitMarker>,
+    hovered_tooltip: Option<FloatingOverlayCard>,
+    selected_popup: Option<FloatingOverlayCard>,
 }
 
 /// Paints all plotting layers and returns any marker or element clicked this frame.
@@ -84,9 +101,11 @@ pub fn paint_plotting_layers(
     if !is_hidden("polylines") && cfg.polyline_layer_style.visible {
         paint_polylines(painter, rect, camera, cfg, elapsed_sec, pointer);
     }
-    if !is_hidden("flylines") && cfg.flyline_layer_style.visible {
-        paint_flylines(painter, rect, camera, cfg, elapsed_sec, pointer);
-    }
+    let hovered_flyline_tip = if !is_hidden("flylines") && cfg.flyline_layer_style.visible {
+        paint_flylines(painter, rect, camera, cfg, textures, icon_requests, elapsed_sec, pointer)
+    } else {
+        None
+    };
     if !is_hidden("path-anims") {
         paint_path_animations(painter, rect, camera, cfg, elapsed_sec);
     }
@@ -108,13 +127,13 @@ pub fn paint_plotting_layers(
             selected_element_id,
         )
     };
-    let clicked_marker = if is_hidden("markers")
+    let marker_res = if is_hidden("markers")
         || !cfg.marker_layer_style.visible
         || camera.zoom < cfg.marker_layer_style.min_zoom
         || camera.zoom > cfg.marker_layer_style.max_zoom
     {
         *hovered_marker_id = None;
-        None
+        MarkerPaintResult::default()
     } else {
         paint_markers(
             painter,
@@ -131,9 +150,22 @@ pub fn paint_plotting_layers(
             selected_marker_id,
         )
     };
+    if let Some(popup) = marker_res.selected_popup {
+        paint_marker_popup_card(painter, rect, &popup, cfg.theme.is_dark());
+    }
+    let mut hovered_tooltip_painted = false;
+    if let Some(tip) = marker_res.hovered_tooltip.or(hovered_flyline_tip)
+        && rect.width() >= 48.0
+        && rect.height() >= 32.0
+        && !tip.body.is_empty()
+    {
+        paint_plotting_tooltip_card(painter, rect, &tip, cfg.theme.is_dark());
+        hovered_tooltip_painted = true;
+    }
     PlottingHitOutcome {
-        clicked_marker,
+        clicked_marker: marker_res.clicked,
         clicked_element,
+        hovered_tooltip_painted,
     }
 }
 
@@ -498,7 +530,7 @@ fn paint_shapes(
                     default_fill
                 };
                 painter.circle_filled(c, r_px, fill);
-                if border_style == "dashed" {
+                if border_style == "dashed" || border_style == "dotted" {
                     let segs = ((r_px * std::f32::consts::TAU / 6.0).round() as usize).clamp(24, 96);
                     let ring: Vec<Pos2> = (0..segs)
                         .map(|i| {
@@ -506,7 +538,7 @@ fn paint_shapes(
                             pos2(c.x + r_px * ang.cos(), c.y + r_px * ang.sin())
                         })
                         .collect();
-                    paint_styled_closed_ring(painter, &ring, Stroke::new(stroke_w, stroke_col), "dashed");
+                    paint_styled_closed_ring(painter, &ring, Stroke::new(stroke_w, stroke_col), border_style);
                 } else {
                     painter.circle_stroke(c, r_px, Stroke::new(stroke_w, stroke_col));
                 }
@@ -618,6 +650,11 @@ fn paint_polylines(
         } else {
             line.pattern.as_deref().unwrap_or("solid")
         };
+        let pattern_style = line.pattern_style.as_deref().unwrap_or("none").trim();
+        let effective_pattern = match (pattern, pattern_style) {
+            ("solid", "arrow1" | "arrow2" | "arrow3") => "arrow",
+            _ => pattern,
+        };
         let dash_len = if layer_style.dash_length > 0.5 {
             layer_style.dash_length.clamp(2.0, 60.0)
         } else {
@@ -636,7 +673,13 @@ fn paint_polylines(
             0.0
         };
 
-        match pattern {
+        if pattern_style == "glow" {
+            painter.add(Shape::Path(PathShape::line(
+                pts.clone(),
+                Stroke::new((width * 2.8).clamp(3.0, 28.0), col.gamma_multiply(0.28)),
+            )));
+        }
+        match effective_pattern {
             "dashed" => {
                 for seg in pts.windows(2) {
                     let v = seg[1] - seg[0];
@@ -678,10 +721,15 @@ fn paint_polylines(
                     let mut d = phase;
                     while d < len {
                         let p = seg[0] + dir * d;
-                        if pattern == "arrow" {
-                            let tip = p + dir * (width * 2.1);
-                            let left = p - dir * (width * 0.8) + perp * (width * 1.4);
-                            let right = p - dir * (width * 0.8) - perp * (width * 1.4);
+                        if effective_pattern == "arrow" {
+                            let (tip_mul, wing_mul, spread_mul) = match pattern_style {
+                                "arrow2" => (2.6, 1.2, 1.7),
+                                "arrow3" => (1.7, 0.4, 1.1),
+                                _ => (2.1, 0.8, 1.4),
+                            };
+                            let tip = p + dir * (width * tip_mul);
+                            let left = p - dir * (width * wing_mul) + perp * (width * spread_mul);
+                            let right = p - dir * (width * wing_mul) - perp * (width * spread_mul);
                             painter.line_segment([left, tip], Stroke::new(width * 0.85, col));
                             painter.line_segment([right, tip], Stroke::new(width * 0.85, col));
                         } else {
@@ -712,15 +760,19 @@ fn paint_polylines(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_flylines(
     painter: &Painter,
     rect: Rect,
     camera: Camera2d,
     cfg: &WhaleMap2dConfig,
+    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    icon_requests: &mut dyn FnMut(&str),
     elapsed_sec: f64,
     pointer: Option<Pos2>,
-) {
+) -> Option<FloatingOverlayCard> {
     let layer_style = &cfg.flyline_layer_style;
+    let mut hovered_tip: Option<FloatingOverlayCard> = None;
     for fl in &cfg.flylines {
         let p0 = camera.project(rect, fl.from[0], fl.from[1]);
         let p2 = camera.project(rect, fl.to[0], fl.to[1]);
@@ -749,13 +801,26 @@ fn paint_flylines(
         let arc_pts: Vec<Pos2> = (0..=samples)
             .map(|i| quad_bezier(p0, ctrl, p2, i as f32 / samples as f32))
             .collect();
-        let is_hovered = layer_style.clickable
-            && pointer.is_some_and(|pt| {
-                rect.contains(pt)
-                    && arc_pts
-                        .windows(2)
-                        .any(|w| dist_to_segment(pt, w[0], w[1]) <= width + 6.0)
-            });
+        let pointer_hit = pointer.is_some_and(|pt| {
+            rect.contains(pt)
+                && arc_pts
+                    .windows(2)
+                    .any(|w| dist_to_segment(pt, w[0], w[1]) <= width + 6.0)
+        });
+        let is_hovered = layer_style.clickable && pointer_hit;
+        if pointer_hit
+            && let Some(raw_tip) = fl.tooltip.as_deref()
+        {
+            let body = sanitize_overlay_text(raw_tip);
+            if !body.is_empty() {
+                hovered_tip = Some(FloatingOverlayCard {
+                    anchor: pointer.unwrap_or_else(|| quad_bezier(p0, ctrl, p2, 0.5)),
+                    title: fl.name.trim().to_owned(),
+                    value: None,
+                    body,
+                });
+            }
+        }
         let base_css = if !layer_style.color.trim().is_empty() {
             layer_style.color.as_str()
         } else {
@@ -853,25 +918,36 @@ fn paint_flylines(
                 Color32::WHITE,
             );
         }
-        if layer_style.start.visible {
-            let start_col = if !layer_style.start.color.trim().is_empty() {
-                parse_css_color(&layer_style.start.color, col.gamma_multiply(0.8))
+        let mut draw_endpoint = |center: Pos2, style: &EndpointStyleConfig, fallback_col: Color32| {
+            if !style.visible {
+                return;
+            }
+            let r = (style.size * 0.5).clamp(1.5, 16.0);
+            let img_url = style.image_url.trim();
+            if style.mode == "image" && !img_url.is_empty() {
+                if let Some(&(tex_id, _)) = textures.get(img_url) {
+                    let img_rect = Rect::from_center_size(center, vec2(r * 2.0, r * 2.0));
+                    painter.image(
+                        tex_id,
+                        img_rect,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                    return;
+                }
+                icon_requests(img_url);
+            }
+            let ep_col = if !style.color.trim().is_empty() {
+                parse_css_color(&style.color, fallback_col)
             } else {
-                col.gamma_multiply(0.8)
+                fallback_col
             };
-            let start_r = (layer_style.start.size * 0.5).clamp(1.5, 16.0);
-            painter.circle_filled(p0, start_r, start_col);
-        }
-        if layer_style.end.visible {
-            let end_col = if !layer_style.end.color.trim().is_empty() {
-                parse_css_color(&layer_style.end.color, col)
-            } else {
-                col
-            };
-            let end_r = (layer_style.end.size * 0.5).clamp(1.5, 16.0);
-            painter.circle_filled(p2, end_r, end_col);
-        }
+            painter.circle_filled(center, r, ep_col);
+        };
+        draw_endpoint(p0, &layer_style.start, col.gamma_multiply(0.8));
+        draw_endpoint(p2, &layer_style.end, col);
     }
+    hovered_tip
 }
 
 fn paint_path_animations(
@@ -956,9 +1032,14 @@ fn paint_markers(
     clicked: bool,
     hovered_marker_id: &mut Option<String>,
     selected_marker_id: &Option<String>,
-) -> Option<HitMarker> {
+) -> MarkerPaintResult {
     let mut visible: Vec<(&MapMarker, Pos2)> = Vec::with_capacity(cfg.markers.len());
     for mk in &cfg.markers {
+        if let Some(gid) = mk.group_id.as_deref().map(str::trim).filter(|g| !g.is_empty())
+            && cfg.hidden_groups.iter().any(|h| h == gid)
+        {
+            continue;
+        }
         if cfg.hide_markers_outside_region
             && cfg.active_adcode != "100000"
             && let Some(geo) = active_geo
@@ -973,7 +1054,7 @@ fn paint_markers(
     }
 
     *hovered_marker_id = None;
-    let mut clicked_marker = None;
+    let mut out = MarkerPaintResult::default();
 
     if cfg.cluster_enabled && visible.len() > 1 {
         let cell = cfg.cluster_distance_px.max(20.0);
@@ -988,8 +1069,9 @@ fn paint_markers(
         for group in buckets.into_values() {
             if group.len() == 1 {
                 let (mk, p) = group[0];
-                if draw_single_marker(
+                let res = draw_single_marker(
                     painter,
+                    rect,
                     mk,
                     p,
                     cfg,
@@ -1000,12 +1082,19 @@ fn paint_markers(
                     clicked,
                     hovered_marker_id,
                     selected_marker_id,
-                ) {
-                    clicked_marker = Some(HitMarker {
+                );
+                if res.clicked {
+                    out.clicked = Some(HitMarker {
                         id: mk.id.clone(),
                         name: mk.name.clone(),
                         popup_layer_id: mk.popup_layer_id.clone(),
                     });
+                }
+                if let Some(tip) = res.hovered_tooltip {
+                    out.hovered_tooltip = Some(tip);
+                }
+                if let Some(popup) = res.selected_popup {
+                    out.selected_popup = Some(popup);
                 }
             } else {
                 let count = group.len() as u32;
@@ -1038,12 +1127,13 @@ fn paint_markers(
                 );
             }
         }
-        return clicked_marker;
+        return out;
     }
 
     for (mk, p) in visible {
-        if draw_single_marker(
+        let res = draw_single_marker(
             painter,
+            rect,
             mk,
             p,
             cfg,
@@ -1054,20 +1144,34 @@ fn paint_markers(
             clicked,
             hovered_marker_id,
             selected_marker_id,
-        ) {
-            clicked_marker = Some(HitMarker {
+        );
+        if res.clicked {
+            out.clicked = Some(HitMarker {
                 id: mk.id.clone(),
                 name: mk.name.clone(),
                 popup_layer_id: mk.popup_layer_id.clone(),
             });
         }
+        if let Some(tip) = res.hovered_tooltip {
+            out.hovered_tooltip = Some(tip);
+        }
+        if let Some(popup) = res.selected_popup {
+            out.selected_popup = Some(popup);
+        }
     }
-    clicked_marker
+    out
+}
+
+struct SingleMarkerOutcome {
+    clicked: bool,
+    hovered_tooltip: Option<FloatingOverlayCard>,
+    selected_popup: Option<FloatingOverlayCard>,
 }
 
 #[allow(clippy::too_many_arguments)]
 fn draw_single_marker(
     painter: &Painter,
+    rect: Rect,
     mk: &MapMarker,
     p: Pos2,
     cfg: &WhaleMap2dConfig,
@@ -1078,11 +1182,12 @@ fn draw_single_marker(
     clicked: bool,
     hovered_marker_id: &mut Option<String>,
     selected_marker_id: &Option<String>,
-) -> bool {
+) -> SingleMarkerOutcome {
     let mk_style = &cfg.marker_layer_style;
     let opacity = mk_style.opacity.clamp(0.08, 1.0);
     let base_r = 5.5 * mk.size.unwrap_or(1.0).clamp(0.5, 2.6);
-    let is_hovered = mk_style.clickable && pointer.is_some_and(|pt| pt.distance(p) <= base_r + 8.0);
+    let pointer_hit = pointer.is_some_and(|pt| rect.contains(pt) && pt.distance(p) <= base_r + 8.0);
+    let is_hovered = mk_style.clickable && pointer_hit;
     if is_hovered {
         *hovered_marker_id = Some(mk.id.clone());
     }
@@ -1279,7 +1384,348 @@ fn draw_single_marker(
         painter.galley(pill.left_top() + vec2(6.0, 2.5), galley, lbl_col);
     }
 
-    is_hovered && clicked
+    let was_clicked = is_hovered && clicked;
+    let hovered_tooltip = if pointer_hit
+        && let Some(raw_tip) = mk.tooltip.as_deref()
+    {
+        let body = sanitize_overlay_text(raw_tip);
+        (!body.is_empty()).then(|| FloatingOverlayCard {
+            anchor: pointer.unwrap_or(p),
+            title: mk.name.trim().to_owned(),
+            value: mk.value,
+            body,
+        })
+    } else {
+        None
+    };
+    let selected_popup = if (is_selected || was_clicked)
+        && let Some(raw_popup) = mk.popup_content.as_deref()
+    {
+        let body = sanitize_overlay_text(raw_popup);
+        (!body.is_empty()).then(|| FloatingOverlayCard {
+            anchor: p,
+            title: mk.name.trim().to_owned(),
+            value: mk.value,
+            body,
+        })
+    } else {
+        None
+    };
+
+    SingleMarkerOutcome {
+        clicked: was_clicked,
+        hovered_tooltip,
+        selected_popup,
+    }
+}
+
+/// Strips simple HTML markup (`<b>`, `<br/>`, `<div>`, entities) so data-bound marker/flyline
+/// tooltips and popups render cleanly as plain multi-line text inside egui cards.
+pub(crate) fn sanitize_overlay_text(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(trimmed.len());
+    let mut rest = trimmed;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after_lt = &rest[lt + 1..];
+        let looks_like_tag = matches!(
+            after_lt.as_bytes().first().copied(),
+            Some(b'a'..=b'z' | b'A'..=b'Z' | b'/' | b'!')
+        );
+        if !looks_like_tag {
+            out.push('<');
+            rest = after_lt;
+            continue;
+        }
+        let Some(gt) = after_lt.find('>') else {
+            out.push_str(&rest[lt..]);
+            rest = "";
+            break;
+        };
+        let tag = after_lt[..gt].trim().to_ascii_lowercase();
+        let tag_name = tag.trim_end_matches('/').trim();
+        if matches!(
+            tag_name,
+            "br" | "/p" | "/div" | "/li" | "/tr" | "/h1" | "/h2" | "/h3" | "/h4" | "/h5" | "/h6"
+        ) || tag_name.starts_with("br ")
+        {
+            out.push('\n');
+        }
+        rest = &after_lt[gt + 1..];
+    }
+    out.push_str(rest);
+
+    let decoded = out
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
+
+    let mut lines: Vec<&str> = Vec::new();
+    for line in decoded.lines() {
+        let l = line.trim();
+        if l.is_empty() {
+            if !lines.is_empty() && !lines.last().is_some_and(|prev| prev.is_empty()) {
+                lines.push("");
+            }
+        } else {
+            lines.push(l);
+        }
+    }
+    while lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    lines.join("\n")
+}
+
+fn format_card_value(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-6 {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.2}")
+    }
+}
+
+fn paint_plotting_tooltip_card(
+    painter: &Painter,
+    rect: Rect,
+    card: &FloatingOverlayCard,
+    is_dark: bool,
+) {
+    if rect.width() < 48.0 || rect.height() < 32.0 || card.body.is_empty() {
+        return;
+    }
+    let pad_x = 10.0_f32;
+    let pad_y = 6.0_f32;
+    let max_text_w = (rect.width() * 0.42).clamp(110.0, 260.0);
+    let title_col = if is_dark {
+        Color32::from_rgb(241, 245, 249)
+    } else {
+        Color32::from_rgb(15, 23, 42)
+    };
+    let val_col = if is_dark {
+        Color32::from_rgb(56, 189, 248)
+    } else {
+        Color32::from_rgb(2, 132, 199)
+    };
+    let body_col = if is_dark {
+        Color32::from_rgb(203, 213, 225)
+    } else {
+        Color32::from_rgb(51, 65, 85)
+    };
+    let bg_col = if is_dark {
+        Color32::from_rgba_unmultiplied(15, 23, 42, 236)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 244)
+    };
+    let border_col = if is_dark {
+        Color32::from_rgba_unmultiplied(56, 189, 248, 200)
+    } else {
+        Color32::from_rgba_unmultiplied(2, 132, 199, 180)
+    };
+
+    let title_galley = (!card.title.is_empty()).then(|| {
+        let label = if card.value.is_some() {
+            format!("{}: ", card.title)
+        } else {
+            card.title.clone()
+        };
+        painter.layout_no_wrap(label, FontId::proportional(11.0), title_col)
+    });
+    let val_galley = card.value.filter(|v| v.is_finite()).map(|v| {
+        painter.layout_no_wrap(format_card_value(v), FontId::proportional(11.0), val_col)
+    });
+    let body_galley = painter.layout(
+        card.body.clone(),
+        FontId::proportional(10.5),
+        body_col,
+        max_text_w,
+    );
+
+    let header_w = title_galley.as_ref().map_or(0.0, |g| g.size().x)
+        + val_galley.as_ref().map_or(0.0, |g| g.size().x);
+    let header_h = title_galley
+        .as_ref()
+        .map_or(0.0, |g| g.size().y)
+        .max(val_galley.as_ref().map_or(0.0, |g| g.size().y));
+    let gap = if header_h > 0.0 { 3.0 } else { 0.0 };
+    let box_size = vec2(
+        header_w.max(body_galley.size().x) + pad_x * 2.0,
+        header_h + gap + body_galley.size().y + pad_y * 2.0,
+    );
+    let min_x = rect.left() + 4.0;
+    let max_x = (rect.right() - box_size.x - 4.0).max(min_x);
+    let min_y = rect.top() + 4.0;
+    let max_y = (rect.bottom() - box_size.y - 4.0).max(min_y);
+    let tip_pos = pos2(
+        (card.anchor.x + 12.0).clamp(min_x, max_x),
+        (card.anchor.y - box_size.y - 10.0).clamp(min_y, max_y),
+    );
+    let box_rect = Rect::from_min_size(tip_pos, box_size);
+    painter.rect_filled(box_rect, 4.0, bg_col);
+    painter.rect_stroke(
+        box_rect,
+        4.0,
+        Stroke::new(1.0, border_col),
+        egui::StrokeKind::Inside,
+    );
+
+    let mut y = box_rect.top() + pad_y;
+    if header_h > 0.0 {
+        let mut x = box_rect.left() + pad_x;
+        if let Some(tg) = title_galley {
+            let tw = tg.size().x;
+            painter.galley(pos2(x, y), tg, title_col);
+            x += tw;
+        }
+        if let Some(vg) = val_galley {
+            painter.galley(pos2(x, y), vg, val_col);
+        }
+        y += header_h + gap;
+    }
+    painter.galley(pos2(box_rect.left() + pad_x, y), body_galley, body_col);
+}
+
+fn paint_marker_popup_card(
+    painter: &Painter,
+    rect: Rect,
+    card: &FloatingOverlayCard,
+    is_dark: bool,
+) {
+    if rect.width() < 64.0 || rect.height() < 48.0 || card.body.is_empty() {
+        return;
+    }
+    let pad_x = 12.0_f32;
+    let pad_y = 8.0_f32;
+    let max_text_w = (rect.width() * 0.46).clamp(132.0, 280.0);
+    let title_col = if is_dark {
+        Color32::from_rgb(248, 250, 252)
+    } else {
+        Color32::from_rgb(15, 23, 42)
+    };
+    let val_col = if is_dark {
+        Color32::from_rgb(250, 204, 21)
+    } else {
+        Color32::from_rgb(217, 119, 6)
+    };
+    let body_col = if is_dark {
+        Color32::from_rgb(226, 232, 240)
+    } else {
+        Color32::from_rgb(30, 41, 59)
+    };
+    let bg_col = if is_dark {
+        Color32::from_rgba_unmultiplied(15, 23, 42, 244)
+    } else {
+        Color32::from_rgba_unmultiplied(255, 255, 255, 248)
+    };
+    let border_col = if is_dark {
+        Color32::from_rgba_unmultiplied(245, 158, 11, 220)
+    } else {
+        Color32::from_rgba_unmultiplied(217, 119, 6, 200)
+    };
+    let divider_col = if is_dark {
+        Color32::from_rgba_unmultiplied(148, 163, 184, 72)
+    } else {
+        Color32::from_rgba_unmultiplied(148, 163, 184, 110)
+    };
+
+    let title_galley = (!card.title.is_empty()).then(|| {
+        painter.layout_no_wrap(card.title.clone(), FontId::proportional(12.0), title_col)
+    });
+    let val_galley = card.value.filter(|v| v.is_finite()).map(|v| {
+        painter.layout_no_wrap(
+            format!("  {}", format_card_value(v)),
+            FontId::proportional(11.0),
+            val_col,
+        )
+    });
+    let body_galley = painter.layout(
+        card.body.clone(),
+        FontId::proportional(11.0),
+        body_col,
+        max_text_w,
+    );
+
+    let header_w = title_galley.as_ref().map_or(0.0, |g| g.size().x)
+        + val_galley.as_ref().map_or(0.0, |g| g.size().x);
+    let header_h = title_galley
+        .as_ref()
+        .map_or(0.0, |g| g.size().y)
+        .max(val_galley.as_ref().map_or(0.0, |g| g.size().y));
+    let divider_gap = if header_h > 0.0 { 9.0 } else { 0.0 };
+    let box_size = vec2(
+        header_w.max(body_galley.size().x).max(96.0) + pad_x * 2.0,
+        header_h + divider_gap + body_galley.size().y + pad_y * 2.0,
+    );
+
+    let min_x = rect.left() + 6.0;
+    let max_x = (rect.right() - box_size.x - 6.0).max(min_x);
+    let min_y = rect.top() + 6.0;
+    let max_y = (rect.bottom() - box_size.y - 6.0).max(min_y);
+    let above_y = card.anchor.y - box_size.y - 26.0;
+    let place_above = above_y >= min_y;
+    let popup_y = if place_above {
+        above_y.clamp(min_y, max_y)
+    } else {
+        (card.anchor.y + 18.0).clamp(min_y, max_y)
+    };
+    let popup_x = (card.anchor.x - box_size.x * 0.5).clamp(min_x, max_x);
+    let box_rect = Rect::from_min_size(pos2(popup_x, popup_y), box_size);
+
+    painter.rect_filled(box_rect, 5.0, bg_col);
+    painter.rect_stroke(
+        box_rect,
+        5.0,
+        Stroke::new(1.2, border_col),
+        egui::StrokeKind::Inside,
+    );
+    let tail_x = card
+        .anchor
+        .x
+        .clamp(box_rect.left() + 10.0, (box_rect.right() - 10.0).max(box_rect.left() + 10.0));
+    if place_above {
+        let tail = vec![
+            pos2(tail_x - 5.0, box_rect.bottom()),
+            pos2(tail_x + 5.0, box_rect.bottom()),
+            pos2(tail_x, (box_rect.bottom() + 6.0).min(rect.bottom() - 2.0)),
+        ];
+        painter.add(Shape::convex_polygon(tail, bg_col, Stroke::new(1.0, border_col)));
+    } else {
+        let tail = vec![
+            pos2(tail_x - 5.0, box_rect.top()),
+            pos2(tail_x + 5.0, box_rect.top()),
+            pos2(tail_x, (box_rect.top() - 6.0).max(rect.top() + 2.0)),
+        ];
+        painter.add(Shape::convex_polygon(tail, bg_col, Stroke::new(1.0, border_col)));
+    }
+
+    let mut y = box_rect.top() + pad_y;
+    if header_h > 0.0 {
+        let mut x = box_rect.left() + pad_x;
+        if let Some(tg) = title_galley {
+            let tw = tg.size().x;
+            painter.galley(pos2(x, y), tg, title_col);
+            x += tw;
+        }
+        if let Some(vg) = val_galley {
+            painter.galley(pos2(x, y), vg, val_col);
+        }
+        let div_y = y + header_h + 4.0;
+        painter.line_segment(
+            [
+                pos2(box_rect.left() + pad_x, div_y),
+                pos2(box_rect.right() - pad_x, div_y),
+            ],
+            Stroke::new(0.8, divider_col),
+        );
+        y += header_h + divider_gap;
+    }
+    painter.galley(pos2(box_rect.left() + pad_x, y), body_galley, body_col);
 }
 
 fn quad_bezier(p0: Pos2, ctrl: Pos2, p2: Pos2, t: f32) -> Pos2 {

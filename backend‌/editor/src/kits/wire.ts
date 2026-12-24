@@ -76,6 +76,7 @@ import {
   resolveKitTextContent,
 } from "./runtime"
 import { defaultKitWeatherSample } from "./weather"
+import { readTopologyConnectorBinding, resolveTopologyFlowBinding } from "@/lib/topologyRuntime"
 
 const MAX_ITEMS = 256
 const MAX_ROWS = 256
@@ -213,6 +214,9 @@ function mapShapeKind(raw: unknown): KitShapeKind {
   if (low.includes("ellipse")) return KitShapeKind.Ellipse
   if (low.includes("lozenge") || low.includes("diamond")) return KitShapeKind.Diamond
   if (low.includes("triangle")) return KitShapeKind.Triangle
+  if (low.includes("trapezoid") || low.includes("ladder")) return KitShapeKind.Trapezoid
+  if (low.includes("parallelogram")) return KitShapeKind.Parallelogram
+  if (low.includes("svg")) return KitShapeKind.Svg
   if (low.includes("line")) return KitShapeKind.Line
   return KitShapeKind.Rect
 }
@@ -338,7 +342,7 @@ function buildFillStyle(
   let gradientStops: KitGradientStopT[] = []
 
   if (bgEnabled && gradient && gradient.colors.length > 1) {
-    gradientAngle = clamp(gradient.angle, -3600, 3600)
+    gradientAngle = gradient.radial ? -9999 : clamp(gradient.angle, -3600, 3600)
     gradientStops = gradient.colors
       .slice(0, MAX_STOPS)
       .map((s) => new KitGradientStopT(packColorUint32(s.color, 0), clamp(s.position, 0, 1)))
@@ -491,18 +495,25 @@ function encodeTableFields(
   pageIndex: number
   pageCount: number
   showPager: boolean
+  sliceStart: number
+  allObjects: Record<string, unknown>[]
 } {
   const rawCols = layer.widgetConfig?.textColumns ?? []
   const rawRows = layer.widgetConfig?.textRows ?? []
   const pd = kitRecord(source.privateData)
   const pdFields = Array.isArray(pd?.fields) ? pd.fields : []
+  const filteredObjs = filteredKitRows(source)
   const columns = (
     rawCols.length > 0
       ? rawCols
-      : pdFields.map((f, idx) => {
-          const rec = kitRecord(f)
-          return kitString(rec?.alias ?? rec?.uid, `列${idx + 1}`)
-        })
+      : pdFields.length > 0
+        ? pdFields.map((f, idx) => {
+            const rec = kitRecord(f)
+            return kitString(rec?.alias ?? rec?.uid, `列${idx + 1}`)
+          })
+        : filteredObjs[0]
+          ? Object.keys(filteredObjs[0]).filter((k) => !k.startsWith("__"))
+          : []
   )
     .slice(0, MAX_COLS)
     .map((c) => boundText(kitString(c)))
@@ -510,7 +521,7 @@ function encodeTableFields(
   const allRowCells =
     rawRows.length > 0
       ? rawRows
-      : filteredKitRows(source).map((r) => columns.map((_, idx) => kitString(Object.values(r)[idx], "")))
+      : filteredObjs.map((r) => columns.map((col, idx) => kitString(r[col] ?? Object.values(r)[idx], "")))
 
   const pageSize = Math.floor(kitNumber(opts["row-count"] ?? opts["page-size"], 0))
   const totalRows = allRowCells.length
@@ -568,6 +579,8 @@ function encodeTableFields(
     pageIndex,
     pageCount,
     showPager: kitBoolean(opts.pagination, pageCount > 1),
+    sliceStart,
+    allObjects: filteredObjs,
   }
 }
 
@@ -877,7 +890,7 @@ export function encodeKitSnapshot(
   let activeStyle: KitButtonStateStyleT | null = null
   let checked = Boolean(layer.kit.selected ?? opts["show-selected"] ?? layer.control?.active)
   const showHover = kitBoolean(opts["show-hover"] ?? opts["tabs-hover-show"] ?? opts["item-hover-enable"], false)
-  const showSelected = kitBoolean(
+  let showSelected = kitBoolean(
     opts["show-select"] ?? opts["show-selected"] ?? opts["show-click"],
     checked || (source.states?.length ?? 0) > 1,
   )
@@ -917,6 +930,10 @@ export function encodeKitSnapshot(
   let flipDigits = false
   let trendDirection = 0
   let shapeKind = KitShapeKind.Rect
+  let shapeSvgPath = ""
+  let shapeLineArrowStart = false
+  let shapeLineArrowEnd = false
+  let shapeAnimKind = 0
   let pageIndex = 0
   let pageCount = 1
   let showPager = false
@@ -959,11 +976,20 @@ export function encodeKitSnapshot(
   switch (kind) {
     case KitKind.Popup: {
       maskColor = packColorUint32(opts["background-mask-color"], 0)
-      text = boundText(kitString(opts.title ?? opts["popup-title"] ?? layer.name, "弹窗的标题"))
-      controlFlags = kitBoolean(opts["close-btn-show"], true) ? 4 : 0
+      const hasExplicitTitle =
+        (typeof opts.title === "string" && opts.title.trim().length > 0) ||
+        (typeof opts["popup-title"] === "string" && opts["popup-title"].trim().length > 0)
+      const hasChildWidgets = Array.isArray(source.widgets) && source.widgets.length > 0
+      text =
+        hasChildWidgets && !hasExplicitTitle
+          ? ""
+          : boundText(kitString(opts.title ?? opts["popup-title"] ?? layer.name, "弹窗的标题"))
+      controlFlags = (kitBoolean(opts["close-btn-show"], true) ? 4 : 0) | (hasChildWidgets ? 8 : 0)
       controlSize = clamp(kitNumber(opts["close-btn-size"], 15), 8, 48)
       controlOffsetX = clamp(kitNumber(opts["close-btn-offsetX"], 12), -200, 200)
       controlOffsetY = clamp(kitNumber(opts["close-btn-offsetY"], 16), -200, 200)
+      tableEvenBg = packColorUint32(opts["close-btn-color"], 0xcbd5e1ff)
+      tableGridColor = packColorUint32(opts["border-color"], 0x1087e499)
       break
     }
 
@@ -1323,17 +1349,45 @@ export function encodeKitSnapshot(
     }
 
     case KitKind.Weather: {
-      const sample = defaultKitWeatherSample(opts)
+      const boundWeatherRow = filteredKitRows(source)[0]
+      const sample = defaultKitWeatherSample(opts, undefined, boundWeatherRow)
       weatherCity = boundText(sample.city)
       weatherCondition = boundText(kitBoolean(opts["weather-name"], true) ? sample.condition : "")
       weatherTemp = boundText(kitBoolean(opts.temperature, true) ? sample.temperature : "")
       weatherWind = boundText(kitBoolean(opts.wind, true) ? sample.wind : "")
       const iconList = kitRecord(opts["icon-list"])
-      const firstIconKey = Array.isArray(iconList?.indexes) ? kitString(iconList.indexes[0]) : ""
-      const firstIconEntry = firstIconKey ? kitRecord(iconList?.[firstIconKey]) : undefined
+      const iconKeys = Array.isArray(iconList?.indexes) ? iconList.indexes.map((k) => kitString(k)) : []
+      let matchedIconEntry: Record<string, unknown> | undefined
+      const matchNeedles = new Set(
+        [sample.condition, sample.conditionKey, sample.iconKey]
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean),
+      )
+      for (const key of iconKeys) {
+        const entry = kitRecord(iconList?.[key])
+        if (!entry) continue
+        const candidates = [
+          key,
+          kitString(entry["weather-name"]),
+          kitString(entry.weather),
+          kitString(entry.condition),
+          kitString(entry.type),
+          kitString(entry.label),
+          kitString(entry.name),
+        ]
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+        if (candidates.some((c) => matchNeedles.has(c))) {
+          matchedIconEntry = entry
+          break
+        }
+      }
+      const fallbackIconKey = iconKeys[0] ?? ""
+      const fallbackIconEntry = fallbackIconKey ? kitRecord(iconList?.[fallbackIconKey]) : undefined
+      const chosenIconEntry = matchedIconEntry ?? fallbackIconEntry
       weatherIconKey =
         registerUrl(
-          opts["weather-icon"] ?? opts["icon-image"] ?? firstIconEntry?.["change-image"] ?? "",
+          opts["weather-icon"] ?? opts["icon-image"] ?? chosenIconEntry?.["change-image"] ?? "",
           mediaUrls,
         ) || boundText(sample.iconKey)
       weatherColumn = kitString(opts["weather-direction"], "row").toLowerCase() === "column"
@@ -1364,6 +1418,50 @@ export function encodeKitSnapshot(
       pageIndex = tbl.pageIndex
       pageCount = tbl.pageCount
       showPager = tbl.showPager
+      let tableActiveRow =
+        typeof layer.kit.activeItemIndex === "number" && Number.isFinite(layer.kit.activeItemIndex)
+          ? Math.trunc(layer.kit.activeItemIndex)
+          : -1
+      if (
+        tableActiveRow < 0 &&
+        layer.widgetConfig?.activeSelectionTransfer &&
+        typeof layer.widgetConfig.activeSelectionTransfer === "object"
+      ) {
+        const selEntries = Object.entries(
+          layer.widgetConfig.activeSelectionTransfer as Record<string, unknown>,
+        ).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "")
+        if (selEntries.length > 0) {
+          if (tbl.allObjects.length > 0) {
+            tableActiveRow = tbl.allObjects.findIndex((row) =>
+              selEntries.some(([k, v]) => {
+                const valStr = String(v)
+                if (Object.prototype.hasOwnProperty.call(row, k)) {
+                  return String(row[k] ?? "") === valStr
+                }
+                return Object.values(row).some((cell) => String(cell ?? "") === valStr)
+              }),
+            )
+          } else if (tableRows.length > 0) {
+            tableActiveRow = tableRows.findIndex((row) =>
+              selEntries.some(([k, v]) => {
+                const valStr = String(v)
+                const ci = tableColumns.indexOf(k)
+                if (ci >= 0) return String(row.cells[ci] ?? "") === valStr
+                return row.cells.some((c) => String(c ?? "") === valStr)
+              }),
+            )
+          }
+        }
+      }
+      const localTableActiveRow = tableActiveRow >= 0 ? tableActiveRow - tbl.sliceStart : -1
+      if (localTableActiveRow >= 0 && localTableActiveRow < tableRows.length) {
+        activeIndex = localTableActiveRow
+        if (layer.widgetConfig?.activeSelectionTransfer) {
+          showSelected = true
+        }
+      } else if (layer.widgetConfig?.activeSelectionTransfer) {
+        showSelected = false
+      }
       const rowCluster = kitRecord(opts["table-row-body-cluster"])
       const firstRowKey = Array.isArray(rowCluster?.indexes) ? kitString(rowCluster.indexes[0]) : ""
       const firstRowStyle = firstRowKey ? kitRecord(rowCluster?.[firstRowKey]) : undefined
@@ -1420,18 +1518,65 @@ export function encodeKitSnapshot(
     }
 
     case KitKind.Graphical: {
-      shapeKind = mapShapeKind(opts.graphicalType)
-      const strokeW = kitNumber(opts.strokeWidth, 10)
+      const selected = kitBoolean(opts["show-select"], false) && Boolean(opts.__dt_selected)
+      shapeKind = mapShapeKind(selected && opts["graphicalType-select"] ? opts["graphicalType-select"] : opts.graphicalType)
+      const strokeW = kitNumber(
+        selected && opts["strokeWidth-select"] !== undefined ? opts["strokeWidth-select"] : opts.strokeWidth,
+        10,
+      )
+      const rawBorderStyle =
+        typeof opts["border-style"] === "string"
+          ? opts["border-style"]
+          : typeof opts.borderStyle === "string"
+            ? opts.borderStyle
+            : opts.dashed === true
+              ? "dashed"
+              : strokeW > 0
+                ? "solid"
+                : "none"
+      const textureUrl =
+        selected && opts["graphicalBackground-select"]
+          ? opts["graphicalBackground-select"]
+          : opts.graphicalTexture ?? (kitBoolean(opts.showBackground, false) ? opts.graphicalBackground : undefined)
       fill = buildFillStyle(
         {
-          bgRaw: opts.graphicalColor ?? "#FFFFFFFF",
-          borderColorRaw: opts.strokeColor ?? "#0075FF",
+          bgRaw: selected && opts["graphicalColor-select"] ? opts["graphicalColor-select"] : (opts.graphicalColor ?? "#FFFFFFFF"),
+          bgImageRaw: textureUrl,
+          borderColorRaw: selected && opts["strokeColor-select"] ? opts["strokeColor-select"] : (opts.strokeColor ?? "#0075FF"),
           borderWidth: strokeW,
-          borderStyle: strokeW > 0 ? "solid" : "none",
+          borderStyle: rawBorderStyle,
           borderRadius: layer.borderRadius ?? 0,
         },
         mediaUrls,
       )
+      shapeSvgPath = boundText(
+        kitString(selected && opts["svgPath-select"] ? opts["svgPath-select"] : opts.svgPath, ""),
+      )
+      shapeLineArrowStart = kitBoolean(opts.arrowStart ?? opts.lineArrowStart, false)
+      shapeLineArrowEnd = kitBoolean(opts.arrowEnd ?? opts.lineArrowEnd, false)
+      if (kitBoolean(opts["animation-displays"], false)) {
+        const animRaw = kitString(opts["animation-type"], "").toLowerCase()
+        if (animRaw.includes("pulse") || animRaw.includes("scale")) shapeAnimKind = 1
+        else if (animRaw.includes("breath")) shapeAnimKind = 2
+        else if (animRaw.includes("flash") || animRaw.includes("blink")) shapeAnimKind = 3
+        else if (animRaw.includes("rotat") || animRaw.includes("spin")) shapeAnimKind = 4
+        else if (animRaw.includes("flow")) shapeAnimKind = 5
+        else shapeAnimKind = 1
+      }
+      if (opts.__dt_topo_conn || layer.widgetConfig?.topologyConnector) {
+        const topoBinding = readTopologyConnectorBinding(layer)
+        if (topoBinding) {
+          const flow = resolveTopologyFlowBinding(layer)
+          if (flow.flowEnabled && flow.flowDirection !== "stopped") {
+            shapeAnimKind = 5
+            animateEnabled = true
+            animationSpeed = clamp(flow.flowSpeed * (flow.flowDirection === "reverse" ? -15 : 15), -360, 360)
+          } else if (topoBinding.flowEnabled === false || flow.flowDirection === "stopped") {
+            animateEnabled = false
+            animationSpeed = 0
+          }
+        }
+      }
       break
     }
 
@@ -1999,6 +2144,36 @@ export function encodeKitSnapshot(
     case KitKind.Timing: {
       const timingUnit = kitString(opts["timing-unit"], "seconds")
       const timingMode = kitString(opts["timing-mode"], "clockwise")
+      const parseDurationSeconds = (raw: unknown): number => {
+        if (typeof raw === "number" && Number.isFinite(raw)) return Math.max(0, raw)
+        if (typeof raw === "string") {
+          const trimmed = raw.trim()
+          if (!trimmed) return 0
+          const parts = trimmed.split(":").map((p) => Number(p))
+          if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+            return Math.max(0, parts[0]! * 3600 + parts[1]! * 60 + parts[2]!)
+          }
+          if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
+            return Math.max(0, parts[0]! * 60 + parts[1]!)
+          }
+          const num = Number(trimmed)
+          if (Number.isFinite(num)) return Math.max(0, num)
+        }
+        return 0
+      }
+      const rawDuration =
+        opts["timing-duration"] ??
+        opts["countdown-seconds"] ??
+        opts["countdown-time"] ??
+        opts["initial-seconds"] ??
+        opts["timing-start"] ??
+        opts.duration
+      const parsedDuration = parseDurationSeconds(rawDuration)
+      const isCountdown = ["anticlockwise", "countdown", "down", "reverse", "倒计时"].includes(
+        timingMode.trim().toLowerCase(),
+      )
+      controlMax = isCountdown ? (parsedDuration > 0 ? parsedDuration : 60) : parsedDuration
+      controlValue = isCountdown ? 0 : Math.max(0, parseDurationSeconds(opts["start-seconds"] ?? 0))
       unit = boundText(timingUnit)
       subtext = boundText(timingMode)
       value = boundText(timingUnit === "seconds" ? "00:00:00" : timingUnit === "minutes" ? "00:00" : "00")
@@ -2049,9 +2224,38 @@ export function encodeKitSnapshot(
       const defSelect = kitString(opts["time-default-select"], "custom")
       const customContent = kitString(opts["time-custom-content"], "选择时间")
       const pad2 = (n: number) => String(n).padStart(2, "0")
+      const applyFormatTokens = (fmt: string, dt: Date) => {
+        const h24 = dt.getHours()
+        const h12 = h24 % 12 || 12
+        return fmt
+          .replace(/YYYY/g, String(dt.getFullYear()))
+          .replace(/MM/g, pad2(dt.getMonth() + 1))
+          .replace(/DD/g, pad2(dt.getDate()))
+          .replace(/HH/g, pad2(h24))
+          .replace(/hh/g, pad2(h12))
+          .replace(/mm/g, pad2(dt.getMinutes()))
+          .replace(/ss/g, pad2(dt.getSeconds()))
+      }
+      const rawDateFmt = kitString(opts["date-format"], "YYYY-MM-DD")
+      const dateFmt =
+        rawDateFmt === "custom"
+          ? kitString(opts["custom-date-format"], "YYYY-MM-DD")
+          : rawDateFmt
+      const rawTimeFmt = kitString(opts["time-format"], "HH:mm")
+      const timeFmt =
+        rawTimeFmt === "custom"
+          ? kitString(opts["custom-time-format"], "HH:mm")
+          : rawTimeFmt
+      const showTime =
+        opts["show-time"] !== false &&
+        kitString(opts["time-select-type"], "").toLowerCase() !== "date"
+      const formattedNow =
+        showTime && timeFmt
+          ? `${applyFormatTokens(dateFmt, nowDate)} ${applyFormatTokens(timeFmt, nowDate)}`.trim()
+          : applyFormatTokens(dateFmt, nowDate)
       text = boundText(
         defSelect === "currentTime"
-          ? `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())} ${pad2(nowDate.getHours())}:${pad2(nowDate.getMinutes())}`
+          ? formattedNow
           : customContent || "选择时间",
       )
       fill = buildFillStyle(
@@ -2371,22 +2575,51 @@ export function encodeKitSnapshot(
     }
 
     case KitKind.TimeSlider: {
-      const dateStr = kitString(opts["selected-date"], "2026-06-18")
+      const pad2 = (n: number) => String(Math.floor(n)).padStart(2, "0")
+      const defaultDateStr = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`
+      const dateStr = kitString(opts["selected-date"], defaultDateStr)
       const startH = clamp(kitNumber(opts["selected-hour"], 0), 0, 23)
       const spanH = clamp(kitNumber(opts["selected-span-hours"], 16), 1, 24)
-      const curMs = kitNumber(opts["current-time"], Date.UTC(2026, 5, 18, 4, 0, 0))
-      const utc8 = new Date(curMs + 8 * 3600_000)
-      const curH = utc8.getUTCHours() + utc8.getUTCMinutes() / 60
+      const hasExplicitCur =
+        opts["current-time"] !== undefined &&
+        opts["current-time"] !== null &&
+        String(opts["current-time"]).trim() !== ""
+      const curDate = hasExplicitCur
+        ? new Date(kitNumber(opts["current-time"], nowDate.getTime()))
+        : nowDate
+      const safeCurDate = Number.isNaN(curDate.getTime()) ? nowDate : curDate
+      const curH = safeCurDate.getHours() + safeCurDate.getMinutes() / 60
       const relH = clamp(curH - startH, 0, spanH)
       controlMin = startH
       controlMax = spanH
       controlValue = startH + relH
       controlRatio = clamp(relH / spanH, 0, 1)
-      const pad2 = (n: number) => String(Math.floor(n)).padStart(2, "0")
       const dispH = Math.floor(controlValue) % 24
       const dispM = Math.floor((controlValue % 1) * 60)
-      subtext = boundText(dateStr)
-      value = boundText(`${dateStr} ${pad2(dispH)}:${pad2(dispM)}`)
+      const dispS = safeCurDate.getSeconds()
+      const formatWithTokens = (fmt: string, ymd: string) => {
+        const [yy = String(nowDate.getFullYear()), mm = pad2(nowDate.getMonth() + 1), dd = pad2(nowDate.getDate())] =
+          ymd.split(/[-/.]/)
+        const h12 = dispH % 12 || 12
+        return fmt
+          .replace(/YYYY/g, yy)
+          .replace(/MM/g, pad2(Number(mm) || 1))
+          .replace(/DD/g, pad2(Number(dd) || 1))
+          .replace(/HH/g, pad2(dispH))
+          .replace(/hh/g, pad2(h12))
+          .replace(/mm/g, pad2(dispM))
+          .replace(/ss/g, pad2(dispS))
+      }
+      const dispDateFmt = kitString(opts["display-date-format"], "YYYY-MM-DD")
+      const dispTimeFmt = kitString(opts["display-time-format"], "HH:mm")
+      const formattedDate =
+        dispDateFmt && dispDateFmt !== "custom" ? formatWithTokens(dispDateFmt, dateStr) : dateStr
+      const formattedTime =
+        dispTimeFmt && dispTimeFmt !== "custom"
+          ? formatWithTokens(dispTimeFmt, dateStr)
+          : `${pad2(dispH)}:${pad2(dispM)}`
+      subtext = boundText(formattedDate)
+      value = boundText(`${formattedDate} ${formattedTime}`)
       unit = boundText(`${spanH}h`)
       checked = kitBoolean(opts.autoplay, false)
       tabHeight = clamp(kitNumber(opts["track-height"], 5), 2, 24)
@@ -2536,12 +2769,23 @@ export function encodeKitSnapshot(
         0,
         Math.max(0, treeRows.length - 1),
       )
+      const collapsedKeys = new Set<string>(
+        layer.kit.collapsedNodeKeys ??
+          (Array.isArray(opts["collapsed-keys"])
+            ? opts["collapsed-keys"].map((k) => String(k))
+            : []),
+      )
       items = treeRows.slice(0, MAX_ITEMS).map((item, idx, all) => {
         const depth = item.depth ?? 0
         const hasChildren = idx + 1 < all.length && (all[idx + 1].depth ?? 0) > depth
+        const nodeKey = `${depth}:${item.label}:${idx}`
+        const isCollapsed =
+          collapsedKeys.has(nodeKey) ||
+          collapsedKeys.has(item.label) ||
+          collapsedKeys.has(String(idx))
         return new KitItemT(
           boundText(item.label),
-          `${depth}|${hasChildren ? 1 : 0}|1`,
+          `${depth}|${hasChildren ? 1 : 0}|${isCollapsed ? 0 : 1}`,
           "",
           idx === activeIndex,
           -1,
@@ -2744,6 +2988,45 @@ export function encodeKitSnapshot(
     }
   }
 
+  // Customizable selection-transfer highlight color for kit controls/tables/lists receiving selection transfer.
+  const hasActiveSelTransfer = Boolean(layer.widgetConfig?.activeSelectionTransfer)
+  const customSelHighlight =
+    hasActiveSelTransfer &&
+    typeof layer.widgetConfig?.selectionHighlightColor === "string" &&
+    layer.widgetConfig.selectionHighlightColor.trim()
+      ? layer.widgetConfig.selectionHighlightColor.trim()
+      : ""
+  const isTableOrListKit = kind === KitKind.Table || kind === KitKind.List
+  if (
+    hasActiveSelTransfer &&
+    kind === KitKind.List &&
+    typeof layer.kit?.activeItemIndex === "number" &&
+    layer.kit.activeItemIndex >= 0
+  ) {
+    showSelected = true
+  }
+  const effectiveSelHighlight =
+    customSelHighlight || (hasActiveSelTransfer && isTableOrListKit && showSelected ? "#38bdf8" : "")
+  if (effectiveSelHighlight) {
+    const packedHighlight = packColorUint32(effectiveSelHighlight, 0x38bdf8ff)
+    if (activeStyle?.fill) {
+      activeStyle.fill.bgColor = packedHighlight
+      activeStyle.fill.borderColor = packedHighlight
+      if (activeStyle.fill.borderWidth <= 0) activeStyle.fill.borderWidth = 1
+    } else {
+      activeStyle = buildStateStyle(
+        {
+          bgRaw: effectiveSelHighlight,
+          bgEnabled: true,
+          borderColorRaw: effectiveSelHighlight,
+          borderWidth: 1,
+        },
+        { fallbackColor: "#ffffff" },
+        mediaUrls,
+      )
+    }
+  }
+
   const snapshotObj = new KitSnapshotT(
     kind,
     designWidth,
@@ -2832,6 +3115,10 @@ export function encodeKitSnapshot(
     calDaysInMonth,
     calToday,
     scene3d,
+    shapeSvgPath,
+    shapeLineArrowStart,
+    shapeLineArrowEnd,
+    shapeAnimKind,
   )
 
   const builder = new flatbuffers.Builder(1024)

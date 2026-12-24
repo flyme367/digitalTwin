@@ -7,6 +7,8 @@ import type { DataSourceDef } from "@/lib/api"
 import {
   CSV_UTF8_ERROR_MESSAGE,
   FILE_COPY_TO_ROOT_NOTE,
+  MAX_UPLOAD_DATA_FILE_BYTES,
+  decodeCsvBytesWithEncoding,
   detectExcelFormat,
   enforceFileCopyPolicy,
   executeDataSource,
@@ -68,46 +70,63 @@ export function FileConnectorForm({
   })
   const [activePreviewIdx, setActivePreviewIdx] = useState(0)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const lastBytesRef = useRef<{ bytes: Uint8Array; filename: string } | null>(null)
 
   const copyPolicy = useMemo(
     () => resolveFileCopyPolicy(kind, "bs", draft.copyToProjectRoot ?? true),
     [kind, draft.copyToProjectRoot],
   )
 
-  const handleFile = async (file: File) => {
+  const csvEncoding = String(draft.config?.encoding ?? "utf-8")
+  const csvDelimiter =
+    typeof draft.config?.delimiter === "string" ? draft.config.delimiter : ","
+  const headerRowEnabled = draft.config?.headerRow !== false
+  const excelSheetName = String(draft.config?.sheetName ?? "")
+
+  const parseBytesWithConfig = async (
+    bytes: Uint8Array,
+    filename: string,
+    configOverrides: Record<string, unknown> = {},
+  ) => {
     setFileError("")
     setUploading(true)
     try {
-      const buffer = await file.arrayBuffer()
-      const bytes = new Uint8Array(buffer)
-      if (bytes.byteLength === 0 && kind !== "csv") {
-        const msg = "文件内容为空，请选择有效数据文件"
-        setFileError(msg)
-        onToast(msg, "error")
-        return
+      const nextCfg: Record<string, unknown> = {
+        ...draft.config,
+        ...configOverrides,
       }
+      const effectiveEncoding = String(nextCfg.encoding ?? "utf-8")
+      const effectiveDelimiter =
+        typeof nextCfg.delimiter === "string" && nextCfg.delimiter.length > 0
+          ? nextCfg.delimiter
+          : ","
 
       if (kind === "csv") {
-        const utf8Check = validateCsvUtf8Bytes(bytes)
-        if (!utf8Check.ok) {
-          setFileError(utf8Check.error)
-          onToast(utf8Check.error, "error")
+        const isGbk = ["gbk", "gb18030", "gb2312", "cp936"].includes(
+          effectiveEncoding.toLowerCase(),
+        )
+        const decodeCheck = isGbk
+          ? decodeCsvBytesWithEncoding(bytes, effectiveEncoding)
+          : validateCsvUtf8Bytes(bytes)
+        if (!decodeCheck.ok) {
+          setFileError(decodeCheck.error)
+          onToast(decodeCheck.error, "error")
           return
         }
       }
 
       const detectedFormat =
-        kind === "excel" ? detectExcelFormat(file.name, bytes) : kind
-
+        kind === "excel" ? detectExcelFormat(filename, bytes) : kind
       const contentBase64 = bytesToBase64(bytes)
       const discoveryCandidate: DataSourceDef = {
         ...draft,
-        filePath: file.name,
+        filePath: filename,
         copyToProjectRoot: true,
         tables: [],
         config: {
-          ...draft.config,
-          filename: file.name,
+          ...nextCfg,
+          delimiter: effectiveDelimiter,
+          filename,
           format: detectedFormat,
           copyToProjectRoot: true,
           contentBytes: bytes,
@@ -122,7 +141,7 @@ export function FileConnectorForm({
         return
       }
 
-      const csvBaseName = file.name.replace(/\.[^.]+$/, "")
+      const csvBaseName = filename.replace(/\.[^.]+$/, "")
       const discoveredTables = result.tables.map((tbl, idx) => ({
         id: tbl.id || generateId("tbl"),
         name:
@@ -138,32 +157,33 @@ export function FileConnectorForm({
         rows: tbl.rows,
       }))
 
-      setSelectedFilename(file.name)
+      setSelectedFilename(filename)
       setPreviewTables(result.tables)
       setActivePreviewIdx(0)
       setDraft((prev) => {
-        const nextConfig: Record<string, unknown> = {
+        const mergedConfig: Record<string, unknown> = {
           ...prev.config,
-          filename: file.name,
+          ...configOverrides,
+          filename,
           format: detectedFormat,
           copyToProjectRoot: true,
           contentBase64,
           cachedData: result.rawPayload,
           lastFetchedAt: result.updatedAt,
         }
-        delete nextConfig.contentBytes
+        delete mergedConfig.contentBytes
         return {
           ...prev,
-          filePath: file.name,
+          filePath: filename,
           copyToProjectRoot: true,
           sampleJson: result.rawText || prev.sampleJson,
           tables: discoveredTables.length > 0 ? discoveredTables : prev.tables,
           lastImportedAt: new Date().toISOString(),
-          config: nextConfig,
+          config: mergedConfig,
         }
       })
       onToast(
-        `已解析 ${file.name}（${result.tables.length} 张表，共 ${result.tables.reduce((s, t) => s + t.rows.length, 0)} 行）`,
+        `已解析 ${filename}（${result.tables.length} 张表，共 ${result.tables.reduce((s, t) => s + t.rows.length, 0)} 行）`,
         "success",
       )
     } catch (err) {
@@ -173,6 +193,44 @@ export function FileConnectorForm({
     } finally {
       setUploading(false)
     }
+  }
+
+  const updateFileConfig = (patch: Record<string, unknown>, triggerReparse = false) => {
+    setDraft((prev) => ({
+      ...prev,
+      config: {
+        ...prev.config,
+        ...patch,
+      },
+    }))
+    if (triggerReparse && lastBytesRef.current) {
+      void parseBytesWithConfig(
+        lastBytesRef.current.bytes,
+        lastBytesRef.current.filename,
+        patch,
+      )
+    }
+  }
+
+  const handleFile = async (file: File) => {
+    setFileError("")
+    if (file.size > MAX_UPLOAD_DATA_FILE_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(2)
+      const msg = `文件超过 10MB 上传限制（当前 ${mb} MB），请拆分文件或改用数据库/API 数据源`
+      setFileError(msg)
+      onToast(msg, "error")
+      return
+    }
+    const buffer = await file.arrayBuffer()
+    const bytes = new Uint8Array(buffer)
+    if (bytes.byteLength === 0 && kind !== "csv") {
+      const msg = "文件内容为空，请选择有效数据文件"
+      setFileError(msg)
+      onToast(msg, "error")
+      return
+    }
+    lastBytesRef.current = { bytes, filename: file.name }
+    await parseBytesWithConfig(bytes, file.name)
   }
 
   const handleDrop = (e: DragEvent<HTMLButtonElement>) => {
@@ -272,9 +330,83 @@ export function FileConnectorForm({
         </button>
 
         {kind === "csv" ? (
-          <p className="text-[11px] text-muted-foreground">
-            提示：CSV 文件必须为 UTF-8 编码（如遇乱码请另存为 CSV UTF-8）
-          </p>
+          <div className="grid grid-cols-1 gap-2 rounded-[2px] border border-border bg-muted/10 p-2.5 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="csv-encoding-select" className="text-[11px]">
+                文件编码
+              </Label>
+              <select
+                id="csv-encoding-select"
+                aria-label="文件编码"
+                value={csvEncoding}
+                onChange={(e) => {
+                  setFileError("")
+                  updateFileConfig({ encoding: e.target.value }, true)
+                }}
+                className="h-7 rounded-[2px] border border-input bg-background px-2 text-xs"
+              >
+                <option value="utf-8">UTF-8（默认）</option>
+                <option value="gbk">GBK / GB18030（Excel 中文 CSV）</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="csv-delimiter-input" className="text-[11px]">
+                分隔符
+              </Label>
+              <Input
+                id="csv-delimiter-input"
+                aria-label="分隔符"
+                value={csvDelimiter}
+                onChange={(e) => updateFileConfig({ delimiter: e.target.value })}
+                onBlur={(e) => {
+                  const nextDelim = e.target.value || ","
+                  updateFileConfig({ delimiter: nextDelim }, true)
+                }}
+                placeholder=","
+                className="h-7 rounded-[2px] font-mono text-xs"
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-1.5 self-end pb-1 text-xs">
+              <input
+                id="csv-header-row"
+                type="checkbox"
+                checked={headerRowEnabled}
+                onChange={(e) => updateFileConfig({ headerRow: e.target.checked }, true)}
+              />
+              首行为表头
+            </label>
+            <p className="col-span-full text-[11px] text-muted-foreground">
+              提示：默认按 UTF-8 解析；若文件为 Excel 默认导出的 GBK/GB18030 编码，请先切换上方「文件编码」后再上传。单文件上限 10MB。
+            </p>
+          </div>
+        ) : null}
+
+        {kind === "excel" ? (
+          <div className="grid grid-cols-1 gap-2 rounded-[2px] border border-border bg-muted/10 p-2.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="excel-sheet-name" className="text-[11px]">
+                指定工作表（留空解析全部 Sheet）
+              </Label>
+              <Input
+                id="excel-sheet-name"
+                aria-label="指定工作表"
+                value={excelSheetName}
+                onChange={(e) => updateFileConfig({ sheetName: e.target.value })}
+                onBlur={(e) => updateFileConfig({ sheetName: e.target.value }, true)}
+                placeholder="例如：Sheet1"
+                className="h-7 rounded-[2px] text-xs"
+              />
+            </div>
+            <label className="flex cursor-pointer items-center gap-1.5 self-end pb-1 text-xs">
+              <input
+                id="excel-header-row"
+                type="checkbox"
+                checked={headerRowEnabled}
+                onChange={(e) => updateFileConfig({ headerRow: e.target.checked }, true)}
+              />
+              首行为表头
+            </label>
+          </div>
         ) : null}
 
         {fileError ? (

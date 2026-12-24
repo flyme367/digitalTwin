@@ -2,7 +2,6 @@
 //! E1 ground shadow suppression, and cutter visibility handling (`F9.2`–`F9.4`, `E1`, `E5`).
 
 use std::{
-    collections::{HashMap, HashSet},
     f32::consts::{PI, TAU},
     hash::{Hash, Hasher},
     marker::PhantomData,
@@ -16,6 +15,7 @@ use bevy::{
     },
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, Meshable, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use digitaltwin_scene::{
@@ -1219,7 +1219,8 @@ fn build_map3d_polygon_mesh_with_holes_and_dem_ref(
     fallback_w: f32,
     fallback_d: f32,
 ) -> Mesh {
-    let valid_polys: Vec<(Vec<[f32; 2]>, Vec<Vec<[f32; 2]>>)> = rings
+    type ValidPolyF32 = (Vec<[f32; 2]>, Vec<Vec<[f32; 2]>>);
+    let valid_polys: Vec<ValidPolyF32> = rings
         .iter()
         .enumerate()
         .filter_map(|(ring_idx, r)| {
@@ -1431,7 +1432,8 @@ fn build_map3d_polygon_mesh_with_holes_and_dem_ref(
                     // For polygons with inner holes, pre-triangulate `(outer, holes)` once with
                     // `earcutr` so any boundary-crossing grid cell can Sutherland-Hodgman clip each
                     // convex triangle cleanly against `[cx0..cx1, cz0..cz1]` with zero cracks.
-                    let base_tris_with_aabb: Vec<([f64; 2], [f64; 2], [f64; 2], [f64; 4])> =
+                    type TriWithAabb = ([f64; 2], [f64; 2], [f64; 2], [f64; 4]);
+                    let base_tris_with_aabb: Vec<TriWithAabb> =
                         if holes_f64.is_empty() {
                             Vec::new()
                         } else {
@@ -3131,7 +3133,8 @@ pub(crate) fn build_map3d_heatmap_mesh_with_lifts_and_dem_ref(
     uv_bounds: Option<[f32; 8]>,
     dem: Option<Map3dDemRef<'_>>,
 ) -> Mesh {
-    let mut valid_rings: Vec<(Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>, f32)> =
+    type ValidRingF64 = (Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>, f32);
+    let mut valid_rings: Vec<ValidRingF64> =
         Vec::with_capacity(rings.len());
     for (idx, r) in rings.iter().enumerate() {
         if r.len() < 3 {
@@ -4853,7 +4856,7 @@ mod tests {
 
     #[test]
     fn primitive_alpha_index_attaches_sort_order_without_mutating_material_depth_bias() {
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         use crate::{
             env::SlotSurfaceModifiers, materials::AlphaIndexSortOrder,

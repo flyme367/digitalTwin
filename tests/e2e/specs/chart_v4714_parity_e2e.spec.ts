@@ -464,7 +464,7 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
 
       // 1. Add Echarts二开基础示例 (深色 -> 其他) and verify code/EchartsDemo1.lua default association
       await selectChartCategory(page, "其他");
-      await addChartByName(page, "Echarts二开基础示例");
+      await addChartByName(page, "ECharts二开基础示例");
       await waitForAnimationFrames(page, 4);
 
       const leftAside = page
@@ -514,7 +514,7 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
         await waitForAnimationFrames(page, 2);
       };
 
-      await selectLayer("Echarts二开基础示例");
+      await selectLayer("ECharts二开基础示例");
       await rightPanel.getByRole("tab", { name: "代码", exact: true }).click();
       await expect(rightPanel).toContainText("code/EchartsDemo1.lua");
 
@@ -535,7 +535,7 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
       await waitForAnimationFrames(page, 4);
 
       // 3. Position all 4 charts cleanly in a 2x2 grid without overlap
-      await placeLayer("Echarts二开基础示例", { x: -460, y: -240, w: 520, h: 360 });
+      await placeLayer("ECharts二开基础示例", { x: -460, y: -240, w: 520, h: 360 });
       await placeLayer("基础3D饼状图", { x: 460, y: -240, w: 520, h: 360 });
       await placeLayer("基础分组柱状图2", { x: -460, y: 240, w: 520, h: 360 });
       await placeLayer("基础饼状图", { x: 460, y: 240, w: 520, h: 360 });
@@ -917,7 +917,8 @@ test.describe("Shanhaibi v4.7.14 Chart Editor 1:1 Parity E2E", () => {
       const boardMenu = page.locator('[role="menu"]').first();
       await expect(boardMenu).toBeVisible();
       const boardMenuItems = await boardMenu.getByRole("menuitem").allInnerTexts();
-      expect(boardMenuItems.map((t) => t.trim())).toEqual(["重命名", "删除"]);
+      expect(boardMenuItems.map((t) => t.trim())).toEqual(["重命名", "复制", "删除"]);
+      await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");

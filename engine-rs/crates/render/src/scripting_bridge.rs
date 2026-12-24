@@ -1,6 +1,8 @@
 //! Bridges decoupled Lua 5.4 [`ScriptCommand`] batches onto [`TwinSurfaceState`] using the
 //! existing O(K) zero-rebuild `patch_3d_nodes` fast path and scene controls.
 
+use bevy::platform::collections::HashSet;
+
 use digitaltwin_scene::{SceneView, TwinSceneDocument};
 use digitaltwin_scripting::{
     AlarmSeverity, LuaScriptSource, NodePatchCommand, NodeSnapshotEntry, ScriptCommand,
@@ -82,6 +84,15 @@ fn resolve_twin_doc_for_slot<'a>(
         .and_then(|layer| layer.twin_scene.as_deref())
         .and_then(|board| board.twin_scene_doc.as_ref())
         .or_else(|| {
+            state.doc.foreboard.as_ref().and_then(|fore| {
+                fore.layers
+                    .iter()
+                    .find(|layer| layer.id == trimmed)
+                    .and_then(|layer| layer.twin_scene.as_deref())
+                    .and_then(|board| board.twin_scene_doc.as_ref())
+            })
+        })
+        .or_else(|| {
             state.doc.backboard.as_ref().and_then(|back| {
                 back.layers
                     .iter()
@@ -93,6 +104,48 @@ fn resolve_twin_doc_for_slot<'a>(
         .or_else(|| state.active_twin_settings())
 }
 
+fn collect_board_twin_docs<'a>(
+    state: &'a TwinSurfaceState,
+    slot_id: &str,
+) -> Vec<&'a TwinSceneDocument> {
+    if !slot_id.trim().is_empty() {
+        return resolve_twin_doc_for_slot(state, slot_id)
+            .into_iter()
+            .collect();
+    }
+    let mut docs: Vec<&'a TwinSceneDocument> = Vec::with_capacity(4);
+    let mut push_doc = |doc: &'a TwinSceneDocument| {
+        if !docs.iter().any(|existing| std::ptr::eq(*existing, doc)) {
+            docs.push(doc);
+        }
+    };
+    for board in [
+        Some(&state.doc.active_board),
+        state.doc.foreboard.as_ref(),
+        state.doc.backboard.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(doc) = board.twin_scene_doc.as_ref() {
+            push_doc(doc);
+        }
+        for layer in &board.layers {
+            if let Some(doc) = layer
+                .twin_scene
+                .as_deref()
+                .and_then(|sub| sub.twin_scene_doc.as_ref())
+            {
+                push_doc(doc);
+            }
+        }
+    }
+    if let Some(doc) = state.active_twin_settings() {
+        push_doc(doc);
+    }
+    docs
+}
+
 fn is_internal_meta_node(node_id: &str) -> bool {
     node_id.is_empty()
         || node_id == "__scene_meta__"
@@ -100,45 +153,55 @@ fn is_internal_meta_node(node_id: &str) -> bool {
         || node_id.starts_with("__cam_meta_")
 }
 
-/// Extracts a flat immutable [`NodeSnapshotEntry`] batch for all user 3D nodes in `slot_id`.
+/// Extracts a flat immutable [`NodeSnapshotEntry`] batch for all user 3D nodes in `slot_id`
+/// (including foreboard/backboard scenes when `slot_id` is empty).
 #[must_use]
 pub fn extract_node_snapshots_for_slot(
     state: &TwinSurfaceState,
     slot_id: &str,
 ) -> Vec<NodeSnapshotEntry> {
-    let Some(doc) = resolve_twin_doc_for_slot(state, slot_id) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(doc.nodes.len());
-    for node in &doc.nodes {
-        if is_internal_meta_node(&node.id) {
-            continue;
+    let docs = collect_board_twin_docs(state, slot_id);
+    let total_nodes: usize = docs.iter().map(|doc| doc.nodes.len()).sum();
+    let mut out = Vec::with_capacity(total_nodes);
+    let mut seen_ids = HashSet::with_capacity(total_nodes);
+    for doc in docs {
+        for node in &doc.nodes {
+            if is_internal_meta_node(&node.id) || !seen_ids.insert(node.id.as_str()) {
+                continue;
+            }
+            out.push(NodeSnapshotEntry {
+                node_id: node.id.clone(),
+                position: node.position,
+                rotation_deg: node.rotation_deg,
+                scale: node.scale,
+                visible: node.visible,
+                opacity: node.opacity,
+            });
         }
-        out.push(NodeSnapshotEntry {
-            node_id: node.id.clone(),
-            position: node.position,
-            rotation_deg: node.rotation_deg,
-            scale: node.scale,
-            visible: node.visible,
-            opacity: node.opacity,
-        });
     }
     out
 }
 
-/// Extracts all Lua 5.4 extension scripts declared on the active 3D scene document.
+/// Extracts all Lua 5.4 extension scripts declared on `slot_id` (and foreboard/backboard
+/// documents when `slot_id` is empty), deduplicated by script ID.
 #[must_use]
 pub fn extract_lua_scripts_from_state(
     state: &TwinSurfaceState,
     slot_id: &str,
 ) -> Vec<LuaScriptSource> {
-    let Some(doc) = resolve_twin_doc_for_slot(state, slot_id) else {
-        return Vec::new();
-    };
-    doc.extensions
-        .iter()
-        .map(LuaScriptSource::from_twin_extension)
-        .collect()
+    let docs = collect_board_twin_docs(state, slot_id);
+    let total_exts: usize = docs.iter().map(|doc| doc.extensions.len()).sum();
+    let mut out = Vec::with_capacity(total_exts);
+    let mut seen_ids = HashSet::with_capacity(total_exts);
+    for doc in docs {
+        for ext in &doc.extensions {
+            if !seen_ids.insert(ext.id.as_str()) {
+                continue;
+            }
+            out.push(LuaScriptSource::from_twin_extension(ext));
+        }
+    }
+    out
 }
 
 fn to_live_patch(patch: &NodePatchCommand) -> NodeLivePatch {
@@ -841,7 +904,7 @@ mod tests {
             intensity: 0.0,
             pulse_hz: 0.0,
         };
-        apply_script_commands_to_surface(&mut state, &[clear_cmd.clone()]);
+        apply_script_commands_to_surface(&mut state, std::slice::from_ref(&clear_cmd));
         let pump_restored = state
             .active_twin_settings()
             .unwrap()
@@ -864,5 +927,213 @@ mod tests {
         apply_script_commands_to_surface(&mut state, &[clear_cmd]);
         assert_eq!(state.scene_revision, rev_after_clear);
         assert!(!state.dirty_draw);
+    }
+
+    #[test]
+    fn extracts_foreboard_and_backboard_lua_scripts_and_nodes_with_dedup() {
+        let make_ext = |id: &str, target: Option<&str>| TwinExtensionScript {
+            id: id.to_owned(),
+            target_node_id: target.map(str::to_owned),
+            name: id.to_owned(),
+            enabled: true,
+            code: "function on_tick() end".to_owned(),
+        };
+        let make_node = |id: &str| TwinSceneNode {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            kind: TwinNodeKind::Primitive,
+            visible: true,
+            ..TwinSceneNode::default()
+        };
+        let doc = CanvasDocument {
+            mode: RenderMode::Preview,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-main".to_owned(),
+                name: "主看板".to_owned(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    nodes: vec![make_node("main_node"), make_node("shared_node")],
+                    extensions: vec![make_ext("ext_main", Some("__board__")), make_ext("ext_dup", None)],
+                    ..TwinSceneDocument::default()
+                }),
+            },
+            foreboard: Some(BoardLayerStack {
+                id: "b-fore".to_owned(),
+                name: "前景看板".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    nodes: vec![make_node("fore_node"), make_node("shared_node")],
+                    extensions: vec![
+                        make_ext("ext_fore", Some("__board__")),
+                        make_ext("ext_dup", None),
+                    ],
+                    ..TwinSceneDocument::default()
+                }),
+            }),
+            backboard: Some(BoardLayerStack {
+                id: "b-back".to_owned(),
+                name: "背景看板".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    nodes: vec![make_node("back_node")],
+                    extensions: vec![make_ext("ext_back", Some("__board__"))],
+                    ..TwinSceneDocument::default()
+                }),
+            }),
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let script_ids: Vec<String> = extract_lua_scripts_from_state(&state, "")
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(script_ids, vec!["ext_main", "ext_dup", "ext_fore", "ext_back"]);
+
+        let node_ids: Vec<String> = extract_node_snapshots_for_slot(&state, "")
+            .into_iter()
+            .map(|n| n.node_id)
+            .collect();
+        assert_eq!(node_ids, vec!["main_node", "shared_node", "fore_node", "back_node"]);
+    }
+
+    #[test]
+    fn extracts_scripts_from_2d_board_and_embedded_overlay_layers() {
+        use digitaltwin_scene::{LayerNode, WidgetCategory, WidgetConfig, WidgetStyle};
+
+        let make_ext = |id: &str| TwinExtensionScript {
+            id: id.to_owned(),
+            target_node_id: Some("__board__".to_owned()),
+            name: id.to_owned(),
+            enabled: true,
+            code: "function on_tick() end".to_owned(),
+        };
+        let make_node = |id: &str| TwinSceneNode {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            kind: TwinNodeKind::Primitive,
+            visible: true,
+            ..TwinSceneNode::default()
+        };
+        let make_embedded_layer = |layer_id: &str, script_id: &str, node_id: &str| LayerNode {
+            id: layer_id.to_owned(),
+            name: layer_id.to_owned(),
+            group_id: None,
+            parent_id: None,
+            category: WidgetCategory::Shape,
+            preset_id: None,
+            center: [0.0, 0.0, 0.0],
+            size: [2.0, 1.0, 1.0],
+            color: [0.2, 0.6, 1.0],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: WidgetConfig::default(),
+            has_chart: false,
+            twin_scene: Some(Box::new(BoardLayerStack {
+                id: format!("slot-{layer_id}"),
+                name: layer_id.to_owned(),
+                view: SceneView::Scene,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    nodes: vec![make_node(node_id)],
+                    extensions: vec![make_ext(script_id)],
+                    ..TwinSceneDocument::default()
+                }),
+            })),
+            node_ext: None,
+        };
+
+        let doc = CanvasDocument {
+            mode: RenderMode::Preview,
+            active_role: ActiveRole::Board,
+            active_board: BoardLayerStack {
+                id: "b-2d".to_owned(),
+                name: "二维主看板".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: Vec::new(),
+                twin_scene_doc: Some(TwinSceneDocument {
+                    extensions: vec![make_ext("ext_2d_board")],
+                    ..TwinSceneDocument::default()
+                }),
+            },
+            foreboard: Some(BoardLayerStack {
+                id: "b-fore".to_owned(),
+                name: "前景看板".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![make_embedded_layer("fore-3d-slot", "ext_fore_embedded", "fore_emb_node")],
+                twin_scene_doc: Some(TwinSceneDocument {
+                    extensions: vec![make_ext("ext_fore_board")],
+                    ..TwinSceneDocument::default()
+                }),
+            }),
+            backboard: Some(BoardLayerStack {
+                id: "b-back".to_owned(),
+                name: "背景看板".to_owned(),
+                view: SceneView::Board,
+                camera: CameraPose::default(),
+                settings: BoardSettings::default(),
+                layers: vec![make_embedded_layer("back-3d-slot", "ext_back_embedded", "back_emb_node")],
+                twin_scene_doc: Some(TwinSceneDocument {
+                    extensions: vec![make_ext("ext_back_board")],
+                    ..TwinSceneDocument::default()
+                }),
+            }),
+            transition: None,
+            selected_ids: Vec::new(),
+            show_grid: false,
+            show_rulers: false,
+            zoom: ZoomMode::Fit,
+            pan_offset: [0.0, 0.0],
+        };
+
+        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let script_ids: Vec<String> = extract_lua_scripts_from_state(&state, "")
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(
+            script_ids,
+            vec![
+                "ext_2d_board",
+                "ext_fore_board",
+                "ext_fore_embedded",
+                "ext_back_board",
+                "ext_back_embedded",
+            ]
+        );
+        let node_ids: Vec<String> = extract_node_snapshots_for_slot(&state, "")
+            .into_iter()
+            .map(|n| n.node_id)
+            .collect();
+        assert_eq!(node_ids, vec!["fore_emb_node", "back_emb_node"]);
+        assert_eq!(
+            extract_lua_scripts_from_state(&state, "fore-3d-slot")
+                .into_iter()
+                .map(|s| s.id)
+                .collect::<Vec<_>>(),
+            vec!["ext_fore_embedded"]
+        );
     }
 }

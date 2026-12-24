@@ -1,14 +1,13 @@
 //! ShanHaiBi `全景天空` (`摄影半球 | v4.7.14`) runtime cubemap/IBL builder, `.dds` decoder,
 //! looping video sky updater, camera-following dome rotation, and sky background pick resolver.
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::{Assets, RenderAssetUsages},
     color::{Color, ColorToComponents},
     ecs::resource::Resource,
     image::Image,
     math::{Quat, Vec3},
+    platform::collections::{HashMap, HashSet},
 };
 use digitaltwin_scene::{
     TwinNodeKind, TwinNodePayload, TwinPropValue, TwinSceneDocument, TwinSceneNode,

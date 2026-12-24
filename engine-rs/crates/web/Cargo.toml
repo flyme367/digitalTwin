@@ -11,6 +11,15 @@ crate-type = ["cdylib", "rlib"]
 default = ["webgpu", "demo", "map2d"]
 demo = []
 map2d = ["dep:digitaltwin-map2d", "digitaltwin-render/map2d", "digitaltwin-widgets/map2d"]
+publish-realtime = [
+    "dep:bytes",
+    "dep:futures-util",
+    "dep:hex",
+    "dep:rustc-hash",
+    "dep:tokio-tungstenite-wasm",
+    "dep:url",
+    "dep:web-transport-wasm",
+]
 webgpu = ["bevy/webgpu", "digitaltwin-render/webgpu", "digitaltwin-charts/webgpu"]
 webgl2 = ["bevy/webgl2", "digitaltwin-render/webgl2", "digitaltwin-charts/webgl2"]
 
@@ -49,18 +58,24 @@ bevy = { workspace = true, features = [
     "jpeg",
     "ktx2",
     "png",
-    "reflect_auto_register",
     "web",
     "webp",
 ] }
 bevy_egui.workspace = true
+bytes = { version = "1", optional = true }
 console_error_panic_hook = "0.1"
 egui.workspace = true
+futures-util = { version = "0.3", optional = true, default-features = false, features = ["std", "sink"] }
+hex = { version = "0.4", optional = true }
 js-sys = "0.3"
+rustc-hash = { workspace = true, optional = true }
 serde_json = "1"
+tokio-tungstenite-wasm = { version = "0.10", optional = true }
+url = { version = "2", optional = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "HtmlImageElement", "HtmlVideoElement", "ImageBitmap", "Location", "Navigator", "OffscreenCanvas", "Window", "Worker"] }
+web-transport-wasm = { version = "0.8", optional = true }
 wgpu = { version = "30.0.2", default-features = false }
 
 [lints]

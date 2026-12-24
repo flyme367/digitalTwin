@@ -1,10 +1,9 @@
 //! 3D Video Projection Fusion (`Projection` frustum + receiver quads & `Plane` mode) (`F12.8`, `P39`).
 
-use std::collections::HashMap;
-
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{AssetId, RenderAssetUsages},
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -49,6 +48,12 @@ pub struct VideoFusionProjector {
     pub depth_bias: f32,
     /// Video / canvas texture URL or `CanvasVideoTextures` key.
     pub video_url: String,
+    /// Configured stream protocol (`mp4`, `hls`, `rtsp`, `flv`, `webrtc`, etc.).
+    pub protocol_type: Option<String>,
+    /// RTSP transport preference (`tcp` or `udp`).
+    pub rtsp_transport: Option<String>,
+    /// Whether H.265/HEVC decoding is enabled for this stream.
+    pub allow_h265: bool,
     /// Alpha opacity `[0.0, 1.0]`.
     pub alpha: f32,
     /// Optional alpha mask URL.
@@ -61,17 +66,234 @@ pub struct VideoFusionProjector {
     pub material: Handle<StandardMaterial>,
 }
 
+#[cfg(test)]
+mod video_fusion_protocol_tests {
+    use super::select_video_fusion_url;
+
+    #[test]
+    fn select_video_fusion_url_honors_protocol_type() {
+        assert_eq!(
+            select_video_fusion_url(
+                Some("hls"),
+                "https://cdn.example.com/a.mp4",
+                Some("https://cdn.example.com/live.m3u8"),
+                Some("rtsp://cam.example.com/s1"),
+            ),
+            "https://cdn.example.com/live.m3u8"
+        );
+        assert_eq!(
+            select_video_fusion_url(
+                Some("rtsp"),
+                "https://cdn.example.com/a.mp4",
+                Some("https://cdn.example.com/live.m3u8"),
+                Some("rtsp://cam.example.com/s1"),
+            ),
+            "rtsp://cam.example.com/s1"
+        );
+        assert_eq!(
+            select_video_fusion_url(
+                Some("mp4"),
+                "https://cdn.example.com/a.mp4",
+                Some("https://cdn.example.com/live.m3u8"),
+                None,
+            ),
+            "https://cdn.example.com/a.mp4"
+        );
+    }
+}
+
+/// Maximum simultaneous video-fusion projectors blended onto a single receiver material (`DEF-TWIN-10`).
+pub const MAX_SIMULTANEOUS_VF_PROJECTORS: usize = 4;
+
+/// Cached CPU-composited alpha-masked video frame for a single projector (`DEF-TWIN-10`).
+#[derive(Debug, Clone)]
+pub struct MaskedVideoCacheEntry {
+    /// Cached `Rgba8UnormSrgb` texture with `alpha_map_url` baked into the alpha channel.
+    pub handle: Handle<Image>,
+    /// Source video image asset ID.
+    pub video_id: AssetId<Image>,
+    /// Source video dynamic RGBA revision at last composite.
+    pub video_rev: u64,
+    /// Source alpha mask image asset ID.
+    pub alpha_id: AssetId<Image>,
+    /// Source alpha mask dynamic RGBA revision at last composite.
+    pub alpha_rev: u64,
+    /// Monotonically increasing revision bumped on every composite write.
+    pub output_rev: u64,
+}
+
+/// Cached 2×2 multi-projector atlas image shared by receivers targeted by `2..=4` projectors (`DEF-TWIN-10`).
+#[derive(Debug, Clone)]
+pub struct MultiVfAtlasEntry {
+    /// Packed 2×2 atlas texture handle.
+    pub handle: Handle<Image>,
+    /// Per-quadrant `(image_id, revision)` signature at last pack.
+    pub slot_sigs: [Option<(AssetId<Image>, u64)>; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    /// Inset UV rectangles `(u_min, v_min, u_scale, v_scale)` for each quadrant.
+    pub uv_rects: [Vec4; MAX_SIMULTANEOUS_VF_PROJECTORS],
+    /// Monotonically increasing revision bumped whenever any quadrant is repacked.
+    pub output_rev: u64,
+}
+
 /// Resource tracking active video-fusion projectors per `(slot, node_id)`.
 #[derive(Resource, Default, Debug)]
 pub struct VideoFusionRegistry {
     /// Active projectors keyed by `(slot, node_id)`.
     pub projectors: HashMap<(usize, String), VideoFusionProjector>,
+    /// Cached alpha-masked textures keyed by `(slot, node_id)`.
+    pub masked_textures: HashMap<(usize, String), MaskedVideoCacheEntry>,
+    /// Cached 2×2 multi-projector atlases keyed by `(slot, sorted_projector_key)`.
+    pub atlas_textures: HashMap<(usize, String), MultiVfAtlasEntry>,
 }
 
 impl VideoFusionRegistry {
-    /// Clears all projectors belonging to `slot`.
+    /// Clears all projectors and cached textures belonging to `slot`.
     pub fn clear_slot(&mut self, slot: usize) {
         self.projectors.retain(|(s, _), _| *s != slot);
+        self.masked_textures.retain(|(s, _), _| *s != slot);
+        self.atlas_textures.retain(|(s, _), _| *s != slot);
+    }
+
+    /// Resolves the effective texture handle and dynamic revision for `(slot, node_id)`.
+    ///
+    /// Prefers the composited `alpha_map_url` masked texture when ready, falling back to
+    /// the raw `video_url` image from [`BinaryAssetHub`].
+    #[must_use]
+    pub fn resolve_projector_texture(
+        &self,
+        slot: usize,
+        node_id: &str,
+        binary_hub: Option<&BinaryAssetHub>,
+    ) -> (Option<Handle<Image>>, u64) {
+        if let Some(masked) = self.masked_textures.get(&(slot, node_id.to_owned())) {
+            return (Some(masked.handle.clone()), masked.output_rev);
+        }
+        let Some(proj) = self.projectors.get(&(slot, node_id.to_owned())) else {
+            return (None, 0);
+        };
+        if proj.video_url.is_empty() {
+            return (None, 0);
+        }
+        let Some(hub) = binary_hub else {
+            return (None, 0);
+        };
+        let Some(tex) = hub.resolve_image(&proj.video_url, false) else {
+            return (None, 0);
+        };
+        let rev = hub.rgba_revision_for_id(tex.id()).unwrap_or(0);
+        (Some(tex), rev)
+    }
+
+    /// Packs `2..=4` overlapping projector textures into a cached 2×2 `Rgba8UnormSrgb` atlas
+    /// so a single receiver material can blend up to 4 simultaneous projectors without exceeding
+    /// the WebGL2 16-sampler budget (`DEF-TWIN-10`).
+    pub fn pack_multi_projector_atlas(
+        &mut self,
+        slot: usize,
+        cache_key: &str,
+        inputs: &[Option<(Handle<Image>, u64)>],
+        images: &mut Assets<Image>,
+    ) -> Option<(Handle<Image>, [Vec4; MAX_SIMULTANEOUS_VF_PROJECTORS], u64)> {
+        const CELL_EDGE: usize = 256;
+        const ATLAS_EDGE: usize = CELL_EDGE * 2;
+        if inputs.is_empty() {
+            return None;
+        }
+        let mut sigs: [Option<(AssetId<Image>, u64)>; MAX_SIMULTANEOUS_VF_PROJECTORS] =
+            [None; MAX_SIMULTANEOUS_VF_PROJECTORS];
+        let mut has_any = false;
+        for (i, item) in inputs.iter().take(MAX_SIMULTANEOUS_VF_PROJECTORS).enumerate() {
+            if let Some((h, rev)) = item {
+                sigs[i] = Some((h.id(), *rev));
+                has_any = true;
+            }
+        }
+        if !has_any {
+            return None;
+        }
+        let half_texel = 0.5_f32 / ATLAS_EDGE as f32;
+        let cell_span = 0.5_f32 - half_texel * 2.0;
+        let uv_rects = [
+            Vec4::new(half_texel, half_texel, cell_span, cell_span),
+            Vec4::new(0.5 + half_texel, half_texel, cell_span, cell_span),
+            Vec4::new(half_texel, 0.5 + half_texel, cell_span, cell_span),
+            Vec4::new(0.5 + half_texel, 0.5 + half_texel, cell_span, cell_span),
+        ];
+
+        let map_key = (slot, cache_key.to_owned());
+        if let Some(entry) = self.atlas_textures.get(&map_key)
+            && entry.slot_sigs == sigs
+            && images.contains(entry.handle.id())
+        {
+            return Some((entry.handle.clone(), entry.uv_rects, entry.output_rev));
+        }
+
+        let mut rgba = vec![0_u8; ATLAS_EDGE * ATLAS_EDGE * 4];
+        for (idx, item) in inputs.iter().take(MAX_SIMULTANEOUS_VF_PROJECTORS).enumerate() {
+            let Some((handle, _)) = item else {
+                continue;
+            };
+            let Some(src) = images.get(handle) else {
+                continue;
+            };
+            let sw = src.texture_descriptor.size.width as usize;
+            let sh = src.texture_descriptor.size.height as usize;
+            let Some(src_data) = src.data.as_deref() else {
+                continue;
+            };
+            if sw == 0 || sh == 0 || src_data.len() < sw.saturating_mul(sh).saturating_mul(4) {
+                continue;
+            }
+            let ox = (idx % 2) * CELL_EDGE;
+            let oy = (idx / 2) * CELL_EDGE;
+            for cy in 0..CELL_EDGE {
+                let sy = ((cy as f64 + 0.5) * (sh as f64 / CELL_EDGE as f64))
+                    .floor()
+                    .clamp(0.0, (sh - 1) as f64) as usize;
+                for cx in 0..CELL_EDGE {
+                    let sx = ((cx as f64 + 0.5) * (sw as f64 / CELL_EDGE as f64))
+                        .floor()
+                        .clamp(0.0, (sw - 1) as f64) as usize;
+                    let s_off = (sy * sw + sx) * 4;
+                    let d_off = ((oy + cy) * ATLAS_EDGE + (ox + cx)) * 4;
+                    rgba[d_off..d_off + 4].copy_from_slice(&src_data[s_off..s_off + 4]);
+                }
+            }
+        }
+
+        let atlas_img = Image::new(
+            Extent3d {
+                width: ATLAS_EDGE as u32,
+                height: ATLAS_EDGE as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            rgba,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
+        );
+
+        if let Some(entry) = self.atlas_textures.get_mut(&map_key)
+            && let Some(mut dst) = images.get_mut(&entry.handle)
+        {
+            *dst = atlas_img;
+            entry.slot_sigs = sigs;
+            entry.uv_rects = uv_rects;
+            entry.output_rev = entry.output_rev.wrapping_add(1).max(1);
+            return Some((entry.handle.clone(), entry.uv_rects, entry.output_rev));
+        }
+
+        let handle = images.add(atlas_img);
+        self.atlas_textures.insert(
+            map_key,
+            MultiVfAtlasEntry {
+                handle: handle.clone(),
+                slot_sigs: sigs,
+                uv_rects,
+                output_rev: 1,
+            },
+        );
+        Some((handle, uv_rects, 1))
     }
 }
 
@@ -80,6 +302,48 @@ impl VideoFusionRegistry {
 pub struct PendingVideoFusionReg {
     /// Projector descriptor to insert into [`VideoFusionRegistry`].
     pub projector: VideoFusionProjector,
+}
+
+fn select_video_fusion_url(
+    protocol_type: Option<&str>,
+    video_url: &str,
+    hls_url: Option<&str>,
+    rtsp_url: Option<&str>,
+) -> String {
+    let proto = protocol_type
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let video = video_url.trim();
+    let hls = hls_url.map(str::trim).filter(|s| !s.is_empty());
+    let rtsp = rtsp_url.map(str::trim).filter(|s| !s.is_empty());
+    match proto.as_str() {
+        "hls" | "m3u8" => hls
+            .or_else(|| (!video.is_empty()).then_some(video))
+            .or(rtsp)
+            .unwrap_or_default()
+            .to_owned(),
+        "flv" | "http-flv" => (!video.is_empty())
+            .then_some(video)
+            .or(hls)
+            .or(rtsp)
+            .unwrap_or_default()
+            .to_owned(),
+        "rtsp" | "rtmp" | "webrtc" => rtsp
+            .or(hls)
+            .or_else(|| (!video.is_empty()).then_some(video))
+            .unwrap_or_default()
+            .to_owned(),
+        _ => {
+            if !video.is_empty() {
+                video.to_owned()
+            } else if let Some(h) = hls {
+                h.to_owned()
+            } else {
+                rtsp.unwrap_or_default().to_owned()
+            }
+        }
+    }
 }
 
 fn node_explicit_receive_video_fusion(node: &TwinSceneNode) -> Option<bool> {
@@ -448,6 +712,9 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         camera_pose,
         payload_hls_url,
         payload_rtsp_url,
+        payload_protocol_type,
+        payload_rtsp_transport,
+        payload_allow_h265,
         payload_plane_distance,
         _payload_back_face_culling,
     ) = match &ctx.node.payload {
@@ -463,11 +730,11 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             alpha,
             alpha_map_url,
             camera_pose,
-            protocol_type: _,
+            protocol_type,
             hls_url,
             rtsp_url,
-            rtsp_transport: _,
-            allow_h265: _,
+            rtsp_transport,
+            allow_h265,
             plane_distance,
             back_face_culling,
         }) => (
@@ -484,6 +751,9 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             *camera_pose,
             hls_url.clone(),
             rtsp_url.clone(),
+            protocol_type.clone(),
+            rtsp_transport.clone(),
+            *allow_h265,
             *plane_distance,
             *back_face_culling,
         ),
@@ -522,6 +792,10 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 fallback_pose,
                 prop_str(ctx.node, &["hlsUrl", "video-hls-address"]).map(str::to_owned),
                 prop_str(ctx.node, &["rtspUrl", "video-rtsp-address"]).map(str::to_owned),
+                prop_str(ctx.node, &["protocolType", "protocol-type", "protocal-type"])
+                    .map(str::to_owned),
+                prop_str(ctx.node, &["rtspTransport", "rtsp-transport"]).map(str::to_owned),
+                prop_bool(ctx.node, &["allowH265", "allow-h265"], false),
                 prop_f32(ctx.node, &["planeDistance", "plane-distance"], 10.0),
                 prop_bool(ctx.node, &["backFaceCulling"], true),
             )
@@ -536,13 +810,12 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
         chinese_comma_fields,
     );
 
-    let effective_video_url = if !video_url.trim().is_empty() {
-        video_url
-    } else if let Some(h) = payload_hls_url.filter(|s| !s.trim().is_empty()) {
-        h
-    } else {
-        payload_rtsp_url.unwrap_or_default()
-    };
+    let effective_video_url = select_video_fusion_url(
+        payload_protocol_type.as_deref(),
+        &video_url,
+        payload_hls_url.as_deref(),
+        payload_rtsp_url.as_deref(),
+    );
     let safe_fov = finite_clamp(fov, 45.0, 5.0, 165.0);
     let safe_near = finite_clamp(near, 0.5, 0.05, 500.0);
     let safe_far = finite_clamp(far, safe_near + 10.0, safe_near + 0.5, 50_000.0);
@@ -787,6 +1060,9 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
             far: safe_far,
             depth_bias: safe_depth_bias,
             video_url,
+            protocol_type: payload_protocol_type,
+            rtsp_transport: payload_rtsp_transport,
+            allow_h265: payload_allow_h265,
             alpha: eff_alpha,
             alpha_map_url,
             camera_pose: resolved_camera_pose,
@@ -816,15 +1092,78 @@ pub fn sync_video_fusion_textures(
     let Some(mats) = materials.as_deref_mut() else {
         return;
     };
-    for proj in registry.projectors.values() {
+    let proj_keys: Vec<(usize, String)> = registry.projectors.keys().cloned().collect();
+    for key in proj_keys {
+        let Some(proj) = registry.projectors.get(&key).cloned() else {
+            continue;
+        };
         if let Some(hub) = binary_hub.as_deref()
             && !proj.video_url.is_empty()
-            && let Some(tex) = hub.resolve_image(&proj.video_url, false)
+            && let Some(video_tex) = hub.resolve_image(&proj.video_url, false)
         {
-            if let Some(mut mat) = mats.get_mut(&proj.material)
-                && mat.base_color_texture.as_ref().map(Handle::id) != Some(tex.id())
+            let mut effective_tex = video_tex.clone();
+            if let Some(alpha_url) = proj
+                .alpha_map_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                && let Some(alpha_tex) = hub
+                    .resolve_image(alpha_url, true)
+                    .or_else(|| hub.resolve_image(alpha_url, false))
+                && let Some(imgs) = images.as_deref_mut()
             {
-                mat.base_color_texture = Some(tex);
+                let video_rev = hub.rgba_revision_for_id(video_tex.id()).unwrap_or(0);
+                let alpha_rev = hub.rgba_revision_for_id(alpha_tex.id()).unwrap_or(0);
+                let cache_valid = registry.masked_textures.get(&key).is_some_and(|entry| {
+                    entry.video_id == video_tex.id()
+                        && entry.video_rev == video_rev
+                        && entry.alpha_id == alpha_tex.id()
+                        && entry.alpha_rev == alpha_rev
+                        && imgs.contains(entry.handle.id())
+                });
+                if cache_valid {
+                    if let Some(entry) = registry.masked_textures.get(&key) {
+                        effective_tex = entry.handle.clone();
+                    }
+                } else if let (Some(v_img), Some(a_img)) =
+                    (imgs.get(&video_tex), imgs.get(&alpha_tex))
+                    && let Some(composited) =
+                        super::composite_alpha_mask_image(Some(v_img), a_img)
+                {
+                    if let Some(entry) = registry.masked_textures.get_mut(&key)
+                        && let Some(mut dst) = imgs.get_mut(&entry.handle)
+                    {
+                        *dst = composited;
+                        entry.video_id = video_tex.id();
+                        entry.video_rev = video_rev;
+                        entry.alpha_id = alpha_tex.id();
+                        entry.alpha_rev = alpha_rev;
+                        entry.output_rev = entry.output_rev.wrapping_add(1).max(1);
+                        effective_tex = entry.handle.clone();
+                    } else {
+                        let handle = imgs.add(composited);
+                        registry.masked_textures.insert(
+                            key.clone(),
+                            MaskedVideoCacheEntry {
+                                handle: handle.clone(),
+                                video_id: video_tex.id(),
+                                video_rev,
+                                alpha_id: alpha_tex.id(),
+                                alpha_rev,
+                                output_rev: 1,
+                            },
+                        );
+                        effective_tex = handle;
+                    }
+                }
+            } else {
+                registry.masked_textures.remove(&key);
+            }
+
+            if let Some(mut mat) = mats.get_mut(&proj.material)
+                && mat.base_color_texture.as_ref().map(Handle::id) != Some(effective_tex.id())
+            {
+                mat.base_color_texture = Some(effective_tex);
                 mat.base_color = Color::srgba(1.0, 1.0, 1.0, proj.alpha);
                 mat.emissive = LinearRgba::BLACK;
             }
@@ -1249,5 +1588,86 @@ mod tests {
             0,
             "fusionEnabled=false + showFrustum=false spawns zero projected quads or helpers"
         );
+    }
+
+    #[test]
+    fn def_twin_10_22_video_fusion_alpha_mask_multi_projector_atlas_and_flv() {
+        // 1. select_video_fusion_url selects HTTP-FLV (.flv) streams when protocol == "flv" or "http-flv"
+        assert_eq!(
+            select_video_fusion_url(
+                Some("http-flv"),
+                "https://live.example.com/cam01.flv",
+                None,
+                None
+            ),
+            "https://live.example.com/cam01.flv"
+        );
+
+        // 2. pack_multi_projector_atlas packs 4 distinct colored textures into a 512x512 2x2 atlas
+        let mut images = Assets::<Image>::default();
+        let make_solid = |rgba: [u8; 4], images: &mut Assets<Image>| -> Handle<Image> {
+            images.add(Image::new_fill(
+                bevy::render::render_resource::Extent3d {
+                    width: 4,
+                    height: 4,
+                    depth_or_array_layers: 1,
+                },
+                bevy::render::render_resource::TextureDimension::D2,
+                &rgba,
+                bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+                bevy::asset::RenderAssetUsages::MAIN_WORLD,
+            ))
+        };
+        let h_red = make_solid([255, 0, 0, 255], &mut images);
+        let h_green = make_solid([0, 255, 0, 255], &mut images);
+        let h_blue = make_solid([0, 0, 255, 255], &mut images);
+        let h_yellow = make_solid([255, 255, 0, 255], &mut images);
+
+        let mut reg = VideoFusionRegistry::default();
+        let (atlas_h, uv_rects, rev1) = reg
+            .pack_multi_projector_atlas(
+                0,
+                "mat-1",
+                &[
+                    Some((h_red.clone(), 1)),
+                    Some((h_green.clone(), 1)),
+                    Some((h_blue.clone(), 1)),
+                    Some((h_yellow.clone(), 1)),
+                ],
+                &mut images,
+            )
+            .expect("2x2 atlas must pack");
+        let atlas = images.get(&atlas_h).expect("atlas image");
+        assert_eq!(atlas.texture_descriptor.size.width, 512);
+        assert_eq!(atlas.texture_descriptor.size.height, 512);
+        let data = atlas.data.as_deref().expect("atlas RGBA");
+        // Sample center of each quadrant: (128,128)=Red, (384,128)=Green, (128,384)=Blue, (384,384)=Yellow
+        let px = |x: usize, y: usize| -> [u8; 4] {
+            let off = (y * 512 + x) * 4;
+            [data[off], data[off + 1], data[off + 2], data[off + 3]]
+        };
+        assert_eq!(px(128, 128), [255, 0, 0, 255]);
+        assert_eq!(px(384, 128), [0, 255, 0, 255]);
+        assert_eq!(px(128, 384), [0, 0, 255, 255]);
+        assert_eq!(px(384, 384), [255, 255, 0, 255]);
+        // Half-texel inset keeps all 4 UV sub-rects strictly inside their quadrant
+        assert!(uv_rects[0].x > 0.0 && uv_rects[0].x + uv_rects[0].z < 0.5);
+        assert!(uv_rects[3].x > 0.5 && uv_rects[3].y > 0.5);
+
+        // Cache hit returns identical revision without repacking
+        let (_, _, rev2) = reg
+            .pack_multi_projector_atlas(
+                0,
+                "mat-1",
+                &[
+                    Some((h_red, 1)),
+                    Some((h_green, 1)),
+                    Some((h_blue, 1)),
+                    Some((h_yellow, 1)),
+                ],
+                &mut images,
+            )
+            .expect("cached atlas");
+        assert_eq!(rev1, rev2);
     }
 }

@@ -102,8 +102,40 @@ carouselIntervalSec():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 3.0;
 }
 
+backgroundNinePatchEnabled():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+backgroundNinePatchTop():number {
+  const offset = this.bb!.__offset(this.bb_pos, 34);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+backgroundNinePatchRight():number {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+backgroundNinePatchBottom():number {
+  const offset = this.bb!.__offset(this.bb_pos, 38);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+backgroundNinePatchLeft():number {
+  const offset = this.bb!.__offset(this.bb_pos, 40);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+backgroundGradientCss():string|null
+backgroundGradientCss(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+backgroundGradientCss(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 42);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startBoardSettings(builder:flatbuffers.Builder) {
-  builder.startObject(14);
+  builder.startObject(20);
 }
 
 static addWidthPx(builder:flatbuffers.Builder, widthPx:number) {
@@ -162,6 +194,30 @@ static addCarouselIntervalSec(builder:flatbuffers.Builder, carouselIntervalSec:n
   builder.addFieldFloat32(13, carouselIntervalSec, 3.0);
 }
 
+static addBackgroundNinePatchEnabled(builder:flatbuffers.Builder, backgroundNinePatchEnabled:boolean) {
+  builder.addFieldInt8(14, +backgroundNinePatchEnabled, +false);
+}
+
+static addBackgroundNinePatchTop(builder:flatbuffers.Builder, backgroundNinePatchTop:number) {
+  builder.addFieldFloat32(15, backgroundNinePatchTop, 0.0);
+}
+
+static addBackgroundNinePatchRight(builder:flatbuffers.Builder, backgroundNinePatchRight:number) {
+  builder.addFieldFloat32(16, backgroundNinePatchRight, 0.0);
+}
+
+static addBackgroundNinePatchBottom(builder:flatbuffers.Builder, backgroundNinePatchBottom:number) {
+  builder.addFieldFloat32(17, backgroundNinePatchBottom, 0.0);
+}
+
+static addBackgroundNinePatchLeft(builder:flatbuffers.Builder, backgroundNinePatchLeft:number) {
+  builder.addFieldFloat32(18, backgroundNinePatchLeft, 0.0);
+}
+
+static addBackgroundGradientCss(builder:flatbuffers.Builder, backgroundGradientCssOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(19, backgroundGradientCssOffset, 0);
+}
+
 static endBoardSettings(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -183,7 +239,13 @@ unpack(): BoardSettingsT {
     this.carouselEnabled(),
     this.carouselAnimation(),
     this.carouselDurationSec(),
-    this.carouselIntervalSec()
+    this.carouselIntervalSec(),
+    this.backgroundNinePatchEnabled(),
+    this.backgroundNinePatchTop(),
+    this.backgroundNinePatchRight(),
+    this.backgroundNinePatchBottom(),
+    this.backgroundNinePatchLeft(),
+    this.backgroundGradientCss()
   );
 }
 
@@ -203,6 +265,12 @@ unpackTo(_o: BoardSettingsT): void {
   _o.carouselAnimation = this.carouselAnimation();
   _o.carouselDurationSec = this.carouselDurationSec();
   _o.carouselIntervalSec = this.carouselIntervalSec();
+  _o.backgroundNinePatchEnabled = this.backgroundNinePatchEnabled();
+  _o.backgroundNinePatchTop = this.backgroundNinePatchTop();
+  _o.backgroundNinePatchRight = this.backgroundNinePatchRight();
+  _o.backgroundNinePatchBottom = this.backgroundNinePatchBottom();
+  _o.backgroundNinePatchLeft = this.backgroundNinePatchLeft();
+  _o.backgroundGradientCss = this.backgroundGradientCss();
 }
 }
 
@@ -221,12 +289,19 @@ constructor(
   public carouselEnabled: boolean = false,
   public carouselAnimation: CarouselAnimation = CarouselAnimation.None,
   public carouselDurationSec: number = 1.0,
-  public carouselIntervalSec: number = 3.0
+  public carouselIntervalSec: number = 3.0,
+  public backgroundNinePatchEnabled: boolean = false,
+  public backgroundNinePatchTop: number = 0.0,
+  public backgroundNinePatchRight: number = 0.0,
+  public backgroundNinePatchBottom: number = 0.0,
+  public backgroundNinePatchLeft: number = 0.0,
+  public backgroundGradientCss: string|Uint8Array|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const backgroundMediaKey = (this.backgroundMediaKey !== null ? builder.createString(this.backgroundMediaKey!) : 0);
+  const backgroundGradientCss = (this.backgroundGradientCss !== null ? builder.createString(this.backgroundGradientCss!) : 0);
 
   BoardSettings.startBoardSettings(builder);
   BoardSettings.addWidthPx(builder, this.widthPx);
@@ -243,6 +318,12 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   BoardSettings.addCarouselAnimation(builder, this.carouselAnimation);
   BoardSettings.addCarouselDurationSec(builder, this.carouselDurationSec);
   BoardSettings.addCarouselIntervalSec(builder, this.carouselIntervalSec);
+  BoardSettings.addBackgroundNinePatchEnabled(builder, this.backgroundNinePatchEnabled);
+  BoardSettings.addBackgroundNinePatchTop(builder, this.backgroundNinePatchTop);
+  BoardSettings.addBackgroundNinePatchRight(builder, this.backgroundNinePatchRight);
+  BoardSettings.addBackgroundNinePatchBottom(builder, this.backgroundNinePatchBottom);
+  BoardSettings.addBackgroundNinePatchLeft(builder, this.backgroundNinePatchLeft);
+  BoardSettings.addBackgroundGradientCss(builder, backgroundGradientCss);
 
   return BoardSettings.endBoardSettings(builder);
 }

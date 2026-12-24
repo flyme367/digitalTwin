@@ -931,7 +931,7 @@ impl<'a> PdfButtonFont<'a> {
     // Safety:
     // Created from valid Table for this object
     // which contains a valid value in this slot
-    unsafe { self._tab.get::<f32>(PdfButtonFont::VT_SIZE, Some(14.0)).unwrap()}
+    unsafe { self._tab.get::<f32>(PdfButtonFont::VT_SIZE, Some(30.0)).unwrap()}
   }
   /// 0xRRGGBBAA.
   #[inline]
@@ -1002,7 +1002,7 @@ impl<'a> Default for PdfButtonFontArgs<'a> {
   fn default() -> Self {
     PdfButtonFontArgs {
       family: None,
-      size: 14.0,
+      size: 30.0,
       color: 4294967295,
       bold: false,
       italic: false,
@@ -1023,7 +1023,7 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> PdfButtonFontBuilder<'a, 'b, 
   }
   #[inline]
   pub fn add_size(&mut self, size: f32) {
-    self.fbb_.push_slot::<f32>(PdfButtonFont::VT_SIZE, size, 14.0);
+    self.fbb_.push_slot::<f32>(PdfButtonFont::VT_SIZE, size, 30.0);
   }
   #[inline]
   pub fn add_color(&mut self, color: u32) {
@@ -1154,6 +1154,13 @@ impl<'a> MediaSnapshot<'a> {
   pub const VT_BACKGROUND_BLUR: ::flatbuffers::VOffsetT = 128;
   pub const VT_RESPONSIVE_X: ::flatbuffers::VOffsetT = 130;
   pub const VT_RESPONSIVE_Y: ::flatbuffers::VOffsetT = 132;
+  pub const VT_SHOW_BORDER: ::flatbuffers::VOffsetT = 134;
+  pub const VT_SHOW_BACKGROUND: ::flatbuffers::VOffsetT = 136;
+  pub const VT_USE_NINE_PATCH: ::flatbuffers::VOffsetT = 138;
+  pub const VT_NINE_PATCH_TOP: ::flatbuffers::VOffsetT = 140;
+  pub const VT_NINE_PATCH_RIGHT: ::flatbuffers::VOffsetT = 142;
+  pub const VT_NINE_PATCH_BOTTOM: ::flatbuffers::VOffsetT = 144;
+  pub const VT_NINE_PATCH_LEFT: ::flatbuffers::VOffsetT = 146;
 
   #[inline]
   pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -1165,6 +1172,10 @@ impl<'a> MediaSnapshot<'a> {
     args: &'args MediaSnapshotArgs<'args>
   ) -> ::flatbuffers::WIPOffset<MediaSnapshot<'bldr>> {
     let mut builder = MediaSnapshotBuilder::new(_fbb);
+    builder.add_nine_patch_left(args.nine_patch_left);
+    builder.add_nine_patch_bottom(args.nine_patch_bottom);
+    builder.add_nine_patch_right(args.nine_patch_right);
+    builder.add_nine_patch_top(args.nine_patch_top);
     builder.add_background_blur(args.background_blur);
     if let Some(x) = args.background_url { builder.add_background_url(x); }
     if let Some(x) = args.button_font { builder.add_button_font(x); }
@@ -1195,6 +1206,9 @@ impl<'a> MediaSnapshot<'a> {
     if let Some(x) = args.post_process { builder.add_post_process(x); }
     if let Some(x) = args.selected_url { builder.add_selected_url(x); }
     if let Some(x) = args.src_urls { builder.add_src_urls(x); }
+    builder.add_use_nine_patch(args.use_nine_patch);
+    builder.add_show_background(args.show_background);
+    builder.add_show_border(args.show_border);
     builder.add_responsive_y(args.responsive_y);
     builder.add_responsive_x(args.responsive_x);
     builder.add_background_fit(args.background_fit);
@@ -1704,6 +1718,55 @@ impl<'a> MediaSnapshot<'a> {
     // which contains a valid value in this slot
     unsafe { self._tab.get::<u8>(MediaSnapshot::VT_RESPONSIVE_Y, Some(0)).unwrap()}
   }
+  #[inline]
+  pub fn show_border(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(MediaSnapshot::VT_SHOW_BORDER, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn show_background(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(MediaSnapshot::VT_SHOW_BACKGROUND, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn use_nine_patch(&self) -> bool {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<bool>(MediaSnapshot::VT_USE_NINE_PATCH, Some(false)).unwrap()}
+  }
+  #[inline]
+  pub fn nine_patch_top(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(MediaSnapshot::VT_NINE_PATCH_TOP, Some(10.0)).unwrap()}
+  }
+  #[inline]
+  pub fn nine_patch_right(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(MediaSnapshot::VT_NINE_PATCH_RIGHT, Some(10.0)).unwrap()}
+  }
+  #[inline]
+  pub fn nine_patch_bottom(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(MediaSnapshot::VT_NINE_PATCH_BOTTOM, Some(10.0)).unwrap()}
+  }
+  #[inline]
+  pub fn nine_patch_left(&self) -> f32 {
+    // Safety:
+    // Created from valid Table for this object
+    // which contains a valid value in this slot
+    unsafe { self._tab.get::<f32>(MediaSnapshot::VT_NINE_PATCH_LEFT, Some(10.0)).unwrap()}
+  }
 }
 
 impl ::flatbuffers::Verifiable for MediaSnapshot<'_> {
@@ -1777,6 +1840,13 @@ impl ::flatbuffers::Verifiable for MediaSnapshot<'_> {
      .visit_field::<f32>("background_blur", Self::VT_BACKGROUND_BLUR, false)?
      .visit_field::<u8>("responsive_x", Self::VT_RESPONSIVE_X, false)?
      .visit_field::<u8>("responsive_y", Self::VT_RESPONSIVE_Y, false)?
+     .visit_field::<bool>("show_border", Self::VT_SHOW_BORDER, false)?
+     .visit_field::<bool>("show_background", Self::VT_SHOW_BACKGROUND, false)?
+     .visit_field::<bool>("use_nine_patch", Self::VT_USE_NINE_PATCH, false)?
+     .visit_field::<f32>("nine_patch_top", Self::VT_NINE_PATCH_TOP, false)?
+     .visit_field::<f32>("nine_patch_right", Self::VT_NINE_PATCH_RIGHT, false)?
+     .visit_field::<f32>("nine_patch_bottom", Self::VT_NINE_PATCH_BOTTOM, false)?
+     .visit_field::<f32>("nine_patch_left", Self::VT_NINE_PATCH_LEFT, false)?
      .finish();
     Ok(())
   }
@@ -1847,6 +1917,13 @@ pub struct MediaSnapshotArgs<'a> {
     pub background_blur: f32,
     pub responsive_x: u8,
     pub responsive_y: u8,
+    pub show_border: bool,
+    pub show_background: bool,
+    pub use_nine_patch: bool,
+    pub nine_patch_top: f32,
+    pub nine_patch_right: f32,
+    pub nine_patch_bottom: f32,
+    pub nine_patch_left: f32,
 }
 impl<'a> Default for MediaSnapshotArgs<'a> {
   #[inline]
@@ -1917,6 +1994,13 @@ impl<'a> Default for MediaSnapshotArgs<'a> {
       background_blur: 0.0,
       responsive_x: 0,
       responsive_y: 0,
+      show_border: false,
+      show_background: false,
+      use_nine_patch: false,
+      nine_patch_top: 10.0,
+      nine_patch_right: 10.0,
+      nine_patch_bottom: 10.0,
+      nine_patch_left: 10.0,
     }
   }
 }
@@ -2187,6 +2271,34 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> MediaSnapshotBuilder<'a, 'b, 
     self.fbb_.push_slot::<u8>(MediaSnapshot::VT_RESPONSIVE_Y, responsive_y, 0);
   }
   #[inline]
+  pub fn add_show_border(&mut self, show_border: bool) {
+    self.fbb_.push_slot::<bool>(MediaSnapshot::VT_SHOW_BORDER, show_border, false);
+  }
+  #[inline]
+  pub fn add_show_background(&mut self, show_background: bool) {
+    self.fbb_.push_slot::<bool>(MediaSnapshot::VT_SHOW_BACKGROUND, show_background, false);
+  }
+  #[inline]
+  pub fn add_use_nine_patch(&mut self, use_nine_patch: bool) {
+    self.fbb_.push_slot::<bool>(MediaSnapshot::VT_USE_NINE_PATCH, use_nine_patch, false);
+  }
+  #[inline]
+  pub fn add_nine_patch_top(&mut self, nine_patch_top: f32) {
+    self.fbb_.push_slot::<f32>(MediaSnapshot::VT_NINE_PATCH_TOP, nine_patch_top, 10.0);
+  }
+  #[inline]
+  pub fn add_nine_patch_right(&mut self, nine_patch_right: f32) {
+    self.fbb_.push_slot::<f32>(MediaSnapshot::VT_NINE_PATCH_RIGHT, nine_patch_right, 10.0);
+  }
+  #[inline]
+  pub fn add_nine_patch_bottom(&mut self, nine_patch_bottom: f32) {
+    self.fbb_.push_slot::<f32>(MediaSnapshot::VT_NINE_PATCH_BOTTOM, nine_patch_bottom, 10.0);
+  }
+  #[inline]
+  pub fn add_nine_patch_left(&mut self, nine_patch_left: f32) {
+    self.fbb_.push_slot::<f32>(MediaSnapshot::VT_NINE_PATCH_LEFT, nine_patch_left, 10.0);
+  }
+  #[inline]
   pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> MediaSnapshotBuilder<'a, 'b, A> {
     let start = _fbb.start_table();
     MediaSnapshotBuilder {
@@ -2269,6 +2381,13 @@ impl ::core::fmt::Debug for MediaSnapshot<'_> {
       ds.field("background_blur", &self.background_blur());
       ds.field("responsive_x", &self.responsive_x());
       ds.field("responsive_y", &self.responsive_y());
+      ds.field("show_border", &self.show_border());
+      ds.field("show_background", &self.show_background());
+      ds.field("use_nine_patch", &self.use_nine_patch());
+      ds.field("nine_patch_top", &self.nine_patch_top());
+      ds.field("nine_patch_right", &self.nine_patch_right());
+      ds.field("nine_patch_bottom", &self.nine_patch_bottom());
+      ds.field("nine_patch_left", &self.nine_patch_left());
       ds.finish()
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Ban, Plus, X } from "lucide-react"
+import { Ban, Copy, Plus, X } from "lucide-react"
 import {
   ShanhaibiCirclePlusIcon,
   ShanhaibiDebugConsoleIcon,
@@ -135,6 +135,7 @@ export function BoardTabs({
   onSelect,
   onAdd,
   onRename,
+  onDuplicate,
   onDelete,
   onMove,
   onZoom,
@@ -316,12 +317,10 @@ export function BoardTabs({
   }, [deleting, dontRemindChecked, onDelete, onDeleteBackboard, onDeleteForeboard])
 
   const handleCancelDelete = useCallback(() => {
-    if (dontRemindChecked) {
-      disableBoardDeleteRemind()
-    }
+    // Never persist "不再提示" when cancelling deletion (`DEF-BOARD-03`).
     setDeleting(null)
     setDontRemindChecked(false)
-  }, [dontRemindChecked])
+  }, [])
 
   useEffect(() => {
     if (!deleting) return
@@ -776,6 +775,15 @@ export function BoardTabs({
                           <ShanhaibiEditIcon />
                           <span>重命名</span>
                         </ContextMenuItem>
+                        {onDuplicate ? (
+                          <ContextMenuItem
+                            className="h-[25px] gap-2 rounded-none px-[10px] py-0 text-xs text-popover-foreground focus:bg-secondary focus:text-popover-foreground"
+                            onSelect={() => onDuplicate(board.id)}
+                          >
+                            <Copy className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>复制</span>
+                          </ContextMenuItem>
+                        ) : null}
                         <ContextMenuItem
                           className="h-[25px] gap-2 rounded-none px-[10px] py-0 text-xs text-popover-foreground focus:bg-secondary focus:text-popover-foreground"
                           onSelect={() => requestDeleteBoard(board)}

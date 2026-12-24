@@ -52,6 +52,7 @@ struct ProjectRefRow {
     published_scene: Option<String>,
     draft_snapshot: Option<String>,
     published_snapshot: Option<String>,
+    published_vault_snapshot: Option<String>,
     cover_url: Option<String>,
 }
 
@@ -83,6 +84,7 @@ struct ProjectRefLookupRow {
     published_scene: Option<String>,
     draft_snapshot: Option<String>,
     published_snapshot: Option<String>,
+    published_vault_snapshot: Option<String>,
     cover_url: Option<String>,
 }
 
@@ -186,7 +188,7 @@ pub(crate) async fn collect_referenced_asset_hashes(
     let mut scanned_snapshots = HashSet::<(String, String)>::new();
 
     let project_rows = sqlx::query_as::<_, ProjectRefRow>(
-        "SELECT scene, published_scene, draft_snapshot, published_snapshot, cover_url FROM projects",
+        "SELECT scene, published_scene, draft_snapshot, published_snapshot, published_vault_snapshot, cover_url FROM projects",
     )
     .fetch_all(mysql)
     .await?;
@@ -204,6 +206,7 @@ pub(crate) async fn collect_referenced_asset_hashes(
         for (namespace, maybe_hash) in [
             ("drafts", row.draft_snapshot),
             ("publications", row.published_snapshot),
+            ("publications_vault", row.published_vault_snapshot),
         ] {
             let Some(hash) = maybe_hash.filter(|h| object_store::is_valid_hash(h)) else {
                 continue;
@@ -318,7 +321,7 @@ pub(crate) async fn find_projects_referencing_hashes(
         return Ok(Vec::new());
     }
     let rows = sqlx::query_as::<_, ProjectRefLookupRow>(
-        "SELECT id, name, deleted_at, scene, published_scene, draft_snapshot, published_snapshot, cover_url
+        "SELECT id, name, deleted_at, scene, published_scene, draft_snapshot, published_snapshot, published_vault_snapshot, cover_url
          FROM projects WHERE kind = 'project' ORDER BY updated_at DESC, id",
     )
     .fetch_all(mysql)
@@ -354,16 +357,19 @@ pub(crate) async fn find_projects_referencing_hashes(
         if let Some(ref s) = row.published_scene {
             extract_asset_hashes_from_bytes(s.as_bytes(), &mut published_hashes);
         }
-        if let Some(hash) = row
-            .published_snapshot
-            .filter(|h| object_store::is_valid_hash(h))
-        {
-            let key = ("publications".to_owned(), hash.clone());
+        for (namespace, maybe_hash) in [
+            ("publications", row.published_snapshot),
+            ("publications_vault", row.published_vault_snapshot),
+        ] {
+            let Some(hash) = maybe_hash.filter(|h| object_store::is_valid_hash(h)) else {
+                continue;
+            };
+            let key = (namespace.to_owned(), hash.clone());
             let entry = if let Some(cached) = snapshot_hashes_cache.get(&key) {
                 cached.clone()
             } else {
                 let mut parsed = HashSet::new();
-                if let Some(bytes) = storage.get_immutable("publications", "dtpj", &hash).await? {
+                if let Some(bytes) = storage.get_immutable(namespace, "dtpj", &hash).await? {
                     extract_asset_hashes_from_bytes(&bytes, &mut parsed);
                 }
                 snapshot_hashes_cache.insert(key, parsed.clone());
@@ -697,19 +703,14 @@ mod tests {
             .expect("bind mock s3");
         let addr = listener.local_addr().expect("local addr");
         let server_task = tokio::spawn(async move {
-            loop {
-                match listener.accept().await {
-                    Ok((mut stream, _)) => {
-                        let mut buf = [0_u8; 4096];
-                        let _ = stream.read(&mut buf).await;
-                        let _ = stream
-                            .write_all(
-                                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                            )
-                            .await;
-                    }
-                    Err(_) => break,
-                }
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0_u8; 4096];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream
+                    .write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await;
             }
         });
         let storage = ObjectStore::for_test(&format!("http://{addr}"), tmp.clone()).expect("storage");

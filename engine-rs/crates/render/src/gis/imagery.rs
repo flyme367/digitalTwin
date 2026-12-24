@@ -1,16 +1,15 @@
 //! GIS Imagery multi-layer tile URL expansion, projections (`WebMercator` `±85°`, `PlateCarree`,
 //! `CustomLocal`), `bottomImaLayer`/`map` kit options (`P34`/`P35`), and ENU tile rendering (`F10.1`, `U7.2`).
 
-use std::{
-    collections::{HashMap, VecDeque},
-    f64::consts::FRAC_PI_4,
-};
+use std::{collections::VecDeque, f64::consts::FRAC_PI_4};
 
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::RenderLayers,
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -311,6 +310,8 @@ pub struct PendingImageryTile {
     pub span_x: f32,
     /// Ground span along local Z (used for standalone imagery wireframe overlays).
     pub span_z: f32,
+    /// Per-axis UV tile repeat (`[level0_x * uv_repeat, level0_y * uv_repeat]`), propagated onto draped `GisTerrain` materials.
+    pub uv_repeat: [f32; 2],
     /// Optional binary image URL (`imageAddress` or concrete expanded tile URL) resolved via [`BinaryAssetHub`].
     pub image_key: Option<String>,
     /// Candidate concrete tile URLs (ordered highest focus zoom -> root `0/0/0`) checked against [`BinaryAssetHub`].
@@ -471,15 +472,27 @@ pub fn expand_imagery_url_template(template: &str, params: &TileUrlParams) -> St
         .saturating_sub(1)
         .saturating_sub(params.coord.y.min(total_y.saturating_sub(1)));
     let reverse_z = params.max_lod.saturating_sub(params.coord.z);
-    let subdomains = ["a", "b", "c"];
-    let sub = subdomains[(params.coord.x.wrapping_add(params.coord.y) as usize) % subdomains.len()];
+    let lower_tpl = template.to_ascii_lowercase();
+    let sub: String = if lower_tpl.contains("tianditu")
+        || lower_tpl.contains("://t{s}.")
+        || lower_tpl.contains("//t{s}.")
+        || lower_tpl.contains("mt{s}.")
+    {
+        ((params.coord.x.wrapping_add(params.coord.y)) % 8).to_string()
+    } else if lower_tpl.contains("0{s}.") || lower_tpl.contains("autonavi") {
+        (((params.coord.x.wrapping_add(params.coord.y)) % 4) + 1).to_string()
+    } else {
+        let subdomains = ["a", "b", "c"];
+        subdomains[(params.coord.x.wrapping_add(params.coord.y) as usize) % subdomains.len()]
+            .to_owned()
+    };
 
     let mut out = template.to_owned();
     let replacements: [(&str, String); 17] = [
         ("{z}", params.coord.z.to_string()),
         ("{x}", params.coord.x.to_string()),
         ("{y}", params.coord.y.to_string()),
-        ("{s}", sub.to_owned()),
+        ("{s}", sub),
         ("{reverseX}", reverse_x.to_string()),
         ("{reverseY}", reverse_y.to_string()),
         ("{reverseZ}", reverse_z.to_string()),
@@ -915,11 +928,14 @@ pub fn apply_gis_grade_to_image(src: &Image, spec: &GisImageryGradeSpec) -> Opti
         }
         let slice = &bytes[byte_cursor..byte_cursor + level_bytes];
         let half_w = mip_w / 2;
+        let test_shift = level.min(4);
+        let test_step = (64_usize >> test_shift).max(8);
+        let test_band = (5_usize >> test_shift).max(1);
         for (i, &[r, g, b, a]) in slice.as_chunks::<4>().0.iter().enumerate() {
             let x = i % mip_w;
             let y = i / mip_w;
             let mut src_px = [r, g, b, a];
-            if spec.is_test_imagery && level == 0 && ((x + y) % 64 < 5) {
+            if spec.is_test_imagery && level <= 4 && ((x + y) % test_step < test_band) {
                 src_px = [217, 119, 6, 255];
             }
             let apply_filter = !spec.split_enabled || x >= half_w;
@@ -1152,9 +1168,26 @@ pub fn build_imagery_surface_mesh(
     south_deg: f64,
     north_deg: f64,
 ) -> Mesh {
+    build_imagery_surface_mesh_xy(
+        width, depth, uv_repeat, uv_repeat, projection, south_deg, north_deg,
+    )
+}
+
+/// Variant of [`build_imagery_surface_mesh`] with independent X/Y UV tile repeat (`level0TilesX` / `level0TilesY`).
+#[must_use]
+pub fn build_imagery_surface_mesh_xy(
+    width: f32,
+    depth: f32,
+    uv_repeat_x: f32,
+    uv_repeat_y: f32,
+    projection: TwinGisProjection,
+    south_deg: f64,
+    north_deg: f64,
+) -> Mesh {
     let hw = (width * 0.5).max(0.5);
     let hd = (depth * 0.5).max(0.5);
-    let r = uv_repeat.max(1.0);
+    let rx = uv_repeat_x.max(0.05);
+    let ry = uv_repeat_y.max(0.05);
     let rows: usize = 16;
 
     let (merc_s, merc_n) = (mercator_y_norm(south_deg), mercator_y_norm(north_deg));
@@ -1178,13 +1211,13 @@ pub fn build_imagery_surface_mesh(
         } else {
             row_t as f32
         };
-        let v = v_norm * r;
+        let v = v_norm * ry;
         positions.push([-hw, 0.0, z]);
         positions.push([hw, 0.0, z]);
         normals.push([0.0, 1.0, 0.0]);
         normals.push([0.0, 1.0, 0.0]);
         uvs.push([0.0, v]);
-        uvs.push([r, v]);
+        uvs.push([rx, v]);
     }
 
     for i in 0..rows {
@@ -1486,19 +1519,27 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
                 || addr.ends_with(".jpg")
                 || addr.ends_with(".jpeg"))
     });
-    let level0_scale = f32::from(level0_x.max(level0_y).max(1));
-    let uv_repeat = prop_f32(ctx.node, &["uvRepeat", "uv-repeat"])
+    let l0x = f32::from(level0_x.max(1));
+    let l0y = f32::from(level0_y.max(1));
+    let base_repeat = prop_f32(ctx.node, &["uvRepeat", "uv-repeat"])
         .filter(|v| *v > 0.0)
-        .map(|v| (v * level0_scale).clamp(0.05, 256.0))
         .unwrap_or_else(|| {
             if is_concrete_orthophoto {
-                level0_scale
+                1.0
             } else {
-                level0_scale * (f32::from(max_lod.min(6)) * 0.5).max(1.0)
+                (f32::from(max_lod.min(6)) * 0.5).max(1.0)
             }
         });
-    let mesh_handle = ctx.meshes.add(build_imagery_surface_mesh(
-        span_x, span_z, uv_repeat, projection, clamped_s, clamped_n,
+    let uv_repeat_x = (base_repeat * l0x).clamp(0.05, 256.0);
+    let uv_repeat_y = (base_repeat * l0y).clamp(0.05, 256.0);
+    let mesh_handle = ctx.meshes.add(build_imagery_surface_mesh_xy(
+        span_x,
+        span_z,
+        uv_repeat_x,
+        uv_repeat_y,
+        projection,
+        clamped_s,
+        clamped_n,
     ));
 
     let style_key = preset_id
@@ -1627,6 +1668,7 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
             layer_visible: enabled && ctx.node.visible,
             span_x,
             span_z,
+            uv_repeat: [uv_repeat_x, uv_repeat_y],
             image_key: primary_image_key,
             tile_lookup_keys,
             material: mat_handle.clone(),
@@ -1810,6 +1852,45 @@ pub fn update_dynamic_imagery_camera_focus(
     }
 }
 
+fn ensure_sampler_address_modes(
+    handle: &Handle<Image>,
+    repeat_u: bool,
+    repeat_v: bool,
+    images: &mut Assets<Image>,
+) {
+    let want_u = if repeat_u {
+        ImageAddressMode::Repeat
+    } else {
+        ImageAddressMode::ClampToEdge
+    };
+    let want_v = if repeat_v {
+        ImageAddressMode::Repeat
+    } else {
+        ImageAddressMode::ClampToEdge
+    };
+    let already_matches = images.get(handle).is_some_and(|img| match &img.sampler {
+        ImageSampler::Descriptor(d) => d.address_mode_u == want_u && d.address_mode_v == want_v,
+        ImageSampler::Default => !repeat_u && !repeat_v,
+    });
+    if already_matches {
+        return;
+    }
+    if let Some(mut img) = images.get_mut(handle) {
+        let mut desc = match &img.sampler {
+            ImageSampler::Descriptor(d) => d.clone(),
+            ImageSampler::Default => ImageSamplerDescriptor {
+                mag_filter: ImageFilterMode::Linear,
+                min_filter: ImageFilterMode::Linear,
+                mipmap_filter: ImageFilterMode::Linear,
+                ..ImageSamplerDescriptor::default()
+            },
+        };
+        desc.address_mode_u = want_u;
+        desc.address_mode_v = want_v;
+        img.sampler = ImageSampler::Descriptor(desc);
+    }
+}
+
 /// Upgrades pending `GisImagery` materials with real [`BinaryAssetHub`] images (graded per-texel
 /// with both per-layer color controls and live `GIS层 -> 地图滤镜`, progressively promoting higher-zoom
 /// tiles as they arrive) or cached regional fallback tiles.
@@ -1827,12 +1908,28 @@ pub fn poll_pending_imagery_tiles(
         Option<&mut ImageryDynamicFocusState>,
     )>,
 ) {
-    let mut active_terrain_slots = std::collections::HashSet::new();
+    let mut active_terrain_slots = HashSet::new();
     for terrain in &terrains {
         if terrain.node_visible && terrain.default_material.is_some() {
             active_terrain_slots.insert(terrain.slot);
         }
     }
+    // Aggregate desired per-axis sampler wrap modes per `AssetId<Image>` across all active
+    // imagery layers so returning from `2x2` -> `1x1` cleanly restores `ClampToEdge` while
+    // shared texture handles never ping-pong `AssetEvent::Modified` on idle frames.
+    let mut desired_samplers: HashMap<bevy::asset::AssetId<Image>, (Handle<Image>, bool, bool)> =
+        HashMap::new();
+    let mut record_desired_sampler = |handle: &Handle<Image>, uv_repeat: [f32; 2]| {
+        let want_u = uv_repeat[0] > 1.01;
+        let want_v = uv_repeat[1] > 1.01;
+        desired_samplers
+            .entry(handle.id())
+            .and_modify(|(_, ru, rv)| {
+                *ru |= want_u;
+                *rv |= want_v;
+            })
+            .or_insert_with(|| (handle.clone(), want_u, want_v));
+    };
 
     for (mut pending, tag, mut dyn_focus) in &mut query {
         let gis_cfg = visual_registry
@@ -1890,6 +1987,12 @@ pub fn poll_pending_imagery_tiles(
         }
 
         if pending.bound_real_image && dyn_focus.is_none() && !grade_dirty {
+            if let Some(cur_tex) = materials
+                .get(&pending.material)
+                .and_then(|mat| mat.base_color_texture.as_ref())
+            {
+                record_desired_sampler(cur_tex, pending.uv_repeat);
+            }
             continue;
         }
         if let Some(hub) = binary_hub.as_deref()
@@ -1909,6 +2012,12 @@ pub fn poll_pending_imagery_tiles(
                 .and_then(|d| d.bound_tile_key.as_deref())
                 .is_some_and(|cur| cur == matched_key);
             if already_same && pending.bound_real_image && !grade_dirty {
+                if let Some(cur_tex) = materials
+                    .get(&pending.material)
+                    .and_then(|mat| mat.base_color_texture.as_ref())
+                {
+                    record_desired_sampler(cur_tex, pending.uv_repeat);
+                }
                 continue;
             }
             let graded = cache.get_or_grade_gis_real_tile(
@@ -1917,6 +2026,7 @@ pub fn poll_pending_imagery_tiles(
                 &grade_spec,
                 &mut images,
             );
+            record_desired_sampler(&graded, pending.uv_repeat);
             // If non-identity grading had to fall back to the ungraded handle (e.g. while a
             // previously GPU-only `ImageBitmap` tile is being re-uploaded with CPU RGBA pixels),
             // bind the ungraded tile as an immediate preview without locking `bound_real_image`
@@ -1947,11 +2057,21 @@ pub fn poll_pending_imagery_tiles(
             .is_some_and(|mat| mat.base_color_texture.is_none() || grade_dirty);
         if needs_fallback && let Some(mut mat) = materials.get_mut(&pending.material) {
             let fallback = cache.get_or_build_gis_fallback(&tag.style_key, &grade_spec, &mut images);
+            record_desired_sampler(&fallback, pending.uv_repeat);
             mat.base_color_texture = Some(fallback);
             pending.applied_filter = gis_cfg.filter;
             pending.applied_globe_composite = globe_composite;
             pending.applied_split = gis_cfg.split_enabled;
+        } else if let Some(cur_tex) = materials
+            .get(&pending.material)
+            .and_then(|mat| mat.base_color_texture.as_ref())
+        {
+            record_desired_sampler(cur_tex, pending.uv_repeat);
         }
+    }
+
+    for (_, (handle, repeat_u, repeat_v)) in desired_samplers {
+        ensure_sampler_address_modes(&handle, repeat_u, repeat_v, &mut images);
     }
 }
 
@@ -2449,6 +2569,7 @@ mod tests {
                     layer_visible: true,
                     span_x: 200.0,
                     span_z: 200.0,
+                    uv_repeat: [1.0, 1.0],
                     image_key: None,
                     tile_lookup_keys: Vec::new(),
                     material: mat_handle,
@@ -2626,6 +2747,7 @@ mod tests {
                     layer_visible: true,
                     span_x: 200.0,
                     span_z: 200.0,
+                    uv_repeat: [1.0, 1.0],
                     image_key: Some(key_z4.to_owned()),
                     tile_lookup_keys: vec![key_z4.to_owned()],
                     material: mat_handle,
@@ -2856,6 +2978,7 @@ mod tests {
                     layer_visible: true,
                     span_x: 200.0,
                     span_z: 200.0,
+                    uv_repeat: [1.0, 1.0],
                     image_key: Some(tile_url.clone()),
                     tile_lookup_keys: vec![tile_url.clone()],
                     material: mat_handle.clone(),
@@ -2945,5 +3068,184 @@ mod tests {
                 .expect("pending")
                 .bound_real_image
         );
+    }
+
+    #[test]
+    fn sampler_address_modes_handle_asymmetric_uv_reset_to_clamp_and_shared_handles_without_churn() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<Assets<Image>>();
+        app.init_resource::<GisImageryTileCache>();
+        app.init_resource::<Messages<AssetEvent<Image>>>();
+        app.add_systems(Update, poll_pending_imagery_tiles);
+
+        let tex = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new(
+            Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![128_u8; 4 * 4 * 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
+        ));
+        let mat_a = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial {
+                base_color_texture: Some(tex.clone()),
+                ..default()
+            });
+        let mat_b = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial {
+                base_color_texture: Some(tex.clone()),
+                ..default()
+            });
+
+        let ent_a = app
+            .world_mut()
+            .spawn((
+                PendingImageryTile {
+                    slot: 0,
+                    node_id: "img-a".to_owned(),
+                    layer_visible: true,
+                    span_x: 100.0,
+                    span_z: 100.0,
+                    uv_repeat: [2.0, 1.0],
+                    image_key: None,
+                    tile_lookup_keys: Vec::new(),
+                    material: mat_a,
+                    color_adjust: ImageryColorAdjust::default(),
+                    applied_filter: GisMapFilter::default(),
+                    applied_globe_composite: None,
+                    applied_split: false,
+                    bound_real_image: true,
+                },
+                ImageryStyleTag {
+                    style_key: "arcgis".to_owned(),
+                    is_test_imagery: false,
+                },
+            ))
+            .id();
+
+        // 1. Asymmetric 2x1 -> Repeat on U, ClampToEdge on V.
+        app.update();
+        let img = app.world().resource::<Assets<Image>>().get(&tex).expect("img");
+        assert!(
+            matches!(
+                &img.sampler,
+                ImageSampler::Descriptor(d)
+                    if d.address_mode_u == ImageAddressMode::Repeat
+                        && d.address_mode_v == ImageAddressMode::ClampToEdge
+            ),
+            "2x1 repeat must set Repeat on U and ClampToEdge on V, got {:?}",
+            img.sampler
+        );
+
+        // 2. Shared handle with a second 1x1 imagery must NOT ping-pong back and forth.
+        let ent_b = app
+            .world_mut()
+            .spawn((
+                PendingImageryTile {
+                    slot: 1,
+                    node_id: "img-b".to_owned(),
+                    layer_visible: true,
+                    span_x: 100.0,
+                    span_z: 100.0,
+                    uv_repeat: [1.0, 1.0],
+                    image_key: None,
+                    tile_lookup_keys: Vec::new(),
+                    material: mat_b,
+                    color_adjust: ImageryColorAdjust::default(),
+                    applied_filter: GisMapFilter::default(),
+                    applied_globe_composite: None,
+                    applied_split: false,
+                    bound_real_image: true,
+                },
+                ImageryStyleTag {
+                    style_key: "arcgis".to_owned(),
+                    is_test_imagery: false,
+                },
+            ))
+            .id();
+        app.update();
+        app.world_mut().resource_mut::<Messages<AssetEvent<Image>>>().clear();
+        app.update();
+        let modified_count = app
+            .world()
+            .resource::<Messages<AssetEvent<Image>>>()
+            .iter_current_update_messages()
+            .filter(|ev| matches!(ev, AssetEvent::Modified { .. }))
+            .count();
+        assert_eq!(
+            modified_count, 0,
+            "shared texture handle must not emit idle AssetEvent::Modified ping-pong"
+        );
+
+        // 3. When ent_a also returns to 1x1, sampler cleanly resets to ClampToEdge on both axes.
+        app.world_mut()
+            .entity_mut(ent_a)
+            .get_mut::<PendingImageryTile>()
+            .expect("ent_a")
+            .uv_repeat = [1.0, 1.0];
+        let _ = ent_b;
+        app.update();
+        let img_reset = app.world().resource::<Assets<Image>>().get(&tex).expect("img");
+        assert!(
+            matches!(
+                &img_reset.sampler,
+                ImageSampler::Descriptor(d)
+                    if d.address_mode_u == ImageAddressMode::ClampToEdge
+                        && d.address_mode_v == ImageAddressMode::ClampToEdge
+            ),
+            "returning all users to 1x1 must restore ClampToEdge on U and V, got {:?}",
+            img_reset.sampler
+        );
+    }
+
+    #[test]
+    fn test_imagery_watermark_persists_across_mip_levels() {
+        let mut src = Image::new_uninit(
+            Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
+        );
+        // 64x64 + 32x32 + 16x16 mip chain filled with dark navy [10, 20, 40, 255]
+        let total_px = 64 * 64 + 32 * 32 + 16 * 16;
+        let mut data = Vec::with_capacity(total_px * 4);
+        for _ in 0..total_px {
+            data.extend_from_slice(&[10, 20, 40, 255]);
+        }
+        src.data = Some(data);
+        src.texture_descriptor.mip_level_count = 3;
+
+        let spec = GisImageryGradeSpec {
+            is_test_imagery: true,
+            ..GisImageryGradeSpec::default()
+        };
+        let graded = apply_gis_grade_to_image(&src, &spec).expect("graded");
+        let bytes = graded.data.as_deref().expect("bytes");
+        // Verify mip 0, mip 1 (offset 64*64*4), and mip 2 (offset (64*64+32*32)*4) all contain amber pixels.
+        let has_amber = |slice: &[u8]| {
+            slice
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|&[r, g, b, _]| r > 180 && g > 90 && b < 40)
+        };
+        let mip0_end = 64 * 64 * 4;
+        let mip1_end = mip0_end + 32 * 32 * 4;
+        assert!(has_amber(&bytes[..mip0_end]), "mip0 must contain amber test stripes");
+        assert!(has_amber(&bytes[mip0_end..mip1_end]), "mip1 must contain amber test stripes");
+        assert!(has_amber(&bytes[mip1_end..]), "mip2 must contain amber test stripes");
     }
 }

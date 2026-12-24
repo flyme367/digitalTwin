@@ -505,13 +505,11 @@ describe("M6 Phase A 1:1 Cleanup & Inspector Integration Parity", () => {
     assert.equal(medHtml.includes("基本属性"), false)
     assert.equal(medHtml.includes("位置与尺寸"), false)
     assert.equal(medHtml.includes("外观样式"), false)
-    // Media retains genuine shared controls
+    // Media retains genuine shared controls (default folded tail sections verified via MediaConfigPanel prop)
     assert.ok(medHtml.includes("不透明度"))
     assert.ok(medHtml.includes("大小&amp;位置") || medHtml.includes("大小&位置"))
-    assert.ok(medHtml.includes("边框颜色"))
-    assert.ok(medHtml.includes("边框宽度"))
-    assert.ok(medHtml.includes("圆角半径"))
-    assert.ok(medHtml.includes("背景颜色"))
+    assert.ok(medHtml.includes("边框设置"))
+    assert.ok(medHtml.includes("背景设置"))
 
     // Direct MediaConfigPanel, ControlConfigPanel, TextConfigPanel SSR smoke checks
     const mediaStandalone = renderToStaticMarkup(
@@ -522,10 +520,15 @@ describe("M6 Phase A 1:1 Cleanup & Inspector Integration Parity", () => {
           layer: medLayer,
           disabled: false,
           onUpdateLayer: noop,
+          defaultOpenSections: { basic: true, border: true, background: true },
         }),
       ),
     )
     assert.ok(mediaStandalone.includes('id="media-layer-opacity"'))
+    assert.ok(mediaStandalone.includes("边框颜色"))
+    assert.ok(mediaStandalone.includes("边框宽度"))
+    assert.ok(mediaStandalone.includes("圆角半径"))
+    assert.ok(mediaStandalone.includes("背景颜色"))
     const ctlStandalone = renderToStaticMarkup(
       React.createElement(
         TooltipProvider,

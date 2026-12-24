@@ -9,6 +9,7 @@ pub mod geojson;
 pub mod heatmap;
 pub mod measure;
 pub mod military;
+pub mod mvt;
 pub mod paint_gis;
 pub mod paint_outline;
 pub mod plotting;
@@ -30,8 +31,8 @@ pub use config::{
     MilitaryPlotItem, MilitaryPlotKind, OutlineLegendConfig, OutlineMapConfig,
     OutlinePaddingConfig, OutlineRegionDatum, OutlineTooltipConfig, PathAnimationItem,
     ProjectionMode, RegionScope, ShapeLayerStyleConfig, TileMaskMode, VectorLabelStyleConfig,
-    VectorLayerStyleConfig, WeatherHeatmapConfig, WeatherIsolineConfig, WeatherWaveConfig,
-    WhaleMap2dConfig,
+    VectorLayerStyleConfig, WeatherHeatmapConfig, WeatherIsolineConfig, WeatherSample,
+    WeatherWaveConfig, WhaleMap2dConfig,
 };
 pub use geojson::{GeoCollection, GeoFeature, GeoPolygon, build_inverted_mask_mesh};
 pub use proj::{
@@ -285,8 +286,10 @@ pub struct Map2dRuntime {
     requested_geo: HashSet<String>,
     /// Pending GeoJSON scope fetch requests drained by WASM host.
     pending_geo_requests: Vec<String>,
-    /// Pending raster tile fetch requests drained by WASM host.
+    /// Pending raster/vector tile fetch requests drained by WASM host.
     pending_tile_requests: Vec<TileRequest>,
+    /// Decoded Mapbox Vector Tile (`.pbf`/`.mvt`) cache keyed by tile cache key (`DEF-MAP2D-07`).
+    mvt_cache: mvt::MvtTileCache,
     /// Local element/POI icon URLs already queued for fetching.
     requested_icons: HashSet<String>,
     /// Pending outgoing interaction events emitted to JS.
@@ -305,6 +308,8 @@ pub struct Map2dRuntime {
     frame_active: bool,
     /// Latest runtime clock (seconds) observed from painting or interaction calls.
     last_elapsed_sec: f64,
+    /// Last refresh timestamp (seconds) per periodic remote GeoJSON key (`geoJsonRefreshSec`).
+    geo_refresh_last_sec: HashMap<String, f64>,
 }
 
 impl Map2dRuntime {
@@ -312,6 +317,23 @@ impl Map2dRuntime {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Decodes and registers a Mapbox Vector Tile v2 (`.pbf`/`.mvt`) payload under `cache_key`.
+    ///
+    /// # Errors
+    /// Returns a descriptive error if the protobuf or gzip stream cannot be decoded.
+    pub fn register_mvt_tile(&mut self, cache_key: &str, bytes: &[u8]) -> Result<usize, String> {
+        let tile = mvt::decode_mvt_tile(bytes).map_err(|err| err.to_string())?;
+        let feat_count: usize = tile.layers.iter().map(|l| l.features.len()).sum();
+        self.mvt_cache.insert(cache_key.to_owned(), tile);
+        Ok(feat_count)
+    }
+
+    /// Returns a cached decoded MVT vector tile for `cache_key`, if registered.
+    #[must_use]
+    pub fn get_mvt_tile(&self, cache_key: &str) -> Option<&mvt::MvtTile> {
+        self.mvt_cache.get(cache_key)
     }
 
     /// Marks the start of a render frame so [`Self::end_frame`] can clear stale animation flags
@@ -1066,9 +1088,14 @@ pub fn paint_map2d_widget_interactive(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let key = format!("inline:{:016x}", fnv1a_hash_str(inline_raw));
+        let key_prop = cfg.geo_json_key_prop.trim();
+        let key = format!(
+            "inline:{:016x}:{}",
+            fnv1a_hash_str(inline_raw),
+            if key_prop.is_empty() { "name" } else { key_prop }
+        );
         if !runtime.geojson_cache.contains_key(&key)
-            && let Ok(parsed) = GeoCollection::parse_json(inline_raw)
+            && let Ok(parsed) = GeoCollection::parse_json_with_key_prop(inline_raw, key_prop)
         {
             runtime.geojson_cache.insert(key.clone(), parsed);
         }
@@ -1078,6 +1105,20 @@ pub fn paint_map2d_widget_interactive(
     {
         let key = format!("url:{}", cfg.geo_json_url.trim());
         runtime.ensure_geo_requested(&key);
+        if cfg.geo_json_refresh_sec > 0 && elapsed_sec > 0.0 {
+            let interval = f64::from(cfg.geo_json_refresh_sec);
+            let last = runtime
+                .geo_refresh_last_sec
+                .entry(key.clone())
+                .or_insert(elapsed_sec);
+            if elapsed_sec - *last >= interval {
+                *last = elapsed_sec;
+                let refresh_req = format!("refresh:{key}");
+                if !runtime.pending_geo_requests.contains(&refresh_req) {
+                    runtime.pending_geo_requests.push(refresh_req);
+                }
+            }
+        }
         Some(key)
     } else if cfg.region_scope == RegionScope::Custom {
         wfs_geo_key.clone()
@@ -1210,7 +1251,15 @@ pub fn paint_map2d_widget_interactive(
             cam
         }
         None => {
-            let init = if is_world_relief {
+            let default_preset = cfg.camera_presets.iter().find(|p| p.is_default);
+            let init = if let Some(preset) = default_preset {
+                Camera2d {
+                    lon: preset.center[0].clamp(-180.0, 180.0),
+                    lat: preset.center[1].clamp(-85.0, 85.0),
+                    zoom: preset.zoom.clamp(cfg.min_zoom, cfg.max_zoom),
+                    projection: cfg.projection,
+                }
+            } else if is_world_relief {
                 Camera2d::fit_world_relief(rect, cfg.min_zoom, cfg.max_zoom)
             } else if is_outline
                 && let Some(b) = base_bounds
@@ -1564,6 +1613,7 @@ pub fn paint_map2d_widget_interactive(
             &mut state.heatmap_cache,
             &mut state.wind_state,
             textures,
+            Some(&runtime.mvt_cache),
             &mut icon_cb,
             base_geo_ref,
             active_geo_ref,
@@ -1624,6 +1674,7 @@ pub fn paint_map2d_widget_interactive(
         });
     } else if let Some(el) = outcome.clicked_element {
         if let Some(st) = runtime.layers.get_mut(&layer.id) {
+            st.selected_marker = None;
             st.selected_element = Some(el.id.clone());
         }
         runtime.pending_events.push(Map2dEvent::ElementClicked {
@@ -1639,6 +1690,7 @@ pub fn paint_map2d_widget_interactive(
             .or_else(|| adcode::resolve_adcode_for_name(&name, Some(&effective_adcode)));
         let key = resolved_code.clone().unwrap_or_else(|| name.clone());
         if let Some(st) = runtime.layers.get_mut(&layer.id) {
+            st.selected_marker = None;
             st.selected_region = Some(key);
         }
         runtime.pending_events.push(Map2dEvent::RegionSelected {
@@ -1674,16 +1726,17 @@ pub fn paint_map2d_widget_interactive(
             } else {
                 3
             };
-            let max_depth = if is_outline {
-                cfg.outline.max_drill_depth.clamp(1, 3)
-            } else {
-                // ShanHaiBi GIS tile maps drill province (1) -> city (2), treating districts as leaf nodes.
-                2
-            };
+            let max_depth = cfg.outline.max_drill_depth.clamp(1, 3);
             if target_depth <= max_depth {
                 runtime.drill_to(&layer.id, &code, &name, elapsed_sec);
             }
         }
+    } else if allow_interact
+        && (clicked || double_clicked)
+        && pointer.is_some_and(|p| rect.contains(p))
+        && let Some(st) = runtime.layers.get_mut(&layer.id)
+    {
+        st.selected_marker = None;
     }
 }
 
@@ -1935,6 +1988,7 @@ mod tests {
             adcode: None,
             value: 100.0,
             lon_lat: None,
+            tooltip: None,
         }];
         out_cfg.outline.color_mode = "custom".to_owned();
         out_cfg.outline.ranges = vec![config::ChoroplethRange {
@@ -2941,7 +2995,7 @@ mod tests {
         let painter_hi = ctx_hi.layer_painter(egui::LayerId::background());
         paint_gis::paint_gis_map(
             &painter_hi, small, cam_mb, &mb_cfg, "mb", &mut cache, &mut reqs, &mut heat, &mut wind,
-            &textures, &mut noop_icons, None, None, None, None, None, None, 0.0, None, false,
+            &textures, None, &mut noop_icons, None, None, None, None, None, None, 0.0, None, false,
             &mut None, &None, &mut None, &None, &mut None, &None, false, None,
         );
         let mut out_hi = ctx_hi.end_pass();
@@ -3340,6 +3394,7 @@ mod tests {
                     &mut heat,
                     &mut wind,
                     &HashMap::new(),
+                    None,
                     &mut noop_icons,
                     Some(geo),
                     Some(geo),
@@ -4437,6 +4492,7 @@ mod tests {
                 &mut heat,
                 &mut wind,
                 textures,
+                None,
                 &mut noop,
                 None,
                 None,
@@ -4715,7 +4771,7 @@ mod tests {
         let painter = ctx.layer_painter(egui::LayerId::background());
         paint_gis::paint_gis_map(
             &painter, rect, lb_cam, &lb_cfg, "lb-lbl", &mut lb_cache, &mut lb_reqs,
-            &mut lb_heat, &mut lb_wind, &lb_tex, &mut noop, Some(&geo_cn), None, None, None,
+            &mut lb_heat, &mut lb_wind, &lb_tex, None, &mut noop, Some(&geo_cn), None, None, None,
             None, None, 0.0, None, false, &mut None, &None, &mut None, &None, &mut None, &None,
             false, None,
         );
@@ -4794,6 +4850,7 @@ mod tests {
             &mut heat_cache,
             &mut wind_state,
             &HashMap::new(),
+            None,
             &mut req_icon,
             None,
             None,
@@ -5799,5 +5856,690 @@ mod tests {
             count_colored_lines(&shapes_hide_geo, emerald) >= 4,
             "hiding custom-geojson must not hide WFS"
         );
+    }
+
+    #[test]
+    fn outline_deserializes_and_renders_isolated_breathing_bar_and_tooltip_fields() {
+        let wc = WidgetConfig {
+            content: Some(
+                serde_json::json!({
+                    "__whaleMap2d": {
+                        "version": 2,
+                        "regionScope": "china",
+                        "outline": {
+                            "showBase": true,
+                            "showBreathing": true,
+                            "breathingShowName": true,
+                            "showBars": true,
+                            "showTooltip": true,
+                            "tooltip": { "enabled": true, "cycleTooltip": true },
+                            "data": [{ "name": "浙江省", "adcode": "330000", "value": 88.0, "tooltip": "浙江备注" }],
+                            "breathingData": [{ "name": "呼吸站A", "lonLat": [120.15, 30.28], "value": 64.0, "tooltip": "呼吸提示" }],
+                            "barData": [{ "name": "柱状点B", "lonLat": [116.4, 39.9], "value": 120.0 }]
+                        },
+                        "markers": [{ "id": "m1", "name": "M1", "lon": 120.0, "lat": 30.0, "popupContent": "详情内容", "tooltip": "标记提示" }],
+                        "flylines": [{ "id": "f1", "name": "F1", "from": [116.4, 39.9], "to": [120.15, 30.28], "tooltip": "飞线提示" }]
+                    }
+                })
+                .to_string(),
+            ),
+            ..Default::default()
+        };
+        let cfg = WhaleMap2dConfig::from_widget_config(Some("map-china"), &wc);
+        assert_eq!(cfg.outline.data.len(), 1);
+        assert_eq!(cfg.outline.data[0].tooltip.as_deref(), Some("浙江备注"));
+        assert_eq!(cfg.outline.breathing_data.len(), 1);
+        assert_eq!(cfg.outline.breathing_data[0].name, "呼吸站A");
+        assert_eq!(cfg.outline.breathing_data[0].tooltip.as_deref(), Some("呼吸提示"));
+        assert_eq!(cfg.outline.bar_data.len(), 1);
+        assert_eq!(cfg.outline.bar_data[0].name, "柱状点B");
+        assert_eq!(cfg.markers[0].popup_content.as_deref(), Some("详情内容"));
+        assert_eq!(cfg.markers[0].tooltip.as_deref(), Some("标记提示"));
+        assert_eq!(cfg.flylines[0].tooltip.as_deref(), Some("飞线提示"));
+
+        let mut rt = Map2dRuntime::new();
+        let mini_geo = r#"{
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": { "adcode": "330000", "name": "浙江省", "center": [120.15, 30.28] },
+                    "geometry": { "type": "Polygon", "coordinates": [[[118.0, 27.0], [122.0, 27.0], [122.0, 31.5], [118.0, 31.5], [118.0, 27.0]]] }
+                }
+            ]
+        }"#;
+        rt.register_geojson("china", mini_geo).expect("geo");
+        let layer = LayerNode {
+            id: "map-iso".to_owned(),
+            name: "map-iso".to_owned(),
+            group_id: None,
+            parent_id: None,
+            category: WidgetCategory::Map,
+            preset_id: Some("map-china".to_owned()),
+            center: [0.0, 0.0, 0.0],
+            size: [640.0, 420.0, 1.0],
+            color: [0.1, 0.2, 0.3],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: wc,
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let textures = HashMap::new();
+        paint_map2d_widget(
+            &mut rt,
+            &ctx.layer_painter(egui::LayerId::background()),
+            rect,
+            &layer,
+            &textures,
+            0.5,
+            None,
+            false,
+            false,
+        );
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        let texts: Vec<String> = out
+            .shapes
+            .iter()
+            .filter_map(|cs| match &cs.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            texts.iter().any(|t| t.contains("呼吸站A")),
+            "breathing layer must render isolated breathingData label '呼吸站A'; got {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t.contains("浙江备注")),
+            "outline tooltip card must render custom datum tooltip '浙江备注'; got {texts:?}"
+        );
+    }
+
+    #[test]
+    fn plotting_renders_marker_tooltip_popup_and_flyline_tooltip_on_hover_and_click() {
+        let wc = WidgetConfig {
+            content: Some(
+                serde_json::json!({
+                    "__whaleMap2d": {
+                        "version": 2,
+                        "regionScope": "china",
+                        "theme": "darkblue",
+                        "center": [116.4, 35.0],
+                        "zoom": 5.0,
+                        "markers": [{
+                            "id": "m1",
+                            "name": "枢纽站A",
+                            "lon": 120.15,
+                            "lat": 30.28,
+                            "value": 88.0,
+                            "popupContent": "<b>详情弹窗</b><br/>状态正常 &amp; 在线",
+                            "tooltip": "标记悬浮提示"
+                        }],
+                        "flylines": [{
+                            "id": "f1",
+                            "name": "京杭航线",
+                            "from": [116.4, 39.9],
+                            "to": [120.15, 30.28],
+                            "curvature": 0.0,
+                            "lineStyle": "straight",
+                            "tooltip": "飞线悬浮提示"
+                        }]
+                    }
+                })
+                .to_string(),
+            ),
+            ..Default::default()
+        };
+        let layer = LayerNode {
+            id: "gis-tip-pop".to_owned(),
+            name: "gis-tip-pop".to_owned(),
+            group_id: None,
+            parent_id: None,
+            category: WidgetCategory::Map,
+            preset_id: Some("map-gis-darkblue".to_owned()),
+            center: [0.0, 0.0, 0.0],
+            size: [640.0, 420.0, 1.0],
+            color: [0.1, 0.2, 0.3],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: wc,
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
+        let mut rt = Map2dRuntime::new();
+        let textures = HashMap::new();
+        let paint_texts = |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            });
+            paint_map2d_widget(
+                rt,
+                &ctx.layer_painter(egui::LayerId::background()),
+                rect,
+                &layer,
+                &textures,
+                0.5,
+                pointer,
+                clicked,
+                true,
+            );
+            let mut out = ctx.end_pass();
+            out.textures_delta.clear();
+            out.shapes
+                .iter()
+                .filter_map(|cs| match &cs.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // 1. Neutral pointer: initializes camera; neither tooltip nor popup renders.
+        let idle = paint_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), false);
+        assert!(
+            !idle.iter().any(|t| t.contains("标记悬浮提示") || t.contains("飞线悬浮提示") || t.contains("详情弹窗")),
+            "idle frame must not render hover tooltips or unselected popup; got {idle:?}"
+        );
+        let cam = rt.layers["gis-tip-pop"].camera.expect("camera initialized");
+        let marker_pt = cam.project(rect, 120.15, 30.28);
+        let p0 = cam.project(rect, 116.4, 39.9);
+        let p2 = cam.project(rect, 120.15, 30.28);
+        let flyline_mid = egui::pos2((p0.x + p2.x) * 0.5, (p0.y + p2.y) * 0.5);
+
+        // 2. Hover flyline midpoint: renders MapFlyline::tooltip.
+        let fl_hover = paint_texts(&mut rt, Some(flyline_mid), false);
+        assert!(
+            fl_hover.iter().any(|t| t.contains("飞线悬浮提示")),
+            "hovering flyline must render flyline tooltip; got {fl_hover:?}"
+        );
+        assert!(
+            !fl_hover.iter().any(|t| t.contains("标记悬浮提示")),
+            "hovering flyline must not render marker tooltip; got {fl_hover:?}"
+        );
+
+        // 3. Hover marker: renders MapMarker::tooltip (not yet clicked -> no popup).
+        let mk_hover = paint_texts(&mut rt, Some(marker_pt), false);
+        assert!(
+            mk_hover.iter().any(|t| t.contains("标记悬浮提示")),
+            "hovering marker must render marker tooltip; got {mk_hover:?}"
+        );
+        assert!(
+            !mk_hover.iter().any(|t| t.contains("详情弹窗")),
+            "unselected hovered marker must not render popup_content; got {mk_hover:?}"
+        );
+
+        // 4. Click marker: immediately renders sanitized MapMarker::popup_content and selects marker.
+        let mk_click = paint_texts(&mut rt, Some(marker_pt), true);
+        assert!(
+            mk_click.iter().any(|t| t.contains("详情弹窗") && t.contains("状态正常 & 在线")),
+            "clicking marker must render sanitized popup_content; got {mk_click:?}"
+        );
+        assert!(
+            !mk_click.iter().any(|t| t.contains("<b>")),
+            "popup_content HTML tags must be sanitized; got {mk_click:?}"
+        );
+
+        // 5. Subsequent frame with pointer away keeps popup_content visible for selected marker.
+        let mk_selected = paint_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), false);
+        assert!(
+            mk_selected.iter().any(|t| t.contains("详情弹窗")),
+            "selected marker popup_content must persist on subsequent frames; got {mk_selected:?}"
+        );
+        assert!(
+            !mk_selected.iter().any(|t| t.contains("标记悬浮提示")),
+            "hover tooltip must disappear once pointer leaves marker; got {mk_selected:?}"
+        );
+
+        // 6. Clicking empty map space dismisses selected marker popup.
+        let _ = paint_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), true);
+        let dismissed = paint_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), false);
+        assert!(
+            !dismissed.iter().any(|t| t.contains("详情弹窗")),
+            "clicking empty space must dismiss selected marker popup; got {dismissed:?}"
+        );
+
+        // 7. Sanitizer edge cases: unclosed '<', line breaks, entities, whitespace.
+        assert_eq!(plotting::sanitize_overlay_text("x < 5 &amp; y > 2"), "x < 5 & y > 2");
+        assert_eq!(plotting::sanitize_overlay_text("<b>A</b><br/><i>B</i>"), "A\nB");
+        assert_eq!(plotting::sanitize_overlay_text("   "), "");
+
+        // 8. Outline map (`map-china`) with showMarkers + showFlylines also renders tooltips & popups.
+        let outline_wc = WidgetConfig {
+            content: Some(
+                serde_json::json!({
+                    "__whaleMap2d": {
+                        "version": 2,
+                        "regionScope": "china",
+                        "outline": {
+                            "showBase": true,
+                            "showMarkers": true,
+                            "showFlylines": true,
+                            "showTooltip": false
+                        },
+                        "markers": [{
+                            "id": "om1",
+                            "name": "轮廓点A",
+                            "lon": 120.15,
+                            "lat": 30.28,
+                            "popupContent": "轮廓弹窗内容",
+                            "tooltip": "轮廓标记提示"
+                        }],
+                        "flylines": [{
+                            "id": "of1",
+                            "name": "轮廓航线",
+                            "from": [116.4, 39.9],
+                            "to": [120.15, 30.28],
+                            "curvature": 0.0,
+                            "lineStyle": "straight",
+                            "tooltip": "轮廓飞线提示"
+                        }]
+                    }
+                })
+                .to_string(),
+            ),
+            ..Default::default()
+        };
+        let outline_layer = LayerNode {
+            id: "outline-tip-pop".to_owned(),
+            name: "outline-tip-pop".to_owned(),
+            preset_id: Some("map-china".to_owned()),
+            widget_config: outline_wc,
+            ..layer.clone()
+        };
+        let mut rt_out = Map2dRuntime::new();
+        let paint_outline_texts =
+            |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
+                let ctx = egui::Context::default();
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                });
+                paint_map2d_widget(
+                    rt,
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    rect,
+                    &outline_layer,
+                    &textures,
+                    0.5,
+                    pointer,
+                    clicked,
+                    true,
+                );
+                let mut out = ctx.end_pass();
+                out.textures_delta.clear();
+                out.shapes
+                    .iter()
+                    .filter_map(|cs| match &cs.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                        _ => None,
+                    })
+                    .collect()
+            };
+        let _ = paint_outline_texts(&mut rt_out, Some(egui::pos2(8.0, 8.0)), false);
+        let ocam = rt_out.layers["outline-tip-pop"].camera.expect("outline cam");
+        let om_pt = ocam.project(rect, 120.15, 30.28);
+        let op0 = ocam.project(rect, 116.4, 39.9);
+        let of_mid = egui::pos2((op0.x + om_pt.x) * 0.5, (op0.y + om_pt.y) * 0.5);
+        let of_texts = paint_outline_texts(&mut rt_out, Some(of_mid), false);
+        assert!(
+            of_texts.iter().any(|t| t.contains("轮廓飞线提示")),
+            "outline map must render flyline tooltip on hover; got {of_texts:?}"
+        );
+        let om_click = paint_outline_texts(&mut rt_out, Some(om_pt), true);
+        assert!(
+            om_click.iter().any(|t| t.contains("轮廓标记提示"))
+                && om_click.iter().any(|t| t.contains("轮廓弹窗内容")),
+            "outline map must render marker tooltip & popup on click; got {om_click:?}"
+        );
+    }
+
+    #[test]
+    fn weather_samples_and_point_uv_json_drive_wind_field_and_weather_overlays() {
+        // 1. Point-sample JSON emitted by whaleMap2dRuntime.ts parses cleanly into WindUvGrid.
+        let single_pt_json = r#"[{"lon":120.2,"lat":30.3,"u":4.0,"v":-2.0}]"#;
+        let single_grid = wind_field::WindUvGrid::from_json(single_pt_json)
+            .expect("single-point UV JSON array must parse");
+        let (u1, v1) = single_grid.sample_uv(120.2, 30.3);
+        assert!((u1 - 4.0).abs() < 1e-3 && (v1 + 2.0).abs() < 1e-3, "got ({u1}, {v1})");
+
+        let multi_pt_json = r#"[
+            {"lon":110.0,"lat":30.0,"u":12.0,"v":0.0},
+            {"lon":122.0,"lat":30.0,"u":-12.0,"v":0.0}
+        ]"#;
+        let multi_grid = wind_field::WindUvGrid::from_json(multi_pt_json)
+            .expect("multi-point UV JSON array must parse");
+        let (u_west, _) = multi_grid.sample_uv(110.0, 30.0);
+        let (u_east, _) = multi_grid.sample_uv(122.0, 30.0);
+        assert!(u_west > 6.0 && u_east < -6.0, "expected opposite winds: west={u_west}, east={u_east}");
+
+        // 2. weatherSamples drives wind advection even when windFieldUvJson is absent.
+        let samples = vec![
+            WeatherSample {
+                lon: 112.0,
+                lat: 32.0,
+                value: Some(15.0),
+                u: Some(10.0),
+                v: Some(0.0),
+                raw: None,
+            },
+            WeatherSample {
+                lon: 120.0,
+                lat: 32.0,
+                value: Some(95.0),
+                u: Some(10.0),
+                v: Some(0.0),
+                raw: None,
+            },
+        ];
+        let mut wf = wind_field::WindFieldState::default();
+        let bounds = GeoBounds {
+            min_lon: 108.0,
+            max_lon: 124.0,
+            min_lat: 28.0,
+            max_lat: 36.0,
+        };
+        wf.step_with_samples(bounds, 24, 1.0, 0.05, None, &samples);
+        wf.step_with_samples(bounds, 24, 1.0, 0.05, None, &samples);
+        let eastward = wf
+            .particles()
+            .iter()
+            .filter(|p| p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0])
+            .count();
+        assert!(
+            eastward >= 18,
+            "weatherSamples (u=+10, v=0) must advect particles eastward; got {eastward}/{}",
+            wf.particles().len()
+        );
+
+        // 3. weatherSamples drives scalar weather field (high station > low station).
+        let low_val = weather::sample_weather_field_with_samples(112.0, 32.0, 0.0, 1.0, &samples);
+        let high_val = weather::sample_weather_field_with_samples(120.0, 32.0, 0.0, 1.0, &samples);
+        assert!(
+            high_val > low_val + 0.3,
+            "weatherSamples scalar field must peak at high station: high={high_val}, low={low_val}"
+        );
+
+        // 4. Full GIS paint deserializes weatherSamples from JSON and renders data-bound isolines + heatmap.
+        let wc = WidgetConfig {
+            content: Some(
+                serde_json::json!({
+                    "__whaleMap2d": {
+                        "version": 2,
+                        "regionScope": "china",
+                        "center": [116.0, 32.0],
+                        "zoom": 5.0,
+                        "windFieldEnabled": true,
+                        "weatherHeatmap": { "enabled": true, "opacity": 0.7 },
+                        "weatherIsoline": { "enabled": true, "showLabels": true, "levels": 6 },
+                        "weatherSamples": [
+                            { "lon": 112.0, "lat": 32.0, "value": 15.0, "u": 6.0, "v": 2.0 },
+                            { "lon": 120.0, "lat": 32.0, "value": 95.0, "u": 6.0, "v": 2.0 }
+                        ]
+                    }
+                })
+                .to_string(),
+            ),
+            ..Default::default()
+        };
+        let cfg = WhaleMap2dConfig::from_widget_config(Some("map-gis-darkblue"), &wc);
+        assert_eq!(cfg.weather_samples.len(), 2);
+        assert_eq!(cfg.weather_samples[1].value, Some(95.0));
+
+        let layer = LayerNode {
+            id: "gis-weather-samples".to_owned(),
+            name: "gis-weather-samples".to_owned(),
+            group_id: None,
+            parent_id: None,
+            category: WidgetCategory::Map,
+            preset_id: Some("map-gis-darkblue".to_owned()),
+            center: [0.0, 0.0, 0.0],
+            size: [640.0, 420.0, 1.0],
+            color: [0.1, 0.2, 0.3],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: wc,
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
+        let mut rt = Map2dRuntime::new();
+        let textures = HashMap::new();
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        paint_map2d_widget(
+            &mut rt,
+            &ctx.layer_painter(egui::LayerId::background()),
+            rect,
+            &layer,
+            &textures,
+            0.5,
+            None,
+            false,
+            false,
+        );
+        let mut out = ctx.end_pass();
+        out.textures_delta.clear();
+        let texts: Vec<String> = out
+            .shapes
+            .iter()
+            .filter_map(|cs| match &cs.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        let has_data_iso = texts
+            .iter()
+            .any(|t| !t.contains("hPa") && t.parse::<f64>().is_ok_and(|n| (15.0..=95.0).contains(&n)));
+        assert!(
+            has_data_iso,
+            "data-bound weatherSamples isolines must render numeric labels in 15..=95 (not synthetic hPa); got {texts:?}"
+        );
+    }
+
+    #[test]
+    fn outline_plotting_tooltip_suppresses_overlapping_region_tooltip_and_outside_clicks_preserve_popup() {
+        let mini_geo = r#"{
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": { "adcode": "330000", "name": "浙江省", "center": [120.15, 30.28] },
+                    "geometry": { "type": "Polygon", "coordinates": [[[118.0, 27.0], [122.5, 27.0], [122.5, 31.8], [118.0, 31.8], [118.0, 27.0]]] }
+                }
+            ]
+        }"#;
+        let wc = WidgetConfig {
+            content: Some(
+                serde_json::json!({
+                    "__whaleMap2d": {
+                        "version": 2,
+                        "regionScope": "china",
+                        "outline": {
+                            "showBase": true,
+                            "showMarkers": true,
+                            "showFlylines": true,
+                            "showTooltip": true,
+                            "tooltip": { "enabled": true },
+                            "data": [{ "name": "浙江省", "adcode": "330000", "value": 88.0, "tooltip": "浙江备注" }]
+                        },
+                        "markers": [{
+                            "id": "om1",
+                            "name": "枢纽点A",
+                            "lon": 120.15,
+                            "lat": 30.28,
+                            "popupContent": "枢纽弹窗正文",
+                            "tooltip": "标记悬浮提示"
+                        }],
+                        "flylines": [{
+                            "id": "of1",
+                            "name": "浙江航线",
+                            "from": [118.8, 28.0],
+                            "to": [121.8, 31.0],
+                            "curvature": 0.0,
+                            "lineStyle": "straight",
+                            "tooltip": "飞线悬浮提示"
+                        }]
+                    }
+                })
+                .to_string(),
+            ),
+            ..Default::default()
+        };
+        let layer = LayerNode {
+            id: "outline-overlap-guard".to_owned(),
+            name: "outline-overlap-guard".to_owned(),
+            group_id: None,
+            parent_id: None,
+            category: WidgetCategory::Map,
+            preset_id: Some("map-china".to_owned()),
+            center: [0.0, 0.0, 0.0],
+            size: [640.0, 420.0, 1.0],
+            color: [0.1, 0.2, 0.3],
+            hidden: false,
+            locked: false,
+            style: WidgetStyle::default(),
+            widget_config: wc,
+            has_chart: false,
+            twin_scene: None,
+            node_ext: None,
+        };
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
+        let mut rt = Map2dRuntime::new();
+        rt.register_geojson("china", mini_geo).expect("geo");
+        let textures = HashMap::new();
+        let run_texts = |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
+            let ctx = egui::Context::default();
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(rect),
+                ..Default::default()
+            });
+            paint_map2d_widget(
+                rt,
+                &ctx.layer_painter(egui::LayerId::background()),
+                rect,
+                &layer,
+                &textures,
+                0.5,
+                pointer,
+                clicked,
+                true,
+            );
+            let mut out = ctx.end_pass();
+            out.textures_delta.clear();
+            out.shapes
+                .iter()
+                .filter_map(|cs| match &cs.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let _ = run_texts(&mut rt, None, false);
+        let cam = rt.layers["outline-overlap-guard"].camera.expect("cam");
+        let mk_pt = cam.project(rect, 120.15, 30.28);
+        let fl_pt = cam.project(rect, 119.4, 28.6);
+        let region_only_pt = cam.project(rect, 118.4, 31.2);
+
+        // 1. Hovering region away from marker/flyline renders province tooltip ("浙江备注").
+        let reg_texts = run_texts(&mut rt, Some(region_only_pt), false);
+        assert!(
+            reg_texts.iter().any(|t| t.contains("浙江备注")),
+            "hovering province away from plotting items must render region tooltip; got {reg_texts:?}"
+        );
+
+        // 2. Hovering marker inside province renders marker tooltip and suppresses province tooltip.
+        let mk_texts = run_texts(&mut rt, Some(mk_pt), false);
+        assert!(
+            mk_texts.iter().any(|t| t.contains("标记悬浮提示")),
+            "hovering marker must render marker tooltip; got {mk_texts:?}"
+        );
+        assert!(
+            !mk_texts.iter().any(|t| t.contains("浙江备注")),
+            "marker hover tooltip must suppress overlapping province tooltip; got {mk_texts:?}"
+        );
+
+        // 3. Hovering flyline inside province renders flyline tooltip and suppresses province tooltip.
+        let fl_texts = run_texts(&mut rt, Some(fl_pt), false);
+        assert!(
+            fl_texts.iter().any(|t| t.contains("飞线悬浮提示")),
+            "hovering flyline must render flyline tooltip; got {fl_texts:?}"
+        );
+        assert!(
+            !fl_texts.iter().any(|t| t.contains("浙江备注")),
+            "flyline hover tooltip must suppress overlapping province tooltip; got {fl_texts:?}"
+        );
+
+        // 4. Click marker to open popup, then click OUTSIDE rect: popup MUST remain open!
+        let _ = run_texts(&mut rt, Some(mk_pt), true);
+        let _ = run_texts(&mut rt, Some(egui::pos2(-50.0, -50.0)), true);
+        let still_open = run_texts(&mut rt, Some(egui::pos2(-50.0, -50.0)), false);
+        assert!(
+            still_open.iter().any(|t| t.contains("枢纽弹窗正文")),
+            "clicking outside map rect must not dismiss selected marker popup; got {still_open:?}"
+        );
+
+        // 5. Clicking inside map rect away from marker dismisses popup cleanly.
+        let _ = run_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), true);
+        let closed = run_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), false);
+        assert!(
+            !closed.iter().any(|t| t.contains("枢纽弹窗正文")),
+            "clicking empty map space inside rect must dismiss marker popup; got {closed:?}"
+        );
+
+        // 6. Wind UV point grid boundary safety & invalid-JSON fallback caching.
+        assert!(
+            wind_field::WindUvGrid::from_uv_points(&[(182.0, 30.0, 5.0, 0.0)]).is_none(),
+            "out-of-range lon > 180 must be rejected"
+        );
+        let polar = wind_field::WindUvGrid::from_uv_points(&[(180.0, 90.0, 3.0, -1.0)])
+            .expect("boundary lon=180, lat=90 must clamp cleanly");
+        let (pu, pv) = polar.sample_uv(180.0, 85.0);
+        assert!(pu.is_finite() && pv.is_finite() && (pu - 3.0).abs() < 1e-3 && (pv + 1.0).abs() < 1e-3);
+
+        let fallback_samples = vec![WeatherSample {
+            lon: 118.0,
+            lat: 30.0,
+            value: Some(12.0),
+            u: Some(9.0),
+            v: Some(0.0),
+            raw: None,
+        }];
+        let mut wf = wind_field::WindFieldState::default();
+        let bounds = GeoBounds {
+            min_lon: 110.0,
+            max_lon: 125.0,
+            min_lat: 25.0,
+            max_lat: 35.0,
+        };
+        for _ in 0..3 {
+            wf.step_with_samples(bounds, 20, 1.0, 0.05, Some("{invalid_json"), &fallback_samples);
+        }
+        let eastward = wf
+            .particles()
+            .iter()
+            .filter(|p| p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0])
+            .count();
+        assert!(eastward >= 15, "invalid custom UV JSON must fall back cleanly to weatherSamples; got {eastward}");
     }
 }

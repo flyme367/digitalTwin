@@ -1,3 +1,4 @@
+import { STATION_ASSET_CATEGORY, STATION_ASSET_FILTERS, STATION_ASSET_PRESETS } from "@/lib/twinStationAssets"
 import type { Twin3DCategoryId, Twin3DPreset } from "@/lib/editorTypes"
 import { buildSyncedMap3DPresets } from "@/lib/twin3dMapCatalogData"
 import { buildSyncedMaterialPresets } from "@/lib/twin3dMaterialCatalogData"
@@ -149,6 +150,7 @@ export const TWIN_3D_CATEGORY_TREE: Twin3DCategoryTree = {
       tertiaryTags: ["全部", "写实风", "科技风"],
       addAction: { id: "add-map3d-geojson", label: "导入geojson", actionKind: "import-map3d-geojson" },
     },
+    { id: STATION_ASSET_CATEGORY, label: STATION_ASSET_CATEGORY, group: "模型库", tertiaryTags: STATION_ASSET_FILTERS },
     { id: "商品样品", label: "商品样品", group: "模型库" },
     { id: "精灵图", label: "精灵图", group: "模型库" },
     { id: "全景天空", label: "全景天空", group: "模型库" },
@@ -4686,6 +4688,7 @@ const GAP_MODEL_LIB_PRESETS: Twin3DPreset[] = buildGapModelLibPresets(EXISTING_M
 
 export const TWIN_3D_PRESETS: Twin3DPreset[] = [
   ...CORE_BLOCK_PRESETS,
+  ...STATION_ASSET_PRESETS,
   ...MODEL_ASSET_PRESETS,
   ...PRIMITIVE_AND_LINE_PRESETS,
   ...SUPPLEMENTAL_MODEL_LIB_PRESETS,

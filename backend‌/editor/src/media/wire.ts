@@ -15,15 +15,34 @@ import { MEDIA_EASING_CHOICES, type MediaPostProcess, type MediaState } from "./
 
 export type MediaInput = { id: string; media: MediaState }
 
-function hexToAbgr(value: unknown, fallback: number) {
+/** Encodes CSS hex (`#rgb` / `#rrggbb` / `#rrggbbaa`) or `rgb()/rgba()` to `0xRRGGBBAA` (matching `media.fbs` & `paint.rs`). */
+export function encodeMediaColorRgba(value: unknown, fallback: number): number {
   if (typeof value !== "string") return fallback
-  const hex = /^#([\da-f]{6}|[\da-f]{8})$/i.exec(value.trim())?.[1]
-  if (!hex) return fallback
-  const r = Number.parseInt(hex.slice(0, 2), 16)
-  const g = Number.parseInt(hex.slice(2, 4), 16)
-  const b = Number.parseInt(hex.slice(4, 6), 16)
-  const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) : 0xff
-  return (((a << 24) | (b << 16) | (g << 8) | r) >>> 0)
+  const trimmed = value.trim()
+  const hexMatch = /^#([\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.exec(trimmed)?.[1]
+  if (hexMatch) {
+    if (hexMatch.length === 3) {
+      const r = Number.parseInt(hexMatch[0]! + hexMatch[0]!, 16)
+      const g = Number.parseInt(hexMatch[1]! + hexMatch[1]!, 16)
+      const b = Number.parseInt(hexMatch[2]! + hexMatch[2]!, 16)
+      return (((r << 24) | (g << 16) | (b << 8) | 0xff) >>> 0)
+    }
+    const r = Number.parseInt(hexMatch.slice(0, 2), 16)
+    const g = Number.parseInt(hexMatch.slice(2, 4), 16)
+    const b = Number.parseInt(hexMatch.slice(4, 6), 16)
+    const a = hexMatch.length === 8 ? Number.parseInt(hexMatch.slice(6, 8), 16) : 0xff
+    return (((r << 24) | (g << 16) | (b << 8) | a) >>> 0)
+  }
+  const rgbMatch = /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?\s*\)$/i.exec(trimmed)
+  if (rgbMatch) {
+    const r = Math.min(255, Math.max(0, Math.round(Number(rgbMatch[1]))))
+    const g = Math.min(255, Math.max(0, Math.round(Number(rgbMatch[2]))))
+    const b = Math.min(255, Math.max(0, Math.round(Number(rgbMatch[3]))))
+    const aRaw = rgbMatch[4] !== undefined ? Number(rgbMatch[4]) : 1
+    const a = Math.min(255, Math.max(0, Math.round(aRaw <= 1 ? aRaw * 255 : aRaw)))
+    return (((r << 24) | (g << 16) | (b << 8) | a) >>> 0)
+  }
+  return fallback
 }
 
 function fitValue(kind: MediaState["kind"], media: MediaState): Fit {
@@ -41,6 +60,8 @@ function animValue(kind: MediaState["kind"], media: MediaState): Anim {
   if (anim === "ccw") return Anim.CounterClockwise
   if (anim === "blink") return Anim.Blink
   if (anim === "cw") return Anim.Clockwise
+  if (anim === "slide") return Anim.Slide
+  if (anim === "flip") return Anim.Flip
   return Anim.None
 }
 
@@ -52,14 +73,15 @@ function easingIndex(easing: unknown): number {
 
 function postProcessValues(post: MediaPostProcess | undefined) {
   const p = post ?? { contrast: 1, saturate: 1, brightness: 1, hue: 0, blur: 0 }
-  // 零值按「未设置」处理：引擎侧 ≤0 回落为 1（见 schema PostProcess 注释）。
-  const safe = (value: number, fallback: number) => (value > 0 ? value : fallback)
+  // 保留 0 值（如 saturate=0 灰度、brightness=0 全黑）；仅负值或非有限数回落为默认值。
+  const safe = (value: number, fallback: number) =>
+    Number.isFinite(value) && value >= 0 ? value : fallback
   return new PostProcessT(
     safe(p.contrast, 1),
     safe(p.saturate, 1),
     safe(p.brightness, 1),
-    p.hue ?? 0,
-    p.blur ?? 0,
+    Number.isFinite(p.hue) ? p.hue : 0,
+    Number.isFinite(p.blur) && p.blur >= 0 ? p.blur : 0,
   )
 }
 
@@ -114,10 +136,10 @@ export function encodeMediaSnapshot(input: MediaInput): Uint8Array {
   snapshot.buttonPosition = media.buttonPosition === "outside" ? 1 : 0
   snapshot.buttonWidth = media.buttonWidth ?? 30
   snapshot.buttonHeight = media.buttonHeight ?? 10
-  snapshot.buttonColor = hexToAbgr(media.buttonColor, 0xffffffff)
+  snapshot.buttonColor = encodeMediaColorRgba(media.buttonColor, 0xffffffff)
   snapshot.buttonRadius = media.buttonRadius ?? 0
-  const arrows = media.arrows ?? "always"
-  snapshot.arrows = arrows === "hover" ? ArrowsWire.Hover : arrows === "never" ? ArrowsWire.Never : ArrowsWire.Always
+  const arrows = media.arrows ?? "never"
+  snapshot.arrows = arrows === "hover" ? ArrowsWire.Hover : arrows === "always" ? ArrowsWire.Always : ArrowsWire.Never
   snapshot.prevArrowUrl = unloaded ? "" : (media.prevArrowSrc ?? "")
   snapshot.nextArrowUrl = unloaded ? "" : (media.nextArrowSrc ?? "")
   snapshot.count = unloaded ? 0 : srcs.length
@@ -141,14 +163,14 @@ export function encodeMediaSnapshot(input: MediaInput): Uint8Array {
   snapshot.autoSize = media.autoSize === true
 
   // ---- 基础 PDF ----
-  snapshot.loadingColor = hexToAbgr(media.loadingColor, 0xff333333)
+  snapshot.loadingColor = encodeMediaColorRgba(media.loadingColor, 0x333333ff)
   snapshot.pdfButtonSize = media.pdfButtonSize ?? 30
   const bf = media.buttonFont
   if (bf) {
     snapshot.buttonFont = new PdfButtonFontT(
       bf.family ?? "",
-      bf.size ?? 14,
-      hexToAbgr(bf.color, 0xffffffff),
+      bf.size ?? 30,
+      encodeMediaColorRgba(bf.color, 0xffffffff),
       bf.bold === true,
       bf.italic === true,
       bf.underline === true,
@@ -157,18 +179,28 @@ export function encodeMediaSnapshot(input: MediaInput): Uint8Array {
   }
   snapshot.clickNext = media.clickNext === true
 
-  // ---- 边框样式 / 背景设置 / 响应式布局 ----
+  // ---- 边框样式 / 背景设置 / 响应式布局 / 点九 ----
   snapshot.borderStyle = media.borderStyle === "dashed" ? 1
     : media.borderStyle === "dotted" ? 2
     : media.borderStyle === "none" ? 3
     : 0
   snapshot.backgroundUrl = unloaded ? "" : (media.backgroundSrc ?? "")
-  snapshot.backgroundFit = media.backgroundFit === "tile" ? 1 : media.backgroundFit === "none" ? 2 : 0
+  snapshot.backgroundFit = media.backgroundFit === "stretch" ? 0 : media.backgroundFit === "none" ? 2 : 1
   snapshot.backgroundBlur = media.backgroundBlur ?? 0
-  const RX = ["left", "right", "center", "left-right", "scale"]
-  const RY = ["top", "bottom", "middle", "top-bottom", "scale"]
-  snapshot.responsiveX = Math.max(0, RX.indexOf(media.responsiveX ?? "left"))
-  snapshot.responsiveY = Math.max(0, RY.indexOf(media.responsiveY ?? "top"))
+  const RX = ["left", "right", "center", "both", "scale"]
+  const RY = ["top", "bottom", "middle", "both", "scale"]
+  const normRx = media.responsiveX === "left-right" ? "both" : (media.responsiveX ?? "left")
+  const normRy = media.responsiveY === "top-bottom" ? "both" : (media.responsiveY ?? "top")
+  snapshot.responsiveX = Math.max(0, RX.indexOf(normRx))
+  snapshot.responsiveY = Math.max(0, RY.indexOf(normRy))
+  snapshot.showBorder = media.showBorder === true
+  snapshot.showBackground = media.showBackground === true
+  snapshot.useNinePatch = media.useNinePatch === true
+  const np = media.ninePatch ?? [10, 10, 10, 10]
+  snapshot.ninePatchTop = np[0] ?? 10
+  snapshot.ninePatchRight = np[1] ?? 10
+  snapshot.ninePatchBottom = np[2] ?? 10
+  snapshot.ninePatchLeft = np[3] ?? 10
 
   const builder = new Builder(512)
   MediaSnapshot.finishMediaSnapshotBuffer(builder, snapshot.pack(builder))

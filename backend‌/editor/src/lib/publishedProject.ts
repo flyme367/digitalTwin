@@ -19,10 +19,12 @@ import {
   TextureAsset,
 } from "@/lib/generated/published-project/published_project"
 import type { Cuboid, Project, ProjectBoard, Scene } from "@/lib/projects"
+import { sanitizeCssColorOrGradient } from "@/lib/cssPaint"
 import { kitFileUrl } from "@/kits/runtime"
 import { serializeCanvasDocument, type CanvasWire, type TwinDocumentInput } from "@/lib/twinRenderer"
 import { decodeCanvasDocumentToBoard } from "@/lib/twinSceneWire"
 import { upgradeProjectTwinScenes } from "@/lib/twinSceneMigration"
+import { registerPublishedProjectDecoder } from "@/lib/publishedProjectRegistry"
 
 export const FLATBUFFERS_CONTENT_TYPE = "application/x-flatbuffers"
 const MAX_RUNTIME_DEPTH = 56
@@ -106,23 +108,11 @@ function validUuidOrNew(candidate?: string | null): string {
 }
 
 function sanitizeHexColor(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined
-  const trimmed = raw.trim()
-  if (!trimmed) return undefined
-  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase()
-  if (/^#[0-9a-f]{8}$/i.test(trimmed)) return trimmed.slice(0, 7).toLowerCase()
-  if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
-    const [, r, g, b] = trimmed
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase()
-  }
-  return undefined
+  return sanitizeCssColorOrGradient(raw, { allowGradient: true, preserveAlpha: true })
 }
 
 function sanitizeHexRgba(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined
-  const trimmed = raw.trim()
-  if (/^#[0-9a-f]{8}$/i.test(trimmed)) return trimmed.toLowerCase()
-  return sanitizeHexColor(trimmed)
+  return sanitizeCssColorOrGradient(raw, { allowGradient: true, preserveAlpha: true })
 }
 
 function nonEmptyString(raw: unknown): string | undefined {
@@ -917,3 +907,5 @@ function decodeRuntimeValue(
       throw new Error("发布快照的数据类型不正确。")
   }
 }
+
+registerPublishedProjectDecoder(decodePublishedProject)

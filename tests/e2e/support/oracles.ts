@@ -339,13 +339,14 @@ export async function patchProjectViaApi(
 export async function cleanupProjects(
   request: APIRequestContext,
   ids: readonly string[],
+  baseUrl?: string,
 ): Promise<void> {
   if (ids.length === 0) return;
-  const env = getRuntimeEnv();
+  const base = baseUrl ?? getRuntimeEnv().baseUrl;
   for (const id of ids) {
     if (!id) continue;
     try {
-      await request.delete(`${env.baseUrl}/api/projects/${encodeURIComponent(id)}`);
+      await request.delete(`${base}/api/projects/${encodeURIComponent(id)}`);
     } catch {
       // Best-effort cleanup in afterEach
     }
@@ -374,7 +375,7 @@ export async function createAndOpenProject(
   await expect(createBtn).toBeVisible();
   await createBtn.click();
 
-  const dialog = page.getByRole("dialog", { name: "新建项目" });
+  const dialog = page.getByRole("dialog", { name: /创建新的项目|新建项目/ });
   await expect(dialog).toBeVisible();
 
   const nameInput = dialog.locator("#new-project-name");

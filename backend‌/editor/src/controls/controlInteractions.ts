@@ -230,8 +230,12 @@ export const CONTROL_INTERACTION_SPECS: Record<string, ControlInteractionSpec> =
         "label": "离场"
       },
       {
-        "value": "searcjTrigger",
+        "value": "searchTrigger",
         "label": "搜索"
+      },
+      {
+        "value": "searcjTrigger",
+        "label": "搜索（兼容旧版）"
       },
       {
         "value": "resetTrigger",

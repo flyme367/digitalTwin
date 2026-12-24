@@ -9,10 +9,9 @@ pub mod lights;
 pub mod particles;
 pub mod path_anim;
 
-use std::collections::HashMap;
-
 use bevy::{
     animation::{AnimationClip, graph::AnimationGraph},
+    platform::collections::HashMap,
     prelude::*,
     transform::TransformSystems,
 };
@@ -29,7 +28,7 @@ pub use lights::{
     TyndallBeamUniform, promote_and_animate_tyndall_beams, queue_light_node_in_place_update,
     resolve_volumetric_layer_settings, slot_has_active_volumetric_light,
 };
-pub use particles::{ParticleEmitMode, ParticleEmitterRunner};
+pub use particles::{MeshSurfaceSampler, ParticleEmitMode, ParticleEmitterRunner};
 pub use path_anim::PathAnimationRunner;
 
 /// Diagnostic classification codes emitted by F14 animation/particle/light runners (`E6`).
@@ -409,7 +408,7 @@ mod tests {
         TwinNodeKind, TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument,
         TwinSceneNode,
     };
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
 
     #[test]
     fn fx_plugin_builds_headless_and_handles_all_seven_node_kinds() {

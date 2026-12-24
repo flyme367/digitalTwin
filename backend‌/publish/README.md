@@ -19,11 +19,11 @@
 | [src/scene.rs](src/scene.rs) | 验证场景快照，处理相机默认值和隐藏图层，并转换为引擎的共享场景类型。 |
 | [src/board.rs](src/board.rs) · [src/project.rs](src/project.rs) | 分别维护二维看板绘制与三维投影。三维场景的绘制入口在 [src/lib.rs](src/lib.rs)。 |
 | [schema/workspace_scene.fbs](schema/workspace_scene.fbs) · [前端编码器](../editor/src/lib/workspaceSceneWire.ts) | 编辑器缩略图使用的 `DTWS` 场景几何。发布 `DTCD` 内的图表仍使用 [DTCH FlatBuffers 快照](../../engine-rs/crates/charts/README.md)。 |
-| [Cargo.toml](Cargo.toml) · [build.sh](build.sh) | 声明 `digitaltwin-publish-renderer`，编译四个 Wasm 包并清理重建发布页产物。 |
+| [Cargo.toml](Cargo.toml) · [build.sh](build.sh) | 声明 `digitaltwin-publish-renderer`，编译三个 Wasm 包并清理重建发布页产物。 |
 
 ## 构建与产物
 
-在后端目录运行 `./publish/build.sh`。脚本构建四个 `wasm32-unknown-unknown` Wasm 包（`twin_renderer`、`digitaltwin_charts`、`digitaltwin_web`、`digitaltwin_web_webgl2`），清理旧的 `dist/assets` 与 `dist/chart-assets` 后打包 `charts.js` 并拷贝 `site/` 静态资源。场景使用 PATH 中的 `wasm-bindgen 0.2.129`，图表与主引擎使用 `engine-rs/target/wasm-tools/bin/` 内的 `0.2.130`。产物位于 `publish/dist/`，由 [API](../api/README.md) 挂载到 `/publish/`。
+在后端目录运行 `./publish/build.sh`。脚本构建三个 `wasm32-unknown-unknown` Wasm 包（`twin_renderer`、`digitaltwin_web`、`digitaltwin_web_webgl2`），清理旧的 `dist/assets` 与 `dist/chart-assets` 后打包 `charts.js` 与 `realtime.js` 并拷贝 `site/` 静态资源。场景使用 PATH 中的 `wasm-bindgen 0.2.129`，主引擎使用 `engine-rs/target/wasm-tools/bin/` 内的 `0.2.130`。产物位于 `publish/dist/`，由 [API](../api/README.md) 挂载到 `/publish/`。
 
 修改发布 schema 后，在后端目录运行 `sh publish/generate-project-wire.sh` 更新 Rust 和 TypeScript 绑定。脚本使用 `flatc 25.12.19`，也可通过 `FLATC` 指定编译器路径。
 

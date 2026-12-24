@@ -694,6 +694,10 @@ export function encodeTwinNodePayload(
           : provRaw === "preset"
             ? TwinGisTerrainProvider.Preset
             : TwinGisTerrainProvider.CesiumTerrain
+      const autoFlattenHalf = Math.max(
+        60,
+        Math.min(400, Math.round(Math.min(num(p.width, 200), num(p.depth, 200)) * 0.15)),
+      )
       const explicitZones =
         Array.isArray(p.flattenZones) && p.flattenZones.length > 0
           ? p.flattenZones
@@ -706,10 +710,10 @@ export function encodeTwinNodePayload(
                     name: "默认压平区",
                     heightOffset: num(p.flattenHeight, 0),
                     polygon: [
-                      [-60, 0, -60],
-                      [60, 0, -60],
-                      [60, 0, 60],
-                      [-60, 0, 60],
+                      [-autoFlattenHalf, 0, -autoFlattenHalf],
+                      [autoFlattenHalf, 0, -autoFlattenHalf],
+                      [autoFlattenHalf, 0, autoFlattenHalf],
+                      [-autoFlattenHalf, 0, autoFlattenHalf],
                     ],
                   },
                 ]
@@ -3543,6 +3547,7 @@ function decodeWidgetStyleFields(st: FbsWidgetStyle | null): Partial<Cuboid> {
   if (!st) return {}
   const borderCol = st.borderColor()
   const panelBgCol = st.panelBackground()
+  const panelBgGrad = st.panelBackgroundGradientCss()
   const borderStyle = unmapWidgetBorderStyle(st.borderStyle())
   const panelBgMedia = st.panelBackgroundMediaKey()
   const panelBgFillMode = unmapBgFillMode(st.panelBackgroundFillMode())
@@ -3563,7 +3568,11 @@ function decodeWidgetStyleFields(st: FbsWidgetStyle | null): Partial<Cuboid> {
     ...(borderRadius !== 0 ? { borderRadius } : {}),
     ...(borderWidth !== 0 ? { borderWidth } : {}),
     ...(borderCol ? { borderColor: rgbaToHex(borderCol) } : {}),
-    ...(panelBgCol ? { panelBackground: rgbaToHex(panelBgCol) } : {}),
+    ...(panelBgGrad
+      ? { panelBackground: panelBgGrad }
+      : panelBgCol
+        ? { panelBackground: rgbaToHex(panelBgCol) }
+        : {}),
     ...(fontSize !== 14 ? { fontSize } : {}),
     ...(borderStyle !== "solid" ? { borderStyle } : {}),
     ...(panelBgMedia ? { panelBackgroundImage: panelBgMedia } : {}),
@@ -3634,6 +3643,12 @@ function decodeWidgetConfigFields(wc: FbsWidgetConfig | null): WidgetConfig | un
   const mouseThrough = wc.mouseThrough()
   const shouldLoad = wc.shouldLoad()
   const coverDataUrl = wc.coverMediaKey() || undefined
+  const selHighlightRgba = wc.selectionHighlightColor()
+  const selectionHighlightColor = selHighlightRgba
+    ? `#${[selHighlightRgba.r(), selHighlightRgba.g(), selHighlightRgba.b()]
+        .map((n) => n.toString(16).padStart(2, "0"))
+        .join("")}${selHighlightRgba.a() < 255 ? selHighlightRgba.a().toString(16).padStart(2, "0") : ""}`
+    : undefined
 
   const hasAnyStringOrVector = Boolean(
     title ||
@@ -3645,6 +3660,7 @@ function decodeWidgetConfigFields(wc: FbsWidgetConfig | null): WidgetConfig | un
     buttonText ||
     timeFormat ||
     coverDataUrl ||
+    selectionHighlightColor ||
     options.length > 0 ||
     textColumns.length > 0 ||
     textRows.length > 0 ||
@@ -3684,6 +3700,7 @@ function decodeWidgetConfigFields(wc: FbsWidgetConfig | null): WidgetConfig | un
     ...(mouseThrough ? { mouseThrough: true } : {}),
     ...(!shouldLoad ? { shouldLoad: false } : {}),
     ...(coverDataUrl ? { coverDataUrl } : {}),
+    ...(selectionHighlightColor ? { selectionHighlightColor } : {}),
   }
 }
 
@@ -3726,7 +3743,9 @@ function decodeCanvasBoardToSceneFields(board: CanvasBoard): Scene {
     const fillCol = rawSettings.fillColor()
     const bgCol = rawSettings.backgroundColor()
     const bgMedia = rawSettings.backgroundMediaKey()
-    decodedBackground = bgCol ? rgbaToHex(bgCol) : null
+    const bgGradientCss = rawSettings.backgroundGradientCss()?.trim() || ""
+    const bgNinePatchEnabled = rawSettings.backgroundNinePatchEnabled()
+    decodedBackground = bgGradientCss || (bgCol ? rgbaToHex(bgCol) : null)
     decodedSettings = {
       ...DEFAULT_BOARD_SETTINGS,
       widthPx: rawSettings.widthPx(),
@@ -3738,6 +3757,17 @@ function decodeCanvasBoardToSceneFields(board: CanvasBoard): Scene {
       backgroundMediaUrl: bgMedia && bgMedia.length > 0 ? bgMedia : DEFAULT_BOARD_SETTINGS.backgroundMediaUrl,
       backgroundFillMode: unmapBgFillMode(rawSettings.backgroundFillMode()),
       backgroundBlurPx: rawSettings.backgroundBlurPx(),
+      ...(bgNinePatchEnabled
+        ? {
+            backgroundNinePatchEnabled: true,
+            backgroundNinePatch: [
+              rawSettings.backgroundNinePatchTop(),
+              rawSettings.backgroundNinePatchRight(),
+              rawSettings.backgroundNinePatchBottom(),
+              rawSettings.backgroundNinePatchLeft(),
+            ] as [number, number, number, number],
+          }
+        : {}),
       carouselEnabled: rawSettings.carouselEnabled(),
       carouselAnimation: unmapCarouselAnimation(rawSettings.carouselAnimation()),
       carouselDurationSec: rawSettings.carouselDurationSec(),

@@ -618,10 +618,6 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
       await expect(scriptNameInput).toBeVisible();
       await scriptNameInput.fill(SCRIPT_NAME);
 
-      await expect(
-        codePanel.getByText(/Lua 5\.4 沙箱：Web 端运行于 Wasmoon Web Worker/).first(),
-      ).toBeVisible();
-
       const editorArea = codePanel.locator("textarea").first();
       await expect(editorArea).toBeVisible();
       await expect(editorArea).toHaveValue(/标准 Lua 5\.4 跨端沙箱脚本/);
@@ -812,9 +808,6 @@ test.describe("Lua 5.4 scripting end-to-end", () => {
       await expect(
         reloadedCodePanel.getByRole("textbox", { name: "脚本名称" }).first(),
       ).toHaveValue(SCRIPT_NAME);
-      await expect(
-        reloadedCodePanel.getByText(/Lua 5\.4 沙箱：Web 端运行于 Wasmoon Web Worker/).first(),
-      ).toBeVisible();
       await expect(reloadedCodePanel.locator("textarea").first()).toHaveValue(
         /local THRESHOLD <const> = 80\.0/,
       );

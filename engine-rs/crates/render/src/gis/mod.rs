@@ -7,14 +7,13 @@ pub mod terrain_gis;
 pub mod tiles3d;
 pub mod vector_gis;
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::RenderLayers},
     ecs::system::SystemParam,
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::{HashMap, HashSet},
     prelude::*,
 };
 use digitaltwin_scene::{TwinNodeKind, TwinPropValue, TwinSceneDocument, TwinSceneNode};
@@ -481,8 +480,13 @@ fn sync_gis_imagery_terrain_draping(
         }
     }
 
-    let mut slot_imagery_tex: HashMap<usize, (Option<Handle<Image>>, Color, AlphaMode)> =
-        HashMap::new();
+    struct DrapedImageryAppearance {
+        texture: Option<Handle<Image>>,
+        base_color: Color,
+        alpha_mode: AlphaMode,
+        uv_transform: bevy::math::Affine2,
+    }
+    let mut slot_imagery_tex: HashMap<usize, DrapedImageryAppearance> = HashMap::new();
 
     for (img, mut vis) in &mut imageries {
         let gis_cfg = resolve_gis_cfg(img.slot);
@@ -493,13 +497,21 @@ fn sync_gis_imagery_terrain_draping(
             continue;
         }
         if let Some(mat) = materials.get(&img.material) {
-            slot_imagery_tex.entry(img.slot).or_insert_with(|| {
-                (
-                    mat.base_color_texture.clone(),
-                    mat.base_color,
-                    mat.alpha_mode,
-                )
-            });
+            let uv_x = img.uv_repeat[0].clamp(0.05, 256.0);
+            let uv_y = img.uv_repeat[1].clamp(0.05, 256.0);
+            let uv_tf = if (uv_x - 1.0).abs() > 1e-4 || (uv_y - 1.0).abs() > 1e-4 {
+                bevy::math::Affine2::from_scale(Vec2::new(uv_x, uv_y))
+            } else {
+                bevy::math::Affine2::IDENTITY
+            };
+            slot_imagery_tex
+                .entry(img.slot)
+                .or_insert_with(|| DrapedImageryAppearance {
+                    texture: mat.base_color_texture.clone(),
+                    base_color: mat.base_color,
+                    alpha_mode: mat.alpha_mode,
+                    uv_transform: uv_tf,
+                });
         }
         let target_vis = if active_drape_slots.contains(&img.slot) {
             Visibility::Hidden
@@ -556,15 +568,17 @@ fn sync_gis_imagery_terrain_draping(
             || (cur_mat.perceptual_roughness - target_roughness).abs() > 1e-4
             || (cur_mat.reflectance - target_reflectance).abs() > 1e-4;
         let drape_dirty = match drape_target {
-            Some((tex_opt, base_col, alpha_mode)) => {
-                cur_mat.base_color_texture != *tex_opt
-                    || cur_mat.base_color != *base_col
-                    || cur_mat.alpha_mode != *alpha_mode
+            Some(drape) => {
+                cur_mat.base_color_texture != drape.texture
+                    || cur_mat.base_color != drape.base_color
+                    || cur_mat.alpha_mode != drape.alpha_mode
+                    || cur_mat.uv_transform != drape.uv_transform
             }
             None => {
                 cur_mat.base_color_texture.is_some()
                     || cur_mat.base_color != target_globe_color
                     || cur_mat.alpha_mode != AlphaMode::Opaque
+                    || cur_mat.uv_transform != bevy::math::Affine2::IDENTITY
             }
         };
         if !emissive_dirty && !lighting_dirty && !drape_dirty {
@@ -587,15 +601,18 @@ fn sync_gis_imagery_terrain_draping(
         if (t_mat.reflectance - target_reflectance).abs() > 1e-4 {
             t_mat.reflectance = target_reflectance;
         }
-        if let Some((tex_opt, base_col, alpha_mode)) = drape_target {
-            if t_mat.base_color_texture != *tex_opt {
-                t_mat.base_color_texture = tex_opt.clone();
+        if let Some(drape) = drape_target {
+            if t_mat.base_color_texture != drape.texture {
+                t_mat.base_color_texture = drape.texture.clone();
             }
-            if t_mat.base_color != *base_col {
-                t_mat.base_color = *base_col;
+            if t_mat.base_color != drape.base_color {
+                t_mat.base_color = drape.base_color;
             }
-            if t_mat.alpha_mode != *alpha_mode {
-                t_mat.alpha_mode = *alpha_mode;
+            if t_mat.alpha_mode != drape.alpha_mode {
+                t_mat.alpha_mode = drape.alpha_mode;
+            }
+            if t_mat.uv_transform != drape.uv_transform {
+                t_mat.uv_transform = drape.uv_transform;
             }
         } else {
             if t_mat.base_color_texture.is_some() {
@@ -606,6 +623,9 @@ fn sync_gis_imagery_terrain_draping(
             }
             if t_mat.alpha_mode != AlphaMode::Opaque {
                 t_mat.alpha_mode = AlphaMode::Opaque;
+            }
+            if t_mat.uv_transform != bevy::math::Affine2::IDENTITY {
+                t_mat.uv_transform = bevy::math::Affine2::IDENTITY;
             }
         }
     }
@@ -1079,8 +1099,6 @@ pub fn spawn_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpawnOutcome {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use bevy::camera::visibility::RenderLayers;
     use digitaltwin_scene::{
         TwinGisImageryProvider, TwinGisProjection, TwinGisTerrainProvider, TwinGisVectorFormat,
@@ -2117,5 +2135,142 @@ mod tests {
                 "shadows=false must restore NotShadowCaster"
             );
         }
+    }
+
+    #[test]
+    fn gis_imagery_level0_xy_propagates_uv_transform_and_repeat_sampler_onto_draped_terrain() {
+        use bevy::image::{ImageAddressMode, ImageSampler};
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), GisPlugin));
+        app.init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<Image>()
+            .init_resource::<NodeVisualRegistry>();
+
+        let mut img_node = TwinSceneNode {
+            id: "img-l0".to_owned(),
+            kind: TwinNodeKind::GisImagery,
+            visible: true,
+            payload: Some(TwinNodePayload::GisImagery {
+                provider: TwinGisImageryProvider::ArcGis,
+                preset_id: None,
+                url_template: Some("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned()),
+                wmts_layer: None,
+                wmts_style: None,
+                wmts_tile_matrix_set: None,
+                asset_id: None,
+                projection: TwinGisProjection::WebMercator,
+                max_lod: 18,
+                level0_tiles_x: 2,
+                level0_tiles_y: 3,
+                west_deg: -180.0,
+                south_deg: -85.0,
+                east_deg: 180.0,
+                north_deg: 85.0,
+                opacity: 1.0,
+                brightness: 1.0,
+                contrast: 1.0,
+                hue: 0.0,
+                saturation: 1.0,
+                is_test_imagery: false,
+            }),
+            ..TwinSceneNode::default()
+        };
+        img_node
+            .extra_props
+            .insert("uvRepeat".to_owned(), TwinPropValue::Float(1.0));
+        let terr_node = TwinSceneNode {
+            id: "trn-l0".to_owned(),
+            kind: TwinNodeKind::GisTerrain,
+            visible: true,
+            payload: Some(TwinNodePayload::GisTerrain {
+                provider: TwinGisTerrainProvider::CesiumTerrain,
+                preset_id: None,
+                url: None,
+                asset_id: None,
+                flatten_zones: Vec::new(),
+            }),
+            ..TwinSceneNode::default()
+        };
+        let twin_doc = TwinSceneDocument {
+            nodes: vec![img_node.clone(), terr_node.clone()],
+            ..TwinSceneDocument::default()
+        };
+        let mat_map = HashMap::new();
+        for node in [&img_node, &terr_node] {
+            let outcome = app.world_mut().resource_scope(
+                |world, mut visual_registry: Mut<NodeVisualRegistry>| {
+                    world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                        world.resource_scope(
+                            |world, mut materials: Mut<Assets<StandardMaterial>>| {
+                                let mut commands = world.commands();
+                                let mut ctx = NodeSpawnContext {
+                                    slot: 0,
+                                    render_layer: RenderLayers::layer(0),
+                                    node,
+                                    twin_doc: &twin_doc,
+                                    material_map: &mat_map,
+                                    parent_entity: None,
+                                    local_transform: Transform::IDENTITY,
+                                    world_transform: Transform::IDENTITY,
+                                    is_night: false,
+                                    plot_scale: 1.0,
+                                    weather_mods: SlotSurfaceModifiers::default(),
+                                    selected: false,
+                                    hovered: false,
+                                    commands: &mut commands,
+                                    meshes: &mut meshes,
+                                    materials: &mut materials,
+                                    binary_hub: None,
+                                    visual_registry: &mut visual_registry,
+                                    fx_diagnostics: None,
+                                };
+                                spawn_node(&mut ctx)
+                            },
+                        )
+                    })
+                },
+            );
+            assert_eq!(outcome, NodeSpawnOutcome::Handled);
+            app.world_mut().flush();
+        }
+
+        app.update();
+        app.update();
+
+        let terrain_mat_h = {
+            let mut q = app.world_mut().query::<&PendingGisTerrain>();
+            q.single(app.world())
+                .expect("single terrain")
+                .default_material
+                .clone()
+                .expect("terrain mat")
+        };
+        let mat = app
+            .world()
+            .resource::<Assets<StandardMaterial>>()
+            .get(&terrain_mat_h)
+            .expect("terrain mat asset");
+        assert_eq!(
+            mat.uv_transform,
+            bevy::math::Affine2::from_scale(Vec2::new(2.0, 3.0)),
+            "level0TilesX=2, level0TilesY=3 must propagate uv_transform onto draped terrain"
+        );
+        let tex_h = mat.base_color_texture.as_ref().expect("draped texture");
+        let img = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(tex_h)
+            .expect("draped image");
+        assert!(
+            matches!(
+                &img.sampler,
+                ImageSampler::Descriptor(d)
+                    if d.address_mode_u == ImageAddressMode::Repeat
+                        && d.address_mode_v == ImageAddressMode::Repeat
+            ),
+            "tiled GIS imagery with uv_repeat > 1 must configure Repeat sampler"
+        );
     }
 }

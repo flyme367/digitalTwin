@@ -15,7 +15,10 @@ use hyper::body::Bytes;
 use mongodb::{
     Client as MongoClient,
     bson::{Bson, Document, doc},
-    options::{ClientOptions as MongoClientOptions, Credential as MongoCredential, ServerAddress},
+    options::{
+        ClientOptions as MongoClientOptions, Credential as MongoCredential, ServerAddress,
+        Tls as MongoTls, TlsOptions as MongoTlsOptions,
+    },
 };
 use rustls::pki_types::ServerName;
 use serde_json::{Map, Number, Value};
@@ -246,8 +249,10 @@ fn is_always_blocked_db_ipv6(v6: Ipv6Addr) -> bool {
     if segments[0] == 0x2001 && segments[1] == 0x0000 {
         return true;
     }
-    // fe80::/10 (link-local)
-    if (segments[0] & 0xffc0) == 0xfe80 {
+    // fe80::/10 (link-local) or AWS IMDSv2 fd00:ec2::254
+    if (segments[0] & 0xffc0) == 0xfe80
+        || v6 == Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254)
+    {
         return true;
     }
     // ff00::/8 (multicast)
@@ -344,6 +349,7 @@ pub(crate) enum SqlDialect {
     Postgres,
     Mssql,
     InfluxSql,
+    HttpSql,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -672,7 +678,7 @@ fn resolve_param_value<'a>(
 
 fn dialect_marker(dialect: SqlDialect, index: usize) -> String {
     match dialect {
-        SqlDialect::Mysql | SqlDialect::Sqlite => "?".to_owned(),
+        SqlDialect::Mysql | SqlDialect::Sqlite | SqlDialect::HttpSql => "?".to_owned(),
         SqlDialect::Postgres => format!("${index}"),
         SqlDialect::Mssql => format!("@P{index}"),
         SqlDialect::InfluxSql => format!("$p{index}"),
@@ -1042,6 +1048,45 @@ fn is_blocked_sql_function(word: &str) -> bool {
             | "SP_EXECUTESQL"
             | "SP_OACREATE"
             | "SP_CONFIGURE"
+            // ClickHouse / HTTP-SQL external table & SSRF/file functions (DEF-DATA-05)
+            | "URL"
+            | "URLCLUSTER"
+            | "REMOTE"
+            | "REMOTE_SECURE"
+            | "REMOTESECURE"
+            | "CLUSTER"
+            | "CLUSTERALLREPLICAS"
+            | "FILE"
+            | "FILECLUSTER"
+            | "HDFS"
+            | "HDFSCLUSTER"
+            | "S3"
+            | "S3CLUSTER"
+            | "GCS"
+            | "JDBC"
+            | "ODBC"
+            | "MYSQL"
+            | "POSTGRESQL"
+            | "AZUREBLOBSTORAGE"
+            | "AZUREBLOBSTORAGECLUSTER"
+            | "INPUT"
+            | "EXECUTABLE"
+            | "EXECUTABLEPOOL"
+            | "DICTIONARY"
+            | "COSN"
+            | "OSS"
+            | "HIVE"
+            | "ICEBERG"
+            | "ICEBERGS3"
+            | "ICEBERGAZURE"
+            | "ICEBERGHDFS"
+            | "DELTALAKE"
+            | "DELTALAKES3"
+            | "HUDI"
+            | "PAIMON"
+            | "MONGODB"
+            | "REDIS"
+            | "SQLITE"
     )
 }
 
@@ -1230,14 +1275,14 @@ pub(crate) fn validate_readonly_sql(sql: &str, dialect: SqlDialect) -> Result<()
 
     match &tokens[0] {
         SqlToken::Word(w)
-            if matches!(
-                w.as_str(),
-                "SELECT" | "WITH" | "SHOW" | "DESCRIBE" | "DESC" | "EXPLAIN"
-            ) => {}
+            if matches!(w.as_str(), "SELECT" | "WITH" | "SHOW" | "DESCRIBE" | "DESC")
+                || (dialect != SqlDialect::HttpSql && w.as_str() == "EXPLAIN") => {}
         _ => {
-            return Err(ApiError::Invalid(
-                "仅支持只读查询语句（SELECT / WITH / SHOW / DESCRIBE / EXPLAIN）",
-            ));
+            return Err(ApiError::Invalid(if dialect == SqlDialect::HttpSql {
+                "仅支持只读查询语句（SELECT / WITH / SHOW / DESCRIBE）"
+            } else {
+                "仅支持只读查询语句（SELECT / WITH / SHOW / DESCRIBE / EXPLAIN）"
+            }));
         }
     }
 
@@ -1272,7 +1317,13 @@ pub(crate) fn validate_readonly_sql(sql: &str, dialect: SqlDialect) -> Result<()
                     | "RAISERROR"
                     | "THROW"
             );
+        let is_http_sql_extra_keyword = dialect == SqlDialect::HttpSql
+            && matches!(
+                word,
+                "SYSTEM" | "EXPLAIN" | "OPTIMIZE" | "EXCHANGE" | "RENAME"
+            );
         if is_mssql_batch_keyword
+            || is_http_sql_extra_keyword
             || matches!(
                 word,
                 "DROP"
@@ -2243,7 +2294,7 @@ async fn execute_db_connect(
     }
 }
 
-async fn execute_db_query(
+pub(crate) async fn execute_db_query(
     cfg: &DataDbConfig,
     req: DbQueryParams,
 ) -> Result<(Vec<ParsedTable>, u64, Vec<String>), ApiError> {
@@ -2316,8 +2367,8 @@ fn build_mysql_options_with_host(
     };
     let charset = match req.charset.trim().to_ascii_lowercase().as_str() {
         "gbk" => "gbk",
-        "utf8mb4" => "utf8mb4",
-        _ => "utf8",
+        "utf8" => "utf8",
+        _ => "utf8mb4",
     };
     let ssl_mode = if req.ssl {
         MySqlSslMode::Required
@@ -2482,7 +2533,7 @@ fn sanitize_mysql_sql_mode(mode: &str) -> String {
         .join(",")
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 async fn query_mysql_inner(
     pool: &sqlx::MySqlPool,
     db_name: &str,
@@ -2746,6 +2797,32 @@ fn decode_mysql_rows(raw_rows: &[MySqlRow]) -> (Vec<String>, Vec<Value>) {
     (columns, rows)
 }
 
+/// Parses a textual decimal representation (as returned on the wire for MySQL
+/// `DECIMAL`/`NUMERIC`/`NEWDECIMAL` or decoded from PostgreSQL binary `NUMERIC`) into a JSON
+/// number when representable, falling back to the trimmed decimal string rather than `Value::Null`
+/// (`DEF-DATA-21`).
+pub(crate) fn parse_decimal_cell_text(raw_text: &str) -> Value {
+    let trimmed = raw_text.trim();
+    if trimmed.is_empty() {
+        return Value::Null;
+    }
+    if !trimmed.contains('.') && !trimmed.contains('e') && !trimmed.contains('E') {
+        if let Ok(i) = trimmed.parse::<i64>() {
+            return Value::Number(Number::from(i));
+        }
+        if let Ok(u) = trimmed.parse::<u64>() {
+            return Value::Number(Number::from(u));
+        }
+    }
+    if let Ok(f) = trimmed.parse::<f64>()
+        && f.is_finite()
+        && let Some(num) = Number::from_f64(f)
+    {
+        return Value::Number(num);
+    }
+    Value::String(trimmed.to_owned())
+}
+
 fn decode_mysql_cell(row: &MySqlRow, idx: usize, type_name: &str) -> Value {
     if let Ok(raw) = row.try_get_raw(idx)
         && raw.is_null()
@@ -2753,6 +2830,14 @@ fn decode_mysql_cell(row: &MySqlRow, idx: usize, type_name: &str) -> Value {
         return Value::Null;
     }
     let upper = type_name.to_ascii_uppercase();
+    // MySQL sends DECIMAL / NUMERIC / NEWDECIMAL as ASCII decimal bytes on both text and binary
+    // wire protocols; `sqlx::MySqlRow::try_get::<String>` rejects `NEWDECIMAL` in `Type::compatible`
+    // (DEF-DATA-21), whereas `try_get_unchecked::<&str, _>` invokes `Decode` -> `as_str()` safely.
+    if matches!(upper.as_str(), "DECIMAL" | "NUMERIC" | "NEWDECIMAL")
+        && let Ok(text) = row.try_get_unchecked::<&str, _>(idx)
+    {
+        return parse_decimal_cell_text(text);
+    }
     if (upper == "BOOLEAN" || upper == "BOOL")
         && let Ok(v) = row.try_get::<bool, _>(idx)
     {
@@ -2796,12 +2881,8 @@ fn decode_mysql_cell(row: &MySqlRow, idx: usize, type_name: &str) -> Value {
         return Value::String(v.to_string());
     }
     if let Ok(s) = row.try_get::<String, _>(idx) {
-        if matches!(upper.as_str(), "DECIMAL" | "NUMERIC" | "NEWDECIMAL")
-            && let Ok(f) = s.parse::<f64>()
-            && f.is_finite()
-            && let Some(num) = Number::from_f64(f)
-        {
-            return Value::Number(num);
+        if matches!(upper.as_str(), "DECIMAL" | "NUMERIC" | "NEWDECIMAL") {
+            return parse_decimal_cell_text(&s);
         }
         return Value::String(s);
     }
@@ -2816,6 +2897,12 @@ fn decode_mysql_cell(row: &MySqlRow, idx: usize, type_name: &str) -> Value {
             return Value::String(text.to_owned());
         }
         return Value::String(BASE64_STANDARD.encode(&bytes));
+    }
+    if let Ok(bytes) = row.try_get_unchecked::<&[u8], _>(idx) {
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            return Value::String(text.to_owned());
+        }
+        return Value::String(BASE64_STANDARD.encode(bytes));
     }
     Value::Null
 }
@@ -3466,6 +3553,87 @@ fn decode_pg_rows(raw_rows: &[PgRow]) -> (Vec<String>, Vec<Value>) {
     (columns, rows)
 }
 
+/// Decodes PostgreSQL binary `NUMERIC` wire format (base-10000 groups) into a decimal string.
+pub(crate) fn decode_pg_numeric_bytes(bytes: &[u8]) -> Option<String> {
+    if bytes.len() < 8 {
+        return None;
+    }
+    let ndigits = u16::from_be_bytes([bytes[0], bytes[1]]) as usize;
+    let weight = i16::from_be_bytes([bytes[2], bytes[3]]);
+    let sign = u16::from_be_bytes([bytes[4], bytes[5]]);
+    let dscale = u16::from_be_bytes([bytes[6], bytes[7]]) as usize;
+    if sign != 0x0000 && sign != 0x4000 {
+        // Reject NaN (0xC000), +Inf (0xD000), -Inf (0xF000), or unknown sign flags.
+        return None;
+    }
+    if ndigits > 4_096 || dscale > 16_384 || bytes.len() < 8 + ndigits.saturating_mul(2) {
+        return None;
+    }
+    let mut digits = Vec::with_capacity(ndigits);
+    for i in 0..ndigits {
+        let off = 8 + i * 2;
+        let d = u16::from_be_bytes([bytes[off], bytes[off + 1]]);
+        if d >= 10_000 {
+            return None;
+        }
+        digits.push(d);
+    }
+    let mut out = String::new();
+    if sign == 0x4000 {
+        out.push('-');
+    }
+    if ndigits == 0 {
+        out.push('0');
+        if dscale > 0 {
+            out.push('.');
+            for _ in 0..dscale {
+                out.push('0');
+            }
+        }
+        return Some(out);
+    }
+    let int_groups = if weight < 0 { 0usize } else { (weight as usize) + 1 };
+    if int_groups == 0 {
+        out.push('0');
+    } else {
+        for g in 0..int_groups {
+            let d = digits.get(g).copied().unwrap_or(0);
+            if g == 0 {
+                out.push_str(&d.to_string());
+            } else {
+                use std::fmt::Write;
+                let _ = write!(out, "{d:04}");
+            }
+        }
+    }
+    if dscale > 0 {
+        out.push('.');
+        let mut frac = String::new();
+        let leading_zero_groups = if weight < -1 {
+            usize::try_from(-(i32::from(weight) + 1)).unwrap_or(0)
+        } else {
+            0
+        };
+        for _ in 0..leading_zero_groups {
+            if frac.len() >= dscale {
+                break;
+            }
+            frac.push_str("0000");
+        }
+        let start_idx = int_groups;
+        let mut idx = start_idx;
+        while frac.len() < dscale {
+            let d = digits.get(idx).copied().unwrap_or(0);
+            use std::fmt::Write;
+            let _ = write!(frac, "{d:04}");
+            idx += 1;
+        }
+        frac.truncate(dscale);
+        out.push_str(&frac);
+    }
+    Some(out)
+}
+
 fn decode_pg_cell(row: &PgRow, idx: usize, type_name: &str) -> Value {
     if let Ok(raw) = row.try_get_raw(idx)
         && raw.is_null()
@@ -3473,6 +3641,26 @@ fn decode_pg_cell(row: &PgRow, idx: usize, type_name: &str) -> Value {
         return Value::Null;
     }
     let upper = type_name.to_ascii_uppercase();
+    if matches!(upper.as_str(), "NUMERIC" | "DECIMAL")
+        && let Ok(raw) = row.try_get_raw(idx)
+        && !raw.is_null()
+    {
+        match raw.format() {
+            sqlx::postgres::PgValueFormat::Binary => {
+                if let Ok(bytes) = raw.as_bytes() {
+                    if let Some(text) = decode_pg_numeric_bytes(bytes) {
+                        return parse_decimal_cell_text(&text);
+                    }
+                    return Value::Null;
+                }
+            }
+            sqlx::postgres::PgValueFormat::Text => {
+                if let Ok(text) = raw.as_str() {
+                    return parse_decimal_cell_text(text);
+                }
+            }
+        }
+    }
     if upper == "BOOL"
         && let Ok(v) = row.try_get::<bool, _>(idx)
     {
@@ -3885,16 +4073,166 @@ pub(crate) fn build_mongo_options_with_host(
     }];
     opts.connect_timeout = Some(DB_CONNECT_TIMEOUT);
     opts.server_selection_timeout = Some(DB_CONNECT_TIMEOUT);
+    if req.ssl {
+        let tls_opts = if req.trust_server_certificate {
+            MongoTlsOptions::builder()
+                .allow_invalid_certificates(true)
+                .build()
+        } else {
+            MongoTlsOptions::builder().build()
+        };
+        opts.tls = Some(MongoTls::Enabled(tls_opts));
+    }
     if !req.username.trim().is_empty() {
+        let auth_source = {
+            let s = req.schema.trim();
+            if s.is_empty() { "admin" } else { s }
+        };
         opts.credential = Some(
             MongoCredential::builder()
                 .username(req.username.trim().to_owned())
                 .password(req.password.clone())
-                .source("admin".to_owned())
+                .source(auth_source.to_owned())
                 .build(),
         );
     }
     opts
+}
+
+fn validate_safe_mongo_filter_value(val: &Value) -> Result<(), ApiError> {
+    match val {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let lower = key.trim().to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "$where" | "$function" | "$accumulator" | "$out" | "$merge"
+                ) {
+                    return Err(ApiError::InvalidDetail(format!(
+                        "安全策略拒绝执行受限 MongoDB 运算符: {key}"
+                    )));
+                }
+                validate_safe_mongo_filter_value(child)?;
+            }
+            Ok(())
+        }
+        Value::Array(items) => {
+            for item in items {
+                validate_safe_mongo_filter_value(item)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn interpolate_mongo_string_literal(raw: &str, params: &HashMap<String, String>) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'{'
+            && bytes.get(i + 1) == Some(&b'{')
+            && let Some(rel_end) = raw[i + 2..].find("}}")
+        {
+            let key = raw[i + 2..i + 2 + rel_end].trim();
+            if !key.is_empty()
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+            {
+                if let Some(val) = params.get(key) {
+                    out.push_str(val);
+                }
+                i += 2 + rel_end + 2;
+                continue;
+            }
+        }
+        if bytes[i] == b'{'
+            && let Some(rel_end) = raw[i + 1..].find('}')
+        {
+            let inner = &raw[i + 1..i + 1 + rel_end];
+            if !inner.contains('{') && !inner.contains('\n') && !inner.contains('\r') {
+                if let Some(key) = inner.strip_prefix(':')
+                    && !key.is_empty()
+                    && (key.as_bytes()[0].is_ascii_alphabetic() || key.as_bytes()[0] == b'_')
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    if let Some(val) = params.get(key) {
+                        out.push_str(val);
+                    }
+                    i += 1 + rel_end + 1;
+                    continue;
+                } else if let Some((key, default_val)) = inner.split_once(':')
+                    && !key.is_empty()
+                    && (key.as_bytes()[0].is_ascii_alphabetic() || key.as_bytes()[0] == b'_')
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                {
+                    let resolved = params
+                        .get(key)
+                        .filter(|v| !v.is_empty())
+                        .map(String::as_str)
+                        .unwrap_or(default_val);
+                    out.push_str(resolved);
+                    i += 1 + rel_end + 1;
+                    continue;
+                }
+            }
+        }
+        if let Some(ch) = raw[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn interpolate_mongo_filter_ast(val: &mut Value, params: &HashMap<String, String>) {
+    match val {
+        Value::String(s) => {
+            *s = interpolate_mongo_string_literal(s, params);
+        }
+        Value::Array(items) => {
+            for item in items {
+                interpolate_mongo_filter_ast(item, params);
+            }
+        }
+        Value::Object(map) => {
+            // Only interpolate JSON values, never keys, so user parameters cannot inject
+            // `$where` / `$ne` / arbitrary MongoDB query operators.
+            for child in map.values_mut() {
+                interpolate_mongo_filter_ast(child, params);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn parse_safe_mongo_filter(
+    raw_filter: &str,
+    params: &HashMap<String, String>,
+) -> Result<Document, ApiError> {
+    let trimmed = raw_filter.trim();
+    if trimmed.is_empty() {
+        return Ok(doc! {});
+    }
+    // Parse JSON structure FIRST before substituting parameters so runtime values containing
+    // quotes, braces, or MongoDB operators can never alter the query AST (NoSQL injection defense).
+    let mut json_val: Value = serde_json::from_str(trimmed)
+        .map_err(|err| ApiError::InvalidDetail(format!("MongoDB 过滤条件 JSON 格式无效: {err}")))?;
+    if !json_val.is_object() {
+        return Err(ApiError::Invalid("MongoDB 过滤条件必须为 JSON 对象"));
+    }
+    validate_safe_mongo_filter_value(&json_val)?;
+    interpolate_mongo_filter_ast(&mut json_val, params);
+    mongodb::bson::serialize_to_document(&json_val)
+        .map_err(|err| ApiError::InvalidDetail(format!("MongoDB 过滤条件转换失败: {err}")))
 }
 
 async fn connect_mongodb(
@@ -3974,12 +4312,13 @@ async fn query_mongodb(
     let db = client.database(db_name);
     let limit = i64::from(req.max_rows);
 
+    let filter_doc = parse_safe_mongo_filter(&req.sql, &req.params)?;
     let mut tables = Vec::with_capacity(req.selected_tables.len());
     for coll_name in &req.selected_tables {
         let coll = db.collection::<Document>(coll_name);
         let mut cursor = tokio::time::timeout(
             DB_QUERY_TIMEOUT,
-            coll.find(doc! {}).limit(limit).into_future(),
+            coll.find(filter_doc.clone()).limit(limit).into_future(),
         )
         .await
         .map_err(|_| ApiError::GatewayTimeout("MongoDB 查询超时"))?
@@ -4240,8 +4579,124 @@ fn looks_like_html(body: &[u8]) -> bool {
     prefix.starts_with("<!doctype") || prefix.starts_with("<html")
 }
 
+fn is_influx_v1(req: &DbConnectParams) -> bool {
+    let norm = req.influx_version.trim().to_ascii_lowercase();
+    norm == "v1" || norm == "1" || norm.contains("1.") || norm.contains("influxdb 1") || norm.contains("influxql")
+}
+
 fn is_influx_v2(req: &DbConnectParams) -> bool {
     req.influx_version.contains('2')
+}
+
+pub(crate) fn sanitize_influx_range_start(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "-30d".to_owned();
+    }
+    // Allow relative Flux durations like `-1h`, `-24h`, `-7d`, `-30d`, `-90d`, `-1y`, `-15m`, `-30s`, `0`
+    // or RFC-3339 timestamps `YYYY-MM-DDTHH:MM:SSZ` to prevent Flux injection.
+    let bytes = trimmed.as_bytes();
+    if trimmed == "0" {
+        return "0".to_owned();
+    }
+    if bytes.first() == Some(&b'-')
+        && bytes.len() >= 3
+        && bytes.len() <= 16
+        && bytes[1..bytes.len() - 1].iter().all(u8::is_ascii_digit)
+        && matches!(
+            bytes[bytes.len() - 1],
+            b's' | b'm' | b'h' | b'd' | b'w' | b'y'
+        )
+    {
+        return trimmed.to_owned();
+    }
+    if chrono::DateTime::parse_from_rfc3339(trimmed).is_ok() {
+        return trimmed.to_owned();
+    }
+    "-30d".to_owned()
+}
+
+fn build_influx_v1_auth_header(req: &DbConnectParams) -> Option<String> {
+    if !req.username.trim().is_empty() {
+        let encoded = BASE64_STANDARD.encode(format!("{}:{}", req.username.trim(), req.password));
+        return Some(format!("Basic {encoded}"));
+    }
+    if !req.token.trim().is_empty() {
+        return Some(format!("Token {}", req.token.trim()));
+    }
+    None
+}
+
+pub(crate) fn parse_influx_v1_json_tables(
+    body: &[u8],
+    default_name: &str,
+) -> Result<Vec<ParsedTable>, ApiError> {
+    let val: Value = serde_json::from_slice(body)
+        .map_err(|err| ApiError::BadGateway(format!("InfluxDB v1 响应 JSON 无效: {err}")))?;
+    if let Some(err_str) = val.get("error").and_then(Value::as_str)
+        && !err_str.trim().is_empty()
+    {
+        return Err(ApiError::BadGateway(format!(
+            "InfluxDB v1 查询错误: {}",
+            err_str.trim()
+        )));
+    }
+    let mut tables = Vec::new();
+    let Some(results) = val.get("results").and_then(Value::as_array) else {
+        return Ok(tables);
+    };
+    for res in results {
+        if let Some(err_str) = res.get("error").and_then(Value::as_str)
+            && !err_str.trim().is_empty()
+        {
+            return Err(ApiError::BadGateway(format!(
+                "InfluxDB v1 查询错误: {}",
+                err_str.trim()
+            )));
+        }
+        let Some(series_list) = res.get("series").and_then(Value::as_array) else {
+            continue;
+        };
+        for series in series_list {
+            let name = series
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(default_name)
+                .to_owned();
+            let columns: Vec<String> = series
+                .get("columns")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut rows = Vec::new();
+            if let Some(values) = series.get("values").and_then(Value::as_array) {
+                for row_arr in values {
+                    let Some(cells) = row_arr.as_array() else {
+                        continue;
+                    };
+                    let mut map = Map::with_capacity(columns.len());
+                    for (idx, col) in columns.iter().enumerate() {
+                        map.insert(col.clone(), cells.get(idx).cloned().unwrap_or(Value::Null));
+                    }
+                    rows.push(Value::Object(map));
+                }
+            }
+            tables.push(ParsedTable {
+                sheets: None,
+                active_sheet: Some(name.clone()),
+                table_name: Some(name),
+                columns,
+                rows,
+            });
+        }
+    }
+    Ok(tables)
 }
 
 async fn connect_influxdb(
@@ -4250,7 +4705,83 @@ async fn connect_influxdb(
 ) -> Result<DbConnectResult, ApiError> {
     let target = resolve_influx_url(cfg, &req.host, req.port).await?;
     let is_oss = req.deployment.eq_ignore_ascii_case("oss");
-    let v2 = is_influx_v2(&req);
+    let v1 = is_influx_v1(&req);
+    let v2 = !v1 && is_influx_v2(&req);
+
+    if v1 {
+        let auth_opt = build_influx_v1_auth_header(&req);
+        let mut req_headers: Vec<(&str, &str)> = vec![("accept", "application/json")];
+        if let Some(auth) = auth_opt.as_deref() {
+            req_headers.push(("authorization", auth));
+        }
+        let qs = serde_urlencoded::to_string([("q", "SHOW DATABASES")]).unwrap_or_default();
+        let (status, body) = send_influx_http(
+            &target,
+            Method::GET,
+            &format!("/query?{qs}"),
+            &req_headers,
+            Bytes::new(),
+        )
+        .await?;
+        if status >= 400 {
+            let msg = String::from_utf8_lossy(&body);
+            return Ok(DbConnectResult {
+                ok: false,
+                message: format!("InfluxDB v1 连接失败 ({status}): {msg}"),
+                ..Default::default()
+            });
+        }
+        let db_tables = parse_influx_v1_json_tables(&body, "databases")?;
+        let mut databases = Vec::new();
+        for t in db_tables {
+            for r in t.rows {
+                if let Some(name) = r.get("name").and_then(Value::as_str)
+                    && !name.is_empty()
+                {
+                    databases.push(name.to_owned());
+                }
+            }
+        }
+        let mut tables = Vec::new();
+        if !req.database.trim().is_empty() {
+            let m_qs = serde_urlencoded::to_string([
+                ("db", req.database.trim()),
+                ("q", "SHOW MEASUREMENTS"),
+            ])
+            .unwrap_or_default();
+            let (m_status, m_body) = send_influx_http(
+                &target,
+                Method::GET,
+                &format!("/query?{m_qs}"),
+                &req_headers,
+                Bytes::new(),
+            )
+            .await?;
+            if m_status < 400
+                && let Ok(m_tables) = parse_influx_v1_json_tables(&m_body, "measurements")
+            {
+                for t in m_tables {
+                    for r in t.rows {
+                        if let Some(name) = r.get("name").and_then(Value::as_str)
+                            && !name.is_empty()
+                        {
+                            tables.push(DbTableInfo {
+                                name: name.to_owned(),
+                                kind: "table".to_owned(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        return Ok(DbConnectResult {
+            ok: true,
+            databases,
+            schemas: Vec::new(),
+            tables,
+            message: "InfluxDB v1 连接成功".to_owned(),
+        });
+    }
 
     if v2 {
         let auth_val = format!("Token {}", req.token);
@@ -4561,8 +5092,115 @@ async fn query_influxdb(
 ) -> Result<(Vec<ParsedTable>, Vec<String>), ApiError> {
     let target = resolve_influx_url(cfg, &req.conn.host, req.conn.port).await?;
     let is_oss = req.conn.deployment.eq_ignore_ascii_case("oss");
-    let v2 = is_influx_v2(&req.conn);
+    let v1 = is_influx_v1(&req.conn);
+    let v2 = !v1 && is_influx_v2(&req.conn);
     let limit = usize::try_from(req.max_rows).unwrap_or(1000);
+
+    if v1 {
+        let db_name = req.conn.database.trim();
+        if db_name.is_empty() {
+            return Err(ApiError::Invalid("请先选择 InfluxDB 数据库"));
+        }
+        let auth_opt = build_influx_v1_auth_header(&req.conn);
+        let mut req_headers: Vec<(&str, &str)> = vec![("accept", "application/json")];
+        if let Some(auth) = auth_opt.as_deref() {
+            req_headers.push(("authorization", auth));
+        }
+        if matches!(req.mode, DbQueryMode::Tables | DbQueryMode::Collection) {
+            if req.selected_tables.is_empty() {
+                return Err(ApiError::Invalid("请至少选择一个 Measurement"));
+            }
+            let mut tables = Vec::with_capacity(req.selected_tables.len());
+            for m in &req.selected_tables {
+                let safe_m = escape_double_quote_ident(m);
+                let ql = format!("SELECT * FROM \"{safe_m}\" LIMIT {limit}");
+                let qs = serde_urlencoded::to_string([("db", db_name), ("q", ql.as_str())])
+                    .unwrap_or_default();
+                let (status, body) = send_influx_http(
+                    &target,
+                    Method::GET,
+                    &format!("/query?{qs}"),
+                    &req_headers,
+                    Bytes::new(),
+                )
+                .await?;
+                if status >= 400 {
+                    let msg = String::from_utf8_lossy(&body);
+                    return Err(ApiError::BadGateway(format!(
+                        "InfluxDB v1 查询失败 ({status}): {msg}"
+                    )));
+                }
+                let mut parsed = parse_influx_v1_json_tables(&body, m)?;
+                let mut tbl = if parsed.is_empty() {
+                    ParsedTable {
+                        sheets: Some(req.selected_tables.clone()),
+                        active_sheet: Some(m.clone()),
+                        table_name: Some(m.clone()),
+                        columns: Vec::new(),
+                        rows: Vec::new(),
+                    }
+                } else {
+                    let mut t = parsed.swap_remove(0);
+                    t.sheets = Some(req.selected_tables.clone());
+                    t.active_sheet = Some(m.clone());
+                    t.table_name = Some(m.clone());
+                    t
+                };
+                if tbl.rows.len() > limit {
+                    tbl.rows.truncate(limit);
+                }
+                tables.push(tbl);
+            }
+            return Ok((tables, Vec::new()));
+        }
+
+        let prepared = prepare_parameterized_sql(&req.sql, &req.params, SqlDialect::InfluxSql)?;
+        validate_readonly_sql(&prepared.sql, SqlDialect::InfluxSql)?;
+        let mut query_pairs: Vec<(&str, String)> = vec![
+            ("db", db_name.to_owned()),
+            ("q", prepared.sql.clone()),
+        ];
+        if !prepared.bindings.is_empty() {
+            let mut params_json = Map::new();
+            for (idx, val) in prepared.bindings.iter().enumerate() {
+                let key = format!("p{}", idx + 1);
+                let jval = match val {
+                    SqlBindValue::Int(i) => Value::Number(Number::from(*i)),
+                    SqlBindValue::Float(f) => {
+                        Number::from_f64(*f).map_or(Value::Null, Value::Number)
+                    }
+                    SqlBindValue::Bool(b) => Value::Bool(*b),
+                    SqlBindValue::Text(t) => Value::String(t.clone()),
+                };
+                params_json.insert(key, jval);
+            }
+            if let Ok(encoded_params) = serde_json::to_string(&params_json) {
+                query_pairs.push(("params", encoded_params));
+            }
+        }
+        let qs = serde_urlencoded::to_string(&query_pairs).unwrap_or_default();
+        let (status, body) = send_influx_http(
+            &target,
+            Method::GET,
+            &format!("/query?{qs}"),
+            &req_headers,
+            Bytes::new(),
+        )
+        .await?;
+        if status >= 400 {
+            let msg = String::from_utf8_lossy(&body);
+            return Err(ApiError::InvalidDetail(format!(
+                "InfluxDB v1 InfluxQL 执行失败 ({status}): {msg}"
+            )));
+        }
+        let mut tables = parse_influx_v1_json_tables(&body, "influxql_result")?;
+        for tbl in &mut tables {
+            if tbl.rows.len() > limit {
+                tbl.rows.truncate(limit);
+            }
+        }
+        return Ok((tables, Vec::new()));
+    }
 
     if v2 {
         let auth_val = format!("Token {}", req.conn.token);
@@ -4582,12 +5220,19 @@ async fn query_influxdb(
             if req.selected_tables.is_empty() {
                 return Err(ApiError::Invalid("请至少选择一个 Measurement"));
             }
+            let raw_range = req
+                .params
+                .get("__influxRangeStart")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(req.conn.schema.as_str());
+            let range_start = sanitize_influx_range_start(raw_range);
             let escaped_bucket = bucket.replace('\\', "\\\\").replace('"', "\\\"");
             let mut tables = Vec::with_capacity(req.selected_tables.len());
             for m in &req.selected_tables {
                 let escaped_m = m.replace('\\', "\\\\").replace('"', "\\\"");
                 let flux = format!(
-                    "from(bucket: \"{escaped_bucket}\") |> range(start: -30d) |> filter(fn: (r) => r._measurement == \"{escaped_m}\") |> limit(n: {limit})"
+                    "from(bucket: \"{escaped_bucket}\") |> range(start: {range_start}) |> filter(fn: (r) => r._measurement == \"{escaped_m}\") |> limit(n: {limit})"
                 );
                 let (status, body) = send_influx_http(
                     &target,
@@ -5396,6 +6041,7 @@ mod tests {
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
         let app = Router::new()
             .route("/api/data-db/connect", post(connect))
@@ -6689,6 +7335,7 @@ schema.measurements(bucket: "b")"#,
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
         let app = Router::new()
             .route("/api/data-db/connect", post(connect))
@@ -7341,6 +7988,7 @@ schema.measurements(bucket: "b")"#,
             data_proxy: DataProxyConfig::default(),
             data_db: DataDbConfig::default(),
             publish_dir: PathBuf::from("."),
+            realtime: crate::realtime::RealtimeHub::for_test(),
         };
         let app = Router::new()
             .route("/api/data-db/query", post(query))
@@ -8018,5 +8666,215 @@ schema.measurements(bucket: "b")"#,
             assert_eq!(decoded.conn.port, port);
             assert_eq!(decoded.conn.server_version, flavor);
         }
+    }
+
+    #[test]
+    fn def_data_21_and_17_decimal_mongo_and_influx_helpers() {
+        // DEF-DATA-21: MySQL/PG decimal decoding never returns Null for valid numeric text
+        assert_eq!(super::parse_decimal_cell_text("120.50"), serde_json::json!(120.5));
+        assert_eq!(super::parse_decimal_cell_text("-290.75"), serde_json::json!(-290.75));
+        assert_eq!(super::parse_decimal_cell_text("180.00"), serde_json::json!(180.0));
+        assert_eq!(super::parse_decimal_cell_text("42"), serde_json::json!(42));
+        assert_eq!(super::parse_decimal_cell_text(""), Value::Null);
+
+        // PostgreSQL binary NUMERIC: 120.50 -> ndigits=2, weight=0, sign=0, dscale=2, digits=[120, 5000]
+        let mut pg_bytes = Vec::new();
+        pg_bytes.extend_from_slice(&2u16.to_be_bytes());
+        pg_bytes.extend_from_slice(&0i16.to_be_bytes());
+        pg_bytes.extend_from_slice(&0u16.to_be_bytes());
+        pg_bytes.extend_from_slice(&2u16.to_be_bytes());
+        pg_bytes.extend_from_slice(&120u16.to_be_bytes());
+        pg_bytes.extend_from_slice(&5000u16.to_be_bytes());
+        assert_eq!(super::decode_pg_numeric_bytes(&pg_bytes).as_deref(), Some("120.50"));
+        assert_eq!(
+            super::parse_decimal_cell_text(
+                super::decode_pg_numeric_bytes(&pg_bytes).as_deref().unwrap_or("")
+            ),
+            serde_json::json!(120.5)
+        );
+
+        // MySQL-wire optional read-only tx flavors (OLAP engines without transactions only;
+        // OceanBase/TiDB/MariaDB keep read-only transaction enforcement enabled).
+        for flavor in ["starrocks", "doris"] {
+            assert!(is_mysql_wire_tx_optional(flavor), "expected {flavor} tx optional");
+        }
+        for flavor in ["mysql", "mariadb", "tidb", "oceanbase"] {
+            assert!(!is_mysql_wire_tx_optional(flavor), "expected {flavor} tx enforced");
+        }
+
+        // DEF-DATA-17: MongoDB SSL + authSource + safe filter validation
+        let mongo_req = DbConnectParams {
+            kind: DbKind::Mongodb,
+            host: "127.0.0.1".to_owned(),
+            port: 27017,
+            username: "app".to_owned(),
+            password: "pw".to_owned(),
+            database: "analytics".to_owned(),
+            schema: "app_auth_db".to_owned(),
+            charset: String::new(),
+            ssl: true,
+            trust_server_certificate: true,
+            server_version: String::new(),
+            deployment: String::new(),
+            influx_version: String::new(),
+            org: String::new(),
+            token: String::new(),
+            sqlite_bytes: Vec::new(),
+        };
+        let mongo_opts = build_mongo_options_with_host(&mongo_req, "127.0.0.1");
+        assert!(mongo_opts.tls.is_some());
+        assert_eq!(
+            mongo_opts.credential.as_ref().and_then(|c| c.source.as_deref()),
+            Some("app_auth_db")
+        );
+
+        let params = HashMap::from([
+            ("region".to_owned(), "华南".to_owned()),
+            ("evil".to_owned(), r#"x","role":{"$ne":"user"#.to_owned()),
+        ]);
+        let filter_ok =
+            super::parse_safe_mongo_filter(
+                r#"{"region":"{:region}","fallback":"{missing:华东}","score":{"$gt":10}}"#,
+                &params,
+            )
+            .expect("valid mongo filter");
+        assert_eq!(filter_ok.get_str("region").ok(), Some("华南"));
+        assert_eq!(filter_ok.get_str("fallback").ok(), Some("华东"));
+        // Parameter containing quotes/braces/$ne must stay a literal string value (zero AST injection)
+        let filter_injected =
+            super::parse_safe_mongo_filter(r#"{"region":"{:evil}"}"#, &params)
+                .expect("evil param must not break JSON or inject keys");
+        assert_eq!(filter_injected.len(), 1);
+        assert_eq!(
+            filter_injected.get_str("region").ok(),
+            Some(r#"x","role":{"$ne":"user"#)
+        );
+        assert!(!filter_injected.contains_key("role"));
+        assert!(super::parse_safe_mongo_filter(r#"{"$where":"sleep(1000)"}"#, &params).is_err());
+        assert!(
+            super::parse_safe_mongo_filter(r#"{"x":{"$function":{"body":"x"}}}"#, &params).is_err()
+        );
+
+        // PG binary NUMERIC where all wire bytes are valid ASCII UTF-8 (e.g. 100.01: 0x00,0x64)
+        let mut pg_ascii_bytes = Vec::new();
+        pg_ascii_bytes.extend_from_slice(&2u16.to_be_bytes());
+        pg_ascii_bytes.extend_from_slice(&0i16.to_be_bytes());
+        pg_ascii_bytes.extend_from_slice(&0u16.to_be_bytes());
+        pg_ascii_bytes.extend_from_slice(&2u16.to_be_bytes());
+        pg_ascii_bytes.extend_from_slice(&100u16.to_be_bytes());
+        pg_ascii_bytes.extend_from_slice(&100u16.to_be_bytes());
+        assert!(
+            std::str::from_utf8(&pg_ascii_bytes).is_ok(),
+            "test fixture verifies binary bytes are also valid UTF-8"
+        );
+        assert_eq!(
+            super::decode_pg_numeric_bytes(&pg_ascii_bytes).as_deref(),
+            Some("100.01")
+        );
+        // PG binary NUMERIC negative small decimal -0.00001234 (weight=-2, sign=0x4000, dscale=8)
+        let mut pg_small_neg = Vec::new();
+        pg_small_neg.extend_from_slice(&1u16.to_be_bytes());
+        pg_small_neg.extend_from_slice(&(-2i16).to_be_bytes());
+        pg_small_neg.extend_from_slice(&0x4000u16.to_be_bytes());
+        pg_small_neg.extend_from_slice(&8u16.to_be_bytes());
+        pg_small_neg.extend_from_slice(&1234u16.to_be_bytes());
+        assert_eq!(
+            super::decode_pg_numeric_bytes(&pg_small_neg).as_deref(),
+            Some("-0.00001234")
+        );
+
+        // DEF-DATA-17: InfluxDB rangeStart sanitizer prevents Flux injection & rejects bogus dates
+        assert_eq!(super::sanitize_influx_range_start("-7d"), "-7d");
+        assert_eq!(super::sanitize_influx_range_start("-24h"), "-24h");
+        assert_eq!(
+            super::sanitize_influx_range_start("2026-01-01T00:00:00Z"),
+            "2026-01-01T00:00:00Z"
+        );
+        assert_eq!(super::sanitize_influx_range_start("---T------"), "-30d");
+        assert_eq!(
+            super::sanitize_influx_range_start("-1d) |> http.post(...)"),
+            "-30d"
+        );
+
+        // DEF-DATA-05: HttpSql strict readonly validator blocks SSRF table functions & keywords
+        for blocked in [
+            "SELECT * FROM url('http://169.254.169.254/latest/meta-data/')",
+            "SELECT * FROM s3('https://bucket/key')",
+            "SELECT * FROM file('/etc/passwd')",
+            "SELECT * FROM remote('10.0.0.1:9000', db, tbl)",
+            "SELECT * FROM remote_secure('10.0.0.1:9440', db, tbl)",
+            "SELECT * FROM remoteSecure('10.0.0.1:9440', db, tbl)",
+            "SELECT * FROM cluster('default', db, tbl)",
+            "SELECT * FROM clusterAllReplicas('default', db, tbl)",
+            "SELECT * FROM executablePool('cat /etc/passwd', 'TabSeparated', 'a String')",
+            "SELECT * FROM gcs('https://storage.googleapis.com/b/o')",
+            "SELECT * FROM hdfs('hdfs://nn/file')",
+            "SELECT * FROM jdbc('pg', 'SELECT 1')",
+            "SELECT * FROM mysql('10.0.0.1:3306', 'db', 't', 'u', 'p')",
+            "SELECT * FROM postgresql('10.0.0.1:5432', 'db', 't', 'u', 'p')",
+            "SELECT sleep(5)",
+            "SELECT benchmark(1000000, md5('a'))",
+            "SELECT pg_sleep(5)",
+            "SYSTEM RELOAD DICTIONARY",
+            "EXPLAIN SELECT 1",
+            "PRAGMA table_info(x)",
+            "VACUUM",
+            "SELECT 1 INTO DUMPFILE '/tmp/x'",
+            "PREPARE stmt FROM 'SELECT 1'",
+            "DEALLOCATE PREPARE stmt",
+            "WAITFOR DELAY '0:0:5'",
+            "HANDLER tbl OPEN",
+        ] {
+            assert!(
+                validate_readonly_sql(blocked, SqlDialect::HttpSql).is_err(),
+                "expected HttpSql rejection for `{blocked}`"
+            );
+        }
+        // Benign column names matching table function names are still allowed without `(`
+        assert!(
+            validate_readonly_sql("SELECT url, file, s3, remote FROM access_logs LIMIT 10", SqlDialect::HttpSql).is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn def_data_21_live_mysql_decimal_query_returns_exact_numbers() {
+        let cfg = DataDbConfig::parse("127.0.0.1:3307", false);
+        let conn = DbConnectParams {
+            kind: DbKind::Mysql,
+            host: "127.0.0.1".to_owned(),
+            port: 3307,
+            username: "digitaltwin".to_owned(),
+            password: "digitaltwin-local".to_owned(),
+            database: "digitaltwin".to_owned(),
+            schema: String::new(),
+            charset: "utf8mb4".to_owned(),
+            ssl: false,
+            trust_server_certificate: false,
+            server_version: String::new(),
+            deployment: String::new(),
+            influx_version: String::new(),
+            org: String::new(),
+            token: String::new(),
+            sqlite_bytes: Vec::new(),
+        };
+        let (tables, _warnings, _elapsed) = execute_db_query(
+            &cfg,
+            DbQueryParams {
+                conn,
+                mode: DbQueryMode::Sql,
+                selected_tables: Vec::new(),
+                sql: "SELECT CAST(120.50 AS DECIMAL(10,2)) AS amount, CAST(290.75 AS DECIMAL(10,2)) AS tax, CAST(180.00 AS DECIMAL(10,2)) AS discount, CAST(-42.125 AS DECIMAL(12,3)) AS neg".to_owned(),
+                params: HashMap::new(),
+                max_rows: 10,
+            },
+        )
+        .await
+        .expect("live MySQL 5.6 DECIMAL query must succeed");
+        assert_eq!(tables.len(), 1);
+        let row = &tables[0].rows[0];
+        assert_eq!(row["amount"], json!(120.5), "DECIMAL(10,2) must decode to 120.5, not null");
+        assert_eq!(row["tax"], json!(290.75), "DECIMAL(10,2) must decode to 290.75, not null");
+        assert_eq!(row["discount"], json!(180.0), "DECIMAL(10,2) 180.00 must decode to 180.0, not null");
+        assert_eq!(row["neg"], json!(-42.125), "negative DECIMAL must decode accurately");
     }
 }

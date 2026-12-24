@@ -9,14 +9,13 @@ pub mod pipeline_streamer;
 pub mod triggers;
 pub mod video_fusion;
 
-use std::collections::{HashMap, HashSet};
-
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::RenderLayers,
     image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
     light::{NotShadowCaster, NotShadowReceiver},
     math::Affine2,
+    platform::collections::{HashMap, HashSet},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -206,18 +205,139 @@ pub(crate) fn filter_finite_vec3(points: &[Vec3]) -> Vec<Vec3> {
 pub struct PendingPlottingMaterialTextures {
     /// Target material handle.
     pub material: Handle<StandardMaterial>,
-    /// Optional `base_color_texture` URL key.
+    /// Optional `base_color_texture` URL key (sRGB).
     pub base_url: Option<String>,
-    /// Optional `emissive_texture` URL key.
+    /// Optional `emissive_texture` URL key (sRGB).
     pub emissive_url: Option<String>,
+    /// Optional standalone opacity/alpha mask URL key (linear -> composited into alpha channel, `DEF-TWIN-11`/`DEF-TWIN-21`).
+    pub alpha_url: Option<String>,
+    /// Optional `metallic_roughness_texture` URL key (linear, `DEF-TWIN-11`).
+    pub rough_metal_url: Option<String>,
+    /// Optional `normal_map_texture` / bump URL key (linear, `DEF-TWIN-21`).
+    pub normal_url: Option<String>,
     /// Whether `base_url` has been bound.
     pub base_bound: bool,
     /// Whether `emissive_url` has been bound.
     pub emissive_bound: bool,
+    /// Whether `alpha_url` has been composited & bound.
+    pub alpha_bound: bool,
+    /// Whether `rough_metal_url` has been bound.
+    pub rough_metal_bound: bool,
+    /// Whether `normal_url` has been bound.
+    pub normal_bound: bool,
     /// Configure `ImageAddressMode::Repeat` on bound textures.
     pub repeat_u: bool,
     /// Configure `ImageAddressMode::Repeat` on V axis (false = `ClampToEdge` for vertical walls).
     pub repeat_v: bool,
+}
+
+impl Default for PendingPlottingMaterialTextures {
+    fn default() -> Self {
+        Self {
+            material: Handle::default(),
+            base_url: None,
+            emissive_url: None,
+            alpha_url: None,
+            rough_metal_url: None,
+            normal_url: None,
+            base_bound: true,
+            emissive_bound: true,
+            alpha_bound: true,
+            rough_metal_bound: true,
+            normal_bound: true,
+            repeat_u: true,
+            repeat_v: true,
+        }
+    }
+}
+
+/// Composites a linear alpha/opacity mask image onto an optional sRGB base image (or opaque white RGB
+/// when `base` is `None`, preserving `StandardMaterial.base_color` and `Mesh::ATTRIBUTE_COLOR` gradients).
+#[must_use]
+pub fn composite_alpha_mask_image(base: Option<&Image>, alpha_mask: &Image) -> Option<Image> {
+    let aw = alpha_mask.texture_descriptor.size.width as usize;
+    let ah = alpha_mask.texture_descriptor.size.height as usize;
+    let alpha_data = alpha_mask.data.as_deref()?;
+    if aw == 0 || ah == 0 || alpha_data.len() < aw.saturating_mul(ah).saturating_mul(4) {
+        return None;
+    }
+
+    let (w, h, base_rgba) = if let Some(b) = base
+        && let Some(bd) = b.data.as_deref()
+        && b.texture_descriptor.size.width > 0
+        && b.texture_descriptor.size.height > 0
+        && bd.len()
+            >= (b.texture_descriptor.size.width as usize)
+                .saturating_mul(b.texture_descriptor.size.height as usize)
+                .saturating_mul(4)
+    {
+        (
+            b.texture_descriptor.size.width as usize,
+            b.texture_descriptor.size.height as usize,
+            Some(bd),
+        )
+    } else {
+        (aw, ah, None)
+    };
+
+    let mut out = vec![255_u8; w.saturating_mul(h).saturating_mul(4)];
+    for y in 0..h {
+        let ay = ((y as f64 + 0.5) * (ah as f64 / h as f64))
+            .floor()
+            .clamp(0.0, (ah - 1) as f64) as usize;
+        for x in 0..w {
+            let ax = ((x as f64 + 0.5) * (aw as f64 / w as f64))
+                .floor()
+                .clamp(0.0, (aw - 1) as f64) as usize;
+            let a_off = (ay * aw + ax) * 4;
+            let mask_r = f32::from(alpha_data[a_off]);
+            let mask_g = f32::from(alpha_data[a_off + 1]);
+            let mask_b = f32::from(alpha_data[a_off + 2]);
+            let mask_a = f32::from(alpha_data[a_off + 3]);
+            let luma = (0.2126 * mask_r + 0.7152 * mask_g + 0.0722 * mask_b).clamp(0.0, 255.0);
+            let eff_mask = if mask_a < 254.0 {
+                (luma * (mask_a / 255.0)).clamp(0.0, 255.0)
+            } else {
+                luma
+            };
+            let o_off = (y * w + x) * 4;
+            if let Some(bd) = base_rgba {
+                out[o_off] = bd[o_off];
+                out[o_off + 1] = bd[o_off + 1];
+                out[o_off + 2] = bd[o_off + 2];
+                let combined_a = (f32::from(bd[o_off + 3]) * (eff_mask / 255.0))
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                out[o_off + 3] = combined_a;
+            } else {
+                out[o_off] = 255;
+                out[o_off + 1] = 255;
+                out[o_off + 2] = 255;
+                out[o_off + 3] = eff_mask.round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+
+    let mut img = Image::new(
+        bevy::render::render_resource::Extent3d {
+            width: w as u32,
+            height: h as u32,
+            depth_or_array_layers: 1,
+        },
+        bevy::render::render_resource::TextureDimension::D2,
+        out,
+        bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+        bevy::asset::RenderAssetUsages::default(),
+    );
+    img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..ImageSamplerDescriptor::linear()
+    });
+    Some(img)
 }
 
 fn ensure_image_sampler_modes(
@@ -330,7 +450,111 @@ pub fn poll_plotting_material_textures(
             }
         }
 
-        if pending.base_bound && pending.emissive_bound {
+        if !pending.alpha_bound {
+            if let Some(url) = pending.alpha_url.as_deref() {
+                if let Some(alpha_handle) = hub
+                    .resolve_image(url, true)
+                    .or_else(|| hub.resolve_image(url, false))
+                {
+                    let base_handle = pending
+                        .base_url
+                        .as_deref()
+                        .and_then(|bu| hub.resolve_image(bu, false));
+                    if pending.base_url.is_none() || base_handle.is_some() {
+                        let composited = images.as_deref_mut().and_then(|imgs| {
+                            let alpha_img = imgs.get(&alpha_handle)?.clone();
+                            let base_img =
+                                base_handle.as_ref().and_then(|bh| imgs.get(bh)).cloned();
+                            let mut combined =
+                                composite_alpha_mask_image(base_img.as_ref(), &alpha_img)?;
+                            let mode_u = if pending.repeat_u {
+                                ImageAddressMode::Repeat
+                            } else {
+                                ImageAddressMode::ClampToEdge
+                            };
+                            let mode_v = if pending.repeat_v {
+                                ImageAddressMode::Repeat
+                            } else {
+                                ImageAddressMode::ClampToEdge
+                            };
+                            combined.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                                address_mode_u: mode_u,
+                                address_mode_v: mode_v,
+                                mag_filter: ImageFilterMode::Linear,
+                                min_filter: ImageFilterMode::Linear,
+                                mipmap_filter: ImageFilterMode::Linear,
+                                ..ImageSamplerDescriptor::linear()
+                            });
+                            Some(imgs.add(combined))
+                        });
+                        if let Some(masked_tex) = composited {
+                            if let Some(mut mat) = mats.get_mut(&pending.material) {
+                                mat.base_color_texture = Some(masked_tex.clone());
+                                mat.alpha_mode = AlphaMode::Blend;
+                            }
+                            if let Some(anim) = uv_anim.as_deref_mut() {
+                                anim.repeat_textures.push(masked_tex);
+                                anim.use_procedural_fallback = false;
+                            }
+                            pending.alpha_bound = true;
+                        }
+                    }
+                }
+            } else {
+                pending.alpha_bound = true;
+            }
+        }
+
+        if !pending.rough_metal_bound {
+            if let Some(url) = pending.rough_metal_url.as_deref() {
+                if let Some(tex) = hub
+                    .resolve_image(url, true)
+                    .or_else(|| hub.resolve_image(url, false))
+                {
+                    if let Some(imgs) = images.as_deref_mut() {
+                        ensure_image_sampler_modes(imgs, &tex, pending.repeat_u, pending.repeat_v);
+                    }
+                    if let Some(mut mat) = mats.get_mut(&pending.material) {
+                        mat.metallic_roughness_texture = Some(tex.clone());
+                    }
+                    if let Some(anim) = uv_anim.as_deref_mut() {
+                        anim.repeat_textures.push(tex);
+                    }
+                    pending.rough_metal_bound = true;
+                }
+            } else {
+                pending.rough_metal_bound = true;
+            }
+        }
+
+        if !pending.normal_bound {
+            if let Some(url) = pending.normal_url.as_deref() {
+                if let Some(tex) = hub
+                    .resolve_image(url, true)
+                    .or_else(|| hub.resolve_image(url, false))
+                {
+                    if let Some(imgs) = images.as_deref_mut() {
+                        ensure_image_sampler_modes(imgs, &tex, pending.repeat_u, pending.repeat_v);
+                    }
+                    if let Some(mut mat) = mats.get_mut(&pending.material) {
+                        mat.normal_map_texture = Some(tex.clone());
+                    }
+                    if let Some(anim) = uv_anim.as_deref_mut() {
+                        anim.repeat_textures.push(tex);
+                    }
+                    pending.normal_bound = true;
+                }
+            } else {
+                pending.normal_bound = true;
+            }
+        }
+
+        if pending.base_bound
+            && pending.emissive_bound
+            && pending.alpha_bound
+            && pending.rough_metal_bound
+            && pending.normal_bound
+        {
             commands
                 .entity(entity)
                 .remove::<PendingPlottingMaterialTextures>();
@@ -1313,7 +1537,7 @@ pub fn step_plotting_lod_culling(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::HashMap as StdHashMap;
 
     use super::*;
     use bevy::{
@@ -1667,7 +1891,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -2287,7 +2511,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -2524,10 +2748,10 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let dist_state = std::sync::Arc::new(std::sync::Mutex::new(TwinSurfaceState::new(
+        let dist_state = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             dist_doc,
-            HashMap::new(),
-            HashMap::new(),
+            StdHashMap::new(),
+            StdHashMap::new(),
             0.0,
         )));
         let mut app = App::new();
@@ -2552,7 +2776,7 @@ mod tests {
             RenderLayers::layer(0),
         ));
 
-        let revisions = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let revisions = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
         {
             let state_arc = dist_state.clone();
             let revs_ref = revisions.clone();
@@ -2568,8 +2792,8 @@ mod tests {
                           existing: Query<(Entity, &TwinSceneEntity)>| {
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
-                        let state_guard = state_arc.lock().expect("dist state lock");
-                        let mut revs = revs_ref.lock().expect("revisions lock");
+                        let state_guard = state_arc.lock();
+                        let mut revs = revs_ref.lock();
                         sync_slot_3d_with_context(Scene3dSyncContext {
                             slot: 0,
                             state: &state_guard,
@@ -2598,7 +2822,7 @@ mod tests {
 
         // Frame 1: push surface ledger (empty, rev 0) -> step ECS -> drain & sync back to TwinSurfaceState
         {
-            let state_guard = dist_state.lock().expect("dist state lock");
+            let state_guard = dist_state.lock();
             let mut marker_rt = app
                 .world_mut()
                 .resource_mut::<markers::MarkerRuntimeState>();
@@ -2620,7 +2844,7 @@ mod tests {
             .count();
         assert_eq!(frame1_sel_count, 1, "Frame 1 should emit 1 MarkerSelected");
         {
-            let mut state_guard = dist_state.lock().expect("dist state lock");
+            let mut state_guard = dist_state.lock();
             state_guard.sync_marker_events_from_3d(&frame1_events);
             assert_eq!(
                 state_guard
@@ -2636,7 +2860,7 @@ mod tests {
         triggers::clear_surface_trigger_ledger("test-3-ledger-dist");
         let mut surface_evts = Vec::new();
         {
-            let state_guard = dist_state.lock().expect("dist state lock");
+            let state_guard = dist_state.lock();
             let snap = triggers::step_surface_triggers_and_markers(
                 &triggers::SurfaceTriggerInput {
                     scope_key: "test-3-ledger-dist",
@@ -2665,7 +2889,7 @@ mod tests {
 
         // Frame 2: sync_slot_selected_markers must NOT clobber auto-selection; hide_unselected_on_select hides m2
         {
-            let state_guard = dist_state.lock().expect("dist state lock");
+            let state_guard = dist_state.lock();
             let mut marker_rt = app
                 .world_mut()
                 .resource_mut::<markers::MarkerRuntimeState>();
@@ -2719,7 +2943,7 @@ mod tests {
 
         // Imperative override via select_marker bumps revision and updates MarkerRuntimeState
         {
-            let mut state_guard = dist_state.lock().expect("dist state lock");
+            let mut state_guard = dist_state.lock();
             state_guard
                 .select_marker("", "m2")
                 .expect("imperative select_marker m2");
@@ -2766,10 +2990,10 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let car_state = std::sync::Arc::new(std::sync::Mutex::new(TwinSurfaceState::new(
+        let car_state = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             car_doc,
-            HashMap::new(),
-            HashMap::new(),
+            StdHashMap::new(),
+            StdHashMap::new(),
             0.0,
         )));
         let mut car_app = App::new();
@@ -2784,7 +3008,7 @@ mod tests {
         car_app.insert_resource(SceneRuntimeClock::default());
         car_app.insert_resource(Light3dRuntimeState::default());
 
-        let car_revs = std::sync::Arc::new(std::sync::Mutex::new(SyncedRevisions::default()));
+        let car_revs = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
         {
             let state_arc = car_state.clone();
             let revs_ref = car_revs.clone();
@@ -2801,8 +3025,8 @@ mod tests {
                           existing: Query<(Entity, &TwinSceneEntity)>| {
                         let mut cam_xf = Transform::default();
                         let mut cam = Camera::default();
-                        let state_guard = state_arc.lock().expect("car state lock");
-                        let mut revs = revs_ref.lock().expect("car revisions lock");
+                        let state_guard = state_arc.lock();
+                        let mut revs = revs_ref.lock();
                         sync_slot_3d_with_context(Scene3dSyncContext {
                             slot: 0,
                             state: &state_guard,
@@ -2844,7 +3068,7 @@ mod tests {
             1
         );
         {
-            let mut state_guard = car_state.lock().expect("car state lock");
+            let mut state_guard = car_state.lock();
             state_guard.sync_marker_events_from_3d(&c1_events);
             assert_eq!(
                 state_guard
@@ -2860,7 +3084,7 @@ mod tests {
             50,
         )));
         {
-            let state_guard = car_state.lock().expect("car state lock");
+            let state_guard = car_state.lock();
             let mut marker_rt = car_app
                 .world_mut()
                 .resource_mut::<markers::MarkerRuntimeState>();
@@ -2898,7 +3122,7 @@ mod tests {
             .resource_mut::<Pending3dEvents>()
             .drain_for_slot(0);
         {
-            let mut state_guard = car_state.lock().expect("car state lock");
+            let mut state_guard = car_state.lock();
             state_guard.sync_marker_events_from_3d(&c3_events);
             assert_eq!(
                 state_guard

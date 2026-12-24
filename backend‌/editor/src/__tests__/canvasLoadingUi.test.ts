@@ -10,6 +10,7 @@ import {
 } from "@/components/CanvasLoadingOverlay"
 import { Spinner } from "@/components/ui/spinner"
 import { LOADER_TEXT, resolveLoaderLocale, type LoaderStage } from "@/lib/loaderLocale"
+import { readResponseBytesBounded, runBoundedAssetQueue } from "@/lib/twinRenderer"
 
 const BACKEND_ROOT = path.resolve(import.meta.dirname, "../../..")
 
@@ -172,5 +173,104 @@ describe("Twin-Crescent Oblique Black-Hole Canvas Loader", () => {
     assert.equal(publishHtml.includes("cp-magenta"), false)
     assert.equal(publishHtml.includes("cp-yellow"), false)
     assert.ok(publishCss.includes('data-oem-logo="true"'))
+  })
+
+  it("keeps the publish loader icon size and proportions identical to the editor", () => {
+    const editorCss = fs.readFileSync(path.join(BACKEND_ROOT, "editor/src/index.css"), "utf8")
+    const publishCss = fs.readFileSync(path.join(BACKEND_ROOT, "publish/site/style.css"), "utf8")
+
+    const ruleBody = (css: string, selector: string) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css)
+      assert.ok(match, `missing CSS rule ${selector}`)
+      return match[1]
+    }
+    const prop = (body: string, name: string) => {
+      const match = new RegExp(`\\b${name}\\s*:\\s*([^;]+);`).exec(body)
+      assert.ok(match, `missing CSS property ${name}`)
+      return match[1].trim()
+    }
+
+    const editorGlyph = ruleBody(editorCss, ".cp-icon-loader__glyph")
+    const publishEmblem = ruleBody(publishCss, ".loader-emblem")
+    for (const name of ["width", "height", "filter"]) {
+      assert.equal(prop(publishEmblem, name), prop(editorGlyph, name), `.loader-emblem ${name}`)
+    }
+
+    assert.equal(
+      prop(ruleBody(publishCss, ".loader-visual"), "gap"),
+      prop(ruleBody(editorCss, ".cp-icon-loader__stack"), "gap"),
+    )
+    assert.equal(
+      prop(ruleBody(publishCss, ".loader-caption"), "gap"),
+      prop(ruleBody(editorCss, ".cp-icon-loader__caption"), "gap"),
+    )
+    assert.equal(
+      prop(ruleBody(publishCss, ".loader-track"), "width"),
+      prop(ruleBody(editorCss, ".cp-icon-loader__track"), "width"),
+    )
+  })
+})
+
+describe("Binary Asset Streaming Guards & Shared Concurrency Queue", () => {
+  it("cancels early when Content-Length exceeds limit", async () => {
+    let canceled = false
+    const stream = new ReadableStream<Uint8Array>({
+      pull() {
+        assert.fail("body must not be read when Content-Length exceeds limit")
+      },
+      cancel() {
+        canceled = true
+      },
+    })
+    const resp = new Response(stream, {
+      headers: { "content-length": String(200 * 1024 * 1024) },
+    })
+    await assert.rejects(
+      () => readResponseBytesBounded(resp, 128 * 1024 * 1024),
+      /128 MiB/,
+    )
+    assert.equal(canceled, true)
+  })
+
+  it("aborts chunked responses without Content-Length when decoded bytes exceed limit", async () => {
+    let canceled = false
+    let emitted = 0
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (emitted >= 5) {
+          controller.close()
+          return
+        }
+        emitted += 1
+        controller.enqueue(new Uint8Array(64))
+      },
+      cancel() {
+        canceled = true
+      },
+    })
+    const resp = new Response(stream)
+    await assert.rejects(() => readResponseBytesBounded(resp, 150), /超过/)
+    assert.equal(canceled, true)
+  })
+
+  it("caps global concurrency including recursive follow-up tileset tasks without deadlocking", async () => {
+    let inFlight = 0
+    let peakInFlight = 0
+    const visited: string[] = []
+    const rootItems = ["r0", "r1", "r2", "r3", "r4", "r5"]
+    await runBoundedAssetQueue(rootItems, 4, async (item) => {
+      inFlight += 1
+      peakInFlight = Math.max(peakInFlight, inFlight)
+      visited.push(item)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      inFlight -= 1
+      if (item.startsWith("r") && !item.includes("-c")) {
+        return [`${item}-c0`, `${item}-c1`, `${item}-c2`]
+      }
+      return []
+    })
+    assert.ok(peakInFlight <= 4, `peakInFlight ${peakInFlight} exceeded 4`)
+    assert.equal(visited.length, 6 + 6 * 3)
   })
 })

@@ -1,13 +1,12 @@
 //! Waypoint / spline path animation & passed/unpassed trail mesh (`F14.2`).
 
-use std::collections::HashMap;
-
 use bevy::{
     animation::AnimationPlayer,
     asset::RenderAssetUsages,
     light::{NotShadowCaster, NotShadowReceiver},
     math::Affine2,
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::HashMap,
     prelude::*,
 };
 use digitaltwin_scene::{TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument, TwinSceneNode};
@@ -2016,7 +2015,7 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let raw = vec![
             Vec3::new(0.0, 0.0, 0.0),
@@ -2243,7 +2242,7 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2405,7 +2404,7 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2580,7 +2579,7 @@ mod tests {
             TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPathAnimationExt,
             TwinPrimitiveShape, TwinPropValue, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2791,7 +2790,7 @@ mod tests {
             TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPathAnimationExt,
             TwinPrimitiveShape, TwinPropValue, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2978,7 +2977,7 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -3143,7 +3142,7 @@ mod tests {
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -3399,7 +3398,7 @@ mod tests {
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use std::collections::HashMap;
+        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);

@@ -45,6 +45,4 @@ pub use compositing::ChartCompositingPlugin;
 pub use export::ChartExportPlugin;
 pub use model::{Chart, ColorCondition, GaugeSection, Row, Series, Style, Tick, decode_chart};
 
-#[cfg(all(feature = "browser", target_arch = "wasm32", target_os = "unknown"))]
-mod browser;
 pub mod paint;

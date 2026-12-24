@@ -1,8 +1,6 @@
 //! Target carousel cycling animation (`F14.5`).
 
-use std::collections::HashSet;
-
-use bevy::prelude::*;
+use bevy::{platform::collections::HashSet, prelude::*};
 use digitaltwin_scene::TwinNodePayload;
 
 use crate::{
@@ -399,7 +397,7 @@ mod tests {
     use digitaltwin_scene::{
         TwinNodeKind, TwinNodePayload, TwinPropValue, TwinSceneDocument, TwinSceneNode,
     };
-    use std::collections::HashMap;
+    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]

@@ -1,5 +1,6 @@
 //! Unified M2.2 post-processing, quality/PrePass, ENU origin, day/night cycle, and Light-3D subsystem.
 
+pub mod backdrop_blur;
 pub mod grading;
 pub mod lut;
 pub mod quality;
@@ -41,24 +42,31 @@ use bevy::{
     shader::Shader,
 };
 
+pub use backdrop_blur::{
+    BackdropBlurRect, BackdropBlurUniform, ForeboardBackdropBlurSettings, MAX_BACKDROP_BLUR_RECTS,
+    resolve_foreboard_backdrop_blur,
+};
 pub use grading::{
     CameraPostFxSyncInput, PostFxRenderSettings, PostFxUniform, build_postfx_render_settings,
-    is_projection_perspective, resolve_exposure_profile, sync_camera_postfx_and_quality,
-    sync_heat_distortion_masks,
+    estimate_scene_luminance_ev100, is_projection_perspective, resolve_exposure_profile,
+    step_auto_exposure_adaptation, sync_camera_postfx_and_quality, sync_heat_distortion_masks,
 };
 pub use lut::{
     BinaryLutRegistry, LutFormat, LutParseError, build_identity_lut_image, detect_lut_format,
     parse_3dl_lut, parse_cube_lut, parse_lut_to_image,
 };
 pub use quality::{
-    BackendCapabilities, DepthSamplingMode, Light3dEvalContext, Light3dRuntimeState,
+    AutoExposureTracker, BackendCapabilities, DEFAULT_LIGHT3D_CACHE_BUDGET_BYTES,
+    DepthSamplingMode, LIGHT3D_LOW_FPS_HYSTERESIS_FRAMES, Light3dEvalContext, Light3dRuntimeState,
     PrepassRuntimeState, ResolvedQualityProfile, SceneRuntimeClock, SlotPrepassStatus,
     SolarLightingSample, clamp_msaa_samples, compute_auto_exposure_lighting_scale,
     compute_solar_lighting, compute_true_sun_direction, effective_plot_scale, enu_offset_vec3,
     has_active_local_lights, has_ssr_capable_material, is_light3d_plotting_or_helper_node,
     is_mobile_browser_ua, is_night_hour, is_origin_compared_node, matches_city_origin,
-    normalize_hour, parse_hex_color, resolve_node_enu_position, resolve_quality_profile,
-    resolve_resolution_override, resolve_world_origin_llh, should_cull_node_for_light3d,
+    normalize_hour, normalize_light3d_cache_budget_bytes, normalize_light3d_min_gpu_score,
+    parse_hex_color, resolve_node_enu_position, resolve_node_enu_position_with_precision,
+    resolve_quality_profile, resolve_quality_profile_with_screen, resolve_resolution_override,
+    resolve_resolution_override_for_mode, resolve_world_origin_llh, should_cull_node_for_light3d,
     solar_elevation_rad,
 };
 
@@ -75,6 +83,13 @@ pub struct PostFxPlugin;
 impl Plugin for PostFxPlugin {
     fn build(&self, app: &mut App) {
         load_internal_asset!(app, POSTFX_SHADER_HANDLE, "postfx.wgsl", Shader::from_wesl);
+        load_internal_asset!(
+            app,
+            backdrop_blur::BACKDROP_BLUR_SHADER_HANDLE,
+            "backdrop_blur.wgsl",
+            Shader::from_wesl
+        );
+        backdrop_blur::register_backdrop_blur_plugin(app);
         #[cfg(any(feature = "webgpu", not(target_arch = "wasm32")))]
         {
             if let Some(embedded) = app
@@ -174,7 +189,7 @@ fn patch_ssr_pipeline_with_distance_fog(
     pipeline_cache: Res<PipelineCache>,
     view_key_cache: Res<bevy::pbr::ViewKeyCache>,
     mut patched_ids: Local<
-        std::collections::HashMap<CachedRenderPipelineId, CachedRenderPipelineId>,
+        bevy::platform::collections::HashMap<CachedRenderPipelineId, CachedRenderPipelineId>,
     >,
     mut views: Query<(
         &ExtractedView,

@@ -3,12 +3,13 @@
 //! Zero `unsafe` and zero `bytemuck`: all binary formats are parsed via explicit endianness
 //! byte-slice helpers and bounded to respect the `U8.2` 1M-vertex budget.
 
-use std::{collections::HashMap, io::Cursor};
+use std::io::Cursor;
 
 use bevy::{
     asset::RenderAssetUsages,
     camera::primitives::{Aabb, MeshAabb},
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::HashMap,
     prelude::*,
 };
 
@@ -124,6 +125,7 @@ fn mime_to_geometry_ext(mime: &str) -> Option<&'static str> {
         "model/stl" | "application/sla" => Some("stl"),
         "model/ply" | "application/ply" => Some("ply"),
         "model/splat" => Some("splat"),
+        "model/fbx" | "application/octet-stream+fbx" => Some("fbx"),
         _ => None,
     }
 }
@@ -132,7 +134,16 @@ fn sniff_geometry_format(bytes: &[u8]) -> Option<&'static str> {
     if bytes.is_empty() || bytes.starts_with(b"glTF") || bytes.starts_with(b"obj3") {
         return None;
     }
+    if bytes.starts_with(b"Kaydara FBX Binary  \0") {
+        return Some("fbx");
+    }
     let trimmed = bytes.trim_ascii_start();
+    if (trimmed.starts_with(b"; FBX") || trimmed.starts_with(b"FBXHeaderExtension:"))
+        && let Ok(text) = std::str::from_utf8(bytes)
+        && text.contains("PolygonVertexIndex")
+    {
+        return Some("fbx");
+    }
     if (trimmed.starts_with(b"ply\n")
         || trimmed.starts_with(b"ply\r\n")
         || trimmed.starts_with(b"ply "))
@@ -193,6 +204,7 @@ fn decode_geometry_ext(ext: &str, bytes: &[u8]) -> Result<DecodedMeshAsset, Stri
         "stl" => decode_stl(bytes),
         "ply" => decode_ply(bytes),
         "splat" => decode_splat(bytes),
+        "fbx" => decode_fbx(bytes),
         other => Err(format!("unsupported geometry extension: {other}")),
     }
 }
@@ -205,7 +217,7 @@ pub fn is_extended_geometry_url(url_or_ext: &str) -> bool {
     }
     if matches!(
         extract_clean_extension(url_or_ext).as_deref(),
-        Some("obj" | "stl" | "ply" | "splat")
+        Some("obj" | "stl" | "ply" | "splat" | "fbx")
     ) {
         return true;
     }
@@ -218,6 +230,7 @@ pub fn is_extended_geometry_url(url_or_ext: &str) -> bool {
                 | "model/ply"
                 | "application/ply"
                 | "model/splat"
+                | "model/fbx"
                 | "application/octet-stream"
         )
     )
@@ -258,7 +271,7 @@ pub fn parse_mesh_from_bytes(key_or_ext: &str, bytes: &[u8]) -> Result<DecodedMe
         return decode_geometry_ext(ext, bytes);
     }
     match raw.as_str() {
-        "obj" | "stl" | "ply" | "splat" => decode_geometry_ext(&raw, bytes),
+        "obj" | "stl" | "ply" | "splat" | "fbx" => decode_geometry_ext(&raw, bytes),
         other => match sniff_geometry_format(bytes) {
             Some(ext) => decode_geometry_ext(ext, bytes),
             None => Err(format!("unsupported geometry extension: {other}")),
@@ -271,6 +284,1117 @@ fn default_obj_load_options() -> tobj::LoadOptions {
         single_index: true,
         triangulate: true,
         ..tobj::LoadOptions::default()
+    }
+}
+
+const MAX_FBX_VERTICES: usize = 1_000_000;
+const MAX_FBX_DECOMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_FBX_NODE_DEPTH: usize = 32;
+
+#[derive(Default)]
+struct FbxGeometryAccum {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    colors: Vec<[f32; 4]>,
+    indices: Vec<u32>,
+    has_material_colors: bool,
+}
+
+#[derive(Debug, Clone)]
+struct FbxModelTransform {
+    translation: Vec3,
+    rotation_deg: Vec3,
+    scale: Vec3,
+}
+
+impl Default for FbxModelTransform {
+    fn default() -> Self {
+        Self {
+            translation: Vec3::ZERO,
+            rotation_deg: Vec3::ZERO,
+            scale: Vec3::ONE,
+        }
+    }
+}
+
+impl FbxModelTransform {
+    fn to_mat4(&self) -> Mat4 {
+        let rx = if self.rotation_deg.x.is_finite() {
+            self.rotation_deg.x.to_radians()
+        } else {
+            0.0
+        };
+        let ry = if self.rotation_deg.y.is_finite() {
+            self.rotation_deg.y.to_radians()
+        } else {
+            0.0
+        };
+        let rz = if self.rotation_deg.z.is_finite() {
+            self.rotation_deg.z.to_radians()
+        } else {
+            0.0
+        };
+        // FBX default eEulerXYZ applies X, then Y, then Z => R_z * R_y * R_x = EulerRot::ZYX(rz, ry, rx).
+        let rot = Quat::from_euler(EulerRot::ZYX, rz, ry, rx);
+        let t = if self.translation.is_finite() {
+            self.translation
+        } else {
+            Vec3::ZERO
+        };
+        let s = if self.scale.is_finite() {
+            self.scale
+        } else {
+            Vec3::ONE
+        };
+        Mat4::from_scale_rotation_translation(s, rot, t)
+    }
+}
+
+#[derive(Default)]
+struct FbxRawGeometry {
+    id: i64,
+    verts: Option<Vec<f32>>,
+    indices: Option<Vec<i32>>,
+    normals: Option<Vec<f32>>,
+    normal_indices: Option<Vec<i32>>,
+    normal_mapping: String,
+    uvs: Option<Vec<f32>>,
+    uv_indices: Option<Vec<i32>>,
+    uv_mapping: String,
+}
+
+#[derive(Default)]
+struct FbxParsedScene {
+    geometries: Vec<FbxRawGeometry>,
+    models: HashMap<i64, FbxModelTransform>,
+    materials: HashMap<i64, [f32; 4]>,
+    connections: Vec<(i64, i64)>,
+}
+
+fn push_fbx_geometry(
+    accum: &mut FbxGeometryAccum,
+    geom: &FbxRawGeometry,
+    world_matrix: Mat4,
+    material_rgba: Option<[f32; 4]>,
+) -> Result<(), String> {
+    let (Some(verts), Some(poly_indices)) = (geom.verts.as_deref(), geom.indices.as_deref()) else {
+        return Ok(());
+    };
+    if verts.len() < 9 || !verts.len().is_multiple_of(3) {
+        return Ok(());
+    }
+    let vert_count = verts.len() / 3;
+    let base = accum.positions.len() as u32;
+    let mat3 = Mat3::from_mat4(world_matrix);
+    let det = mat3.determinant();
+    let normal_mat = if det.is_finite() && det.abs() > 1e-8 {
+        mat3.inverse().transpose()
+    } else {
+        Mat3::IDENTITY
+    };
+    let flip_winding = det.is_finite() && det < 0.0;
+
+    let mut ctrl_positions = Vec::with_capacity(vert_count);
+    for chunk in verts.as_chunks::<3>().0 {
+        if !chunk.iter().all(|v| v.is_finite()) {
+            return Err("FBX contains non-finite vertex coordinates".to_owned());
+        }
+        ctrl_positions.push(world_matrix.transform_point3(Vec3::from_array(*chunk)).to_array());
+    }
+
+    let normal_mapping = geom.normal_mapping.as_str();
+    let uv_mapping = geom.uv_mapping.as_str();
+    let normal_needs_split = normal_mapping.eq_ignore_ascii_case("ByPolygonVertex")
+        || normal_mapping.eq_ignore_ascii_case("ByPolygon")
+        || geom.normal_indices.is_some();
+    let uv_needs_split = uv_mapping.eq_ignore_ascii_case("ByPolygonVertex")
+        || uv_mapping.eq_ignore_ascii_case("ByPolygon")
+        || geom.uv_indices.is_some();
+
+    let lookup_normal = |ctrl_idx: usize, pv_idx: usize, poly_idx: usize| -> Option<[f32; 3]> {
+        let arr = geom.normals.as_deref()?;
+        let base_idx = if normal_mapping.eq_ignore_ascii_case("ByPolygonVertex") {
+            pv_idx
+        } else if normal_mapping.eq_ignore_ascii_case("ByPolygon") {
+            poly_idx
+        } else if normal_mapping.eq_ignore_ascii_case("AllSame") {
+            0
+        } else {
+            ctrl_idx
+        };
+        let mapped = if let Some(idxs) = geom.normal_indices.as_deref() {
+            usize::try_from(*idxs.get(base_idx)?).ok()?
+        } else {
+            base_idx
+        };
+        let off = mapped.checked_mul(3)?;
+        let n = normal_mat * Vec3::new(*arr.get(off)?, *arr.get(off + 1)?, *arr.get(off + 2)?);
+        let len = n.length();
+        if len > 1e-6 && len.is_finite() {
+            Some((n / len).to_array())
+        } else {
+            Some([0.0, 1.0, 0.0])
+        }
+    };
+    let lookup_uv = |ctrl_idx: usize, pv_idx: usize, poly_idx: usize| -> Option<[f32; 2]> {
+        let arr = geom.uvs.as_deref()?;
+        let base_idx = if uv_mapping.eq_ignore_ascii_case("ByPolygonVertex") {
+            pv_idx
+        } else if uv_mapping.eq_ignore_ascii_case("ByPolygon") {
+            poly_idx
+        } else if uv_mapping.eq_ignore_ascii_case("AllSame") {
+            0
+        } else {
+            ctrl_idx
+        };
+        let mapped = if let Some(idxs) = geom.uv_indices.as_deref() {
+            usize::try_from(*idxs.get(base_idx)?).ok()?
+        } else {
+            base_idx
+        };
+        let off = mapped.checked_mul(2)?;
+        let u = *arr.get(off)?;
+        let v = *arr.get(off + 1)?;
+        if u.is_finite() && v.is_finite() {
+            Some([u, 1.0 - v])
+        } else {
+            Some([0.0, 0.0])
+        }
+    };
+
+    let had_normals = accum.normals.len() == base as usize;
+    let had_uvs = accum.uvs.len() == base as usize;
+    let emit_normals = had_normals && geom.normals.is_some();
+    let emit_uvs = had_uvs && geom.uvs.is_some();
+    let need_split = (emit_normals && normal_needs_split) || (emit_uvs && uv_needs_split);
+
+    let push_tri = |indices: &mut Vec<u32>, a: u32, b: u32, c: u32| {
+        if flip_winding {
+            indices.push(a);
+            indices.push(c);
+            indices.push(b);
+        } else {
+            indices.push(a);
+            indices.push(b);
+            indices.push(c);
+        }
+    };
+
+    if need_split {
+        let mut ring: Vec<u32> = Vec::with_capacity(8);
+        let mut poly_idx = 0_usize;
+        for (pv_idx, &raw_idx) in poly_indices.iter().enumerate() {
+            let is_end = raw_idx < 0;
+            let actual = if is_end {
+                raw_idx.checked_neg().and_then(|v| v.checked_sub(1))
+            } else {
+                Some(raw_idx)
+            };
+            if let Some(idx) = actual
+                && idx >= 0
+                && (idx as usize) < vert_count
+            {
+                if accum.positions.len().saturating_add(1) > MAX_FBX_VERTICES {
+                    return Err(format!("FBX vertex count exceeds {MAX_FBX_VERTICES} budget"));
+                }
+                let ci = idx as usize;
+                let v_idx = u32::try_from(accum.positions.len())
+                    .map_err(|_| "FBX vertex index overflow".to_owned())?;
+                accum.positions.push(ctrl_positions[ci]);
+                if emit_normals {
+                    accum
+                        .normals
+                        .push(lookup_normal(ci, pv_idx, poly_idx).unwrap_or([0.0, 1.0, 0.0]));
+                }
+                if emit_uvs {
+                    accum
+                        .uvs
+                        .push(lookup_uv(ci, pv_idx, poly_idx).unwrap_or([0.0, 0.0]));
+                }
+                ring.push(v_idx);
+            }
+            if is_end {
+                if ring.len() >= 3 {
+                    let v0 = ring[0];
+                    for pair in ring[1..].windows(2) {
+                        push_tri(&mut accum.indices, v0, pair[0], pair[1]);
+                    }
+                }
+                ring.clear();
+                poly_idx += 1;
+            }
+        }
+        if ring.len() >= 3 {
+            let v0 = ring[0];
+            for pair in ring[1..].windows(2) {
+                push_tri(&mut accum.indices, v0, pair[0], pair[1]);
+            }
+        }
+    } else {
+        if accum.positions.len().saturating_add(vert_count) > MAX_FBX_VERTICES {
+            return Err(format!("FBX vertex count exceeds {MAX_FBX_VERTICES} budget"));
+        }
+        accum.positions.extend_from_slice(&ctrl_positions);
+        if emit_normals {
+            for ci in 0..vert_count {
+                accum
+                    .normals
+                    .push(lookup_normal(ci, ci, 0).unwrap_or([0.0, 1.0, 0.0]));
+            }
+        }
+        if emit_uvs {
+            for ci in 0..vert_count {
+                accum.uvs.push(lookup_uv(ci, ci, 0).unwrap_or([0.0, 0.0]));
+            }
+        }
+        let mut ring: Vec<u32> = Vec::with_capacity(8);
+        for &raw_idx in poly_indices {
+            let is_end = raw_idx < 0;
+            let actual = if is_end {
+                raw_idx.checked_neg().and_then(|v| v.checked_sub(1))
+            } else {
+                Some(raw_idx)
+            };
+            if let Some(idx) = actual
+                && idx >= 0
+                && (idx as usize) < vert_count
+            {
+                ring.push(base + idx as u32);
+            }
+            if is_end {
+                if ring.len() >= 3 {
+                    let v0 = ring[0];
+                    for pair in ring[1..].windows(2) {
+                        push_tri(&mut accum.indices, v0, pair[0], pair[1]);
+                    }
+                }
+                ring.clear();
+            }
+        }
+        if ring.len() >= 3 {
+            let v0 = ring[0];
+            for pair in ring[1..].windows(2) {
+                push_tri(&mut accum.indices, v0, pair[0], pair[1]);
+            }
+        }
+    }
+
+    if let Some(rgba) = material_rgba {
+        if !accum.has_material_colors && base > 0 {
+            accum.colors.resize(base as usize, [1.0, 1.0, 1.0, 1.0]);
+        }
+        accum.has_material_colors = true;
+        accum.colors.resize(accum.positions.len(), rgba);
+    } else if accum.has_material_colors {
+        accum
+            .colors
+            .resize(accum.positions.len(), [1.0, 1.0, 1.0, 1.0]);
+    }
+    Ok(())
+}
+
+fn resolve_fbx_model_world_mat(
+    model_id: i64,
+    models: &HashMap<i64, FbxModelTransform>,
+    parent_map: &HashMap<i64, i64>,
+) -> Mat4 {
+    let mut chain = Vec::new();
+    let mut visited = Vec::with_capacity(8);
+    let mut cur = Some(model_id);
+    while let Some(id) = cur {
+        if visited.len() > 64 || visited.contains(&id) {
+            break;
+        }
+        visited.push(id);
+        if let Some(tf) = models.get(&id) {
+            chain.push(tf.to_mat4());
+        }
+        cur = parent_map.get(&id).copied();
+    }
+    let mut world = Mat4::IDENTITY;
+    for m in chain.into_iter().rev() {
+        world *= m;
+    }
+    world
+}
+
+fn build_fbx_accum_from_scene(parsed: FbxParsedScene) -> Result<FbxGeometryAccum, String> {
+    let mut geom_to_models: HashMap<i64, Vec<i64>> = HashMap::new();
+    let mut model_to_mat: HashMap<i64, [f32; 4]> = HashMap::new();
+    let mut model_parent: HashMap<i64, i64> = HashMap::new();
+
+    for &(child_id, parent_id) in &parsed.connections {
+        if parsed.models.contains_key(&parent_id) {
+            if let Some(&rgba) = parsed.materials.get(&child_id) {
+                model_to_mat.entry(parent_id).or_insert(rgba);
+            } else if parsed.models.contains_key(&child_id) && child_id != parent_id {
+                model_parent.entry(child_id).or_insert(parent_id);
+            } else {
+                geom_to_models.entry(child_id).or_default().push(parent_id);
+            }
+        }
+    }
+
+    let fallback_mat = if parsed.materials.len() == 1 {
+        parsed.materials.values().next().copied()
+    } else {
+        None
+    };
+
+    let mut accum = FbxGeometryAccum::default();
+    for geom in &parsed.geometries {
+        if geom.verts.is_none() || geom.indices.is_none() {
+            continue;
+        }
+        if let Some(model_ids) = (geom.id != 0)
+            .then(|| geom_to_models.get(&geom.id))
+            .flatten()
+            && !model_ids.is_empty()
+        {
+            for &mid in model_ids {
+                let world = resolve_fbx_model_world_mat(mid, &parsed.models, &model_parent);
+                let mat = model_to_mat.get(&mid).copied().or(fallback_mat);
+                push_fbx_geometry(&mut accum, geom, world, mat)?;
+            }
+        } else {
+            push_fbx_geometry(&mut accum, geom, Mat4::IDENTITY, fallback_mat)?;
+        }
+    }
+    Ok(accum)
+}
+
+fn finalize_fbx_mesh(accum: FbxGeometryAccum) -> Result<DecodedMeshAsset, String> {
+    if accum.positions.is_empty() || accum.indices.len() < 3 {
+        return Err("FBX file contains no valid mesh geometry".to_owned());
+    }
+    let normals = if accum.normals.len() == accum.positions.len() {
+        accum.normals
+    } else {
+        let mut calc = vec![[0.0f32; 3]; accum.positions.len()];
+        for tri in accum.indices.as_chunks::<3>().0 {
+            let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+            let a = Vec3::from_array(accum.positions[i0]);
+            let b = Vec3::from_array(accum.positions[i1]);
+            let c = Vec3::from_array(accum.positions[i2]);
+            let n = (b - a).cross(c - a);
+            for idx in [i0, i1, i2] {
+                calc[idx][0] += n.x;
+                calc[idx][1] += n.y;
+                calc[idx][2] += n.z;
+            }
+        }
+        for n in &mut calc {
+            let v = Vec3::from_array(*n);
+            let l = v.length();
+            *n = if l > 1e-6 && l.is_finite() {
+                (v / l).to_array()
+            } else {
+                [0.0, 1.0, 0.0]
+            };
+        }
+        calc
+    };
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    let has_uvs = accum.uvs.len() == accum.positions.len();
+    let has_colors = accum.has_material_colors && accum.colors.len() == accum.positions.len();
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, accum.positions);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+    if has_uvs {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, accum.uvs);
+    }
+    if has_colors {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, accum.colors);
+    }
+    mesh.insert_indices(Indices::U32(accum.indices));
+    Ok(DecodedMeshAsset {
+        mesh,
+        has_vertex_colors: has_colors,
+        is_point_splat: false,
+    })
+}
+
+fn read_fbx_u32(bytes: &[u8], offset: usize) -> Result<u32, String> {
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or_else(|| "truncated FBX u32".to_owned())?;
+    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+fn read_fbx_u64(bytes: &[u8], offset: usize) -> Result<u64, String> {
+    let slice = bytes
+        .get(offset..offset + 8)
+        .ok_or_else(|| "truncated FBX u64".to_owned())?;
+    Ok(u64::from_le_bytes([
+        slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
+    ]))
+}
+
+fn decode_fbx_array_bytes<'a>(
+    bytes: &'a [u8],
+    pos: usize,
+    elem_size: usize,
+) -> Result<(std::borrow::Cow<'a, [u8]>, usize), String> {
+    let arr_len = read_fbx_u32(bytes, pos)? as usize;
+    let encoding = read_fbx_u32(bytes, pos + 4)?;
+    let comp_len = read_fbx_u32(bytes, pos + 8)? as usize;
+    let data_start = pos + 12;
+    let data_end = data_start
+        .checked_add(comp_len)
+        .ok_or_else(|| "FBX property array overflow".to_owned())?;
+    let payload = bytes
+        .get(data_start..data_end)
+        .ok_or_else(|| "truncated FBX property array".to_owned())?;
+    let expected = arr_len
+        .checked_mul(elem_size)
+        .ok_or_else(|| "FBX array byte size overflow".to_owned())?;
+    if expected as u64 > MAX_FBX_DECOMPRESSED_BYTES {
+        return Err("FBX array exceeds maximum memory budget".to_owned());
+    }
+    if encoding == 0 {
+        return Ok((std::borrow::Cow::Borrowed(payload), data_end));
+    }
+    if encoding == 1 {
+        use std::io::Read;
+        let decoder = flate2::read::ZlibDecoder::new(Cursor::new(payload));
+        let mut out = Vec::with_capacity(expected.min(1024 * 1024));
+        decoder
+            .take(MAX_FBX_DECOMPRESSED_BYTES + 1)
+            .read_to_end(&mut out)
+            .map_err(|err| format!("FBX zlib decode failed: {err}"))?;
+        if out.len() as u64 > MAX_FBX_DECOMPRESSED_BYTES {
+            return Err("FBX decompressed array exceeds limit".to_owned());
+        }
+        return Ok((std::borrow::Cow::Owned(out), data_end));
+    }
+    Err(format!("unsupported FBX array encoding: {encoding}"))
+}
+
+fn read_fbx_f32_array(bytes: &[u8], prop_start: usize) -> Result<Option<Vec<f32>>, String> {
+    let Some(&tag) = bytes.get(prop_start) else {
+        return Ok(None);
+    };
+    match tag {
+        b'd' => {
+            let (raw, _) = decode_fbx_array_bytes(bytes, prop_start + 1, 8)?;
+            let mut out = Vec::with_capacity(raw.len() / 8);
+            for chunk in raw.as_chunks::<8>().0 {
+                out.push(f64::from_le_bytes(*chunk) as f32);
+            }
+            Ok(Some(out))
+        }
+        b'f' => {
+            let (raw, _) = decode_fbx_array_bytes(bytes, prop_start + 1, 4)?;
+            let mut out = Vec::with_capacity(raw.len() / 4);
+            for chunk in raw.as_chunks::<4>().0 {
+                out.push(f32::from_le_bytes(*chunk));
+            }
+            Ok(Some(out))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn read_fbx_i32_array(bytes: &[u8], prop_start: usize) -> Result<Option<Vec<i32>>, String> {
+    let Some(&tag) = bytes.get(prop_start) else {
+        return Ok(None);
+    };
+    if tag != b'i' {
+        return Ok(None);
+    }
+    let (raw, _) = decode_fbx_array_bytes(bytes, prop_start + 1, 4)?;
+    let mut out = Vec::with_capacity(raw.len() / 4);
+    for chunk in raw.as_chunks::<4>().0 {
+        out.push(i32::from_le_bytes(*chunk));
+    }
+    Ok(Some(out))
+}
+
+fn parse_fbx_bin_header(bytes: &[u8], offset: usize, is_64: bool) -> Result<(usize, usize, usize, usize, String), String> {
+    let (end_offset, num_props, prop_len, name_len_off, hdr_end) = if is_64 {
+        (
+            usize::try_from(read_fbx_u64(bytes, offset)?).map_err(|_| "FBX 64-bit end offset overflow".to_owned())?,
+            usize::try_from(read_fbx_u64(bytes, offset + 8)?).map_err(|_| "FBX 64-bit prop count overflow".to_owned())?,
+            usize::try_from(read_fbx_u64(bytes, offset + 16)?).map_err(|_| "FBX 64-bit prop len overflow".to_owned())?,
+            offset + 24,
+            offset + 25,
+        )
+    } else {
+        (
+            usize::try_from(read_fbx_u32(bytes, offset)?).map_err(|_| "FBX end offset overflow".to_owned())?,
+            usize::try_from(read_fbx_u32(bytes, offset + 4)?).map_err(|_| "FBX prop count overflow".to_owned())?,
+            usize::try_from(read_fbx_u32(bytes, offset + 8)?).map_err(|_| "FBX prop len overflow".to_owned())?,
+            offset + 12,
+            offset + 13,
+        )
+    };
+    if end_offset == 0 && num_props == 0 && prop_len == 0 {
+        return Ok((0, 0, 0, hdr_end, String::new()));
+    }
+    let name_len = usize::from(*bytes.get(name_len_off).ok_or_else(|| "truncated FBX name len".to_owned())?);
+    let name_end = hdr_end
+        .checked_add(name_len)
+        .ok_or_else(|| "FBX name overflow".to_owned())?;
+    let name_bytes = bytes
+        .get(hdr_end..name_end)
+        .ok_or_else(|| "truncated FBX node name".to_owned())?;
+    let name = String::from_utf8_lossy(name_bytes).into_owned();
+    let children_start = name_end
+        .checked_add(prop_len)
+        .ok_or_else(|| "FBX prop list overflow".to_owned())?;
+    if children_start > end_offset || end_offset > bytes.len() {
+        return Err("corrupt FBX node bounds".to_owned());
+    }
+    Ok((end_offset, num_props, name_end, children_start, name))
+}
+
+type FbxScalarProp = (Option<i64>, Option<f32>, Option<String>);
+
+fn read_fbx_scalar_props(
+    bytes: &[u8],
+    prop_start: usize,
+    prop_end: usize,
+    num_props: usize,
+) -> Result<Vec<FbxScalarProp>, String> {
+    let mut out = Vec::with_capacity(num_props.min(12));
+    let mut pos = prop_start;
+    for _ in 0..num_props {
+        let Some(&tag) = bytes.get(pos) else {
+            return Err("truncated FBX prop".to_owned());
+        };
+        pos += 1;
+        match tag {
+            b'Y' => {
+                let s = bytes.get(pos..pos + 2).ok_or("truncated FBX i16")?;
+                let v = i16::from_le_bytes([s[0], s[1]]);
+                out.push((Some(i64::from(v)), Some(f32::from(v)), None));
+                pos += 2;
+            }
+            b'C' => {
+                let v = *bytes.get(pos).ok_or("truncated FBX bool")?;
+                out.push((Some(i64::from(v)), Some(f32::from(v)), None));
+                pos += 1;
+            }
+            b'I' => {
+                let v = read_fbx_u32(bytes, pos)? as i32;
+                out.push((Some(i64::from(v)), Some(v as f32), None));
+                pos += 4;
+            }
+            b'F' => {
+                let s = bytes.get(pos..pos + 4).ok_or("truncated FBX f32")?;
+                let v = f32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+                out.push((None, Some(v), None));
+                pos += 4;
+            }
+            b'D' => {
+                let s = bytes.get(pos..pos + 8).ok_or("truncated FBX f64")?;
+                let v = f64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]);
+                out.push((None, Some(v as f32), None));
+                pos += 8;
+            }
+            b'L' => {
+                let v = read_fbx_u64(bytes, pos)? as i64;
+                out.push((Some(v), Some(v as f32), None));
+                pos += 8;
+            }
+            b'S' | b'R' => {
+                let len = read_fbx_u32(bytes, pos)? as usize;
+                let end = pos
+                    .checked_add(4)
+                    .and_then(|s| s.checked_add(len))
+                    .ok_or("FBX string overflow")?;
+                let slice = bytes.get(pos + 4..end).ok_or("truncated FBX string")?;
+                let s = if tag == b'S' {
+                    Some(String::from_utf8_lossy(slice).into_owned())
+                } else {
+                    None
+                };
+                out.push((None, None, s));
+                pos = end;
+            }
+            b'f' | b'd' | b'i' | b'l' | b'b' => {
+                let comp_len = read_fbx_u32(bytes, pos + 8)? as usize;
+                pos = pos
+                    .checked_add(12)
+                    .and_then(|s| s.checked_add(comp_len))
+                    .ok_or("FBX array skip overflow")?;
+                out.push((None, None, None));
+            }
+            _ => return Err("unknown FBX prop tag".to_owned()),
+        }
+        if pos > prop_end {
+            return Err("FBX prop out of bounds".to_owned());
+        }
+    }
+    Ok(out)
+}
+
+fn walk_fbx_geometry_node(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    is_64: bool,
+    depth: usize,
+    in_layer: Option<&str>,
+    geom: &mut FbxRawGeometry,
+) -> Result<(), String> {
+    if depth > MAX_FBX_NODE_DEPTH {
+        return Err("FBX geometry nesting depth exceeded".to_owned());
+    }
+    let mut off = start;
+    while off < end {
+        let (node_end, num_props, prop_start, children_start, name) =
+            parse_fbx_bin_header(bytes, off, is_64)?;
+        if node_end == 0 {
+            break;
+        }
+        match name.as_str() {
+            "Vertices" if num_props > 0 => {
+                geom.verts = read_fbx_f32_array(bytes, prop_start)?;
+            }
+            "PolygonVertexIndex" if num_props > 0 => {
+                geom.indices = read_fbx_i32_array(bytes, prop_start)?;
+            }
+            "Normals" if num_props > 0 && geom.normals.is_none() => {
+                geom.normals = read_fbx_f32_array(bytes, prop_start)?;
+            }
+            "NormalsIndex" if num_props > 0 && geom.normal_indices.is_none() => {
+                geom.normal_indices = read_fbx_i32_array(bytes, prop_start)?;
+            }
+            "UV" if num_props > 0 && geom.uvs.is_none() => {
+                geom.uvs = read_fbx_f32_array(bytes, prop_start)?;
+            }
+            "UVIndex" if num_props > 0 && geom.uv_indices.is_none() => {
+                geom.uv_indices = read_fbx_i32_array(bytes, prop_start)?;
+            }
+            "MappingInformationType" if num_props > 0 => {
+                if let Ok(props) = read_fbx_scalar_props(bytes, prop_start, children_start, 1)
+                    && let Some(m) = props.first().and_then(|e| e.2.as_deref())
+                {
+                    match in_layer {
+                        Some("LayerElementNormal") if geom.normal_mapping.is_empty() => {
+                            geom.normal_mapping = m.to_owned();
+                        }
+                        Some("LayerElementUV") if geom.uv_mapping.is_empty() => {
+                            geom.uv_mapping = m.to_owned();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "LayerElementNormal" if children_start < node_end => {
+                walk_fbx_geometry_node(
+                    bytes,
+                    children_start,
+                    node_end,
+                    is_64,
+                    depth + 1,
+                    Some("LayerElementNormal"),
+                    geom,
+                )?;
+            }
+            "LayerElementUV" if children_start < node_end => {
+                walk_fbx_geometry_node(
+                    bytes,
+                    children_start,
+                    node_end,
+                    is_64,
+                    depth + 1,
+                    Some("LayerElementUV"),
+                    geom,
+                )?;
+            }
+            _ => {}
+        }
+        off = node_end;
+    }
+    Ok(())
+}
+
+fn walk_fbx_binary(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    is_64: bool,
+    depth: usize,
+    scene: &mut FbxParsedScene,
+) -> Result<(), String> {
+    if depth > MAX_FBX_NODE_DEPTH {
+        return Err("FBX nesting depth exceeded".to_owned());
+    }
+    let mut off = start;
+    while off < end {
+        let (node_end, num_props, prop_start, children_start, name) =
+            parse_fbx_bin_header(bytes, off, is_64)?;
+        if node_end == 0 {
+            break;
+        }
+        if name == "Geometry" {
+            let id = read_fbx_scalar_props(bytes, prop_start, children_start, num_props.min(1))
+                .ok()
+                .and_then(|p| p.first().and_then(|e| e.0))
+                .unwrap_or(0);
+            let mut geom = FbxRawGeometry {
+                id,
+                ..FbxRawGeometry::default()
+            };
+            walk_fbx_geometry_node(
+                bytes,
+                children_start,
+                node_end,
+                is_64,
+                depth + 1,
+                None,
+                &mut geom,
+            )?;
+            scene.geometries.push(geom);
+        } else if name == "Model" {
+            let id = read_fbx_scalar_props(bytes, prop_start, children_start, num_props.min(1))
+                .ok()
+                .and_then(|p| p.first().and_then(|e| e.0))
+                .unwrap_or(0);
+            let mut tf = FbxModelTransform::default();
+            let mut sub = children_start;
+            while sub < node_end {
+                let (se, _, _, sc, sname) = parse_fbx_bin_header(bytes, sub, is_64)?;
+                if se == 0 {
+                    break;
+                }
+                if sname == "Properties70" && sc < se {
+                    let mut p_off = sc;
+                    while p_off < se {
+                        let (pe, pnp, pps, pcs, pname) =
+                            parse_fbx_bin_header(bytes, p_off, is_64)?;
+                        if pe == 0 {
+                            break;
+                        }
+                        if pname == "P"
+                            && pnp >= 7
+                            && let Ok(props) = read_fbx_scalar_props(bytes, pps, pcs, pnp)
+                            && let Some(key) = props.first().and_then(|e| e.2.as_deref())
+                        {
+                            let nums: Vec<f32> = props[4..].iter().filter_map(|e| e.1).collect();
+                            if nums.len() >= 3 {
+                                let v = Vec3::new(nums[0], nums[1], nums[2]);
+                                match key {
+                                    "Lcl Translation" => tf.translation = v,
+                                    "Lcl Rotation" => tf.rotation_deg = v,
+                                    "Lcl Scaling" => tf.scale = v,
+                                    _ => {}
+                                }
+                            }
+                        }
+                        p_off = pe;
+                    }
+                }
+                sub = se;
+            }
+            if id != 0 {
+                scene.models.insert(id, tf);
+            }
+        } else if name == "Material" {
+            let id = read_fbx_scalar_props(bytes, prop_start, children_start, num_props.min(1))
+                .ok()
+                .and_then(|p| p.first().and_then(|e| e.0))
+                .unwrap_or(0);
+            let mut rgba = [0.85_f32, 0.85, 0.85, 1.0];
+            let mut sub = children_start;
+            while sub < node_end {
+                let (se, _, _, sc, sname) = parse_fbx_bin_header(bytes, sub, is_64)?;
+                if se == 0 {
+                    break;
+                }
+                if sname == "Properties70" && sc < se {
+                    let mut p_off = sc;
+                    while p_off < se {
+                        let (pe, pnp, pps, pcs, pname) =
+                            parse_fbx_bin_header(bytes, p_off, is_64)?;
+                        if pe == 0 {
+                            break;
+                        }
+                        if pname == "P"
+                            && pnp >= 5
+                            && let Ok(props) = read_fbx_scalar_props(bytes, pps, pcs, pnp)
+                            && let Some(key) = props.first().and_then(|e| e.2.as_deref())
+                        {
+                            let nums: Vec<f32> = props[4..].iter().filter_map(|e| e.1).collect();
+                            match key {
+                                "DiffuseColor" | "Diffuse" | "BaseColor" if nums.len() >= 3 => {
+                                    rgba[0] = nums[0].clamp(0.0, 1.0);
+                                    rgba[1] = nums[1].clamp(0.0, 1.0);
+                                    rgba[2] = nums[2].clamp(0.0, 1.0);
+                                }
+                                "Opacity" if !nums.is_empty() => {
+                                    rgba[3] = nums[0].clamp(0.0, 1.0);
+                                }
+                                _ => {}
+                            }
+                        }
+                        p_off = pe;
+                    }
+                }
+                sub = se;
+            }
+            if id != 0 {
+                scene.materials.insert(id, rgba);
+            }
+        } else if name == "C" && num_props >= 3 {
+            if let Ok(props) = read_fbx_scalar_props(bytes, prop_start, children_start, num_props)
+                && let (Some(c_id), Some(p_id)) = (
+                    props.get(1).and_then(|e| e.0),
+                    props.get(2).and_then(|e| e.0),
+                )
+            {
+                scene.connections.push((c_id, p_id));
+            }
+        } else if (name == "Objects" || name == "Connections") && children_start < node_end {
+            walk_fbx_binary(bytes, children_start, node_end, is_64, depth + 1, scene)?;
+        }
+        off = node_end;
+    }
+    Ok(())
+}
+
+fn decode_fbx_binary(bytes: &[u8]) -> Result<DecodedMeshAsset, String> {
+    if bytes.len() < 27 {
+        return Err("truncated binary FBX header".to_owned());
+    }
+    let version = read_fbx_u32(bytes, 23)?;
+    let is_64 = version >= 7500;
+    let mut scene = FbxParsedScene::default();
+    walk_fbx_binary(bytes, 27, bytes.len(), is_64, 0, &mut scene)?;
+    let accum = build_fbx_accum_from_scene(scene)?;
+    finalize_fbx_mesh(accum)
+}
+
+fn find_ascii_fbx_matching_brace(s: &str, open_idx: usize) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut depth = 0_usize;
+    let mut in_str = false;
+    let mut i = open_idx;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if b == b'"' {
+                in_str = false;
+            }
+        } else if b == b'"' {
+            in_str = true;
+        } else if b == b'{' {
+            depth += 1;
+        } else if b == b'}' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn find_ascii_fbx_key_colon(section: &str, key: &str) -> Option<usize> {
+    let needle = format!("{key}:");
+    let bytes = section.as_bytes();
+    let mut search_from = 0_usize;
+    while let Some(rel) = section[search_from..].find(&needle) {
+        let abs = search_from + rel;
+        let boundary_ok =
+            abs == 0 || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
+        if boundary_ok {
+            return Some(abs);
+        }
+        search_from = abs + 1;
+    }
+    None
+}
+
+fn extract_ascii_fbx_block<'a>(section: &'a str, key: &str) -> Option<&'a str> {
+    let rel = find_ascii_fbx_key_colon(section, key)?;
+    let after = rel + key.len() + 1;
+    let open = section[after..].find('{')?;
+    let open_abs = after + open;
+    let close_abs = find_ascii_fbx_matching_brace(section, open_abs)?;
+    Some(&section[open_abs + 1..close_abs])
+}
+
+fn extract_ascii_fbx_first_array(section: &str, key: &str) -> Option<String> {
+    let body = extract_ascii_fbx_block(section, key)?;
+    let a_idx = find_ascii_fbx_key_colon(body, "a")?;
+    Some(body[a_idx + 2..].trim().to_owned())
+}
+
+fn extract_ascii_fbx_quoted(section: &str, key: &str) -> Option<String> {
+    let rel = find_ascii_fbx_key_colon(section, key)?;
+    let rest = &section[rel + key.len() + 1..];
+    let q1 = rest.find('"')?;
+    let after_q1 = &rest[q1 + 1..];
+    let q2 = after_q1.find('"')?;
+    Some(after_q1[..q2].to_owned())
+}
+
+fn parse_ascii_fbx_header_id(header: &str) -> i64 {
+    header
+        .split(',')
+        .next()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn decode_fbx_ascii(bytes: &[u8]) -> Result<DecodedMeshAsset, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "invalid UTF-8 in ASCII FBX".to_owned())?;
+    if !text.contains("Vertices:") || !text.contains("PolygonVertexIndex:") {
+        return Err("ASCII FBX missing Vertices or PolygonVertexIndex blocks".to_owned());
+    }
+    let parse_f32s = |s: String| -> Vec<f32> {
+        s.split(|c: char| c == ',' || c.is_ascii_whitespace())
+            .filter(|t| !t.is_empty())
+            .filter_map(|t| t.parse::<f32>().ok())
+            .collect()
+    };
+    let parse_i32s = |s: String| -> Vec<i32> {
+        s.split(|c: char| c == ',' || c.is_ascii_whitespace())
+            .filter(|t| !t.is_empty())
+            .filter_map(|t| t.parse::<i32>().ok())
+            .collect()
+    };
+    let mut scene = FbxParsedScene::default();
+    let mut cursor = 0_usize;
+    while cursor < text.len() {
+        let rest = &text[cursor..];
+        let next_obj = ["Geometry", "Model", "Material"]
+            .into_iter()
+            .filter_map(|kw| find_ascii_fbx_key_colon(rest, kw).map(|pos| (pos, kw)))
+            .min_by_key(|(pos, _)| *pos);
+        let Some((rel, kw)) = next_obj else {
+            break;
+        };
+        let after_kw = cursor + rel + kw.len() + 1;
+        let Some(open_rel) = text[after_kw..].find('{') else {
+            break;
+        };
+        let open_abs = after_kw + open_rel;
+        let Some(close_abs) = find_ascii_fbx_matching_brace(text, open_abs) else {
+            break;
+        };
+        let header = text[after_kw..open_abs].trim();
+        let body = &text[open_abs + 1..close_abs];
+        let id = parse_ascii_fbx_header_id(header);
+        match kw {
+            "Geometry" => {
+                let verts = extract_ascii_fbx_first_array(body, "Vertices").map(parse_f32s);
+                let indices =
+                    extract_ascii_fbx_first_array(body, "PolygonVertexIndex").map(parse_i32s);
+                let norm_scope = extract_ascii_fbx_block(body, "LayerElementNormal").unwrap_or(body);
+                let normals = extract_ascii_fbx_first_array(norm_scope, "Normals").map(parse_f32s);
+                let normal_indices =
+                    extract_ascii_fbx_first_array(norm_scope, "NormalsIndex").map(parse_i32s);
+                let normal_mapping = extract_ascii_fbx_quoted(norm_scope, "MappingInformationType")
+                    .unwrap_or_default();
+                let uv_scope = extract_ascii_fbx_block(body, "LayerElementUV").unwrap_or(body);
+                let uvs = extract_ascii_fbx_first_array(uv_scope, "UV").map(parse_f32s);
+                let uv_indices =
+                    extract_ascii_fbx_first_array(uv_scope, "UVIndex").map(parse_i32s);
+                let uv_mapping = extract_ascii_fbx_quoted(uv_scope, "MappingInformationType")
+                    .unwrap_or_default();
+                scene.geometries.push(FbxRawGeometry {
+                    id,
+                    verts,
+                    indices,
+                    normals,
+                    normal_indices,
+                    normal_mapping,
+                    uvs,
+                    uv_indices,
+                    uv_mapping,
+                });
+            }
+            "Model" if id != 0 => {
+                let mut tf = FbxModelTransform::default();
+                for line in body.lines() {
+                    let t = line.trim();
+                    let Some(p_rest) = t.strip_prefix("P:") else {
+                        continue;
+                    };
+                    let parts: Vec<&str> = p_rest.split(',').map(str::trim).collect();
+                    if parts.len() >= 7 {
+                        let key = parts[0].trim_matches('"');
+                        let nums: Vec<f32> = parts[4..]
+                            .iter()
+                            .filter_map(|s| s.parse::<f32>().ok())
+                            .collect();
+                        if nums.len() >= 3 {
+                            let v = Vec3::new(nums[0], nums[1], nums[2]);
+                            match key {
+                                "Lcl Translation" => tf.translation = v,
+                                "Lcl Rotation" => tf.rotation_deg = v,
+                                "Lcl Scaling" => tf.scale = v,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                scene.models.insert(id, tf);
+            }
+            "Material" if id != 0 => {
+                let mut rgba = [0.85_f32, 0.85, 0.85, 1.0];
+                for line in body.lines() {
+                    let t = line.trim();
+                    let Some(p_rest) = t.strip_prefix("P:") else {
+                        continue;
+                    };
+                    let parts: Vec<&str> = p_rest.split(',').map(str::trim).collect();
+                    if parts.len() >= 5 {
+                        let key = parts[0].trim_matches('"');
+                        let nums: Vec<f32> = parts[4..]
+                            .iter()
+                            .filter_map(|s| s.parse::<f32>().ok())
+                            .collect();
+                        match key {
+                            "DiffuseColor" | "Diffuse" | "BaseColor" if nums.len() >= 3 => {
+                                rgba[0] = nums[0].clamp(0.0, 1.0);
+                                rgba[1] = nums[1].clamp(0.0, 1.0);
+                                rgba[2] = nums[2].clamp(0.0, 1.0);
+                            }
+                            "Opacity" if !nums.is_empty() => {
+                                rgba[3] = nums[0].clamp(0.0, 1.0);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                scene.materials.insert(id, rgba);
+            }
+            _ => {}
+        }
+        cursor = close_abs + 1;
+    }
+
+    for line in text.lines() {
+        let t = line.trim();
+        let Some(c_rest) = t.strip_prefix("C:") else {
+            continue;
+        };
+        let parts: Vec<&str> = c_rest.split(',').map(str::trim).collect();
+        if parts.len() >= 3
+            && let (Ok(c_id), Ok(p_id)) = (parts[1].parse::<i64>(), parts[2].parse::<i64>())
+        {
+            scene.connections.push((c_id, p_id));
+        }
+    }
+
+    let accum = build_fbx_accum_from_scene(scene)?;
+    finalize_fbx_mesh(accum)
+}
+
+fn decode_fbx(bytes: &[u8]) -> Result<DecodedMeshAsset, String> {
+    if bytes.starts_with(b"Kaydara FBX Binary  \0") {
+        decode_fbx_binary(bytes)
+    } else {
+        decode_fbx_ascii(bytes)
     }
 }
 
@@ -1739,5 +2863,238 @@ mod tests {
             meshes.get(&obj_entry.mesh).expect("obj mesh").asset_usage,
             RenderAssetUsages::default()
         );
+    }
+
+    fn build_fbx_bin_node(name: &str, props: &[u8], num_props: u32, children: &[u8], start_offset: usize, is_64: bool) -> Vec<u8> {
+        let header_len = if is_64 { 25 } else { 13 };
+        let name_bytes = name.as_bytes();
+        let has_children = !children.is_empty();
+        let null_len = if has_children { if is_64 { 25 } else { 13 } } else { 0 };
+        let end_offset = start_offset + header_len + name_bytes.len() + props.len() + children.len() + null_len;
+        let mut out = Vec::new();
+        if is_64 {
+            out.extend_from_slice(&(end_offset as u64).to_le_bytes());
+            out.extend_from_slice(&(num_props as u64).to_le_bytes());
+            out.extend_from_slice(&(props.len() as u64).to_le_bytes());
+        } else {
+            out.extend_from_slice(&(end_offset as u32).to_le_bytes());
+            out.extend_from_slice(&num_props.to_le_bytes());
+            out.extend_from_slice(&(props.len() as u32).to_le_bytes());
+        }
+        out.push(name_bytes.len() as u8);
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(props);
+        if has_children {
+            out.extend_from_slice(children);
+            out.resize(out.len() + null_len, 0);
+        }
+        out
+    }
+
+    fn build_fbx_f64_prop(vals: &[f64], compress: bool) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(vals.len() * 8);
+        for v in vals {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut p = vec![b'd'];
+        p.extend_from_slice(&(vals.len() as u32).to_le_bytes());
+        if compress {
+            use std::io::Write;
+            let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(&raw).expect("zlib write");
+            let compressed = enc.finish().expect("zlib finish");
+            p.extend_from_slice(&1u32.to_le_bytes());
+            p.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+            p.extend_from_slice(&compressed);
+        } else {
+            p.extend_from_slice(&0u32.to_le_bytes());
+            p.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+            p.extend_from_slice(&raw);
+        }
+        p
+    }
+
+    fn build_fbx_i32_prop(vals: &[i32]) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(vals.len() * 4);
+        for v in vals {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut p = vec![b'i'];
+        p.extend_from_slice(&(vals.len() as u32).to_le_bytes());
+        p.extend_from_slice(&0u32.to_le_bytes());
+        p.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+        p.extend_from_slice(&raw);
+        p
+    }
+
+    #[test]
+    fn decodes_ascii_and_binary_fbx_7400_and_7500_zlib() {
+        let ascii = br#"; FBX 7.4.0 project file
+Objects:  {
+    Geometry: 1001, "Geometry::Quad", "Mesh" {
+        Vertices: *12 {
+            a: 0,0,0, 1,0,0, 1,1,0, 0,1,0
+        }
+        PolygonVertexIndex: *4 {
+            a: 0,1,2,-4
+        }
+    }
+}
+"#;
+        let decoded = parse_mesh_from_bytes("quad.fbx", ascii).expect("ascii fbx");
+        assert_eq!(decoded.mesh.count_vertices(), 4);
+        assert_eq!(decoded.mesh.indices().expect("indices").len(), 6);
+        assert!(!decoded.is_point_splat);
+        assert!(is_extended_geometry_url("model.fbx"));
+        assert!(is_extended_geometry_url("/api/project-assets/a/model/fbx"));
+
+        for (version, compress) in [(7400u32, false), (7500u32, true)] {
+            let is_64 = version >= 7500;
+            let header_len = if is_64 { 25 } else { 13 };
+            let mut bin = Vec::from(&b"Kaydara FBX Binary  \0\x1a\0"[..]);
+            bin.extend_from_slice(&version.to_le_bytes());
+            let objects_start = bin.len();
+            let geom_start = objects_start + header_len + "Objects".len();
+            let v_start = geom_start + header_len + "Geometry".len();
+            let v_prop = build_fbx_f64_prop(&[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0, 0.0, 0.0, 2.0, 0.0], compress);
+            let v_node = build_fbx_bin_node("Vertices", &v_prop, 1, &[], v_start, is_64);
+            let p_start = v_start + v_node.len();
+            let p_prop = build_fbx_i32_prop(&[0, 1, 2, -4]);
+            let p_node = build_fbx_bin_node("PolygonVertexIndex", &p_prop, 1, &[], p_start, is_64);
+            let mut geom_children = v_node;
+            geom_children.extend_from_slice(&p_node);
+            let geom_node = build_fbx_bin_node("Geometry", &[], 0, &geom_children, geom_start, is_64);
+            let objects_node = build_fbx_bin_node("Objects", &[], 0, &geom_node, objects_start, is_64);
+            bin.extend_from_slice(&objects_node);
+            bin.resize(bin.len() + header_len, 0);
+
+            let parsed = parse_mesh_from_bytes("/api/project-assets/x/application/octet-stream", &bin)
+                .expect("binary fbx");
+            assert_eq!(parsed.mesh.count_vertices(), 4);
+            assert_eq!(parsed.mesh.indices().expect("idx").len(), 6);
+        }
+
+        assert!(parse_mesh_from_bytes("broken.fbx", b"not-an-fbx").is_err());
+    }
+
+    #[test]
+    fn def_twin_01_fbx_loader_applies_hierarchy_transforms_and_material_vertex_colors() {
+        let ascii = br#"; FBX 7.4.0 project file
+Objects: {
+    Geometry: 100, "Geometry::Panel", "Mesh" {
+        Vertices: *9 {
+            a: 0,0,0, 1,0,0, 0,1,0
+        }
+        PolygonVertexIndex: *3 {
+            a: 0,1,-3
+        }
+    }
+    Model: 200, "Model::Parent", "Null" {
+        Properties70: {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 10, 2, 0
+        }
+    }
+    Model: 201, "Model::Child", "Mesh" {
+        Properties70: {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 5, 0, 0
+            P: "Lcl Scaling", "Lcl Scaling", "", "A", 2, 2, 2
+        }
+    }
+    Material: 300, "Material::RedGlass", "" {
+        Properties70: {
+            P: "DiffuseColor", "Color", "", "A", 0.9, 0.2, 0.1
+            P: "Opacity", "Number", "", "A", 0.6
+        }
+    }
+}
+Connections: {
+    C: "OO",100,201
+    C: "OO",300,201
+    C: "OO",201,200
+}
+"#;
+        let decoded = parse_mesh_from_bytes("panel.fbx", ascii).expect("fbx with transform & material");
+        let positions = match decoded.mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x3(v)) => v,
+            other => panic!("expected Float32x3 positions, got {other:?}"),
+        };
+        // Vertex 0: local (0,0,0) -> child (+5,0,0) -> parent (+10,2,0) => (15, 2, 0)
+        // Vertex 1: local (1,0,0) * scale 2 + (15,2,0) => (17, 2, 0)
+        assert!((positions[0][0] - 15.0).abs() < 1e-3 && (positions[0][1] - 2.0).abs() < 1e-3);
+        assert!((positions[1][0] - 17.0).abs() < 1e-3);
+
+        let colors = match decoded.mesh.attribute(Mesh::ATTRIBUTE_COLOR) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x4(c)) => c,
+            other => panic!("expected Float32x4 vertex colors from FBX Material, got {other:?}"),
+        };
+        assert!((colors[0][0] - 0.9).abs() < 1e-3);
+        assert!((colors[0][1] - 0.2).abs() < 1e-3);
+        assert!((colors[0][3] - 0.6).abs() < 1e-3);
+    }
+
+    #[test]
+    fn fbx_loader_matches_eeuler_xyz_rotation_order_and_by_polygon_vertex_uvs() {
+        let ascii = br#"; FBX 7.4.0 project file
+Objects: {
+    Geometry: 100, "Geometry::Quad", "Mesh" {
+        Vertices: *12 {
+            a: 0,0,0, 1,0,0, 1,1,0, 0,1,0
+        }
+        PolygonVertexIndex: *4 {
+            a: 0,1,2,-4
+        }
+        LayerElementNormal: 0 {
+            MappingInformationType: "ByPolygonVertex"
+            ReferenceInformationType: "Direct"
+            Normals: *12 {
+                a: 0,0,1, 0,0,1, 0,0,1, 0,0,1
+            }
+        }
+        LayerElementUV: 0 {
+            MappingInformationType: "ByPolygonVertex"
+            ReferenceInformationType: "IndexToDirect"
+            UV: *8 {
+                a: 0.0,0.0, 1.0,0.0, 1.0,1.0, 0.0,1.0
+            }
+            UVIndex: *4 {
+                a: 0,1,2,3
+            }
+        }
+        LayerElementMaterial: 0 {
+            MappingInformationType: "AllSame"
+        }
+    }
+    Model: 200, "Model::Rotated", "Mesh" {
+        Properties70: {
+            P: "Lcl Rotation", "Lcl Rotation", "", "A", 90, 90, 0
+        }
+    }
+}
+Connections: {
+    C: "OO",100,200
+}
+"#;
+        let decoded = parse_mesh_from_bytes("rot_quad.fbx", ascii).expect("rotated ascii fbx");
+        let positions = match decoded.mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x3(v)) => v,
+            other => panic!("expected Float32x3 positions, got {other:?}"),
+        };
+        // FBX eEulerXYZ(90, 90, 0) = R_z(0) * R_y(90) * R_x(90):
+        // Vertex (0,1,0): R_x(90)*(0,1,0) = (0,0,1); R_y(90)*(0,0,1) = (1,0,0).
+        // (Wrong glam EulerRot::XYZ would compute R_x(90)*R_y(90)*(0,1,0) = (0,0,1)!)
+        assert!(
+            (positions[3][0] - 1.0).abs() < 1e-3
+                && positions[3][1].abs() < 1e-3
+                && positions[3][2].abs() < 1e-3,
+            "FBX eEulerXYZ(90,90,0) must map (0,1,0) -> (1,0,0), got {:?}",
+            positions[3]
+        );
+        let uvs = match decoded.mesh.attribute(Mesh::ATTRIBUTE_UV_0) {
+            Some(bevy::mesh::VertexAttributeValues::Float32x2(u)) => u,
+            other => panic!("expected Float32x2 UVs, got {other:?}"),
+        };
+        assert_eq!(uvs.len(), 4);
+        assert!((uvs[0][0] - 0.0).abs() < 1e-4 && (uvs[0][1] - 1.0).abs() < 1e-4);
+        assert!((uvs[2][0] - 1.0).abs() < 1e-4 && (uvs[2][1] - 0.0).abs() < 1e-4);
     }
 }

@@ -8,7 +8,7 @@ import { DatabaseConnectorForm } from "@/components/modals/dataSource/DatabaseCo
 import { PlatformConnectorForm } from "@/components/modals/dataSource/PlatformConnectorForm"
 import { createDefaultSourceForConnector } from "@/components/modals/dataSource/types"
 import type { DataSourceDef } from "@/lib/api"
-import { getConnectorMeta } from "@/lib/data/connectors"
+import { getConnectorMeta, isPlatformConnectorType } from "@/lib/data/connectors"
 import {
   appendClickHouseFormat,
   assertReadOnlyHttpSql,
@@ -385,9 +385,10 @@ describe("M3 Extended DBs, HTTP-SQL & Platform Connectors", () => {
   it("renders PlatformConnectorForm via ConnectorFormBody and executes platform auth without header collisions", async () => {
     const cases = [
       { type: "shb-data-manager", label: "山海鲸数据管家", specificText: "数据集 ID" },
-      { type: "washi-iot", label: "瓦石物联", specificText: "租户 ID" },
-      { type: "banban-lowcode", label: "斑斑低代码", specificText: "视图 ID" },
     ] as const
+
+    assert.equal(isPlatformConnectorType("washi-iot"), false)
+    assert.equal(isPlatformConnectorType("banban-lowcode"), false)
 
     for (const tc of cases) {
       const html = renderToStaticMarkup(

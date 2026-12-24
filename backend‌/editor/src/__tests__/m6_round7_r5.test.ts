@@ -130,6 +130,17 @@ describe("M6 Round 7 R5 editor fixes", () => {
     })
     assert.equal(unblocked?.id, whale.id)
 
+    const throughPopup = makePopupLayer({ widgetConfig: { mouseThrough: true } })
+    const through = resolveBoardDoubleClickWhaleLayer({
+      cuboids: [whale, throughPopup],
+      boardX: 960,
+      boardY: 540,
+      widthPx: 1920,
+      heightPx: 1080,
+      selectedIds: [],
+    })
+    assert.equal(through?.id, whale.id)
+
     // If WhaleTwin is stacked above the 2D popup, double-clicking enters 3D edit mode
     const whaleOnTop = resolveBoardDoubleClickWhaleLayer({
       cuboids: [popup, whale],

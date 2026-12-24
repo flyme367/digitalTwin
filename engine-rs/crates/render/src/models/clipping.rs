@@ -3,11 +3,10 @@
 //! Enforces **E5**: clipping planes target ONLY `Primitive` and `GltfModel` leaf meshes,
 //! never `TransformGroup` parent containers.
 
-use std::collections::HashMap;
-
 use bevy::{
     asset::uuid_handle,
     pbr::{ExtendedMaterial, MaterialExtension},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::AsBindGroup,
     shader::ShaderRef,

@@ -67,8 +67,10 @@ pub use sky_ibl::{
     SkyIblRuntimeState, SlotSkyStatus, compute_moon_direction, resolve_hdr_urls, sync_sky_and_ibl,
 };
 pub use sun_shadows::{
-    SlotSunStatus, SunShadowRuntimeState, resolve_cascade_count, resolve_shadow_biases,
-    resolve_shadow_distance, resolve_shadow_map_resolution, sync_sun_and_shadows,
+    FrustumCulledShadowCaster, SceneShadowBounds, SlotSunStatus, SunShadowRuntimeState,
+    SunShadowSyncInput, resolve_cascade_count, resolve_shadow_biases,
+    resolve_shadow_bounds_adaptive, resolve_shadow_distance, resolve_shadow_map_resolution,
+    sync_shadow_caster_frustum_culling, sync_sun_and_shadows,
 };
 pub use weather_birds::{
     BirdAgentEntity, SlotSurfaceModifiers, WEATHER_SHADER_HANDLE, WeatherParticleEntity,
@@ -108,7 +110,10 @@ impl Plugin for EnvAtmospherePlugin {
                 ExtractComponentPlugin::<EnvSkyRenderSettings>::default(),
                 UniformComponentPlugin::<EnvSkyUniform>::default(),
             ))
-            .add_systems(PostUpdate, sync_room_sky_culling);
+            .add_systems(
+                PostUpdate,
+                (sync_room_sky_culling, sync_shadow_caster_frustum_culling),
+            );
 
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
             return;
@@ -387,6 +392,36 @@ pub fn sync_slot_env<F: QueryFilter>(
         &mut env.local_cloud_materials,
     );
 
+    // Compute world-space geometry bounds from active `twin_doc` nodes for adaptive shadow fitting (`DEF-TWIN-08`).
+    let scene_bounds = input.twin_doc.and_then(|doc| {
+        let mut min_v = Vec3::splat(f32::INFINITY);
+        let mut max_v = Vec3::splat(f32::NEG_INFINITY);
+        let mut count = 0_usize;
+        for node in &doc.nodes {
+            if !node.visible {
+                continue;
+            }
+            let p = Vec3::from_array(node.position);
+            if !p.is_finite() {
+                continue;
+            }
+            let s = Vec3::from_array(node.scale)
+                .abs()
+                .clamp(Vec3::splat(0.5), Vec3::splat(500.0));
+            min_v = min_v.min(p - s);
+            max_v = max_v.max(p + s);
+            count += 1;
+        }
+        if count > 0 && min_v.is_finite() && max_v.is_finite() {
+            Some(sun_shadows::SceneShadowBounds {
+                center: (min_v + max_v) * 0.5,
+                half_extents: ((max_v - min_v) * 0.5).max(Vec3::splat(5.0)),
+            })
+        } else {
+            None
+        }
+    });
+
     // 4. Sun, Cascaded/Standard Shadows (E1), Fill Light, ContactShadows & VolumetricLight.
     sync_sun_and_shadows(
         sun_shadows::SunShadowSyncInput {
@@ -402,6 +437,8 @@ pub fn sync_slot_env<F: QueryFilter>(
             key_light: input.key_light,
             rim_light: input.rim_light,
             weather: weather_mods,
+            cam_pos: input.cam_pos,
+            scene_bounds,
         },
         clock,
         &mut env.sun_state,

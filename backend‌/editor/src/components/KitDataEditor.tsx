@@ -1557,6 +1557,16 @@ export function KitDataEditor({
           onChange={(nextBindings) =>
             patchOptions({
               [def.key]: nextBindings.map((b) => makeFieldObject(b.uid, b.summary)),
+              ...(def.key === "dropdown-item-fields" && nextBindings.length > 0
+                ? { "dropdown-option-setting": "data" }
+                : {}),
+              ...(sourceMode === "public" && selectedSource
+                ? {
+                    __dt_source_mode: "public",
+                    __dt_public_source_id: selectedSource.id,
+                    ...(selectedPublicTable?.id ? { __dt_public_table_id: selectedPublicTable.id } : {}),
+                  }
+                : {}),
             })
           }
         />
@@ -2158,43 +2168,93 @@ export function KitDataEditor({
                         <SelectItem value="$current" className="text-xs">
                           当前组件数据
                         </SelectItem>
-                        {dataSources.map((ds) => (
-                          <SelectItem key={ds.id} value={ds.id} className="text-xs">
-                            {ds.name}
-                          </SelectItem>
-                        ))}
+                        {dataSources.flatMap((ds) => {
+                          const tables = Array.isArray(ds.tables) ? ds.tables : []
+                          if (tables.length > 1) {
+                            return tables.map((tbl) => (
+                              <SelectItem
+                                key={`${ds.id}::${tbl.id}`}
+                                value={`${ds.id}::${tbl.id}`}
+                                className="text-xs"
+                              >
+                                {ds.name} / {tbl.name}
+                              </SelectItem>
+                            ))
+                          }
+                          return [
+                            <SelectItem key={ds.id} value={ds.id} className="text-xs">
+                              {ds.name}
+                            </SelectItem>,
+                          ]
+                        })}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
                 </PropertyRow>
                 <PropertyRow label="字段" disabled={disabled || !filterEnabled}>
-                  <Select
-                    value={kitString(effectiveOpts["filter-table-field"], "") || "__none__"}
-                    disabled={disabled || !filterEnabled}
-                    onValueChange={(f) =>
-                      patchOptions({ "filter-table-field": f === "__none__" ? "" : f })
+                  {(() => {
+                    const rawFilterTable = kitString(effectiveOpts["filter-table"], "$current")
+                    let judgeFields = activeFields
+                    if (rawFilterTable && rawFilterTable !== "$current") {
+                      const [dsId, tblId] = rawFilterTable.includes("::")
+                        ? rawFilterTable.split("::")
+                        : [rawFilterTable, undefined]
+                      const ds = dataSources.find((d) => d.id === dsId)
+                      const tbl = tblId
+                        ? ds?.tables?.find((t) => t.id === tblId || t.name === tblId)
+                        : ds?.tables?.[0]
+                      if (tbl) {
+                        const colNames = new Set<string>()
+                        if (Array.isArray(tbl.columns)) {
+                          for (const c of tbl.columns) {
+                            const n = typeof c === "string" ? c : (c as { name?: string })?.name
+                            if (n) colNames.add(n)
+                          }
+                        }
+                        for (const r of tbl.rows ?? []) {
+                          if (r && typeof r === "object") {
+                            for (const k of Object.keys(r as Record<string, unknown>)) colNames.add(k)
+                          }
+                        }
+                        if (colNames.size > 0) {
+                          judgeFields = [...colNames].map((col) => ({
+                            uid: col,
+                            alias: col,
+                            type: "string" as const,
+                          }))
+                        }
+                      }
                     }
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      aria-label="直接判断字段"
-                      className="h-6 min-w-0 flex-1 rounded-[2px] text-xs data-[size=sm]:h-6"
-                    >
-                      <SelectValue placeholder="请选择..." />
-                    </SelectTrigger>
-                    <SelectContent position="popper" align="end">
-                      <SelectGroup>
-                        <SelectItem value="__none__" className="text-xs">
-                          请选择...
-                        </SelectItem>
-                        {activeFields.map((f) => (
-                          <SelectItem key={f.uid} value={f.uid} className="text-xs">
-                            {f.alias || f.uid}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                    return (
+                      <Select
+                        value={kitString(effectiveOpts["filter-table-field"], "") || "__none__"}
+                        disabled={disabled || !filterEnabled}
+                        onValueChange={(f) =>
+                          patchOptions({ "filter-table-field": f === "__none__" ? "" : f })
+                        }
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          aria-label="直接判断字段"
+                          className="h-6 min-w-0 flex-1 rounded-[2px] text-xs data-[size=sm]:h-6"
+                        >
+                          <SelectValue placeholder="请选择..." />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="end">
+                          <SelectGroup>
+                            <SelectItem value="__none__" className="text-xs">
+                              请选择...
+                            </SelectItem>
+                            {judgeFields.map((f) => (
+                              <SelectItem key={f.uid} value={f.uid} className="text-xs">
+                                {f.alias || f.uid}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    )
+                  })()}
                 </PropertyRow>
                 <PropertyRow label="条件" disabled={disabled || !filterEnabled}>
                   <Select
@@ -2350,7 +2410,11 @@ export function KitDataEditor({
             disabled={disabled}
             onClick={() => {
               setSourceMode("public")
-              patchOptions({ __dt_source_mode: "public" })
+              patchOptions({
+                __dt_source_mode: "public",
+                ...(selectedSource ? { __dt_public_source_id: selectedSource.id } : {}),
+                ...(selectedPublicTable?.id ? { __dt_public_table_id: selectedPublicTable.id } : {}),
+              })
             }}
             className={cn(
               "relative flex h-full items-center text-xs transition-colors",

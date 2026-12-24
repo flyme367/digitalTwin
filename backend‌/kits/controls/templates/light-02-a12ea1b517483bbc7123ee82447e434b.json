@@ -8,7 +8,7 @@
         "idx-kmfzt69rmcc4"
       ],
       "idx-kmfzt69rmcc4": {
-        "background-color-default": "#0F162200",
+        "background-color-default": "#F1F3FCFF",
         "border-size-default": 0,
         "font-default": {
           "family": "sans-serif",
@@ -99,7 +99,7 @@
       "angle": "0",
       "colors": [
         {
-          "color": "rgba(167, 163, 228, 0.25)",
+          "color": "rgba(241, 243, 252, 0.94)",
           "position": 1
         }
       ]

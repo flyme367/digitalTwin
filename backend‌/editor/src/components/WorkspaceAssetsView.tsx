@@ -608,22 +608,22 @@ export function WorkspaceAssetsView() {
           }
         }}
       >
-      <header className="workspace-toolbar">
-        <div className="workspace-heading">
-          <div className="flex items-center gap-2">
+      <header className="workspace-page-head mb-0">
+        <div className="workspace-page-title-group">
+          <div className="flex flex-wrap items-center gap-2">
             <h1>我的资产</h1>
-            <Badge variant="outline" className="rounded-[3px] text-[10px]">
+            <Badge variant="outline" className="rounded-full px-2 text-[10px]">
               空间：{ownerScope}
             </Badge>
             {authSession?.boundByAuth && (
-              <Badge variant="secondary" className="rounded-[3px] text-[10px] text-emerald-500">
+              <Badge variant="secondary" className="rounded-full px-2 text-[10px] text-primary">
                 账号绑定
               </Badge>
             )}
           </div>
-          <p>
+          <p className="workspace-page-subtitle">
             {tab === "active"
-              ? `${templates.length} 项私有资产 · ${folders.length} 个文件夹（支持拖拽文件直接上传与大文件分片上传）`
+              ? `${templates.length} 项私有资产 · ${folders.length} 个文件夹`
               : `回收站中共有 ${trashTotal} 项已删除资产与文件夹`}
           </p>
         </div>
@@ -701,9 +701,9 @@ export function WorkspaceAssetsView() {
       </header>
 
       {tab === "active" && resumableUploads.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-surface)] px-3.5 py-2.5 text-xs text-foreground">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>
               检测到 {resumableUploads.length} 个未完成的大文件分片上传，重新选择同名同体积文件即可自动断点续传
             </span>
@@ -720,7 +720,7 @@ export function WorkspaceAssetsView() {
       )}
 
       {uploading && (
-        <div className="rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
+        <div className="rounded-lg border border-primary/40 bg-primary/10 px-3.5 py-2.5 text-xs">
           <div className="mb-1 flex items-center justify-between">
             <span>正在上传：{uploading.label}</span>
             <span className="tabular-nums">{uploading.percent}%</span>
@@ -735,19 +735,19 @@ export function WorkspaceAssetsView() {
       )}
 
       {error && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
           {error}
         </div>
       )}
       {notice && !error && (
-        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-500">
+        <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-surface)] px-3.5 py-2.5 text-xs text-primary">
           {notice}
         </div>
       )}
 
       {tab === "active" ? (
         <div className="grid min-h-[480px] gap-4 lg:grid-cols-[240px_1fr]">
-          <aside className="flex flex-col rounded-md border border-border bg-card">
+          <aside className="flex flex-col rounded-lg border border-[var(--card-border)] bg-card">
             <div className="flex items-center justify-between border-b border-border px-3 py-2 text-xs">
               <span className="font-medium">文件夹层级</span>
               <Button

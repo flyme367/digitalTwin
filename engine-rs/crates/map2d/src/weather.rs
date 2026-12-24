@@ -7,7 +7,7 @@ use egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, pos2};
 
 use crate::{
     basemap::paint_galley_with_halo,
-    config::{WeatherHeatmapConfig, WeatherIsolineConfig, WeatherWaveConfig},
+    config::{WeatherHeatmapConfig, WeatherIsolineConfig, WeatherSample, WeatherWaveConfig},
     geojson::GeoCollection,
     proj::Camera2d,
     theme::parse_css_color,
@@ -78,6 +78,117 @@ pub fn sample_synoptic_field(lon: f64, lat: f64, elapsed_sec: f64) -> f32 {
     sample_synoptic_field_scaled(lon, lat, elapsed_sec, 1.0)
 }
 
+struct ScalarWeatherField {
+    points: Vec<(f64, f64, f64)>,
+    min_v: f64,
+    max_v: f64,
+    sigma: f64,
+}
+
+impl ScalarWeatherField {
+    fn from_samples(samples: &[WeatherSample], spread: f64) -> Option<Self> {
+        let mut points = Vec::with_capacity(samples.len());
+        let mut min_v = f64::INFINITY;
+        let mut max_v = f64::NEG_INFINITY;
+        let mut min_lon = f64::INFINITY;
+        let mut max_lon = f64::NEG_INFINITY;
+        let mut min_lat = f64::INFINITY;
+        let mut max_lat = f64::NEG_INFINITY;
+
+        for s in samples {
+            if !s.lon.is_finite() || !s.lat.is_finite() {
+                continue;
+            }
+            if s.lon.abs() <= 1e-6 && s.lat.abs() <= 1e-6 {
+                continue;
+            }
+            let val = s
+                .value
+                .filter(|v| v.is_finite())
+                .or_else(|| {
+                    let u = s.u.filter(|x| x.is_finite())?;
+                    let v = s.v.filter(|y| y.is_finite())?;
+                    Some(u.hypot(v))
+                });
+            let Some(v) = val else {
+                continue;
+            };
+            points.push((s.lon, s.lat, v));
+            min_v = min_v.min(v);
+            max_v = max_v.max(v);
+            min_lon = min_lon.min(s.lon);
+            max_lon = max_lon.max(s.lon);
+            min_lat = min_lat.min(s.lat);
+            max_lat = max_lat.max(s.lat);
+        }
+        if points.is_empty() {
+            return None;
+        }
+        let span = (max_lon - min_lon).abs().max((max_lat - min_lat).abs());
+        let base_sigma = if span > 1e-3 { span * 0.35 } else { 6.0 };
+        let sigma = base_sigma.clamp(2.0, 18.0) * spread.clamp(0.45, 2.6);
+        Some(Self {
+            points,
+            min_v,
+            max_v,
+            sigma,
+        })
+    }
+
+    fn sample(&self, lon: f64, lat: f64, elapsed_sec: f64) -> f32 {
+        let two_sig2 = 2.0 * self.sigma * self.sigma;
+        let range = (self.max_v - self.min_v).abs();
+        let mut sum_g = 0.0_f64;
+        let mut sum_gv = 0.0_f64;
+        for &(plon, plat, v) in &self.points {
+            let norm = if range > 1e-6 {
+                0.15 + 0.85 * ((v - self.min_v) / range)
+            } else {
+                (v.abs() / (v.abs() + 20.0)).clamp(0.35, 0.95)
+            };
+            let dx = lon - plon;
+            let dy = lat - plat;
+            let g = (-(dx * dx + dy * dy) / two_sig2).exp();
+            sum_g += g;
+            sum_gv += g * norm;
+        }
+        let pulse = 0.97 + 0.03 * (elapsed_sec * 0.25).sin();
+        ((sum_gv / (sum_g + 0.12)) * pulse).clamp(0.0, 1.0) as f32
+    }
+
+    fn format_iso_label(&self, iso: f32) -> String {
+        let range = (self.max_v - self.min_v).abs();
+        if range > 1e-6 {
+            let v = self.min_v + f64::from(iso) * range;
+            if range >= 10.0 {
+                format!("{v:.0}")
+            } else {
+                format!("{v:.1}")
+            }
+        } else {
+            let v = self.max_v * f64::from(iso);
+            format!("{v:.1}")
+        }
+    }
+}
+
+/// Evaluates the weather scalar field (`0.0..=1.0`) using geolocated `weather_samples` when present,
+/// falling back to the built-in East-Asian synoptic field otherwise.
+#[must_use]
+pub fn sample_weather_field_with_samples(
+    lon: f64,
+    lat: f64,
+    elapsed_sec: f64,
+    spread: f64,
+    weather_samples: &[WeatherSample],
+) -> f32 {
+    if let Some(field) = ScalarWeatherField::from_samples(weather_samples, spread) {
+        field.sample(lon, lat, elapsed_sec)
+    } else {
+        sample_synoptic_field_scaled(lon, lat, elapsed_sec, spread)
+    }
+}
+
 fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     let mix = |u: u8, v: u8| -> u8 {
@@ -132,6 +243,18 @@ pub fn paint_weather_heatmap(
     cfg: &WeatherHeatmapConfig,
     elapsed_sec: f64,
 ) {
+    paint_weather_heatmap_with_samples(painter, rect, camera, cfg, &[], elapsed_sec);
+}
+
+/// Renders ShanHaiBi `GIS -> 气象 -> 气象热力图` using data-bound `weather_samples` when provided.
+pub fn paint_weather_heatmap_with_samples(
+    painter: &Painter,
+    rect: Rect,
+    camera: Camera2d,
+    cfg: &WeatherHeatmapConfig,
+    weather_samples: &[WeatherSample],
+    elapsed_sec: f64,
+) {
     if !cfg.enabled
         || rect.width() < 24.0
         || rect.height() < 24.0
@@ -145,6 +268,7 @@ pub fn paint_weather_heatmap(
     let blur = cfg.blur.clamp(0.2, 1.5);
     let contrast_pow = (1.65 - blur * 0.7).clamp(0.55, 1.55);
     let stops = parse_weather_stops(&cfg.gradient);
+    let custom_field = ScalarWeatherField::from_samples(weather_samples, spread);
     let cols = ((rect.width() / 24.0).round() as usize).clamp(16, 48);
     let rows = ((rect.height() / 24.0).round() as usize).clamp(12, 34);
     let cell_w = rect.width() / cols as f32;
@@ -159,9 +283,11 @@ pub fn paint_weather_heatmap(
         for c in 0..=cols {
             let px = rect.left() + c as f32 * cell_w;
             let [lon, lat] = camera.unproject(rect, pos2(px, py));
-            let val = sample_synoptic_field_scaled(lon, lat, elapsed_sec, spread)
-                .powf(contrast_pow)
-                .clamp(0.0, 1.0);
+            let base_val = custom_field.as_ref().map_or_else(
+                || sample_synoptic_field_scaled(lon, lat, elapsed_sec, spread),
+                |f| f.sample(lon, lat, elapsed_sec),
+            );
+            let val = base_val.powf(contrast_pow).clamp(0.0, 1.0);
             let base = sample_gradient(&stops, val);
             let alpha_floor = 0.16 + 0.16 * (blur / 1.5);
             let alpha = ((opacity * (alpha_floor + (0.86 - alpha_floor) * val)) * 255.0)
@@ -196,6 +322,30 @@ pub fn paint_weather_wave(
     is_dark_theme: bool,
     elapsed_sec: f64,
 ) {
+    paint_weather_wave_with_samples(
+        painter,
+        rect,
+        camera,
+        cfg,
+        land_geo,
+        &[],
+        is_dark_theme,
+        elapsed_sec,
+    );
+}
+
+/// Renders ShanHaiBi `GIS -> 气象 -> 波浪` modulating wave intensity with `weather_samples` when provided.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_weather_wave_with_samples(
+    painter: &Painter,
+    rect: Rect,
+    camera: Camera2d,
+    cfg: &WeatherWaveConfig,
+    land_geo: Option<&GeoCollection>,
+    weather_samples: &[WeatherSample],
+    is_dark_theme: bool,
+    elapsed_sec: f64,
+) {
     if !cfg.enabled
         || rect.width() < 24.0
         || rect.height() < 24.0
@@ -204,6 +354,7 @@ pub fn paint_weather_wave(
     {
         return;
     }
+    let custom_field = ScalarWeatherField::from_samples(weather_samples, 1.0);
     let is_default_wave = cfg.color.trim().is_empty()
         || cfg.color.trim().eq_ignore_ascii_case("#38bdf8");
     let base_col = if is_default_wave && !is_dark_theme {
@@ -247,7 +398,10 @@ pub fn paint_weather_wave(
             {
                 continue;
             }
-            let intensity = sample_synoptic_field(lon, lat, elapsed_sec);
+            let intensity = custom_field.as_ref().map_or_else(
+                || sample_synoptic_field(lon, lat, elapsed_sec),
+                |f| f.sample(lon, lat, elapsed_sec),
+            );
             let fade = (phase as f32 * std::f32::consts::PI).sin().clamp(0.0, 1.0);
             let alpha = (fade * opacity * (0.48 + 0.52 * intensity) * 255.0)
                 .round()
@@ -288,6 +442,19 @@ pub fn paint_weather_isoline(
     is_dark_theme: bool,
     elapsed_sec: f64,
 ) {
+    paint_weather_isoline_with_samples(painter, rect, camera, cfg, &[], is_dark_theme, elapsed_sec);
+}
+
+/// Renders ShanHaiBi `GIS -> 气象 -> 等值线` using Marching Squares over `weather_samples` when present.
+pub fn paint_weather_isoline_with_samples(
+    painter: &Painter,
+    rect: Rect,
+    camera: Camera2d,
+    cfg: &WeatherIsolineConfig,
+    weather_samples: &[WeatherSample],
+    is_dark_theme: bool,
+    elapsed_sec: f64,
+) {
     if !cfg.enabled
         || rect.width() < 24.0
         || rect.height() < 24.0
@@ -296,6 +463,7 @@ pub fn paint_weather_isoline(
     {
         return;
     }
+    let custom_field = ScalarWeatherField::from_samples(weather_samples, 1.0);
     let interval_hpa = cfg.interval.clamp(1.0, 20.0);
     let levels_from_interval = (40.0 / interval_hpa).round() as usize;
     let levels = if (cfg.interval - 4.0).abs() > 0.05 {
@@ -332,7 +500,10 @@ pub fn paint_weather_isoline(
         for c in 0..=cols {
             let px = rect.left() + c as f32 * cell_w;
             let [lon, lat] = camera.unproject(rect, pos2(px, py));
-            grid[r * stride + c] = sample_synoptic_field(lon, lat, elapsed_sec);
+            grid[r * stride + c] = custom_field.as_ref().map_or_else(
+                || sample_synoptic_field(lon, lat, elapsed_sec),
+                |f| f.sample(lon, lat, elapsed_sec),
+            );
         }
     }
 
@@ -470,10 +641,13 @@ pub fn paint_weather_isoline(
                         && r > rows / 5
                         && r < (rows * 4) / 5
                     {
-                        let hpa = 992.0 + iso * 40.0;
+                        let label_text = custom_field.as_ref().map_or_else(
+                            || format!("{:.0} hPa", 992.0 + iso * 40.0),
+                            |f| f.format_iso_label(iso),
+                        );
                         let mid = pos2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
                         let galley =
-                            sub.layout_no_wrap(format!("{hpa:.0} hPa"), font.clone(), label_col);
+                            sub.layout_no_wrap(label_text, font.clone(), label_col);
                         paint_galley_with_halo(&sub, mid, galley, label_halo, 1.0);
                         label_placed = true;
                     }

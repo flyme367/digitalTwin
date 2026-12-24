@@ -1,21 +1,19 @@
 //! 2D heightfield shallow-water fluid simulation (`ShallowWater`) with GIS depth capture & foam (`F11.2`).
 
-use std::{
-    collections::HashSet,
-    sync::{Mutex, OnceLock},
-};
-
 use bevy::{
     asset::{AssetId, RenderAssetUsages},
+    ecs::system::SystemParam,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
     pbr::StandardMaterial,
+    platform::collections::HashSet,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use digitaltwin_scene::{
     TwinNodePayload, TwinOutflowPoint, TwinWaterKind, TwinWaterMaterialConfig, TwinWaterWaveKind,
 };
+use parking_lot::Mutex;
 
 use crate::{
     events3d::Pending3dEvents,
@@ -34,19 +32,14 @@ use digitaltwin_protocol::CanvasEvent;
 
 type PendingSkipEntry = (Option<AssetId<StandardMaterial>>, String);
 
-fn skip_shallow_water_queue() -> &'static Mutex<Vec<PendingSkipEntry>> {
-    static QUEUE: OnceLock<Mutex<Vec<PendingSkipEntry>>> = OnceLock::new();
-    QUEUE.get_or_init(|| Mutex::new(Vec::new()))
-}
+static SKIP_SHALLOW_WATER_QUEUE: Mutex<Vec<PendingSkipEntry>> = Mutex::new(Vec::new());
 
 /// Records a node ID flagged with `skip_shallow_water = true` for `capture_gis_depth` exclusion.
 pub fn record_shallow_water_skip_node(node_id: &str) {
     if node_id.is_empty() {
         return;
     }
-    let mut guard = skip_shallow_water_queue()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut guard = SKIP_SHALLOW_WATER_QUEUE.lock();
     if guard.len() >= 1024 {
         guard.drain(0..512);
     }
@@ -59,9 +52,7 @@ pub fn record_shallow_water_skip_handle(mat_id: AssetId<StandardMaterial>, node_
     if node_id.is_empty() {
         return;
     }
-    let mut guard = skip_shallow_water_queue()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut guard = SKIP_SHALLOW_WATER_QUEUE.lock();
     if guard.len() >= 1024 {
         guard.drain(0..512);
     }
@@ -77,9 +68,7 @@ pub struct ShallowWaterSkipRegistry {
 impl ShallowWaterSkipRegistry {
     /// Drains all newly flagged `skip_shallow_water` node IDs.
     pub fn drain_pending(&mut self) {
-        let mut guard = skip_shallow_water_queue()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = SKIP_SHALLOW_WATER_QUEUE.lock();
         for (_, node_id) in guard.drain(..) {
             self.excluded_node_ids.insert(node_id);
         }
@@ -97,9 +86,7 @@ impl ShallowWaterSkipRegistry {
         if active_slots.is_empty() {
             return false;
         }
-        let mut guard = skip_shallow_water_queue()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = SKIP_SHALLOW_WATER_QUEUE.lock();
         if guard.is_empty() {
             return false;
         }
@@ -459,7 +446,14 @@ impl ShallowWaterSimState {
             let b_max_x = b.center[0] + b.size[0].abs() * 0.5;
             let b_min_z = b.center[2] - b.size[2].abs() * 0.5;
             let b_max_z = b.center[2] + b.size[2].abs() * 0.5;
+            let b_min_y = b.center[1] - b.size[1].abs() * 0.5;
             let b_top_y = b.center[1] + b.size[1].abs() * 0.5;
+            // Elevated overhead spans (bridges/arches whose underside clears the basin floor)
+            // do not stamp a solid curtain blocking flow underneath (`DEF-TWIN-15`).
+            let overhang_clearance = (self.max_transparent_depth * 0.25).clamp(0.8, 3.0);
+            if (b_min_y - self.world_center.y) > overhang_clearance {
+                continue;
+            }
             let rel_top = (b_top_y - self.world_center.y).clamp(0.0, self.max_transparent_depth);
             if rel_top <= 0.01 {
                 continue;
@@ -493,6 +487,167 @@ impl ShallowWaterSimState {
         self.last_bounds_count = bounds.len();
         self.needs_depth_capture = false;
         self.dirty_gpu = true;
+    }
+
+    /// Rasterizes world-space obstacle mesh triangles into `bed_height` using exact 2D XZ
+    /// barycentric interpolation so sloped ramps/roofs/stairs produce smooth bed gradients instead
+    /// of flat AABB bricks, while skipping elevated overhead spans (bridges/arches) whose lowest
+    /// vertex clears the overhang threshold so water flows underneath (`DEF-TWIN-15`).
+    pub fn rasterize_mesh_into_bed_height(
+        &mut self,
+        mesh: &Mesh,
+        mesh_world_affine: bevy::math::Affine3A,
+        sim_inv_affine: bevy::math::Affine3A,
+    ) -> bool {
+        let Some(VertexAttributeValues::Float32x3(positions)) =
+            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            return false;
+        };
+        if positions.len() < 3 {
+            return false;
+        }
+        let raw_tri_count = match mesh.indices() {
+            Some(Indices::U16(idx)) => idx.len() / 3,
+            Some(Indices::U32(idx)) => idx.len() / 3,
+            None => positions.len() / 3,
+        };
+        if raw_tri_count == 0 {
+            return false;
+        }
+        const MAX_RASTER_TRIS: usize = 8_192;
+        let stride = (raw_tri_count / MAX_RASTER_TRIS).max(1);
+        let half_w = self.sim_width * 0.5;
+        let half_l = self.sim_length * 0.5;
+        let overhang_clearance = (self.max_transparent_depth * 0.25).clamp(0.8, 3.0);
+        let mesh_to_sim = sim_inv_affine * mesh_world_affine;
+
+        let mut rasterize_tri = |i0: usize, i1: usize, i2: usize| {
+            let (Some(p0), Some(p1), Some(p2)) =
+                (positions.get(i0), positions.get(i1), positions.get(i2))
+            else {
+                return;
+            };
+            let v0 = mesh_to_sim.transform_point3(Vec3::from_array(*p0));
+            let v1 = mesh_to_sim.transform_point3(Vec3::from_array(*p1));
+            let v2 = mesh_to_sim.transform_point3(Vec3::from_array(*p2));
+            if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() {
+                return;
+            }
+            let min_y = v0.y.min(v1.y).min(v2.y);
+            let max_y = v0.y.max(v1.y).max(v2.y);
+            if max_y <= 0.01 || min_y > overhang_clearance {
+                return;
+            }
+            let min_x = v0.x.min(v1.x).min(v2.x);
+            let max_x = v0.x.max(v1.x).max(v2.x);
+            let min_z = v0.z.min(v1.z).min(v2.z);
+            let max_z = v0.z.max(v1.z).max(v2.z);
+            if max_x < -half_w || min_x > half_w || max_z < -half_l || min_z > half_l {
+                return;
+            }
+
+            let ix0 = (((min_x + half_w) / self.cell_dx).floor() as isize)
+                .clamp(0, self.nx as isize - 1) as usize;
+            let ix1 = (((max_x + half_w) / self.cell_dx).ceil() as isize)
+                .clamp(0, self.nx as isize - 1) as usize;
+            let iz0 = (((min_z + half_l) / self.cell_dz).floor() as isize)
+                .clamp(0, self.nz as isize - 1) as usize;
+            let iz1 = (((max_z + half_l) / self.cell_dz).ceil() as isize)
+                .clamp(0, self.nz as isize - 1) as usize;
+
+            let denom = (v1.z - v2.z) * (v0.x - v2.x) + (v2.x - v1.x) * (v0.z - v2.z);
+            if denom.abs() < 1e-6 {
+                // Vertical wall / degenerate XZ projection: project onto the longest 2D XZ edge
+                // so diagonal rotated walls only stamp cells they actually intersect (not the whole AABB).
+                let wall_h = max_y.clamp(0.0, self.max_transparent_depth);
+                let p0 = Vec2::new(v0.x, v0.z);
+                let p1 = Vec2::new(v1.x, v1.z);
+                let p2 = Vec2::new(v2.x, v2.z);
+                let d01 = p0.distance_squared(p1);
+                let d12 = p1.distance_squared(p2);
+                let d20 = p2.distance_squared(p0);
+                let (seg_a, seg_b) = if d01 >= d12 && d01 >= d20 {
+                    (p0, p1)
+                } else if d12 >= d20 {
+                    (p1, p2)
+                } else {
+                    (p2, p0)
+                };
+                let seg = seg_b - seg_a;
+                let seg_len_sq = seg.length_squared();
+                let max_dist = 0.55 * self.cell_dx.hypot(self.cell_dz);
+                let max_dist_sq = max_dist * max_dist;
+                for z in iz0..=iz1 {
+                    let cz = -half_l + (z as f32 + 0.5) * self.cell_dz;
+                    let row = z * self.nx;
+                    for x in ix0..=ix1 {
+                        let cx = -half_w + (x as f32 + 0.5) * self.cell_dx;
+                        let pt = Vec2::new(cx, cz);
+                        let t = if seg_len_sq > 1e-8 {
+                            ((pt - seg_a).dot(seg) / seg_len_sq).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let closest = seg_a + seg * t;
+                        if pt.distance_squared(closest) <= max_dist_sq {
+                            let idx = row + x;
+                            self.bed_height[idx] = self.bed_height[idx].max(wall_h);
+                        }
+                    }
+                }
+                return;
+            }
+            let inv_denom = 1.0 / denom;
+            for z in iz0..=iz1 {
+                let cz = -half_l + (z as f32 + 0.5) * self.cell_dz;
+                let row = z * self.nx;
+                for x in ix0..=ix1 {
+                    let cx = -half_w + (x as f32 + 0.5) * self.cell_dx;
+                    let w0 =
+                        ((v1.z - v2.z) * (cx - v2.x) + (v2.x - v1.x) * (cz - v2.z)) * inv_denom;
+                    let w1 =
+                        ((v2.z - v0.z) * (cx - v2.x) + (v0.x - v2.x) * (cz - v2.z)) * inv_denom;
+                    let w2 = 1.0 - w0 - w1;
+                    if w0 >= -1e-3 && w1 >= -1e-3 && w2 >= -1e-3 {
+                        let h = (w0 * v0.y + w1 * v1.y + w2 * v2.y)
+                            .clamp(0.0, self.max_transparent_depth);
+                        if h > 0.01 {
+                            let idx = row + x;
+                            self.bed_height[idx] = self.bed_height[idx].max(h);
+                        }
+                    }
+                }
+            }
+        };
+
+        match mesh.indices() {
+            Some(Indices::U16(idx)) => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    rasterize_tri(
+                        usize::from(idx[t * 3]),
+                        usize::from(idx[t * 3 + 1]),
+                        usize::from(idx[t * 3 + 2]),
+                    );
+                }
+            }
+            Some(Indices::U32(idx)) => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    rasterize_tri(
+                        idx[t * 3] as usize,
+                        idx[t * 3 + 1] as usize,
+                        idx[t * 3 + 2] as usize,
+                    );
+                }
+            }
+            None => {
+                for t in (0..raw_tri_count).step_by(stride) {
+                    rasterize_tri(t * 3, t * 3 + 1, t * 3 + 2);
+                }
+            }
+        }
+        self.dirty_gpu = true;
+        true
     }
 
     /// Advances the 2D shallow-water heightfield simulation by `dt_sec` when `running == true`.
@@ -1246,6 +1401,61 @@ pub fn queue_shallow_water_in_place_update(
     true
 }
 
+/// Grouped read-only obstacle & terrain queries for [`step_shallow_water_simulations`].
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct ShallowWaterObstacleQueries<'w, 's> {
+    water_entities: Query<
+        'w,
+        's,
+        &'static TwinSceneEntity,
+        Or<(With<WaterSurfaceRuntime>, With<WaterAnimatedMaterial>)>,
+    >,
+    terrains: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static super::terrain::TerrainSurfaceRuntime,
+            Option<&'static Transform>,
+            Option<&'static GlobalTransform>,
+            Option<&'static ChildOf>,
+        ),
+    >,
+    gis_terrains: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static crate::gis::PendingGisTerrain,
+            Option<&'static Transform>,
+            Option<&'static GlobalTransform>,
+            Option<&'static ChildOf>,
+        ),
+    >,
+    obstacle_meshes: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static TwinSceneEntity,
+            &'static Mesh3d,
+            Option<&'static Transform>,
+            Option<&'static GlobalTransform>,
+            Option<&'static ChildOf>,
+            Option<&'static Visibility>,
+        ),
+        (
+            Without<ShallowWaterSimState>,
+            Without<super::terrain::TerrainSurfaceRuntime>,
+            Without<crate::gis::PendingGisTerrain>,
+            Without<WaterSurfaceRuntime>,
+            Without<WaterAnimatedMaterial>,
+        ),
+    >,
+    ancestors: super::terrain::AncestorTransformQuery<'w, 's>,
+}
+
 /// Performs delayed GIS obstacle depth capture, GPU `Rgba8Unorm` heightfield allocation,
 /// `WaterExtendedMaterial` upgrade, and per-frame SWE stepping in `PostUpdate`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1260,24 +1470,7 @@ pub fn step_shallow_water_simulations(
     mut images: Option<ResMut<Assets<Image>>>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut water_materials: Option<ResMut<Assets<WaterExtendedMaterial>>>,
-    water_entities: Query<
-        &TwinSceneEntity,
-        Or<(With<WaterSurfaceRuntime>, With<WaterAnimatedMaterial>)>,
-    >,
-    terrains: Query<(
-        Entity,
-        &super::terrain::TerrainSurfaceRuntime,
-        Option<&Transform>,
-        Option<&GlobalTransform>,
-        Option<&ChildOf>,
-    )>,
-    gis_terrains: Query<(
-        Entity,
-        &crate::gis::PendingGisTerrain,
-        Option<&Transform>,
-        Option<&GlobalTransform>,
-        Option<&ChildOf>,
-    )>,
+    obstacles: ShallowWaterObstacleQueries<'_, '_>,
     mut sims: Query<(
         Entity,
         &mut ShallowWaterSimState,
@@ -1286,7 +1479,6 @@ pub fn step_shallow_water_simulations(
         Option<&GlobalTransform>,
         Option<&ChildOf>,
     )>,
-    ancestors: super::terrain::AncestorTransformQuery<'_, '_>,
 ) {
     let mut active_slots: Vec<usize> = Vec::new();
     for (_, sim, _, _, _, _) in &sims {
@@ -1307,7 +1499,7 @@ pub fn step_shallow_water_simulations(
     };
 
     let mut excluded_water_ids: HashSet<String> = HashSet::new();
-    for twin in &water_entities {
+    for twin in &obstacles.water_entities {
         excluded_water_ids.insert(twin.layer_id.clone());
     }
 
@@ -1426,7 +1618,7 @@ pub fn step_shallow_water_simulations(
                 sim_tf,
                 sim_gt,
                 sim_child_of,
-                &ancestors,
+                &obstacles.ancestors,
             )
         } else {
             bevy::math::Affine3A::from_translation(sim.world_center)
@@ -1441,10 +1633,14 @@ pub fn step_shallow_water_simulations(
         if let Some(reg) = visual_registry.as_deref() {
             let snap = reg.slot_bounds_snapshot(sim.slot);
             let mut slot_terrain_revision: u64 = 0;
-            for (t_ent, t, tf, gt, child_of) in &terrains {
+            for (t_ent, t, tf, gt, child_of) in &obstacles.terrains {
                 if t.slot == sim.slot {
                     let t_affine = super::terrain::resolve_live_world_affine(
-                        t_ent, tf, gt, child_of, &ancestors,
+                        t_ent,
+                        tf,
+                        gt,
+                        child_of,
+                        &obstacles.ancestors,
                     );
                     slot_terrain_revision = slot_terrain_revision
                         .wrapping_mul(31)
@@ -1453,10 +1649,14 @@ pub fn step_shallow_water_simulations(
                         super::terrain::hash_affine3a(slot_terrain_revision, t_affine);
                 }
             }
-            for (gt_ent, gt_rt, tf, gt, child_of) in &gis_terrains {
+            for (gt_ent, gt_rt, tf, gt, child_of) in &obstacles.gis_terrains {
                 if gt_rt.slot == sim.slot && gt_rt.node_visible {
                     let t_affine = super::terrain::resolve_live_world_affine(
-                        gt_ent, tf, gt, child_of, &ancestors,
+                        gt_ent,
+                        tf,
+                        gt,
+                        child_of,
+                        &obstacles.ancestors,
                     );
                     slot_terrain_revision = slot_terrain_revision
                         .wrapping_mul(37)
@@ -1465,7 +1665,9 @@ pub fn step_shallow_water_simulations(
                         super::terrain::hash_affine3a(slot_terrain_revision, t_affine);
                 }
             }
-            if (!terrains.is_empty() || !gis_terrains.is_empty()) && slot_terrain_revision != 0 {
+            if (!obstacles.terrains.is_empty() || !obstacles.gis_terrains.is_empty())
+                && slot_terrain_revision != 0
+            {
                 slot_terrain_revision =
                     super::terrain::hash_affine3a(slot_terrain_revision, sim_affine);
             }
@@ -1476,29 +1678,57 @@ pub fn step_shallow_water_simulations(
             {
                 sim.last_terrain_revision = slot_terrain_revision;
                 let mut terrain_ids: HashSet<&str> = HashSet::new();
-                for (_, t, _, _, _) in &terrains {
+                for (_, t, _, _, _) in &obstacles.terrains {
                     if t.slot == sim.slot {
                         terrain_ids.insert(t.node_id.as_str());
                     }
                 }
-                for (_, gt_rt, _, _, _) in &gis_terrains {
+                for (_, gt_rt, _, _, _) in &obstacles.gis_terrains {
                     if gt_rt.slot == sim.slot {
                         terrain_ids.insert(gt_rt.node_id.as_str());
                     }
                 }
+
+                // Identify obstacle nodes backed by CPU meshes so we rasterize exact triangle slopes
+                // instead of stamping coarse flat AABB bricks (`DEF-TWIN-15`).
+                let sim_det = sim_affine.matrix3.determinant();
+                let can_raster_meshes =
+                    meshes.is_some() && sim_det.is_finite() && sim_det.abs() >= 1e-18;
+                let mut mesh_covered_ids: HashSet<String> = HashSet::new();
+                if can_raster_meshes && let Some(mesh_assets) = meshes.as_deref() {
+                    for (_, twin_ent, mesh3d, _, _, _, vis) in &obstacles.obstacle_meshes {
+                        if twin_ent.slot != sim.slot
+                            || twin_ent.layer_id == sim.node_id
+                            || vis.is_some_and(|v| *v == Visibility::Hidden)
+                            || excluded_water_ids.contains(&twin_ent.layer_id)
+                            || skip_registry.is_excluded(&twin_ent.layer_id)
+                            || terrain_ids.contains(twin_ent.layer_id.as_str())
+                        {
+                            continue;
+                        }
+                        if mesh_assets
+                            .get(&mesh3d.0)
+                            .and_then(|m| m.attribute(Mesh::ATTRIBUTE_POSITION))
+                            .is_some()
+                        {
+                            mesh_covered_ids.insert(twin_ent.layer_id.clone());
+                        }
+                    }
+                }
+
                 let bounds: Vec<(String, NodeWorldBounds, bool)> = snap
                     .into_iter()
                     .map(|(id, b)| {
                         let skip = excluded_water_ids.contains(&id)
                             || skip_registry.is_excluded(&id)
-                            || terrain_ids.contains(id.as_str());
+                            || terrain_ids.contains(id.as_str())
+                            || mesh_covered_ids.contains(&id);
                         (id, b, skip)
                     })
                     .collect();
                 sim.capture_gis_depth_from_bounds(&bounds);
 
-                // Sample exact bilinear terrain heightfields into `sim.bed_height` instead of coarse AABB cubes.
-                let sim_det = sim_affine.matrix3.determinant();
+                // Rasterize actual obstacle mesh triangles + exact bilinear terrain heightfields.
                 if let Some(mesh_assets) = meshes.as_deref()
                     && sim_det.is_finite()
                     && sim_det.abs() >= 1e-18
@@ -1506,7 +1736,28 @@ pub fn step_shallow_water_simulations(
                     let sim_inv = sim_affine.inverse();
                     let half_w = sim.sim_width * 0.5;
                     let half_l = sim.sim_length * 0.5;
-                    for (t_ent, t, tf, gt, child_of) in &terrains {
+                    for (obs_ent, twin_ent, mesh3d, tf, gt, child_of, vis) in
+                        &obstacles.obstacle_meshes
+                    {
+                        if twin_ent.slot != sim.slot
+                            || !mesh_covered_ids.contains(&twin_ent.layer_id)
+                            || vis.is_some_and(|v| *v == Visibility::Hidden)
+                        {
+                            continue;
+                        }
+                        let Some(obs_mesh) = mesh_assets.get(&mesh3d.0) else {
+                            continue;
+                        };
+                        let obs_affine = super::terrain::resolve_live_world_affine(
+                            obs_ent,
+                            tf,
+                            gt,
+                            child_of,
+                            &obstacles.ancestors,
+                        );
+                        sim.rasterize_mesh_into_bed_height(obs_mesh, obs_affine, sim_inv);
+                    }
+                    for (t_ent, t, tf, gt, child_of) in &obstacles.terrains {
                         if t.slot != sim.slot {
                             continue;
                         }
@@ -1514,7 +1765,11 @@ pub fn step_shallow_water_simulations(
                             continue;
                         };
                         let t_affine = super::terrain::resolve_live_world_affine(
-                            t_ent, tf, gt, child_of, &ancestors,
+                            t_ent,
+                            tf,
+                            gt,
+                            child_of,
+                            &obstacles.ancestors,
                         );
                         for z in 0..sim.nz {
                             let lz = -half_l + (z as f32 + 0.5) * sim.cell_dz;
@@ -1544,7 +1799,7 @@ pub fn step_shallow_water_simulations(
                             }
                         }
                     }
-                    for (gt_ent, gt_rt, tf, gt, child_of) in &gis_terrains {
+                    for (gt_ent, gt_rt, tf, gt, child_of) in &obstacles.gis_terrains {
                         if gt_rt.slot != sim.slot || !gt_rt.node_visible {
                             continue;
                         }
@@ -1552,7 +1807,11 @@ pub fn step_shallow_water_simulations(
                             continue;
                         };
                         let t_affine = super::terrain::resolve_live_world_affine(
-                            gt_ent, tf, gt, child_of, &ancestors,
+                            gt_ent,
+                            tf,
+                            gt,
+                            child_of,
+                            &obstacles.ancestors,
                         );
                         for z in 0..sim.nz {
                             let lz = -half_l + (z as f32 + 0.5) * sim.cell_dz;
@@ -2005,7 +2264,8 @@ mod tests {
             TwinMaterialDef, TwinMaterialKind, TwinNodeKind, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use std::collections::{BTreeMap, HashMap};
+        use bevy::platform::collections::HashMap;
+        use std::collections::BTreeMap;
 
         let mut app = App::new();
         app.insert_resource(Assets::<Mesh>::default())
@@ -2222,6 +2482,149 @@ mod tests {
             sim.total_water_volume() > 1.0,
             "ignore_y=true with rise_height=0.4 must raise water column, got vol={}",
             sim.total_water_volume()
+        );
+    }
+
+    #[test]
+    fn def_twin_15_mesh_bed_rasterization_sloped_ramp_and_bridge_underflow() {
+        let mut sim = ShallowWaterSimState::new(
+            0,
+            "sw-mesh-bed".to_owned(),
+            20.0,
+            20.0,
+            1.0,
+            2.0,
+            false,
+            true,
+            "#008099".to_owned(),
+            "#338c8c".to_owned(),
+            10.0,
+            vec![],
+            Vec3::ZERO,
+            Handle::default(),
+            StandardMaterial::default(),
+        );
+
+        // 1. Sloped ramp mesh from x=-8 (y=0) to x=+8 (y=4) across z in [-4, 4]
+        let mut ramp = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        ramp.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![
+                [-8.0_f32, 0.0, -4.0],
+                [8.0, 4.0, -4.0],
+                [8.0, 4.0, 4.0],
+                [-8.0, 0.0, 4.0],
+            ],
+        );
+        ramp.insert_indices(bevy::mesh::Indices::U32(vec![0, 2, 1, 0, 3, 2]));
+        sim.rasterize_mesh_into_bed_height(&ramp, bevy::math::Affine3A::IDENTITY, bevy::math::Affine3A::IDENTITY);
+
+        let mid_j = sim.nz / 2;
+        let low_x_idx = mid_j * sim.nx + (sim.nx / 4);
+        let high_x_idx = mid_j * sim.nx + (sim.nx * 3 / 4);
+        assert!(
+            sim.bed_height[high_x_idx] > sim.bed_height[low_x_idx] + 1.0,
+            "sloped mesh ramp must rasterize ascending bed height: low={}, high={}",
+            sim.bed_height[low_x_idx],
+            sim.bed_height[high_x_idx]
+        );
+
+        // 2. Elevated bridge deck floating at y=5.0 (well above water surface) must NOT block bed underneath
+        let mut bridge_sim = ShallowWaterSimState::new(
+            0,
+            "sw-bridge".to_owned(),
+            20.0,
+            20.0,
+            1.0,
+            2.0,
+            false,
+            true,
+            "#008099".to_owned(),
+            "#338c8c".to_owned(),
+            10.0,
+            vec![],
+            Vec3::ZERO,
+            Handle::default(),
+            StandardMaterial::default(),
+        );
+        let mut bridge = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        bridge.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![
+                [-4.0_f32, 5.0, -4.0],
+                [4.0, 5.0, -4.0],
+                [4.0, 5.0, 4.0],
+                [-4.0, 5.0, 4.0],
+            ],
+        );
+        bridge.insert_indices(bevy::mesh::Indices::U32(vec![0, 2, 1, 0, 3, 2]));
+        bridge_sim.rasterize_mesh_into_bed_height(
+            &bridge,
+            bevy::math::Affine3A::IDENTITY,
+            bevy::math::Affine3A::IDENTITY,
+        );
+        let center_idx = (bridge_sim.nz / 2) * bridge_sim.nx + (bridge_sim.nx / 2);
+        assert!(
+            bridge_sim.bed_height[center_idx] < 0.1,
+            "elevated bridge deck at y=5.0 must allow under-flow clearance, got bed={}",
+            bridge_sim.bed_height[center_idx]
+        );
+
+        // 3. Diagonal vertical wall from (-6,-6) to (+6,+6) must stamp along the diagonal
+        //    without filling the entire 12×12 XZ AABB corners (-5,+5) / (+5,-5).
+        let mut wall_sim = ShallowWaterSimState::new(
+            0,
+            "sw-diag-wall".to_owned(),
+            20.0,
+            20.0,
+            1.0,
+            2.0,
+            false,
+            true,
+            "#008099".to_owned(),
+            "#338c8c".to_owned(),
+            10.0,
+            vec![],
+            Vec3::ZERO,
+            Handle::default(),
+            StandardMaterial::default(),
+        );
+        let mut diag_wall = Mesh::new(
+            bevy::mesh::PrimitiveTopology::TriangleList,
+            RenderAssetUsages::MAIN_WORLD,
+        );
+        diag_wall.insert_attribute(
+            Mesh::ATTRIBUTE_POSITION,
+            vec![
+                [-6.0_f32, 0.0, -6.0],
+                [6.0, 0.0, 6.0],
+                [6.0, 2.0, 6.0],
+                [-6.0, 2.0, -6.0],
+            ],
+        );
+        diag_wall.insert_indices(bevy::mesh::Indices::U32(vec![0, 1, 2, 0, 2, 3]));
+        wall_sim.rasterize_mesh_into_bed_height(
+            &diag_wall,
+            bevy::math::Affine3A::IDENTITY,
+            bevy::math::Affine3A::IDENTITY,
+        );
+        let diag_center = (wall_sim.nz / 2) * wall_sim.nx + (wall_sim.nx / 2);
+        let off_diag_corner = (wall_sim.nz * 3 / 4) * wall_sim.nx + (wall_sim.nx / 4);
+        assert!(
+            wall_sim.bed_height[diag_center] > 1.5,
+            "diagonal wall center must be rasterized, got {}",
+            wall_sim.bed_height[diag_center]
+        );
+        assert!(
+            wall_sim.bed_height[off_diag_corner] < 0.1,
+            "off-diagonal AABB corner must stay open water (not AABB-stamped), got {}",
+            wall_sim.bed_height[off_diag_corner]
         );
     }
 }

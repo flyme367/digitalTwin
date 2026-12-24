@@ -6,6 +6,7 @@ use bevy::{
     camera::{primitives::MeshAabb, visibility::RenderLayers},
     light::NotShadowCaster,
     mesh::{Indices, PrimitiveTopology},
+    platform::collections::HashMap,
     prelude::*,
 };
 use digitaltwin_scene::{TwinGisVectorFormat, TwinNodePayload, TwinViewportShading};
@@ -44,7 +45,7 @@ pub struct GisVectorLabelEntry {
 pub struct GisVectorLabelRegistry {
     /// Active labels across all slots.
     pub labels: Vec<GisVectorLabelEntry>,
-    slot_revisions: std::collections::HashMap<usize, u64>,
+    slot_revisions: HashMap<usize, u64>,
 }
 
 impl GisVectorLabelRegistry {
@@ -83,6 +84,29 @@ impl GisVectorLabelRegistry {
         let added_any = !entries.is_empty();
         self.labels.extend(entries);
         if removed_any || added_any {
+            self.bump_slot_revision(slot);
+        }
+    }
+
+    /// Updates `disable_depth_test` in place for all labels belonging to `(slot, node_id)`,
+    /// bumping the slot revision only when at least one label actually changed.
+    pub fn set_node_disable_depth_test(
+        &mut self,
+        slot: usize,
+        node_id: &str,
+        disable_depth_test: bool,
+    ) {
+        let mut changed = false;
+        for entry in &mut self.labels {
+            if entry.slot == slot
+                && entry.node_id == node_id
+                && entry.disable_depth_test != disable_depth_test
+            {
+                entry.disable_depth_test = disable_depth_test;
+                changed = true;
+            }
+        }
+        if changed {
             self.bump_slot_revision(slot);
         }
     }
@@ -1334,6 +1358,8 @@ pub struct PendingGisVector {
     pub label_template: Option<String>,
     /// Disable label depth testing.
     pub disable_depth_test: bool,
+    /// Last applied `GIS层 -> 地形产生遮挡` (`depthTestAgainstTerrain`) setting for live label sync.
+    pub applied_terrain_depth_test: Option<bool>,
     /// Resolved material handle.
     pub material: Handle<StandardMaterial>,
     /// Label text color.
@@ -1556,6 +1582,7 @@ pub fn spawn_gis_vector_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpaw
         show_label,
         label_template,
         disable_depth_test,
+        applied_terrain_depth_test: None,
         material: mat_handle.clone(),
         label_color: parsed_col,
         proxy_entity: Some(proxy_entity),
@@ -1600,14 +1627,28 @@ pub fn poll_pending_gis_vectors(
     mut visual_registry: ResMut<NodeVisualRegistry>,
     mut query: Query<(Entity, &mut PendingGisVector)>,
 ) {
-    let Some(hub) = binary_hub.as_deref() else {
-        return;
-    };
-
     for (root_entity, mut pending) in &mut query {
-        if pending.decoded || pending.url.is_empty() {
+        let terrain_depth_test = visual_registry
+            .gis_layer_config(pending.slot)
+            .depth_test_against_terrain;
+        if pending.decoded {
+            if pending.show_label && pending.applied_terrain_depth_test != Some(terrain_depth_test)
+            {
+                label_registry.set_node_disable_depth_test(
+                    pending.slot,
+                    &pending.node_id,
+                    pending.disable_depth_test && !terrain_depth_test,
+                );
+                pending.applied_terrain_depth_test = Some(terrain_depth_test);
+            }
             continue;
         }
+        if pending.url.is_empty() {
+            continue;
+        }
+        let Some(hub) = binary_hub.as_deref() else {
+            continue;
+        };
         let Some(bytes) = find_vector_blob(hub, &pending.url) else {
             continue;
         };
@@ -1654,6 +1695,7 @@ pub fn poll_pending_gis_vectors(
                 commands.entity(proxy).try_despawn();
             }
         }
+        pending.applied_terrain_depth_test = Some(terrain_depth_test);
         pending.decoded = true;
     }
 }
@@ -1905,5 +1947,107 @@ mod tests {
         // Clearing an already-empty slot does not advance revision again.
         reg.clear_slot(0);
         assert_eq!(reg.slot_revision(0), 2);
+    }
+
+    #[test]
+    fn poll_pending_gis_vectors_syncs_depth_test_against_terrain_live_after_decode() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        app.init_resource::<Assets<Mesh>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_resource::<NodeVisualRegistry>();
+        app.init_resource::<GisVectorLabelRegistry>();
+        app.add_systems(Update, poll_pending_gis_vectors);
+
+        let mat = app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        app.world_mut()
+            .resource_mut::<GisVectorLabelRegistry>()
+            .replace_node_labels(
+                0,
+                "vec-depth",
+                vec![GisVectorLabelEntry {
+                    slot: 0,
+                    node_id: "vec-depth".to_owned(),
+                    world_pos: Vec3::ZERO,
+                    text: "Zone".to_owned(),
+                    color: Color::WHITE,
+                    disable_depth_test: true,
+                }],
+            );
+        app.world_mut().spawn(PendingGisVector {
+            slot: 0,
+            node_id: "vec-depth".to_owned(),
+            format: TwinGisVectorFormat::GeoJson,
+            url: String::new(),
+            origin_llh: [120.0, 30.0, 0.0],
+            root_world_pos: Vec3::ZERO,
+            decimal_precision: 6,
+            height_property: None,
+            extrude_scale: 1.0,
+            show_label: true,
+            label_template: None,
+            disable_depth_test: true,
+            applied_terrain_depth_test: Some(false),
+            material: mat,
+            label_color: Color::WHITE,
+            proxy_entity: None,
+            decoded: true,
+            release_cpu_mesh: false,
+        });
+
+        let rev0 = app
+            .world()
+            .resource::<GisVectorLabelRegistry>()
+            .slot_revision(0);
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<GisVectorLabelRegistry>()
+                .slot_revision(0),
+            rev0,
+            "idle frame must not bump label revision"
+        );
+
+        // Toggle GIS层 -> depthTestAgainstTerrain ON -> label disable_depth_test flips to false.
+        let mut cfg = crate::gis::GisLayerConfig {
+            depth_test_against_terrain: true,
+            ..Default::default()
+        };
+        app.world_mut()
+            .resource_mut::<NodeVisualRegistry>()
+            .set_gis_layer_config(0, cfg);
+        app.update();
+        let snap_on = app
+            .world()
+            .resource::<GisVectorLabelRegistry>()
+            .slot_labels_snapshot(0);
+        assert_eq!(snap_on.len(), 1);
+        assert!(!snap_on[0].disable_depth_test);
+        let rev1 = app
+            .world()
+            .resource::<GisVectorLabelRegistry>()
+            .slot_revision(0);
+        assert_eq!(rev1, rev0 + 1);
+
+        // Toggle back OFF -> restores disable_depth_test = true.
+        cfg.depth_test_against_terrain = false;
+        app.world_mut()
+            .resource_mut::<NodeVisualRegistry>()
+            .set_gis_layer_config(0, cfg);
+        app.update();
+        let snap_off = app
+            .world()
+            .resource::<GisVectorLabelRegistry>()
+            .slot_labels_snapshot(0);
+        assert!(snap_off[0].disable_depth_test);
+        assert_eq!(
+            app.world()
+                .resource::<GisVectorLabelRegistry>()
+                .slot_revision(0),
+            rev1 + 1
+        );
     }
 }

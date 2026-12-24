@@ -9,6 +9,7 @@
 //! Designed exclusively for the editor Web Worker and never linked into the lightweight `publish/`
 //! runtime bundle.
 
+pub mod fbx;
 pub mod glb_writer;
 pub mod optimize;
 pub mod parsers;
@@ -986,5 +987,450 @@ f 15 16 20 19
         assert_eq!(out.manifest.nodes.len(), 1);
         assert_eq!(out.manifest.nodes[0].name, "BakedBuilding");
         assert!(!out.manifest.stats.preserved_animations);
+    }
+
+    fn fbx_bin_prop_i64(v: i64) -> Vec<u8> {
+        let mut b = vec![b'L'];
+        b.extend_from_slice(&v.to_le_bytes());
+        b
+    }
+
+    fn fbx_bin_prop_f64(v: f64) -> Vec<u8> {
+        let mut b = vec![b'D'];
+        b.extend_from_slice(&v.to_le_bytes());
+        b
+    }
+
+    fn fbx_bin_prop_str(s: &str) -> Vec<u8> {
+        let mut b = vec![b'S'];
+        b.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        b.extend_from_slice(s.as_bytes());
+        b
+    }
+
+    fn fbx_bin_prop_f64_arr_zlib(vals: &[f64]) -> Vec<u8> {
+        use std::io::Write;
+        let mut raw = Vec::with_capacity(vals.len() * 8);
+        for &v in vals {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(&raw).expect("zlib write");
+        let comp = enc.finish().expect("zlib finish");
+        let mut b = vec![b'd'];
+        b.extend_from_slice(&(vals.len() as u32).to_le_bytes());
+        b.extend_from_slice(&1_u32.to_le_bytes()); // zlib
+        b.extend_from_slice(&(comp.len() as u32).to_le_bytes());
+        b.extend_from_slice(&comp);
+        b
+    }
+
+    fn fbx_bin_prop_i32_arr(vals: &[i32]) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(vals.len() * 4);
+        for &v in vals {
+            raw.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut b = vec![b'i'];
+        b.extend_from_slice(&(vals.len() as u32).to_le_bytes());
+        b.extend_from_slice(&0_u32.to_le_bytes()); // raw
+        b.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+        b.extend_from_slice(&raw);
+        b
+    }
+
+    struct FbxBinNode {
+        name: String,
+        props: Vec<Vec<u8>>,
+        children: Vec<FbxBinNode>,
+    }
+
+    fn encode_fbx_bin_node(node: &FbxBinNode, buf: &mut Vec<u8>) {
+        let start = buf.len();
+        buf.extend_from_slice(&[0_u8; 13]); // placeholder header
+        buf.extend_from_slice(node.name.as_bytes());
+        let prop_start = buf.len();
+        for p in &node.props {
+            buf.extend_from_slice(p);
+        }
+        let prop_len = buf.len() - prop_start;
+        if !node.children.is_empty() {
+            for ch in &node.children {
+                encode_fbx_bin_node(ch, buf);
+            }
+            buf.extend_from_slice(&[0_u8; 13]); // children null sentinel
+        }
+        let end = buf.len();
+        buf[start..start + 4].copy_from_slice(&(end as u32).to_le_bytes());
+        buf[start + 4..start + 8].copy_from_slice(&(node.props.len() as u32).to_le_bytes());
+        buf[start + 8..start + 12].copy_from_slice(&(prop_len as u32).to_le_bytes());
+        buf[start + 12] = node.name.len() as u8;
+    }
+
+    #[test]
+    fn converts_binary_fbx_7400_zlib_with_hierarchy_transforms_and_pbr_material_to_glb() {
+        let geom = FbxBinNode {
+            name: "Geometry".to_owned(),
+            props: vec![
+                fbx_bin_prop_i64(100),
+                fbx_bin_prop_str("Geometry::RoofMesh\0\x01Geometry"),
+                fbx_bin_prop_str("Mesh"),
+            ],
+            children: vec![
+                FbxBinNode {
+                    name: "Vertices".to_owned(),
+                    props: vec![fbx_bin_prop_f64_arr_zlib(&[
+                        0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 1.0, 0.0,
+                    ])],
+                    children: vec![],
+                },
+                FbxBinNode {
+                    name: "PolygonVertexIndex".to_owned(),
+                    props: vec![fbx_bin_prop_i32_arr(&[0, 1, 2, -4])],
+                    children: vec![],
+                },
+                FbxBinNode {
+                    name: "LayerElementUV".to_owned(),
+                    props: vec![],
+                    children: vec![
+                        FbxBinNode {
+                            name: "MappingInformationType".to_owned(),
+                            props: vec![fbx_bin_prop_str("ByVertice")],
+                            children: vec![],
+                        },
+                        FbxBinNode {
+                            name: "UV".to_owned(),
+                            props: vec![fbx_bin_prop_f64_arr_zlib(&[
+                                0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0,
+                            ])],
+                            children: vec![],
+                        },
+                    ],
+                },
+            ],
+        };
+
+        let parent_model = FbxBinNode {
+            name: "Model".to_owned(),
+            props: vec![
+                fbx_bin_prop_i64(200),
+                fbx_bin_prop_str("Model::BuildingRoot\0\x01Model"),
+                fbx_bin_prop_str("Null"),
+            ],
+            children: vec![FbxBinNode {
+                name: "Properties70".to_owned(),
+                props: vec![],
+                children: vec![FbxBinNode {
+                    name: "P".to_owned(),
+                    props: vec![
+                        fbx_bin_prop_str("Lcl Translation"),
+                        fbx_bin_prop_str("Lcl Translation"),
+                        fbx_bin_prop_str(""),
+                        fbx_bin_prop_str("A"),
+                        fbx_bin_prop_f64(10.0),
+                        fbx_bin_prop_f64(2.0),
+                        fbx_bin_prop_f64(-3.0),
+                    ],
+                    children: vec![],
+                }],
+            }],
+        };
+
+        let child_model = FbxBinNode {
+            name: "Model".to_owned(),
+            props: vec![
+                fbx_bin_prop_i64(201),
+                fbx_bin_prop_str("Model::RoofPanel\0\x01Model"),
+                fbx_bin_prop_str("Mesh"),
+            ],
+            children: vec![FbxBinNode {
+                name: "Properties70".to_owned(),
+                props: vec![],
+                children: vec![
+                    FbxBinNode {
+                        name: "P".to_owned(),
+                        props: vec![
+                            fbx_bin_prop_str("Lcl Translation"),
+                            fbx_bin_prop_str("Lcl Translation"),
+                            fbx_bin_prop_str(""),
+                            fbx_bin_prop_str("A"),
+                            fbx_bin_prop_f64(0.0),
+                            fbx_bin_prop_f64(5.0),
+                            fbx_bin_prop_f64(0.0),
+                        ],
+                        children: vec![],
+                    },
+                    FbxBinNode {
+                        name: "P".to_owned(),
+                        props: vec![
+                            fbx_bin_prop_str("Lcl Scaling"),
+                            fbx_bin_prop_str("Lcl Scaling"),
+                            fbx_bin_prop_str(""),
+                            fbx_bin_prop_str("A"),
+                            fbx_bin_prop_f64(2.0),
+                            fbx_bin_prop_f64(2.0),
+                            fbx_bin_prop_f64(2.0),
+                        ],
+                        children: vec![],
+                    },
+                ],
+            }],
+        };
+
+        let mat = FbxBinNode {
+            name: "Material".to_owned(),
+            props: vec![
+                fbx_bin_prop_i64(300),
+                fbx_bin_prop_str("Material::CopperRoof\0\x01Material"),
+                fbx_bin_prop_str(""),
+            ],
+            children: vec![FbxBinNode {
+                name: "Properties70".to_owned(),
+                props: vec![],
+                children: vec![
+                    FbxBinNode {
+                        name: "P".to_owned(),
+                        props: vec![
+                            fbx_bin_prop_str("DiffuseColor"),
+                            fbx_bin_prop_str("Color"),
+                            fbx_bin_prop_str(""),
+                            fbx_bin_prop_str("A"),
+                            fbx_bin_prop_f64(0.8),
+                            fbx_bin_prop_f64(0.35),
+                            fbx_bin_prop_f64(0.15),
+                        ],
+                        children: vec![],
+                    },
+                    FbxBinNode {
+                        name: "P".to_owned(),
+                        props: vec![
+                            fbx_bin_prop_str("Opacity"),
+                            fbx_bin_prop_str("Number"),
+                            fbx_bin_prop_str(""),
+                            fbx_bin_prop_str("A"),
+                            fbx_bin_prop_f64(0.75),
+                        ],
+                        children: vec![],
+                    },
+                ],
+            }],
+        };
+
+        let objects = FbxBinNode {
+            name: "Objects".to_owned(),
+            props: vec![],
+            children: vec![geom, parent_model, child_model, mat],
+        };
+        let connections = FbxBinNode {
+            name: "Connections".to_owned(),
+            props: vec![],
+            children: vec![
+                FbxBinNode {
+                    name: "C".to_owned(),
+                    props: vec![
+                        fbx_bin_prop_str("OO"),
+                        fbx_bin_prop_i64(100),
+                        fbx_bin_prop_i64(201),
+                    ],
+                    children: vec![],
+                },
+                FbxBinNode {
+                    name: "C".to_owned(),
+                    props: vec![
+                        fbx_bin_prop_str("OO"),
+                        fbx_bin_prop_i64(300),
+                        fbx_bin_prop_i64(201),
+                    ],
+                    children: vec![],
+                },
+                FbxBinNode {
+                    name: "C".to_owned(),
+                    props: vec![
+                        fbx_bin_prop_str("OO"),
+                        fbx_bin_prop_i64(201),
+                        fbx_bin_prop_i64(200),
+                    ],
+                    children: vec![],
+                },
+            ],
+        };
+
+        let mut fbx = Vec::new();
+        fbx.extend_from_slice(b"Kaydara FBX Binary  \x00\x1a\x00");
+        fbx.extend_from_slice(&7400_u32.to_le_bytes());
+        encode_fbx_bin_node(&objects, &mut fbx);
+        encode_fbx_bin_node(&connections, &mut fbx);
+        fbx.extend_from_slice(&[0_u8; 13]);
+
+        let out = import_and_optimize_model(
+            "copper_hall.fbx",
+            fbx,
+            &HashMap::new(),
+            &ImportOptions::default(),
+        )
+        .expect("binary FBX 7400 with zlib must convert to valid GLB");
+
+        assert_eq!(out.format, OutputFormat::Glb);
+        assert_eq!(out.filename, "copper_hall.glb");
+        assert_eq!(out.manifest.source_format, "fbx");
+        assert_eq!(out.manifest.stats.optimized_triangles, 2);
+        assert_eq!(out.manifest.nodes.len(), 2);
+        let root_node = out
+            .manifest
+            .nodes
+            .iter()
+            .find(|n| n.name == "BuildingRoot")
+            .expect("BuildingRoot node");
+        let roof_node = out
+            .manifest
+            .nodes
+            .iter()
+            .find(|n| n.name == "RoofPanel")
+            .expect("RoofPanel node");
+        assert_eq!(roof_node.parent_index, Some(root_node.index));
+        assert!((root_node.position[0] - 10.0).abs() < 1e-3);
+        assert!((roof_node.scale[0] - 2.0).abs() < 1e-3);
+        assert_eq!(out.manifest.materials.len(), 1);
+        assert_eq!(out.manifest.materials[0].name, "CopperRoof");
+        assert!((out.manifest.materials[0].alpha - 0.75).abs() < 1e-3);
+
+        let parsed = Gltf::from_slice(&out.bytes).expect("output GLB must parse cleanly");
+        assert_eq!(parsed.meshes().count(), 1);
+        assert_eq!(parsed.materials().count(), 1);
+        let mat0 = parsed.materials().next().expect("material 0");
+        assert_eq!(mat0.alpha_mode(), gltf::material::AlphaMode::Blend);
+        let bcf = mat0.pbr_metallic_roughness().base_color_factor();
+        assert!((bcf[0] - 0.8).abs() < 1e-3);
+        assert!((bcf[1] - 0.35).abs() < 1e-3);
+        assert!((bcf[2] - 0.15).abs() < 1e-3);
+        assert!((bcf[3] - 0.75).abs() < 1e-3);
+    }
+
+    #[test]
+    fn converts_ascii_fbx_with_hierarchy_and_breaks_parent_cycles_safely() {
+        let ascii_fbx = b"; FBX 7.4.0 project file
+Objects:  {
+    Geometry: 1001, \"Geometry::Base\", \"Mesh\" {
+        Vertices: *9 {
+            a: 0,0,0, 1,0,0, 0,1,0
+        }
+        PolygonVertexIndex: *3 {
+            a: 0,1,-3
+        }
+    }
+    Model: 2001, \"Model::ParentA\", \"Mesh\" {
+        Properties70:  {
+            P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 3.0, 4.0, 5.0
+        }
+    }
+    Model: 2002, \"Model::ChildB\", \"Null\" {
+        Properties70:  {
+            P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\", 1.0, 0.0, 0.0
+        }
+    }
+    Material: 3001, \"Material::Steel\", \"\" {
+        Properties70:  {
+            P: \"DiffuseColor\", \"Color\", \"\", \"A\", 0.2, 0.4, 0.9
+        }
+    }
+}
+Connections:  {
+    C: \"OO\",1001,2001
+    C: \"OO\",3001,2001
+    C: \"OO\",2002,2001
+    C: \"OO\",2001,2002
+}
+";
+        let out = import_and_optimize_model(
+            "frame_ascii.fbx",
+            ascii_fbx.to_vec(),
+            &HashMap::new(),
+            &ImportOptions::default(),
+        )
+        .expect("ASCII FBX with cyclic Model connections must convert without hanging");
+
+        assert_eq!(out.format, OutputFormat::Glb);
+        assert_eq!(out.manifest.source_format, "fbx");
+        assert_eq!(out.manifest.stats.optimized_triangles, 1);
+        assert_eq!(out.manifest.materials.len(), 1);
+        assert_eq!(out.manifest.materials[0].name, "Steel");
+        // Cyclic parents must be broken so no node points into a cycle.
+        assert!(out.manifest.nodes.iter().all(|n| n.parent_index.is_none()));
+        assert!(Gltf::from_slice(&out.bytes).is_ok());
+    }
+
+    #[test]
+    fn ascii_fbx_layer_element_uv_and_index_to_direct_do_not_corrupt_uv_array() {
+        let ascii_fbx = br#"; FBX 7.4.0 project file
+Objects:  {
+    Geometry: 1001, "Geometry::TexturedQuad", "Mesh" {
+        Vertices: *12 {
+            a: 0,0,0, 2,0,0, 2,2,0, 0,2,0
+        }
+        PolygonVertexIndex: *4 {
+            a: 0,1,2,-4
+        }
+        LayerElementNormal: 0 {
+            MappingInformationType: "ByPolygon"
+            ReferenceInformationType: "Direct"
+            Normals: *3 {
+                a: 0,0,1
+            }
+        }
+        LayerElementUV: 0 {
+            MappingInformationType: "ByPolygonVertex"
+            ReferenceInformationType: "IndexToDirect"
+            UV: *8 {
+                a: 0.0,0.0, 1.0,0.0, 1.0,1.0, 0.0,1.0
+            }
+            UVIndex: *4 {
+                a: 0,1,2,3
+            }
+        }
+    }
+}
+"#;
+        let out = import_and_optimize_model(
+            "quad_uv.fbx",
+            ascii_fbx.to_vec(),
+            &HashMap::new(),
+            &ImportOptions::default(),
+        )
+        .expect("ASCII FBX with LayerElementUV + UVIndex must parse cleanly");
+        let glb = gltf::Glb::from_slice(&out.bytes).expect("valid GLB");
+        let parsed = Gltf::from_slice(&out.bytes).expect("valid glTF");
+        let bin = glb.bin.as_deref().expect("GLB bin chunk");
+        let prim = parsed
+            .meshes()
+            .next()
+            .expect("mesh")
+            .primitives()
+            .next()
+            .expect("primitive");
+        let reader = prim.reader(|_| Some(bin));
+        let uvs: Vec<[f32; 2]> = reader
+            .read_tex_coords(0)
+            .expect("TEXCOORD_0 must exist")
+            .into_f32()
+            .collect();
+        assert_eq!(uvs.len(), 4);
+        // Ensure UVs stay within [0, 1] and were NOT polluted by UVIndex integers (2.0, 3.0)
+        for uv in &uvs {
+            assert!(
+                uv[0] >= -1e-4 && uv[0] <= 1.0 + 1e-4 && uv[1] >= -1e-4 && uv[1] <= 1.0 + 1e-4,
+                "UV out of expected [0,1] range (LayerElementUV parse bug?): {uv:?}"
+            );
+        }
+        // FBX V is flipped (1 - v), so (0,0) -> (0,1), (1,0) -> (1,1), (1,1) -> (1,0), (0,1) -> (0,0)
+        assert!((uvs[0][0] - 0.0).abs() < 1e-4 && (uvs[0][1] - 1.0).abs() < 1e-4);
+        assert!((uvs[2][0] - 1.0).abs() < 1e-4 && (uvs[2][1] - 0.0).abs() < 1e-4);
+
+        let normals: Vec<[f32; 3]> = reader
+            .read_normals()
+            .expect("NORMAL must exist")
+            .collect();
+        assert_eq!(normals.len(), 4);
+        for n in &normals {
+            assert!((n[2] - 1.0).abs() < 1e-4, "ByPolygon normal must be +Z, got {n:?}");
+        }
     }
 }

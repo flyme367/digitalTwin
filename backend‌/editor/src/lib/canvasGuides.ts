@@ -128,16 +128,37 @@ export type SmartGuideOptions = {
   boardSizePx?: { widthPx?: number; heightPx?: number }
   mode?: "move" | "resize"
   activeEdges?: readonly SmartResizeEdge[]
+  draggedRotationDeg?: number
 }
 
 export type SmartGuideResult = {
   guides: SmartGuideSegment[]
   distanceLines: SmartDistanceLine[]
   snappedCenter: Vector
+  snappedSize?: Vector
   snappedX: boolean
   snappedY: boolean
   label: string
   rectPx: { x: number; y: number; w: number; h: number }
+}
+
+function rotatedAabbPx(
+  center: Vector,
+  size: Vector,
+  rotationDeg: number | undefined,
+  ppuX: number,
+  ppuY: number,
+): { x: number; y: number; w: number; h: number } {
+  const rawW = Math.max(1, size[0] * ppuX)
+  const rawH = Math.max(1, size[2] * ppuY)
+  const rad = ((rotationDeg ?? 0) * Math.PI) / 180
+  const cos = Math.abs(Math.cos(rad))
+  const sin = Math.abs(Math.sin(rad))
+  const w = Math.max(1, rawW * cos + rawH * sin)
+  const h = Math.max(1, rawW * sin + rawH * cos)
+  const cx = (center[0] + boardWidth / 2) * ppuX
+  const cy = (center[2] + boardHeight / 2) * ppuY
+  return { x: cx - w * 0.5, y: cy - h * 0.5, w, h }
 }
 
 type TargetSegment = { pos: number; start: number; end: number }
@@ -297,7 +318,7 @@ function solveAxisSmartGuides(
 export function computeSmartAlignmentGuides(
   draggedCenter: Vector,
   draggedSize: Vector,
-  others: readonly { center: Vector; size: Vector }[],
+  others: readonly { center: Vector; size: Vector; rotation?: number }[],
   thresholdPx: number,
   options: SmartGuideOptions = {}
 ): SmartGuideResult {
@@ -307,17 +328,21 @@ export function computeSmartAlignmentGuides(
   const ppuY = heightPx / boardHeight
   const mode = options.mode ?? "move"
 
-  const rawW = Math.max(1, draggedSize[0] * ppuX)
-  const rawH = Math.max(1, draggedSize[2] * ppuY)
-  const rawX = (draggedCenter[0] + boardWidth / 2 - draggedSize[0] / 2) * ppuX
-  const rawY = (draggedCenter[2] + boardHeight / 2 - draggedSize[2] / 2) * ppuY
+  const draggedRect = rotatedAabbPx(
+    draggedCenter,
+    draggedSize,
+    mode === "move" ? options.draggedRotationDeg : 0,
+    ppuX,
+    ppuY,
+  )
+  const rawW = draggedRect.w
+  const rawH = draggedRect.h
+  const rawX = draggedRect.x
+  const rawY = draggedRect.y
 
-  const siblingRects = others.map((other) => ({
-    x: (other.center[0] + boardWidth / 2 - other.size[0] / 2) * ppuX,
-    y: (other.center[2] + boardHeight / 2 - other.size[2] / 2) * ppuY,
-    w: other.size[0] * ppuX,
-    h: other.size[2] * ppuY,
-  }))
+  const siblingRects = others.map((other) =>
+    rotatedAabbPx(other.center, other.size, other.rotation, ppuX, ppuY),
+  )
 
   const xTargets: TargetSegment[] = [
     { pos: 0, start: 0, end: heightPx },
@@ -352,35 +377,70 @@ export function computeSmartAlignmentGuides(
 
   let nextX = rawX
   let nextY = rawY
+  let nextW = Math.max(1, Math.round(rawW))
+  let nextH = Math.max(1, Math.round(rawH))
   let snappedX = false
   let snappedY = false
+  const activeEdges = options.activeEdges
+
   if (mode === "move") {
+    // Evaluate equal-spacing and edge alignment independently against raw coordinates so total
+    // snap delta never exceeds a single `thresholdPx` (`DEF-BOARD-03`).
     const eqDx = equalSpacingSnapAxis(rawX, rawW, rawY + rawH * 0.5, siblingRects, thresholdPx, true)
     const eqDy = equalSpacingSnapAxis(rawY, rawH, rawX + rawW * 0.5, siblingRects, thresholdPx, false)
-    const afterEqX = rawX + (eqDx ?? 0)
-    const afterEqY = rawY + (eqDy ?? 0)
-    const alignDx = closestTargetSnap([afterEqX, afterEqX + rawW * 0.5, afterEqX + rawW], xTargets, thresholdPx)
-    const alignDy = closestTargetSnap([afterEqY, afterEqY + rawH * 0.5, afterEqY + rawH], yTargets, thresholdPx)
-    snappedX = eqDx !== null || alignDx !== null
-    snappedY = eqDy !== null || alignDy !== null
-    const candidateX = afterEqX + (alignDx ?? 0)
-    const candidateY = afterEqY + (alignDy ?? 0)
-    nextX =
-      rawW < widthPx
-        ? Math.round(Math.min(Math.max(candidateX, 0), Math.max(0, widthPx - rawW)))
-        : Math.round(candidateX)
-    nextY =
-      rawH < heightPx
-        ? Math.round(Math.min(Math.max(candidateY, 0), Math.max(0, heightPx - rawH)))
-        : Math.round(candidateY)
+    const alignDx = closestTargetSnap([rawX, rawX + rawW * 0.5, rawX + rawW], xTargets, thresholdPx)
+    const alignDy = closestTargetSnap([rawY, rawY + rawH * 0.5, rawY + rawH], yTargets, thresholdPx)
+    const pickBest = (a: number | null, b: number | null): number | null => {
+      if (a === null) return b
+      if (b === null) return a
+      return Math.abs(b) <= Math.abs(a) ? b : a
+    }
+    const chosenDx = pickBest(eqDx, alignDx)
+    const chosenDy = pickBest(eqDy, alignDy)
+    snappedX = chosenDx !== null
+    snappedY = chosenDy !== null
+    // Preserve true off-canvas coordinates without distorting HUD values (`DEF-BOARD-03`).
+    nextX = Math.round(rawX + (chosenDx ?? 0))
+    nextY = Math.round(rawY + (chosenDy ?? 0))
   } else {
-    nextX = Math.round(rawX)
-    nextY = Math.round(rawY)
+    // Resize snapping on active edges (`DEF-BOARD-03`)
+    let left = rawX
+    let right = rawX + rawW
+    let top = rawY
+    let bottom = rawY + rawH
+    if (activeEdges?.includes("left")) {
+      const dx = closestTargetSnap([left], xTargets, thresholdPx)
+      if (dx !== null && right - (left + dx) >= 1) {
+        left += dx
+        snappedX = true
+      }
+    }
+    if (activeEdges?.includes("right")) {
+      const dx = closestTargetSnap([right], xTargets, thresholdPx)
+      if (dx !== null && right + dx - left >= 1) {
+        right += dx
+        snappedX = true
+      }
+    }
+    if (activeEdges?.includes("top")) {
+      const dy = closestTargetSnap([top], yTargets, thresholdPx)
+      if (dy !== null && bottom - (top + dy) >= 1) {
+        top += dy
+        snappedY = true
+      }
+    }
+    if (activeEdges?.includes("bottom")) {
+      const dy = closestTargetSnap([bottom], yTargets, thresholdPx)
+      if (dy !== null && bottom + dy - top >= 1) {
+        bottom += dy
+        snappedY = true
+      }
+    }
+    nextX = Math.round(left)
+    nextY = Math.round(top)
+    nextW = Math.max(1, Math.round(right - left))
+    nextH = Math.max(1, Math.round(bottom - top))
   }
-
-  const nextW = Math.max(1, Math.round(rawW))
-  const nextH = Math.max(1, Math.round(rawH))
-  const activeEdges = options.activeEdges
 
   const activeXEdges: TargetSegment[] =
     mode === "resize" && activeEdges
@@ -416,11 +476,20 @@ export function computeSmartAlignmentGuides(
     draggedCenter[1],
     snappedY ? (nextY + nextH * 0.5) / ppuY - boardHeight / 2 : draggedCenter[2],
   ]
+  const snappedSize: Vector | undefined =
+    mode === "resize" && (snappedX || snappedY)
+      ? [
+          snappedX ? Math.max(1e-3, nextW / ppuX) : draggedSize[0],
+          draggedSize[1],
+          snappedY ? Math.max(1e-3, nextH / ppuY) : draggedSize[2],
+        ]
+      : undefined
 
   return {
     guides: [...xSolved.guides, ...ySolved.guides],
     distanceLines,
     snappedCenter,
+    ...(snappedSize ? { snappedSize } : {}),
     snappedX,
     snappedY,
     label: mode === "resize" ? `W:${nextW},H:${nextH}` : `X:${nextX},Y:${nextY}`,

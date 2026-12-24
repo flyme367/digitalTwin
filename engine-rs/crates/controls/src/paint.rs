@@ -98,10 +98,16 @@ impl View<'_> {
                 vec2(self.rect.width(), height),
             );
             if active && i == self.control.active {
+                let row_r = r.shrink(self.scale);
                 self.painter.rect_filled(
-                    r.shrink(self.scale),
+                    row_r,
                     2.0 * self.scale,
                     self.accent.gamma_multiply(0.35),
+                );
+                self.painter.rect_filled(
+                    Rect::from_min_size(row_r.min, vec2((3.0 * self.scale).max(1.5), row_r.height())),
+                    0.0,
+                    self.accent,
                 );
             }
             let indent = if indented {
@@ -130,6 +136,15 @@ impl View<'_> {
             if i == self.control.active {
                 self.painter
                     .rect_filled(r, 3.0 * self.scale, self.accent.gamma_multiply(0.75));
+                let bar_h = (2.5 * self.scale).max(1.5);
+                self.painter.rect_filled(
+                    Rect::from_min_size(
+                        pos2(r.left() + 4.0 * self.scale, r.bottom() - bar_h),
+                        vec2((r.width() - 8.0 * self.scale).max(2.0), bar_h),
+                    ),
+                    bar_h * 0.5,
+                    self.fg.gamma_multiply(0.9),
+                );
             }
             self.text(
                 r.center(),
@@ -270,10 +285,26 @@ pub fn draw_styled(
             );
         }
         K::Button => {
-            v.panel(
-                rect,
-                style.and_then(|value| value.background).unwrap_or(v.accent),
-            );
+            let base_fill = style.and_then(|value| value.background).unwrap_or(v.accent);
+            let fill = if control.checked && base_fill.a() > 0 {
+                Color32::from_rgba_unmultiplied(
+                    base_fill.r().saturating_add(24),
+                    base_fill.g().saturating_add(24),
+                    base_fill.b().saturating_add(24),
+                    base_fill.a(),
+                )
+            } else {
+                base_fill
+            };
+            v.panel(rect, fill);
+            if control.checked {
+                v.painter.rect_stroke(
+                    rect.shrink(scale * 0.5),
+                    v.corner,
+                    Stroke::new((1.5 * scale).max(1.0), v.fg.gamma_multiply(0.85)),
+                    StrokeKind::Inside,
+                );
+            }
             v.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -368,7 +399,8 @@ pub fn draw_styled(
                 v.fg,
             );
             let ratio = if control.max > control.min {
-                ((control.number - control.min) / (control.max - control.min)) as f32
+                ((control.number - control.min) / (control.max - control.min))
+                    .clamp(0.0, 1.0) as f32
             } else {
                 0.0
             };
@@ -404,18 +436,53 @@ pub fn draw_styled(
                 1.0,
                 v.fg,
             );
+            let display_val = if control.unit.is_empty()
+                || control.unit.contains(':')
+                || control.value.ends_with(&control.unit)
+            {
+                control.value.clone()
+            } else {
+                format!("{}{}", control.value, control.unit)
+            };
             v.text(
                 pos2(rect.left() + pad, rect.top() + rect.height() * 0.65),
                 Align2::LEFT_CENTER,
-                format!("{}{}", control.value, control.unit),
-                1.8,
+                display_val,
+                1.6,
                 v.fg,
             );
-            v.painter.circle_filled(
-                pos2(rect.right() - rect.width() * 0.2, rect.center().y),
-                rect.height() * 0.14,
-                v.accent,
-            );
+            // Vector sun + cloud weather badge instead of a plain circle.
+            let icon_center = pos2(rect.right() - rect.width() * 0.18, rect.center().y);
+            let sun_r = (rect.height() * 0.14).clamp(4.0, 22.0 * scale);
+            let unit_lower = control.unit.to_ascii_lowercase();
+            let sun_col = Color32::from_rgb(251, 191, 36);
+            if unit_lower.contains("rain") || unit_lower.contains("storm") || unit_lower.contains("thunder") {
+                let cloud_col = Color32::from_rgba_unmultiplied(203, 213, 225, 235);
+                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.4, -sun_r * 0.1), sun_r * 0.65, cloud_col);
+                v.painter.circle_filled(icon_center + vec2(sun_r * 0.3, -sun_r * 0.15), sun_r * 0.75, cloud_col);
+                for dx in [-0.45_f32, 0.0, 0.45] {
+                    let top = icon_center + vec2(dx * sun_r, sun_r * 0.45);
+                    v.painter.line_segment(
+                        [top, top + vec2(-sun_r * 0.15, sun_r * 0.45)],
+                        Stroke::new((1.5 * scale).max(1.0), v.accent),
+                    );
+                }
+            } else if unit_lower.contains("cloud") || unit_lower.contains("overcast") {
+                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.35, -sun_r * 0.35), sun_r * 0.62, sun_col);
+                let cloud_col = Color32::from_rgba_unmultiplied(226, 232, 240, 238);
+                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.25, sun_r * 0.2), sun_r * 0.6, cloud_col);
+                v.painter.circle_filled(icon_center + vec2(sun_r * 0.35, sun_r * 0.18), sun_r * 0.72, cloud_col);
+            } else {
+                v.painter.circle_filled(icon_center, sun_r * 0.78, sun_col);
+                for step in 0..8 {
+                    let ang = (step as f32) * std::f32::consts::FRAC_PI_4;
+                    let dir = vec2(ang.cos(), ang.sin());
+                    v.painter.line_segment(
+                        [icon_center + dir * (sun_r * 0.98), icon_center + dir * (sun_r * 1.32)],
+                        Stroke::new((1.5 * scale).max(1.0), sun_col),
+                    );
+                }
+            }
         }
         K::Clock | K::Timer => {
             v.panel(rect, bg);
@@ -613,7 +680,8 @@ pub fn draw_styled(
         }
         K::Slider | K::TimeProgress => {
             let ratio = if control.max > control.min {
-                ((control.number - control.min) / (control.max - control.min)) as f32
+                ((control.number - control.min) / (control.max - control.min))
+                    .clamp(0.0, 1.0) as f32
             } else {
                 0.0
             };
@@ -812,5 +880,59 @@ mod tests {
         assert_eq!(rects[0].fill, Color32::TRANSPARENT);
         assert_eq!(rects[0].stroke.width, 2.0);
         assert_eq!(rects[0].stroke.color, border_color);
+    }
+
+    #[test]
+    fn progress_clamps_ratio_within_bounds_and_weather_skips_internal_colon_unit() {
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(240.0, 80.0));
+        let mut prog = sample_button();
+        prog.kind = ControlKind::Progress;
+        prog.min = 0.0;
+        prog.max = 100.0;
+        prog.number = 180.0;
+
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter = ctx.layer_painter(LayerId::background());
+        super::draw_with_painter(&painter, &prog, rect);
+        let mut frame = ctx.end_pass();
+        frame.textures_delta.clear();
+        for s in &frame.shapes {
+            if let Shape::Rect(r) = &s.shape {
+                assert!(
+                    r.rect.right() <= rect.right() + 0.5,
+                    "clamped progress fill must never overflow control rect"
+                );
+            }
+        }
+
+        let mut weather = sample_button();
+        weather.kind = ControlKind::Weather;
+        weather.label = "宁波市".to_owned();
+        weather.value = "⛅ 多云 17~25℃".to_owned();
+        weather.unit = "cloudy:cloudy".to_owned();
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
+        let painter2 = ctx.layer_painter(LayerId::background());
+        super::draw_with_painter(&painter2, &weather, rect);
+        let mut frame2 = ctx.end_pass();
+        frame2.textures_delta.clear();
+        let rendered_texts: Vec<String> = frame2
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            rendered_texts.iter().all(|t| !t.contains("cloudy:cloudy")),
+            "weather painter must not append internal condKey:iconKey unit metadata: {rendered_texts:?}"
+        );
     }
 }

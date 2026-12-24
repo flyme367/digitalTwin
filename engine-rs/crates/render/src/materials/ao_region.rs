@@ -1,8 +1,9 @@
 //! Per-fragment and CPU-fallback Ambient Occlusion (`AoRegion`) bounding volumes (`F13.3`).
 
-use std::collections::HashMap;
-
-use bevy::prelude::*;
+use bevy::{
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+};
 use digitaltwin_scene::{TwinMaterialDef, TwinMaterialKind, TwinPropValue, TwinSceneNode};
 
 /// Maximum number of `AoRegion` bounding volumes packed into a single GPU uniform array.
@@ -287,7 +288,7 @@ impl AoRegionRegistry {
             }
         }
 
-        let mut seen_mat_ids = std::collections::HashSet::new();
+        let mut seen_mat_ids = HashSet::new();
         let mut volumes = Vec::new();
         for mat in materials {
             if let Some(mut vol) = AoRegionVolume::from_def(mat) {

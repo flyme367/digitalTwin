@@ -411,7 +411,11 @@ export function normalizeMaxDccMaterialDef(
   const rawPbr = (mat.pbr ?? {}) as TwinPbrMaterialConfig & {
     glossiness?: number
     vrayGlossiness?: number
+    coronaGlossiness?: number
+    reflectionGlossiness?: number
     specularLevel?: number
+    metalness?: number
+    opacity?: number
   }
   let changed = false
   const nextPbr: TwinPbrMaterialConfig = { ...mat.pbr }
@@ -427,7 +431,12 @@ export function normalizeMaxDccMaterialDef(
       ? rawPbr.glossiness
       : typeof rawPbr.vrayGlossiness === "number" && Number.isFinite(rawPbr.vrayGlossiness)
         ? rawPbr.vrayGlossiness
-        : undefined
+        : typeof rawPbr.coronaGlossiness === "number" && Number.isFinite(rawPbr.coronaGlossiness)
+          ? rawPbr.coronaGlossiness
+          : typeof rawPbr.reflectionGlossiness === "number" &&
+              Number.isFinite(rawPbr.reflectionGlossiness)
+            ? rawPbr.reflectionGlossiness
+            : undefined
   if (gloss !== undefined) {
     const normalizedGloss = gloss > 1 ? Math.min(100, gloss) / 100 : Math.max(0, Math.min(1, gloss))
     nextPbr.roughness = Number((1 - normalizedGloss).toFixed(3))
@@ -440,6 +449,25 @@ export function normalizeMaxDccMaterialDef(
   ) {
     nextPbr.roughness = 0.55
     changed = true
+  }
+
+  if (typeof rawPbr.metalness === "number" && Number.isFinite(rawPbr.metalness)) {
+    const normMetal =
+      rawPbr.metalness > 1 ? Math.min(100, rawPbr.metalness) / 100 : Math.max(0, Math.min(1, rawPbr.metalness))
+    nextPbr.metallic = Number(normMetal.toFixed(3))
+    changed = true
+  }
+
+  if (typeof rawPbr.opacity === "number" && Number.isFinite(rawPbr.opacity)) {
+    const normAlpha =
+      rawPbr.opacity > 1 ? Math.min(100, rawPbr.opacity) / 100 : Math.max(0, Math.min(1, rawPbr.opacity))
+    if (nextPbr.alpha !== normAlpha) {
+      nextPbr.alpha = Number(normAlpha.toFixed(3))
+      if (normAlpha < 0.99 && nextPbr.transparencyMode !== "alphaBlend") {
+        nextPbr.transparencyMode = "alphaBlend"
+      }
+      changed = true
+    }
   }
 
   if (typeof rawPbr.specularLevel === "number" && Number.isFinite(rawPbr.specularLevel)) {
@@ -587,6 +615,94 @@ export function convertMaxOrDccMaterialsToStandardPbr<T extends TwinSceneDocumen
     normalizedMaterialCount,
     groundDoubleSidedFixedCount,
   }
+}
+
+/**
+ * Generates a standalone 3ds Max MaxScript (`.ms`) helper (`DEF-TWIN-13`) that converts
+ * V-Ray (`VRayMtl`), Corona (`CoronaMtl` / `CoronaPhysicalMtl`), and legacy `Standardmaterial`
+ * scene materials (including `Multimaterial` sub-materials) into Autodesk `PhysicalMaterial`
+ * PBR materials ready for glTF/GLB export into WhaleTwin.
+ */
+export function generateMaxToPbrMaxScript(): string {
+  return [
+    "-- ============================================================================",
+    "-- WhaleTwin / ShanHaiBi 3ds Max V-Ray / Corona / Standard -> PhysicalMaterial PBR",
+    "-- Usage in 3ds Max: Scripting -> Run Script... -> select this .ms file,",
+    "-- then export to .glb/.gltf (or .fbx) and import into WhaleTwin.",
+    "-- ============================================================================",
+    "(",
+    "  local convertedCount = 0",
+    "",
+    "  fn clamp01 v = (if v < 0.0 then 0.0 else if v > 1.0 then 1.0 else v)",
+    "",
+    "  fn convertSingleMtl src = (",
+    "    if src == undefined do return src",
+    "    local cls = classOf src",
+    "    if cls == PhysicalMaterial do return src",
+    "    if cls == Multimaterial do (",
+    "      for i = 1 to src.materialList.count do (",
+    "        src.materialList[i] = convertSingleMtl src.materialList[i]",
+    "      )",
+    "      return src",
+    "    )",
+    "",
+    "    local pbr = PhysicalMaterial()",
+    "    pbr.name = src.name",
+    "    pbr.roughness_inv = false",
+    "",
+    "    local clsName = (cls as string)",
+    "    if clsName == \"VRayMtl\" then (",
+    "      pbr.base_color = src.Diffuse",
+    "      if src.texmap_diffuse != undefined do pbr.base_color_map = src.texmap_diffuse",
+    "      if isProperty src #reflection_glossiness do pbr.roughness = clamp01 (1.0 - src.reflection_glossiness)",
+    "      if isProperty src #reflection_metalness do pbr.metalness = clamp01 src.reflection_metalness",
+    "      if isProperty src #refraction_ior do pbr.ior = amax 1.0 (amin 3.0 src.refraction_ior)",
+    "      if isProperty src #texmap_bump and src.texmap_bump != undefined do pbr.bump_map = src.texmap_bump",
+    "      if isProperty src #texmap_opacity and src.texmap_opacity != undefined do pbr.cutout_map = src.texmap_opacity",
+    "      if isProperty src #selfIllumination do (",
+    "        pbr.emit_color = src.selfIllumination",
+    "        if isProperty src #selfIllumination_multiplier do pbr.emission = amax 0.0 src.selfIllumination_multiplier",
+    "      )",
+    "      convertedCount += 1",
+    "      return pbr",
+    "    ) else if (clsName == \"CoronaMtl\" or clsName == \"CoronaLegacyMtl\" or clsName == \"CoronaPhysicalMtl\") then (",
+    "      if isProperty src #colorDiffuse do pbr.base_color = src.colorDiffuse",
+    "      if isProperty src #baseColor do pbr.base_color = src.baseColor",
+    "      if isProperty src #texmapDiffuse and src.texmapDiffuse != undefined do pbr.base_color_map = src.texmapDiffuse",
+    "      if isProperty src #baseTexmap and src.baseTexmap != undefined do pbr.base_color_map = src.baseTexmap",
+    "      if isProperty src #reflectGlossiness do pbr.roughness = clamp01 (1.0 - src.reflectGlossiness)",
+    "      if isProperty src #baseRoughness do pbr.roughness = clamp01 src.baseRoughness",
+    "      if isProperty src #metalnessMode do pbr.metalness = (if src.metalnessMode == 1 then 1.0 else 0.0)",
+    "      if isProperty src #ior do pbr.ior = amax 1.0 (amin 3.0 src.ior)",
+    "      if isProperty src #texmapBump and src.texmapBump != undefined do pbr.bump_map = src.texmapBump",
+    "      if isProperty src #baseBumpTexmap and src.baseBumpTexmap != undefined do pbr.bump_map = src.baseBumpTexmap",
+    "      if isProperty src #texmapOpacity and src.texmapOpacity != undefined do pbr.cutout_map = src.texmapOpacity",
+    "      convertedCount += 1",
+    "      return pbr",
+    "    ) else if cls == Standardmaterial then (",
+    "      pbr.base_color = src.diffuse",
+    "      if src.diffuseMap != undefined do pbr.base_color_map = src.diffuseMap",
+    "      pbr.roughness = clamp01 (1.0 - (src.glossiness / 100.0))",
+    "      pbr.metalness = 0.0",
+    "      pbr.ior = 1.5",
+    "      if src.bumpMap != undefined do pbr.bump_map = src.bumpMap",
+    "      if src.opacityMap != undefined do pbr.cutout_map = src.opacityMap",
+    "      if src.opacity < 99.0 do pbr.transparency = clamp01 (1.0 - (src.opacity / 100.0))",
+    "      convertedCount += 1",
+    "      return pbr",
+    "    )",
+    "    src",
+    "  )",
+    "",
+    "  for obj in objects do (",
+    "    if obj.material != undefined do (",
+    "      obj.material = convertSingleMtl obj.material",
+    "    )",
+    "  )",
+    "  format \"[WhaleTwin] Converted % material(s) to PhysicalMaterial PBR.\\n\" convertedCount",
+    "  messageBox (\"已完成 MAX -> PhysicalMaterial PBR 材质转换，共转换 \" + (convertedCount as string) + \" 个材质。\\n请导出为 .glb / .gltf 后导入鲸孪生。\") title:\"WhaleTwin MAX转材质\"",
+    ")",
+  ].join("\n")
 }
 
 export interface DuplicateInstanceBatchResult<T extends TwinSceneDocument> {

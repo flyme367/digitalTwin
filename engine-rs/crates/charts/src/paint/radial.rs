@@ -781,6 +781,10 @@ pub fn slices(view: &mut View<'_>, interaction: &mut Interaction) {
     } else if hollow {
         if layout == L::RoseDonut && s.pie_inner_radius_px > 0.0 {
             (s.pie_inner_radius_px * view.scale).min(radius)
+        } else if s.inner_radius > 0.001 {
+            radius * s.inner_radius
+        } else if s.pie_ring_ratio.is_finite() && s.pie_ring_ratio < 99.9 {
+            radius * ((100.0 - s.pie_ring_ratio.clamp(5.0, 100.0)) * 0.01)
         } else {
             radius * s.inner_radius
         }
@@ -2638,11 +2642,13 @@ pub fn pizza(view: &mut View<'_>, seed: u64) {
                 at,
                 align,
                 &row.label,
-                style::label_font(&view.painter, size, s.pizza_label_font),
-                style::color_or(s.pizza_label_color, view.theme_ink()),
-                0.0,
-                decorations,
-                view.scale,
+                style::DecoratedTextStyle {
+                    font: style::label_font(&view.painter, size, s.pizza_label_font),
+                    ink: style::color_or(s.pizza_label_color, view.theme_ink()),
+                    angle: 0.0,
+                    decorations,
+                    scale: view.scale,
+                },
             );
         }
         let at = polar(center, dot_radius, dot_angle, 1.0);
