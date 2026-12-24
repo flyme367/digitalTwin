@@ -402,13 +402,13 @@ mod tests {
     use crate::registry::NodeVisualRegistry;
     use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
     use bevy::camera::visibility::RenderLayers;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use digitaltwin_scene::{
         TwinAlphaBlendMode, TwinEasingKind, TwinEmitterShape, TwinLayerSelectAnimMode,
         TwinNodeKind, TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument,
         TwinSceneNode,
     };
-    use bevy::platform::collections::HashMap;
 
     #[test]
     fn fx_plugin_builds_headless_and_handles_all_seven_node_kinds() {

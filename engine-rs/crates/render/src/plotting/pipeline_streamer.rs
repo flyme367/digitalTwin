@@ -340,13 +340,10 @@ pub fn spawn_pipeline_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
     let rough_metal_tex = clean_rough_metal_url
         .as_deref()
         .and_then(|u| ctx.binary_hub.and_then(|h| h.resolve_image(u, true)));
-    let has_requested_tex = clean_base_url.is_some()
-        || clean_emissive_url.is_some()
-        || clean_alpha_url.is_some();
-    let use_procedural_fallback = !has_requested_tex
-        && base_tex.is_none()
-        && emissive_tex.is_none()
-        && alpha_tex.is_none();
+    let has_requested_tex =
+        clean_base_url.is_some() || clean_emissive_url.is_some() || clean_alpha_url.is_some();
+    let use_procedural_fallback =
+        !has_requested_tex && base_tex.is_none() && emissive_tex.is_none() && alpha_tex.is_none();
 
     let mut repeat_textures = Vec::new();
     for h in [&base_tex, &alpha_tex, &emissive_tex, &rough_metal_tex]

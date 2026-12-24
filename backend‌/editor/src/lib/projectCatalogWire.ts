@@ -48,7 +48,7 @@ function decodeEmbeddedDtpj(bytes: ArrayBuffer) {
 
 async function ensurePublishedProjectDecoder(): Promise<void> {
   if (!getPublishedProjectDecoder()) {
-    await import("@/lib/publishedProject")
+    await import("@/lib/publishedProjectDecoder")
   }
 }
 

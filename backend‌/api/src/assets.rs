@@ -42,7 +42,9 @@ pub(crate) fn extract_owner_scope(headers: &HeaderMap) -> Result<String, ApiErro
     };
     let text = raw
         .to_str()
-        .map_err(|_| ApiError::Invalid("工作空间标识格式无效（仅支持 1-64 位字母、数字、下划线或短横线）"))?
+        .map_err(|_| {
+            ApiError::Invalid("工作空间标识格式无效（仅支持 1-64 位字母、数字、下划线或短横线）")
+        })?
         .trim();
     if text.is_empty() {
         return Ok(DEFAULT_OWNER_SCOPE.to_owned());
@@ -932,14 +934,7 @@ pub(crate) async fn update_template(
     .await?;
     let max_version = u32::try_from(max_version_raw).unwrap_or(u32::MAX);
     let base_version = if max_version == 0 {
-        insert_template_version(
-            &mut transaction,
-            &record,
-            1,
-            Some("历史基线版本"),
-            None,
-        )
-        .await?;
+        insert_template_version(&mut transaction, &record, 1, Some("历史基线版本"), None).await?;
         1_u32
     } else {
         max_version
@@ -1075,8 +1070,13 @@ pub(crate) async fn update_folder(
     let record = load_folder(&mut transaction, &id, &owner_scope).await?;
     let next_parent = match parent_dest {
         Some(dest) => {
-            validate_asset_folder(&mut transaction, dest.as_deref(), Some(&record.id), &owner_scope)
-                .await?;
+            validate_asset_folder(
+                &mut transaction,
+                dest.as_deref(),
+                Some(&record.id),
+                &owner_scope,
+            )
+            .await?;
             dest
         }
         None => record.parent_id,
@@ -1350,9 +1350,8 @@ pub(crate) async fn purge_folder(
         sep.push_unseparated(")");
         ver_query.build().execute(&mut *transaction).await?;
 
-        let mut tpl_query = QueryBuilder::<MySql>::new(
-            "DELETE FROM asset_templates WHERE owner_scope = ",
-        );
+        let mut tpl_query =
+            QueryBuilder::<MySql>::new("DELETE FROM asset_templates WHERE owner_scope = ");
         tpl_query.push_bind(&owner_scope);
         tpl_query.push(" AND folder_id IN (");
         let mut sep = tpl_query.separated(", ");
@@ -1362,9 +1361,8 @@ pub(crate) async fn purge_folder(
         sep.push_unseparated(")");
         tpl_query.build().execute(&mut *transaction).await?;
 
-        let mut fld_query = QueryBuilder::<MySql>::new(
-            "DELETE FROM asset_folders WHERE owner_scope = ",
-        );
+        let mut fld_query =
+            QueryBuilder::<MySql>::new("DELETE FROM asset_folders WHERE owner_scope = ");
         fld_query.push_bind(&owner_scope);
         fld_query.push(" AND id IN (");
         let mut sep = fld_query.separated(", ");
@@ -1389,8 +1387,9 @@ pub(crate) async fn empty_trash(
         if !scene::is_dtpc_buffer(&body) {
             return Err(ApiError::Invalid("请求体不是有效的 DTPC FlatBuffers"));
         }
-        let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
-            .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
+        let env =
+            root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+                .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
         if env.kind() != CatalogMessageKind::AssetTrashActionReq {
             return Err(ApiError::Invalid("DTPC 消息类型必须为 AssetTrashActionReq"));
         }
@@ -1411,18 +1410,14 @@ pub(crate) async fn empty_trash(
     .bind(&owner_scope)
     .execute(&mut *transaction)
     .await?;
-    sqlx::query(
-        "DELETE FROM asset_templates WHERE deleted_at IS NOT NULL AND owner_scope = ?",
-    )
-    .bind(&owner_scope)
-    .execute(&mut *transaction)
-    .await?;
-    sqlx::query(
-        "DELETE FROM asset_folders WHERE deleted_at IS NOT NULL AND owner_scope = ?",
-    )
-    .bind(&owner_scope)
-    .execute(&mut *transaction)
-    .await?;
+    sqlx::query("DELETE FROM asset_templates WHERE deleted_at IS NOT NULL AND owner_scope = ?")
+        .bind(&owner_scope)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("DELETE FROM asset_folders WHERE deleted_at IS NOT NULL AND owner_scope = ?")
+        .bind(&owner_scope)
+        .execute(&mut *transaction)
+        .await?;
     transaction.commit().await?;
     Ok(scene::fb_response(encode_ok_dtpc()))
 }
@@ -2213,7 +2208,10 @@ mod tests {
         );
 
         let mut ok_headers = HeaderMap::new();
-        ok_headers.insert(WORKSPACE_SCOPE_HEADER, HeaderValue::from_static("team-42_prod"));
+        ok_headers.insert(
+            WORKSPACE_SCOPE_HEADER,
+            HeaderValue::from_static("team-42_prod"),
+        );
         assert_eq!(
             extract_owner_scope(&ok_headers).expect("valid scope"),
             "team-42_prod"

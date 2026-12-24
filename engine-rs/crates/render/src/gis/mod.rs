@@ -138,13 +138,7 @@ impl GisMapFilter {
         let s = self.sanitized();
         format!(
             "gf{:.1}_{:.1}_{:.1}_{:.1}_{:.1}_{:.1}_{:.1}",
-            s.grayscale,
-            s.invert,
-            s.sepia,
-            s.hue_rotate,
-            s.saturate,
-            s.brightness,
-            s.contrast,
+            s.grayscale, s.invert, s.sepia, s.hue_rotate, s.saturate, s.brightness, s.contrast,
         )
     }
 
@@ -451,7 +445,15 @@ fn sync_gis_imagery_terrain_draping(
     mut commands: Commands,
     visual_registry: Option<Res<crate::registry::NodeVisualRegistry>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut terrains: Query<(Entity, &PendingGisTerrain, Has<NotShadowCaster>, &mut Visibility), Without<PendingImageryTile>>,
+    mut terrains: Query<
+        (
+            Entity,
+            &PendingGisTerrain,
+            Has<NotShadowCaster>,
+            &mut Visibility,
+        ),
+        Without<PendingImageryTile>,
+    >,
     mut imageries: Query<(&PendingImageryTile, &mut Visibility), Without<PendingGisTerrain>>,
 ) {
     if terrains.is_empty() && imageries.is_empty() {
@@ -698,11 +700,14 @@ fn build_globe_disc_mesh(radius: f32, segments: u32) -> Mesh {
         let next = if i + 1 < segs { i + 2 } else { 1 };
         indices.extend_from_slice(&[0_u32, next as u32, (i + 1) as u32]);
     }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(Indices::U32(indices))
 }
 
 type GisTerrainOverlayQuery<'w, 's> = Query<
@@ -733,7 +738,11 @@ type GisImageryOverlayQuery<'w, 's> = Query<
 type GisGlobeBackdropQuery<'w, 's> = Query<
     'w,
     's,
-    (Entity, &'static mut GisGlobeBackdrop, &'static mut Transform),
+    (
+        Entity,
+        &'static mut GisGlobeBackdrop,
+        &'static mut Transform,
+    ),
     (Without<PendingGisTerrain>, Without<PendingImageryTile>),
 >;
 
@@ -745,7 +754,15 @@ struct GisLayerVisualsParams<'w, 's> {
     materials: Option<ResMut<'w, Assets<StandardMaterial>>>,
     terrains: GisTerrainOverlayQuery<'w, 's>,
     imageries: GisImageryOverlayQuery<'w, 's>,
-    wireframes: Query<'w, 's, (Entity, &'static mut GisWireframeOverlay, &'static mut Mesh3d)>,
+    wireframes: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut GisWireframeOverlay,
+            &'static mut Mesh3d,
+        ),
+    >,
     backdrops: GisGlobeBackdropQuery<'w, 's>,
     water_masks: Query<'w, 's, (Entity, &'static GisWaterMaskOverlay)>,
     split_dividers: Query<'w, 's, (Entity, &'static GisSplitDividerOverlay)>,
@@ -820,13 +837,18 @@ fn sync_gis_layer_visuals(mut params: GisLayerVisualsParams<'_, '_>) {
             } else {
                 min_local_y + 0.15
             };
-            desired_water_masks.insert(entity, (terrain.slot, terrain.width, terrain.depth, water_y));
+            desired_water_masks.insert(
+                entity,
+                (terrain.slot, terrain.width, terrain.depth, water_y),
+            );
         }
 
         if gis_cfg.split_enabled {
-            desired_split_targets
-                .entry(terrain.slot)
-                .or_insert((entity, terrain.depth, max_local_y + 0.35));
+            desired_split_targets.entry(terrain.slot).or_insert((
+                entity,
+                terrain.depth,
+                max_local_y + 0.35,
+            ));
         }
     }
 
@@ -1772,7 +1794,10 @@ mod tests {
             ..GisMapFilter::default()
         };
         let (sr, sg, sb) = sep.apply_srgb(0.5, 0.5, 0.5);
-        assert!(sr > sg && sg > sb, "sepia must warm grays: ({sr},{sg},{sb})");
+        assert!(
+            sr > sg && sg > sb,
+            "sepia must warm grays: ({sr},{sg},{sb})"
+        );
 
         let hue_pos = GisMapFilter {
             enabled: true,
@@ -1838,9 +1863,10 @@ mod tests {
             visible: true,
             ..TwinSceneNode::default()
         };
-        gis_folder
-            .extra_props
-            .insert("folderRole".to_owned(), TwinPropValue::Str("gis".to_owned()));
+        gis_folder.extra_props.insert(
+            "folderRole".to_owned(),
+            TwinPropValue::Str("gis".to_owned()),
+        );
         gis_folder.extra_props.insert(
             "globeColor".to_owned(),
             TwinPropValue::Str("#0b1628".to_owned()),
@@ -2057,7 +2083,11 @@ mod tests {
         }
         {
             let mut q_sp = app.world_mut().query::<&GisSplitDividerOverlay>();
-            assert_eq!(q_sp.iter(app.world()).count(), 1, "split divider must spawn");
+            assert_eq!(
+                q_sp.iter(app.world()).count(),
+                1,
+                "split divider must spawn"
+            );
         }
         // Check `估算法向` & `启用阴影` on terrain.
         {
@@ -2108,11 +2138,23 @@ mod tests {
 
         {
             let mut q_wf = app.world_mut().query::<&GisWireframeOverlay>();
-            assert_eq!(q_wf.iter(app.world()).count(), 0, "wireframe=false must despawn overlay");
+            assert_eq!(
+                q_wf.iter(app.world()).count(),
+                0,
+                "wireframe=false must despawn overlay"
+            );
             let mut q_sp = app.world_mut().query::<&GisSplitDividerOverlay>();
-            assert_eq!(q_sp.iter(app.world()).count(), 0, "split=false must despawn divider");
+            assert_eq!(
+                q_sp.iter(app.world()).count(),
+                0,
+                "split=false must despawn divider"
+            );
             let mut q_wm = app.world_mut().query::<&GisWaterMaskOverlay>();
-            assert_eq!(q_wm.iter(app.world()).count(), 1, "requestWaterMask=true must spawn water mask");
+            assert_eq!(
+                q_wm.iter(app.world()).count(),
+                1,
+                "requestWaterMask=true must spawn water mask"
+            );
         }
         {
             let mat = app

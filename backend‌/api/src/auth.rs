@@ -4,7 +4,12 @@
 //! `resolve_owner_scope` binds `owner_scope` strictly to the verified account's `tenant_id`
 //! and ignores any client-supplied `X-Workspace-Scope` header.
 
-use std::{env, num::NonZeroU32, path::Path, sync::Arc};
+use std::{
+    env,
+    num::NonZeroU32,
+    path::Path,
+    sync::{Arc, OnceLock},
+};
 
 use anyhow::Context;
 use axum::{
@@ -221,6 +226,22 @@ fn pbkdf2_iterations() -> NonZeroU32 {
     NonZeroU32::new(PBKDF2_ITERATIONS).unwrap_or(NonZeroU32::MIN)
 }
 
+fn pbkdf2_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| {
+        let default_permits = std::thread::available_parallelism()
+            .map(|n| n.get().saturating_mul(2))
+            .unwrap_or(8)
+            .clamp(4, 64);
+        let permits = env::var("AUTH_PBKDF2_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(default_permits)
+            .clamp(1, 256);
+        tokio::sync::Semaphore::new(permits)
+    })
+}
+
 pub(crate) fn hash_password(password: &str) -> Result<(String, String), ApiError> {
     let mut salt = [0_u8; 16];
     SystemRandom::new()
@@ -235,6 +256,19 @@ pub(crate) fn hash_password(password: &str) -> Result<(String, String), ApiError
         &mut out,
     );
     Ok((hex::encode(salt), hex::encode(out)))
+}
+
+pub(crate) async fn hash_password_async(password: String) -> Result<(String, String), ApiError> {
+    let _permit = pbkdf2_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::ServiceUnavailable("密码哈希计算服务暂时不可用"))?;
+    tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "pbkdf2 hash_password blocking task failed");
+            ApiError::ServiceUnavailable("密码哈希计算服务暂时不可用")
+        })?
 }
 
 pub(crate) fn verify_password(password: &str, salt_hex: &str, hash_hex: &str) -> bool {
@@ -254,10 +288,34 @@ pub(crate) fn verify_password(password: &str, salt_hex: &str, hash_hex: &str) ->
     .is_ok()
 }
 
-pub(crate) fn sign_token(
-    auth: &AuthConfig,
-    claims: &SessionClaims,
-) -> Result<String, ApiError> {
+pub(crate) async fn verify_password_async(
+    password: String,
+    salt_hex: String,
+    hash_hex: String,
+) -> Result<bool, ApiError> {
+    if password.len() > 1024
+        || salt_hex.is_empty()
+        || hash_hex.is_empty()
+        || !salt_hex.len().is_multiple_of(2)
+        || !hash_hex.len().is_multiple_of(2)
+        || !salt_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        || !hash_hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Ok(false);
+    }
+    let _permit = pbkdf2_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::ServiceUnavailable("密码校验服务暂时不可用"))?;
+    tokio::task::spawn_blocking(move || verify_password(&password, &salt_hex, &hash_hex))
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "pbkdf2 verify_password blocking task failed");
+            ApiError::ServiceUnavailable("密码校验服务暂时不可用")
+        })
+}
+
+pub(crate) fn sign_token(auth: &AuthConfig, claims: &SessionClaims) -> Result<String, ApiError> {
     let payload_json = serde_json::to_vec(claims)?;
     let payload_b64 = URL_SAFE_NO_PAD.encode(payload_json);
     let key = hmac::Key::new(HMAC_SHA256, &auth.signing_key);
@@ -287,8 +345,8 @@ pub(crate) fn verify_token(
     let payload_bytes = URL_SAFE_NO_PAD
         .decode(payload_b64)
         .map_err(|_| ApiError::Unauthorized("登录令牌载荷无效"))?;
-    let claims: SessionClaims =
-        serde_json::from_slice(&payload_bytes).map_err(|_| ApiError::Unauthorized("登录令牌载荷损坏"))?;
+    let claims: SessionClaims = serde_json::from_slice(&payload_bytes)
+        .map_err(|_| ApiError::Unauthorized("登录令牌载荷损坏"))?;
     if claims.exp <= now_secs {
         return Err(ApiError::Unauthorized("登录状态已过期，请重新登录"));
     }
@@ -392,7 +450,8 @@ fn build_session_cookie(token: &str, max_age_secs: i64) -> HeaderValue {
     let val = format!(
         "{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age_secs}"
     );
-    HeaderValue::from_str(&val).unwrap_or_else(|_| HeaderValue::from_static("dt_session=; Max-Age=0"))
+    HeaderValue::from_str(&val)
+        .unwrap_or_else(|_| HeaderValue::from_static("dt_session=; Max-Age=0"))
 }
 
 fn encode_auth_session_dtpc(
@@ -476,8 +535,10 @@ fn issue_session_response(
         body,
     )
         .into_response();
-    resp.headers_mut()
-        .insert(header::SET_COOKIE, build_session_cookie(token, SESSION_TTL_SECS));
+    resp.headers_mut().insert(
+        header::SET_COOKIE,
+        build_session_cookie(token, SESSION_TTL_SECS),
+    );
     resp
 }
 
@@ -581,7 +642,7 @@ pub(crate) async fn register(
         return Err(ApiError::Conflict("该用户名已被注册"));
     }
 
-    let (salt_hex, hash_hex) = hash_password(password)?;
+    let (salt_hex, hash_hex) = hash_password_async(password.to_owned()).await?;
     let user_id = Uuid::new_v4().to_string();
     let role = "member";
     let now: DateTime<Utc> = Utc::now();
@@ -602,12 +663,7 @@ pub(crate) async fn register(
     .await;
 
     if let Err(err) = insert_res {
-        if err
-            .as_database_error()
-            .and_then(|e| e.code())
-            .as_deref()
-            == Some("23000")
-        {
+        if err.as_database_error().and_then(|e| e.code()).as_deref() == Some("23000") {
             return Err(ApiError::Conflict("该用户名已被注册"));
         }
         return Err(ApiError::Database(err));
@@ -667,7 +723,13 @@ pub(crate) async fn login(
     let user = find_user_by_username(&state.mysql, &username)
         .await?
         .ok_or(ApiError::Unauthorized("用户名或密码错误"))?;
-    if !verify_password(password, &user.password_salt, &user.password_hash) {
+    if !verify_password_async(
+        password.to_owned(),
+        user.password_salt.clone(),
+        user.password_hash.clone(),
+    )
+    .await?
+    {
         return Err(ApiError::Unauthorized("用户名或密码错误"));
     }
 
@@ -715,8 +777,8 @@ mod tests {
     use chrono::Utc;
 
     use super::{
-        AuthConfig, SessionClaims, hash_password, resolve_owner_scope, sign_token, verify_password,
-        verify_token,
+        AuthConfig, SessionClaims, hash_password, hash_password_async, resolve_owner_scope,
+        sign_token, verify_password, verify_password_async, verify_token,
     };
     use crate::assets::WORKSPACE_SCOPE_HEADER;
 
@@ -726,6 +788,47 @@ mod tests {
         assert!(verify_password("Secret#2026", &salt, &hash));
         assert!(!verify_password("Wrong#2026", &salt, &hash));
         assert!(!verify_password("Secret#2026", "bad-salt", &hash));
+    }
+
+    #[tokio::test]
+    async fn async_hashes_and_verifies_passwords_off_runtime_thread() {
+        let (salt, hash) = hash_password_async("孪生密码#2026!".to_owned())
+            .await
+            .expect("async hash");
+        assert!(
+            verify_password_async("孪生密码#2026!".to_owned(), salt.clone(), hash.clone())
+                .await
+                .expect("async verify ok")
+        );
+        assert!(
+            !verify_password_async("Wrong#2026".to_owned(), salt.clone(), hash.clone())
+                .await
+                .expect("async verify mismatch")
+        );
+        assert!(
+            !verify_password_async(String::new(), salt.clone(), hash.clone())
+                .await
+                .expect("async verify empty")
+        );
+        assert!(
+            !verify_password_async(
+                "孪生密码#2026!".to_owned(),
+                "not-hex".to_owned(),
+                hash.clone()
+            )
+            .await
+            .expect("async verify bad salt")
+        );
+        assert!(
+            !verify_password_async("孪生密码#2026!".to_owned(), salt.clone(), "zz".to_owned())
+                .await
+                .expect("async verify bad hash")
+        );
+        assert!(
+            !verify_password_async("a".repeat(2048), salt, hash)
+                .await
+                .expect("async verify oversized password fast-reject")
+        );
     }
 
     #[test]

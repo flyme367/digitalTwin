@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import dgram from "node:dgram";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -87,6 +88,23 @@ async function allocateFreePort(): Promise<number> {
       server.close((err) => {
         if (err) reject(err);
         else resolve(port);
+      });
+    });
+  });
+}
+
+async function allocateFreeUdpPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const socket = dgram.createSocket("udp4");
+    socket.unref();
+    socket.once("error", (err) => {
+      socket.close();
+      reject(err);
+    });
+    socket.bind(0, "127.0.0.1", () => {
+      const { port } = socket.address();
+      socket.close(() => {
+        resolve(port);
       });
     });
   });
@@ -368,6 +386,11 @@ export async function startHarness(): Promise<RuntimeEnv> {
   );
 
   const port = await allocateFreePort();
+  const wtDisabled =
+    process.env.WT_DISABLED === "1" || process.env.WT_DISABLED?.toLowerCase() === "true";
+  const wtAddr =
+    process.env.WT_ADDR?.trim() ||
+    (wtDisabled ? undefined : `127.0.0.1:${await allocateFreeUdpPort()}`);
   const baseUrl = `http://127.0.0.1:${port}`;
   const apiBin = path.join(BACKEND_DIR, "api", "target", "debug", "digitaltwin-api");
   const editorDist = path.join(BACKEND_DIR, "editor", "dist");
@@ -380,6 +403,7 @@ export async function startHarness(): Promise<RuntimeEnv> {
     env: {
       ...process.env,
       HTTP_ADDR: `127.0.0.1:${port}`,
+      ...(wtAddr ? { WT_ADDR: wtAddr } : {}),
       DATABASE_URL: `mysql://root:${MYSQL_ROOT_PASS}@127.0.0.1:3307/${dbName}?ssl-mode=DISABLED`,
       REDIS_URL: `redis://127.0.0.1:6380/${REDIS_E2E_DB}`,
       EDITOR_DIST: editorDist,

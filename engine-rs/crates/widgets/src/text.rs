@@ -1,10 +1,12 @@
 //! Bevy/egui painting for text, table, trend, cloud, and counter widgets.
 
 use std::{
-    collections::{HashMap, HashSet, hash_map::DefaultHasher},
+    collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
     sync::Arc,
 };
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use bevy_egui::egui::{
     self, Align, Align2, Color32, FontFamily, FontId, Id, Painter, Pos2, Rect, Stroke, StrokeKind,
@@ -103,7 +105,9 @@ fn fill(painter: &Painter, rect: Rect, layer: &LayerNode, scale: f32, fallback: 
         .style
         .panel_background_gradient_css
         .as_deref()
-        .is_some_and(|css| crate::artboard::draw_css_gradient_fill(painter, rect, radius, css, opacity));
+        .is_some_and(|css| {
+            crate::artboard::draw_css_gradient_fill(painter, rect, radius, css, opacity)
+        });
     if !drew_grad {
         let background = layer.style.panel_background.map_or_else(
             || {
@@ -280,7 +284,10 @@ fn truncate_with_ellipsis(
         let mid = lo + (hi - lo).div_ceil(2);
         let mut cand: String = chars[..mid].iter().collect();
         cand.push('…');
-        let w = painter.layout_no_wrap(cand, font_id.clone(), color).size().x;
+        let w = painter
+            .layout_no_wrap(cand, font_id.clone(), color)
+            .size()
+            .x;
         if w <= max_width {
             lo = mid;
         } else {
@@ -461,7 +468,14 @@ fn add_thousands_separators(num_str: &str) -> String {
     }
 }
 
-fn body_below_title(painter: &Painter, layer: &LayerNode, rect: Rect, font: f32, pad: f32, scale: f32) -> Rect {
+fn body_below_title(
+    painter: &Painter,
+    layer: &LayerNode,
+    rect: Rect,
+    font: f32,
+    pad: f32,
+    scale: f32,
+) -> Rect {
     let title = layer.widget_config.title.as_deref().unwrap_or("");
     if title.is_empty() {
         return rect;
@@ -562,7 +576,9 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
                     color.r(),
                     color.g(),
                     color.b(),
-                    ((f32::from(color.a())) * blink_alpha).round().clamp(0.0, 255.0) as u8,
+                    ((f32::from(color.a())) * blink_alpha)
+                        .round()
+                        .clamp(0.0, 255.0) as u8,
                 )
             } else {
                 color
@@ -622,7 +638,10 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
                         );
                         let s_galley = painter.layout_job(s_job);
                         painter.galley(
-                            pos2(x + config.shadow_offset_x * scale, y + config.shadow_offset_y * scale),
+                            pos2(
+                                x + config.shadow_offset_x * scale,
+                                y + config.shadow_offset_y * scale,
+                            ),
                             s_galley,
                             sc,
                         );
@@ -641,7 +660,9 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
                     x += indent;
                 }
                 let y = vertical_anchor(rect, font, config.v_align.as_deref(), pad);
-                if anim_active && (anim_type == "scroll" || anim_type == "marquee" || anim_type == "carousel") {
+                if anim_active
+                    && (anim_type == "scroll" || anim_type == "marquee" || anim_type == "carousel")
+                {
                     let text_w = painter
                         .layout_no_wrap(display.clone(), font_id.clone(), draw_color)
                         .size()
@@ -696,7 +717,10 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
             let has_custom_unit = !unit.is_empty()
                 && (config.unit_color.is_some()
                     || config.unit_font_size > 0.0
-                    || config.unit_position.as_deref().is_some_and(|p| p != "right"));
+                    || config
+                        .unit_position
+                        .as_deref()
+                        .is_some_and(|p| p != "right"));
 
             let font_id = font_for_config(config, font);
             let y = vertical_anchor(body, font, config.v_align.as_deref(), pad);
@@ -902,7 +926,11 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
                 None => {
                     // Non-numeric / NaN fallback: show clean placeholder without prepending a bogus dash to "NaN"
                     let lower = trend_raw.to_ascii_lowercase();
-                    let safe_label = if trend_raw.is_empty() || lower == "nan" || lower == "null" || lower == "undefined" {
+                    let safe_label = if trend_raw.is_empty()
+                        || lower == "nan"
+                        || lower == "null"
+                        || lower == "undefined"
+                    {
                         "--".to_owned()
                     } else {
                         trend_raw.to_owned()
@@ -913,7 +941,12 @@ pub fn draw(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32) {
             let center_y = if config.text_show_value {
                 rect.top() + rect.height() * 0.65
             } else {
-                vertical_anchor(rect, font.min(rect.height() * 0.6), config.v_align.as_deref(), pad)
+                vertical_anchor(
+                    rect,
+                    font.min(rect.height() * 0.6),
+                    config.v_align.as_deref(),
+                    pad,
+                )
             };
             let (x, alignment) = match config.text_align {
                 TextAlign::Left => (rect.left() + pad, Align2::LEFT_CENTER),
@@ -1004,7 +1037,7 @@ fn eval_report_cell_numeric(
     rows: &[Vec<String>],
     row: usize,
     col: usize,
-    visiting: &mut HashSet<(usize, usize)>,
+    visiting: &mut FxHashSet<(usize, usize)>,
 ) -> Option<f64> {
     let raw = rows.get(row)?.get(col)?.trim();
     if raw.is_empty() {
@@ -1018,13 +1051,16 @@ fn eval_report_cell_numeric(
         visiting.remove(&(row, col));
         return val;
     }
-    raw.replace(',', "").parse::<f64>().ok().filter(|n| n.is_finite())
+    raw.replace(',', "")
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
 }
 
 fn collect_range_numbers(
     rows: &[Vec<String>],
     arg: &str,
-    visiting: &mut HashSet<(usize, usize)>,
+    visiting: &mut FxHashSet<(usize, usize)>,
 ) -> Vec<f64> {
     let mut nums = Vec::new();
     for part in arg.split(',') {
@@ -1059,7 +1095,7 @@ fn collect_range_numbers(
 fn eval_report_formula_num(
     rows: &[Vec<String>],
     expr: &str,
-    visiting: &mut HashSet<(usize, usize)>,
+    visiting: &mut FxHashSet<(usize, usize)>,
 ) -> Option<f64> {
     let trimmed = expr.trim();
     if let Some(open) = trimmed.find('(')
@@ -1090,14 +1126,17 @@ fn eval_report_formula_num(
         {
             let lhs_str = trimmed[..pos].trim();
             let rhs_str = trimmed[pos + 1..].trim();
-            let resolve_atom = |s: &str, vis: &mut HashSet<(usize, usize)>| -> Option<f64> {
+            let resolve_atom = |s: &str, vis: &mut FxHashSet<(usize, usize)>| -> Option<f64> {
                 if let Some((r, c)) = parse_cell_ref(s) {
                     eval_report_cell_numeric(rows, r, c, vis)
                 } else {
                     s.parse::<f64>().ok().filter(|n| n.is_finite())
                 }
             };
-            if let (Some(a), Some(b)) = (resolve_atom(lhs_str, visiting), resolve_atom(rhs_str, visiting)) {
+            if let (Some(a), Some(b)) = (
+                resolve_atom(lhs_str, visiting),
+                resolve_atom(rhs_str, visiting),
+            ) {
                 let res = match op {
                     '+' => a + b,
                     '-' => a - b,
@@ -1129,7 +1168,7 @@ pub fn resolve_report_cell_display(rows: &[Vec<String>], row: usize, col: usize)
         .unwrap_or("");
     let trimmed = raw.trim();
     if let Some(expr) = trimmed.strip_prefix('=') {
-        let mut visiting = HashSet::new();
+        let mut visiting = FxHashSet::default();
         visiting.insert((row, col));
         if let Some(val) = eval_report_formula_num(rows, expr, &mut visiting) {
             if (val.fract()).abs() < 1e-9 {
@@ -1148,7 +1187,10 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
     let indexed = report || layer.preset_id.as_deref() == Some("text-table-index");
     let show_checkbox = !report && config.table_show_checkbox;
     let action_label = if !report {
-        config.table_action_label.as_deref().filter(|s| !s.trim().is_empty())
+        config
+            .table_action_label
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
     } else {
         None
     };
@@ -1250,7 +1292,8 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
 
     // Pagination slicing for tables
     let capped_rows = all_rows.len().min(512);
-    let (page_start, page_end, total_pages, active_page) = if !report && config.table_page_size > 0 {
+    let (page_start, page_end, total_pages, active_page) = if !report && config.table_page_size > 0
+    {
         let page_size = config.table_page_size.max(1);
         let pages = capped_rows.div_ceil(page_size).max(1);
         let page = config.table_current_page.min(pages - 1);
@@ -1262,8 +1305,15 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
     };
     let visible_rows = &all_rows[page_start..page_end];
     let has_footer = !report && config.table_page_size > 0 && total_pages > 1;
-    let footer_h = if has_footer { (24.0 * scale).min(body.height() * 0.25) } else { 0.0 };
-    let table_body = Rect::from_min_max(body.min, pos2(body.max.x, (body.max.y - footer_h).max(body.min.y)));
+    let footer_h = if has_footer {
+        (24.0 * scale).min(body.height() * 0.25)
+    } else {
+        0.0
+    };
+    let table_body = Rect::from_min_max(
+        body.min,
+        pos2(body.max.x, (body.max.y - footer_h).max(body.min.y)),
+    );
     if !table_body.is_positive() {
         return;
     }
@@ -1339,8 +1389,8 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
     let pointer_pos = painter.ctx().input(|i| i.pointer.hover_pos());
 
     // Build report merge & style lookup maps
-    let mut merge_origin: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
-    let mut merge_covered: HashSet<(usize, usize)> = HashSet::new();
+    let mut merge_origin: FxHashMap<(usize, usize), (usize, usize)> = FxHashMap::default();
+    let mut merge_covered: FxHashSet<(usize, usize)> = FxHashSet::default();
     if report {
         for m in &config.report_merges {
             let rs = m.row_span.max(1);
@@ -1358,8 +1408,8 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
             }
         }
     }
-    let mut cell_styles: HashMap<(usize, usize), &digitaltwin_scene::TextReportCellStyle> =
-        HashMap::new();
+    let mut cell_styles: FxHashMap<(usize, usize), &digitaltwin_scene::TextReportCellStyle> =
+        FxHashMap::default();
     if report {
         for st in &config.report_cell_styles {
             cell_styles.insert((st.row, st.col), st);
@@ -1377,10 +1427,12 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
         let is_header = row_index == 0;
         let is_summary = show_summary && row_index == total_display_rows - 1;
         let body_row_idx = row_index.saturating_sub(1);
-        let row_rect = Rect::from_min_size(pos2(table_body.left(), row_top), vec2(table_body.width(), row_height));
-        let row_hovered = !is_header
-            && !is_summary
-            && pointer_pos.is_some_and(|p| row_rect.contains(p));
+        let row_rect = Rect::from_min_size(
+            pos2(table_body.left(), row_top),
+            vec2(table_body.width(), row_height),
+        );
+        let row_hovered =
+            !is_header && !is_summary && pointer_pos.is_some_and(|p| row_rect.contains(p));
         let abs_row_idx = page_start + body_row_idx;
         let row_selected = !is_header
             && !is_summary
@@ -1411,7 +1463,8 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
                 && let Some(&(rs, cs)) = merge_origin.get(&(body_row_idx, dc))
             {
                 (
-                    rs.min(visible_rows.len().saturating_sub(body_row_idx)).max(1),
+                    rs.min(visible_rows.len().saturating_sub(body_row_idx))
+                        .max(1),
                     cs.min(data_cols.saturating_sub(dc)).max(1),
                 )
             } else {
@@ -1472,12 +1525,18 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
             }
 
             if is_cb_col {
-                let box_sz = (12.0 * scale).min(cell.width() * 0.5).min(cell.height() * 0.5).max(4.0);
+                let box_sz = (12.0 * scale)
+                    .min(cell.width() * 0.5)
+                    .min(cell.height() * 0.5)
+                    .max(4.0);
                 let cb_rect = Rect::from_center_size(cell.center(), vec2(box_sz, box_sz));
                 cell_painter.rect_stroke(
                     cb_rect,
                     (2.0 * scale).max(1.0),
-                    Stroke::new((1.0 * scale).max(0.75), if is_header { header_text } else { foreground }),
+                    Stroke::new(
+                        (1.0 * scale).max(0.75),
+                        if is_header { header_text } else { foreground },
+                    ),
                     StrokeKind::Inside,
                 );
                 continue;
@@ -1575,9 +1634,15 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
 
             let cell_pad = (8.0 * scale).min(cell.width() * 0.1);
             let (position, alignment) = match cell_align {
-                TextAlign::Left => (pos2(cell.left() + cell_pad, cell.center().y), Align2::LEFT_CENTER),
+                TextAlign::Left => (
+                    pos2(cell.left() + cell_pad, cell.center().y),
+                    Align2::LEFT_CENTER,
+                ),
                 TextAlign::Center => (cell.center(), Align2::CENTER_CENTER),
-                TextAlign::Right => (pos2(cell.right() - cell_pad, cell.center().y), Align2::RIGHT_CENTER),
+                TextAlign::Right => (
+                    pos2(cell.right() - cell_pad, cell.center().y),
+                    Align2::RIGHT_CENTER,
+                ),
             };
             let cell_fg = if let Some(c) = custom_cell_style.and_then(|s| s.color) {
                 rgba(c, opacity)
@@ -1603,7 +1668,12 @@ fn draw_table(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
         painter.text(
             pos2(footer_rect.right() - (6.0 * scale), footer_rect.center().y),
             Align2::RIGHT_CENTER,
-            format!("第 {} / {} 页（共 {} 条）", active_page + 1, total_pages, capped_rows),
+            format!(
+                "第 {} / {} 页（共 {} 条）",
+                active_page + 1,
+                total_pages,
+                capped_rows
+            ),
             FontId::proportional((11.0 * scale).min(footer_h * 0.7).max(1.0)),
             rgba([177, 194, 212, 255], opacity),
         );
@@ -1713,11 +1783,7 @@ fn draw_cloud(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
         rgba([103, 224, 255, 255], opacity),
         rgba([251, 146, 60, 255], opacity),
     ];
-    let custom_colors: Vec<Color32> = cfg
-        .cloud_colors
-        .iter()
-        .map(|c| rgba(*c, opacity))
-        .collect();
+    let custom_colors: Vec<Color32> = cfg.cloud_colors.iter().map(|c| rgba(*c, opacity)).collect();
     let colors: &[Color32] = if custom_colors.is_empty() {
         &default_colors
     } else {
@@ -1749,7 +1815,9 @@ fn draw_cloud(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
             .iter()
             .take(128)
             .enumerate()
-            .filter(|(_, word)| !word.label.is_empty() && word.weight.is_finite() && word.weight > 0.0)
+            .filter(|(_, word)| {
+                !word.label.is_empty() && word.weight.is_finite() && word.weight > 0.0
+            })
             .collect();
         words.sort_by(|(left_index, left), (right_index, right)| {
             right
@@ -1809,7 +1877,13 @@ fn draw_cloud(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
             let vertical_first = index < 2 || index % 3 == 1;
             let orientations: &[bool] = match angle_mode {
                 "horizontal" => &[false],
-                _ => if vertical_first { &[true, false] } else { &[false, true] },
+                _ => {
+                    if vertical_first {
+                        &[true, false]
+                    } else {
+                        &[false, true]
+                    }
+                }
             };
             'size_loop: for candidate_size in [
                 size,
@@ -1912,12 +1986,18 @@ fn draw_cloud(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font
         let tip_galley = painter.layout_no_wrap(label, tip_font, Color32::WHITE);
         let tip_pad = vec2(6.0 * scale, 4.0 * scale);
         let tip_size = tip_galley.size() + tip_pad * 2.0;
-        let tip_x = (hover.x + 10.0 * scale).min(content.right() - tip_size.x).max(content.left());
+        let tip_x = (hover.x + 10.0 * scale)
+            .min(content.right() - tip_size.x)
+            .max(content.left());
         let tip_y = (hover.y - tip_size.y - 6.0 * scale)
             .max(content.top())
             .min(content.bottom() - tip_size.y);
         let tip_rect = Rect::from_min_size(pos2(tip_x, tip_y), tip_size);
-        painter.rect_filled(tip_rect, 3.0 * scale, Color32::from_rgba_unmultiplied(15, 23, 42, 235));
+        painter.rect_filled(
+            tip_rect,
+            3.0 * scale,
+            Color32::from_rgba_unmultiplied(15, 23, 42, 235),
+        );
         painter.rect_stroke(
             tip_rect,
             3.0 * scale,
@@ -1949,34 +2029,35 @@ fn draw_flip(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font:
     let now = painter.ctx().input(|i| i.time);
     let anim_id = Id::new(("digitaltwin-flip-anim", &layer.id));
     let dur_sec = f64::from(config.flip_anim_duration_ms.max(80)) / 1000.0;
-    let (prev_chars, flip_progress): (Vec<char>, f32) = if config.animate && config.flip_anim_duration_ms > 0 {
-        let state = painter.ctx().data_mut(|data| {
-            let existing = data.get_temp::<FlipAnimState>(anim_id);
-            let next = match existing {
-                Some(s) if s.curr_value == formatted => s,
-                Some(s) => FlipAnimState {
-                    prev_value: s.curr_value,
-                    curr_value: formatted.clone(),
-                    started_at: now,
-                },
-                None => FlipAnimState {
-                    prev_value: formatted.clone(),
-                    curr_value: formatted.clone(),
-                    started_at: now - dur_sec,
-                },
-            };
-            data.insert_temp(anim_id, next.clone());
-            next
-        });
-        let elapsed = (now - state.started_at).max(0.0);
-        let t = (elapsed / dur_sec).clamp(0.0, 1.0) as f32;
-        if t < 1.0 {
-            painter.ctx().request_repaint();
-        }
-        (state.prev_value.chars().take(64).collect(), t)
-    } else {
-        (chars.clone(), 1.0)
-    };
+    let (prev_chars, flip_progress): (Vec<char>, f32) =
+        if config.animate && config.flip_anim_duration_ms > 0 {
+            let state = painter.ctx().data_mut(|data| {
+                let existing = data.get_temp::<FlipAnimState>(anim_id);
+                let next = match existing {
+                    Some(s) if s.curr_value == formatted => s,
+                    Some(s) => FlipAnimState {
+                        prev_value: s.curr_value,
+                        curr_value: formatted.clone(),
+                        started_at: now,
+                    },
+                    None => FlipAnimState {
+                        prev_value: formatted.clone(),
+                        curr_value: formatted.clone(),
+                        started_at: now - dur_sec,
+                    },
+                };
+                data.insert_temp(anim_id, next.clone());
+                next
+            });
+            let elapsed = (now - state.started_at).max(0.0);
+            let t = (elapsed / dur_sec).clamp(0.0, 1.0) as f32;
+            if t < 1.0 {
+                painter.ctx().request_repaint();
+            }
+            (state.prev_value.chars().take(64).collect(), t)
+        } else {
+            (chars.clone(), 1.0)
+        };
 
     let height = (font * 1.3).min(rect.height() * 0.8);
     let gap = if config.flip_card_gap > 0.0 {
@@ -2011,7 +2092,8 @@ fn draw_flip(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font:
         .map(|&ch| if is_compact(ch) { 0.38 } else { 1.0 })
         .sum::<f32>()
         .max(1.0);
-    let digit_space = (rect.width() - unit_width - gap * chars.len().saturating_sub(1) as f32).max(1.0);
+    let digit_space =
+        (rect.width() - unit_width - gap * chars.len().saturating_sub(1) as f32).max(1.0);
     let digit_width = (height * 0.63).min((digit_space / weight_sum).max(1.0));
     let total = weight_sum * digit_width + gap * chars.len().saturating_sub(1) as f32 + unit_width;
 
@@ -2052,7 +2134,10 @@ fn draw_flip(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font:
                 );
             }
             painter.line_segment(
-                [pos2(cell.left(), cell.center().y), pos2(cell.right(), cell.center().y)],
+                [
+                    pos2(cell.left(), cell.center().y),
+                    pos2(cell.right(), cell.center().y),
+                ],
                 Stroke::new((0.8 * scale).max(0.5), rgba([17, 30, 44, 255], opacity)),
             );
             // Animated mid-fold shading during flip transition
@@ -2060,9 +2145,15 @@ fn draw_flip(painter: &Painter, layer: &LayerNode, rect: Rect, scale: f32, font:
                 let fold_t = (1.0 - (flip_progress * 2.0 - 1.0).abs()).clamp(0.0, 1.0);
                 let flap_h = (cell.height() * 0.5 * (1.0 - fold_t)).max(1.0);
                 let flap = if flip_progress < 0.5 {
-                    Rect::from_min_max(pos2(cell.left(), cell.center().y - flap_h), pos2(cell.right(), cell.center().y))
+                    Rect::from_min_max(
+                        pos2(cell.left(), cell.center().y - flap_h),
+                        pos2(cell.right(), cell.center().y),
+                    )
                 } else {
-                    Rect::from_min_max(pos2(cell.left(), cell.center().y), pos2(cell.right(), cell.center().y + flap_h))
+                    Rect::from_min_max(
+                        pos2(cell.left(), cell.center().y),
+                        pos2(cell.right(), cell.center().y + flap_h),
+                    )
                 };
                 painter.rect_filled(
                     flap,
@@ -2570,7 +2661,13 @@ mod tests {
                 Shape::Rect(r) if r.fill == Color32::from_rgba_unmultiplied(244, 63, 94, 96)
             )
         });
-        assert!(has_custom_accent, "active row accent bar must use custom selection_highlight_color");
-        assert!(has_custom_row_fill, "active row fill must use custom selection_highlight_color");
+        assert!(
+            has_custom_accent,
+            "active row accent bar must use custom selection_highlight_color"
+        );
+        assert!(
+            has_custom_row_fill,
+            "active row fill must use custom selection_highlight_color"
+        );
     }
 }

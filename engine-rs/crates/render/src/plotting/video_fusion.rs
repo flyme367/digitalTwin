@@ -14,6 +14,7 @@ use digitaltwin_scene::{
 
 use crate::{
     asset_hub::BinaryAssetHub,
+    key_ref::SlotKeyRef,
     registry::NodeWorldBounds,
     scene3d::{NodeSpawnContext, TwinSceneEntity},
 };
@@ -165,10 +166,10 @@ impl VideoFusionRegistry {
         node_id: &str,
         binary_hub: Option<&BinaryAssetHub>,
     ) -> (Option<Handle<Image>>, u64) {
-        if let Some(masked) = self.masked_textures.get(&(slot, node_id.to_owned())) {
+        if let Some(masked) = self.masked_textures.get(&SlotKeyRef(slot, node_id)) {
             return (Some(masked.handle.clone()), masked.output_rev);
         }
-        let Some(proj) = self.projectors.get(&(slot, node_id.to_owned())) else {
+        let Some(proj) = self.projectors.get(&SlotKeyRef(slot, node_id)) else {
             return (None, 0);
         };
         if proj.video_url.is_empty() {
@@ -202,7 +203,11 @@ impl VideoFusionRegistry {
         let mut sigs: [Option<(AssetId<Image>, u64)>; MAX_SIMULTANEOUS_VF_PROJECTORS] =
             [None; MAX_SIMULTANEOUS_VF_PROJECTORS];
         let mut has_any = false;
-        for (i, item) in inputs.iter().take(MAX_SIMULTANEOUS_VF_PROJECTORS).enumerate() {
+        for (i, item) in inputs
+            .iter()
+            .take(MAX_SIMULTANEOUS_VF_PROJECTORS)
+            .enumerate()
+        {
             if let Some((h, rev)) = item {
                 sigs[i] = Some((h.id(), *rev));
                 has_any = true;
@@ -220,8 +225,8 @@ impl VideoFusionRegistry {
             Vec4::new(0.5 + half_texel, 0.5 + half_texel, cell_span, cell_span),
         ];
 
-        let map_key = (slot, cache_key.to_owned());
-        if let Some(entry) = self.atlas_textures.get(&map_key)
+        let key_ref = SlotKeyRef(slot, cache_key);
+        if let Some(entry) = self.atlas_textures.get(&key_ref)
             && entry.slot_sigs == sigs
             && images.contains(entry.handle.id())
         {
@@ -229,7 +234,11 @@ impl VideoFusionRegistry {
         }
 
         let mut rgba = vec![0_u8; ATLAS_EDGE * ATLAS_EDGE * 4];
-        for (idx, item) in inputs.iter().take(MAX_SIMULTANEOUS_VF_PROJECTORS).enumerate() {
+        for (idx, item) in inputs
+            .iter()
+            .take(MAX_SIMULTANEOUS_VF_PROJECTORS)
+            .enumerate()
+        {
             let Some((handle, _)) = item else {
                 continue;
             };
@@ -273,7 +282,7 @@ impl VideoFusionRegistry {
             RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
         );
 
-        if let Some(entry) = self.atlas_textures.get_mut(&map_key)
+        if let Some(entry) = self.atlas_textures.get_mut(&key_ref)
             && let Some(mut dst) = images.get_mut(&entry.handle)
         {
             *dst = atlas_img;
@@ -285,7 +294,7 @@ impl VideoFusionRegistry {
 
         let handle = images.add(atlas_img);
         self.atlas_textures.insert(
-            map_key,
+            (slot, cache_key.to_owned()),
             MultiVfAtlasEntry {
                 handle: handle.clone(),
                 slot_sigs: sigs,
@@ -310,10 +319,7 @@ fn select_video_fusion_url(
     hls_url: Option<&str>,
     rtsp_url: Option<&str>,
 ) -> String {
-    let proto = protocol_type
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
+    let proto = protocol_type.unwrap_or("").trim().to_ascii_lowercase();
     let video = video_url.trim();
     let hls = hls_url.map(str::trim).filter(|s| !s.is_empty());
     let rtsp = rtsp_url.map(str::trim).filter(|s| !s.is_empty());
@@ -792,8 +798,11 @@ pub fn spawn_video_fusion_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) {
                 fallback_pose,
                 prop_str(ctx.node, &["hlsUrl", "video-hls-address"]).map(str::to_owned),
                 prop_str(ctx.node, &["rtspUrl", "video-rtsp-address"]).map(str::to_owned),
-                prop_str(ctx.node, &["protocolType", "protocol-type", "protocal-type"])
-                    .map(str::to_owned),
+                prop_str(
+                    ctx.node,
+                    &["protocolType", "protocol-type", "protocal-type"],
+                )
+                .map(str::to_owned),
                 prop_str(ctx.node, &["rtspTransport", "rtsp-transport"]).map(str::to_owned),
                 prop_bool(ctx.node, &["allowH265", "allow-h265"], false),
                 prop_f32(ctx.node, &["planeDistance", "plane-distance"], 10.0),
@@ -1092,11 +1101,12 @@ pub fn sync_video_fusion_textures(
     let Some(mats) = materials.as_deref_mut() else {
         return;
     };
-    let proj_keys: Vec<(usize, String)> = registry.projectors.keys().cloned().collect();
-    for key in proj_keys {
-        let Some(proj) = registry.projectors.get(&key).cloned() else {
-            continue;
-        };
+    let VideoFusionRegistry {
+        projectors,
+        masked_textures,
+        ..
+    } = &mut *registry;
+    for (key, proj) in projectors.iter() {
         if let Some(hub) = binary_hub.as_deref()
             && !proj.video_url.is_empty()
             && let Some(video_tex) = hub.resolve_image(&proj.video_url, false)
@@ -1114,23 +1124,21 @@ pub fn sync_video_fusion_textures(
             {
                 let video_rev = hub.rgba_revision_for_id(video_tex.id()).unwrap_or(0);
                 let alpha_rev = hub.rgba_revision_for_id(alpha_tex.id()).unwrap_or(0);
-                let cache_valid = registry.masked_textures.get(&key).is_some_and(|entry| {
-                    entry.video_id == video_tex.id()
+                let cached_handle = masked_textures.get(key).and_then(|entry| {
+                    (entry.video_id == video_tex.id()
                         && entry.video_rev == video_rev
                         && entry.alpha_id == alpha_tex.id()
                         && entry.alpha_rev == alpha_rev
-                        && imgs.contains(entry.handle.id())
+                        && imgs.contains(entry.handle.id()))
+                    .then(|| entry.handle.clone())
                 });
-                if cache_valid {
-                    if let Some(entry) = registry.masked_textures.get(&key) {
-                        effective_tex = entry.handle.clone();
-                    }
+                if let Some(handle) = cached_handle {
+                    effective_tex = handle;
                 } else if let (Some(v_img), Some(a_img)) =
                     (imgs.get(&video_tex), imgs.get(&alpha_tex))
-                    && let Some(composited) =
-                        super::composite_alpha_mask_image(Some(v_img), a_img)
+                    && let Some(composited) = super::composite_alpha_mask_image(Some(v_img), a_img)
                 {
-                    if let Some(entry) = registry.masked_textures.get_mut(&key)
+                    if let Some(entry) = masked_textures.get_mut(key)
                         && let Some(mut dst) = imgs.get_mut(&entry.handle)
                     {
                         *dst = composited;
@@ -1142,7 +1150,7 @@ pub fn sync_video_fusion_textures(
                         effective_tex = entry.handle.clone();
                     } else {
                         let handle = imgs.add(composited);
-                        registry.masked_textures.insert(
+                        masked_textures.insert(
                             key.clone(),
                             MaskedVideoCacheEntry {
                                 handle: handle.clone(),
@@ -1157,7 +1165,7 @@ pub fn sync_video_fusion_textures(
                     }
                 }
             } else {
-                registry.masked_textures.remove(&key);
+                masked_textures.remove(key);
             }
 
             if let Some(mut mat) = mats.get_mut(&proj.material)

@@ -2624,6 +2624,7 @@ dependencies = [
  "digitaltwin-protocol",
  "egui",
  "flatbuffers",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -2644,6 +2645,7 @@ dependencies = [
  "digitaltwin-protocol",
  "egui",
  "flatbuffers",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -2655,6 +2657,7 @@ dependencies = [
  "earcutr",
  "egui",
  "flate2",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2666,6 +2669,7 @@ version = "0.1.0"
 dependencies = [
  "earcutr",
  "js-sys",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -2679,6 +2683,7 @@ dependencies = [
  "digitaltwin-protocol",
  "egui",
  "flatbuffers",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -2689,6 +2694,7 @@ dependencies = [
  "gltf",
  "image",
  "js-sys",
+ "rustc-hash 2.1.3",
  "serde",
  "serde_json",
  "tobj",
@@ -2736,6 +2742,7 @@ dependencies = [
  "digitaltwin-scene",
  "flatbuffers",
  "lz4_flex",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]
@@ -2758,12 +2765,16 @@ dependencies = [
  "flate2",
  "lyon_tessellation",
  "parking_lot",
+ "rustc-hash 2.1.3",
  "tobj",
 ]
 
 [[package]]
 name = "digitaltwin-scene"
 version = "0.1.0"
+dependencies = [
+ "rustc-hash 2.1.3",
+]
 
 [[package]]
 name = "digitaltwin-scripting"
@@ -2825,6 +2836,7 @@ dependencies = [
  "digitaltwin-protocol",
  "digitaltwin-scene",
  "egui",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use bevy::platform::collections::{HashMap, hash_map::Entry};
+use bevy::platform::collections::HashMap;
 
 use crate::protocol::{
     AlarmSeverity, AnimationControlAction, LuaScriptSource, NodePatchCommand, NodeSnapshotEntry,
@@ -113,14 +113,11 @@ struct StringInterner<'a> {
 
 impl<'a> StringInterner<'a> {
     fn intern(&mut self, value: &'a str) -> u32 {
-        match self.map.entry(value) {
-            Entry::Occupied(occ) => *occ.get(),
-            Entry::Vacant(vac) => {
-                let idx = u32::try_from(self.entries.len()).unwrap_or(u32::MAX - 1);
-                self.entries.push(value);
-                *vac.insert(idx)
-            }
-        }
+        *self.map.entry(value).or_insert_with(|| {
+            let idx = u32::try_from(self.entries.len()).unwrap_or(u32::MAX - 1);
+            self.entries.push(value);
+            idx
+        })
     }
 
     fn intern_opt(&mut self, value: Option<&'a str>) -> u32 {

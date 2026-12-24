@@ -153,7 +153,12 @@ fn draw_badge(
         galley.size() + vec2(10.0, 5.0),
     );
     painter.rect_filled(badge, 2.0, bg);
-    painter.rect_stroke(badge, 2.0, Stroke::new(1.0, border.gamma_multiply(0.75)), StrokeKind::Inside);
+    painter.rect_stroke(
+        badge,
+        2.0,
+        Stroke::new(1.0, border.gamma_multiply(0.75)),
+        StrokeKind::Inside,
+    );
     painter.text(
         badge.center(),
         Align2::CENTER_CENTER,

@@ -1,9 +1,8 @@
 //! Pure-Rust multi-camera physics/kinematics solver, projection resolver, spline patrol, and AABB collision.
 
-use std::{
-    collections::{HashMap, HashSet},
-    f32::consts::{FRAC_PI_2, PI, TAU},
-};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     BoardLayerStack, CameraPose, TwinCameraDef, TwinCameraKind, TwinCameraPresetView,
@@ -419,8 +418,8 @@ pub struct CameraSolverState {
     last_doc_ortho_width: Option<f32>,
     last_kind: Option<TwinCameraKind>,
     elapsed_clock_sec: f32,
-    live_target_poses: HashMap<String, ([f32; 3], f32)>,
-    live_camera_poses: HashMap<String, CameraPose>,
+    live_target_poses: FxHashMap<String, ([f32; 3], f32)>,
+    live_camera_poses: FxHashMap<String, CameraPose>,
     last_doc_model_pos: Option<[f32; 3]>,
     third_person_camera_yaw_rad: Option<f32>,
     third_person_radial_lock: bool,
@@ -428,7 +427,7 @@ pub struct CameraSolverState {
     last_patrol_play_prop: Option<bool>,
     locomotion_dirty: bool,
     /// Camera IDs that have already completed `preheat_on_init` warmup (`DEF-TWIN-16`).
-    pub preheated_cameras: HashSet<String>,
+    pub preheated_cameras: FxHashSet<String>,
 }
 
 impl Default for CameraSolverState {
@@ -473,15 +472,15 @@ impl CameraSolverState {
             last_doc_ortho_width: None,
             last_kind: None,
             elapsed_clock_sec: 0.0,
-            live_target_poses: HashMap::new(),
-            live_camera_poses: HashMap::new(),
+            live_target_poses: FxHashMap::default(),
+            live_camera_poses: FxHashMap::default(),
             last_doc_model_pos: None,
             third_person_camera_yaw_rad: None,
             third_person_radial_lock: false,
             third_person_vertical_speed: 1.0,
             last_patrol_play_prop: None,
             locomotion_dirty: false,
-            preheated_cameras: HashSet::new(),
+            preheated_cameras: FxHashSet::default(),
         };
         solver.sync_spherical_from_pose(initial_pose);
         solver
@@ -491,8 +490,8 @@ impl CameraSolverState {
     /// from the 3D FX runtime without mutating or rebuilding the document.
     pub fn set_live_animation_poses(
         &mut self,
-        target_poses: HashMap<String, ([f32; 3], f32)>,
-        camera_poses: HashMap<String, CameraPose>,
+        target_poses: FxHashMap<String, ([f32; 3], f32)>,
+        camera_poses: FxHashMap<String, CameraPose>,
     ) {
         self.live_target_poses = target_poses;
         self.live_camera_poses = camera_poses;
@@ -500,7 +499,7 @@ impl CameraSolverState {
 
     /// Returns live per-frame animated target `(world_position, yaw_rad)` poses.
     #[must_use]
-    pub fn live_target_poses(&self) -> &HashMap<String, ([f32; 3], f32)> {
+    pub fn live_target_poses(&self) -> &FxHashMap<String, ([f32; 3], f32)> {
         &self.live_target_poses
     }
 
@@ -735,7 +734,9 @@ impl CameraSolverState {
                 }
             }
 
-            if cam.preheat_on_init && !cam.id.is_empty() && !self.preheated_cameras.contains(&cam.id)
+            if cam.preheat_on_init
+                && !cam.id.is_empty()
+                && !self.preheated_cameras.contains(&cam.id)
             {
                 self.preheated_cameras.insert(cam.id.clone());
                 // Pre-resolve projection & initial pose immediately so the first rendered frame
@@ -958,9 +959,7 @@ impl CameraSolverState {
             } else {
                 c.follow_rotation_deg
             };
-            let rot = self
-                .follow_rotation_override_deg
-                .unwrap_or(default_rot)
+            let rot = self.follow_rotation_override_deg.unwrap_or(default_rot)
                 + (d_yaw_rad * yaw_scale).to_degrees();
             self.follow_rotation_override_deg =
                 Some(clamp_opt_range(rot, c.follow_rotation_limits));
@@ -2041,8 +2040,7 @@ impl CameraSolverState {
                     let turn_rate =
                         ((av.speed_mps / wheelbase) * av.steer_rad.tan() * 1.65).clamp(-3.4, 3.4);
                     av.yaw_rad = (av.yaw_rad + turn_rate * dt.max(0.0)).rem_euclid(TAU);
-                    av.phase_rad =
-                        (av.phase_rad + (av.speed_mps * dt) / wheel_r).rem_euclid(TAU);
+                    av.phase_rad = (av.phase_rad + (av.speed_mps * dt) / wheel_r).rem_euclid(TAU);
                     self.third_person_camera_yaw_rad = Some(av.yaw_rad);
                     let move_dir = [av.yaw_rad.sin(), 0.0, av.yaw_rad.cos()];
                     mul3(move_dir, av.speed_mps * dt)
@@ -2090,8 +2088,7 @@ impl CameraSolverState {
                     av.yaw_rad = (av.yaw_rad + yaw_diff * turn_blend).rem_euclid(TAU);
                     av.speed_mps = speed;
                     let stride_freq = if is_humanoid { 2.65 } else { 2.0 };
-                    av.phase_rad =
-                        (av.phase_rad + av.speed_mps * dt * stride_freq).rem_euclid(TAU);
+                    av.phase_rad = (av.phase_rad + av.speed_mps * dt * stride_freq).rem_euclid(TAU);
                     if kind == ThirdPersonAvatarKind::HotAirBalloon {
                         av.steer_rad = if input.up { 1.0 } else { 0.0 };
                     } else {
@@ -2167,7 +2164,8 @@ impl CameraSolverState {
 
             let target_x = av.position[0] + move_xz[0];
             let target_z = av.position[2] + move_xz[2];
-            let ground_y = resolve_effective_ground_floor(board, target_x, target_z, ground_sampler);
+            let ground_y =
+                resolve_effective_ground_floor(board, target_x, target_z, ground_sampler);
 
             let mut vert_delta = 0.0_f32;
             if kind == ThirdPersonAvatarKind::HotAirBalloon {
@@ -2963,7 +2961,7 @@ where
 /// Builds static solid AABB colliders from visible `TwinSceneNode`s (`collision == true`) and `LayerNode`s.
 #[must_use]
 pub fn build_scene_colliders(board: &BoardLayerStack) -> Vec<CameraColliderAabb> {
-    let paired_layer_ids: std::collections::HashSet<&str> = board
+    let paired_layer_ids: FxHashSet<&str> = board
         .twin_scene_doc
         .as_ref()
         .map(|doc| {
@@ -3022,7 +3020,7 @@ pub fn build_scene_colliders(board: &BoardLayerStack) -> Vec<CameraColliderAabb>
         });
     }
     if let Some(twin_doc) = &board.twin_scene_doc {
-        let node_map: HashMap<&str, &TwinSceneNode> = twin_doc
+        let node_map: FxHashMap<&str, &TwinSceneNode> = twin_doc
             .nodes
             .iter()
             .filter(|n| !n.id.is_empty())
@@ -3165,7 +3163,7 @@ pub fn resolve_editor_camera_world_pose(
 pub fn resolve_editor_camera_world_pose_with_live(
     cam: &TwinCameraDef,
     board: &BoardLayerStack,
-    live_targets: Option<&HashMap<String, ([f32; 3], f32)>>,
+    live_targets: Option<&FxHashMap<String, ([f32; 3], f32)>>,
 ) -> CameraPose {
     let sanitize_pose = |p: CameraPose| -> CameraPose {
         if poses_finite(p) && dist3(p.position, p.target) >= MIN_DISTANCE {
@@ -3192,8 +3190,7 @@ pub fn resolve_editor_camera_world_pose_with_live(
                 (t, 0.0)
             });
             let dist = clamp_opt_range(cam.follow_distance, cam.follow_distance_limits).max(0.5);
-            let height =
-                clamp_opt_range(cam.follow_height_offset, cam.follow_height_offset_limits);
+            let height = clamp_opt_range(cam.follow_height_offset, cam.follow_height_offset_limits);
             let rot_deg = clamp_opt_range(cam.follow_rotation_deg, cam.follow_rotation_limits);
             let sync_target_rot = find_camera_meta_node(board, &cam.id).is_some_and(|n| {
                 read_prop_bool(n, &["syncTargetRotation", "sync-target-rotation"], false)
@@ -3235,8 +3232,7 @@ pub fn resolve_editor_camera_world_pose_with_live(
                 model_pos[2] + focus_off[2],
             ];
             let dist = clamp_opt_range(cam.follow_distance, cam.follow_distance_limits).max(1.2);
-            let height =
-                clamp_opt_range(cam.follow_height_offset, cam.follow_height_offset_limits);
+            let height = clamp_opt_range(cam.follow_height_offset, cam.follow_height_offset_limits);
             let yaw = initial_third_person_yaw(cam.pose);
             let position = [
                 target[0] - yaw.sin() * dist,
@@ -5753,11 +5749,7 @@ mod tests {
         };
         let robot_board = board_with_camera(robot_cam.clone());
         let mut robot_solver = CameraSolverState::new(robot_cam.pose);
-        robot_solver.sync_with_document(
-            robot_board.twin_scene_doc.as_ref(),
-            robot_cam.pose,
-            true,
-        );
+        robot_solver.sync_with_document(robot_board.twin_scene_doc.as_ref(), robot_cam.pose, true);
 
         for _ in 0..60 {
             robot_solver.step(
@@ -5896,11 +5888,7 @@ mod tests {
                 ..TwinSceneNode::default()
             });
         let mut walk_solver = CameraSolverState::new(walk_cam.pose);
-        walk_solver.sync_with_document(
-            walk_board.twin_scene_doc.as_ref(),
-            walk_board.camera,
-            true,
-        );
+        walk_solver.sync_with_document(walk_board.twin_scene_doc.as_ref(), walk_board.camera, true);
         assert!(!walk_solver.walk_patrol.active);
         walk_cam.walk_path.push([15.0, 2.0, -5.0]);
         walk_board.twin_scene_doc.as_mut().unwrap().cameras[0] = walk_cam;
@@ -5924,7 +5912,8 @@ mod tests {
             follow_rotation_deg: 0.0,
             ..TwinCameraDef::default()
         };
-        let live_map = HashMap::from([("moving-drone".to_owned(), ([42.0_f32, 8.0, -16.0], 0.0))]);
+        let live_map =
+            FxHashMap::from_iter([("moving-drone".to_owned(), ([42.0_f32, 8.0, -16.0], 0.0))]);
         let live_pose =
             resolve_editor_camera_world_pose_with_live(&follow_cam, &board, Some(&live_map));
         assert_eq!(live_pose.target, [42.0, 8.0, -16.0]);
@@ -5939,7 +5928,9 @@ mod tests {
         assert!(!is_valid_light3d_snapshot_url(
             "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
         ));
-        assert!(is_valid_light3d_snapshot_url("/api/project-assets/snap1.webp"));
+        assert!(is_valid_light3d_snapshot_url(
+            "/api/project-assets/snap1.webp"
+        ));
 
         let mut doc = TwinSceneDocument::default();
         doc.cameras.push(TwinCameraDef {
@@ -5981,9 +5972,17 @@ mod tests {
         };
         let pe = resolve_earth_or_vector_pose(&earth_cam, Some(&earth_doc))
             .expect("earth_perspective 3-element lon/lat/alt pose");
-        assert!(pe.position[0] > 500.0, "east offset should be positive: {:?}", pe.position);
+        assert!(
+            pe.position[0] > 500.0,
+            "east offset should be positive: {:?}",
+            pe.position
+        );
         assert!((pe.position[1] - 5000.0).abs() < 1.0);
-        assert!(pe.position[2] < -500.0, "north offset maps to -Z: {:?}", pe.position);
+        assert!(
+            pe.position[2] < -500.0,
+            "north offset maps to -Z: {:?}",
+            pe.position
+        );
 
         let proj_earth = resolve_projection_params(Some(&earth_cam), None, 5000.0, [1280.0, 720.0]);
         assert!(

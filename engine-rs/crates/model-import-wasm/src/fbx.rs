@@ -6,9 +6,10 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
     io::{Cursor, Read},
 };
+
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::types::{ImportError, RawMaterial, RawMesh, RawNode, RawPrimitive, RawScene};
 
@@ -170,34 +171,35 @@ fn build_primitive_from_geometry(
         || uv_mapping.eq_ignore_ascii_case("ByPolygon")
         || geom.uv_indices.is_some();
 
-    let lookup_normal = |ctrl_idx: usize, poly_vert_idx: usize, poly_idx: usize| -> Option<[f32; 3]> {
-        let arr = geom.normals.as_deref()?;
-        let base_idx = if normal_mapping.eq_ignore_ascii_case("ByPolygonVertex") {
-            poly_vert_idx
-        } else if normal_mapping.eq_ignore_ascii_case("ByPolygon") {
-            poly_idx
-        } else if normal_mapping.eq_ignore_ascii_case("AllSame") {
-            0
-        } else {
-            ctrl_idx
+    let lookup_normal =
+        |ctrl_idx: usize, poly_vert_idx: usize, poly_idx: usize| -> Option<[f32; 3]> {
+            let arr = geom.normals.as_deref()?;
+            let base_idx = if normal_mapping.eq_ignore_ascii_case("ByPolygonVertex") {
+                poly_vert_idx
+            } else if normal_mapping.eq_ignore_ascii_case("ByPolygon") {
+                poly_idx
+            } else if normal_mapping.eq_ignore_ascii_case("AllSame") {
+                0
+            } else {
+                ctrl_idx
+            };
+            let mapped = if let Some(idxs) = geom.normal_indices.as_deref() {
+                let raw = *idxs.get(base_idx)?;
+                usize::try_from(raw).ok()?
+            } else {
+                base_idx
+            };
+            let off = mapped.checked_mul(3)?;
+            let nx = *arr.get(off)?;
+            let ny = *arr.get(off + 1)?;
+            let nz = *arr.get(off + 2)?;
+            let len = (nx * nx + ny * ny + nz * nz).sqrt();
+            if len > 1e-6 && len.is_finite() {
+                Some([nx / len, ny / len, nz / len])
+            } else {
+                Some([0.0, 1.0, 0.0])
+            }
         };
-        let mapped = if let Some(idxs) = geom.normal_indices.as_deref() {
-            let raw = *idxs.get(base_idx)?;
-            usize::try_from(raw).ok()?
-        } else {
-            base_idx
-        };
-        let off = mapped.checked_mul(3)?;
-        let nx = *arr.get(off)?;
-        let ny = *arr.get(off + 1)?;
-        let nz = *arr.get(off + 2)?;
-        let len = (nx * nx + ny * ny + nz * nz).sqrt();
-        if len > 1e-6 && len.is_finite() {
-            Some([nx / len, ny / len, nz / len])
-        } else {
-            Some([0.0, 1.0, 0.0])
-        }
-    };
 
     let lookup_uv = |ctrl_idx: usize, poly_vert_idx: usize, poly_idx: usize| -> Option<[f32; 2]> {
         let arr = geom.uvs.as_deref()?;
@@ -369,7 +371,7 @@ fn convert_fbx_doc_to_scene(filename: &str, doc: FbxDocument) -> Result<RawScene
         .map(|(s, _)| s)
         .unwrap_or(filename);
 
-    let mut mat_id_to_idx: HashMap<i64, usize> = HashMap::new();
+    let mut mat_id_to_idx: FxHashMap<i64, usize> = FxHashMap::default();
     for (idx, m) in doc.materials.iter().enumerate() {
         let alpha = m.opacity.clamp(0.0, 1.0);
         let alpha_mode = if alpha < 0.99 { "BLEND" } else { "OPAQUE" };
@@ -396,14 +398,14 @@ fn convert_fbx_doc_to_scene(filename: &str, doc: FbxDocument) -> Result<RawScene
         }
     }
 
-    let geom_by_id: HashMap<i64, usize> = doc
+    let geom_by_id: FxHashMap<i64, usize> = doc
         .geometries
         .iter()
         .enumerate()
         .filter(|(_, g)| g.id != 0)
         .map(|(i, g)| (g.id, i))
         .collect();
-    let model_by_id: HashMap<i64, usize> = doc
+    let model_by_id: FxHashMap<i64, usize> = doc
         .models
         .iter()
         .enumerate()
@@ -411,13 +413,14 @@ fn convert_fbx_doc_to_scene(filename: &str, doc: FbxDocument) -> Result<RawScene
         .map(|(i, m)| (m.id, i))
         .collect();
 
-    let mut model_geoms: HashMap<usize, Vec<usize>> = HashMap::new();
-    let mut model_mat: HashMap<usize, usize> = HashMap::new();
-    let mut model_parent: HashMap<usize, usize> = HashMap::new();
-    let mut bound_geoms: HashSet<usize> = HashSet::new();
+    let mut model_geoms: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
+    let mut model_mat: FxHashMap<usize, usize> = FxHashMap::default();
+    let mut model_parent: FxHashMap<usize, usize> = FxHashMap::default();
+    let mut bound_geoms: FxHashSet<usize> = FxHashSet::default();
 
     for &(child_id, parent_id) in &doc.connections {
-        if let (Some(&g_idx), Some(&m_idx)) = (geom_by_id.get(&child_id), model_by_id.get(&parent_id))
+        if let (Some(&g_idx), Some(&m_idx)) =
+            (geom_by_id.get(&child_id), model_by_id.get(&parent_id))
         {
             model_geoms.entry(m_idx).or_default().push(g_idx);
             bound_geoms.insert(g_idx);
@@ -434,7 +437,7 @@ fn convert_fbx_doc_to_scene(filename: &str, doc: FbxDocument) -> Result<RawScene
     }
 
     // Break any parent cycles defensively.
-    let mut safe_parent: HashMap<usize, usize> = HashMap::new();
+    let mut safe_parent: FxHashMap<usize, usize> = FxHashMap::default();
     for (&child_m, &parent_m) in &model_parent {
         let mut cur = Some(parent_m);
         let mut hops = 0_usize;
@@ -453,16 +456,18 @@ fn convert_fbx_doc_to_scene(filename: &str, doc: FbxDocument) -> Result<RawScene
     }
 
     let mut total_verts = 0_usize;
-    let mut model_to_node_idx: HashMap<usize, usize> = HashMap::new();
+    let mut model_to_node_idx: FxHashMap<usize, usize> = FxHashMap::default();
 
     for (m_idx, model) in doc.models.iter().enumerate() {
         let mat_idx = model_mat.get(&m_idx).copied();
         let mesh_index = if let Some(g_list) = model_geoms.get(&m_idx) {
             let mut prims = Vec::new();
             for &g_idx in g_list {
-                if let Some(prim) =
-                    build_primitive_from_geometry(&doc.geometries[g_idx], mat_idx, &mut total_verts)?
-                {
+                if let Some(prim) = build_primitive_from_geometry(
+                    &doc.geometries[g_idx],
+                    mat_idx,
+                    &mut total_verts,
+                )? {
                     prims.push(prim);
                 }
             }
@@ -844,7 +849,9 @@ fn walk_bin_geometry(
     geom: &mut FbxGeometry,
 ) -> Result<(), ImportError> {
     if depth > MAX_FBX_NODE_DEPTH {
-        return Err(ImportError::ParseFailed("FBX 嵌套深度超出限制。".to_owned()));
+        return Err(ImportError::ParseFailed(
+            "FBX 嵌套深度超出限制。".to_owned(),
+        ));
     }
     let mut off = start;
     while off < end {
@@ -1026,7 +1033,9 @@ fn walk_bin_root(
     doc: &mut FbxDocument,
 ) -> Result<(), ImportError> {
     if depth > MAX_FBX_NODE_DEPTH {
-        return Err(ImportError::ParseFailed("FBX 嵌套深度超出限制。".to_owned()));
+        return Err(ImportError::ParseFailed(
+            "FBX 嵌套深度超出限制。".to_owned(),
+        ));
     }
     let mut off = start;
     while off < end {
@@ -1218,8 +1227,8 @@ fn find_ascii_key_colon(block: &str, key: &str) -> Option<usize> {
     let mut search_from = 0_usize;
     while let Some(rel) = block[search_from..].find(&needle) {
         let abs = search_from + rel;
-        let boundary_ok = abs == 0
-            || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
+        let boundary_ok =
+            abs == 0 || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
         if boundary_ok {
             return Some(abs);
         }
@@ -1362,67 +1371,81 @@ fn parse_fbx_ascii(filename: &str, bytes: &[u8]) -> Result<RawScene, ImportError
             parse_ascii_blocks(top_body, |obj_key, obj_header, obj_body| match obj_key {
                 "Geometry" if doc.geometries.len() < MAX_FBX_OBJECTS => {
                     let args = split_ascii_header_args(obj_header);
-                    let id = args.first().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                    let id = args
+                        .first()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0);
                     let raw_name = args.get(1).map(String::as_str).unwrap_or("");
                     let mut geom = FbxGeometry {
                         id,
                         name: clean_fbx_object_name(raw_name, ""),
                         ..FbxGeometry::default()
                     };
-                    parse_ascii_blocks(obj_body, |child_key, _child_hdr, child_body| match child_key {
-                        "Vertices" if geom.verts.is_empty() => {
-                            if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
-                                geom.verts = parse_f32_list(child_body[a_pos + 2..].trim());
+                    parse_ascii_blocks(
+                        obj_body,
+                        |child_key, _child_hdr, child_body| match child_key {
+                            "Vertices" if geom.verts.is_empty() => {
+                                if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
+                                    geom.verts = parse_f32_list(child_body[a_pos + 2..].trim());
+                                }
                             }
-                        }
-                        "PolygonVertexIndex" if geom.poly_indices.is_empty() => {
-                            if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
-                                geom.poly_indices = parse_i32_list(child_body[a_pos + 2..].trim());
+                            "PolygonVertexIndex" if geom.poly_indices.is_empty() => {
+                                if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
+                                    geom.poly_indices =
+                                        parse_i32_list(child_body[a_pos + 2..].trim());
+                                }
                             }
-                        }
-                        "LayerElementNormal" if geom.normals.is_none() => {
-                            if let Some(m) =
-                                extract_ascii_quoted_value(child_body, "MappingInformationType")
-                            {
-                                geom.normal_mapping = m;
+                            "LayerElementNormal" if geom.normals.is_none() => {
+                                if let Some(m) =
+                                    extract_ascii_quoted_value(child_body, "MappingInformationType")
+                                {
+                                    geom.normal_mapping = m;
+                                }
+                                if let Some(n) = extract_first_ascii_array(child_body, "Normals") {
+                                    geom.normals = Some(parse_f32_list(n));
+                                }
+                                if let Some(ni) =
+                                    extract_first_ascii_array(child_body, "NormalsIndex")
+                                {
+                                    geom.normal_indices = Some(parse_i32_list(ni));
+                                }
                             }
-                            if let Some(n) = extract_first_ascii_array(child_body, "Normals") {
-                                geom.normals = Some(parse_f32_list(n));
+                            "LayerElementUV" if geom.uvs.is_none() => {
+                                if let Some(m) =
+                                    extract_ascii_quoted_value(child_body, "MappingInformationType")
+                                {
+                                    geom.uv_mapping = m;
+                                }
+                                if let Some(uv) = extract_first_ascii_array(child_body, "UV") {
+                                    geom.uvs = Some(parse_f32_list(uv));
+                                }
+                                if let Some(uvi) = extract_first_ascii_array(child_body, "UVIndex")
+                                {
+                                    geom.uv_indices = Some(parse_i32_list(uvi));
+                                }
                             }
-                            if let Some(ni) = extract_first_ascii_array(child_body, "NormalsIndex") {
-                                geom.normal_indices = Some(parse_i32_list(ni));
+                            "Normals" if geom.normals.is_none() => {
+                                if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
+                                    geom.normals =
+                                        Some(parse_f32_list(child_body[a_pos + 2..].trim()));
+                                }
                             }
-                        }
-                        "LayerElementUV" if geom.uvs.is_none() => {
-                            if let Some(m) =
-                                extract_ascii_quoted_value(child_body, "MappingInformationType")
-                            {
-                                geom.uv_mapping = m;
+                            "UV" if geom.uvs.is_none() => {
+                                if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
+                                    geom.uvs = Some(parse_f32_list(child_body[a_pos + 2..].trim()));
+                                }
                             }
-                            if let Some(uv) = extract_first_ascii_array(child_body, "UV") {
-                                geom.uvs = Some(parse_f32_list(uv));
-                            }
-                            if let Some(uvi) = extract_first_ascii_array(child_body, "UVIndex") {
-                                geom.uv_indices = Some(parse_i32_list(uvi));
-                            }
-                        }
-                        "Normals" if geom.normals.is_none() => {
-                            if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
-                                geom.normals = Some(parse_f32_list(child_body[a_pos + 2..].trim()));
-                            }
-                        }
-                        "UV" if geom.uvs.is_none() => {
-                            if let Some(a_pos) = find_ascii_key_colon(child_body, "a") {
-                                geom.uvs = Some(parse_f32_list(child_body[a_pos + 2..].trim()));
-                            }
-                        }
-                        _ => {}
-                    });
+                            _ => {}
+                        },
+                    );
                     doc.geometries.push(geom);
                 }
                 "Model" if doc.models.len() < MAX_FBX_OBJECTS => {
                     let args = split_ascii_header_args(obj_header);
-                    let id = args.first().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                    let id = args
+                        .first()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0);
                     let raw_name = args.get(1).map(String::as_str).unwrap_or("");
                     let fallback = format!("FBX_Node_{}", doc.models.len());
                     let mut model = FbxModel::new(id, clean_fbx_object_name(raw_name, &fallback));
@@ -1433,7 +1456,10 @@ fn parse_fbx_ascii(filename: &str, bytes: &[u8]) -> Result<RawScene, ImportError
                 }
                 "Material" if doc.materials.len() < MAX_FBX_OBJECTS => {
                     let args = split_ascii_header_args(obj_header);
-                    let id = args.first().and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+                    let id = args
+                        .first()
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0);
                     let raw_name = args.get(1).map(String::as_str).unwrap_or("");
                     let fallback = format!("FBX_Material_{}", doc.materials.len());
                     let mut mat = FbxMaterial::new(id, clean_fbx_object_name(raw_name, &fallback));

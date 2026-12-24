@@ -1418,12 +1418,28 @@ fn split_fused_garment_sleeves(
     }
 
     let z_mid_torso = [
-        if z_cnt_torso[0] > 0 { z_sum_torso[0] / z_cnt_torso[0] as f32 } else { 0.0 },
-        if z_cnt_torso[1] > 0 { z_sum_torso[1] / z_cnt_torso[1] as f32 } else { 0.0 },
+        if z_cnt_torso[0] > 0 {
+            z_sum_torso[0] / z_cnt_torso[0] as f32
+        } else {
+            0.0
+        },
+        if z_cnt_torso[1] > 0 {
+            z_sum_torso[1] / z_cnt_torso[1] as f32
+        } else {
+            0.0
+        },
     ];
     let z_mid_sleeve = [
-        if z_cnt_sleeve[0] > 0 { z_sum_sleeve[0] / z_cnt_sleeve[0] as f32 } else { 0.0 },
-        if z_cnt_sleeve[1] > 0 { z_sum_sleeve[1] / z_cnt_sleeve[1] as f32 } else { 0.0 },
+        if z_cnt_sleeve[0] > 0 {
+            z_sum_sleeve[0] / z_cnt_sleeve[0] as f32
+        } else {
+            0.0
+        },
+        if z_cnt_sleeve[1] > 0 {
+            z_sum_sleeve[1] / z_cnt_sleeve[1] as f32
+        } else {
+            0.0
+        },
     ];
 
     struct ClonedVert {
@@ -1453,7 +1469,11 @@ fn split_fused_garment_sleeves(
                     let idx = orig_len + clones.len();
                     clones.push(ClonedVert {
                         src: v,
-                        pos: [sign * (x_cut - 0.006 * s), positions[v][1], z_mid_torso[side]],
+                        pos: [
+                            sign * (x_cut - 0.006 * s),
+                            positions[v][1],
+                            z_mid_torso[side],
+                        ],
                         normal: [sign, 0.0, 0.0],
                         forced_arm: false,
                     });
@@ -1473,7 +1493,11 @@ fn split_fused_garment_sleeves(
                     let idx = orig_len + clones.len();
                     clones.push(ClonedVert {
                         src: v,
-                        pos: [sign * (x_cut + 0.006 * s), positions[v][1], z_mid_sleeve[side]],
+                        pos: [
+                            sign * (x_cut + 0.006 * s),
+                            positions[v][1],
+                            z_mid_sleeve[side],
+                        ],
                         normal: [-sign, 0.0, 0.0],
                         forced_arm: true,
                     });
@@ -1514,9 +1538,13 @@ fn split_fused_garment_sleeves(
 
     let final_len = orig_len + clones.len();
     if final_len <= u16::MAX as usize {
-        mesh.insert_indices(Indices::U16(new_indices.into_iter().map(|i| i as u16).collect()));
+        mesh.insert_indices(Indices::U16(
+            new_indices.into_iter().map(|i| i as u16).collect(),
+        ));
     } else {
-        mesh.insert_indices(Indices::U32(new_indices.into_iter().map(|i| i as u32).collect()));
+        mesh.insert_indices(Indices::U32(
+            new_indices.into_iter().map(|i| i as u32).collect(),
+        ));
     }
 
     let mut forced_arm: Vec<Option<bool>> = Vec::with_capacity(final_len);
@@ -1635,7 +1663,10 @@ fn try_bind_procedural_human_rig(
                 let mut j_indices: Vec<[u16; 4]> = Vec::with_capacity(positions.len());
                 let mut j_weights: Vec<[f32; 4]> = Vec::with_capacity(positions.len());
                 for (i, &pos) in positions.iter().enumerate() {
-                    let arm_override = forced_arm.as_ref().and_then(|v| v.get(i).copied()).flatten();
+                    let arm_override = forced_arm
+                        .as_ref()
+                        .and_then(|v| v.get(i).copied())
+                        .flatten();
                     let (idx, w) = compute_human_skin_weights_for_role_override(
                         pos,
                         min_y,
@@ -1669,10 +1700,7 @@ fn try_bind_procedural_human_rig(
     })
 }
 
-fn evaluate_human_joint_pose(
-    style: ProceduralMotionStyle,
-    phase: f32,
-) -> (Vec3, [Quat; 11]) {
+fn evaluate_human_joint_pose(style: ProceduralMotionStyle, phase: f32) -> (Vec3, [Quat; 11]) {
     let mut rots = [Quat::IDENTITY; 11];
     match style {
         ProceduralMotionStyle::Walk => {
@@ -1809,8 +1837,7 @@ fn extract_wheel_group_key(name: &str) -> Option<(String, bool)> {
     if lower.contains("_trim_") || lower.contains("_spare_") {
         return None;
     }
-    let is_wheel_ns =
-        lower.contains("_wh_") || lower.contains("_fw_") || lower.contains("_rw_");
+    let is_wheel_ns = lower.contains("_wh_") || lower.contains("_fw_") || lower.contains("_rw_");
     if is_wheel_ns {
         for (tok, is_tire) in [
             ("_tire_", true),
@@ -1895,13 +1922,16 @@ fn bind_procedural_vehicle_rig(
         let aabb = resolve_descendant_mesh_aabb(desc, children_q, mesh3d_q, meshes);
 
         if let Some((group_key, is_tire)) = extract_wheel_group_key(name.as_str()) {
-            wheel_groups.entry(group_key).or_default().push(WheelPartCandidate {
-                entity: desc,
-                is_tire,
-                base_translation: tf.translation,
-                base_rotation: tf.rotation,
-                aabb,
-            });
+            wheel_groups
+                .entry(group_key)
+                .or_default()
+                .push(WheelPartCandidate {
+                    entity: desc,
+                    is_tire,
+                    base_translation: tf.translation,
+                    base_rotation: tf.rotation,
+                    aabb,
+                });
             continue;
         }
         if is_rotorcraft
@@ -2253,7 +2283,8 @@ pub fn on_gltf_anim_instance_ready(
                 let mut mesh_entities: Vec<(Entity, Handle<Mesh>, HumanMeshSkinRole)> = Vec::new();
                 for ent in subtree {
                     if let Ok(Some(m3d)) = params.mesh3d_q.get(ent) {
-                        let self_name = params.names_q.get(ent).ok().map(Name::as_str).unwrap_or("");
+                        let self_name =
+                            params.names_q.get(ent).ok().map(Name::as_str).unwrap_or("");
                         let parent_name = params
                             .parents_q
                             .get(ent)
@@ -2629,7 +2660,8 @@ pub fn step_gltf_subframes(
                     _ => 2.2 * cfg.speed.clamp(0.2, 4.0),
                 };
                 if cfg.playing || cfg.path_locomotion_speed.unwrap_or(0.0) > 1e-4 {
-                    cfg.gait_phase = (cfg.gait_phase + dt * cadence).rem_euclid(std::f32::consts::TAU * 8.0);
+                    cfg.gait_phase =
+                        (cfg.gait_phase + dt * cadence).rem_euclid(std::f32::consts::TAU * 8.0);
                 }
             }
             if let Some(rig) = cfg.procedural_human_rig.clone() {
@@ -2648,8 +2680,8 @@ pub fn step_gltf_subframes(
             if loco_spd.is_finite() && loco_spd.abs() > 1e-4 {
                 for wheel in &mut cfg.procedural_wheels {
                     let r = wheel.radius.max(0.12);
-                    wheel.angle_rad = (wheel.angle_rad + (loco_spd * dt) / r)
-                        .rem_euclid(std::f32::consts::TAU);
+                    wheel.angle_rad =
+                        (wheel.angle_rad + (loco_spd * dt) / r).rem_euclid(std::f32::consts::TAU);
                     if let Ok(mut tf) = transforms_q.get_mut(wheel.entity) {
                         let delta_rot = Quat::from_rotation_x(wheel.angle_rad);
                         tf.rotation = wheel.base_rotation * delta_rot;
@@ -2905,7 +2937,7 @@ mod tests {
         graph::{AnimationGraph, AnimationGraphHandle},
     };
     use bevy::gltf::Gltf;
-    use bevy::platform::collections::HashMap as BevyHashMap;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use bevy::world_serialization::{WorldAsset, WorldAssetRoot, WorldSerializationPlugin};
     use digitaltwin_scene::{
@@ -3013,19 +3045,19 @@ mod tests {
             .resource_mut::<Assets<AnimationClip>>()
             .add(clip);
 
-        let mut named = BevyHashMap::default();
+        let mut named = HashMap::default();
         named.insert("Idle".into(), clip_h.clone());
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: vec![clip_h],
             named_animations: named,
@@ -3069,7 +3101,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();
@@ -3134,18 +3166,18 @@ mod tests {
             .add(AnimationClip::default());
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: vec![clip_h],
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -3189,7 +3221,7 @@ mod tests {
                 override_material: false,
                 is_water_material: false,
                 fallback_material: fallback_mat,
-                sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                sub_mesh_overrides: HashMap::new(),
             },
         ));
         app.update();
@@ -3416,18 +3448,18 @@ mod tests {
 
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: Vec::new(),
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -3480,7 +3512,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();
@@ -3591,18 +3623,18 @@ mod tests {
 
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: Vec::new(),
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -3661,7 +3693,7 @@ mod tests {
             override_material: false,
             is_water_material: false,
             fallback_material: fallback_mat.clone(),
-            sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+            sub_mesh_overrides: HashMap::new(),
         };
 
         let playing_root = app
@@ -4017,21 +4049,21 @@ mod tests {
                 .world_mut()
                 .resource_mut::<Assets<AnimationClip>>()
                 .add(make_clip(&["涡轮3"]));
-            let mut named = BevyHashMap::default();
+            let mut named = HashMap::default();
             named.insert("涡轮1Action".into(), c1.clone());
             named.insert("涡轮2Action".into(), c2.clone());
             named.insert("涡轮3Action".into(), c3.clone());
             let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
                 scenes: Vec::new(),
-                named_scenes: BevyHashMap::default(),
+                named_scenes: HashMap::default(),
                 meshes: Vec::new(),
-                named_meshes: BevyHashMap::default(),
+                named_meshes: HashMap::default(),
                 materials: Vec::new(),
-                named_materials: BevyHashMap::default(),
+                named_materials: HashMap::default(),
                 nodes: Vec::new(),
-                named_nodes: BevyHashMap::default(),
+                named_nodes: HashMap::default(),
                 skins: Vec::new(),
-                named_skins: BevyHashMap::default(),
+                named_skins: HashMap::default(),
                 default_scene: None,
                 animations: vec![c1, c2, c3],
                 named_animations: named,
@@ -4073,7 +4105,7 @@ mod tests {
                         override_material: false,
                         is_water_material: false,
                         fallback_material: fallback_mat,
-                        sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                        sub_mesh_overrides: HashMap::new(),
                     },
                 ))
                 .id();
@@ -4260,21 +4292,21 @@ mod tests {
             .world_mut()
             .resource_mut::<Assets<AnimationClip>>()
             .add(make_clip(&["涡轮3"]));
-        let mut named = BevyHashMap::default();
+        let mut named = HashMap::default();
         named.insert("涡轮1Action".into(), c1.clone());
         named.insert("涡轮2Action".into(), c2.clone());
         named.insert("涡轮3Action".into(), c3.clone());
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: vec![c1, c2, c3],
             named_animations: named,
@@ -4316,7 +4348,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();
@@ -4426,18 +4458,18 @@ mod tests {
 
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: Vec::new(),
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -4449,24 +4481,50 @@ mod tests {
             m.translate_by(center);
             world.resource_mut::<Assets<Mesh>>().add(m)
         };
-        let body_mesh = mk_box_mesh(app.world_mut(), Vec3::new(0.0, 0.90, 0.0), Vec3::new(0.24, 0.85, 0.12));
-        let helmet_mesh = mk_box_mesh(app.world_mut(), Vec3::new(0.0, 1.72, 0.0), Vec3::new(0.11, 0.07, 0.12));
-        let torso_mesh = mk_box_mesh(app.world_mut(), Vec3::new(0.0, 1.18, 0.0), Vec3::new(0.20, 0.30, 0.11));
+        let body_mesh = mk_box_mesh(
+            app.world_mut(),
+            Vec3::new(0.0, 0.90, 0.0),
+            Vec3::new(0.24, 0.85, 0.12),
+        );
+        let helmet_mesh = mk_box_mesh(
+            app.world_mut(),
+            Vec3::new(0.0, 1.72, 0.0),
+            Vec3::new(0.11, 0.07, 0.12),
+        );
+        let torso_mesh = mk_box_mesh(
+            app.world_mut(),
+            Vec3::new(0.0, 1.18, 0.0),
+            Vec3::new(0.20, 0.30, 0.11),
+        );
 
         let mut sub_world = World::new();
-        let wrapper = sub_world.spawn((Name::new("工人_Body"), Transform::IDENTITY)).id();
+        let wrapper = sub_world
+            .spawn((Name::new("工人_Body"), Transform::IDENTITY))
+            .id();
         let hb = sub_world
-            .spawn((ChildOf(wrapper), Name::new("Human_Body"), Transform::IDENTITY))
+            .spawn((
+                ChildOf(wrapper),
+                Name::new("Human_Body"),
+                Transform::IDENTITY,
+            ))
             .id();
         sub_world.spawn((ChildOf(hb), Mesh3d(body_mesh.clone()), Transform::IDENTITY));
         let helmet = sub_world
             .spawn((ChildOf(hb), Name::new("操作员_helmet"), Transform::IDENTITY))
             .id();
-        sub_world.spawn((ChildOf(helmet), Mesh3d(helmet_mesh.clone()), Transform::IDENTITY));
+        sub_world.spawn((
+            ChildOf(helmet),
+            Mesh3d(helmet_mesh.clone()),
+            Transform::IDENTITY,
+        ));
         let torso = sub_world
             .spawn((ChildOf(hb), Name::new("操作员_torso"), Transform::IDENTITY))
             .id();
-        sub_world.spawn((ChildOf(torso), Mesh3d(torso_mesh.clone()), Transform::IDENTITY));
+        sub_world.spawn((
+            ChildOf(torso),
+            Mesh3d(torso_mesh.clone()),
+            Transform::IDENTITY,
+        ));
 
         let world_asset = app
             .world_mut()
@@ -4498,7 +4556,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();
@@ -4531,7 +4589,10 @@ mod tests {
             .query::<&SkinnedMesh>()
             .iter(app.world())
             .count();
-        assert_eq!(skinned_count, 3, "all 3 human meshes must receive SkinnedMesh");
+        assert_eq!(
+            skinned_count, 3,
+            "all 3 human meshes must receive SkinnedMesh"
+        );
 
         // Advance gait phase and verify thigh/knee/arm joints articulate with valid anatomical signs
         app.world_mut()
@@ -4540,9 +4601,24 @@ mod tests {
             .unwrap()
             .gait_phase = 1.2;
         app.update();
-        let tl_rot = app.world().entity(thigh_l).get::<Transform>().unwrap().rotation;
-        let sl_rot = app.world().entity(shin_l).get::<Transform>().unwrap().rotation;
-        let tr_rot = app.world().entity(thigh_r).get::<Transform>().unwrap().rotation;
+        let tl_rot = app
+            .world()
+            .entity(thigh_l)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
+        let sl_rot = app
+            .world()
+            .entity(shin_l)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
+        let tr_rot = app
+            .world()
+            .entity(thigh_r)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
         assert!(
             tl_rot.angle_between(tr_rot) > 0.3,
             "walk gait must swing left & right thighs in opposite directions"
@@ -4629,7 +4705,10 @@ mod tests {
         };
         let cfg = build_gltf_anim_config(0, &car_node, &doc)
             .expect("vehicles must auto-attach GltfAnimConfig even without clip children");
-        assert!(!cfg.playing, "stationary vehicle must not spin wheels before path movement");
+        assert!(
+            !cfg.playing,
+            "stationary vehicle must not spin wheels before path movement"
+        );
 
         let mut app = App::new();
         app.add_plugins((
@@ -4659,18 +4738,18 @@ mod tests {
 
         let gltf_h = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: Vec::new(),
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -4690,15 +4769,24 @@ mod tests {
 
         let mut sub_world = World::new();
         let tire_n = sub_world
-            .spawn((Name::new("SM_veh_sedan-black_wh_+1_-1.4_tire_56"), Transform::IDENTITY))
+            .spawn((
+                Name::new("SM_veh_sedan-black_wh_+1_-1.4_tire_56"),
+                Transform::IDENTITY,
+            ))
             .id();
         sub_world.spawn((ChildOf(tire_n), Mesh3d(tire_h), Transform::IDENTITY));
         let rim_n = sub_world
-            .spawn((Name::new("SM_veh_sedan-black_wh_+1_-1.4_rim_57"), Transform::IDENTITY))
+            .spawn((
+                Name::new("SM_veh_sedan-black_wh_+1_-1.4_rim_57"),
+                Transform::IDENTITY,
+            ))
             .id();
         sub_world.spawn((ChildOf(rim_n), Mesh3d(rim_h), Transform::IDENTITY));
         let trim_n = sub_world
-            .spawn((Name::new("SM_veh_sedan-black_belt_trim_+1_22"), Transform::IDENTITY))
+            .spawn((
+                Name::new("SM_veh_sedan-black_belt_trim_+1_22"),
+                Transform::IDENTITY,
+            ))
             .id();
         sub_world.spawn((ChildOf(trim_n), Mesh3d(trim_h), Transform::IDENTITY));
 
@@ -4732,7 +4820,7 @@ mod tests {
                     override_material: false,
                     is_water_material: false,
                     fallback_material: fallback_mat,
-                    sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+                    sub_mesh_overrides: HashMap::new(),
                 },
             ))
             .id();
@@ -4748,7 +4836,10 @@ mod tests {
             "must bind tire + rim and exclude belt_trim"
         );
         assert!(
-            bound_cfg.procedural_wheels.iter().all(|w| w.angle_rad.abs() < 1e-6),
+            bound_cfg
+                .procedural_wheels
+                .iter()
+                .all(|w| w.angle_rad.abs() < 1e-6),
             "stationary car wheels must remain at angle 0"
         );
 
@@ -4764,13 +4855,17 @@ mod tests {
         app.update();
         let after_cfg = app.world().entity(root_e).get::<GltfAnimConfig>().unwrap();
         assert!(
-            after_cfg.procedural_wheels.iter().all(|w| w.angle_rad > 0.5),
+            after_cfg
+                .procedural_wheels
+                .iter()
+                .all(|w| w.angle_rad > 0.5),
             "moving car wheels must roll proportionally to path speed"
         );
     }
 
     #[test]
-    fn bulldozer_blade_and_suv_spare_never_spin_while_heli_tail_rotor_ship_hull_and_hatchback_axles_work() {
+    fn bulldozer_blade_and_suv_spare_never_spin_while_heli_tail_rotor_ship_hull_and_hatchback_axles_work()
+     {
         // 1. Skin role checks for suit-man shirt cuffs and female-student narrow blouse sleeves
         assert_eq!(
             super::classify_human_mesh_skin_role("西装男_shirt"),
@@ -4797,7 +4892,10 @@ mod tests {
             super::HumanMeshSkinRole::ShirtOrCuff,
         );
         assert!(
-            collar_idx.iter().zip(collar_w.iter()).all(|(&j, &w)| !(matches!(j, 3..=6) && w > 0.0)),
+            collar_idx
+                .iter()
+                .zip(collar_w.iter())
+                .all(|(&j, &w)| !(matches!(j, 3..=6) && w > 0.0)),
             "suit-man shirt collar must never bind to arms, got idx={collar_idx:?} w={collar_w:?}"
         );
         let (blouse_idx, blouse_w) = super::compute_human_skin_weights_for_role(
@@ -4807,7 +4905,10 @@ mod tests {
             super::HumanMeshSkinRole::UpperGarmentNarrow,
         );
         assert!(
-            blouse_idx.iter().zip(blouse_w.iter()).any(|(&j, &w)| matches!(j, 3 | 4) && w > 0.9),
+            blouse_idx
+                .iter()
+                .zip(blouse_w.iter())
+                .any(|(&j, &w)| matches!(j, 3 | 4) && w > 0.9),
             "female-student sleeve at x=0.185 must track left arm cleanly, got idx={blouse_idx:?} w={blouse_w:?}"
         );
         let (blouse_waist_idx, blouse_waist_w) = super::compute_human_skin_weights_for_role(
@@ -4853,18 +4954,18 @@ mod tests {
 
         let empty_gltf = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: Vec::new(),
-            named_animations: BevyHashMap::default(),
+            named_animations: HashMap::default(),
             source: None,
         });
         let fallback_mat = app
@@ -4896,95 +4997,200 @@ mod tests {
             override_material: false,
             is_water_material: false,
             fallback_material: fallback_mat.clone(),
-            sub_mesh_overrides: bevy::platform::collections::HashMap::new(),
+            sub_mesh_overrides: HashMap::new(),
         };
 
         // 2. Bulldozer blade (`_blade_98`) must NEVER spin as a helicopter rotor
-        let dozer_blade_m = mk_mesh(app.world_mut(), Vec3::new(2.38, 0.90, 0.34), Vec3::new(0.0, 0.49, 1.64));
+        let dozer_blade_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(2.38, 0.90, 0.34),
+            Vec3::new(0.0, 0.49, 1.64),
+        );
         let mut dozer_world = World::new();
-        let db = dozer_world.spawn((Name::new("SM_veh_bulldozer-heavy_blade_98"), Transform::IDENTITY)).id();
+        let db = dozer_world
+            .spawn((
+                Name::new("SM_veh_bulldozer-heavy_blade_98"),
+                Transform::IDENTITY,
+            ))
+            .id();
         dozer_world.spawn((ChildOf(db), Mesh3d(dozer_blade_m), Transform::IDENTITY));
-        let dozer_asset = app.world_mut().resource_mut::<Assets<WorldAsset>>().add(WorldAsset::new(dozer_world));
-        let dozer_e = app.world_mut().spawn((
-            GltfAnimConfig {
-                node_id: "dozer".to_owned(),
-                playing: false,
-                model_hint: "/kits/modellib/glb/vehicles/bulldozer-heavy.glb".to_owned(),
-                ..GltfAnimConfig::default()
-            },
-            WorldAssetRoot(dozer_asset),
-            Transform::IDENTITY,
-            mk_pending("dozer", "/kits/modellib/glb/vehicles/bulldozer-heavy.glb", empty_gltf.clone()),
-        )).id();
+        let dozer_asset = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(dozer_world));
+        let dozer_e = app
+            .world_mut()
+            .spawn((
+                GltfAnimConfig {
+                    node_id: "dozer".to_owned(),
+                    playing: false,
+                    model_hint: "/kits/modellib/glb/vehicles/bulldozer-heavy.glb".to_owned(),
+                    ..GltfAnimConfig::default()
+                },
+                WorldAssetRoot(dozer_asset),
+                Transform::IDENTITY,
+                mk_pending(
+                    "dozer",
+                    "/kits/modellib/glb/vehicles/bulldozer-heavy.glb",
+                    empty_gltf.clone(),
+                ),
+            ))
+            .id();
 
         // 3. SUV tailgate spare tire (`_spare_wh_tire_46`) must NEVER spin, while road wheel + mine-cart `_rwh_` DO spin
-        let spare_m = mk_mesh(app.world_mut(), Vec3::new(0.55, 0.55, 0.19), Vec3::new(0.0, 0.78, -1.90));
-        let road_m = mk_mesh(app.world_mut(), Vec3::new(0.19, 0.63, 0.63), Vec3::new(0.71, 0.33, 1.21));
-        let rwh_m = mk_mesh(app.world_mut(), Vec3::new(0.09, 0.33, 0.33), Vec3::new(0.44, 0.27, 0.59));
+        let spare_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.55, 0.55, 0.19),
+            Vec3::new(0.0, 0.78, -1.90),
+        );
+        let road_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.19, 0.63, 0.63),
+            Vec3::new(0.71, 0.33, 1.21),
+        );
+        let rwh_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.09, 0.33, 0.33),
+            Vec3::new(0.44, 0.27, 0.59),
+        );
         let mut suv_world = World::new();
-        let sp_n = suv_world.spawn((Name::new("SM_veh_suv-green_spare_wh_tire_46"), Transform::IDENTITY)).id();
+        let sp_n = suv_world
+            .spawn((
+                Name::new("SM_veh_suv-green_spare_wh_tire_46"),
+                Transform::IDENTITY,
+            ))
+            .id();
         suv_world.spawn((ChildOf(sp_n), Mesh3d(spare_m), Transform::IDENTITY));
-        let rw_n = suv_world.spawn((Name::new("SM_veh_suv-green_wh_+1_-1.5_tire_65"), Transform::IDENTITY)).id();
+        let rw_n = suv_world
+            .spawn((
+                Name::new("SM_veh_suv-green_wh_+1_-1.5_tire_65"),
+                Transform::IDENTITY,
+            ))
+            .id();
         suv_world.spawn((ChildOf(rw_n), Mesh3d(road_m), Transform::IDENTITY));
-        let mc_n = suv_world.spawn((Name::new("SM_veh_mine-cart_rwh_+0.48_-0.64_33"), Transform::IDENTITY)).id();
+        let mc_n = suv_world
+            .spawn((
+                Name::new("SM_veh_mine-cart_rwh_+0.48_-0.64_33"),
+                Transform::IDENTITY,
+            ))
+            .id();
         suv_world.spawn((ChildOf(mc_n), Mesh3d(rwh_m), Transform::IDENTITY));
-        let suv_asset = app.world_mut().resource_mut::<Assets<WorldAsset>>().add(WorldAsset::new(suv_world));
-        let suv_e = app.world_mut().spawn((
-            GltfAnimConfig {
-                node_id: "suv".to_owned(),
-                playing: false,
-                model_hint: "/kits/modellib/glb/vehicles/suv-green.glb".to_owned(),
-                ..GltfAnimConfig::default()
-            },
-            WorldAssetRoot(suv_asset),
-            Transform::IDENTITY,
-            mk_pending("suv", "/kits/modellib/glb/vehicles/suv-green.glb", empty_gltf.clone()),
-        )).id();
+        let suv_asset = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(suv_world));
+        let suv_e = app
+            .world_mut()
+            .spawn((
+                GltfAnimConfig {
+                    node_id: "suv".to_owned(),
+                    playing: false,
+                    model_hint: "/kits/modellib/glb/vehicles/suv-green.glb".to_owned(),
+                    ..GltfAnimConfig::default()
+                },
+                WorldAssetRoot(suv_asset),
+                Transform::IDENTITY,
+                mk_pending(
+                    "suv",
+                    "/kits/modellib/glb/vehicles/suv-green.glb",
+                    empty_gltf.clone(),
+                ),
+            ))
+            .id();
 
         // 4. Helicopter main blades (Y) + tail rotor blades `_trb_` (X) around hubs
-        let mblade_m = mk_mesh(app.world_mut(), Vec3::new(1.41, 0.01, 0.57), Vec3::new(0.69, 1.08, 0.07));
-        let mhub_m = mk_mesh(app.world_mut(), Vec3::new(0.24, 0.05, 0.24), Vec3::new(0.0, 1.08, 0.32));
-        let trb_m = mk_mesh(app.world_mut(), Vec3::new(0.01, 0.08, 0.24), Vec3::new(0.08, 0.91, -1.60));
-        let trhub_m = mk_mesh(app.world_mut(), Vec3::new(0.07, 0.05, 0.05), Vec3::new(0.06, 0.89, -1.49));
+        let mblade_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(1.41, 0.01, 0.57),
+            Vec3::new(0.69, 1.08, 0.07),
+        );
+        let mhub_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.24, 0.05, 0.24),
+            Vec3::new(0.0, 1.08, 0.32),
+        );
+        let trb_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.01, 0.08, 0.24),
+            Vec3::new(0.08, 0.91, -1.60),
+        );
+        let trhub_m = mk_mesh(
+            app.world_mut(),
+            Vec3::new(0.07, 0.05, 0.05),
+            Vec3::new(0.06, 0.89, -1.49),
+        );
         let mut heli_world = World::new();
-        let hb = heli_world.spawn((Name::new("SM_veh_heli-police_blade_0_17"), Transform::IDENTITY)).id();
+        let hb = heli_world
+            .spawn((
+                Name::new("SM_veh_heli-police_blade_0_17"),
+                Transform::IDENTITY,
+            ))
+            .id();
         heli_world.spawn((ChildOf(hb), Mesh3d(mblade_m), Transform::IDENTITY));
-        let hh = heli_world.spawn((Name::new("SM_veh_heli-police_hub_16"), Transform::IDENTITY)).id();
+        let hh = heli_world
+            .spawn((Name::new("SM_veh_heli-police_hub_16"), Transform::IDENTITY))
+            .id();
         heli_world.spawn((ChildOf(hh), Mesh3d(mhub_m), Transform::IDENTITY));
-        let tb = heli_world.spawn((Name::new("SM_veh_heli-police_trb_0_11"), Transform::IDENTITY)).id();
+        let tb = heli_world
+            .spawn((
+                Name::new("SM_veh_heli-police_trb_0_11"),
+                Transform::IDENTITY,
+            ))
+            .id();
         heli_world.spawn((ChildOf(tb), Mesh3d(trb_m), Transform::IDENTITY));
-        let th = heli_world.spawn((Name::new("SM_veh_heli-police_tr_hub_10"), Transform::IDENTITY)).id();
+        let th = heli_world
+            .spawn((
+                Name::new("SM_veh_heli-police_tr_hub_10"),
+                Transform::IDENTITY,
+            ))
+            .id();
         heli_world.spawn((ChildOf(th), Mesh3d(trhub_m), Transform::IDENTITY));
-        let heli_asset = app.world_mut().resource_mut::<Assets<WorldAsset>>().add(WorldAsset::new(heli_world));
-        let heli_e = app.world_mut().spawn((
-            GltfAnimConfig {
-                node_id: "heli".to_owned(),
-                playing: false,
-                model_hint: "/kits/modellib/glb/vehicles/heli-police.glb".to_owned(),
-                ..GltfAnimConfig::default()
-            },
-            WorldAssetRoot(heli_asset),
-            Transform::IDENTITY,
-            mk_pending("heli", "/kits/modellib/glb/vehicles/heli-police.glb", empty_gltf.clone()),
-        )).id();
+        let heli_asset = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(heli_world));
+        let heli_e = app
+            .world_mut()
+            .spawn((
+                GltfAnimConfig {
+                    node_id: "heli".to_owned(),
+                    playing: false,
+                    model_hint: "/kits/modellib/glb/vehicles/heli-police.glb".to_owned(),
+                    ..GltfAnimConfig::default()
+                },
+                WorldAssetRoot(heli_asset),
+                Transform::IDENTITY,
+                mk_pending(
+                    "heli",
+                    "/kits/modellib/glb/vehicles/heli-police.glb",
+                    empty_gltf.clone(),
+                ),
+            ))
+            .id();
 
         // 5. Multi-root ship (`ship.glb`) sways ALL direct hull children coherently and levels out when stopped
         let mut ship_world = World::new();
         ship_world.spawn((Name::new("SM_veh_ship_bridge_5"), Transform::IDENTITY));
         ship_world.spawn((Name::new("SM_veh_ship_lower_hull_1"), Transform::IDENTITY));
         ship_world.spawn((Name::new("SM_veh_ship_upper_hull_2"), Transform::IDENTITY));
-        let ship_asset = app.world_mut().resource_mut::<Assets<WorldAsset>>().add(WorldAsset::new(ship_world));
-        let ship_e = app.world_mut().spawn((
-            GltfAnimConfig {
-                node_id: "ship".to_owned(),
-                playing: false,
-                model_hint: "/kits/modellib/glb/vehicles/ship.glb".to_owned(),
-                ..GltfAnimConfig::default()
-            },
-            WorldAssetRoot(ship_asset),
-            Transform::IDENTITY,
-            mk_pending("ship", "/kits/modellib/glb/vehicles/ship.glb", empty_gltf),
-        )).id();
+        let ship_asset = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(ship_world));
+        let ship_e = app
+            .world_mut()
+            .spawn((
+                GltfAnimConfig {
+                    node_id: "ship".to_owned(),
+                    playing: false,
+                    model_hint: "/kits/modellib/glb/vehicles/ship.glb".to_owned(),
+                    ..GltfAnimConfig::default()
+                },
+                WorldAssetRoot(ship_asset),
+                Transform::IDENTITY,
+                mk_pending("ship", "/kits/modellib/glb/vehicles/ship.glb", empty_gltf),
+            ))
+            .id();
 
         // 6. Legacy `hatchback-white.glb` binds BOTH `前轮滚动动画` and `后轮滚动动画` concurrently (paused initially)
         let mk_wheel_clip = |target_name: &str| {
@@ -4998,22 +5204,28 @@ mod tests {
             );
             clip
         };
-        let fw_clip = app.world_mut().resource_mut::<Assets<AnimationClip>>().add(mk_wheel_clip("前轮"));
-        let rw_clip = app.world_mut().resource_mut::<Assets<AnimationClip>>().add(mk_wheel_clip("后轮"));
-        let mut hb_named = BevyHashMap::default();
+        let fw_clip = app
+            .world_mut()
+            .resource_mut::<Assets<AnimationClip>>()
+            .add(mk_wheel_clip("前轮"));
+        let rw_clip = app
+            .world_mut()
+            .resource_mut::<Assets<AnimationClip>>()
+            .add(mk_wheel_clip("后轮"));
+        let mut hb_named = HashMap::default();
         hb_named.insert("前轮滚动动画".into(), fw_clip.clone());
         hb_named.insert("后轮滚动动画".into(), rw_clip.clone());
         let hb_gltf = app.world_mut().resource_mut::<Assets<Gltf>>().add(Gltf {
             scenes: Vec::new(),
-            named_scenes: BevyHashMap::default(),
+            named_scenes: HashMap::default(),
             meshes: Vec::new(),
-            named_meshes: BevyHashMap::default(),
+            named_meshes: HashMap::default(),
             materials: Vec::new(),
-            named_materials: BevyHashMap::default(),
+            named_materials: HashMap::default(),
             nodes: Vec::new(),
-            named_nodes: BevyHashMap::default(),
+            named_nodes: HashMap::default(),
             skins: Vec::new(),
-            named_skins: BevyHashMap::default(),
+            named_skins: HashMap::default(),
             default_scene: None,
             animations: vec![fw_clip, rw_clip],
             named_animations: hb_named,
@@ -5021,34 +5233,63 @@ mod tests {
         });
         let mut hb_world = World::new();
         hb_world.spawn(AnimationPlayer::default());
-        let hb_asset = app.world_mut().resource_mut::<Assets<WorldAsset>>().add(WorldAsset::new(hb_world));
-        let hb_e = app.world_mut().spawn((
-            GltfAnimConfig {
-                node_id: "hb".to_owned(),
-                playing: false,
-                model_hint: "/kits/modellib/glb/vehicles/hatchback-white.glb".to_owned(),
-                ..GltfAnimConfig::default()
-            },
-            WorldAssetRoot(hb_asset),
-            Transform::IDENTITY,
-            mk_pending("hb", "/kits/modellib/glb/vehicles/hatchback-white.glb", hb_gltf),
-        )).id();
+        let hb_asset = app
+            .world_mut()
+            .resource_mut::<Assets<WorldAsset>>()
+            .add(WorldAsset::new(hb_world));
+        let hb_e = app
+            .world_mut()
+            .spawn((
+                GltfAnimConfig {
+                    node_id: "hb".to_owned(),
+                    playing: false,
+                    model_hint: "/kits/modellib/glb/vehicles/hatchback-white.glb".to_owned(),
+                    ..GltfAnimConfig::default()
+                },
+                WorldAssetRoot(hb_asset),
+                Transform::IDENTITY,
+                mk_pending(
+                    "hb",
+                    "/kits/modellib/glb/vehicles/hatchback-white.glb",
+                    hb_gltf,
+                ),
+            ))
+            .id();
 
         app.update();
         app.update();
         app.update();
 
         assert!(
-            app.world().entity(dozer_e).get::<GltfAnimConfig>().unwrap().procedural_rotors.is_empty(),
+            app.world()
+                .entity(dozer_e)
+                .get::<GltfAnimConfig>()
+                .unwrap()
+                .procedural_rotors
+                .is_empty(),
             "bulldozer front shovel blade must NOT spin like a helicopter rotor"
         );
         assert_eq!(
-            app.world().entity(suv_e).get::<GltfAnimConfig>().unwrap().procedural_wheels.len(),
+            app.world()
+                .entity(suv_e)
+                .get::<GltfAnimConfig>()
+                .unwrap()
+                .procedural_wheels
+                .len(),
             2,
             "must exclude tailgate spare wheel and include road wheel + rail wheel"
         );
-        let heli_rotors = &app.world().entity(heli_e).get::<GltfAnimConfig>().unwrap().procedural_rotors;
-        assert_eq!(heli_rotors.len(), 2, "helicopter must bind main blade (Y) + tail blade (X)");
+        let heli_rotors = &app
+            .world()
+            .entity(heli_e)
+            .get::<GltfAnimConfig>()
+            .unwrap()
+            .procedural_rotors;
+        assert_eq!(
+            heli_rotors.len(),
+            2,
+            "helicopter must bind main blade (Y) + tail blade (X)"
+        );
         assert!(heli_rotors.iter().any(|r| r.axis == Vec3::Y));
         assert!(heli_rotors.iter().any(|r| r.axis == Vec3::X));
 
@@ -5062,20 +5303,51 @@ mod tests {
             .expect("ship vessel sway")
             .parts
             .clone();
-        assert_eq!(ship_parts.len(), 3, "ship must bind ALL 3 root hull children coherently");
+        assert_eq!(
+            ship_parts.len(),
+            3,
+            "ship must bind ALL 3 root hull children coherently"
+        );
         // Drive ship then stop -> all 3 children sway together, then level back to identity
-        app.world_mut().entity_mut(ship_e).get_mut::<GltfAnimConfig>().unwrap().path_locomotion_speed = Some(4.0);
+        app.world_mut()
+            .entity_mut(ship_e)
+            .get_mut::<GltfAnimConfig>()
+            .unwrap()
+            .path_locomotion_speed = Some(4.0);
         app.update();
-        let r0 = app.world().entity(ship_parts[0].0).get::<Transform>().unwrap().rotation;
-        let r1 = app.world().entity(ship_parts[1].0).get::<Transform>().unwrap().rotation;
-        let r2 = app.world().entity(ship_parts[2].0).get::<Transform>().unwrap().rotation;
+        let r0 = app
+            .world()
+            .entity(ship_parts[0].0)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
+        let r1 = app
+            .world()
+            .entity(ship_parts[1].0)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
+        let r2 = app
+            .world()
+            .entity(ship_parts[2].0)
+            .get::<Transform>()
+            .unwrap()
+            .rotation;
         assert_ne!(r0, Quat::IDENTITY);
         assert_eq!(r0, r1);
         assert_eq!(r1, r2);
-        app.world_mut().entity_mut(ship_e).get_mut::<GltfAnimConfig>().unwrap().path_locomotion_speed = Some(0.0);
+        app.world_mut()
+            .entity_mut(ship_e)
+            .get_mut::<GltfAnimConfig>()
+            .unwrap()
+            .path_locomotion_speed = Some(0.0);
         app.update();
         assert_eq!(
-            app.world().entity(ship_parts[0].0).get::<Transform>().unwrap().rotation,
+            app.world()
+                .entity(ship_parts[0].0)
+                .get::<Transform>()
+                .unwrap()
+                .rotation,
             Quat::IDENTITY,
             "stopped ship must return cleanly to level trim"
         );
@@ -5091,7 +5363,11 @@ mod tests {
             .iter()
             .find(|&c| app.world().entity(c).get::<AnimationPlayer>().is_some())
             .expect("hatchback AnimationPlayer");
-        let hb_player = app.world().entity(hb_player_e).get::<AnimationPlayer>().unwrap();
+        let hb_player = app
+            .world()
+            .entity(hb_player_e)
+            .get::<AnimationPlayer>()
+            .unwrap();
         assert_eq!(hb_player.playing_animations().count(), 2);
         assert!(
             hb_player.playing_animations().all(|(_, a)| a.is_paused()),
@@ -5122,14 +5398,8 @@ mod tests {
                 [0.22, 1.36, 0.04],     // 5: shoulder sleeve
             ],
         );
-        long_sleeve.insert_attribute(
-            Mesh::ATTRIBUTE_NORMAL,
-            vec![[0.0_f32, 0.0, 1.0]; 6],
-        );
-        long_sleeve.insert_attribute(
-            Mesh::ATTRIBUTE_UV_0,
-            vec![[0.5_f32, 0.5]; 6],
-        );
+        long_sleeve.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0_f32, 0.0, 1.0]; 6]);
+        long_sleeve.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.5_f32, 0.5]; 6]);
         long_sleeve.insert_indices(Indices::U16(vec![
             0, 2, 1, // welded waist bridge tri 1
             1, 2, 3, // welded waist bridge tri 2
@@ -5157,9 +5427,17 @@ mod tests {
             Some(VertexAttributeValues::Float32x2(v)) => v.clone(),
             _ => panic!("uvs"),
         };
-        assert_eq!(pos.len(), norm.len(), "normal buffer length must stay synced");
+        assert_eq!(
+            pos.len(),
+            norm.len(),
+            "normal buffer length must stay synced"
+        );
         assert_eq!(pos.len(), uv.len(), "uv buffer length must stay synced");
-        assert_eq!(pos.len(), forced.len(), "forced_arm override length must match vertices");
+        assert_eq!(
+            pos.len(),
+            forced.len(),
+            "forced_arm override length must match vertices"
+        );
         assert!(pos.len() > 6, "cap clone vertices must be appended");
 
         // Verify ZERO triangles below armpit_y mix a torso vertex (forced=false) with a sleeve vertex (forced=true).
@@ -5205,11 +5483,7 @@ mod tests {
         let mut short_sleeve = Mesh::new(PrimitiveTopology::TriangleList, default());
         short_sleeve.insert_attribute(
             Mesh::ATTRIBUTE_POSITION,
-            vec![
-                [0.14_f32, 1.18, 0.0],
-                [0.22, 1.18, 0.0],
-                [0.18, 1.36, 0.0],
-            ],
+            vec![[0.14_f32, 1.18, 0.0], [0.22, 1.18, 0.0], [0.18, 1.36, 0.0]],
         );
         short_sleeve.insert_indices(Indices::U16(vec![0, 1, 2]));
         assert!(

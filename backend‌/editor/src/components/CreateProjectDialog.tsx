@@ -28,7 +28,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { projectsApi } from "@/lib/api"
-import { DEFAULT_BOARD_SETTINGS } from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
 import {
   editorUrl,
   errorText,

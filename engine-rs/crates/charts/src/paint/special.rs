@@ -1,7 +1,9 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     f32::consts::{FRAC_PI_2, TAU},
 };
+
+use rustc_hash::FxHashMap;
 
 use egui::{
     self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2,
@@ -343,18 +345,19 @@ fn progress(view: &mut View<'_>) {
         }
     }
     if s.labels {
-        let label = if s.progress_label_number {
-            format!(
-                "{}{}",
-                style::number(raw, s.precision, s.label_pad_zeros),
-                s.unit
-            )
+        let mut label = String::with_capacity(24);
+        if s.progress_label_number {
+            style::push_number(&mut label, raw, s.precision, s.label_pad_zeros);
+            label.push_str(&s.unit);
         } else {
-            format!(
-                "{}%",
-                style::number(f64::from(value) * 100.0, s.precision, s.label_pad_zeros)
-            )
-        };
+            style::push_number(
+                &mut label,
+                f64::from(value) * 100.0,
+                s.precision,
+                s.label_pad_zeros,
+            );
+            label.push('%');
+        }
         let (position, align) = if s.progress_ring {
             (center, Align2::CENTER_CENTER)
         } else if s.progress_label_position == 1 {
@@ -1014,8 +1017,8 @@ fn heat(view: &mut View<'_>, mut highlight: Option<&mut CellHighlight>) {
     }
     let mut columns = Vec::new();
     let mut labels = Vec::new();
-    let mut column_index = HashMap::new();
-    let mut label_index = HashMap::new();
+    let mut column_index = FxHashMap::default();
+    let mut label_index = FxHashMap::default();
     for row in rows {
         column_index.entry(row.column.as_str()).or_insert_with(|| {
             columns.push(row.column.as_str());
@@ -1176,7 +1179,7 @@ fn heat(view: &mut View<'_>, mut highlight: Option<&mut CellHighlight>) {
             .clone()
             .zip(rows)
             .filter_map(|(index, row)| row.value(0).map(|value| (index, value)))
-            .collect::<HashMap<_, _>>();
+            .collect::<FxHashMap<_, _>>();
         smooth_heat_field(view, plot, [count_x, count_y], &values, scale, selected);
     }
     let mut hovered_value = None;
@@ -1326,7 +1329,7 @@ fn smooth_heat_field(
     view: &View<'_>,
     bounds: Rect,
     [columns, rows]: [usize; 2],
-    values: &HashMap<(usize, usize), f64>,
+    values: &FxHashMap<(usize, usize), f64>,
     scale: Scale,
     selected: [f32; 2],
 ) {
@@ -3172,6 +3175,7 @@ pub(super) fn bullet(view: &mut View<'_>, transition: &mut BulletTransition) {
         .map(|row| row.geometry.clone())
         .collect::<Vec<_>>();
     transition.advance(view.hidden, view.unix_seconds, &target);
+    let mut bullet_label_buf = String::new();
     for (index, row) in rows.iter().enumerate() {
         let center_y = plot.top() + (index as f32 + 0.5) * slot;
         let actual = row.value(0).unwrap_or_default();
@@ -3229,16 +3233,20 @@ pub(super) fn bullet(view: &mut View<'_>, transition: &mut BulletTransition) {
                     .gamma_multiply(mark.opacity);
                 view.painter.rect_filled(actual_rect, 1, actual_fill);
                 if s.ext().bullet_actual_text_visible {
-                    let text = format!(
-                        "{}{}",
-                        style::number(actual, s.precision, s.label_pad_zeros),
-                        s.ext().bullet_actual_unit.trim()
+                    bullet_label_buf.clear();
+                    bullet_label_buf.reserve(24);
+                    style::push_number(
+                        &mut bullet_label_buf,
+                        actual,
+                        s.precision,
+                        s.label_pad_zeros,
                     );
+                    bullet_label_buf.push_str(s.ext().bullet_actual_unit.trim());
                     style::text(
                         &view.painter,
                         pos2(actual_rect.right() + 4.0 * view.scale, center_y),
                         Align2::LEFT_CENTER,
-                        &text,
+                        &bullet_label_buf,
                         s.ext().bullet_actual_font_size * view.scale,
                         style::color_or(s.ext().bullet_actual_font_color, view.foreground),
                         0.0,
@@ -3264,16 +3272,20 @@ pub(super) fn bullet(view: &mut View<'_>, transition: &mut BulletTransition) {
                 Stroke::new(s.bullet_target_stroke * view.scale, target_col),
             );
             if s.ext().bullet_target_text_visible {
-                let text = format!(
-                    "{}{}",
-                    style::number(target, s.precision, s.label_pad_zeros),
-                    s.ext().bullet_target_unit.trim()
+                bullet_label_buf.clear();
+                bullet_label_buf.reserve(24);
+                style::push_number(
+                    &mut bullet_label_buf,
+                    target,
+                    s.precision,
+                    s.label_pad_zeros,
                 );
+                bullet_label_buf.push_str(s.ext().bullet_target_unit.trim());
                 style::text(
                     &view.painter,
                     pos2(x, center_y - height - 2.0 * view.scale),
                     Align2::CENTER_BOTTOM,
-                    &text,
+                    &bullet_label_buf,
                     s.ext().bullet_target_font_size * view.scale,
                     style::color_or(s.ext().bullet_target_font_color, view.foreground),
                     0.0,

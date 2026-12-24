@@ -1042,8 +1042,13 @@ end
 
         use crate::{LoadedBoard, LoadedProjectPackage};
 
-        let (center, size) =
-            board_rect_to_world(Rect2D::new(140.0, 160.0, 760.0, 520.0), 0.0, 1.0, 1920.0, 1080.0);
+        let (center, size) = board_rect_to_world(
+            Rect2D::new(140.0, 160.0, 760.0, 520.0),
+            0.0,
+            1.0,
+            1920.0,
+            1080.0,
+        );
         let fore_btn = LayerNode {
             id: "fore-blur-btn".to_owned(),
             name: "前景毛玻璃按钮".to_owned(),
@@ -1169,7 +1174,9 @@ end
             );
             // Click center of `fore-blur-btn`: board (520, 420) * (1280/1920) = (346.7, 280.0).
             session.surface.pointer_move(346.7, 280.0, false, false);
-            session.surface.pointer_down(346.7, 280.0, 0, false, false, false);
+            session
+                .surface
+                .pointer_down(346.7, 280.0, 0, false, false, false);
             session.surface.pointer_up(346.7, 280.0, true);
         }
         {
@@ -1209,7 +1216,11 @@ end
         while Instant::now() < deadline {
             app.update();
             let session = app.world().resource::<PlayerSessionState>();
-            if session.logs.iter().any(|l| l.message == "FORE_BLUR_CLICK_OK") {
+            if session
+                .logs
+                .iter()
+                .any(|l| l.message == "FORE_BLUR_CLICK_OK")
+            {
                 saw_log = true;
                 break;
             }

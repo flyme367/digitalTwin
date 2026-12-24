@@ -92,7 +92,11 @@ impl BackdropBlurUniform {
     /// Number of active foreground backdrop-blur rectangles (`0..=MAX_BACKDROP_BLUR_RECTS`).
     #[must_use]
     pub fn active_rect_count(&self) -> usize {
-        (self.meta.x.round().clamp(0.0, MAX_BACKDROP_BLUR_RECTS as f32)) as usize
+        (self
+            .meta
+            .x
+            .round()
+            .clamp(0.0, MAX_BACKDROP_BLUR_RECTS as f32)) as usize
     }
 }
 
@@ -202,7 +206,10 @@ pub fn resolve_foreboard_backdrop_blur(
                 (fore.settings.background_blur_px * dpr).clamp(0.5, MAX_BLUR_RADIUS_PHYS_PX);
             let strength = (fore.settings.background_blur_px / 32.0).clamp(0.08, 0.72);
             // Keep frosted tint subtle so the real blurred underlying texture shines through.
-            let tint_rgba = fore.settings.background_color.unwrap_or([0x1c, 0x22, 0x2a, 255]);
+            let tint_rgba = fore
+                .settings
+                .background_color
+                .unwrap_or([0x1c, 0x22, 0x2a, 255]);
             let [tr, tg, tb] = srgb_rgba_to_linear_rgb(tint_rgba);
             let tint_alpha = if fore.settings.background_color.is_some() {
                 // User's explicit background color is already composited by the foreboard egui pass;
@@ -877,7 +884,7 @@ mod tests {
 
     #[test]
     fn panel_rect_matches_artboard_transform_scale_in_non_16_9_3d_and_keeps_unclamped_offscreen_uvs()
-    {
+     {
         let mut doc = base_doc(SceneView::Scene);
         let mut card = make_fore_layer("card", 16.0, 24.0);
         // Position partially past left edge (`x0 < 0`) so unclamped bounds_uv can be verified.

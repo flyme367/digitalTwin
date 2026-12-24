@@ -10,9 +10,9 @@ use std::sync::Arc;
 use bevy_egui::egui::epaint::{Shape, Vertex, WHITE_UV};
 use bevy_egui::egui::{Color32, Mesh, Painter, Rect, TextureId, pos2, vec2};
 
+use crate::MediaKind;
 use crate::model::{Media, MediaRuntime, PostProcess};
 use crate::paint::{MediaViewState, TextureSource};
-use crate::MediaKind;
 
 /// Shared texture slot key for the lazily generated `512×512` 2×2 cumulus cloud atlas.
 pub const WORLD_CLOUD_ATLAS_KEY: &str = "__dt_world_cloud_atlas";
@@ -36,19 +36,82 @@ struct CloudCluster {
 
 const WORLD_CLOUD_CLUSTERS: &[CloudCluster] = &[
     // South America / Andes (prominent mid-left cumulus matching ShanHaiBi)
-    CloudCluster { base_u: 0.365, base_v: 0.635, rx: 0.068, ry: 0.056, speed_u_per_sec: 0.0145, seed: 1.7, alpha: 0.90, variant: 0 },
+    CloudCluster {
+        base_u: 0.365,
+        base_v: 0.635,
+        rx: 0.068,
+        ry: 0.056,
+        speed_u_per_sec: 0.0145,
+        seed: 1.7,
+        alpha: 0.90,
+        variant: 0,
+    },
     // Arctic / Greenland northern rim
-    CloudCluster { base_u: 0.495, base_v: 0.195, rx: 0.054, ry: 0.046, speed_u_per_sec: 0.0118, seed: 4.3, alpha: 0.84, variant: 1 },
+    CloudCluster {
+        base_u: 0.495,
+        base_v: 0.195,
+        rx: 0.054,
+        ry: 0.046,
+        speed_u_per_sec: 0.0118,
+        seed: 4.3,
+        alpha: 0.84,
+        variant: 1,
+    },
     // East Asia / Japan & Western Pacific
-    CloudCluster { base_u: 0.692, base_v: 0.425, rx: 0.058, ry: 0.044, speed_u_per_sec: 0.0155, seed: 7.9, alpha: 0.86, variant: 2 },
+    CloudCluster {
+        base_u: 0.692,
+        base_v: 0.425,
+        rx: 0.058,
+        ry: 0.044,
+        speed_u_per_sec: 0.0155,
+        seed: 7.9,
+        alpha: 0.86,
+        variant: 2,
+    },
     // North Atlantic / Western Europe
-    CloudCluster { base_u: 0.425, base_v: 0.435, rx: 0.038, ry: 0.036, speed_u_per_sec: 0.0130, seed: 11.2, alpha: 0.72, variant: 3 },
+    CloudCluster {
+        base_u: 0.425,
+        base_v: 0.435,
+        rx: 0.038,
+        ry: 0.036,
+        speed_u_per_sec: 0.0130,
+        seed: 11.2,
+        alpha: 0.72,
+        variant: 3,
+    },
     // South Indian Ocean
-    CloudCluster { base_u: 0.592, base_v: 0.785, rx: 0.044, ry: 0.034, speed_u_per_sec: 0.0165, seed: 15.6, alpha: 0.78, variant: 1 },
+    CloudCluster {
+        base_u: 0.592,
+        base_v: 0.785,
+        rx: 0.044,
+        ry: 0.034,
+        speed_u_per_sec: 0.0165,
+        seed: 15.6,
+        alpha: 0.78,
+        variant: 1,
+    },
     // Australia / Coral Sea
-    CloudCluster { base_u: 0.718, base_v: 0.715, rx: 0.036, ry: 0.030, speed_u_per_sec: 0.0142, seed: 19.4, alpha: 0.68, variant: 0 },
+    CloudCluster {
+        base_u: 0.718,
+        base_v: 0.715,
+        rx: 0.036,
+        ry: 0.030,
+        speed_u_per_sec: 0.0142,
+        seed: 19.4,
+        alpha: 0.68,
+        variant: 0,
+    },
     // North Pacific / North America coast
-    CloudCluster { base_u: 0.305, base_v: 0.335, rx: 0.045, ry: 0.035, speed_u_per_sec: 0.0126, seed: 23.1, alpha: 0.66, variant: 2 },
+    CloudCluster {
+        base_u: 0.305,
+        base_v: 0.335,
+        rx: 0.045,
+        ry: 0.035,
+        speed_u_per_sec: 0.0126,
+        seed: 23.1,
+        alpha: 0.66,
+        variant: 2,
+    },
 ];
 
 /// Returns whether `src` identifies a built-in ShanHaiBi world relief animated backdrop
@@ -110,11 +173,12 @@ pub fn advance_world_relief_phase(
     let loop_start = f64::from(media.loop_start.max(0.0));
     if !view.world_relief_initialized {
         view.world_relief_initialized = true;
-        view.world_relief_phase_sec = if runtime.duration_sec > 0.0 && runtime.current_sec.is_finite() {
-            f64::from(runtime.current_sec.max(0.0))
-        } else {
-            loop_start
-        };
+        view.world_relief_phase_sec =
+            if runtime.duration_sec > 0.0 && runtime.current_sec.is_finite() {
+                f64::from(runtime.current_sec.max(0.0))
+            } else {
+                loop_start
+            };
         view.world_relief_last_runtime_sec = runtime.current_sec;
         view.world_relief_last_ms = Some(now_ms);
         return (view.world_relief_phase_sec % 10_000.0) as f32;
@@ -400,8 +464,7 @@ fn paint_sunlight_shimmer(
     let wave_center_u = 0.08 + cycle * 0.88;
     let band_half_w = 0.16_f32;
     let skew_u = 0.14_f32;
-    let env = smoothstep_f32(0.08, 0.24, wave_center_u)
-        * smoothstep_f32(0.96, 0.78, wave_center_u);
+    let env = smoothstep_f32(0.08, 0.24, wave_center_u) * smoothstep_f32(0.96, 0.78, wave_center_u);
     if env <= 0.01 {
         return;
     }
@@ -446,17 +509,39 @@ fn paint_sunlight_shimmer(
     for &(v, row_skew, center_col) in rows {
         let y = y_at(v);
         mesh.vertices.extend([
-            Vertex { pos: pos2(x_at(wave_center_u - band_half_w + row_skew), y), uv: WHITE_UV, color: col_zero },
-            Vertex { pos: pos2(x_at(wave_center_u + row_skew), y), uv: WHITE_UV, color: center_col },
-            Vertex { pos: pos2(x_at(wave_center_u + band_half_w + row_skew), y), uv: WHITE_UV, color: col_zero },
+            Vertex {
+                pos: pos2(x_at(wave_center_u - band_half_w + row_skew), y),
+                uv: WHITE_UV,
+                color: col_zero,
+            },
+            Vertex {
+                pos: pos2(x_at(wave_center_u + row_skew), y),
+                uv: WHITE_UV,
+                color: center_col,
+            },
+            Vertex {
+                pos: pos2(x_at(wave_center_u + band_half_w + row_skew), y),
+                uv: WHITE_UV,
+                color: col_zero,
+            },
         ]);
     }
     for row in 0..3u32 {
         let r0 = row * 3;
         let r1 = (row + 1) * 3;
         mesh.indices.extend([
-            r0, r0 + 1, r1 + 1, r0, r1 + 1, r1,
-            r0 + 1, r0 + 2, r1 + 2, r0 + 1, r1 + 2, r1 + 1,
+            r0,
+            r0 + 1,
+            r1 + 1,
+            r0,
+            r1 + 1,
+            r1,
+            r0 + 1,
+            r0 + 2,
+            r1 + 2,
+            r0 + 1,
+            r1 + 2,
+            r1 + 1,
         ]);
     }
     painter.add(Shape::Mesh(Arc::new(mesh)));
@@ -556,7 +641,8 @@ pub fn build_world_relief_cloud_meshes(
     let sh_offset = vec2(-rect.width() * 0.006, rect.height() * 0.012);
 
     for (idx, c) in WORLD_CLOUD_CLUSTERS.iter().enumerate() {
-        let u = band_min + (c.base_u - band_min + time_sec * c.speed_u_per_sec).rem_euclid(band_span);
+        let u =
+            band_min + (c.base_u - band_min + time_sec * c.speed_u_per_sec).rem_euclid(band_span);
         let v = c.base_v + (time_sec * 0.28 + c.seed).sin() * 0.0085;
         let edge_fade = smoothstep_f32(band_min, band_min + 0.09, u)
             * smoothstep_f32(band_min + band_span, band_min + band_span - 0.09, u);
@@ -591,7 +677,14 @@ pub fn build_world_relief_cloud_meshes(
                 (sb * 255.0).round() as u8,
                 (shadow_alpha_scale * a).clamp(0.0, 255.0).round() as u8,
             );
-            push_atlas_quad(&mut shadow_mesh, shadow_rect, c.variant, flip_x, flip_y, s_col);
+            push_atlas_quad(
+                &mut shadow_mesh,
+                shadow_rect,
+                c.variant,
+                flip_x,
+                flip_y,
+                s_col,
+            );
         }
 
         let c_col = Color32::from_rgba_unmultiplied(
@@ -606,7 +699,14 @@ pub fn build_world_relief_cloud_meshes(
             (cb * 255.0).round() as u8,
             (cloud_alpha_scale * a * 0.42).clamp(0.0, 255.0).round() as u8,
         );
-        push_atlas_quad(&mut cloud_mesh, cloud_rect, c.variant, flip_x, flip_y, c_col);
+        push_atlas_quad(
+            &mut cloud_mesh,
+            cloud_rect,
+            c.variant,
+            flip_x,
+            flip_y,
+            c_col,
+        );
         push_atlas_quad(
             &mut cloud_mesh,
             billow_rect,
@@ -635,12 +735,20 @@ mod tests {
     fn source_detection_matches_shanhaibi_dv_and_legacy_webp() {
         assert!(is_world_relief_source("resources/深色世界地图.w.dv"));
         assert!(is_world_relief_source("resources/浅色世界地图.w_1.dv"));
-        assert!(is_world_relief_source("/kits/map2d/relief/world-relief-dark.webp"));
-        assert!(is_world_relief_source("/kits/map2d/relief/world-relief-light.webp"));
+        assert!(is_world_relief_source(
+            "/kits/map2d/relief/world-relief-dark.webp"
+        ));
+        assert!(is_world_relief_source(
+            "/kits/map2d/relief/world-relief-light.webp"
+        ));
         assert!(!is_world_relief_source("https://example.com/other.mp4"));
         assert!(!is_world_relief_light_source("resources/深色世界地图.w.dv"));
-        assert!(is_world_relief_light_source("resources/浅色世界地图.w_1.dv"));
-        assert!(is_world_relief_light_source("/kits/map2d/relief/world-relief-light.webp"));
+        assert!(is_world_relief_light_source(
+            "resources/浅色世界地图.w_1.dv"
+        ));
+        assert!(is_world_relief_light_source(
+            "/kits/map2d/relief/world-relief-light.webp"
+        ));
     }
 
     #[test]
@@ -654,7 +762,10 @@ mod tests {
         // Each of the 4 tile centers must have non-zero cloud alpha.
         for (tx, ty) in [(128, 128), (384, 128), (128, 384), (384, 384)] {
             let a = rgba[(ty * 512 + tx) * 4 + 3];
-            assert!(a > 80, "tile center ({tx},{ty}) alpha should be substantial, got {a}");
+            assert!(
+                a > 80,
+                "tile center ({tx},{ty}) alpha should be substantial, got {a}"
+            );
         }
     }
 
@@ -662,8 +773,24 @@ mod tests {
     fn cloud_meshes_drift_over_time_and_respect_transparent_black() {
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(2560.0, 1080.0));
         let post = PostProcess::default();
-        let m0 = build_world_relief_cloud_meshes(rect, 1.0, false, false, &post, 0.0, TextureId::default());
-        let m3 = build_world_relief_cloud_meshes(rect, 1.0, false, false, &post, 3.0, TextureId::default());
+        let m0 = build_world_relief_cloud_meshes(
+            rect,
+            1.0,
+            false,
+            false,
+            &post,
+            0.0,
+            TextureId::default(),
+        );
+        let m3 = build_world_relief_cloud_meshes(
+            rect,
+            1.0,
+            false,
+            false,
+            &post,
+            3.0,
+            TextureId::default(),
+        );
         assert_eq!(m0.len(), 2, "expected shadow + cloud mesh");
         assert_eq!(m3.len(), 2);
         let x0 = m0[1].vertices[0].pos.x;
@@ -673,8 +800,15 @@ mod tests {
             "clouds must drift visibly between t=0s and t=3s (x0={x0}, x3={x3})"
         );
 
-        let m_trans =
-            build_world_relief_cloud_meshes(rect, 1.0, false, true, &post, 0.0, TextureId::default());
+        let m_trans = build_world_relief_cloud_meshes(
+            rect,
+            1.0,
+            false,
+            true,
+            &post,
+            0.0,
+            TextureId::default(),
+        );
         assert_eq!(
             m_trans.len(),
             1,
@@ -697,12 +831,18 @@ mod tests {
 
         let t0 = advance_world_relief_phase(&media, &rt, &mut view, 1000.0);
         let t1 = advance_world_relief_phase(&media, &rt, &mut view, 1200.0);
-        assert!((t1 - t0 - 0.2).abs() < 1e-3, "1.0x rate should advance 0.2s over 200ms");
+        assert!(
+            (t1 - t0 - 0.2).abs() < 1e-3,
+            "1.0x rate should advance 0.2s over 200ms"
+        );
 
         // 2.0x rate doubles speed.
         media.playback_rate = 2.0;
         let t2 = advance_world_relief_phase(&media, &rt, &mut view, 1400.0);
-        assert!((t2 - t1 - 0.4).abs() < 1e-3, "2.0x rate should advance 0.4s over 200ms");
+        assert!(
+            (t2 - t1 - 0.4).abs() < 1e-3,
+            "2.0x rate should advance 0.4s over 200ms"
+        );
 
         // Pausing via autoplay=false freezes phase cleanly.
         media.autoplay = false;

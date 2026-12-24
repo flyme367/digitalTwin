@@ -421,7 +421,7 @@ pub fn apply_script_commands_to_surface(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use digitaltwin_scene::{
         ActiveRole, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument, RenderMode,
@@ -496,7 +496,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let snapshots = extract_node_snapshots_for_slot(&state, "");
         assert_eq!(snapshots.len(), 1);
         assert_eq!(snapshots[0].node_id, "pump_01");
@@ -646,7 +646,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         // 1. Apply alarm highlight/emissive + play animation + update 3D badge text
         let out1 = apply_script_commands_to_surface(
@@ -844,7 +844,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         // First call enables highlight and overrides `extra_props["highlight-on-pick"] = false`.
         let hl_cmd = ScriptCommand::SetNodeHighlight {
@@ -957,7 +957,10 @@ mod tests {
                 layers: Vec::new(),
                 twin_scene_doc: Some(TwinSceneDocument {
                     nodes: vec![make_node("main_node"), make_node("shared_node")],
-                    extensions: vec![make_ext("ext_main", Some("__board__")), make_ext("ext_dup", None)],
+                    extensions: vec![
+                        make_ext("ext_main", Some("__board__")),
+                        make_ext("ext_dup", None),
+                    ],
                     ..TwinSceneDocument::default()
                 }),
             },
@@ -998,18 +1001,24 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let script_ids: Vec<String> = extract_lua_scripts_from_state(&state, "")
             .into_iter()
             .map(|s| s.id)
             .collect();
-        assert_eq!(script_ids, vec!["ext_main", "ext_dup", "ext_fore", "ext_back"]);
+        assert_eq!(
+            script_ids,
+            vec!["ext_main", "ext_dup", "ext_fore", "ext_back"]
+        );
 
         let node_ids: Vec<String> = extract_node_snapshots_for_slot(&state, "")
             .into_iter()
             .map(|n| n.node_id)
             .collect();
-        assert_eq!(node_ids, vec!["main_node", "shared_node", "fore_node", "back_node"]);
+        assert_eq!(
+            node_ids,
+            vec!["main_node", "shared_node", "fore_node", "back_node"]
+        );
     }
 
     #[test]
@@ -1082,7 +1091,11 @@ mod tests {
                 view: SceneView::Board,
                 camera: CameraPose::default(),
                 settings: BoardSettings::default(),
-                layers: vec![make_embedded_layer("fore-3d-slot", "ext_fore_embedded", "fore_emb_node")],
+                layers: vec![make_embedded_layer(
+                    "fore-3d-slot",
+                    "ext_fore_embedded",
+                    "fore_emb_node",
+                )],
                 twin_scene_doc: Some(TwinSceneDocument {
                     extensions: vec![make_ext("ext_fore_board")],
                     ..TwinSceneDocument::default()
@@ -1094,7 +1107,11 @@ mod tests {
                 view: SceneView::Board,
                 camera: CameraPose::default(),
                 settings: BoardSettings::default(),
-                layers: vec![make_embedded_layer("back-3d-slot", "ext_back_embedded", "back_emb_node")],
+                layers: vec![make_embedded_layer(
+                    "back-3d-slot",
+                    "ext_back_embedded",
+                    "back_emb_node",
+                )],
                 twin_scene_doc: Some(TwinSceneDocument {
                     extensions: vec![make_ext("ext_back_board")],
                     ..TwinSceneDocument::default()
@@ -1108,7 +1125,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let script_ids: Vec<String> = extract_lua_scripts_from_state(&state, "")
             .into_iter()
             .map(|s| s.id)

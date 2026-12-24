@@ -1,6 +1,8 @@
 //! Upgrade legacy scene geometry at the DTCD boundary.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+
+use rustc_hash::FxHashSet;
 
 use digitaltwin_scene::{
     CameraPose, LayerNode, SceneView, TwinCameraDef, TwinFaceCameraMode, TwinNodeKind,
@@ -21,14 +23,14 @@ pub(super) fn upgrade_scene(
     let nodes = existing.map_or(&[][..], |doc| doc.nodes.as_slice());
     let cuboids = existing.map_or(&[][..], |doc| doc.cuboids.as_slice());
     let from_v1 = existing.is_none_or(|doc| doc.schema_version == 1);
-    let mut source_ids: HashSet<String> = nodes
+    let mut source_ids: FxHashSet<String> = nodes
         .iter()
         .filter_map(|node| match node.extra_props.get(SOURCE_LAYER_ID) {
             Some(TwinPropValue::Str(id)) if !id.is_empty() => Some(id.clone()),
             _ => None,
         })
         .collect();
-    let record_ids: HashSet<&str> = cuboids.iter().filter_map(|c| c.id.as_deref()).collect();
+    let record_ids: FxHashSet<&str> = cuboids.iter().filter_map(|c| c.id.as_deref()).collect();
     let unpaired_layers: Vec<&LayerNode> = if view == SceneView::Scene {
         layers
             .iter()
@@ -76,7 +78,7 @@ pub(super) fn upgrade_scene(
         });
     }
 
-    let mut node_ids: HashSet<String> = nodes.iter().map(|node| node.id.clone()).collect();
+    let mut node_ids: FxHashSet<String> = nodes.iter().map(|node| node.id.clone()).collect();
     for layer in unpaired_layers {
         let id = layer.id.clone();
         source_ids.insert(id.clone());
@@ -176,8 +178,8 @@ pub(super) fn upgrade_scene(
 }
 
 fn reserve_node_id(
-    ids: &mut HashSet<String>,
-    reserved: &HashSet<&str>,
+    ids: &mut FxHashSet<String>,
+    reserved: &FxHashSet<&str>,
     preferred: &str,
     explicit: bool,
 ) -> String {

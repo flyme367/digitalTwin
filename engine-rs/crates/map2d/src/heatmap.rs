@@ -148,9 +148,13 @@ pub fn compute_kde_grid(
         let cx = (sp.x - rect.left()) * sx;
         let cy = (sp.y - rect.top()) * sy;
         let min_x = ((cx.floor() as isize) - cutoff_x).max(0) as usize;
-        let max_x = ((cx.ceil() as isize) + cutoff_x).min((gw - 1) as isize).max(0) as usize;
+        let max_x = ((cx.ceil() as isize) + cutoff_x)
+            .min((gw - 1) as isize)
+            .max(0) as usize;
         let min_y = ((cy.floor() as isize) - cutoff_y).max(0) as usize;
-        let max_y = ((cy.ceil() as isize) + cutoff_y).min((gh - 1) as isize).max(0) as usize;
+        let max_y = ((cy.ceil() as isize) + cutoff_y)
+            .min((gh - 1) as isize)
+            .max(0) as usize;
 
         for gy in min_y..=max_y {
             let dy = (gy as f32 + 0.5) - cy;
@@ -213,7 +217,8 @@ pub fn paint_heatmap(
 
     let sig = compute_signature(rect, camera, params);
     if cache.texture.is_none() || cache.signature != sig {
-        let (gw, gh, field) = compute_kde_grid(rect, camera, params.points, params.radius_px, params.blur);
+        let (gw, gh, field) =
+            compute_kde_grid(rect, camera, params.points, params.radius_px, params.blur);
         let lut = build_gradient_lut(params.gradient);
         let opacity = params.opacity.clamp(0.0, 1.0);
         let min_opacity = params.min_opacity.clamp(0.0, opacity);
@@ -238,7 +243,11 @@ pub fn paint_heatmap(
             handle.set(image, TextureOptions::LINEAR);
         } else {
             let name = format!("map2d-heat-{layer_id}");
-            cache.texture = Some(painter.ctx().load_texture(name, image, TextureOptions::LINEAR));
+            cache.texture = Some(
+                painter
+                    .ctx()
+                    .load_texture(name, image, TextureOptions::LINEAR),
+            );
         }
         cache.signature = sig;
     }

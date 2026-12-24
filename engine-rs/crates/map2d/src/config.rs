@@ -2072,7 +2072,10 @@ impl WhaleMap2dConfig {
                 cfg.show_south_china_sea = matches!(cfg.region_scope, RegionScope::China);
             }
             if envelope.get("minZoom").is_none()
-                && matches!(cfg.region_scope, RegionScope::World | RegionScope::Usa | RegionScope::Custom)
+                && matches!(
+                    cfg.region_scope,
+                    RegionScope::World | RegionScope::Usa | RegionScope::Custom
+                )
             {
                 cfg.min_zoom = 0.5;
             }

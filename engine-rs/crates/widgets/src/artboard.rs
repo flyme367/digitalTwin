@@ -1,12 +1,16 @@
 //! Shanhaibi 6-layer board compositor, artboard background/grid, and carousel transitions.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
+
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
 use digitaltwin_kits::{
     KitCameraKindIr, KitFillStyle, KitGradientStop, KitImageFit, KitKind, KitNinePatch,
     KitNodeKindIr, KitOptValue, KitScene3d, KitVisual, RADIAL_GRADIENT_ANGLE_SENTINEL,
-    extract_scene3d_ir, paint::{KitPointer, draw_fill_style}, paint_wastewater, scene3d_should_load,
+    extract_scene3d_ir,
+    paint::{KitPointer, draw_fill_style},
+    paint_wastewater, scene3d_should_load,
 };
 use digitaltwin_scene::{
     ActiveRole, ArtboardTransform, BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose,
@@ -108,7 +112,7 @@ pub fn find_embedded_twin<'a>(
 #[must_use]
 pub fn find_embedded_twin_hole(
     doc: &CanvasDocument,
-    kits: &HashMap<String, KitVisual>,
+    kits: &FxHashMap<String, KitVisual>,
     viewport_rect: Rect,
     transform: ArtboardTransform,
 ) -> Option<Rect> {
@@ -672,7 +676,10 @@ pub fn kit_scene3d_to_twin_doc(kit: &KitScene3d) -> BoardLayerStack {
 
 /// Hydrates any [`KitKind::Scene3D`] layers inside `doc` that do not yet have a populated
 /// `layer.twin_scene`, setting `widget_config.should_load` and `twin_scene` in place.
-pub fn hydrate_scene3d_kits_into_doc(doc: &mut CanvasDocument, kits: &HashMap<String, KitVisual>) {
+pub fn hydrate_scene3d_kits_into_doc(
+    doc: &mut CanvasDocument,
+    kits: &FxHashMap<String, KitVisual>,
+) {
     let hydrate_board = |board: &mut BoardLayerStack| {
         for layer in &mut board.layers {
             if layer.twin_scene.is_some() {
@@ -1530,7 +1537,10 @@ fn subrects_excluding_hole(outer: Rect, hole: Option<Rect>) -> ([Option<Rect>; 4
         len += 1;
     }
     if outer.bottom() > h.bottom() {
-        out[len] = Some(Rect::from_min_max(pos2(outer.left(), h.bottom()), outer.max));
+        out[len] = Some(Rect::from_min_max(
+            pos2(outer.left(), h.bottom()),
+            outer.max,
+        ));
         len += 1;
     }
     if h.left() > outer.left() {
@@ -1565,7 +1575,8 @@ fn parse_css_color_packed(raw: &str) -> Option<u32> {
                 _ => None,
             }
         };
-        let pair = |hi: u8, lo: u8| -> Option<u8> { Some((hex_nibble(hi)? << 4) | hex_nibble(lo)?) };
+        let pair =
+            |hi: u8, lo: u8| -> Option<u8> { Some((hex_nibble(hi)? << 4) | hex_nibble(lo)?) };
         let (r, g, b, a) = match bytes.len() {
             3 => (
                 pair(bytes[0], bytes[0])?,
@@ -1681,7 +1692,9 @@ fn parse_css_gradient_spec(css: &str) -> Option<(f32, Vec<KitGradientStop>)> {
             if let Some(split_pos) = before_pct.rfind(|c: char| c.is_whitespace()) {
                 let color_part = before_pct[..split_pos].trim();
                 let num_part = before_pct[split_pos..].trim();
-                if let (Some(col), Ok(pct)) = (parse_css_color_packed(color_part), num_part.parse::<f32>()) {
+                if let (Some(col), Ok(pct)) =
+                    (parse_css_color_packed(color_part), num_part.parse::<f32>())
+                {
                     return Some((col, Some((pct / 100.0).clamp(0.0, 1.0))));
                 }
             }
@@ -1762,7 +1775,7 @@ pub(crate) fn draw_css_gradient_fill(
         border_radius: radius.max(0.0),
         ..KitFillStyle::default()
     };
-    let empty_textures = HashMap::new();
+    let empty_textures = FxHashMap::default();
     draw_fill_style(painter, &grad_fill, rect, 1.0, alpha_mul, &empty_textures);
     true
 }
@@ -1800,12 +1813,19 @@ fn draw_board_background(
             gradient_stops: stops,
             ..KitFillStyle::default()
         };
-        let empty_textures = HashMap::new();
+        let empty_textures = FxHashMap::default();
         for sub in sub_rects.iter().take(sub_count).flatten() {
             let clipped = sub.intersect(clip_rect);
             if clipped.is_positive() {
                 let p = painter.with_clip_rect(clipped);
-                draw_fill_style(&p, &grad_fill, artboard_rect, 1.0, alpha_mul, &empty_textures);
+                draw_fill_style(
+                    &p,
+                    &grad_fill,
+                    artboard_rect,
+                    1.0,
+                    alpha_mul,
+                    &empty_textures,
+                );
             }
         }
     } else if board.settings.background_color.is_some()
@@ -1833,7 +1853,9 @@ fn draw_board_background(
                 continue;
             }
             let p = painter.with_clip_rect(clipped);
-            if use_nine_patch && let Some([top, right, bottom, left]) = board.settings.background_nine_patch {
+            if use_nine_patch
+                && let Some([top, right, bottom, left]) = board.settings.background_nine_patch
+            {
                 let np_fill = KitFillStyle {
                     bg_image_key: key.clone(),
                     bg_fit: KitImageFit::NinePatch,
@@ -2029,7 +2051,7 @@ fn draw_board_contents_with_options(
                 .and_then(paint_wastewater::connected_pipe_endpoints)
                 .is_some()
     });
-    let connected_layer_rects: HashMap<&str, paint_wastewater::PipeEndpointRect> =
+    let connected_layer_rects: FxHashMap<&str, paint_wastewater::PipeEndpointRect> =
         if has_connected_pipes {
             board
                 .layers
@@ -2062,17 +2084,17 @@ fn draw_board_contents_with_options(
                 })
                 .collect()
         } else {
-            HashMap::new()
+            FxHashMap::default()
         };
 
-    let occupied_parents: HashSet<&str> = if mode == RenderMode::Editor {
+    let occupied_parents: FxHashSet<&str> = if mode == RenderMode::Editor {
         board
             .layers
             .iter()
             .filter_map(|layer| layer.parent_id.as_deref())
             .collect()
     } else {
-        HashSet::new()
+        FxHashSet::default()
     };
     for (layer_idx, layer) in board.layers.iter().enumerate() {
         if mode == RenderMode::Editor
@@ -2359,20 +2381,20 @@ mod tests {
             layers: vec![panel.clone()],
             twin_scene_doc: None,
         };
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let kits = HashMap::from([(
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::from_iter([(
             panel.id.clone(),
             KitVisual {
                 kind: KitKind::Panel,
                 ..KitVisual::default()
             },
         )]);
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -2636,7 +2658,7 @@ mod tests {
             }),
             ..KitVisual::default()
         };
-        let kits = HashMap::from([("city-kit-1".to_owned(), kit_visual)]);
+        let kits = FxHashMap::from_iter([("city-kit-1".to_owned(), kit_visual)]);
 
         let vp = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
         let tf = compute_artboard_viewport(
@@ -2736,7 +2758,7 @@ mod tests {
             twin_scene_doc: None,
         };
 
-        let mut kits = HashMap::new();
+        let mut kits = FxHashMap::default();
         kits.insert(
             "eq-a".to_owned(),
             KitVisual {
@@ -2771,13 +2793,13 @@ mod tests {
             },
         );
 
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -2891,7 +2913,7 @@ mod tests {
             }),
             ..KitVisual::default()
         };
-        let kits = HashMap::from([("bad-kit".to_owned(), bad_kit)]);
+        let kits = FxHashMap::from_iter([("bad-kit".to_owned(), bad_kit)]);
         hydrate_scene3d_kits_into_doc(&mut doc, &kits);
         assert!(
             doc.active_board.layers[0].twin_scene.is_none(),
@@ -2928,18 +2950,18 @@ mod tests {
 
     fn run_stage_click(
         doc: &CanvasDocument,
-        media: &HashMap<String, digitaltwin_media::Media>,
-        kits: &HashMap<String, KitVisual>,
+        media: &FxHashMap<String, digitaltwin_media::Media>,
+        kits: &FxHashMap<String, KitVisual>,
         viewport: Rect,
         pt: Pos2,
     ) -> Vec<crate::WidgetClickFeedback> {
         let ctx = egui::Context::default();
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -3001,7 +3023,7 @@ mod tests {
             Some("shape-rect"),
         );
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             "img-bottom".to_owned(),
             digitaltwin_media::Media {
@@ -3021,7 +3043,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let kits = HashMap::new();
+        let kits = FxHashMap::default();
 
         for mode in [RenderMode::Published, RenderMode::Preview] {
             let mut doc = CanvasDocument {
@@ -3130,7 +3152,7 @@ mod tests {
         );
         arrow_cover.hidden = true;
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             "bg-img".to_owned(),
             digitaltwin_media::Media {
@@ -3153,7 +3175,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let kits = HashMap::new();
+        let kits = FxHashMap::default();
         let mut doc = CanvasDocument {
             mode: RenderMode::Published,
             active_role: ActiveRole::Board,
@@ -3215,7 +3237,7 @@ mod tests {
             WidgetCategory::Media,
             Some("media-carousel"),
         );
-        let mut edge_media = HashMap::new();
+        let mut edge_media = FxHashMap::default();
         edge_media.insert("car-edge".to_owned(), media["car-out"].clone());
         let edge_doc = CanvasDocument {
             mode: RenderMode::Published,
@@ -3273,7 +3295,7 @@ mod tests {
             Some("shape-rect"),
         );
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             "car-bot".to_owned(),
             digitaltwin_media::Media {
@@ -3293,7 +3315,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let kits = HashMap::new();
+        let kits = FxHashMap::default();
 
         let mut doc = CanvasDocument {
             mode: RenderMode::Published,
@@ -3393,7 +3415,7 @@ mod tests {
             Some("widget.basic.panel"),
         );
         doc.active_board.layers.push(kit_cover);
-        let mut kits_with_pt = HashMap::new();
+        let mut kits_with_pt = FxHashMap::default();
         kits_with_pt.insert(
             "kit-pt".to_owned(),
             KitVisual {
@@ -3487,7 +3509,10 @@ mod tests {
             .iter()
             .flatten()
             .map(|r| {
-                assert!(!r.intersect(hole).is_positive(), "subrect must not overlap hole");
+                assert!(
+                    !r.intersect(hole).is_positive(),
+                    "subrect must not overlap hole"
+                );
                 r.width() * r.height()
             })
             .sum();
@@ -3535,7 +3560,7 @@ mod tests {
             doc.zoom,
             doc.pan_offset,
         );
-        let cut = find_embedded_twin_hole(&doc, &HashMap::new(), vp, xf);
+        let cut = find_embedded_twin_hole(&doc, &FxHashMap::default(), vp, xf);
         assert_eq!(cut, Some(vp));
     }
 
@@ -3569,9 +3594,18 @@ mod tests {
         let solid_ok = draw_css_gradient_fill(&painter, rect, 8.0, "#38bdf8", 1.0);
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
-        assert!(linear_ok, "linear-gradient CSS must render via gradient fill");
-        assert!(radial_ok, "radial-gradient CSS must render via gradient fill");
-        assert!(!solid_ok, "solid CSS color must return false so caller falls back to solid fill");
+        assert!(
+            linear_ok,
+            "linear-gradient CSS must render via gradient fill"
+        );
+        assert!(
+            radial_ok,
+            "radial-gradient CSS must render via gradient fill"
+        );
+        assert!(
+            !solid_ok,
+            "solid CSS color must return false so caller falls back to solid fill"
+        );
         assert!(
             !out.shapes.is_empty(),
             "gradient draws must emit tessellated paint shapes"
@@ -3619,14 +3653,14 @@ mod tests {
         };
 
         let render_shapes = |pass: BoardPaintPass| -> Vec<egui::epaint::ClippedShape> {
-            let charts = HashMap::new();
-            let controls = HashMap::new();
-            let media = HashMap::new();
-            let kits = HashMap::new();
-            let media_runtimes = HashMap::new();
-            let mut media_views = HashMap::new();
-            let textures = HashMap::new();
-            let mut chart_interactions = HashMap::new();
+            let charts = FxHashMap::default();
+            let controls = FxHashMap::default();
+            let media = FxHashMap::default();
+            let kits = FxHashMap::default();
+            let media_runtimes = FxHashMap::default();
+            let mut media_views = FxHashMap::default();
+            let textures = FxHashMap::default();
+            let mut chart_interactions = FxHashMap::default();
             let mut widget_events = Vec::new();
             let mut data = RenderContextData {
                 charts: &charts,

@@ -97,7 +97,9 @@ pub(crate) fn make_3d_layer(
     }
 }
 
-pub(crate) fn make_builtin_group_props(role: &str) -> std::collections::BTreeMap<String, TwinPropValue> {
+pub(crate) fn make_builtin_group_props(
+    role: &str,
+) -> std::collections::BTreeMap<String, TwinPropValue> {
     let mut props = std::collections::BTreeMap::new();
     props.insert("folderRole".to_owned(), TwinPropValue::Str(role.to_owned()));
     props.insert("isBuiltinGroup".to_owned(), TwinPropValue::Bool(true));
@@ -337,7 +339,11 @@ fn default_template_board_settings() -> BoardSettings {
     }
 }
 
-pub(crate) fn wrap_board_doc(board_id: &str, board_name: &str, layers: Vec<LayerNode>) -> CanvasDocument {
+pub(crate) fn wrap_board_doc(
+    board_id: &str,
+    board_name: &str,
+    layers: Vec<LayerNode>,
+) -> CanvasDocument {
     CanvasDocument {
         mode: RenderMode::Editor,
         active_role: ActiveRole::Board,
@@ -3123,11 +3129,27 @@ fn template_bi_report_overview() -> ProjectTemplate {
             [0.22, 0.74, 0.97],
             WidgetConfig {
                 title: Some("部门经营指标明细表".to_owned()),
-                text_columns: vec!["事业部".to_owned(), "营收(万)".to_owned(), "同比".to_owned()],
+                text_columns: vec![
+                    "事业部".to_owned(),
+                    "营收(万)".to_owned(),
+                    "同比".to_owned(),
+                ],
                 text_rows: vec![
-                    vec!["智慧园区".to_owned(), "3,240".to_owned(), "+18.4%".to_owned()],
-                    vec!["工业孪生".to_owned(), "2,980".to_owned(), "+12.1%".to_owned()],
-                    vec!["能源水利".to_owned(), "2,422".to_owned(), "+9.6%".to_owned()],
+                    vec![
+                        "智慧园区".to_owned(),
+                        "3,240".to_owned(),
+                        "+18.4%".to_owned(),
+                    ],
+                    vec![
+                        "工业孪生".to_owned(),
+                        "2,980".to_owned(),
+                        "+12.1%".to_owned(),
+                    ],
+                    vec![
+                        "能源水利".to_owned(),
+                        "2,422".to_owned(),
+                        "+9.6%".to_owned(),
+                    ],
                 ],
                 ..WidgetConfig::default()
             },
@@ -3144,8 +3166,9 @@ fn template_bi_report_overview() -> ProjectTemplate {
         id: "bi-report-overview".to_owned(),
         category: TemplateCategoryKind::BiReport,
         name: "企业经营BI分析报表".to_owned(),
-        description: "面向经营复盘的 BI 多维报表看板模板，预置 KPI 指标卡、对比柱图、趋势折线与明细表格。"
-            .to_owned(),
+        description:
+            "面向经营复盘的 BI 多维报表看板模板，预置 KPI 指标卡、对比柱图、趋势折线与明细表格。"
+                .to_owned(),
         suggested_name: "新建BI报表看板".to_owned(),
         dtpj_snapshot: dtpj,
     }
@@ -3162,8 +3185,14 @@ fn make_gltf_node(
     let mut extra_props = std::collections::BTreeMap::new();
     extra_props.insert("originAtBase".to_owned(), TwinPropValue::Bool(true));
     extra_props.insert("isLibraryModel".to_owned(), TwinPropValue::Bool(true));
-    extra_props.insert("gltfUrl".to_owned(), TwinPropValue::Str(model_url.to_owned()));
-    extra_props.insert("modelUrl".to_owned(), TwinPropValue::Str(model_url.to_owned()));
+    extra_props.insert(
+        "gltfUrl".to_owned(),
+        TwinPropValue::Str(model_url.to_owned()),
+    );
+    extra_props.insert(
+        "modelUrl".to_owned(),
+        TwinPropValue::Str(model_url.to_owned()),
+    );
     TwinSceneNode {
         id: id.to_owned(),
         name: name.to_owned(),
@@ -3301,7 +3330,8 @@ fn make_expanded_twin_template(
             g.children.extend(extra_plotting);
         }
     }
-    let dtpj = scene::build_dtpj_from_board_docs(name, &[("board-main", "主看板", &doc)], None, None);
+    let dtpj =
+        scene::build_dtpj_from_board_docs(name, &[("board-main", "主看板", &doc)], None, None);
     ProjectTemplate {
         id: id.to_owned(),
         category,
@@ -3328,7 +3358,14 @@ fn make_hud_title(id: &str, title: &str, subtitle: &str) -> LayerNode {
     )
 }
 
-fn make_hud_kpi(id: &str, title: &str, value: &str, unit: &str, trend: &str, rect: [f32; 4]) -> LayerNode {
+fn make_hud_kpi(
+    id: &str,
+    title: &str,
+    value: &str,
+    unit: &str,
+    trend: &str,
+    rect: [f32; 4],
+) -> LayerNode {
     make_2d_layer(
         id,
         title,
@@ -3371,8 +3408,22 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     "山海鲸可视化 · 新手入门示例大屏",
                     "QUICK START ONBOARDING DASHBOARD",
                 ),
-                make_hud_kpi("starter-kpi-1", "本周访问量", "46,820", "次", "+12.8%", [48.0, 120.0, 420.0, 140.0]),
-                make_hud_kpi("starter-kpi-2", "转化完成率", "84.6", "%", "+3.4%", [48.0, 280.0, 420.0, 140.0]),
+                make_hud_kpi(
+                    "starter-kpi-1",
+                    "本周访问量",
+                    "46,820",
+                    "次",
+                    "+12.8%",
+                    [48.0, 120.0, 420.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "starter-kpi-2",
+                    "转化完成率",
+                    "84.6",
+                    "%",
+                    "+3.4%",
+                    [48.0, 280.0, 420.0, 140.0],
+                ),
                 make_2d_layer(
                     "starter-chart-bar",
                     "课程学习趋势柱状图",
@@ -3418,13 +3469,37 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("新手入门 7 步学习清单".to_owned()),
-                        text_columns: vec!["步骤".to_owned(), "课程主题".to_owned(), "时长".to_owned()],
+                        text_columns: vec![
+                            "步骤".to_owned(),
+                            "课程主题".to_owned(),
+                            "时长".to_owned(),
+                        ],
                         text_rows: vec![
-                            vec!["01".to_owned(), "新建项目与尺寸".to_owned(), "03:20".to_owned()],
-                            vec!["02".to_owned(), "套用素材广场模板".to_owned(), "04:10".to_owned()],
-                            vec!["03".to_owned(), "连接本地与接口数据".to_owned(), "06:45".to_owned()],
-                            vec!["04".to_owned(), "绑定字段至图表".to_owned(), "05:15".to_owned()],
-                            vec!["05".to_owned(), "样式与条件联动".to_owned(), "04:50".to_owned()],
+                            vec![
+                                "01".to_owned(),
+                                "新建项目与尺寸".to_owned(),
+                                "03:20".to_owned(),
+                            ],
+                            vec![
+                                "02".to_owned(),
+                                "套用素材广场模板".to_owned(),
+                                "04:10".to_owned(),
+                            ],
+                            vec![
+                                "03".to_owned(),
+                                "连接本地与接口数据".to_owned(),
+                                "06:45".to_owned(),
+                            ],
+                            vec![
+                                "04".to_owned(),
+                                "绑定字段至图表".to_owned(),
+                                "05:15".to_owned(),
+                            ],
+                            vec![
+                                "05".to_owned(),
+                                "样式与条件联动".to_owned(),
+                                "04:50".to_owned(),
+                            ],
                         ],
                         ..WidgetConfig::default()
                     },
@@ -3448,9 +3523,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.08, 0.15, 0.26],
                     WidgetConfig::default(),
                 ),
-                make_hud_title("twin2d-title", "产线二维数字孪生监控大屏", "2D DIGITAL TWIN TELEMETRY"),
-                make_hud_kpi("twin2d-kpi-1", "产线综合效率 OEE", "92.8", "%", "+1.6%", [48.0, 120.0, 420.0, 140.0]),
-                make_hud_kpi("twin2d-kpi-2", "今日良品产出", "18,940", "件", "+5.2%", [48.0, 280.0, 420.0, 140.0]),
+                make_hud_title(
+                    "twin2d-title",
+                    "产线二维数字孪生监控大屏",
+                    "2D DIGITAL TWIN TELEMETRY",
+                ),
+                make_hud_kpi(
+                    "twin2d-kpi-1",
+                    "产线综合效率 OEE",
+                    "92.8",
+                    "%",
+                    "+1.6%",
+                    [48.0, 120.0, 420.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "twin2d-kpi-2",
+                    "今日良品产出",
+                    "18,940",
+                    "件",
+                    "+5.2%",
+                    [48.0, 280.0, 420.0, 140.0],
+                ),
                 make_2d_layer(
                     "twin2d-chart-bar",
                     "工段产能柱状图",
@@ -3496,7 +3589,11 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("二维孪生节点状态".to_owned()),
-                        text_columns: vec!["工位".to_owned(), "节拍(s)".to_owned(), "状态".to_owned()],
+                        text_columns: vec![
+                            "工位".to_owned(),
+                            "节拍(s)".to_owned(),
+                            "状态".to_owned(),
+                        ],
                         text_rows: vec![
                             vec!["上料工位".to_owned(), "12.4".to_owned(), "运行".to_owned()],
                             vec!["焊接单元".to_owned(), "18.1".to_owned(), "运行".to_owned()],
@@ -3520,8 +3617,18 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [13.5, 11.5, 15.0],
                 target: [0.0, 5.2, 0.0],
             },
-            vec![make_3d_layer("楼宇地坪", "3d-ground", [0.0, -0.1, 0.0], [28.0, 0.2, 28.0], [0.18, 0.22, 0.28])],
-            vec![make_hud_title("floor-title", "智慧楼宇 · 楼层分层交互展示", "FLOOR EXPLODE ANIMATION")],
+            vec![make_3d_layer(
+                "楼宇地坪",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [28.0, 0.2, 28.0],
+                [0.18, 0.22, 0.28],
+            )],
+            vec![make_hud_title(
+                "floor-title",
+                "智慧楼宇 · 楼层分层交互展示",
+                "FLOOR EXPLODE ANIMATION",
+            )],
             |v2| {
                 attach_gltf_models(
                     v2,
@@ -3566,8 +3673,18 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [12.0, 8.2, 13.0],
                 target: [0.0, 0.8, 0.0],
             },
-            vec![make_3d_layer("厂房地坪", "3d-ground", [0.0, -0.1, 0.0], [32.0, 0.2, 24.0], [0.22, 0.25, 0.30])],
-            vec![make_hud_title("factory-base-title", "工业产线底座数字孪生", "INDUSTRIAL FACTORY BASE")],
+            vec![make_3d_layer(
+                "厂房地坪",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [32.0, 0.2, 24.0],
+                [0.22, 0.25, 0.30],
+            )],
+            vec![make_hud_title(
+                "factory-base-title",
+                "工业产线底座数字孪生",
+                "INDUSTRIAL FACTORY BASE",
+            )],
             |v2| {
                 attach_gltf_models(
                     v2,
@@ -3612,8 +3729,18 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [8.5, 5.2, 9.5],
                 target: [0.0, 2.4, 0.0],
             },
-            vec![make_3d_layer("展示展台", "3d-ground", [0.0, -0.1, 0.0], [16.0, 0.2, 16.0], [0.14, 0.17, 0.22])],
-            vec![make_hud_title("prod-demo-title", "高精度工业装备 360° 展厅", "PRODUCT 360 SHOWCASE")],
+            vec![make_3d_layer(
+                "展示展台",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [16.0, 0.2, 16.0],
+                [0.14, 0.17, 0.22],
+            )],
+            vec![make_hud_title(
+                "prod-demo-title",
+                "高精度工业装备 360° 展厅",
+                "PRODUCT 360 SHOWCASE",
+            )],
             |v2| {
                 if let Some(cam) = v2.cameras.first_mut() {
                     cam.auto_rotate = TwinAutoRotateSettings {
@@ -3646,20 +3773,72 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [22.0, 16.0, 24.0],
                 target: [0.0, 2.0, 0.0],
             },
-            vec![make_3d_layer("园区地面", "3d-ground", [0.0, -0.1, 0.0], [60.0, 0.2, 60.0], [0.20, 0.28, 0.24])],
+            vec![make_3d_layer(
+                "园区地面",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [60.0, 0.2, 60.0],
+                [0.20, 0.28, 0.24],
+            )],
             vec![
-                make_hud_title("park-sol-title", "智慧园区综合运营管理平台", "SMART CAMPUS DIGITAL TWIN"),
-                make_hud_kpi("park-sol-kpi", "园区在线能耗", "1,284", "kW", "-4.2%", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "park-sol-title",
+                    "智慧园区综合运营管理平台",
+                    "SMART CAMPUS DIGITAL TWIN",
+                ),
+                make_hud_kpi(
+                    "park-sol-kpi",
+                    "园区在线能耗",
+                    "1,284",
+                    "kW",
+                    "-4.2%",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-park-bld-a", "研发办公主楼", "/kits/modellib/glb/buildings/highrise-a.glb", [-6.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-park-bld-b", "商务中心副楼", "/kits/modellib/glb/buildings/highrise-b.glb", [6.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-park-pav", "访客服务中心", "/kits/modellib/glb/buildings/public-pavilion.glb", [0.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-park-tree", "景观柳树", "/kits/modellib/glb/vegetation/willow.glb", [-3.5, 0.0, 4.5], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
-                        make_gltf_node("node-park-lamp", "园区路灯", "/kits/modellib/glb/traffic/streetlight-standard.glb", [3.5, 0.0, 4.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-park-bld-a",
+                            "研发办公主楼",
+                            "/kits/modellib/glb/buildings/highrise-a.glb",
+                            [-6.0, 0.0, -4.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-park-bld-b",
+                            "商务中心副楼",
+                            "/kits/modellib/glb/buildings/highrise-b.glb",
+                            [6.0, 0.0, -4.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-park-pav",
+                            "访客服务中心",
+                            "/kits/modellib/glb/buildings/public-pavilion.glb",
+                            [0.0, 0.0, 6.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-park-tree",
+                            "景观柳树",
+                            "/kits/modellib/glb/vegetation/willow.glb",
+                            [-3.5, 0.0, 4.5],
+                            [0.0, 0.0, 0.0],
+                            [1.2, 1.2, 1.2],
+                        ),
+                        make_gltf_node(
+                            "node-park-lamp",
+                            "园区路灯",
+                            "/kits/modellib/glb/traffic/streetlight-standard.glb",
+                            [3.5, 0.0, 4.5],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
             },
@@ -3676,17 +3855,48 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [15.0, 10.5, 16.5],
                 target: [0.0, 1.0, 0.0],
             },
-            vec![make_3d_layer("流域地形底板", "3d-ground", [0.0, -0.1, 0.0], [48.0, 0.2, 48.0], [0.16, 0.25, 0.22])],
+            vec![make_3d_layer(
+                "流域地形底板",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [48.0, 0.2, 48.0],
+                [0.16, 0.25, 0.22],
+            )],
             vec![
-                make_hud_title("water-4p-title", "智慧水利“四预”流域数字孪生平台", "SMART WATER CONSERVANCY"),
-                make_hud_kpi("water-4p-kpi", "当前库容水位", "148.6", "m", "+0.3m", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "water-4p-title",
+                    "智慧水利“四预”流域数字孪生平台",
+                    "SMART WATER CONSERVANCY",
+                ),
+                make_hud_kpi(
+                    "water-4p-kpi",
+                    "当前库容水位",
+                    "148.6",
+                    "m",
+                    "+0.3m",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-water-dam", "枢纽水闸大坝", "/kits/modellib/glb/buildings/sluice-dam.glb", [0.0, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-water-tank", "净水沉淀池", "/kits/modellib/glb/equipment/sedimentation-tank.glb", [8.0, 0.0, 3.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-water-dam",
+                            "枢纽水闸大坝",
+                            "/kits/modellib/glb/buildings/sluice-dam.glb",
+                            [0.0, 0.0, -2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-water-tank",
+                            "净水沉淀池",
+                            "/kits/modellib/glb/equipment/sedimentation-tank.glb",
+                            [8.0, 0.0, 3.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
                 v2.nodes.push(TwinSceneNode {
@@ -3723,10 +3933,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [20.0, 14.0, 22.0],
                 target: [0.0, 2.5, 0.0],
             },
-            vec![make_3d_layer("城市底座", "3d-ground", [0.0, -0.1, 0.0], [64.0, 0.2, 64.0], [0.08, 0.12, 0.20])],
+            vec![make_3d_layer(
+                "城市底座",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [64.0, 0.2, 64.0],
+                [0.08, 0.12, 0.20],
+            )],
             vec![
-                make_hud_title("ioc-title", "智慧城市 IOC 联合指挥运营中心", "SMART CITY IOC"),
-                make_hud_kpi("ioc-kpi", "城市运行健康指数", "96.4", "分", "+1.2", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "ioc-title",
+                    "智慧城市 IOC 联合指挥运营中心",
+                    "SMART CITY IOC",
+                ),
+                make_hud_kpi(
+                    "ioc-kpi",
+                    "城市运行健康指数",
+                    "96.4",
+                    "分",
+                    "+1.2",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 v2.scene_settings.post_process.bloom.enabled = true;
@@ -3734,9 +3961,30 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-ioc-future", "未来科技城核心区", "/kits/modellib/glb/buildings/future-city.glb", [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.4, 1.4, 1.4]),
-                        make_gltf_node("node-ioc-tower", "城市地标写字楼", "/kits/modellib/glb/buildings/tech-building-11.glb", [-8.0, 0.0, -3.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
-                        make_gltf_node("node-ioc-glow", "流光建筑群", "/kits/modellib/glb/buildings/glow-city-blue.glb", [8.0, 0.0, 2.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
+                        make_gltf_node(
+                            "node-ioc-future",
+                            "未来科技城核心区",
+                            "/kits/modellib/glb/buildings/future-city.glb",
+                            [0.0, 0.0, 0.0],
+                            [0.0, 0.0, 0.0],
+                            [1.4, 1.4, 1.4],
+                        ),
+                        make_gltf_node(
+                            "node-ioc-tower",
+                            "城市地标写字楼",
+                            "/kits/modellib/glb/buildings/tech-building-11.glb",
+                            [-8.0, 0.0, -3.0],
+                            [0.0, 0.0, 0.0],
+                            [1.2, 1.2, 1.2],
+                        ),
+                        make_gltf_node(
+                            "node-ioc-glow",
+                            "流光建筑群",
+                            "/kits/modellib/glb/buildings/glow-city-blue.glb",
+                            [8.0, 0.0, 2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.2, 1.2, 1.2],
+                        ),
                     ],
                 );
             },
@@ -3753,19 +4001,64 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [12.0, 7.5, 16.0],
                 target: [0.0, 0.8, 0.0],
             },
-            vec![make_3d_layer("高速路基路面", "3d-ground", [0.0, -0.05, 0.0], [16.0, 0.1, 48.0], [0.16, 0.18, 0.22])],
+            vec![make_3d_layer(
+                "高速路基路面",
+                "3d-ground",
+                [0.0, -0.05, 0.0],
+                [16.0, 0.1, 48.0],
+                [0.16, 0.18, 0.22],
+            )],
             vec![
-                make_hud_title("hwy-title", "高速公路智慧综合管理平台", "HIGHWAY INTEGRATED MANAGEMENT"),
-                make_hud_kpi("hwy-kpi", "断面实时车流量", "3,420", "辆/h", "+8.4%", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "hwy-title",
+                    "高速公路智慧综合管理平台",
+                    "HIGHWAY INTEGRATED MANAGEMENT",
+                ),
+                make_hud_kpi(
+                    "hwy-kpi",
+                    "断面实时车流量",
+                    "3,420",
+                    "辆/h",
+                    "+8.4%",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-hwy-etc", "ETC智能门架", "/kits/modellib/glb/traffic-kit/tk-etc-gantry.glb", [0.0, 0.0, -4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-hwy-sign", "高速指路标牌", "/kits/modellib/glb/traffic/highway-sign.glb", [4.8, 0.0, 4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-hwy-car", "通行轿车", "/kits/modellib/glb/vehicles/sedan-silver.glb", [-2.0, 0.0, 3.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-hwy-truck", "干线物流货车", "/kits/modellib/glb/vehicles/truck-box-logistics.glb", [2.2, 0.0, -9.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-hwy-etc",
+                            "ETC智能门架",
+                            "/kits/modellib/glb/traffic-kit/tk-etc-gantry.glb",
+                            [0.0, 0.0, -4.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-hwy-sign",
+                            "高速指路标牌",
+                            "/kits/modellib/glb/traffic/highway-sign.glb",
+                            [4.8, 0.0, 4.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-hwy-car",
+                            "通行轿车",
+                            "/kits/modellib/glb/vehicles/sedan-silver.glb",
+                            [-2.0, 0.0, 3.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-hwy-truck",
+                            "干线物流货车",
+                            "/kits/modellib/glb/vehicles/truck-box-logistics.glb",
+                            [2.2, 0.0, -9.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
             },
@@ -3782,18 +4075,56 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [11.0, 6.8, 13.0],
                 target: [0.0, 1.0, 0.0],
             },
-            vec![make_3d_layer("管廊底板", "3d-ground", [0.0, -0.1, 0.0], [12.0, 0.2, 32.0], [0.18, 0.21, 0.26])],
+            vec![make_3d_layer(
+                "管廊底板",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [12.0, 0.2, 32.0],
+                [0.18, 0.21, 0.26],
+            )],
             vec![
-                make_hud_title("tunnel-title", "城市地下综合管廊可视化平台", "SMART UTILITY TUNNEL"),
-                make_hud_kpi("tunnel-kpi", "管廊氧气浓度", "20.9", "%VOL", "正常", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "tunnel-title",
+                    "城市地下综合管廊可视化平台",
+                    "SMART UTILITY TUNNEL",
+                ),
+                make_hud_kpi(
+                    "tunnel-kpi",
+                    "管廊氧气浓度",
+                    "20.9",
+                    "%VOL",
+                    "正常",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-tunnel-ggd", "GGD配电控制柜", "/kits/modellib/glb/datacenter-kit/ggd-cabinet.glb", [-3.2, 0.0, -4.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-tunnel-cab", "环控监测终端箱", "/kits/modellib/glb/equipment/cabinet-low.glb", [-3.2, 0.0, 3.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-tunnel-cam", "廊内球型摄像头", "/kits/modellib/glb/outdoor/dome-camera.glb", [3.0, 2.8, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-tunnel-ggd",
+                            "GGD配电控制柜",
+                            "/kits/modellib/glb/datacenter-kit/ggd-cabinet.glb",
+                            [-3.2, 0.0, -4.0],
+                            [0.0, 90.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-tunnel-cab",
+                            "环控监测终端箱",
+                            "/kits/modellib/glb/equipment/cabinet-low.glb",
+                            [-3.2, 0.0, 3.0],
+                            [0.0, 90.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-tunnel-cam",
+                            "廊内球型摄像头",
+                            "/kits/modellib/glb/outdoor/dome-camera.glb",
+                            [3.0, 2.8, 0.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
                 v2.nodes.push(TwinSceneNode {
@@ -3835,19 +4166,64 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [18.0, 12.0, 22.0],
                 target: [0.0, 4.0, 0.0],
             },
-            vec![make_3d_layer("风场山地台地", "3d-ground", [0.0, -0.1, 0.0], [64.0, 0.2, 64.0], [0.22, 0.30, 0.24])],
+            vec![make_3d_layer(
+                "风场山地台地",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [64.0, 0.2, 64.0],
+                [0.22, 0.30, 0.24],
+            )],
             vec![
-                make_hud_title("wind-title", "清洁能源 · 风力发电机组数字孪生", "WIND TURBINE DIGITAL TWIN"),
-                make_hud_kpi("wind-kpi", "当前实时风速", "8.6", "m/s", "满发运行", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "wind-title",
+                    "清洁能源 · 风力发电机组数字孪生",
+                    "WIND TURBINE DIGITAL TWIN",
+                ),
+                make_hud_kpi(
+                    "wind-kpi",
+                    "当前实时风速",
+                    "8.6",
+                    "m/s",
+                    "满发运行",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-wind-1", "1# 风力发电机", "/kits/modellib/glb/equipment/wind-turbine.glb", [-5.0, 0.0, -4.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-wind-2", "2# 风力发电机", "/kits/modellib/glb/equipment/wind-turbine.glb", [6.0, 0.0, -7.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-wind-sub", "风场升压配电室", "/kits/modellib/glb/datacenter-kit/outdoor-substation.glb", [0.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-wind-rock", "山体岩块", "/kits/modellib/glb/environment/rock-1.glb", [-10.0, 0.0, 4.0], [0.0, 28.0, 0.0], [1.4, 1.4, 1.4]),
+                        make_gltf_node(
+                            "node-wind-1",
+                            "1# 风力发电机",
+                            "/kits/modellib/glb/equipment/wind-turbine.glb",
+                            [-5.0, 0.0, -4.0],
+                            [0.0, 18.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-wind-2",
+                            "2# 风力发电机",
+                            "/kits/modellib/glb/equipment/wind-turbine.glb",
+                            [6.0, 0.0, -7.0],
+                            [0.0, 18.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-wind-sub",
+                            "风场升压配电室",
+                            "/kits/modellib/glb/datacenter-kit/outdoor-substation.glb",
+                            [0.0, 0.0, 6.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-wind-rock",
+                            "山体岩块",
+                            "/kits/modellib/glb/environment/rock-1.glb",
+                            [-10.0, 0.0, 4.0],
+                            [0.0, 28.0, 0.0],
+                            [1.4, 1.4, 1.4],
+                        ),
                     ],
                 );
             },
@@ -3864,19 +4240,64 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [16.0, 11.0, 18.0],
                 target: [0.0, 1.8, 0.0],
             },
-            vec![make_3d_layer("站区碎石地坪", "3d-ground", [0.0, -0.1, 0.0], [42.0, 0.2, 42.0], [0.24, 0.26, 0.29])],
+            vec![make_3d_layer(
+                "站区碎石地坪",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [42.0, 0.2, 42.0],
+                [0.24, 0.26, 0.29],
+            )],
             vec![
-                make_hud_title("sub-title", "220kV 智能变电站设备数字孪生", "SMART SUBSTATION TWIN"),
-                make_hud_kpi("sub-kpi", "主变有功负荷", "142.8", "MW", "负载率 68%", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "sub-title",
+                    "220kV 智能变电站设备数字孪生",
+                    "SMART SUBSTATION TWIN",
+                ),
+                make_hud_kpi(
+                    "sub-kpi",
+                    "主变有功负荷",
+                    "142.8",
+                    "MW",
+                    "负载率 68%",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-sub-tx", "220kV主变压器", "/kits/modellib/glb/industrial-kit/transformer-220kv.glb", [-4.0, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-sub-gis", "GIS组合电器开关站", "/kits/modellib/glb/datacenter-kit/substation-gis.glb", [4.5, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-sub-box", "箱式配电站", "/kits/modellib/glb/industrial-kit/box-substation.glb", [-4.0, 0.0, 5.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-sub-tower", "出线输电铁塔", "/kits/modellib/glb/equipment/power-tower-1.glb", [6.0, 0.0, 6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-sub-tx",
+                            "220kV主变压器",
+                            "/kits/modellib/glb/industrial-kit/transformer-220kv.glb",
+                            [-4.0, 0.0, -2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-sub-gis",
+                            "GIS组合电器开关站",
+                            "/kits/modellib/glb/datacenter-kit/substation-gis.glb",
+                            [4.5, 0.0, -2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-sub-box",
+                            "箱式配电站",
+                            "/kits/modellib/glb/industrial-kit/box-substation.glb",
+                            [-4.0, 0.0, 5.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-sub-tower",
+                            "出线输电铁塔",
+                            "/kits/modellib/glb/equipment/power-tower-1.glb",
+                            [6.0, 0.0, 6.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
             },
@@ -3893,19 +4314,64 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [18.0, 12.0, 20.0],
                 target: [0.0, 1.5, 0.0],
             },
-            vec![make_3d_layer("矿区岩层地面", "3d-ground", [0.0, -0.1, 0.0], [56.0, 0.2, 56.0], [0.24, 0.22, 0.19])],
+            vec![make_3d_layer(
+                "矿区岩层地面",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [56.0, 0.2, 56.0],
+                [0.24, 0.22, 0.19],
+            )],
             vec![
-                make_hud_title("mine-title", "智慧矿区安全生产数字孪生平台", "SMART MINING VISUALIZATION"),
-                make_hud_kpi("mine-kpi", "井下安全在岗", "186", "人", "零告警", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "mine-title",
+                    "智慧矿区安全生产数字孪生平台",
+                    "SMART MINING VISUALIZATION",
+                ),
+                make_hud_kpi(
+                    "mine-kpi",
+                    "井下安全在岗",
+                    "186",
+                    "人",
+                    "零告警",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-mine-tbm", "全断面掘进盾构机", "/kits/modellib/glb/outdoor/tbm-shield-machine.glb", [-5.0, 0.0, -3.0], [0.0, 18.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-mine-conv", "主井皮带输送机", "/kits/modellib/glb/outdoor/mining-conveyor.glb", [4.5, 0.0, -2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-mine-dump", "矿用大型自卸车", "/kits/modellib/glb/vehicles/mining-dump-truck.glb", [-2.5, 0.0, 6.0], [0.0, 45.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-mine-cart", "轨道矿车", "/kits/modellib/glb/vehicles/mine-cart.glb", [4.5, 0.0, 5.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-mine-tbm",
+                            "全断面掘进盾构机",
+                            "/kits/modellib/glb/outdoor/tbm-shield-machine.glb",
+                            [-5.0, 0.0, -3.0],
+                            [0.0, 18.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-mine-conv",
+                            "主井皮带输送机",
+                            "/kits/modellib/glb/outdoor/mining-conveyor.glb",
+                            [4.5, 0.0, -2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-mine-dump",
+                            "矿用大型自卸车",
+                            "/kits/modellib/glb/vehicles/mining-dump-truck.glb",
+                            [-2.5, 0.0, 6.0],
+                            [0.0, 45.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-mine-cart",
+                            "轨道矿车",
+                            "/kits/modellib/glb/vehicles/mine-cart.glb",
+                            [4.5, 0.0, 5.5],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
             },
@@ -3924,14 +4390,54 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 target: [0.0, 0.5, 0.0],
             },
             vec![
-                make_3d_layer("计算器底壳", "3d-ground", [0.0, 0.15, 0.0], [6.4, 0.3, 9.2], [0.16, 0.20, 0.26]),
-                make_3d_layer("液晶显示屏", "3d-building", [0.0, 0.42, -2.8], [5.2, 0.24, 1.8], [0.14, 0.52, 0.48]),
-                make_3d_layer("按键7", "3d-equipment", [-1.6, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
-                make_3d_layer("按键8", "3d-equipment", [0.0, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
-                make_3d_layer("按键9", "3d-equipment", [1.6, 0.45, -0.4], [1.1, 0.3, 1.1], [0.28, 0.34, 0.44]),
-                make_3d_layer("等号键", "3d-equipment", [1.6, 0.45, 2.6], [1.1, 0.3, 2.4], [0.92, 0.48, 0.18]),
+                make_3d_layer(
+                    "计算器底壳",
+                    "3d-ground",
+                    [0.0, 0.15, 0.0],
+                    [6.4, 0.3, 9.2],
+                    [0.16, 0.20, 0.26],
+                ),
+                make_3d_layer(
+                    "液晶显示屏",
+                    "3d-building",
+                    [0.0, 0.42, -2.8],
+                    [5.2, 0.24, 1.8],
+                    [0.14, 0.52, 0.48],
+                ),
+                make_3d_layer(
+                    "按键7",
+                    "3d-equipment",
+                    [-1.6, 0.45, -0.4],
+                    [1.1, 0.3, 1.1],
+                    [0.28, 0.34, 0.44],
+                ),
+                make_3d_layer(
+                    "按键8",
+                    "3d-equipment",
+                    [0.0, 0.45, -0.4],
+                    [1.1, 0.3, 1.1],
+                    [0.28, 0.34, 0.44],
+                ),
+                make_3d_layer(
+                    "按键9",
+                    "3d-equipment",
+                    [1.6, 0.45, -0.4],
+                    [1.1, 0.3, 1.1],
+                    [0.28, 0.34, 0.44],
+                ),
+                make_3d_layer(
+                    "等号键",
+                    "3d-equipment",
+                    [1.6, 0.45, 2.6],
+                    [1.1, 0.3, 2.4],
+                    [0.92, 0.48, 0.18],
+                ),
             ],
-            vec![make_hud_title("calc-title", "三维物理计算器交互仿真", "PHYSICS CALCULATOR SIM")],
+            vec![make_hud_title(
+                "calc-title",
+                "三维物理计算器交互仿真",
+                "PHYSICS CALCULATOR SIM",
+            )],
             |_v2| {},
         ),
         make_expanded_twin_template(
@@ -3946,15 +4452,46 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [13.0, 8.5, 15.0],
                 target: [0.0, 0.8, 0.0],
             },
-            vec![make_3d_layer("矿井巷道地面", "3d-ground", [0.0, -0.1, 0.0], [32.0, 0.2, 24.0], [0.15, 0.17, 0.20])],
-            vec![make_hud_title("coal-sim-title", "煤矿井下运输产线物理仿真", "COAL MINE LINE SIMULATION")],
+            vec![make_3d_layer(
+                "矿井巷道地面",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [32.0, 0.2, 24.0],
+                [0.15, 0.17, 0.20],
+            )],
+            vec![make_hud_title(
+                "coal-sim-title",
+                "煤矿井下运输产线物理仿真",
+                "COAL MINE LINE SIMULATION",
+            )],
             |v2| {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-coal-conv-1", "主运煤皮带机", "/kits/modellib/glb/outdoor/mining-conveyor.glb", [-2.0, 0.0, 0.0], [0.0, 90.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-coal-conv-2", "转载皮带机", "/kits/modellib/glb/industrial-kit/belt-conveyor.glb", [4.5, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-coal-cart", "调度矿车", "/kits/modellib/glb/vehicles/mine-cart.glb", [-4.0, 0.0, 4.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-coal-conv-1",
+                            "主运煤皮带机",
+                            "/kits/modellib/glb/outdoor/mining-conveyor.glb",
+                            [-2.0, 0.0, 0.0],
+                            [0.0, 90.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-coal-conv-2",
+                            "转载皮带机",
+                            "/kits/modellib/glb/industrial-kit/belt-conveyor.glb",
+                            [4.5, 0.0, 0.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-coal-cart",
+                            "调度矿车",
+                            "/kits/modellib/glb/vehicles/mine-cart.glb",
+                            [-4.0, 0.0, 4.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
                 v2.nodes.push(TwinSceneNode {
@@ -3963,7 +4500,12 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     kind: TwinNodeKind::PathAnimation,
                     payload: Some(TwinNodePayload::PathAnimation {
                         target_node_id: "node-coal-cart".to_owned(),
-                        waypoints: vec![[-6.0, 0.0, 4.0], [6.0, 0.0, 4.0], [6.0, 0.0, 7.0], [-6.0, 0.0, 7.0]],
+                        waypoints: vec![
+                            [-6.0, 0.0, 4.0],
+                            [6.0, 0.0, 4.0],
+                            [6.0, 0.0, 7.0],
+                            [-6.0, 0.0, 7.0],
+                        ],
                         trail_kind: TwinPathTrailKind::Pipe,
                         trail_size: 0.25,
                         passed_texture_url: None,
@@ -3995,8 +4537,18 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [0.0, 4.0, 10.0],
                 target: [0.0, 1.2, 0.0],
             },
-            vec![make_3d_layer("碰撞测试场地", "3d-ground", [0.0, -0.1, 0.0], [40.0, 0.2, 40.0], [0.22, 0.26, 0.30])],
-            vec![make_hud_title("tp-col-title", "第三人称角色漫游与物理碰撞", "THIRD PERSON COLLISION")],
+            vec![make_3d_layer(
+                "碰撞测试场地",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [40.0, 0.2, 40.0],
+                [0.22, 0.26, 0.30],
+            )],
+            vec![make_hud_title(
+                "tp-col-title",
+                "第三人称角色漫游与物理碰撞",
+                "THIRD PERSON COLLISION",
+            )],
             |v2| {
                 if let Some(cam) = v2.cameras.first_mut() {
                     cam.kind = TwinCameraKind::ThirdPerson;
@@ -4009,9 +4561,30 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 attach_gltf_models(
                     v2,
                     vec![
-                        make_gltf_node("node-tp-pavilion", "测试展亭建筑", "/kits/modellib/glb/buildings/public-pavilion.glb", [0.0, 0.0, -6.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-tp-barrier", "交通路障", "/kits/modellib/glb/traffic-kit/barrier.glb", [-3.0, 0.0, 2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-                        make_gltf_node("node-tp-bench", "休闲长椅", "/kits/modellib/glb/outdoor/city-bench.glb", [3.5, 0.0, 2.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
+                        make_gltf_node(
+                            "node-tp-pavilion",
+                            "测试展亭建筑",
+                            "/kits/modellib/glb/buildings/public-pavilion.glb",
+                            [0.0, 0.0, -6.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-tp-barrier",
+                            "交通路障",
+                            "/kits/modellib/glb/traffic-kit/barrier.glb",
+                            [-3.0, 0.0, 2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
+                        make_gltf_node(
+                            "node-tp-bench",
+                            "休闲长椅",
+                            "/kits/modellib/glb/outdoor/city-bench.glb",
+                            [3.5, 0.0, 2.0],
+                            [0.0, 0.0, 0.0],
+                            [1.0, 1.0, 1.0],
+                        ),
                     ],
                 );
             },
@@ -4029,15 +4602,61 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 target: [0.0, 1.8, 0.0],
             },
             vec![
-                make_3d_layer("仿真实验台", "3d-ground", [0.0, -0.1, 0.0], [12.0, 0.2, 12.0], [0.14, 0.17, 0.22]),
-                make_3d_layer("机械手掌基座", "3d-equipment", [0.0, 0.9, 0.0], [2.4, 1.8, 0.7], [0.76, 0.80, 0.86]),
-                make_3d_layer("拇指关节", "3d-equipment", [-1.5, 1.4, 0.2], [0.5, 1.2, 0.5], [0.32, 0.72, 0.96]),
-                make_3d_layer("食指关节", "3d-equipment", [-0.8, 2.5, 0.0], [0.42, 1.6, 0.42], [0.32, 0.72, 0.96]),
-                make_3d_layer("中指关节", "3d-equipment", [-0.1, 2.7, 0.0], [0.44, 1.9, 0.44], [0.32, 0.72, 0.96]),
-                make_3d_layer("无名指关节", "3d-equipment", [0.6, 2.5, 0.0], [0.42, 1.65, 0.42], [0.32, 0.72, 0.96]),
-                make_3d_layer("小指关节", "3d-equipment", [1.2, 2.2, 0.0], [0.38, 1.3, 0.38], [0.32, 0.72, 0.96]),
+                make_3d_layer(
+                    "仿真实验台",
+                    "3d-ground",
+                    [0.0, -0.1, 0.0],
+                    [12.0, 0.2, 12.0],
+                    [0.14, 0.17, 0.22],
+                ),
+                make_3d_layer(
+                    "机械手掌基座",
+                    "3d-equipment",
+                    [0.0, 0.9, 0.0],
+                    [2.4, 1.8, 0.7],
+                    [0.76, 0.80, 0.86],
+                ),
+                make_3d_layer(
+                    "拇指关节",
+                    "3d-equipment",
+                    [-1.5, 1.4, 0.2],
+                    [0.5, 1.2, 0.5],
+                    [0.32, 0.72, 0.96],
+                ),
+                make_3d_layer(
+                    "食指关节",
+                    "3d-equipment",
+                    [-0.8, 2.5, 0.0],
+                    [0.42, 1.6, 0.42],
+                    [0.32, 0.72, 0.96],
+                ),
+                make_3d_layer(
+                    "中指关节",
+                    "3d-equipment",
+                    [-0.1, 2.7, 0.0],
+                    [0.44, 1.9, 0.44],
+                    [0.32, 0.72, 0.96],
+                ),
+                make_3d_layer(
+                    "无名指关节",
+                    "3d-equipment",
+                    [0.6, 2.5, 0.0],
+                    [0.42, 1.65, 0.42],
+                    [0.32, 0.72, 0.96],
+                ),
+                make_3d_layer(
+                    "小指关节",
+                    "3d-equipment",
+                    [1.2, 2.2, 0.0],
+                    [0.38, 1.3, 0.38],
+                    [0.32, 0.72, 0.96],
+                ),
             ],
-            vec![make_hud_title("finger-title", "灵巧手多关节运动学仿真", "ARTICULATED HAND SIMULATION")],
+            vec![make_hud_title(
+                "finger-title",
+                "灵巧手多关节运动学仿真",
+                "ARTICULATED HAND SIMULATION",
+            )],
             |_v2| {},
         ),
         // 4. GisMap (+3)
@@ -4055,8 +4674,19 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             },
             vec![],
             vec![
-                make_hud_title("swipe-title", "遥感影像时空卷帘对比分析", "GIS IMAGERY SWIPE COMPARISON"),
-                make_hud_kpi("swipe-kpi", "监测变化斑块", "128", "处", "2024 vs 2026", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "swipe-title",
+                    "遥感影像时空卷帘对比分析",
+                    "GIS IMAGERY SWIPE COMPARISON",
+                ),
+                make_hud_kpi(
+                    "swipe-kpi",
+                    "监测变化斑块",
+                    "128",
+                    "处",
+                    "2024 vs 2026",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 v2.nodes.push(TwinSceneNode {
@@ -4067,7 +4697,9 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     payload: Some(TwinNodePayload::GisImagery {
                         provider: TwinGisImageryProvider::ArcGis,
                         preset_id: None,
-                        url_template: Some("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned()),
+                        url_template: Some(
+                            "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned(),
+                        ),
                         wmts_layer: None,
                         wmts_style: None,
                         wmts_tile_matrix_set: None,
@@ -4097,7 +4729,9 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     payload: Some(TwinNodePayload::GisImagery {
                         provider: TwinGisImageryProvider::UrlTemplate,
                         preset_id: None,
-                        url_template: Some("/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned()),
+                        url_template: Some(
+                            "/kits/whaletwin/assets/gis-base-arcgis-120-30.webp".to_owned(),
+                        ),
                         wmts_layer: None,
                         wmts_style: None,
                         wmts_tile_matrix_set: None,
@@ -4138,8 +4772,19 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.06, 0.13, 0.24],
                     WidgetConfig::default(),
                 ),
-                make_hud_title("t2dmap-title", "全国业务节点科技风 2D 态势图", "TECH 2D GEO DASHBOARD"),
-                make_hud_kpi("t2dmap-kpi-1", "覆盖省级节点", "34", "个", "100% 连通", [48.0, 120.0, 420.0, 140.0]),
+                make_hud_title(
+                    "t2dmap-title",
+                    "全国业务节点科技风 2D 态势图",
+                    "TECH 2D GEO DASHBOARD",
+                ),
+                make_hud_kpi(
+                    "t2dmap-kpi-1",
+                    "覆盖省级节点",
+                    "34",
+                    "个",
+                    "100% 连通",
+                    [48.0, 120.0, 420.0, 140.0],
+                ),
                 make_2d_layer(
                     "t2dmap-bar",
                     "大区指标排行",
@@ -4190,17 +4835,39 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                 position: [12.0, 14.0, 18.0],
                 target: [0.0, 1.0, 0.0],
             },
-            vec![make_3d_layer("写实卫星底图", "3d-ground", [0.0, -0.1, 0.0], [48.0, 0.2, 48.0], [0.18, 0.28, 0.22])],
+            vec![make_3d_layer(
+                "写实卫星底图",
+                "3d-ground",
+                [0.0, -0.1, 0.0],
+                [48.0, 0.2, 48.0],
+                [0.18, 0.28, 0.22],
+            )],
             vec![
-                make_hud_title("real3d-title", "写实风省域 3D 地理信息可视化", "REALISTIC 3D MAP DEMO"),
-                make_hud_kpi("real3d-kpi", "生态森林覆盖率", "61.4", "%", "+1.9%", [40.0, 120.0, 320.0, 130.0]),
+                make_hud_title(
+                    "real3d-title",
+                    "写实风省域 3D 地理信息可视化",
+                    "REALISTIC 3D MAP DEMO",
+                ),
+                make_hud_kpi(
+                    "real3d-kpi",
+                    "生态森林覆盖率",
+                    "61.4",
+                    "%",
+                    "+1.9%",
+                    [40.0, 120.0, 320.0, 130.0],
+                ),
             ],
             |v2| {
                 attach_gltf_models(
                     v2,
-                    vec![
-                        make_gltf_node("node-real3d-mtn", "区域山体地形", "/kits/modellib/glb/environment/mountain-a.glb", [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.2, 1.2, 1.2]),
-                    ],
+                    vec![make_gltf_node(
+                        "node-real3d-mtn",
+                        "区域山体地形",
+                        "/kits/modellib/glb/environment/mountain-a.glb",
+                        [0.0, 0.0, 0.0],
+                        [0.0, 0.0, 0.0],
+                        [1.2, 1.2, 1.2],
+                    )],
                 );
             },
         ),
@@ -4213,9 +4880,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             "交叉表格示例",
             "board-bi-crosstab",
             vec![
-                make_hud_title("bi-ct-title", "多维区域×季度交叉汇总报表", "BI CROSSTAB PIVOT REPORT"),
-                make_hud_kpi("bi-ct-kpi1", "全国总销售额", "24,680", "万元", "+16.4%", [40.0, 112.0, 440.0, 140.0]),
-                make_hud_kpi("bi-ct-kpi2", "目标达成率", "108.5", "%", "+4.1%", [504.0, 112.0, 440.0, 140.0]),
+                make_hud_title(
+                    "bi-ct-title",
+                    "多维区域×季度交叉汇总报表",
+                    "BI CROSSTAB PIVOT REPORT",
+                ),
+                make_hud_kpi(
+                    "bi-ct-kpi1",
+                    "全国总销售额",
+                    "24,680",
+                    "万元",
+                    "+16.4%",
+                    [40.0, 112.0, 440.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "bi-ct-kpi2",
+                    "目标达成率",
+                    "108.5",
+                    "%",
+                    "+4.1%",
+                    [504.0, 112.0, 440.0, 140.0],
+                ),
                 make_2d_layer(
                     "bi-ct-table",
                     "区域季度交叉表",
@@ -4225,11 +4910,39 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("华东/华南/华北 × Q1-Q4 销售交叉矩阵".to_owned()),
-                        text_columns: vec!["大区".to_owned(), "Q1".to_owned(), "Q2".to_owned(), "Q3".to_owned(), "Q4".to_owned(), "合计".to_owned()],
+                        text_columns: vec![
+                            "大区".to_owned(),
+                            "Q1".to_owned(),
+                            "Q2".to_owned(),
+                            "Q3".to_owned(),
+                            "Q4".to_owned(),
+                            "合计".to_owned(),
+                        ],
                         text_rows: vec![
-                            vec!["华东区".to_owned(), "2,140".to_owned(), "2,480".to_owned(), "2,690".to_owned(), "3,120".to_owned(), "10,430".to_owned()],
-                            vec!["华南区".to_owned(), "1,620".to_owned(), "1,850".to_owned(), "2,010".to_owned(), "2,340".to_owned(), "7,820".to_owned()],
-                            vec!["华北区".to_owned(), "1,310".to_owned(), "1,490".to_owned(), "1,680".to_owned(), "1,950".to_owned(), "6,430".to_owned()],
+                            vec![
+                                "华东区".to_owned(),
+                                "2,140".to_owned(),
+                                "2,480".to_owned(),
+                                "2,690".to_owned(),
+                                "3,120".to_owned(),
+                                "10,430".to_owned(),
+                            ],
+                            vec![
+                                "华南区".to_owned(),
+                                "1,620".to_owned(),
+                                "1,850".to_owned(),
+                                "2,010".to_owned(),
+                                "2,340".to_owned(),
+                                "7,820".to_owned(),
+                            ],
+                            vec![
+                                "华北区".to_owned(),
+                                "1,310".to_owned(),
+                                "1,490".to_owned(),
+                                "1,680".to_owned(),
+                                "1,950".to_owned(),
+                                "6,430".to_owned(),
+                            ],
                         ],
                         ..WidgetConfig::default()
                     },
@@ -4256,9 +4969,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             "出入库登记记录表",
             "board-bi-inventory",
             vec![
-                make_hud_title("bi-inv-title", "智能仓储出入库登记台账", "WAREHOUSE INVENTORY LEDGER"),
-                make_hud_kpi("bi-inv-in", "今日累计入库", "4,820", "件", "+9.2%", [40.0, 112.0, 440.0, 140.0]),
-                make_hud_kpi("bi-inv-out", "今日累计出库", "4,395", "件", "+6.8%", [504.0, 112.0, 440.0, 140.0]),
+                make_hud_title(
+                    "bi-inv-title",
+                    "智能仓储出入库登记台账",
+                    "WAREHOUSE INVENTORY LEDGER",
+                ),
+                make_hud_kpi(
+                    "bi-inv-in",
+                    "今日累计入库",
+                    "4,820",
+                    "件",
+                    "+9.2%",
+                    [40.0, 112.0, 440.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "bi-inv-out",
+                    "今日累计出库",
+                    "4,395",
+                    "件",
+                    "+6.8%",
+                    [504.0, 112.0, 440.0, 140.0],
+                ),
                 make_2d_layer(
                     "bi-inv-table",
                     "出入库登记流水表",
@@ -4268,11 +4999,35 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("最新出入库单据明细".to_owned()),
-                        text_columns: vec!["单号".to_owned(), "物料名称".to_owned(), "类型".to_owned(), "数量".to_owned(), "库位".to_owned()],
+                        text_columns: vec![
+                            "单号".to_owned(),
+                            "物料名称".to_owned(),
+                            "类型".to_owned(),
+                            "数量".to_owned(),
+                            "库位".to_owned(),
+                        ],
                         text_rows: vec![
-                            vec!["RK-20261218-01".to_owned(), "伺服电机模组".to_owned(), "入库".to_owned(), "+240".to_owned(), "A03-02".to_owned()],
-                            vec!["CK-20261218-09".to_owned(), "PLC控制器".to_owned(), "出库".to_owned(), "-120".to_owned(), "B01-05".to_owned()],
-                            vec!["RK-20261218-14".to_owned(), "工业传感器".to_owned(), "入库".to_owned(), "+560".to_owned(), "C02-01".to_owned()],
+                            vec![
+                                "RK-20261218-01".to_owned(),
+                                "伺服电机模组".to_owned(),
+                                "入库".to_owned(),
+                                "+240".to_owned(),
+                                "A03-02".to_owned(),
+                            ],
+                            vec![
+                                "CK-20261218-09".to_owned(),
+                                "PLC控制器".to_owned(),
+                                "出库".to_owned(),
+                                "-120".to_owned(),
+                                "B01-05".to_owned(),
+                            ],
+                            vec![
+                                "RK-20261218-14".to_owned(),
+                                "工业传感器".to_owned(),
+                                "入库".to_owned(),
+                                "+560".to_owned(),
+                                "C02-01".to_owned(),
+                            ],
                         ],
                         ..WidgetConfig::default()
                     },
@@ -4299,9 +5054,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             "大学师生分析看板",
             "board-bi-university",
             vec![
-                make_hud_title("bi-uni-title", "智慧高校 · 师生结构与学科分析看板", "UNIVERSITY ANALYTICS BI"),
-                make_hud_kpi("bi-uni-stu", "在校学生总数", "32,480", "人", "+3.1%", [40.0, 112.0, 440.0, 140.0]),
-                make_hud_kpi("bi-uni-fac", "专任教师人数", "2,160", "人", "生师比 15:1", [504.0, 112.0, 440.0, 140.0]),
+                make_hud_title(
+                    "bi-uni-title",
+                    "智慧高校 · 师生结构与学科分析看板",
+                    "UNIVERSITY ANALYTICS BI",
+                ),
+                make_hud_kpi(
+                    "bi-uni-stu",
+                    "在校学生总数",
+                    "32,480",
+                    "人",
+                    "+3.1%",
+                    [40.0, 112.0, 440.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "bi-uni-fac",
+                    "专任教师人数",
+                    "2,160",
+                    "人",
+                    "生师比 15:1",
+                    [504.0, 112.0, 440.0, 140.0],
+                ),
                 make_2d_layer(
                     "bi-uni-pie",
                     "学科门类占比",
@@ -4335,11 +5108,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("重点学院教学科研考核表".to_owned()),
-                        text_columns: vec!["学院".to_owned(), "学生数".to_owned(), "就业率".to_owned()],
+                        text_columns: vec![
+                            "学院".to_owned(),
+                            "学生数".to_owned(),
+                            "就业率".to_owned(),
+                        ],
                         text_rows: vec![
-                            vec!["计算机学院".to_owned(), "4,820".to_owned(), "97.4%".to_owned()],
-                            vec!["智能制造学院".to_owned(), "3,960".to_owned(), "96.8%".to_owned()],
-                            vec!["经济管理学院".to_owned(), "4,150".to_owned(), "95.2%".to_owned()],
+                            vec![
+                                "计算机学院".to_owned(),
+                                "4,820".to_owned(),
+                                "97.4%".to_owned(),
+                            ],
+                            vec![
+                                "智能制造学院".to_owned(),
+                                "3,960".to_owned(),
+                                "96.8%".to_owned(),
+                            ],
+                            vec![
+                                "经济管理学院".to_owned(),
+                                "4,150".to_owned(),
+                                "95.2%".to_owned(),
+                            ],
                         ],
                         ..WidgetConfig::default()
                     },
@@ -4354,9 +5143,27 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
             "人才档案中国式报表",
             "board-bi-talent",
             vec![
-                make_hud_title("bi-tal-title", "高层次人才档案信息综合登记表", "CHINESE STYLE TALENT ARCHIVE"),
-                make_hud_kpi("bi-tal-total", "在库高层次人才", "1,426", "人", "+11.2%", [40.0, 112.0, 440.0, 140.0]),
-                make_hud_kpi("bi-tal-phd", "博士及正高占比", "64.8", "%", "+2.5%", [504.0, 112.0, 440.0, 140.0]),
+                make_hud_title(
+                    "bi-tal-title",
+                    "高层次人才档案信息综合登记表",
+                    "CHINESE STYLE TALENT ARCHIVE",
+                ),
+                make_hud_kpi(
+                    "bi-tal-total",
+                    "在库高层次人才",
+                    "1,426",
+                    "人",
+                    "+11.2%",
+                    [40.0, 112.0, 440.0, 140.0],
+                ),
+                make_hud_kpi(
+                    "bi-tal-phd",
+                    "博士及正高占比",
+                    "64.8",
+                    "%",
+                    "+2.5%",
+                    [504.0, 112.0, 440.0, 140.0],
+                ),
                 make_2d_layer(
                     "bi-tal-table",
                     "人才档案明细网格表",
@@ -4366,11 +5173,35 @@ fn expanded_templates() -> Vec<ProjectTemplate> {
                     [0.22, 0.74, 0.97],
                     WidgetConfig {
                         title: Some("人才档案核心履历与评定登记表".to_owned()),
-                        text_columns: vec!["编号".to_owned(), "姓名".to_owned(), "学历/职称".to_owned(), "研究方向".to_owned(), "考核等级".to_owned()],
+                        text_columns: vec![
+                            "编号".to_owned(),
+                            "姓名".to_owned(),
+                            "学历/职称".to_owned(),
+                            "研究方向".to_owned(),
+                            "考核等级".to_owned(),
+                        ],
                         text_rows: vec![
-                            vec!["RC-001".to_owned(), "张明远".to_owned(), "博士 / 正高级".to_owned(), "数字孪生引擎".to_owned(), "优秀".to_owned()],
-                            vec!["RC-002".to_owned(), "林思琪".to_owned(), "博士 / 副研究员".to_owned(), "工业大数据".to_owned(), "优秀".to_owned()],
-                            vec!["RC-003".to_owned(), "陈志强".to_owned(), "硕士 / 高级工程师".to_owned(), "三维图形渲染".to_owned(), "称职".to_owned()],
+                            vec![
+                                "RC-001".to_owned(),
+                                "张明远".to_owned(),
+                                "博士 / 正高级".to_owned(),
+                                "数字孪生引擎".to_owned(),
+                                "优秀".to_owned(),
+                            ],
+                            vec![
+                                "RC-002".to_owned(),
+                                "林思琪".to_owned(),
+                                "博士 / 副研究员".to_owned(),
+                                "工业大数据".to_owned(),
+                                "优秀".to_owned(),
+                            ],
+                            vec![
+                                "RC-003".to_owned(),
+                                "陈志强".to_owned(),
+                                "硕士 / 高级工程师".to_owned(),
+                                "三维图形渲染".to_owned(),
+                                "称职".to_owned(),
+                            ],
                         ],
                         ..WidgetConfig::default()
                     },
@@ -4474,7 +5305,9 @@ mod tests {
         let templates = load().expect("bundled templates must validate cleanly");
         assert_eq!(templates.len(), 47);
         assert!(
-            templates.iter().any(|t| t.id == "starter-onboarding-tutorial"),
+            templates
+                .iter()
+                .any(|t| t.id == "starter-onboarding-tutorial"),
             "starter-onboarding-tutorial template must exist"
         );
 

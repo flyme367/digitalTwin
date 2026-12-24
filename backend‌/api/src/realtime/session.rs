@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use ahash::AHashMap;
 use axum::body::Bytes;
 use digitaltwin_protocol::{
     data_feed_generated as df_wire,
@@ -143,8 +144,8 @@ struct SourceTelemetryBucket {
     latest_seq: u64,
     timestamp_ms: u64,
     dict_generation: u64,
-    poses: HashMap<u64, CoalescedEntry<TwinPoseInput>>,
-    metrics: HashMap<(u64, u64), CoalescedEntry<TwinMetricInput>>,
+    poses: AHashMap<u64, CoalescedEntry<TwinPoseInput>>,
+    metrics: AHashMap<(u64, u64), CoalescedEntry<TwinMetricInput>>,
     dirty: bool,
 }
 
@@ -204,14 +205,14 @@ impl CoalescingTelemetrySlot {
         let mutated = {
             let mut guard = self.inner.lock();
             let inner = &mut *guard;
-            let is_new = !inner.sources.contains_key(source_id);
-            if is_new && inner.sources.len() >= MAX_COALESCED_SOURCES {
-                return;
-            }
-            let bucket = inner
-                .sources
-                .entry(source_id.to_owned())
-                .or_default();
+            let (is_new, bucket) = if let Some(bucket) = inner.sources.get_mut(source_id) {
+                (false, bucket)
+            } else {
+                if inner.sources.len() >= MAX_COALESCED_SOURCES {
+                    return;
+                }
+                (true, inner.sources.entry(source_id.to_owned()).or_default())
+            };
             // Reject stale dictionary generations while a newer bucket is waiting to drain.
             if bucket.dirty && dict_gen < bucket.dict_generation {
                 return;
@@ -267,7 +268,8 @@ impl CoalescingTelemetrySlot {
                             || (dict_gen == existing.dict_gen
                                 && (seq > existing.seq
                                     || (seq == existing.seq
-                                        && next_metric.timestamp_ms >= existing.value.timestamp_ms)))
+                                        && next_metric.timestamp_ms
+                                            >= existing.value.timestamp_ms)))
                         {
                             existing.seq = seq;
                             existing.dict_gen = dict_gen;
@@ -603,7 +605,11 @@ impl SessionCore {
                     prev.abort();
                 }
                 self.room_id = Some(room_id.to_owned());
-                let mut rx = self.state.realtime.bus().subscribe_room(&self.slug, room_id);
+                let mut rx = self
+                    .state
+                    .realtime
+                    .bus()
+                    .subscribe_room(&self.slug, room_id);
                 let table_tx = self.reliable_tx.table.clone();
                 let seq_counters = Arc::clone(&self.seq_counters);
                 self.room_forwarder = Some(tokio::spawn(async move {
@@ -700,8 +706,12 @@ impl SessionCore {
                                 }
                                 (true, "refresh scheduled for all subscribed sources")
                             };
-                            let ack =
-                                encode_control_action_ack(req.request_id(), ok, Some(message), None);
+                            let ack = encode_control_action_ack(
+                                req.request_id(),
+                                ok,
+                                Some(message),
+                                None,
+                            );
                             self.send_control(DtrtLane::Writeback, &ack, false);
                         }
                         "writeback" => {
@@ -709,7 +719,8 @@ impl SessionCore {
                             let source_id = req.source_id().map(str::to_owned);
                             let target_id = req.target_id().map(str::to_owned);
                             let payload_json = req.payload_json().map(str::to_owned);
-                            let Ok(permit) = Arc::clone(&self.writeback_semaphore).try_acquire_owned()
+                            let Ok(permit) =
+                                Arc::clone(&self.writeback_semaphore).try_acquire_owned()
                             else {
                                 let ack = encode_control_action_ack(
                                     &request_id,
@@ -877,7 +888,8 @@ async fn replay_webhook_stream_since(
     for (seq, ts, payload) in missed {
         let patch_mode = vault_patch_mode
             .unwrap_or_else(|| crate::realtime::resolve_webhook_patch_mode(&payload));
-        let tables = data_webhook::build_tables_from_webhook_events(&[payload], max_rows.clamp(1, 10_000));
+        let tables =
+            data_webhook::build_tables_from_webhook_events(&[payload], max_rows.clamp(1, 10_000));
         let multi_table = tables.len() > 1;
         for table in &tables {
             let table_name = table
@@ -892,16 +904,17 @@ async fn replay_webhook_stream_since(
             } else {
                 target_source_id
             };
-            let (dtdf, _hash, _unchanged) = crate::realtime::collector::encode_parsed_table_columnar(
-                target_source_id,
-                Some(emitted_table_id),
-                Some(table_name),
-                seq,
-                ts,
-                patch_mode,
-                table,
-                None,
-            );
+            let (dtdf, _hash, _unchanged) =
+                crate::realtime::collector::encode_parsed_table_columnar(
+                    target_source_id,
+                    Some(emitted_table_id),
+                    Some(table_name),
+                    seq,
+                    ts,
+                    patch_mode,
+                    table,
+                    None,
+                );
             let frame_seq = next_lane_seq(seq_counters, DtrtLane::TableData);
             if let Ok(framed) = encode_dtrt_frame(DtrtLane::TableData, frame_seq, 0, &dtdf, true)
                 && table_tx.send(Bytes::from(framed)).await.is_err()
@@ -939,25 +952,40 @@ pub(crate) fn retag_columnar_frame_source_id(
         for col in cols.iter() {
             let null_bitmap = col.null_bitmap().map(|b| b.bytes().to_vec());
             let values = match col.encoding() {
-                df_wire::ColumnEncodingKind::Float64 => {
-                    ColumnarColumnValues::Float64(col.f64_values().map(|v| v.iter().collect()).unwrap_or_default())
-                }
-                df_wire::ColumnEncodingKind::Int64 => {
-                    ColumnarColumnValues::Int64(col.i64_values().map(|v| v.iter().collect()).unwrap_or_default())
-                }
-                df_wire::ColumnEncodingKind::Bool => {
-                    ColumnarColumnValues::Bool(col.bool_values().map(|v| v.iter().collect()).unwrap_or_default())
-                }
+                df_wire::ColumnEncodingKind::Float64 => ColumnarColumnValues::Float64(
+                    col.f64_values()
+                        .map(|v| v.iter().collect())
+                        .unwrap_or_default(),
+                ),
+                df_wire::ColumnEncodingKind::Int64 => ColumnarColumnValues::Int64(
+                    col.i64_values()
+                        .map(|v| v.iter().collect())
+                        .unwrap_or_default(),
+                ),
+                df_wire::ColumnEncodingKind::Bool => ColumnarColumnValues::Bool(
+                    col.bool_values()
+                        .map(|v| v.iter().collect())
+                        .unwrap_or_default(),
+                ),
                 df_wire::ColumnEncodingKind::Utf8Packed => ColumnarColumnValues::Utf8Packed {
-                    bytes: col.utf8_bytes().map(|v| v.bytes().to_vec()).unwrap_or_default(),
-                    offsets: col.utf8_offsets().map(|v| v.iter().collect()).unwrap_or_default(),
+                    bytes: col
+                        .utf8_bytes()
+                        .map(|v| v.bytes().to_vec())
+                        .unwrap_or_default(),
+                    offsets: col
+                        .utf8_offsets()
+                        .map(|v| v.iter().collect())
+                        .unwrap_or_default(),
                 },
                 df_wire::ColumnEncodingKind::DictUtf8 => ColumnarColumnValues::DictUtf8 {
                     dictionary: col
                         .dict_strings()
                         .map(|v| v.iter().map(str::to_owned).collect())
                         .unwrap_or_default(),
-                    indices: col.dict_indices().map(|v| v.iter().collect()).unwrap_or_default(),
+                    indices: col
+                        .dict_indices()
+                        .map(|v| v.iter().collect())
+                        .unwrap_or_default(),
                 },
                 _ => ColumnarColumnValues::Null,
             };
@@ -1057,7 +1085,8 @@ fn spawn_webhook_forwarder(
                         }
                         telemetry_slot.push_dtdf(ev.sequence, &ev.dtdf_bytes);
                     } else {
-                        let retagged = (ev.lane == DtrtLane::TableData && target_source_id != channel)
+                        let retagged = (ev.lane == DtrtLane::TableData
+                            && target_source_id != channel)
                             .then(|| {
                                 retag_columnar_frame_source_id(
                                     &ev.dtdf_bytes,
@@ -1068,8 +1097,7 @@ fn spawn_webhook_forwarder(
                             .flatten();
                         let payload_bytes: &[u8] = retagged.as_deref().unwrap_or(&ev.dtdf_bytes);
                         let seq = next_lane_seq(&seq_counters, ev.lane);
-                        if let Ok(framed) =
-                            encode_dtrt_frame(ev.lane, seq, 0, payload_bytes, true)
+                        if let Ok(framed) = encode_dtrt_frame(ev.lane, seq, 0, payload_bytes, true)
                             && table_tx.send(Bytes::from(framed)).await.is_err()
                         {
                             break;
@@ -1309,11 +1337,8 @@ async fn validate_hello_and_build_welcome(
 }
 
 /// Runs a `tokio-tungstenite` Binary WebSocket session upgraded via `hyper::upgrade::on`.
-pub(crate) async fn run_ws_session<S>(
-    ws: WebSocketStream<S>,
-    state: AppState,
-    slug: String,
-) where
+pub(crate) async fn run_ws_session<S>(ws: WebSocketStream<S>, state: AppState, slug: String)
+where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let (mut sink, mut stream) = ws.split();
@@ -1345,7 +1370,11 @@ pub(crate) async fn run_ws_session<S>(
         }
     };
 
-    if sink.send(Message::Binary(hello.welcome_framed)).await.is_err() {
+    if sink
+        .send(Message::Binary(hello.welcome_framed))
+        .await
+        .is_err()
+    {
         return;
     }
     if let Some(dict_frame) = hello.symbol_dict_framed
@@ -1660,7 +1689,12 @@ mod tests {
         assert_eq!(hdr.lane, DtrtLane::Telemetry3d);
         assert!(hdr.is_drop_eligible());
         let env = verify_dtdf_envelope(&body).expect("verify DTDF");
-        let pose = env.twin_telemetry().expect("tel").poses().expect("poses").get(0);
+        let pose = env
+            .twin_telemetry()
+            .expect("tel")
+            .poses()
+            .expect("poses")
+            .get(0);
         assert!((pose.pos_x() - 999.0).abs() < f32::EPSILON);
         assert!(slot.take_framed(None).is_none());
         assert_eq!(slot.pending_source_count(), 0);
@@ -1793,7 +1827,10 @@ mod tests {
             .collect();
         let full = encode_twin_telemetry_frame("src_big", 1, 100, 1, &poses, &metrics);
         slot.push_dtdf(1, &full);
-        assert_eq!(slot.pending_counts(), (MAX_COALESCED_NODES, MAX_COALESCED_METRICS));
+        assert_eq!(
+            slot.pending_counts(),
+            (MAX_COALESCED_NODES, MAX_COALESCED_METRICS)
+        );
         assert_eq!(slot.pending_source_count(), 1);
 
         // New source carrying only unseen nodes/metrics must not leak an empty bucket while capped.
@@ -1812,19 +1849,19 @@ mod tests {
         );
         slot.push_dtdf(1, &overflow);
         assert_eq!(slot.pending_source_count(), 1);
-        assert_eq!(slot.pending_counts(), (MAX_COALESCED_NODES, MAX_COALESCED_METRICS));
+        assert_eq!(
+            slot.pending_counts(),
+            (MAX_COALESCED_NODES, MAX_COALESCED_METRICS)
+        );
 
         // In-place update to an existing node still applies even when at the global cap.
-        let update_existing = encode_twin_telemetry_frame(
-            "src_big",
-            2,
-            300,
-            1,
-            &[sample_pose(1, 777.0)],
-            &[],
-        );
+        let update_existing =
+            encode_twin_telemetry_frame("src_big", 2, 300, 1, &[sample_pose(1, 777.0)], &[]);
         slot.push_dtdf(2, &update_existing);
-        assert_eq!(slot.pending_counts(), (MAX_COALESCED_NODES, MAX_COALESCED_METRICS));
+        assert_eq!(
+            slot.pending_counts(),
+            (MAX_COALESCED_NODES, MAX_COALESCED_METRICS)
+        );
 
         let (seq, _) = slot.take_framed(None).expect("drain src_big");
         assert_eq!(seq, 2);
@@ -1956,7 +1993,8 @@ mod tests {
 
         // Next 128 items must be the table frames.
         for i in 0..TABLE_QUEUE_CAPACITY {
-            let OutboundItem::Frame(bytes) = rx.next_outbound(&telemetry).await.expect("table item")
+            let OutboundItem::Frame(bytes) =
+                rx.next_outbound(&telemetry).await.expect("table item")
             else {
                 panic!("expected table frame #{i}");
             };

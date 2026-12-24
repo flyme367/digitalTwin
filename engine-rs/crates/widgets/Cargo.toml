@@ -18,6 +18,7 @@ digitaltwin-media.workspace = true
 digitaltwin-protocol.workspace = true
 digitaltwin-scene.workspace = true
 egui.workspace = true
+rustc-hash.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 egui = { workspace = true, features = ["default_fonts"] }

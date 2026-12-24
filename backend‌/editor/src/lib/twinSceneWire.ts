@@ -116,16 +116,16 @@ import {
   type WidgetConfig as FbsWidgetConfig,
   type WidgetStyle as FbsWidgetStyle,
 } from "@/lib/generated/canvas-document/canvas_document"
-import {
-  DEFAULT_BOARD_SETTINGS,
-  type BoardBackgroundFillMode,
-  type BoardCarouselAnimation,
-  type BoardDisplayMode,
-  type BoardLayoutMode,
-  type BoardSettings,
-  type ComponentCategoryId,
-  type WidgetConfig,
-  type WidgetTextAlign,
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
+import type {
+  BoardBackgroundFillMode,
+  BoardCarouselAnimation,
+  BoardDisplayMode,
+  BoardLayoutMode,
+  BoardSettings,
+  ComponentCategoryId,
+  WidgetConfig,
+  WidgetTextAlign,
 } from "@/lib/editorTypes"
 import type { Cuboid, Scene, Vector } from "@/lib/projects"
 import type {

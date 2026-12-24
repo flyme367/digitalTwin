@@ -1,4 +1,5 @@
-import { DEFAULT_BOARD_SETTINGS, type BoardSettings, type EditableBoard, type EditableLayer, type EditableScene, type Twin3DPreset } from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
+import type { BoardSettings, EditableBoard, EditableLayer, EditableScene, Twin3DPreset } from "@/lib/editorTypes"
 import type { Vector } from "@/lib/projects"
 import {
   SYNCED_MAP3D_CATALOG,

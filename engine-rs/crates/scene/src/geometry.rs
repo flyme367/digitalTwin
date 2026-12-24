@@ -1188,7 +1188,13 @@ mod tests {
     fn clamps_sibling_guide_spans_and_supports_dual_exact_alignment_and_custom_guides() {
         // Sibling at board px: x=[100..300], y=[100..250].
         // world center_x = (200 - 960)/120 = -760/120, center_z = (175 - 540)/120 = -365/120.
-        let sib = test_layer("sib", -760.0 / 120.0, -365.0 / 120.0, 200.0 / 120.0, 150.0 / 120.0);
+        let sib = test_layer(
+            "sib",
+            -760.0 / 120.0,
+            -365.0 / 120.0,
+            200.0 / 120.0,
+            150.0 / 120.0,
+        );
         // Dragged rect shares exact left (100) and right (300) with sib, shifted below at y=[400..500].
         let raw = Rect2D::new(100.0, 400.0, 200.0, 100.0);
         let out = solve_snap_move_ex(raw, &[sib], &[], 1920.0, 1080.0, 6.0, &[650.0], &[420.0]);
@@ -1227,8 +1233,20 @@ mod tests {
     fn snaps_to_equal_spacing_between_siblings() {
         // Two siblings on the same horizontal band (y=[100..200]):
         // sib1: x=[100..200], sib2: x=[260..360] (gap = 60px).
-        let sib1 = test_layer("s1", (150.0 - 960.0) / 120.0, (150.0 - 540.0) / 120.0, 100.0 / 120.0, 100.0 / 120.0);
-        let sib2 = test_layer("s2", (310.0 - 960.0) / 120.0, (150.0 - 540.0) / 120.0, 100.0 / 120.0, 100.0 / 120.0);
+        let sib1 = test_layer(
+            "s1",
+            (150.0 - 960.0) / 120.0,
+            (150.0 - 540.0) / 120.0,
+            100.0 / 120.0,
+            100.0 / 120.0,
+        );
+        let sib2 = test_layer(
+            "s2",
+            (310.0 - 960.0) / 120.0,
+            (150.0 - 540.0) / 120.0,
+            100.0 / 120.0,
+            100.0 / 120.0,
+        );
         // Dragged rect near x=420 (424 is within 6px threshold -> should snap to 420 for 60px gap).
         let raw = Rect2D::new(424.0, 100.0, 100.0, 100.0);
         let out = solve_snap_move_ex(raw, &[sib1, sib2], &[], 1920.0, 1080.0, 6.0, &[], &[]);
@@ -1253,8 +1271,18 @@ mod tests {
         );
         assert!(out_resize.guides.iter().any(|g| g.axis == SnapAxis::X));
         assert!(out_resize.guides.iter().all(|g| g.axis != SnapAxis::Y));
-        assert!(out_resize.distance_lines.iter().any(|d| d.axis == SnapAxis::X));
-        assert!(out_resize.distance_lines.iter().all(|d| d.axis != SnapAxis::Y));
+        assert!(
+            out_resize
+                .distance_lines
+                .iter()
+                .any(|d| d.axis == SnapAxis::X)
+        );
+        assert!(
+            out_resize
+                .distance_lines
+                .iter()
+                .all(|d| d.axis != SnapAxis::Y)
+        );
 
         // Full-board layer (e.g. 3D空场景) must NOT bypass solve_snap_move_ex or get clamped to 0.
         let full_raw = Rect2D::new(120.0, -40.0, 1920.0, 1080.0);

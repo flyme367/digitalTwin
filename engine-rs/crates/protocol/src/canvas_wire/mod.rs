@@ -1,8 +1,9 @@
 //! Unified `DTCD` + `DTEV` FlatBuffers wire codec (zero JSON payloads).
 
-use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
+
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use digitaltwin_scene::{
     ActiveRole, BackgroundFillMode, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument,
@@ -144,10 +145,10 @@ pub struct DecodedBoardStack {
 
 #[derive(Default)]
 struct BlobMap<'a> {
-    charts: HashMap<&'a str, &'a [u8]>,
-    controls: HashMap<&'a str, &'a [u8]>,
-    media: HashMap<&'a str, &'a [u8]>,
-    kits: HashMap<&'a str, &'a [u8]>,
+    charts: FxHashMap<&'a str, &'a [u8]>,
+    controls: FxHashMap<&'a str, &'a [u8]>,
+    media: FxHashMap<&'a str, &'a [u8]>,
+    kits: FxHashMap<&'a str, &'a [u8]>,
 }
 
 #[derive(Default)]
@@ -573,7 +574,7 @@ fn decode_board<'a>(
                 "board '{id}' exceeds {MAX_LAYERS_PER_BOARD} layers"
             )));
         }
-        let mut seen = HashSet::with_capacity(raw_layers.len());
+        let mut seen = FxHashSet::with_capacity_and_hasher(raw_layers.len(), FxBuildHasher);
         for raw_layer in raw_layers {
             let layer = decode_layer(raw_layer, extracted, depth)?;
             if !seen.insert(layer.id.clone()) {
@@ -1146,19 +1147,33 @@ fn encode_widget_config<'a>(
     let trend_up_icon = cfg.trend_up_icon.as_deref().map(|s| fbb.create_string(s));
     let trend_flat_icon = cfg.trend_flat_icon.as_deref().map(|s| fbb.create_string(s));
     let trend_down_icon = cfg.trend_down_icon.as_deref().map(|s| fbb.create_string(s));
-    let table_index_header = cfg.table_index_header.as_deref().map(|s| fbb.create_string(s));
+    let table_index_header = cfg
+        .table_index_header
+        .as_deref()
+        .map(|s| fbb.create_string(s));
     let table_header_bg = cfg.table_header_bg.map(rgba_wire);
     let table_header_color = cfg.table_header_color.map(rgba_wire);
     let table_row_bg = cfg.table_row_bg.map(rgba_wire);
     let table_odd_row_bg = cfg.table_odd_row_bg.map(rgba_wire);
     let table_row_color = cfg.table_row_color.map(rgba_wire);
     let table_border_color = cfg.table_border_color.map(rgba_wire);
-    let table_summary_label = cfg.table_summary_label.as_deref().map(|s| fbb.create_string(s));
-    let table_action_label = cfg.table_action_label.as_deref().map(|s| fbb.create_string(s));
+    let table_summary_label = cfg
+        .table_summary_label
+        .as_deref()
+        .map(|s| fbb.create_string(s));
+    let table_action_label = cfg
+        .table_action_label
+        .as_deref()
+        .map(|s| fbb.create_string(s));
     let table_col_aligns = if cfg.table_col_aligns.is_empty() {
         None
     } else {
-        let items: Vec<_> = cfg.table_col_aligns.iter().copied().map(encode_text_align).collect();
+        let items: Vec<_> = cfg
+            .table_col_aligns
+            .iter()
+            .copied()
+            .map(encode_text_align)
+            .collect();
         Some(fbb.create_vector(&items))
     };
     let report_merges = if cfg.report_merges.is_empty() {
@@ -1212,7 +1227,10 @@ fn encode_widget_config<'a>(
         Some(fbb.create_vector(&items))
     };
     let cloud_shape = cfg.cloud_shape.as_deref().map(|s| fbb.create_string(s));
-    let cloud_angle_mode = cfg.cloud_angle_mode.as_deref().map(|s| fbb.create_string(s));
+    let cloud_angle_mode = cfg
+        .cloud_angle_mode
+        .as_deref()
+        .map(|s| fbb.create_string(s));
     let flip_card_bg = cfg.flip_card_bg.map(rgba_wire);
     let flip_card_border = cfg.flip_card_border.map(rgba_wire);
     let selection_highlight_color = cfg.selection_highlight_color.map(rgba_wire);

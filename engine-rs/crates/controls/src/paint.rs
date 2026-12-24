@@ -99,13 +99,13 @@ impl View<'_> {
             );
             if active && i == self.control.active {
                 let row_r = r.shrink(self.scale);
+                self.painter
+                    .rect_filled(row_r, 2.0 * self.scale, self.accent.gamma_multiply(0.35));
                 self.painter.rect_filled(
-                    row_r,
-                    2.0 * self.scale,
-                    self.accent.gamma_multiply(0.35),
-                );
-                self.painter.rect_filled(
-                    Rect::from_min_size(row_r.min, vec2((3.0 * self.scale).max(1.5), row_r.height())),
+                    Rect::from_min_size(
+                        row_r.min,
+                        vec2((3.0 * self.scale).max(1.5), row_r.height()),
+                    ),
                     0.0,
                     self.accent,
                 );
@@ -399,8 +399,8 @@ pub fn draw_styled(
                 v.fg,
             );
             let ratio = if control.max > control.min {
-                ((control.number - control.min) / (control.max - control.min))
-                    .clamp(0.0, 1.0) as f32
+                ((control.number - control.min) / (control.max - control.min)).clamp(0.0, 1.0)
+                    as f32
             } else {
                 0.0
             };
@@ -456,10 +456,21 @@ pub fn draw_styled(
             let sun_r = (rect.height() * 0.14).clamp(4.0, 22.0 * scale);
             let unit_lower = control.unit.to_ascii_lowercase();
             let sun_col = Color32::from_rgb(251, 191, 36);
-            if unit_lower.contains("rain") || unit_lower.contains("storm") || unit_lower.contains("thunder") {
+            if unit_lower.contains("rain")
+                || unit_lower.contains("storm")
+                || unit_lower.contains("thunder")
+            {
                 let cloud_col = Color32::from_rgba_unmultiplied(203, 213, 225, 235);
-                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.4, -sun_r * 0.1), sun_r * 0.65, cloud_col);
-                v.painter.circle_filled(icon_center + vec2(sun_r * 0.3, -sun_r * 0.15), sun_r * 0.75, cloud_col);
+                v.painter.circle_filled(
+                    icon_center + vec2(-sun_r * 0.4, -sun_r * 0.1),
+                    sun_r * 0.65,
+                    cloud_col,
+                );
+                v.painter.circle_filled(
+                    icon_center + vec2(sun_r * 0.3, -sun_r * 0.15),
+                    sun_r * 0.75,
+                    cloud_col,
+                );
                 for dx in [-0.45_f32, 0.0, 0.45] {
                     let top = icon_center + vec2(dx * sun_r, sun_r * 0.45);
                     v.painter.line_segment(
@@ -468,17 +479,32 @@ pub fn draw_styled(
                     );
                 }
             } else if unit_lower.contains("cloud") || unit_lower.contains("overcast") {
-                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.35, -sun_r * 0.35), sun_r * 0.62, sun_col);
+                v.painter.circle_filled(
+                    icon_center + vec2(-sun_r * 0.35, -sun_r * 0.35),
+                    sun_r * 0.62,
+                    sun_col,
+                );
                 let cloud_col = Color32::from_rgba_unmultiplied(226, 232, 240, 238);
-                v.painter.circle_filled(icon_center + vec2(-sun_r * 0.25, sun_r * 0.2), sun_r * 0.6, cloud_col);
-                v.painter.circle_filled(icon_center + vec2(sun_r * 0.35, sun_r * 0.18), sun_r * 0.72, cloud_col);
+                v.painter.circle_filled(
+                    icon_center + vec2(-sun_r * 0.25, sun_r * 0.2),
+                    sun_r * 0.6,
+                    cloud_col,
+                );
+                v.painter.circle_filled(
+                    icon_center + vec2(sun_r * 0.35, sun_r * 0.18),
+                    sun_r * 0.72,
+                    cloud_col,
+                );
             } else {
                 v.painter.circle_filled(icon_center, sun_r * 0.78, sun_col);
                 for step in 0..8 {
                     let ang = (step as f32) * std::f32::consts::FRAC_PI_4;
                     let dir = vec2(ang.cos(), ang.sin());
                     v.painter.line_segment(
-                        [icon_center + dir * (sun_r * 0.98), icon_center + dir * (sun_r * 1.32)],
+                        [
+                            icon_center + dir * (sun_r * 0.98),
+                            icon_center + dir * (sun_r * 1.32),
+                        ],
                         Stroke::new((1.5 * scale).max(1.0), sun_col),
                     );
                 }
@@ -680,8 +706,8 @@ pub fn draw_styled(
         }
         K::Slider | K::TimeProgress => {
             let ratio = if control.max > control.min {
-                ((control.number - control.min) / (control.max - control.min))
-                    .clamp(0.0, 1.0) as f32
+                ((control.number - control.min) / (control.max - control.min)).clamp(0.0, 1.0)
+                    as f32
             } else {
                 0.0
             };

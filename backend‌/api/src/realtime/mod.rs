@@ -11,8 +11,10 @@ pub(crate) mod session;
 pub(crate) mod writeback;
 
 use std::{
+    borrow::Borrow,
     collections::{HashMap, HashSet, VecDeque},
     env,
+    hash::{Hash, Hasher},
     net::SocketAddr,
     path::Path,
     sync::{Arc, LazyLock},
@@ -30,9 +32,8 @@ use chrono::{Datelike, Duration as ChronoDuration, Utc};
 use digitaltwin_protocol::{
     data_feed_generated as df_wire, decode_canvas_document,
     realtime_wire::{
-        DtrtLane, REALTIME_WS_SUBPROTOCOL, SymbolEntryInput,
-        encode_publication_sync_notice, encode_symbol_dictionary_frame, intern_hash64,
-        intern_node_hash64, verify_dtdf_envelope,
+        DtrtLane, REALTIME_WS_SUBPROTOCOL, SymbolEntryInput, encode_publication_sync_notice,
+        encode_symbol_dictionary_frame, intern_hash64, intern_node_hash64, verify_dtdf_envelope,
     },
 };
 use digitaltwin_scene::TwinNodePayload;
@@ -254,6 +255,49 @@ impl CachedIngestSecrets {
     }
 }
 
+/// Borrowed composite `(&str, &str)` key trait enabling zero-allocation lookups in
+/// `std::collections::HashMap<(String, String), V>` while preserving SipHash-1-3 DoS resistance.
+pub(crate) trait StrPairKey {
+    fn as_pair(&self) -> (&str, &str);
+}
+
+impl Hash for dyn StrPairKey + '_ {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_pair().hash(state);
+    }
+}
+
+impl PartialEq for dyn StrPairKey + '_ {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.as_pair() == other.as_pair()
+    }
+}
+
+impl Eq for dyn StrPairKey + '_ {}
+
+impl StrPairKey for (String, String) {
+    #[inline]
+    fn as_pair(&self) -> (&str, &str) {
+        (self.0.as_str(), self.1.as_str())
+    }
+}
+
+impl StrPairKey for (&str, &str) {
+    #[inline]
+    fn as_pair(&self) -> (&str, &str) {
+        *self
+    }
+}
+
+impl<'a> Borrow<dyn StrPairKey + 'a> for (String, String) {
+    #[inline]
+    fn borrow(&self) -> &(dyn StrPairKey + 'a) {
+        self
+    }
+}
+
 struct CachedSymbolDict {
     generation: u64,
     dtdf_bytes: Bytes,
@@ -397,9 +441,11 @@ impl RealtimeHub {
         {
             return limited;
         }
-        self.inner
-            .auth_fail_limiter
-            .is_limited(key, max_count, Duration::from_secs(window_secs.max(1)))
+        self.inner.auth_fail_limiter.is_limited(
+            key,
+            max_count,
+            Duration::from_secs(window_secs.max(1)),
+        )
     }
 
     pub(crate) async fn record_rate_limit_hit(&self, key: &str, window_secs: u64) {
@@ -473,11 +519,15 @@ impl RealtimeHub {
             .allow(&redis_key, rate, Duration::from_secs(10))
     }
 
-    pub(crate) fn get_cached_symbol_dict(&self, slug: &str, revision: &str) -> Option<(u64, Bytes)> {
+    pub(crate) fn get_cached_symbol_dict(
+        &self,
+        slug: &str,
+        revision: &str,
+    ) -> Option<(u64, Bytes)> {
         self.inner
             .symbol_dicts
             .lock()
-            .get(&(slug.to_owned(), revision.to_owned()))
+            .get(&(slug, revision) as &dyn StrPairKey)
             .map(|entry| (entry.generation, entry.dtdf_bytes.clone()))
     }
 
@@ -526,7 +576,13 @@ impl RealtimeHub {
             });
             self.inner.bus.publish_publication(slug, dict_ev).await;
         }
-        let dtdf = encode_publication_sync_notice(slug, new_revision, Some(etag), sync_mode, published_at_ms);
+        let dtdf = encode_publication_sync_notice(
+            slug,
+            new_revision,
+            Some(etag),
+            sync_mode,
+            published_at_ms,
+        );
         let event = Arc::new(BusEvent {
             lane: DtrtLane::Control,
             dtdf_bytes: Bytes::from(dtdf),
@@ -544,8 +600,12 @@ impl RealtimeHub {
         dtdf_bytes: Bytes,
     ) {
         let mut guard = self.inner.symbol_dicts.lock();
+        if let Some(existing) = guard.get_mut(&(slug, revision) as &dyn StrPairKey) {
+            existing.generation = dict_gen;
+            existing.dtdf_bytes = dtdf_bytes;
+            return;
+        }
         if guard.len() >= MAX_SYMBOL_DICT_CACHE_ENTRIES
-            && !guard.contains_key(&(slug.to_owned(), revision.to_owned()))
             && let Some(evict) = guard.keys().next().cloned()
         {
             guard.remove(&evict);
@@ -653,7 +713,11 @@ impl RealtimeHub {
                 .unwrap_or("table");
             let is_named_subtable =
                 multi_table || !matches!(table_name, "table" | "data" | "sql_result");
-            let emitted_table_id = if is_named_subtable { table_name } else { channel };
+            let emitted_table_id = if is_named_subtable {
+                table_name
+            } else {
+                channel
+            };
             let (dtdf, _hash, _unchanged) = collector::encode_parsed_table_columnar(
                 channel,
                 Some(emitted_table_id),
@@ -738,13 +802,17 @@ pub(crate) async fn collector_fetcher_for_source(
 /// Generates or loads the TLS certificate used by the HTTP/3 WebTransport server.
 pub(crate) fn load_or_generate_wt_cert(
     extra_hosts: &[String],
-) -> anyhow::Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>, Option<String>)> {
+) -> anyhow::Result<(
+    Vec<CertificateDer<'static>>,
+    PrivateKeyDer<'static>,
+    Option<String>,
+)> {
     if let (Some(cert_path), Some(key_path)) = (
         env::var_os("WT_TLS_CERT").filter(|v| !v.is_empty()),
         env::var_os("WT_TLS_KEY").filter(|v| !v.is_empty()),
     ) {
-        let chain: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(Path::new(&cert_path))?
-            .collect::<Result<_, _>>()?;
+        let chain: Vec<CertificateDer<'static>> =
+            CertificateDer::pem_file_iter(Path::new(&cert_path))?.collect::<Result<_, _>>()?;
         anyhow::ensure!(!chain.is_empty(), "WT_TLS_CERT contains no certificates");
         let key = PrivateKeyDer::from_pem_file(Path::new(&key_path))?;
         return Ok((chain, key, None));
@@ -755,14 +823,28 @@ pub(crate) fn load_or_generate_wt_cert(
     let start = now - ChronoDuration::days(1);
     let end = now + ChronoDuration::days(12);
     let mut params = CertificateParams::default();
-    params.not_before = date_time_ymd(start.year(), u8::try_from(start.month()).unwrap_or(1), u8::try_from(start.day()).unwrap_or(1));
-    params.not_after = date_time_ymd(end.year(), u8::try_from(end.month()).unwrap_or(1), u8::try_from(end.day()).unwrap_or(1));
+    params.not_before = date_time_ymd(
+        start.year(),
+        u8::try_from(start.month()).unwrap_or(1),
+        u8::try_from(start.day()).unwrap_or(1),
+    );
+    params.not_after = date_time_ymd(
+        end.year(),
+        u8::try_from(end.month()).unwrap_or(1),
+        u8::try_from(end.day()).unwrap_or(1),
+    );
     params
         .distinguished_name
         .push(DnType::CommonName, "digitaltwin-webtransport");
-    params.subject_alt_names.push(SanType::DnsName("localhost".try_into()?));
-    params.subject_alt_names.push(SanType::IpAddress("127.0.0.1".parse()?));
-    params.subject_alt_names.push(SanType::IpAddress("::1".parse()?));
+    params
+        .subject_alt_names
+        .push(SanType::DnsName("localhost".try_into()?));
+    params
+        .subject_alt_names
+        .push(SanType::IpAddress("127.0.0.1".parse()?));
+    params
+        .subject_alt_names
+        .push(SanType::IpAddress("::1".parse()?));
     for host in extra_hosts {
         let trimmed = host.trim();
         if trimmed.is_empty() {
@@ -784,7 +866,8 @@ pub(crate) fn load_or_generate_wt_cert(
 }
 
 /// Binds the `web-transport-quinn` listener and returns `(server, wt_info)`.
-pub(crate) fn bind_wt_server() -> anyhow::Result<Option<(web_transport_quinn::Server, WebTransportInfo)>> {
+pub(crate) fn bind_wt_server()
+-> anyhow::Result<Option<(web_transport_quinn::Server, WebTransportInfo)>> {
     let wt_disabled = env::var("WT_DISABLED")
         .ok()
         .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
@@ -1023,32 +1106,30 @@ pub(crate) fn extract_symbol_entries_from_dtpj(dtpj_bytes: &[u8]) -> Vec<SymbolE
             });
         }
     };
-    let push_state = |state_name: &str,
-                      seen: &mut HashSet<String>,
-                      out: &mut Vec<SymbolEntryInput>| {
-        let trimmed = state_name.trim();
-        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
-            out.push(SymbolEntryInput {
-                hash: intern_hash64(trimmed),
-                slot_id: None,
-                symbol: trimmed.to_owned(),
-                kind: df_wire::SymbolKind::State,
-            });
-        }
-    };
-    let push_metric = |metric_name: &str,
-                       seen: &mut HashSet<String>,
-                       out: &mut Vec<SymbolEntryInput>| {
-        let trimmed = metric_name.trim();
-        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
-            out.push(SymbolEntryInput {
-                hash: intern_hash64(trimmed),
-                slot_id: None,
-                symbol: trimmed.to_owned(),
-                kind: df_wire::SymbolKind::Metric,
-            });
-        }
-    };
+    let push_state =
+        |state_name: &str, seen: &mut HashSet<String>, out: &mut Vec<SymbolEntryInput>| {
+            let trimmed = state_name.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
+                out.push(SymbolEntryInput {
+                    hash: intern_hash64(trimmed),
+                    slot_id: None,
+                    symbol: trimmed.to_owned(),
+                    kind: df_wire::SymbolKind::State,
+                });
+            }
+        };
+    let push_metric =
+        |metric_name: &str, seen: &mut HashSet<String>, out: &mut Vec<SymbolEntryInput>| {
+            let trimmed = metric_name.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
+                out.push(SymbolEntryInput {
+                    hash: intern_hash64(trimmed),
+                    slot_id: None,
+                    symbol: trimmed.to_owned(),
+                    kind: df_wire::SymbolKind::Metric,
+                });
+            }
+        };
 
     let collect_board = |board_stack: &digitaltwin_scene::BoardLayerStack,
                          seen_nodes: &mut HashSet<(String, String)>,
@@ -1150,9 +1231,8 @@ pub(crate) fn extract_symbol_entries_from_dtpj(dtpj_bytes: &[u8]) -> Vec<SymbolE
                         for t in tables {
                             if let Some(cols) = t.get("columns").and_then(Value::as_array) {
                                 for c in cols {
-                                    if let Some(name) = c
-                                        .as_str()
-                                        .or_else(|| c.get("name").and_then(Value::as_str))
+                                    if let Some(name) =
+                                        c.as_str().or_else(|| c.get("name").and_then(Value::as_str))
                                     {
                                         push_metric(name, &mut seen_metrics, &mut entries);
                                     }
@@ -1192,15 +1272,19 @@ fn extract_provided_token(headers: &HeaderMap) -> Option<&str> {
 }
 
 fn extract_sig_bytes(headers: &HeaderMap) -> Option<Vec<u8>> {
-    let sig_hdr = ["x-dt-signature-256", "x-webhook-signature-256", "x-hub-signature-256"]
-        .into_iter()
-        .find_map(|hdr| {
-            headers
-                .get(hdr)
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-        })?;
+    let sig_hdr = [
+        "x-dt-signature-256",
+        "x-webhook-signature-256",
+        "x-hub-signature-256",
+    ]
+    .into_iter()
+    .find_map(|hdr| {
+        headers
+            .get(hdr)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    })?;
     let hex_sig = sig_hdr
         .strip_prefix("sha256=")
         .or_else(|| sig_hdr.strip_prefix("SHA256="))?;
@@ -1232,11 +1316,7 @@ fn matches_any_secret(
 }
 
 /// Checks workspace session or `DT_REALTIME_INGEST_TOKEN` before hitting MySQL/S3.
-fn verify_global_ingest_auth(
-    state: &AppState,
-    headers: &HeaderMap,
-    body: &[u8],
-) -> (bool, bool) {
+fn verify_global_ingest_auth(state: &AppState, headers: &HeaderMap, body: &[u8]) -> (bool, bool) {
     if auth::has_valid_session(&state.auth, headers) {
         return (true, true);
     }
@@ -1356,7 +1436,9 @@ async fn load_project_ingest_secrets(
         snapshots.push(("drafts", h));
     }
     if snapshots.is_empty() {
-        state.realtime.put_cached_ingest_secrets(project_id, entry.clone());
+        state
+            .realtime
+            .put_cached_ingest_secrets(project_id, entry.clone());
         return Ok(entry);
     }
     let mut loaded_runtimes: Vec<Value> = Vec::new();
@@ -1417,9 +1499,18 @@ async fn load_project_ingest_secrets(
                     max_rows: collector_sources::extract_webhook_max_rows_from_source(src),
                 };
                 for ch in &ch_keys {
-                    entry.webhook_configs.entry(ch.clone()).or_insert_with(|| wh_cfg.clone());
+                    entry
+                        .webhook_configs
+                        .entry(ch.clone())
+                        .or_insert_with(|| wh_cfg.clone());
                 }
-                for key in ["secret", "ingestToken", "webhookSecret", "signingKey", "token"] {
+                for key in [
+                    "secret",
+                    "ingestToken",
+                    "webhookSecret",
+                    "signingKey",
+                    "token",
+                ] {
                     if let Some(val) = cfg
                         .and_then(|c| c.get(key))
                         .or_else(|| obj.get(key))
@@ -1476,7 +1567,11 @@ pub(crate) async fn ingest_dtdf_handler(
         }
         Some(loaded)
     };
-    if !state.realtime.check_ingest_rate_limit(&project_id, None).await {
+    if !state
+        .realtime
+        .check_ingest_rate_limit(&project_id, None)
+        .await
+    {
         return Ok((
             StatusCode::TOO_MANY_REQUESTS,
             [(header::RETRY_AFTER, HeaderValue::from_static("1"))],
@@ -1488,7 +1583,12 @@ pub(crate) async fn ingest_dtdf_handler(
     if let Some(loaded) = cached_secrets.as_ref() {
         let tok = extract_provided_token(&headers);
         let sig = extract_sig_bytes(&headers);
-        if !matches_any_secret(loaded.for_channel(Some(&channel)), tok, sig.as_deref(), &body) {
+        if !matches_any_secret(
+            loaded.for_channel(Some(&channel)),
+            tok,
+            sig.as_deref(),
+            &body,
+        ) {
             return Err(ApiError::Unauthorized("二进制遥测接入鉴权失败"));
         }
     }
@@ -1643,7 +1743,11 @@ mod tests {
         .expect("frame");
         send.write_all(&hello).await.expect("send bi");
         let mut echoed = [0u8; 256];
-        let n = recv.read(&mut echoed).await.expect("read bi").expect("some");
+        let n = recv
+            .read(&mut echoed)
+            .await
+            .expect("read bi")
+            .expect("some");
         assert_eq!(&echoed[..n], hello.as_slice());
 
         let dg_payload = digitaltwin_protocol::realtime_wire::encode_twin_telemetry_frame(
@@ -1721,5 +1825,41 @@ mod tests {
             resolve_webhook_patch_mode(&serde_json::json!({ "rows": [] })),
             df_wire::TablePatchMode::Append
         );
+    }
+
+    #[test]
+    fn str_pair_key_matches_owned_tuple_hash_and_lookup() {
+        use std::collections::hash_map::DefaultHasher;
+
+        let owned = ("demo-slug".to_owned(), "rev-42".to_owned());
+        let borrowed: &dyn StrPairKey = &("demo-slug", "rev-42");
+
+        let mut h_owned = DefaultHasher::new();
+        owned.hash(&mut h_owned);
+        let mut h_borrowed = DefaultHasher::new();
+        borrowed.hash(&mut h_borrowed);
+        assert_eq!(h_owned.finish(), h_borrowed.finish());
+
+        let mut map: HashMap<(String, String), u32> = HashMap::new();
+        map.insert(owned, 7);
+        assert_eq!(map.get(borrowed), Some(&7));
+        assert!(map.contains_key(borrowed));
+        assert_eq!(map.get(&("demo-slug", "rev-99") as &dyn StrPairKey), None);
+        assert_eq!(map.remove(borrowed), Some(7));
+        assert!(map.is_empty());
+
+        // Exercise RealtimeHub::cache_symbol_dict_with_gen in-place update + lookup.
+        let hub = RealtimeHub::for_test();
+        hub.cache_symbol_dict_with_gen("demo-slug", "rev-1", 1, Bytes::from_static(b"v1"));
+        assert_eq!(
+            hub.get_cached_symbol_dict("demo-slug", "rev-1"),
+            Some((1, Bytes::from_static(b"v1")))
+        );
+        hub.cache_symbol_dict_with_gen("demo-slug", "rev-1", 2, Bytes::from_static(b"v2"));
+        assert_eq!(
+            hub.get_cached_symbol_dict("demo-slug", "rev-1"),
+            Some((2, Bytes::from_static(b"v2")))
+        );
+        assert_eq!(hub.get_cached_symbol_dict("demo-slug", "rev-2"), None);
     }
 }

@@ -121,13 +121,12 @@ import {
   type RemoteRoomTransport,
   type ShanhaibiRemoteChannelHandle,
 } from "@/lib/shanhaibiRemoteControlBridge"
-import {
-  DEFAULT_BOARD_SETTINGS,
-  isWhaleTwinLayer,
-  type BoardDisplayMode,
-  type EditableLayer,
-  type EditorStateItem,
-  type InteractionRule,
+import { DEFAULT_BOARD_SETTINGS, isWhaleTwinLayer } from "@/lib/boardRuntimeDefaults"
+import type {
+  BoardDisplayMode,
+  EditableLayer,
+  EditorStateItem,
+  InteractionRule,
 } from "@/lib/editorTypes"
 import { findInteractionNode } from "@/lib/twinTargets"
 import { acknowledgeAlarms, needsReadingClock, type AlarmBook } from "@/lib/twinMeasurements"

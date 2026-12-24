@@ -1,6 +1,6 @@
 //! Pure-Rust GLB 2.0 binary serializer and in-place animated-GLB image repacker.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use serde_json::{Map, Value, json};
 
@@ -507,7 +507,7 @@ pub fn write_glb(scene: &RawScene) -> Result<Vec<u8>, ImportError> {
     pack_glb_container(&json_bytes, &bin)
 }
 
-fn collect_buffer_view_indices_recursive(val: &Value, protected: &mut HashSet<usize>) {
+fn collect_buffer_view_indices_recursive(val: &Value, protected: &mut FxHashSet<usize>) {
     match val {
         Value::Object(map) => {
             if let Some(bv_u64) = map.get("bufferView").and_then(Value::as_u64)
@@ -528,8 +528,8 @@ fn collect_buffer_view_indices_recursive(val: &Value, protected: &mut HashSet<us
     }
 }
 
-fn collect_external_buffer_views(doc_obj: &Map<String, Value>) -> HashSet<usize> {
-    let mut protected = HashSet::new();
+fn collect_external_buffer_views(doc_obj: &Map<String, Value>) -> FxHashSet<usize> {
+    let mut protected = FxHashSet::default();
     for (key, val) in doc_obj {
         if key != "images" && key != "bufferViews" {
             collect_buffer_view_indices_recursive(val, &mut protected);
@@ -606,7 +606,7 @@ fn try_repack_animated_glb_inner(
     };
 
     let mut orig_image_bvs: Vec<Option<usize>> = Vec::with_capacity(img_count);
-    let mut excisable_image_bvs: HashSet<usize> = HashSet::new();
+    let mut excisable_image_bvs: FxHashSet<usize> = FxHashSet::default();
     {
         let views_arr = doc_obj
             .get("bufferViews")
@@ -700,7 +700,8 @@ fn try_repack_animated_glb_inner(
         copied_segments.push((seg_start, seg_end, new_seg_start));
     }
 
-    let mut remapped_offsets: HashMap<usize, usize> = HashMap::with_capacity(kept_views.len());
+    let mut remapped_offsets: FxHashMap<usize, usize> =
+        FxHashMap::with_capacity_and_hasher(kept_views.len(), FxBuildHasher);
     for kv in kept_views {
         if kv.byte_len == 0 {
             remapped_offsets.insert(kv.idx, 0);
@@ -727,7 +728,8 @@ fn try_repack_animated_glb_inner(
         }
     }
 
-    let mut claimed_image_bvs: HashSet<usize> = HashSet::with_capacity(optimized_images.len());
+    let mut claimed_image_bvs: FxHashSet<usize> =
+        FxHashSet::with_capacity_and_hasher(optimized_images.len(), FxBuildHasher);
     let mut image_view_indices: Vec<(usize, &str)> = Vec::with_capacity(optimized_images.len());
     for (opt_img, orig_bv_opt) in optimized_images.iter().zip(orig_image_bvs) {
         pad4(&mut new_bin, 0);

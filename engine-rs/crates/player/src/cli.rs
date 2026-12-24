@@ -160,9 +160,7 @@ where
                 cfg.asset_base = Some(trimmed.to_owned());
             }
             "--server" => {
-                let raw = iter
-                    .next()
-                    .ok_or(CliParseError::MissingValue("--server"))?;
+                let raw = iter.next().ok_or(CliParseError::MissingValue("--server"))?;
                 cfg.server_url = Some(validate_http_url("--server", &raw)?);
             }
             "--slug" => {
@@ -170,9 +168,7 @@ where
                 cfg.slug = Some(validate_non_empty("--slug", &raw)?);
             }
             "--wt-url" => {
-                let raw = iter
-                    .next()
-                    .ok_or(CliParseError::MissingValue("--wt-url"))?;
+                let raw = iter.next().ok_or(CliParseError::MissingValue("--wt-url"))?;
                 cfg.wt_url = Some(validate_https_url("--wt-url", &raw)?);
             }
             "--wt-cert-sha256" => {

@@ -1433,37 +1433,36 @@ fn build_map3d_polygon_mesh_with_holes_and_dem_ref(
                     // `earcutr` so any boundary-crossing grid cell can Sutherland-Hodgman clip each
                     // convex triangle cleanly against `[cx0..cx1, cz0..cz1]` with zero cracks.
                     type TriWithAabb = ([f64; 2], [f64; 2], [f64; 2], [f64; 4]);
-                    let base_tris_with_aabb: Vec<TriWithAabb> =
-                        if holes_f64.is_empty() {
-                            Vec::new()
-                        } else {
-                            let (all_pts, raw_tris) =
-                                triangulate_ring_with_holes_f64(&ring_f64, &holes_f64);
-                            let mut out = Vec::with_capacity(raw_tris.len() / 3);
-                            for tri in raw_tris.as_chunks::<3>().0 {
-                                let (Some(&p0), Some(&p1), Some(&p2)) = (
-                                    all_pts.get(tri[0]),
-                                    all_pts.get(tri[1]),
-                                    all_pts.get(tri[2]),
-                                ) else {
-                                    continue;
-                                };
-                                let area2 = ((p1[0] - p0[0]) * (p2[1] - p0[1])
-                                    - (p2[0] - p0[0]) * (p1[1] - p0[1]))
-                                    .abs();
-                                if area2 < 1e-10 {
-                                    continue;
-                                }
-                                let tbb = [
-                                    p0[0].min(p1[0]).min(p2[0]),
-                                    p0[0].max(p1[0]).max(p2[0]),
-                                    p0[1].min(p1[1]).min(p2[1]),
-                                    p0[1].max(p1[1]).max(p2[1]),
-                                ];
-                                out.push((p0, p1, p2, tbb));
+                    let base_tris_with_aabb: Vec<TriWithAabb> = if holes_f64.is_empty() {
+                        Vec::new()
+                    } else {
+                        let (all_pts, raw_tris) =
+                            triangulate_ring_with_holes_f64(&ring_f64, &holes_f64);
+                        let mut out = Vec::with_capacity(raw_tris.len() / 3);
+                        for tri in raw_tris.as_chunks::<3>().0 {
+                            let (Some(&p0), Some(&p1), Some(&p2)) = (
+                                all_pts.get(tri[0]),
+                                all_pts.get(tri[1]),
+                                all_pts.get(tri[2]),
+                            ) else {
+                                continue;
+                            };
+                            let area2 = ((p1[0] - p0[0]) * (p2[1] - p0[1])
+                                - (p2[0] - p0[0]) * (p1[1] - p0[1]))
+                                .abs();
+                            if area2 < 1e-10 {
+                                continue;
                             }
-                            out
-                        };
+                            let tbb = [
+                                p0[0].min(p1[0]).min(p2[0]),
+                                p0[0].max(p1[0]).max(p2[0]),
+                                p0[1].min(p1[1]).min(p2[1]),
+                                p0[1].max(p1[1]).max(p2[1]),
+                            ];
+                            out.push((p0, p1, p2, tbb));
+                        }
+                        out
+                    };
 
                     let ix0 = ((rmin_x - gx0) / step_d).floor() as i32;
                     let ix1 = ((rmax_x - gx0) / step_d).floor() as i32;
@@ -3134,8 +3133,7 @@ pub(crate) fn build_map3d_heatmap_mesh_with_lifts_and_dem_ref(
     dem: Option<Map3dDemRef<'_>>,
 ) -> Mesh {
     type ValidRingF64 = (Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>, f32);
-    let mut valid_rings: Vec<ValidRingF64> =
-        Vec::with_capacity(rings.len());
+    let mut valid_rings: Vec<ValidRingF64> = Vec::with_capacity(rings.len());
     for (idx, r) in rings.iter().enumerate() {
         if r.len() < 3 {
             continue;

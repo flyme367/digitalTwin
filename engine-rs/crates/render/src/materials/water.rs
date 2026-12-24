@@ -3416,8 +3416,8 @@ fn position_world_to_clip(world_position: vec3<f32>) -> vec4<f32> { return vec4<
     fn spawn_water_node_attaches_frustum_trigger_and_uses_polygon_world_bounds() {
         use crate::registry::NodeVisualRegistry;
         use bevy::camera::visibility::RenderLayers;
-        use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
         use bevy::platform::collections::HashMap;
+        use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
         let lake_node = TwinSceneNode {
             id: "lake-bounds-frustum".to_owned(),

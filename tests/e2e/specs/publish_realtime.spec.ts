@@ -565,11 +565,47 @@ test.describe("Publish-only Realtime Channel", () => {
     const wtBeforeWebhook = (await getWtEvents()).filter((e) => e.kind === "wt-stream-rx").length;
     const wsBeforeWebhook = receivedFrames.length;
 
-    // Push a webhook event and verify a live binary DTRT v2 TableData frame arrives over WT or WS.
-    const whRes = await request.post(
+    // Push webhook events without secret and with a wrong secret (both must fail closed with 401
+    // and emit zero DTRT v2 TableData frames), then push with the configured X-Webhook-Secret.
+    const whUnauthRes = await request.post(
       `${env.baseUrl}/api/webhooks/${encodeURIComponent(created.id)}/${webhookChannel}`,
       {
         headers: { "Content-Type": "application/json" },
+        data: [{ sensor: "unauth_probe", value: -999 }],
+      },
+    );
+    expect(whUnauthRes.status()).toBe(401);
+
+    const whWrongSecretRes = await request.post(
+      `${env.baseUrl}/api/webhooks/${encodeURIComponent(created.id)}/${webhookChannel}`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Secret": "wrong-webhook-secret",
+        },
+        data: [{ sensor: "wrong_secret_probe", value: -998 }],
+      },
+    );
+    expect(whWrongSecretRes.status()).toBe(401);
+
+    await page.waitForTimeout(250);
+    const wtAfterRejected = (await getWtEvents()).filter((e) => e.kind === "wt-stream-rx");
+    expect(
+      wtAfterRejected.slice(wtBeforeWebhook).some((e) => e.version === 2 && e.lane === 1),
+      "Rejected webhook POSTs must not fan out WebTransport TableData frames",
+    ).toBe(false);
+    expect(
+      receivedFrames.slice(wsBeforeWebhook).some((f) => f.version === 2 && f.lane === 1),
+      "Rejected webhook POSTs must not fan out WebSocket TableData frames",
+    ).toBe(false);
+
+    const whRes = await request.post(
+      `${env.baseUrl}/api/webhooks/${encodeURIComponent(created.id)}/${webhookChannel}`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Secret": webhookSecret,
+        },
         data: [{ sensor: "temp", value: 88.5 }],
       },
     );
@@ -735,7 +771,10 @@ test.describe("Publish-only Realtime Channel", () => {
     const whRes2 = await request.post(
       `${env.baseUrl}/api/webhooks/${encodeURIComponent(created.id)}/${webhookChannel}`,
       {
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Secret": webhookSecret,
+        },
         data: [{ sensor: "temp", value: 91.2 }],
       },
     );

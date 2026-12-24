@@ -33,6 +33,8 @@ const DEFAULT_ACCESS_KEY: &str = "digitaltwin";
 const DEFAULT_SECRET_KEY: &str = "digitaltwin-rustfs-local";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
+const BLOCKING_HASH_THRESHOLD_BYTES: usize = 64 * 1024;
+const EMPTY_SHA256_HEX: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 #[derive(Clone)]
 pub(crate) struct ObjectStore {
@@ -310,8 +312,21 @@ impl ObjectStore {
         bytes: Bytes,
         content_type: &str,
     ) -> Result<String, ApiError> {
-        let hash = content_hash(&bytes);
-        let key = self.inner.config.object_key(namespace, &hash, ext);
+        let hash = content_hash_async(bytes.clone()).await?;
+        self.put_immutable_with_hash(namespace, ext, bytes, content_type, &hash)
+            .await
+    }
+
+    pub(crate) async fn put_immutable_with_hash(
+        &self,
+        namespace: &str,
+        ext: &str,
+        bytes: Bytes,
+        content_type: &str,
+        hash: &str,
+    ) -> Result<String, ApiError> {
+        debug_assert!(is_valid_hash(hash));
+        let key = self.inner.config.object_key(namespace, hash, ext);
 
         if let Ok((status, _)) = self
             .send_s3(
@@ -325,16 +340,17 @@ impl ObjectStore {
             .await
             && status.is_success()
         {
-            return Ok(hash);
+            return Ok(hash.to_owned());
         }
 
         let (status, response_body) = self
-            .send_s3(
+            .send_s3_with_payload_hash(
                 Method::PUT,
                 Some(&key),
                 "",
                 Some(content_type),
                 bytes,
+                Some(hash),
                 REQUEST_TIMEOUT,
             )
             .await
@@ -349,7 +365,7 @@ impl ObjectStore {
             return Err(io::Error::other(format!("S3 PUT {key} failed with {status}")).into());
         }
 
-        Ok(hash)
+        Ok(hash.to_owned())
     }
 
     pub(crate) async fn get_immutable(
@@ -543,16 +559,47 @@ impl ObjectStore {
         body: Bytes,
         timeout: Duration,
     ) -> anyhow::Result<(StatusCode, Bytes)> {
+        self.send_s3_with_payload_hash(
+            method,
+            object_key,
+            canonical_query,
+            content_type,
+            body,
+            None,
+            timeout,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_s3_with_payload_hash(
+        &self,
+        method: Method,
+        object_key: Option<&str>,
+        canonical_query: &str,
+        content_type: Option<&str>,
+        body: Bytes,
+        precomputed_payload_hash: Option<&str>,
+        timeout: Duration,
+    ) -> anyhow::Result<(StatusCode, Bytes)> {
         let now = Utc::now();
         let target = self.inner.config.resolve_target(object_key);
-        let payload_hash = content_hash(&body);
+        let computed_hash;
+        let payload_hash = if let Some(hash) = precomputed_payload_hash {
+            hash
+        } else if body.is_empty() {
+            EMPTY_SHA256_HEX
+        } else {
+            computed_hash = content_hash_async(body.clone()).await?;
+            &computed_hash
+        };
         let signed = build_sigv4_headers(
             &self.inner.config,
             &method,
             &target,
             canonical_query,
             content_type,
-            &payload_hash,
+            payload_hash,
             now,
         );
         let query_suffix = if canonical_query.is_empty() {
@@ -847,6 +894,21 @@ pub(crate) fn content_hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+pub(crate) async fn content_hash_async(bytes: Bytes) -> Result<String, ApiError> {
+    if bytes.is_empty() {
+        return Ok(EMPTY_SHA256_HEX.to_owned());
+    }
+    if bytes.len() < BLOCKING_HASH_THRESHOLD_BYTES {
+        return Ok(content_hash(&bytes));
+    }
+    tokio::task::spawn_blocking(move || content_hash(&bytes))
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "sha256 content_hash blocking task failed");
+            ApiError::ServiceUnavailable("内容摘要计算服务暂时不可用")
+        })
+}
+
 pub(crate) fn is_valid_hash(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
@@ -948,15 +1010,8 @@ mod tests {
 
         let now = Utc.with_ymd_and_hms(2013, 5, 24, 0, 0, 0).unwrap();
         let empty_hash = content_hash(b"");
-        let signed = build_sigv4_headers(
-            &config,
-            &Method::GET,
-            &target,
-            "",
-            None,
-            &empty_hash,
-            now,
-        );
+        let signed =
+            build_sigv4_headers(&config, &Method::GET, &target, "", None, &empty_hash, now);
         assert_eq!(signed.amz_date, "20130524T000000Z");
         assert!(signed.authorization.contains(
             "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"

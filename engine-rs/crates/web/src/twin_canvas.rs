@@ -2,10 +2,11 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap as StdHashMap,
     rc::Rc,
     sync::OnceLock,
 };
+
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use bevy::{
     app::AppExit,
@@ -49,14 +50,13 @@ use digitaltwin_protocol::{decode_canvas_document_borrowed, encode_canvas_event}
 use digitaltwin_render::{
     AoRegionRegistry, BinaryAssetHub, BinaryLutRegistry, CameraPostFxSyncInput,
     EnvAtmospherePlugin, EnvSyncParams, ForeboardBackdropBlurSettings, FrameTelemetryInput,
-    FxInteractionSignals,
-    Light3dBackdropQuad, Light3dBackdropSyncInput, Light3dEvalContext, Light3dRuntimeState,
-    MemoryAssetDir, NODE_PATCH_OPACITY, NODE_PATCH_POSITION, NODE_PATCH_ROTATION_DEG,
-    NODE_PATCH_SCALE, NODE_PATCH_VISIBLE, NODE_PATCH_VISIBLE_VALUE, NodeLivePatch,
-    NodeVisualRegistry, Pending3dEvents, PostFxPlugin, PrepassRuntimeState, Scene3dSyncContext,
-    SceneRuntimeClock, SlotDrawTelemetryQueries, SlotEnvSyncInput, SlotViewportShading,
-    SyncedRevisions, TwinAvatarPart, TwinEditorCameraGizmo, TwinScene3dPlugin, TwinSceneEntity,
-    TwinSurfaceState, TwinThirdPersonAvatar, apply_script_commands_to_surface,
+    FxInteractionSignals, Light3dBackdropQuad, Light3dBackdropSyncInput, Light3dEvalContext,
+    Light3dRuntimeState, MemoryAssetDir, NODE_PATCH_OPACITY, NODE_PATCH_POSITION,
+    NODE_PATCH_ROTATION_DEG, NODE_PATCH_SCALE, NODE_PATCH_VISIBLE, NODE_PATCH_VISIBLE_VALUE,
+    NodeLivePatch, NodeVisualRegistry, Pending3dEvents, PostFxPlugin, PrepassRuntimeState,
+    Scene3dSyncContext, SceneRuntimeClock, SlotDrawTelemetryQueries, SlotEnvSyncInput,
+    SlotViewportShading, SyncedRevisions, TwinAvatarPart, TwinEditorCameraGizmo, TwinScene3dPlugin,
+    TwinSceneEntity, TwinSurfaceState, TwinThirdPersonAvatar, apply_script_commands_to_surface,
     classify_gpu_adapter, compute_scene_image_telemetry_stats, compute_slot_draw_telemetry,
     env::{BirdAgentEntity, ProceduralSkyDome},
     extract_lua_scripts_from_state, extract_node_snapshots_for_slot,
@@ -68,9 +68,9 @@ use digitaltwin_render::{
     plotting::markers::MarkerRuntimeState,
     postfx::{BackendCapabilities, is_projection_perspective, resolve_quality_profile},
     project_3d_gizmo, project_selected_3d_boxes, resolve_foreboard_backdrop_blur,
-    sync_camera_postfx_and_quality,
-    sync_camera_projection, sync_scene_cameras_and_avatars_with_live, sync_slot_3d_with_context,
-    sync_slot_env, sync_slot_light3d_backdrop,
+    sync_camera_postfx_and_quality, sync_camera_projection,
+    sync_scene_cameras_and_avatars_with_live, sync_slot_3d_with_context, sync_slot_env,
+    sync_slot_light3d_backdrop,
 };
 use digitaltwin_scene::{
     BoardLayerStack, CameraViewPreset, CarouselAnimation, GizmoMode, GizmoSpace, TwinExposureMode,
@@ -85,6 +85,10 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{HtmlCanvasElement, HtmlVideoElement, ImageBitmap, Worker};
 
+#[cfg(feature = "publish-realtime")]
+use crate::realtime_wasm::{
+    ConnectRealtimeArgs, RealtimeTelemetryState, SharedRealtimeState, spawn_wasm_realtime,
+};
 use crate::{
     binary_upload::{BinaryUploadStaging, MAX_BINARY_ASSET_BYTES},
     external_textures::{
@@ -92,10 +96,6 @@ use crate::{
         drain_slot_uploads, enqueue_external_upload, register_cpu_image_upload,
         schedule_render_copy,
     },
-};
-#[cfg(feature = "publish-realtime")]
-use crate::realtime_wasm::{
-    ConnectRealtimeArgs, RealtimeTelemetryState, SharedRealtimeState, spawn_wasm_realtime,
 };
 
 static FONTS: OnceLock<egui::FontDefinitions> = OnceLock::new();
@@ -136,8 +136,20 @@ thread_local! {
     static WAKE_PROXY: RefCell<Option<EventLoopProxy<WinitUserEvent>>> =
         const { RefCell::new(None) };
     static LAST_ACTIVITY_MS: Cell<f64> = const { Cell::new(0.0) };
+    static IDLE_THROTTLED: Cell<bool> = const { Cell::new(false) };
+    static LAST_IDLE_EXIT_MS: Cell<f64> = const { Cell::new(0.0) };
 }
 
+fn is_low_fps_suppressed(now_ms: f64) -> bool {
+    IDLE_THROTTLED.with(Cell::get)
+        || page_is_hidden()
+        || {
+            let exited = LAST_IDLE_EXIT_MS.with(Cell::get);
+            exited > 0.0 && now_ms >= exited && now_ms - exited < FRAME_PACING_COOLDOWN_MS
+        }
+}
+
+#[cfg(feature = "publish-realtime")]
 pub(crate) fn wake_canvas_activity() {
     mark_activity();
 }
@@ -712,34 +724,42 @@ impl TwinCanvas {
 
     /// Sets the active 3D transform gizmo mode (`0=Orbit, 1=Translate, 2=Rotate, 3=Scale`).
     pub fn set_gizmo_mode(&self, mode: u8) {
-        self.state
+        if self
+            .state
             .borrow_mut()
-            .set_gizmo_mode(GizmoMode::from_u8(mode));
-        mark_activity();
+            .set_gizmo_mode(GizmoMode::from_u8(mode))
+        {
+            mark_activity();
+        }
     }
 
     /// Sets the active 3D transform gizmo coordinate space (`false=Global, true=Local`).
     pub fn set_gizmo_space(&self, local: bool) {
-        self.state.borrow_mut().set_gizmo_space(if local {
+        if self.state.borrow_mut().set_gizmo_space(if local {
             GizmoSpace::Local
         } else {
             GizmoSpace::Global
-        });
-        mark_activity();
+        }) {
+            mark_activity();
+        }
     }
 
     /// Enables or disables 3D gizmo grid/angle snapping.
     pub fn set_gizmo_snap(&self, enabled: bool) {
-        self.state.borrow_mut().set_gizmo_snap(enabled);
-        mark_activity();
+        if self.state.borrow_mut().set_gizmo_snap(enabled) {
+            mark_activity();
+        }
     }
 
     /// Updates 2D board smart guide visibility and custom ruler guide coordinates (board px).
     pub fn set_2d_guides(&self, visible: bool, vertical: &[f32], horizontal: &[f32]) {
-        self.state
+        if self
+            .state
             .borrow_mut()
-            .set_2d_guides(visible, vertical, horizontal);
-        mark_activity();
+            .set_2d_guides(visible, vertical, horizontal)
+        {
+            mark_activity();
+        }
     }
 
     /// Frames the currently selected 3D model(s) in the 3D viewport camera.
@@ -811,8 +831,13 @@ impl TwinCanvas {
 
     /// Sets the measured client GPU capability score (`0..=100`) from `gpuCapabilities.ts` (`DEF-TWIN-20`).
     pub fn set_gpu_score(&self, score: u32) {
-        self.state.borrow_mut().gpu_score_override = Some(score.min(100));
-        mark_activity();
+        let clamped = score.min(100);
+        let mut state = self.state.borrow_mut();
+        if state.gpu_score_override != Some(clamped) {
+            state.gpu_score_override = Some(clamped);
+            drop(state);
+            mark_activity();
+        }
     }
 
     /// Registers a binary asset payload (`.glb`, `.hdr`, `.3dl`, `.cube`, etc.) under `key`.
@@ -904,7 +929,11 @@ impl TwinCanvas {
     /// # Errors
     /// Returns an error if no 3D scene is active or the camera ID does not exist.
     pub fn set_active_camera(&self, camera_id: &str) -> Result<(), JsValue> {
-        self.state.borrow_mut().set_active_camera(camera_id).map_err(js_err).inspect(|_| mark_activity())
+        self.state
+            .borrow_mut()
+            .set_active_camera(camera_id)
+            .map_err(js_err)
+            .inspect(|_| mark_activity())
     }
 
     /// Flies the target camera (or active camera when `camera_id` is empty) to `preset_id`.
@@ -1572,19 +1601,19 @@ fn decode_blobs(
     media_blobs: &[(&str, &[u8])],
     kit_blobs: &[(&str, &[u8])],
 ) -> Result<Blobs, JsValue> {
-    let mut charts = StdHashMap::with_capacity(chart_blobs.len());
+    let mut charts = FxHashMap::with_capacity_and_hasher(chart_blobs.len(), FxBuildHasher);
     for &(key, bytes) in chart_blobs {
         charts.insert(key.to_owned(), decode_chart(bytes).map_err(js_err)?);
     }
-    let mut controls = StdHashMap::with_capacity(control_blobs.len());
+    let mut controls = FxHashMap::with_capacity_and_hasher(control_blobs.len(), FxBuildHasher);
     for &(key, bytes) in control_blobs {
         controls.insert(key.to_owned(), decode_control(bytes).map_err(js_err)?);
     }
-    let mut media = StdHashMap::with_capacity(media_blobs.len());
+    let mut media = FxHashMap::with_capacity_and_hasher(media_blobs.len(), FxBuildHasher);
     for &(key, bytes) in media_blobs {
         media.insert(key.to_owned(), decode_media(bytes).map_err(js_err)?);
     }
-    let mut kits = StdHashMap::with_capacity(kit_blobs.len());
+    let mut kits = FxHashMap::with_capacity_and_hasher(kit_blobs.len(), FxBuildHasher);
     for &(key, bytes) in kit_blobs {
         kits.insert(key.to_owned(), decode_kit(bytes).map_err(js_err)?);
     }
@@ -1598,10 +1627,10 @@ fn decode_blobs(
 
 /// Decoded per-layer blobs extracted from a `DTCD` document snapshot.
 struct Blobs {
-    charts: StdHashMap<String, Chart>,
-    controls: StdHashMap<String, Control>,
-    media: StdHashMap<String, Media>,
-    kits: StdHashMap<String, KitVisual>,
+    charts: FxHashMap<String, Chart>,
+    controls: FxHashMap<String, Control>,
+    media: FxHashMap<String, Media>,
+    kits: FxHashMap<String, KitVisual>,
 }
 
 fn js_err(message: impl AsRef<str>) -> JsValue {
@@ -2028,6 +2057,8 @@ fn sync_surfaces(
             ANY_READY_EVER.with(|any| any.set(false));
             READY.with_borrow_mut(HashSet::clear);
             WAKE_PROXY.with_borrow_mut(|slot| *slot = None);
+            IDLE_THROTTLED.with(|flag| flag.set(false));
+            LAST_IDLE_EXIT_MS.with(|ts| ts.set(0.0));
             *idle_frames = 0;
             app_exit.write(AppExit::Success);
         }
@@ -2067,6 +2098,11 @@ fn update_adaptive_frame_pacing(
 
     let active = in_startup || has_pending_ops || hub_loading || in_cooldown || surface_active;
     let page_hidden = page_is_hidden();
+    let throttled = page_hidden || !active;
+    let prev_throttled = IDLE_THROTTLED.with(|flag| flag.replace(throttled));
+    if prev_throttled && !throttled {
+        LAST_IDLE_EXIT_MS.with(|ts| ts.set(now_ms));
+    }
     let (next_focused, next_unfocused) = compute_web_update_modes(active, page_hidden);
     if winit_settings.focused_mode != next_focused
         || winit_settings.unfocused_mode != next_unfocused
@@ -2571,29 +2607,32 @@ fn sync_3d_scenes(
                 .active_camera_id
                 .as_deref()
                 .or(state.camera_solver.active_camera_id.as_deref());
-            let has_valid_snapshot = state
-                .active_twin_settings()
-                .is_some_and(|t| {
-                    digitaltwin_scene::twin_doc_has_valid_light3d_snapshot(t, active_cam_id)
-                });
+            let has_valid_snapshot = state.active_twin_settings().is_some_and(|t| {
+                digitaltwin_scene::twin_doc_has_valid_light3d_snapshot(t, active_cam_id)
+            });
             let l3d_cfg = state
                 .active_twin_settings()
                 .map_or(&default_l3d, |t| &t.scene_settings.light3d);
             let effective_gpu_score = state.gpu_score_override.unwrap_or(fallback_gpu_score);
+            let eval_fps = if is_low_fps_suppressed(now_ms) {
+                0.0
+            } else {
+                current_fps
+            };
             let slot_light3d = postfx_params.light3d_state.evaluate_slot(
                 surface.slot,
                 l3d_cfg,
                 Light3dEvalContext {
                     software_rasterizer,
                     is_mobile_browser: surface.is_mobile_browser,
-                    current_fps,
+                    current_fps: eval_fps,
                     gpu_score: effective_gpu_score,
                     has_valid_snapshot,
                 },
             );
-            asset_params
-                .binary_hub
-                .set_light3d_cache_budget(postfx_params.light3d_state.cache_budget_bytes(surface.slot));
+            asset_params.binary_hub.set_light3d_cache_budget(
+                postfx_params.light3d_state.cache_budget_bytes(surface.slot),
+            );
             state.light3d_active = slot_light3d;
             if let Some(lua_handle) = surface.lua_runtime.borrow().as_ref() {
                 #[cfg(feature = "publish-realtime")]
@@ -3064,6 +3103,7 @@ fn paint_2d_overlays(
     let now_ms = Date::now();
     let unix_sec = now_ms / 1000.0;
     let fps_override = smoothed_fps(diagnostics.as_deref());
+    let idle_throttled = is_low_fps_suppressed(now_ms);
     let mut cached_global_telemetry: Option<(u32, usize, String, bool)> = None;
     let is_webgpu = cfg!(any(feature = "webgpu", not(target_arch = "wasm32")));
 
@@ -3102,10 +3142,12 @@ fn paint_2d_overlays(
                     .slots
                     .get(&surface.slot)
                     .map(|status| status.prepass_active),
+                idle_throttled,
             }
         } else {
             FrameTelemetryInput {
                 fps_override,
+                idle_throttled,
                 ..FrameTelemetryInput::default()
             }
         };
@@ -3281,13 +3323,12 @@ fn paint_2d_overlays(
                     {
                         blur_cam.is_active = true;
                     }
-                    foreboard_blur
-                        .commands
-                        .entity(surface.blur_cam2d)
-                        .insert(ForeboardBackdropBlurSettings {
+                    foreboard_blur.commands.entity(surface.blur_cam2d).insert(
+                        ForeboardBackdropBlurSettings {
                             uniform: blur_uniform,
                             underlay_image: underlay_handle,
-                        });
+                        },
+                    );
                     fore_cam.is_active = true;
                     paint_surface_2d_split(
                         &mut state,

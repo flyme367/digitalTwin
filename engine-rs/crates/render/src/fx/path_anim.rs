@@ -9,7 +9,9 @@ use bevy::{
     platform::collections::HashMap,
     prelude::*,
 };
-use digitaltwin_scene::{TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument, TwinSceneNode};
+use digitaltwin_scene::{
+    TwinNodePayload, TwinPathTrailKind, TwinPropValue, TwinSceneDocument, TwinSceneNode,
+};
 
 use crate::{
     registry::{NodeVisualRegistry, NodeWorldBounds},
@@ -217,7 +219,11 @@ pub fn resolve_target_forward_rotation(target_node: Option<&TwinSceneNode>) -> Q
         || url_lower.contains("/kits/modellib/glb/ai-samples/cat.glb")
         || matches!(
             slug_lower.as_str(),
-            "vehicles" | "people-animals" | "people-animals-animated" | "people-animals-static" | "military-kit"
+            "vehicles"
+                | "people-animals"
+                | "people-animals-animated"
+                | "people-animals-static"
+                | "military-kit"
         );
     if is_plus_z_asset {
         Quat::from_rotation_y(std::f32::consts::PI)
@@ -1385,7 +1391,13 @@ pub fn queue_path_animation_in_place_update(
                 && let Some(mut meshes) = world.get_resource_mut::<Assets<Mesh>>()
                 && let Some(mut m) = meshes.get_mut(&mh)
             {
-                *m = build_trail_mesh(&passed_pts, trail_kind, trail_size, passed_uv_u, passed_uv_v);
+                *m = build_trail_mesh(
+                    &passed_pts,
+                    trail_kind,
+                    trail_size,
+                    passed_uv_u,
+                    passed_uv_v,
+                );
             }
             if let Some(mh) = mat_h
                 && let Some(mut mats) = world.get_resource_mut::<Assets<StandardMaterial>>()
@@ -1872,6 +1884,7 @@ mod tests {
     use super::{PathAnimationRunner, compute_arc_lengths, sample_polyline, step_path_animations};
     use crate::fx::FxDiagnostics;
     use crate::registry::NodeVisualRegistry;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use digitaltwin_scene::TwinPathTrailKind;
     use std::time::Duration;
@@ -2015,7 +2028,6 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let raw = vec![
             Vec3::new(0.0, 0.0, 0.0),
@@ -2242,7 +2254,6 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2404,7 +2415,6 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2579,7 +2589,6 @@ mod tests {
             TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPathAnimationExt,
             TwinPrimitiveShape, TwinPropValue, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2790,7 +2799,6 @@ mod tests {
             TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPathAnimationExt,
             TwinPrimitiveShape, TwinPropValue, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -2977,7 +2985,6 @@ mod tests {
         use digitaltwin_scene::{
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinSceneDocument, TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -3072,39 +3079,43 @@ mod tests {
 
         let mat_map = HashMap::new();
         for pnode in [&p_sedan, &p_op, &p_hb] {
-            app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                        let mut queue = bevy::ecs::world::CommandQueue::default();
-                        {
-                            let mut cmds = Commands::new(&mut queue, world);
-                            let mut ctx = NodeSpawnContext {
-                                slot: 0,
-                                render_layer: RenderLayers::layer(0),
-                                twin_doc: &doc,
-                                material_map: &mat_map,
-                                node: pnode,
-                                local_transform: Transform::IDENTITY,
-                                world_transform: Transform::IDENTITY,
-                                parent_entity: None,
-                                is_night: false,
-                                plot_scale: 1.0,
-                                weather_mods: Default::default(),
-                                selected: false,
-                                hovered: false,
-                                commands: &mut cmds,
-                                meshes: &mut meshes,
-                                materials: &mut materials,
-                                binary_hub: None,
-                                visual_registry: &mut reg,
-                                fx_diagnostics: None,
-                            };
-                            assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
-                        }
-                        queue.apply(world);
+            app.world_mut()
+                .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                    world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                        world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                            let mut queue = bevy::ecs::world::CommandQueue::default();
+                            {
+                                let mut cmds = Commands::new(&mut queue, world);
+                                let mut ctx = NodeSpawnContext {
+                                    slot: 0,
+                                    render_layer: RenderLayers::layer(0),
+                                    twin_doc: &doc,
+                                    material_map: &mat_map,
+                                    node: pnode,
+                                    local_transform: Transform::IDENTITY,
+                                    world_transform: Transform::IDENTITY,
+                                    parent_entity: None,
+                                    is_night: false,
+                                    plot_scale: 1.0,
+                                    weather_mods: Default::default(),
+                                    selected: false,
+                                    hovered: false,
+                                    commands: &mut cmds,
+                                    meshes: &mut meshes,
+                                    materials: &mut materials,
+                                    binary_hub: None,
+                                    visual_registry: &mut reg,
+                                    fx_diagnostics: None,
+                                };
+                                assert_eq!(
+                                    super::spawn_path_animation_node(&mut ctx),
+                                    NodeSpawnOutcome::Handled
+                                );
+                            }
+                            queue.apply(world);
+                        });
                     });
                 });
-            });
         }
 
         app.world_mut()
@@ -3114,19 +3125,37 @@ mod tests {
 
         // Moving along +X with +15° pitch:
         // - Remastered sedan-black (+Z forward): local +Z must point along +X with y > 0!
-        let sedan_fwd = app.world().entity(e_sedan).get::<Transform>().unwrap().rotation * Vec3::Z;
+        let sedan_fwd = app
+            .world()
+            .entity(e_sedan)
+            .get::<Transform>()
+            .unwrap()
+            .rotation
+            * Vec3::Z;
         assert!(
             sedan_fwd.x > 0.9 && sedan_fwd.y > 0.2,
             "remastered sedan-black (+Z nose) must face forward along +X pitched up, got {sedan_fwd:?}"
         );
         // - Remastered operator (+Z forward): local +Z must point along +X with y > 0!
-        let op_fwd = app.world().entity(e_op).get::<Transform>().unwrap().rotation * Vec3::Z;
+        let op_fwd = app
+            .world()
+            .entity(e_op)
+            .get::<Transform>()
+            .unwrap()
+            .rotation
+            * Vec3::Z;
         assert!(
             op_fwd.x > 0.9 && op_fwd.y > 0.2,
             "remastered operator (+Z face) must face forward along +X pitched up, got {op_fwd:?}"
         );
         // - Legacy Sculta hatchback-white (-Z forward): local -Z must point along +X with y > 0!
-        let hb_fwd = app.world().entity(e_hb).get::<Transform>().unwrap().rotation * Vec3::NEG_Z;
+        let hb_fwd = app
+            .world()
+            .entity(e_hb)
+            .get::<Transform>()
+            .unwrap()
+            .rotation
+            * Vec3::NEG_Z;
         assert!(
             hb_fwd.x > 0.9 && hb_fwd.y > 0.2,
             "legacy Sculta hatchback-white (-Z nose) must keep facing forward along +X pitched up, got {hb_fwd:?}"
@@ -3142,7 +3171,6 @@ mod tests {
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -3164,8 +3192,10 @@ mod tests {
                 visible: true,
                 ..TwinSceneNode::default()
             };
-            n.extra_props
-                .insert("kitPieceType".to_owned(), TwinPropValue::Str("animation".to_owned()));
+            n.extra_props.insert(
+                "kitPieceType".to_owned(),
+                TwinPropValue::Str("animation".to_owned()),
+            );
             n
         };
         let op = TwinSceneNode {
@@ -3241,39 +3271,43 @@ mod tests {
             .register_root(0, "op-1", target_e);
 
         let mat_map = HashMap::new();
-        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                    let mut queue = bevy::ecs::world::CommandQueue::default();
-                    {
-                        let mut cmds = Commands::new(&mut queue, world);
-                        let mut ctx = NodeSpawnContext {
-                            slot: 0,
-                            render_layer: RenderLayers::layer(0),
-                            twin_doc: &doc,
-                            material_map: &mat_map,
-                            node: &path_node,
-                            local_transform: Transform::IDENTITY,
-                            world_transform: Transform::IDENTITY,
-                            parent_entity: None,
-                            is_night: false,
-                            plot_scale: 1.0,
-                            weather_mods: Default::default(),
-                            selected: false,
-                            hovered: false,
-                            commands: &mut cmds,
-                            meshes: &mut meshes,
-                            materials: &mut materials,
-                            binary_hub: None,
-                            visual_registry: &mut reg,
-                            fx_diagnostics: None,
-                        };
-                        assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
-                    }
-                    queue.apply(world);
+        app.world_mut()
+            .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut queue = bevy::ecs::world::CommandQueue::default();
+                        {
+                            let mut cmds = Commands::new(&mut queue, world);
+                            let mut ctx = NodeSpawnContext {
+                                slot: 0,
+                                render_layer: RenderLayers::layer(0),
+                                twin_doc: &doc,
+                                material_map: &mat_map,
+                                node: &path_node,
+                                local_transform: Transform::IDENTITY,
+                                world_transform: Transform::IDENTITY,
+                                parent_entity: None,
+                                is_night: false,
+                                plot_scale: 1.0,
+                                weather_mods: Default::default(),
+                                selected: false,
+                                hovered: false,
+                                commands: &mut cmds,
+                                meshes: &mut meshes,
+                                materials: &mut materials,
+                                binary_hub: None,
+                                visual_registry: &mut reg,
+                                fx_diagnostics: None,
+                            };
+                            assert_eq!(
+                                super::spawn_path_animation_node(&mut ctx),
+                                NodeSpawnOutcome::Handled
+                            );
+                        }
+                        queue.apply(world);
+                    });
                 });
             });
-        });
 
         let runner_e = app
             .world()
@@ -3281,51 +3315,98 @@ mod tests {
             .get(0, "path-op-1")
             .and_then(|r| r.root_entity)
             .expect("runner");
-        let r_init = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
+        let r_init = app
+            .world()
+            .entity(runner_e)
+            .get::<PathAnimationRunner>()
+            .unwrap();
         assert_eq!(r_init.idle_animation, "idle");
         assert_eq!(r_init.walk_animation, "walk");
         assert_eq!(r_init.run_animation, "run");
 
         // 1. speed = 0.5 < walk_speed_threshold (1.0) -> idle
-        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(50));
         app.update();
         assert_eq!(
-            app.world().entity(target_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            app.world()
+                .entity(target_e)
+                .get::<GltfAnimConfig>()
+                .unwrap()
+                .active_clip
+                .as_deref(),
             Some("idle")
         );
 
         // 2. speed = 1.5 in [1.0, 3.0) -> walk
-        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().speed = 1.5;
-        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.world_mut()
+            .entity_mut(runner_e)
+            .get_mut::<PathAnimationRunner>()
+            .unwrap()
+            .speed = 1.5;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(50));
         app.update();
         {
-            let cfg = app.world().entity(target_e).get::<GltfAnimConfig>().unwrap();
+            let cfg = app
+                .world()
+                .entity(target_e)
+                .get::<GltfAnimConfig>()
+                .unwrap();
             assert_eq!(cfg.active_clip.as_deref(), Some("walk"));
             assert_eq!(cfg.path_locomotion_speed, Some(1.5));
             assert!(cfg.playing);
         }
 
         // 3. speed = 4.0 >= run_speed_threshold (3.0) -> run
-        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().speed = 4.0;
-        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.world_mut()
+            .entity_mut(runner_e)
+            .get_mut::<PathAnimationRunner>()
+            .unwrap()
+            .speed = 4.0;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(50));
         app.update();
         assert_eq!(
-            app.world().entity(target_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            app.world()
+                .entity(target_e)
+                .get::<GltfAnimConfig>()
+                .unwrap()
+                .active_clip
+                .as_deref(),
             Some("run")
         );
 
         // 4. disable path -> idle + zero locomotion speed
-        app.world_mut().entity_mut(runner_e).get_mut::<PathAnimationRunner>().unwrap().enable = false;
-        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_millis(50));
+        app.world_mut()
+            .entity_mut(runner_e)
+            .get_mut::<PathAnimationRunner>()
+            .unwrap()
+            .enable = false;
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(50));
         app.update();
         {
-            let cfg = app.world().entity(target_e).get::<GltfAnimConfig>().unwrap();
+            let cfg = app
+                .world()
+                .entity(target_e)
+                .get::<GltfAnimConfig>()
+                .unwrap();
             assert_eq!(cfg.active_clip.as_deref(), Some("idle"));
             assert_eq!(cfg.path_locomotion_speed, Some(0.0));
         }
 
         // 5. In-place update preserves runner/trail entities AND live progress
-        let before_runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap().clone();
+        let before_runner = app
+            .world()
+            .entity(runner_e)
+            .get::<PathAnimationRunner>()
+            .unwrap()
+            .clone();
         let mut updated_path = path_node.clone();
         if let Some(TwinNodePayload::PathAnimation { speed, ext, .. }) = &mut updated_path.payload {
             *speed = 2.5;
@@ -3342,40 +3423,47 @@ mod tests {
             ],
             ..TwinSceneDocument::default()
         };
-        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                    let mut queue = bevy::ecs::world::CommandQueue::default();
-                    {
-                        let mut cmds = Commands::new(&mut queue, world);
-                        let mut ctx = NodeSpawnContext {
-                            slot: 0,
-                            render_layer: RenderLayers::layer(0),
-                            twin_doc: &updated_doc,
-                            material_map: &mat_map,
-                            node: &updated_path,
-                            local_transform: Transform::IDENTITY,
-                            world_transform: Transform::IDENTITY,
-                            parent_entity: None,
-                            is_night: false,
-                            plot_scale: 1.0,
-                            weather_mods: Default::default(),
-                            selected: false,
-                            hovered: false,
-                            commands: &mut cmds,
-                            meshes: &mut meshes,
-                            materials: &mut materials,
-                            binary_hub: None,
-                            visual_registry: &mut reg,
-                            fx_diagnostics: None,
-                        };
-                        assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
-                    }
-                    queue.apply(world);
+        app.world_mut()
+            .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut queue = bevy::ecs::world::CommandQueue::default();
+                        {
+                            let mut cmds = Commands::new(&mut queue, world);
+                            let mut ctx = NodeSpawnContext {
+                                slot: 0,
+                                render_layer: RenderLayers::layer(0),
+                                twin_doc: &updated_doc,
+                                material_map: &mat_map,
+                                node: &updated_path,
+                                local_transform: Transform::IDENTITY,
+                                world_transform: Transform::IDENTITY,
+                                parent_entity: None,
+                                is_night: false,
+                                plot_scale: 1.0,
+                                weather_mods: Default::default(),
+                                selected: false,
+                                hovered: false,
+                                commands: &mut cmds,
+                                meshes: &mut meshes,
+                                materials: &mut materials,
+                                binary_hub: None,
+                                visual_registry: &mut reg,
+                                fx_diagnostics: None,
+                            };
+                            assert!(super::queue_path_animation_in_place_update(
+                                runner_e, &mut ctx, None
+                            ));
+                        }
+                        queue.apply(world);
+                    });
                 });
             });
-        });
-        let after_runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
+        let after_runner = app
+            .world()
+            .entity(runner_e)
+            .get::<PathAnimationRunner>()
+            .unwrap();
         assert_eq!(after_runner.passed_entity, before_runner.passed_entity);
         assert_eq!(after_runner.unpassed_entity, before_runner.unpassed_entity);
         assert!(
@@ -3398,7 +3486,6 @@ mod tests {
             TwinNodeKind, TwinNodePayload, TwinPathAnimationExt, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
@@ -3420,10 +3507,14 @@ mod tests {
                 visible: true,
                 ..TwinSceneNode::default()
             };
-            n.extra_props
-                .insert("kitPieceType".to_owned(), TwinPropValue::Str("animation".to_owned()));
-            n.extra_props
-                .insert("play-animation".to_owned(), TwinPropValue::Bool(name == "idle"));
+            n.extra_props.insert(
+                "kitPieceType".to_owned(),
+                TwinPropValue::Str("animation".to_owned()),
+            );
+            n.extra_props.insert(
+                "play-animation".to_owned(),
+                TwinPropValue::Bool(name == "idle"),
+            );
             n
         };
         let op = TwinSceneNode {
@@ -3534,39 +3625,43 @@ mod tests {
         }
 
         let mat_map = HashMap::new();
-        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                    let mut queue = bevy::ecs::world::CommandQueue::default();
-                    {
-                        let mut cmds = Commands::new(&mut queue, world);
-                        let mut ctx = NodeSpawnContext {
-                            slot: 0,
-                            render_layer: RenderLayers::layer(0),
-                            twin_doc: &doc1,
-                            material_map: &mat_map,
-                            node: &path_op,
-                            local_transform: Transform::IDENTITY,
-                            world_transform: Transform::IDENTITY,
-                            parent_entity: None,
-                            is_night: false,
-                            plot_scale: 1.0,
-                            weather_mods: Default::default(),
-                            selected: false,
-                            hovered: false,
-                            commands: &mut cmds,
-                            meshes: &mut meshes,
-                            materials: &mut materials,
-                            binary_hub: None,
-                            visual_registry: &mut reg,
-                            fx_diagnostics: None,
-                        };
-                        assert_eq!(super::spawn_path_animation_node(&mut ctx), NodeSpawnOutcome::Handled);
-                    }
-                    queue.apply(world);
+        app.world_mut()
+            .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut queue = bevy::ecs::world::CommandQueue::default();
+                        {
+                            let mut cmds = Commands::new(&mut queue, world);
+                            let mut ctx = NodeSpawnContext {
+                                slot: 0,
+                                render_layer: RenderLayers::layer(0),
+                                twin_doc: &doc1,
+                                material_map: &mat_map,
+                                node: &path_op,
+                                local_transform: Transform::IDENTITY,
+                                world_transform: Transform::IDENTITY,
+                                parent_entity: None,
+                                is_night: false,
+                                plot_scale: 1.0,
+                                weather_mods: Default::default(),
+                                selected: false,
+                                hovered: false,
+                                commands: &mut cmds,
+                                meshes: &mut meshes,
+                                materials: &mut materials,
+                                binary_hub: None,
+                                visual_registry: &mut reg,
+                                fx_diagnostics: None,
+                            };
+                            assert_eq!(
+                                super::spawn_path_animation_node(&mut ctx),
+                                NodeSpawnOutcome::Handled
+                            );
+                        }
+                        queue.apply(world);
+                    });
                 });
             });
-        });
 
         let runner_e = app
             .world()
@@ -3575,7 +3670,11 @@ mod tests {
             .and_then(|r| r.root_entity)
             .expect("runner");
         assert_eq!(
-            app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap().run_animation,
+            app.world()
+                .entity(runner_e)
+                .get::<PathAnimationRunner>()
+                .unwrap()
+                .run_animation,
             "",
             "explicit \"none\" must disable run_animation without auto-discovering `run`"
         );
@@ -3583,12 +3682,23 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(
-            app.world().entity(op_e).get::<GltfAnimConfig>().unwrap().active_clip.as_deref(),
+            app.world()
+                .entity(op_e)
+                .get::<GltfAnimConfig>()
+                .unwrap()
+                .active_clip
+                .as_deref(),
             Some("walk"),
             "with run disabled via \"none\", speed 4.5 must stay on walk instead of auto-switching to run"
         );
         assert!(
-            app.world().entity(op_e).get::<Transform>().unwrap().translation.x > 0.1,
+            app.world()
+                .entity(op_e)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .x
+                > 0.1,
             "op-1 should have moved onto path"
         );
 
@@ -3609,45 +3719,56 @@ mod tests {
             ..TwinSceneDocument::default()
         };
         let mut queue_no_blend = bevy::ecs::world::CommandQueue::default();
-        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                    let mut cmds = Commands::new(&mut queue_no_blend, world);
-                    let mut ctx = NodeSpawnContext {
-                        slot: 0,
-                        render_layer: RenderLayers::layer(0),
-                        twin_doc: &doc_no_blend,
-                        material_map: &mat_map,
-                        node: &path_no_blend,
-                        local_transform: Transform::IDENTITY,
-                        world_transform: Transform::IDENTITY,
-                        parent_entity: None,
-                        is_night: false,
-                        plot_scale: 1.0,
-                        weather_mods: Default::default(),
-                        selected: false,
-                        hovered: false,
-                        commands: &mut cmds,
-                        meshes: &mut meshes,
-                        materials: &mut materials,
-                        binary_hub: None,
-                        visual_registry: &mut reg,
-                        fx_diagnostics: None,
-                    };
-                    assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
+        app.world_mut()
+            .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut cmds = Commands::new(&mut queue_no_blend, world);
+                        let mut ctx = NodeSpawnContext {
+                            slot: 0,
+                            render_layer: RenderLayers::layer(0),
+                            twin_doc: &doc_no_blend,
+                            material_map: &mat_map,
+                            node: &path_no_blend,
+                            local_transform: Transform::IDENTITY,
+                            world_transform: Transform::IDENTITY,
+                            parent_entity: None,
+                            is_night: false,
+                            plot_scale: 1.0,
+                            weather_mods: Default::default(),
+                            selected: false,
+                            hovered: false,
+                            commands: &mut cmds,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            binary_hub: None,
+                            visual_registry: &mut reg,
+                            fx_diagnostics: None,
+                        };
+                        assert!(super::queue_path_animation_in_place_update(
+                            runner_e, &mut ctx, None
+                        ));
+                    });
                 });
             });
-        });
         queue_no_blend.apply(app.world_mut());
         {
             let op_cfg = app.world().entity(op_e).get::<GltfAnimConfig>().unwrap();
-            assert!(!op_cfg.path_walk_blending, "disabling blending must clear path_walk_blending");
+            assert!(
+                !op_cfg.path_walk_blending,
+                "disabling blending must clear path_walk_blending"
+            );
             assert_eq!(op_cfg.active_clip.as_deref(), Some("idle"));
         }
 
         // Now switch `target_node_id` in-place from `op-1` to `car-1` -> op-1 must reset to authored pose & stop!
         let mut path_car = path_op.clone();
-        if let Some(TwinNodePayload::PathAnimation { target_node_id, ext, .. }) = &mut path_car.payload {
+        if let Some(TwinNodePayload::PathAnimation {
+            target_node_id,
+            ext,
+            ..
+        }) = &mut path_car.payload
+        {
             *target_node_id = "car-1".to_owned();
             ext.is_walk_animation = false;
             ext.enable_animation_blending = false;
@@ -3664,35 +3785,38 @@ mod tests {
             ..TwinSceneDocument::default()
         };
         let mut queue_switch = bevy::ecs::world::CommandQueue::default();
-        app.world_mut().resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
-            world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
-                world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
-                    let mut cmds = Commands::new(&mut queue_switch, world);
-                    let mut ctx = NodeSpawnContext {
-                        slot: 0,
-                        render_layer: RenderLayers::layer(0),
-                        twin_doc: &doc2,
-                        material_map: &mat_map,
-                        node: &path_car,
-                        local_transform: Transform::IDENTITY,
-                        world_transform: Transform::IDENTITY,
-                        parent_entity: None,
-                        is_night: false,
-                        plot_scale: 1.0,
-                        weather_mods: Default::default(),
-                        selected: false,
-                        hovered: false,
-                        commands: &mut cmds,
-                        meshes: &mut meshes,
-                        materials: &mut materials,
-                        binary_hub: None,
-                        visual_registry: &mut reg,
-                        fx_diagnostics: None,
-                    };
-                    assert!(super::queue_path_animation_in_place_update(runner_e, &mut ctx, None));
+        app.world_mut()
+            .resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {
+                world.resource_scope(|world, mut materials: Mut<Assets<StandardMaterial>>| {
+                    world.resource_scope(|world, mut reg: Mut<NodeVisualRegistry>| {
+                        let mut cmds = Commands::new(&mut queue_switch, world);
+                        let mut ctx = NodeSpawnContext {
+                            slot: 0,
+                            render_layer: RenderLayers::layer(0),
+                            twin_doc: &doc2,
+                            material_map: &mat_map,
+                            node: &path_car,
+                            local_transform: Transform::IDENTITY,
+                            world_transform: Transform::IDENTITY,
+                            parent_entity: None,
+                            is_night: false,
+                            plot_scale: 1.0,
+                            weather_mods: Default::default(),
+                            selected: false,
+                            hovered: false,
+                            commands: &mut cmds,
+                            meshes: &mut meshes,
+                            materials: &mut materials,
+                            binary_hub: None,
+                            visual_registry: &mut reg,
+                            fx_diagnostics: None,
+                        };
+                        assert!(super::queue_path_animation_in_place_update(
+                            runner_e, &mut ctx, None
+                        ));
+                    });
                 });
             });
-        });
         queue_switch.apply(app.world_mut());
 
         app.update();
@@ -3705,7 +3829,10 @@ mod tests {
             op_tf.translation
         );
         let op_cfg = app.world().entity(op_e).get::<GltfAnimConfig>().unwrap();
-        assert!(!op_cfg.path_driven, "previous target must clear path_driven");
+        assert!(
+            !op_cfg.path_driven,
+            "previous target must clear path_driven"
+        );
         assert_eq!(op_cfg.path_locomotion_speed, Some(0.0));
         assert!(!op_cfg.path_walk_blending);
 

@@ -8,7 +8,6 @@
 //!   the main render thread.
 
 use std::{
-    collections::HashMap as StdHashMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -21,10 +20,12 @@ use bevy::{
         ButtonInput, ButtonState,
         mouse::{MouseButton, MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel},
     },
-    platform::collections::{HashMap, HashSet},
+    platform::collections::{Equivalent, HashMap, HashSet},
     prelude::*,
     render::render_resource::{TextureFormat, TextureUsages},
-    window::{CursorGrabMode, CursorMoved, CursorOptions, PrimaryWindow, RequestRedraw, WindowMode},
+    window::{
+        CursorGrabMode, CursorMoved, CursorOptions, PrimaryWindow, RequestRedraw, WindowMode,
+    },
     winit::{UpdateMode, WinitSettings},
 };
 use bevy_egui::{EguiContext, EguiContextSettings, EguiFullOutput, EguiGlobalSettings, EguiPlugin};
@@ -48,6 +49,7 @@ use digitaltwin_scripting::{
     SandboxPolicy, ScriptBridge, ScriptCommandInbox, ScriptEventInput, ScriptInputStaging,
     ScriptRuntimeHandle, ScriptingSystems, TwinScriptingPlugin,
 };
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::package::{LoadedProjectPackage, load_local_package_assets};
 
@@ -61,13 +63,14 @@ const ACTIVE_HEARTBEAT_UNFOCUSED: std::time::Duration = std::time::Duration::fro
 /// and kits).
 #[must_use]
 pub fn build_surface_state_from_decoded(decoded: &DecodedCanvasDocument) -> TwinSurfaceState {
-    let mut charts = StdHashMap::with_capacity(decoded.chart_blobs.len());
+    let mut charts = FxHashMap::with_capacity_and_hasher(decoded.chart_blobs.len(), FxBuildHasher);
     for (layer_id, bytes) in &decoded.chart_blobs {
         if let Ok(chart) = decode_chart(bytes) {
             charts.insert(layer_id.clone(), chart);
         }
     }
-    let mut controls = StdHashMap::with_capacity(decoded.control_blobs.len());
+    let mut controls =
+        FxHashMap::with_capacity_and_hasher(decoded.control_blobs.len(), FxBuildHasher);
     for (layer_id, bytes) in &decoded.control_blobs {
         if let Ok(ctrl) = decode_control(bytes) {
             controls.insert(layer_id.clone(), ctrl);
@@ -86,6 +89,157 @@ pub fn build_surface_state_from_decoded(decoded: &DecodedCanvasDocument) -> Twin
     }
     state.hydrate_kits_and_embedded_solvers(true);
     state
+}
+
+#[derive(Hash, PartialEq, Eq)]
+pub(crate) struct StrPairRef<'a>(pub(crate) &'a str, pub(crate) &'a str);
+
+impl Equivalent<(String, String)> for StrPairRef<'_> {
+    #[inline]
+    fn equivalent(&self, key: &(String, String)) -> bool {
+        self.0 == key.0 && self.1 == key.1
+    }
+}
+
+pub(crate) fn apply_table_to_surface(
+    source_id: &str,
+    table_id: &str,
+    table: &crate::realtime::DecodedRealtimeTable,
+    package: &LoadedProjectPackage,
+    active_board_index: usize,
+    surface: &mut TwinSurfaceState,
+) -> u32 {
+    let mut matched: Vec<(&str, Option<&str>, &[String])> = Vec::new();
+    if let Some(bindings) = package.board_bindings.get(active_board_index) {
+        for b in bindings {
+            if b.source_id != source_id {
+                continue;
+            }
+            let table_ok = match b.table_id.as_deref() {
+                None => true,
+                Some(tid) => tid == table_id || table.table_name.as_deref() == Some(tid),
+            };
+            if table_ok {
+                matched.push((
+                    b.layer_id.as_str(),
+                    b.label_column.as_deref(),
+                    b.value_columns.as_slice(),
+                ));
+            }
+        }
+    }
+
+    // Convention fallback: when a table/source ID matches a layer ID directly, bind it.
+    if matched.is_empty() {
+        for candidate in [table_id, source_id] {
+            if surface.charts.contains_key(candidate)
+                || surface.controls.contains_key(candidate)
+                || surface.kits.contains_key(candidate)
+            {
+                matched.push((candidate, None, &[]));
+                break;
+            }
+        }
+    }
+
+    let mut updated = 0_u32;
+    for (layer_id, label_col, value_cols) in matched {
+        if let Some(chart) = surface.charts.get_mut(layer_id) {
+            let label_idx = label_col
+                .and_then(|name| table.column_index(name))
+                .or_else(|| table.first_text_column_index())
+                .unwrap_or(0);
+            let mut val_indices: Vec<usize> = value_cols
+                .iter()
+                .filter_map(|name| table.column_index(name))
+                .collect();
+            if val_indices.is_empty() {
+                val_indices = table.numeric_column_indices(Some(label_idx));
+            }
+            let mut next_rows = Vec::with_capacity(table.rows.len());
+            for (row_idx, cells) in table.rows.iter().enumerate() {
+                let label = cells
+                    .get(label_idx)
+                    .map(|c| c.to_display_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| format!("{}", row_idx + 1));
+                let values: Vec<Option<f64>> = val_indices
+                    .iter()
+                    .map(|&col_i| cells.get(col_i).and_then(|c| c.as_f64()))
+                    .collect();
+                next_rows.push(ChartRow {
+                    label,
+                    values,
+                    ..ChartRow::default()
+                });
+            }
+            chart.rows = next_rows;
+            for (s_idx, &col_i) in val_indices.iter().enumerate() {
+                if let (Some(series), Some(col_name)) =
+                    (chart.series.get_mut(s_idx), table.columns.get(col_i))
+                    && series.label.is_empty()
+                {
+                    series.label = col_name.clone();
+                }
+            }
+            surface.dirty_draw = true;
+            updated = updated.saturating_add(1);
+        }
+
+        if let Some(control) = surface.controls.get_mut(layer_id) {
+            if let Some(last_row) = table.rows.last() {
+                let val_idx = value_cols
+                    .first()
+                    .and_then(|name| table.column_index(name))
+                    .or_else(|| table.numeric_column_indices(None).into_iter().next())
+                    .unwrap_or_else(|| last_row.len().saturating_sub(1));
+                if let Some(cell) = last_row.get(val_idx) {
+                    control.value = cell.to_display_string();
+                    if let Some(num) = cell.as_f64() {
+                        control.number = num;
+                    }
+                    surface.dirty_draw = true;
+                    updated = updated.saturating_add(1);
+                }
+            } else {
+                control.value.clear();
+                control.number = 0.0;
+                surface.dirty_draw = true;
+                updated = updated.saturating_add(1);
+            }
+        }
+
+        if let Some(kit) = surface.kits.get_mut(layer_id) {
+            if matches!(kit.kind, KitKind::Table) || !kit.table_columns.is_empty() {
+                kit.table_columns = table.columns.clone();
+                kit.table_rows = table
+                    .rows
+                    .iter()
+                    .map(|row| KitTableRow {
+                        cells: row.iter().map(|c| c.to_display_string()).collect(),
+                    })
+                    .collect();
+                surface.dirty_draw = true;
+                updated = updated.saturating_add(1);
+            } else if let Some(last_row) = table.rows.last() {
+                let val_idx = value_cols
+                    .first()
+                    .and_then(|name| table.column_index(name))
+                    .or_else(|| table.numeric_column_indices(None).into_iter().next())
+                    .unwrap_or_else(|| last_row.len().saturating_sub(1));
+                if let Some(cell) = last_row.get(val_idx) {
+                    kit.value = cell.to_display_string();
+                    surface.dirty_draw = true;
+                    updated = updated.saturating_add(1);
+                }
+            } else {
+                kit.value.clear();
+                surface.dirty_draw = true;
+                updated = updated.saturating_add(1);
+            }
+        }
+    }
+    updated
 }
 
 /// Active native player session state stored as a Bevy ECS [`Resource`].
@@ -113,8 +267,8 @@ pub struct PlayerSessionState {
     pub faults: Vec<ScriptFaultRecord>,
     /// Symbol dictionary populated from realtime `SymbolDictionaryFrame` control messages.
     pub realtime_symbols: crate::realtime::PlayerSymbolTable,
-    /// Last applied multi-state hash per `(slot_id, node_id)` to avoid redundant state switches.
-    pub last_realtime_states: HashMap<(String, String), u32>,
+    /// Last applied multi-state hash per `node_hash` to avoid redundant state switches.
+    pub last_realtime_states: FxHashMap<u64, u32>,
     /// Latest publication hot-reload notice received from the server.
     pub latest_publication_sync: Option<crate::realtime::PublicationSyncEvent>,
     /// Live decoded 2D columnar tables keyed by `(source_id, table_id)`.
@@ -147,7 +301,7 @@ impl PlayerSessionState {
             logs: Vec::new(),
             faults: Vec::new(),
             realtime_symbols: crate::realtime::PlayerSymbolTable::default(),
-            last_realtime_states: HashMap::new(),
+            last_realtime_states: FxHashMap::default(),
             latest_publication_sync: None,
             realtime_tables: HashMap::new(),
             runtime_params: HashMap::new(),
@@ -205,152 +359,43 @@ impl PlayerSessionState {
     /// Updates bound 2D `Chart`, `Control`, and `KitVisual` widgets on [`Self::surface`] from
     /// the cached [`crate::realtime::DecodedRealtimeTable`] identified by `(source_id, table_id)`.
     pub fn apply_realtime_table_to_surface(&mut self, source_id: &str, table_id: &str) -> u32 {
-        let Some(table) = self
-            .realtime_tables
-            .get(&(source_id.to_owned(), table_id.to_owned()))
-            .cloned()
-        else {
+        let Self {
+            realtime_tables,
+            package,
+            active_board_index,
+            surface,
+            ..
+        } = self;
+        let Some(table) = realtime_tables.get(&StrPairRef(source_id, table_id)) else {
             return 0;
         };
-
-        let mut matched: Vec<(String, Option<String>, Vec<String>)> = Vec::new();
-        if let Some(bindings) = self.package.board_bindings.get(self.active_board_index) {
-            for b in bindings {
-                if b.source_id != source_id {
-                    continue;
-                }
-                let table_ok = match b.table_id.as_deref() {
-                    None => true,
-                    Some(tid) => tid == table_id || table.table_name.as_deref() == Some(tid),
-                };
-                if table_ok {
-                    matched.push((
-                        b.layer_id.clone(),
-                        b.label_column.clone(),
-                        b.value_columns.clone(),
-                    ));
-                }
-            }
-        }
-
-        // Convention fallback: when a table/source ID matches a layer ID directly, bind it.
-        if matched.is_empty() {
-            for candidate in [table_id, source_id] {
-                if self.surface.charts.contains_key(candidate)
-                    || self.surface.controls.contains_key(candidate)
-                    || self.surface.kits.contains_key(candidate)
-                {
-                    matched.push((candidate.to_owned(), None, Vec::new()));
-                    break;
-                }
-            }
-        }
-
-        let mut updated = 0_u32;
-        for (layer_id, label_col, value_cols) in matched {
-            if let Some(chart) = self.surface.charts.get_mut(&layer_id) {
-                let label_idx = label_col
-                    .as_deref()
-                    .and_then(|name| table.column_index(name))
-                    .or_else(|| table.first_text_column_index())
-                    .unwrap_or(0);
-                let mut val_indices: Vec<usize> = value_cols
-                    .iter()
-                    .filter_map(|name| table.column_index(name))
-                    .collect();
-                if val_indices.is_empty() {
-                    val_indices = table.numeric_column_indices(Some(label_idx));
-                }
-                let mut next_rows = Vec::with_capacity(table.rows.len());
-                for (row_idx, cells) in table.rows.iter().enumerate() {
-                    let label = cells
-                        .get(label_idx)
-                        .map(|c| c.to_display_string())
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or_else(|| format!("{}", row_idx + 1));
-                    let values: Vec<Option<f64>> = val_indices
-                        .iter()
-                        .map(|&col_i| cells.get(col_i).and_then(|c| c.as_f64()))
-                        .collect();
-                    next_rows.push(ChartRow {
-                        label,
-                        values,
-                        ..ChartRow::default()
-                    });
-                }
-                chart.rows = next_rows;
-                for (s_idx, &col_i) in val_indices.iter().enumerate() {
-                    if let (Some(series), Some(col_name)) =
-                        (chart.series.get_mut(s_idx), table.columns.get(col_i))
-                        && series.label.is_empty()
-                    {
-                        series.label = col_name.clone();
-                    }
-                }
-                self.surface.dirty_draw = true;
-                updated = updated.saturating_add(1);
-            }
-
-            if let Some(control) = self.surface.controls.get_mut(&layer_id) {
-                if let Some(last_row) = table.rows.last() {
-                    let val_idx = value_cols
-                        .first()
-                        .and_then(|name| table.column_index(name))
-                        .or_else(|| table.numeric_column_indices(None).into_iter().next())
-                        .unwrap_or_else(|| last_row.len().saturating_sub(1));
-                    if let Some(cell) = last_row.get(val_idx) {
-                        control.value = cell.to_display_string();
-                        if let Some(num) = cell.as_f64() {
-                            control.number = num;
-                        }
-                        self.surface.dirty_draw = true;
-                        updated = updated.saturating_add(1);
-                    }
-                } else {
-                    control.value.clear();
-                    control.number = 0.0;
-                    self.surface.dirty_draw = true;
-                    updated = updated.saturating_add(1);
-                }
-            }
-
-            if let Some(kit) = self.surface.kits.get_mut(&layer_id) {
-                if matches!(kit.kind, KitKind::Table) || !kit.table_columns.is_empty() {
-                    kit.table_columns = table.columns.clone();
-                    kit.table_rows = table
-                        .rows
-                        .iter()
-                        .map(|row| KitTableRow {
-                            cells: row.iter().map(|c| c.to_display_string()).collect(),
-                        })
-                        .collect();
-                    self.surface.dirty_draw = true;
-                    updated = updated.saturating_add(1);
-                } else if let Some(last_row) = table.rows.last() {
-                    let val_idx = value_cols
-                        .first()
-                        .and_then(|name| table.column_index(name))
-                        .or_else(|| table.numeric_column_indices(None).into_iter().next())
-                        .unwrap_or_else(|| last_row.len().saturating_sub(1));
-                    if let Some(cell) = last_row.get(val_idx) {
-                        kit.value = cell.to_display_string();
-                        self.surface.dirty_draw = true;
-                        updated = updated.saturating_add(1);
-                    }
-                } else {
-                    kit.value.clear();
-                    self.surface.dirty_draw = true;
-                    updated = updated.saturating_add(1);
-                }
-            }
-        }
-        updated
+        apply_table_to_surface(
+            source_id,
+            table_id,
+            table,
+            package,
+            *active_board_index,
+            surface,
+        )
     }
 
     fn reapply_all_realtime_tables_to_surface(&mut self) {
-        let keys: Vec<(String, String)> = self.realtime_tables.keys().cloned().collect();
-        for (source_id, table_id) in keys {
-            let _ = self.apply_realtime_table_to_surface(&source_id, &table_id);
+        let Self {
+            realtime_tables,
+            package,
+            active_board_index,
+            surface,
+            ..
+        } = self;
+        for ((source_id, table_id), table) in realtime_tables.iter() {
+            let _ = apply_table_to_surface(
+                source_id,
+                table_id,
+                table,
+                package,
+                *active_board_index,
+                surface,
+            );
         }
     }
 
@@ -1503,9 +1548,7 @@ fn paint_native_2d_overlay_system(
             );
             let mut need_rebind = !foreboard_blur.state.active;
             let underlay_handle = match foreboard_blur.state.underlay_target.as_ref() {
-                Some((sz, sf, handle))
-                    if *sz == phys_size && (*sf - scale_factor).abs() < 1e-4 =>
-                {
+                Some((sz, sf, handle)) if *sz == phys_size && (*sf - scale_factor).abs() < 1e-4 => {
                     handle.clone()
                 }
                 _ => {

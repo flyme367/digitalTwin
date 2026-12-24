@@ -2,7 +2,9 @@
 //! flylines (curved/straight + comet trail), polylines (stripe/arrow flow animations),
 //! circles/polygons, and path animations.
 
-use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use rustc_hash::FxHashMap;
 
 use egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, TextureId, epaint::PathShape,
@@ -17,7 +19,7 @@ use crate::{
     paint_outline::paint_styled_closed_ring,
     proj::{Camera2d, haversine_distance_m},
     theme::{ThemePalette, parse_css_color},
-    tiles::element_icon_cache_key,
+    tiles::{write_element_icon_cache_key, write_plain_icon_cache_key},
 };
 
 /// Result of marker hit-testing for click/hover interaction.
@@ -75,7 +77,7 @@ pub fn paint_plotting_layers(
     rect: Rect,
     camera: Camera2d,
     cfg: &WhaleMap2dConfig,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     active_geo: Option<&GeoCollection>,
     elapsed_sec: f64,
@@ -102,7 +104,16 @@ pub fn paint_plotting_layers(
         paint_polylines(painter, rect, camera, cfg, elapsed_sec, pointer);
     }
     let hovered_flyline_tip = if !is_hidden("flylines") && cfg.flyline_layer_style.visible {
-        paint_flylines(painter, rect, camera, cfg, textures, icon_requests, elapsed_sec, pointer)
+        paint_flylines(
+            painter,
+            rect,
+            camera,
+            cfg,
+            textures,
+            icon_requests,
+            elapsed_sec,
+            pointer,
+        )
     } else {
         None
     };
@@ -196,7 +207,7 @@ fn paint_elements(
     rect: Rect,
     camera: Camera2d,
     cfg: &WhaleMap2dConfig,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     elapsed_sec: f64,
     pointer: Option<Pos2>,
@@ -262,6 +273,8 @@ fn paint_elements(
     }
 
     let palette = ThemePalette::for_theme(cfg.theme);
+    let mut key_buf = String::with_capacity(64);
+    let mut base_key_buf = String::with_capacity(64);
     for (el, p, w, h, angle_rad) in projected {
         let is_hovered = hovered_element_id.as_deref() == Some(el.id.as_str());
         let is_selected = el.clickable && selected_element_id.as_deref() == Some(el.id.as_str());
@@ -306,18 +319,19 @@ fn paint_elements(
         };
         let mut drew_tex = false;
         if is_safe_local_icon_url(&el.icon_url) {
-            let key = element_icon_cache_key(el);
-            let base_key = format!("map2d:icon:{}", el.icon_url.trim());
-            let resolved_tex = if let Some(&entry) = textures.get(&key) {
+            let trimmed_url = el.icon_url.trim();
+            write_element_icon_cache_key(&mut key_buf, el);
+            write_plain_icon_cache_key(&mut base_key_buf, trimmed_url);
+            let resolved_tex = if let Some(&entry) = textures.get(key_buf.as_str()) {
                 Some(entry)
             } else {
-                if key == base_key {
-                    icon_requests(el.icon_url.trim());
+                if key_buf == base_key_buf {
+                    icon_requests(trimmed_url);
                 } else {
-                    icon_requests(&key);
+                    icon_requests(&key_buf);
                 }
-                if key != base_key {
-                    textures.get(&base_key).copied()
+                if key_buf != base_key_buf {
+                    textures.get(base_key_buf.as_str()).copied()
                 } else {
                     None
                 }
@@ -373,7 +387,11 @@ fn paint_elements(
         }
         if !drew_tex {
             painter.circle_filled(p, (w.min(h) * 0.28).max(4.0), tint.gamma_multiply(0.9));
-            painter.circle_stroke(p, (w.min(h) * 0.34).max(5.0), Stroke::new(1.3, Color32::WHITE));
+            painter.circle_stroke(
+                p,
+                (w.min(h) * 0.34).max(5.0),
+                Stroke::new(1.3, Color32::WHITE),
+            );
         }
         if el.water_ball_enabled {
             let radius = (w.min(h) * 0.44).max(10.0);
@@ -399,7 +417,8 @@ fn paint_elements(
                 let ang = std::f32::consts::PI * u;
                 let x = p.x - radius * ang.cos();
                 let dy = (radius * radius - (x - p.x).powi(2)).max(0.0).sqrt();
-                let y_top = (water_y + (u * std::f32::consts::TAU * 1.35 + wave_phase).sin() * (radius * 0.08))
+                let y_top = (water_y
+                    + (u * std::f32::consts::TAU * 1.35 + wave_phase).sin() * (radius * 0.08))
                     .clamp(p.y - dy, p.y + dy);
                 let y_bot = p.y + dy;
                 mesh.colored_vertex(pos2(x, y_top), fill_col);
@@ -445,8 +464,7 @@ fn point_in_screen_polygon(pt: Pos2, poly: &[Pos2]) -> bool {
     for i in 0..n {
         let a = poly[i];
         let b = poly[j];
-        if ((a.y > pt.y) != (b.y > pt.y))
-            && (pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x)
+        if ((a.y > pt.y) != (b.y > pt.y)) && (pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x)
         {
             inside = !inside;
         }
@@ -484,10 +502,7 @@ fn paint_shapes(
             )
         };
         let stroke_col = if !layer_style.stroke_color.trim().is_empty() {
-            parse_css_color(
-                &layer_style.stroke_color,
-                Color32::from_rgb(56, 189, 248),
-            )
+            parse_css_color(&layer_style.stroke_color, Color32::from_rgb(56, 189, 248))
         } else {
             parse_css_color(
                 shape.stroke_color.as_deref().unwrap_or("#38bdf8"),
@@ -531,14 +546,20 @@ fn paint_shapes(
                 };
                 painter.circle_filled(c, r_px, fill);
                 if border_style == "dashed" || border_style == "dotted" {
-                    let segs = ((r_px * std::f32::consts::TAU / 6.0).round() as usize).clamp(24, 96);
+                    let segs =
+                        ((r_px * std::f32::consts::TAU / 6.0).round() as usize).clamp(24, 96);
                     let ring: Vec<Pos2> = (0..segs)
                         .map(|i| {
                             let ang = (i as f32 / segs as f32) * std::f32::consts::TAU;
                             pos2(c.x + r_px * ang.cos(), c.y + r_px * ang.sin())
                         })
                         .collect();
-                    paint_styled_closed_ring(painter, &ring, Stroke::new(stroke_w, stroke_col), border_style);
+                    paint_styled_closed_ring(
+                        painter,
+                        &ring,
+                        Stroke::new(stroke_w, stroke_col),
+                        border_style,
+                    );
                 } else {
                     painter.circle_stroke(c, r_px, Stroke::new(stroke_w, stroke_col));
                 }
@@ -741,7 +762,10 @@ fn paint_polylines(
                 }
             }
             _ => {
-                painter.add(Shape::Path(PathShape::line(pts.clone(), Stroke::new(width, col))));
+                painter.add(Shape::Path(PathShape::line(
+                    pts.clone(),
+                    Stroke::new(width, col),
+                )));
                 if layer_style.line_anim_enabled {
                     for seg in pts.windows(2) {
                         let v = seg[1] - seg[0];
@@ -750,7 +774,9 @@ fn paint_polylines(
                             continue;
                         }
                         let dir = v / len;
-                        let t = ((elapsed_sec * 0.45 * f64::from(layer_style.line_anim_speed.max(0.1))).fract()) as f32;
+                        let t =
+                            ((elapsed_sec * 0.45 * f64::from(layer_style.line_anim_speed.max(0.1)))
+                                .fract()) as f32;
                         let p = seg[0] + dir * (len * t);
                         painter.circle_filled(p, (width * 1.3).max(2.5), Color32::WHITE);
                     }
@@ -766,7 +792,7 @@ fn paint_flylines(
     rect: Rect,
     camera: Camera2d,
     cfg: &WhaleMap2dConfig,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     elapsed_sec: f64,
     pointer: Option<Pos2>,
@@ -808,9 +834,7 @@ fn paint_flylines(
                     .any(|w| dist_to_segment(pt, w[0], w[1]) <= width + 6.0)
         });
         let is_hovered = layer_style.clickable && pointer_hit;
-        if pointer_hit
-            && let Some(raw_tip) = fl.tooltip.as_deref()
-        {
+        if pointer_hit && let Some(raw_tip) = fl.tooltip.as_deref() {
             let body = sanitize_overlay_text(raw_tip);
             if !body.is_empty() {
                 hovered_tip = Some(FloatingOverlayCard {
@@ -857,7 +881,11 @@ fn paint_flylines(
         let animate_on = fl.animate.unwrap_or(layer_style.animate);
         if animate_on {
             let head_t = ((elapsed_sec * 0.42 * speed).fract()) as f32;
-            let trail_len = if fl.trail_glow.unwrap_or(false) { 0.42_f32 } else { 0.24_f32 };
+            let trail_len = if fl.trail_glow.unwrap_or(false) {
+                0.42_f32
+            } else {
+                0.24_f32
+            };
             let segs = 12usize;
             for s in 0..segs {
                 let t0 = (head_t - trail_len * (s as f32 / segs as f32)).max(0.0);
@@ -889,7 +917,11 @@ fn paint_flylines(
                             head - dir * (s * 0.65) + perp * (s * 0.6),
                             head - dir * (s * 0.65) - perp * (s * 0.6),
                         ];
-                        painter.add(Shape::convex_polygon(tri, Color32::WHITE, Stroke::new(1.0, col)));
+                        painter.add(Shape::convex_polygon(
+                            tri,
+                            Color32::WHITE,
+                            Stroke::new(1.0, col),
+                        ));
                     }
                     "plane" => {
                         let s = (width * 3.2).clamp(6.0, 16.0);
@@ -899,7 +931,11 @@ fn paint_flylines(
                             head - dir * (s * 0.7),
                             head - perp * (s * 0.85),
                         ];
-                        painter.add(Shape::convex_polygon(body, Color32::WHITE, Stroke::new(1.0, col)));
+                        painter.add(Shape::convex_polygon(
+                            body,
+                            Color32::WHITE,
+                            Stroke::new(1.0, col),
+                        ));
                     }
                     _ => {
                         painter.circle_filled(head, width * 1.9, Color32::WHITE);
@@ -918,32 +954,33 @@ fn paint_flylines(
                 Color32::WHITE,
             );
         }
-        let mut draw_endpoint = |center: Pos2, style: &EndpointStyleConfig, fallback_col: Color32| {
-            if !style.visible {
-                return;
-            }
-            let r = (style.size * 0.5).clamp(1.5, 16.0);
-            let img_url = style.image_url.trim();
-            if style.mode == "image" && !img_url.is_empty() {
-                if let Some(&(tex_id, _)) = textures.get(img_url) {
-                    let img_rect = Rect::from_center_size(center, vec2(r * 2.0, r * 2.0));
-                    painter.image(
-                        tex_id,
-                        img_rect,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
+        let mut draw_endpoint =
+            |center: Pos2, style: &EndpointStyleConfig, fallback_col: Color32| {
+                if !style.visible {
                     return;
                 }
-                icon_requests(img_url);
-            }
-            let ep_col = if !style.color.trim().is_empty() {
-                parse_css_color(&style.color, fallback_col)
-            } else {
-                fallback_col
+                let r = (style.size * 0.5).clamp(1.5, 16.0);
+                let img_url = style.image_url.trim();
+                if style.mode == "image" && !img_url.is_empty() {
+                    if let Some(&(tex_id, _)) = textures.get(img_url) {
+                        let img_rect = Rect::from_center_size(center, vec2(r * 2.0, r * 2.0));
+                        painter.image(
+                            tex_id,
+                            img_rect,
+                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                        return;
+                    }
+                    icon_requests(img_url);
+                }
+                let ep_col = if !style.color.trim().is_empty() {
+                    parse_css_color(&style.color, fallback_col)
+                } else {
+                    fallback_col
+                };
+                painter.circle_filled(center, r, ep_col);
             };
-            painter.circle_filled(center, r, ep_col);
-        };
         draw_endpoint(p0, &layer_style.start, col.gamma_multiply(0.8));
         draw_endpoint(p2, &layer_style.end, col);
     }
@@ -1024,7 +1061,7 @@ fn paint_markers(
     rect: Rect,
     camera: Camera2d,
     cfg: &WhaleMap2dConfig,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     active_geo: Option<&GeoCollection>,
     elapsed_sec: f64,
@@ -1035,7 +1072,11 @@ fn paint_markers(
 ) -> MarkerPaintResult {
     let mut visible: Vec<(&MapMarker, Pos2)> = Vec::with_capacity(cfg.markers.len());
     for mk in &cfg.markers {
-        if let Some(gid) = mk.group_id.as_deref().map(str::trim).filter(|g| !g.is_empty())
+        if let Some(gid) = mk
+            .group_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|g| !g.is_empty())
             && cfg.hidden_groups.iter().any(|h| h == gid)
         {
             continue;
@@ -1055,10 +1096,11 @@ fn paint_markers(
 
     *hovered_marker_id = None;
     let mut out = MarkerPaintResult::default();
+    let mut icon_key_buf = String::with_capacity(64);
 
     if cfg.cluster_enabled && visible.len() > 1 {
         let cell = cfg.cluster_distance_px.max(20.0);
-        let mut buckets: HashMap<(i32, i32), Vec<(&MapMarker, Pos2)>> = HashMap::new();
+        let mut buckets: FxHashMap<(i32, i32), Vec<(&MapMarker, Pos2)>> = FxHashMap::default();
         for item in visible {
             let key = (
                 (item.1.x / cell).floor() as i32,
@@ -1066,6 +1108,7 @@ fn paint_markers(
             );
             buckets.entry(key).or_default().push(item);
         }
+        let mut count_buf = String::with_capacity(12);
         for group in buckets.into_values() {
             if group.len() == 1 {
                 let (mk, p) = group[0];
@@ -1082,6 +1125,7 @@ fn paint_markers(
                     clicked,
                     hovered_marker_id,
                     selected_marker_id,
+                    &mut icon_key_buf,
                 );
                 if res.clicked {
                     out.clicked = Some(HitMarker {
@@ -1113,15 +1157,15 @@ fn paint_markers(
                 painter.circle_filled(center, r + 4.0, fill.gamma_multiply(0.26));
                 painter.circle_filled(center, r, fill);
                 painter.circle_stroke(center, r, Stroke::new(1.5, Color32::WHITE));
-                let cluster_text_col = parse_css_color(
-                    &cfg.marker_layer_style.cluster_text_color,
-                    Color32::WHITE,
-                );
+                let cluster_text_col =
+                    parse_css_color(&cfg.marker_layer_style.cluster_text_color, Color32::WHITE);
                 let cluster_font_sz = cfg.marker_layer_style.cluster_font_size.clamp(9.0, 24.0);
+                count_buf.clear();
+                let _ = write!(count_buf, "{count}");
                 painter.text(
                     center,
                     Align2::CENTER_CENTER,
-                    count.to_string(),
+                    &count_buf,
                     FontId::proportional(cluster_font_sz),
                     cluster_text_col,
                 );
@@ -1144,6 +1188,7 @@ fn paint_markers(
             clicked,
             hovered_marker_id,
             selected_marker_id,
+            &mut icon_key_buf,
         );
         if res.clicked {
             out.clicked = Some(HitMarker {
@@ -1175,13 +1220,14 @@ fn draw_single_marker(
     mk: &MapMarker,
     p: Pos2,
     cfg: &WhaleMap2dConfig,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     elapsed_sec: f64,
     pointer: Option<Pos2>,
     clicked: bool,
     hovered_marker_id: &mut Option<String>,
     selected_marker_id: &Option<String>,
+    icon_key_buf: &mut String,
 ) -> SingleMarkerOutcome {
     let mk_style = &cfg.marker_layer_style;
     let opacity = mk_style.opacity.clamp(0.08, 1.0);
@@ -1196,16 +1242,17 @@ fn draw_single_marker(
 
     let palette = crate::theme::ThemePalette::for_theme(cfg.theme);
     let is_default_mk_color = mk.color.as_deref().map(str::trim).is_none_or(|c| {
-        c.is_empty()
-            || c.eq_ignore_ascii_case("#6b9cf6")
-            || c.eq_ignore_ascii_case("#38bdf8")
+        c.is_empty() || c.eq_ignore_ascii_case("#6b9cf6") || c.eq_ignore_ascii_case("#38bdf8")
     });
     let raw_fill = if is_selected {
         let sel_css = mk
             .selected_color
             .as_deref()
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| (!mk_style.selected_color.trim().is_empty()).then_some(mk_style.selected_color.as_str()))
+            .or_else(|| {
+                (!mk_style.selected_color.trim().is_empty())
+                    .then_some(mk_style.selected_color.as_str())
+            })
             .unwrap_or("#f59e0b");
         parse_css_color(sel_css, Color32::from_rgb(245, 158, 11))
     } else if is_hovered {
@@ -1213,7 +1260,9 @@ fn draw_single_marker(
             .hover_color
             .as_deref()
             .filter(|s| !s.trim().is_empty())
-            .or_else(|| (!mk_style.hover_color.trim().is_empty()).then_some(mk_style.hover_color.as_str()))
+            .or_else(|| {
+                (!mk_style.hover_color.trim().is_empty()).then_some(mk_style.hover_color.as_str())
+            })
             .unwrap_or("#22d3ee");
         parse_css_color(hov_css, Color32::from_rgb(34, 211, 238))
     } else if !mk_style.color.trim().is_empty() {
@@ -1256,8 +1305,8 @@ fn draw_single_marker(
         is_safe_local_icon_url(u)
             && (*u != "/kits/map2d/icons/marker-default.webp" || allow_default_blue_raster)
     }) {
-        let key = format!("map2d:icon:{url}");
-        if let Some((tex_id, tex_size)) = textures.get(&key) {
+        write_plain_icon_cache_key(icon_key_buf, url);
+        if let Some((tex_id, tex_size)) = textures.get(icon_key_buf.as_str()) {
             let aspect = if tex_size[1] > 1.0 {
                 (tex_size[0] / tex_size[1]).clamp(0.55, 1.8)
             } else {
@@ -1273,12 +1322,15 @@ fn draw_single_marker(
             } else {
                 icon_h * aspect
             };
-            let icon_rect = Rect::from_min_size(
-                pos2(p.x - icon_w * 0.5, p.y - icon_h),
-                vec2(icon_w, icon_h),
-            );
+            let icon_rect =
+                Rect::from_min_size(pos2(p.x - icon_w * 0.5, p.y - icon_h), vec2(icon_w, icon_h));
             if is_selected || is_hovered {
-                painter.rect_stroke(icon_rect.expand(2.0), 4.0, Stroke::new(1.4, fill), egui::StrokeKind::Inside);
+                painter.rect_stroke(
+                    icon_rect.expand(2.0),
+                    4.0,
+                    Stroke::new(1.4, fill),
+                    egui::StrokeKind::Inside,
+                );
             }
             painter.image(
                 *tex_id,
@@ -1301,16 +1353,25 @@ fn draw_single_marker(
                     pos2(p.x, p.y + base_r * 1.3),
                     pos2(p.x - base_r, p.y),
                 ];
-                painter.add(Shape::convex_polygon(pts, fill, Stroke::new(1.2, Color32::WHITE)));
+                painter.add(Shape::convex_polygon(
+                    pts,
+                    fill,
+                    Stroke::new(1.2, Color32::WHITE),
+                ));
             }
             "hex" => {
                 let pts: Vec<Pos2> = (0..6)
                     .map(|i| {
-                        let a = std::f32::consts::TAU * (i as f32 / 6.0) - std::f32::consts::FRAC_PI_2;
+                        let a =
+                            std::f32::consts::TAU * (i as f32 / 6.0) - std::f32::consts::FRAC_PI_2;
                         pos2(p.x + a.cos() * base_r * 1.2, p.y + a.sin() * base_r * 1.2)
                     })
                     .collect();
-                painter.add(Shape::convex_polygon(pts, fill, Stroke::new(1.2, Color32::WHITE)));
+                painter.add(Shape::convex_polygon(
+                    pts,
+                    fill,
+                    Stroke::new(1.2, Color32::WHITE),
+                ));
             }
             "pin" => {
                 // ShanHaiBi teardrop blue pin with crisp white center circle
@@ -1321,7 +1382,11 @@ fn draw_single_marker(
                     pos2(p.x + r_head * 0.86, head.y + r_head * 0.42),
                     p,
                 ];
-                painter.circle_filled(p, base_r * 0.85, Color32::from_rgba_unmultiplied(15, 23, 42, 42));
+                painter.circle_filled(
+                    p,
+                    base_r * 0.85,
+                    Color32::from_rgba_unmultiplied(15, 23, 42, 42),
+                );
                 painter.add(Shape::convex_polygon(tri, fill, Stroke::NONE));
                 painter.circle_filled(head, r_head, fill);
                 painter.circle_filled(head, r_head * 0.56, Color32::WHITE);
@@ -1380,14 +1445,17 @@ fn draw_single_marker(
             Color32::from_rgba_unmultiplied(166, 202, 250, 175)
         };
         painter.rect_filled(pill, 2.5, pill_bg);
-        painter.rect_stroke(pill, 2.5, Stroke::new(0.8, pill_border), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            pill,
+            2.5,
+            Stroke::new(0.8, pill_border),
+            egui::StrokeKind::Inside,
+        );
         painter.galley(pill.left_top() + vec2(6.0, 2.5), galley, lbl_col);
     }
 
     let was_clicked = is_hovered && clicked;
-    let hovered_tooltip = if pointer_hit
-        && let Some(raw_tip) = mk.tooltip.as_deref()
-    {
+    let hovered_tooltip = if pointer_hit && let Some(raw_tip) = mk.tooltip.as_deref() {
         let body = sanitize_overlay_text(raw_tip);
         (!body.is_empty()).then(|| FloatingOverlayCard {
             anchor: pointer.unwrap_or(p),
@@ -1483,12 +1551,18 @@ pub(crate) fn sanitize_overlay_text(raw: &str) -> String {
     lines.join("\n")
 }
 
-fn format_card_value(v: f64) -> String {
+fn write_card_value(out: &mut String, v: f64) {
     if (v - v.round()).abs() < 1e-6 {
-        format!("{v:.0}")
+        let _ = write!(out, "{v:.0}");
     } else {
-        format!("{v:.2}")
+        let _ = write!(out, "{v:.2}");
     }
+}
+
+fn format_card_value(v: f64) -> String {
+    let mut out = String::with_capacity(16);
+    write_card_value(&mut out, v);
+    out
 }
 
 fn paint_plotting_tooltip_card(
@@ -1537,9 +1611,10 @@ fn paint_plotting_tooltip_card(
         };
         painter.layout_no_wrap(label, FontId::proportional(11.0), title_col)
     });
-    let val_galley = card.value.filter(|v| v.is_finite()).map(|v| {
-        painter.layout_no_wrap(format_card_value(v), FontId::proportional(11.0), val_col)
-    });
+    let val_galley = card
+        .value
+        .filter(|v| v.is_finite())
+        .map(|v| painter.layout_no_wrap(format_card_value(v), FontId::proportional(11.0), val_col));
     let body_galley = painter.layout(
         card.body.clone(),
         FontId::proportional(10.5),
@@ -1634,15 +1709,13 @@ fn paint_marker_popup_card(
         Color32::from_rgba_unmultiplied(148, 163, 184, 110)
     };
 
-    let title_galley = (!card.title.is_empty()).then(|| {
-        painter.layout_no_wrap(card.title.clone(), FontId::proportional(12.0), title_col)
-    });
+    let title_galley = (!card.title.is_empty())
+        .then(|| painter.layout_no_wrap(card.title.clone(), FontId::proportional(12.0), title_col));
     let val_galley = card.value.filter(|v| v.is_finite()).map(|v| {
-        painter.layout_no_wrap(
-            format!("  {}", format_card_value(v)),
-            FontId::proportional(11.0),
-            val_col,
-        )
+        let mut buf = String::with_capacity(18);
+        buf.push_str("  ");
+        write_card_value(&mut buf, v);
+        painter.layout_no_wrap(buf, FontId::proportional(11.0), val_col)
     });
     let body_galley = painter.layout(
         card.body.clone(),
@@ -1684,24 +1757,32 @@ fn paint_marker_popup_card(
         Stroke::new(1.2, border_col),
         egui::StrokeKind::Inside,
     );
-    let tail_x = card
-        .anchor
-        .x
-        .clamp(box_rect.left() + 10.0, (box_rect.right() - 10.0).max(box_rect.left() + 10.0));
+    let tail_x = card.anchor.x.clamp(
+        box_rect.left() + 10.0,
+        (box_rect.right() - 10.0).max(box_rect.left() + 10.0),
+    );
     if place_above {
         let tail = vec![
             pos2(tail_x - 5.0, box_rect.bottom()),
             pos2(tail_x + 5.0, box_rect.bottom()),
             pos2(tail_x, (box_rect.bottom() + 6.0).min(rect.bottom() - 2.0)),
         ];
-        painter.add(Shape::convex_polygon(tail, bg_col, Stroke::new(1.0, border_col)));
+        painter.add(Shape::convex_polygon(
+            tail,
+            bg_col,
+            Stroke::new(1.0, border_col),
+        ));
     } else {
         let tail = vec![
             pos2(tail_x - 5.0, box_rect.top()),
             pos2(tail_x + 5.0, box_rect.top()),
             pos2(tail_x, (box_rect.top() - 6.0).max(rect.top() + 2.0)),
         ];
-        painter.add(Shape::convex_polygon(tail, bg_col, Stroke::new(1.0, border_col)));
+        painter.add(Shape::convex_polygon(
+            tail,
+            bg_col,
+            Stroke::new(1.0, border_col),
+        ));
     }
 
     let mut y = box_rect.top() + pad_y;

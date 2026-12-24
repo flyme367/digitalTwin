@@ -2,11 +2,11 @@
 
 use std::{
     borrow::Cow,
-    collections::HashMap,
     io::{BufReader, Cursor},
 };
 
 use gltf::{Document, Glb};
+use rustc_hash::FxHashMap;
 
 use crate::types::{
     ImportError, OutputFormat, RawImage, RawMaterial, RawMesh, RawNode, RawPrimitive, RawScene,
@@ -70,7 +70,7 @@ fn normalize_sidecar_key(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
-fn lookup_sidecar<'a>(sidecars: &'a HashMap<String, Vec<u8>>, uri: &str) -> Option<&'a [u8]> {
+fn lookup_sidecar<'a>(sidecars: &'a FxHashMap<String, Vec<u8>>, uri: &str) -> Option<&'a [u8]> {
     let decoded = percent_decode_simple(uri);
     let norm = normalize_sidecar_key(&decoded);
     if let Some(found) = sidecars.get(&norm) {
@@ -183,7 +183,7 @@ fn guess_image_mime(uri: &str, bytes: &[u8]) -> String {
 pub fn parse_model_input(
     filename: &str,
     mut bytes: Vec<u8>,
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
 ) -> Result<ParsedModel, ImportError> {
     if bytes.is_empty() {
         return Err(ImportError::EmptyInput);
@@ -279,7 +279,7 @@ fn parse_gltf_document_borrowed<'a>(
 fn parse_glb_bytes(
     source_format: &str,
     bytes: Vec<u8>,
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
 ) -> Result<ParsedModel, ImportError> {
     if is_encrypted_shanhaibi_glb(&bytes) {
         return Err(ImportError::ParseFailed(
@@ -303,7 +303,7 @@ fn parse_glb_bytes(
 
 fn parse_gltf_json(
     bytes: &[u8],
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
 ) -> Result<ParsedModel, ImportError> {
     let parsed = parse_gltf_document_borrowed(bytes, "GLTF")?;
     let scene = extract_gltf_scene(&parsed.document, parsed.bin.as_deref(), sidecars)?;
@@ -317,7 +317,7 @@ fn parse_gltf_json(
 fn extract_gltf_scene(
     gltf_doc: &Document,
     glb_blob: Option<&[u8]>,
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
 ) -> Result<RawScene, ImportError> {
     let mut buffers: Vec<Cow<'_, [u8]>> = Vec::with_capacity(gltf_doc.buffers().len());
     for buffer in gltf_doc.buffers() {
@@ -524,7 +524,7 @@ fn extract_gltf_scene(
 fn parse_obj_bytes(
     filename: &str,
     bytes: &[u8],
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
 ) -> Result<ParsedModel, ImportError> {
     if bytes.contains(&0) {
         return Err(ImportError::ParseFailed(
@@ -543,7 +543,7 @@ fn parse_obj_bytes(
             let mut mtl_reader = BufReader::new(Cursor::new(mtl_bytes));
             tobj::load_mtl_buf(&mut mtl_reader)
         } else {
-            Ok((Vec::new(), HashMap::new()))
+            Ok((Vec::new(), std::collections::HashMap::new()))
         }
     })
     .map_err(|e| ImportError::ParseFailed(format!("解析 .obj 失败：{e}")))?;
@@ -555,7 +555,7 @@ fn parse_obj_bytes(
     }
 
     let mut scene = RawScene::default();
-    let mut texture_cache: HashMap<String, usize> = HashMap::new();
+    let mut texture_cache: FxHashMap<String, usize> = FxHashMap::default();
     let mut register_texture = |uri: &str, images: &mut Vec<RawImage>| -> Option<usize> {
         let norm = normalize_sidecar_key(uri);
         if norm.is_empty() {

@@ -240,7 +240,9 @@ pub fn parse_css_color(raw: &str, fallback: Color32) -> Color32 {
         let byte = |hi: u8, lo: u8| -> Option<u8> { Some((nibble(hi)? << 4) | nibble(lo)?) };
         return match b.len() {
             3 => {
-                if let (Some(r), Some(g), Some(bl)) = (byte(b[0], b[0]), byte(b[1], b[1]), byte(b[2], b[2])) {
+                if let (Some(r), Some(g), Some(bl)) =
+                    (byte(b[0], b[0]), byte(b[1], b[1]), byte(b[2], b[2]))
+                {
                     Color32::from_rgb(r, g, bl)
                 } else {
                     fallback
@@ -387,7 +389,10 @@ pub fn strip_opaque_icon_backdrop_rgba(rgba: &mut [u8], width: u32, height: u32)
 
     let mut visited = vec![false; pixel_count];
     let mut queue = std::collections::VecDeque::with_capacity((w + h) * 4);
-    let enqueue = |x: usize, y: usize, visited: &mut [bool], q: &mut std::collections::VecDeque<(usize, usize)>| {
+    let enqueue = |x: usize,
+                   y: usize,
+                   visited: &mut [bool],
+                   q: &mut std::collections::VecDeque<(usize, usize)>| {
         let idx = y * w + x;
         if !visited[idx] {
             visited[idx] = true;
@@ -484,7 +489,9 @@ pub fn apply_icon_postfx_rgba(
                 }
                 for ch in &mut px[..3] {
                     let v = f32::from(*ch) / 255.0;
-                    *ch = ((v * v * 0.88 + v * 0.12) * 255.0).round().clamp(0.0, 255.0) as u8;
+                    *ch = ((v * v * 0.88 + v * 0.12) * 255.0)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
                 }
             }
         }

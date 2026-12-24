@@ -12,6 +12,7 @@ __pycache__/
 # Build caches and local artifacts (rebuilt inside multi-stage Docker build)
 **/target/
 **/node_modules/
+backend‌/api/data/
 backend‌/editor/dist/
 backend‌/publish/dist/
 backend‌/editor/vendor/

@@ -1557,7 +1557,9 @@ fn pie_inside_formatted(view: &View<'_>, value: f64, total: f64) -> String {
         } else {
             0.0
         };
-        format!("{}%", style::number(pct, dec, pad))
+        let mut out = style::number(pct, dec, pad);
+        out.push('%');
+        out
     } else {
         let mut out = style::number(value, dec, pad);
         out.push_str(&s.unit);
@@ -1583,17 +1585,18 @@ fn pie_inside_label(view: &View<'_>, ring: Ring, angle: f32, row: &Row, value: f
         && !ext.pie_label_inside_percent
         && ext.pie_label_inside_decimals.is_some()
     {
-        let num = style::number(
+        let mut prefix = String::with_capacity(36);
+        if s.pie_label_inside_name {
+            super::push_short(&mut prefix, &row.label, 18);
+            prefix.push_str("  ");
+        }
+        style::push_number(
+            &mut prefix,
             value,
             ext.pie_label_inside_decimals.unwrap_or(s.precision),
             ext.pie_label_inside_pad_zeros,
         );
         let mut job = egui::text::LayoutJob::default();
-        let prefix = if s.pie_label_inside_name {
-            format!("{}  {num}", short(&row.label, 18))
-        } else {
-            num
-        };
         job.append(&prefix, 0.0, egui::TextFormat::simple(font, ink));
         let ufont = style::label_font(
             &view.painter,
@@ -1610,22 +1613,49 @@ fn pie_inside_label(view: &View<'_>, ring: Ring, angle: f32, row: &Row, value: f
         );
         return;
     }
+    if !s.pie_label_inside_name && !s.pie_label_inside_value {
+        return;
+    }
+    let pos = polar(ring.center, radius, angle, ring.aspect);
+    if s.pie_label_inside_name && !s.pie_label_inside_value {
+        let only_name = super::short_cow(&row.label, 18);
+        style::text(
+            &view.painter,
+            pos,
+            Align2::CENTER_CENTER,
+            &only_name,
+            base_size,
+            ink,
+            0.0,
+        );
+        return;
+    }
     let val_str = pie_inside_formatted(view, value, total);
-    let text = match (s.pie_label_inside_name, s.pie_label_inside_value) {
-        (true, true) => format!("{}  {val_str}", short(&row.label, 18)),
-        (true, false) => short(&row.label, 18),
-        (false, true) => val_str,
-        (false, false) => return,
-    };
-    style::text(
-        &view.painter,
-        polar(ring.center, radius, angle, ring.aspect),
-        Align2::CENTER_CENTER,
-        &text,
-        base_size,
-        ink,
-        0.0,
-    );
+    if s.pie_label_inside_name {
+        let mut text = String::with_capacity(24 + val_str.len());
+        super::push_short(&mut text, &row.label, 18);
+        text.push_str("  ");
+        text.push_str(&val_str);
+        style::text(
+            &view.painter,
+            pos,
+            Align2::CENTER_CENTER,
+            &text,
+            base_size,
+            ink,
+            0.0,
+        );
+    } else {
+        style::text(
+            &view.painter,
+            pos,
+            Align2::CENTER_CENTER,
+            &val_str,
+            base_size,
+            ink,
+            0.0,
+        );
+    }
 }
 
 fn donut_center_item_label(
@@ -4059,19 +4089,27 @@ fn water(
         return;
     }
     let ext = s.ext();
-    let val_text = if s.water_label_number {
-        style::number(f64::from(fraction), s.precision, s.label_pad_zeros)
+    let mut value = String::with_capacity(32);
+    if ext.water_show_name && !row.label.is_empty() {
+        super::push_short(&mut value, &row.label, 18);
+        value.push('\n');
+    }
+    if s.water_label_number {
+        style::push_number(
+            &mut value,
+            f64::from(fraction),
+            s.precision,
+            s.label_pad_zeros,
+        );
     } else {
-        format!(
-            "{}%",
-            style::number(f64::from(fraction) * 100.0, s.precision, s.label_pad_zeros)
-        )
-    };
-    let value = if ext.water_show_name && !row.label.is_empty() {
-        format!("{}\n{val_text}", short(&row.label, 18))
-    } else {
-        val_text
-    };
+        style::push_number(
+            &mut value,
+            f64::from(fraction) * 100.0,
+            s.precision,
+            s.label_pad_zeros,
+        );
+        value.push('%');
+    }
     let font = style::label_font(
         &view.painter,
         (s.water_label_font_size * view.scale).max(1.0),
@@ -4734,6 +4772,7 @@ fn gauge(
                 );
             }
         }
+        let mut scale_buf = String::with_capacity(24);
         for i in 0..=count {
             let fraction = i as f64 / count as f64;
             let angle = start + fraction as f32 * span;
@@ -4748,22 +4787,23 @@ fn gauge(
             }
             if s.gauge_show_scale {
                 let label_radius = (radius - length - s.gauge_scale_offset * view.scale).max(0.0);
-                let label = if s.gauge_scale_percent {
-                    format!(
-                        "{}%",
-                        style::number(
-                            fraction * 100.0,
-                            s.gauge_scale_decimals,
-                            ext.gauge_scale_pad_zeros
-                        )
-                    )
+                scale_buf.clear();
+                if s.gauge_scale_percent {
+                    style::push_number(
+                        &mut scale_buf,
+                        fraction * 100.0,
+                        s.gauge_scale_decimals,
+                        ext.gauge_scale_pad_zeros,
+                    );
+                    scale_buf.push('%');
                 } else {
-                    style::number(
+                    style::push_number(
+                        &mut scale_buf,
                         scale.value(fraction),
                         s.gauge_scale_decimals,
                         ext.gauge_scale_pad_zeros,
-                    )
-                };
+                    );
+                }
                 let scale_ink = if ext.gauge_scale_color_follow {
                     section_color_at(fraction as f32)
                 } else {
@@ -4773,7 +4813,7 @@ fn gauge(
                     &view.painter,
                     polar(center, label_radius, angle, 1.0),
                     Align2::CENTER_CENTER,
-                    &label,
+                    &scale_buf,
                     s.gauge_scale_font_size * view.scale,
                     scale_ink,
                     0.0,
@@ -4832,21 +4872,22 @@ fn gauge(
         }
     }
     let ext = s.ext();
+    let mut gauge_buf = String::with_capacity(32);
     if s.gauge_show_percent {
         let pct_dec = ext.gauge_percent_decimals.unwrap_or(s.gauge_scale_decimals);
-        let pct_text = format!(
-            "{}%",
-            style::number(
-                f64::from(scale.unit(value) * 100.0),
-                pct_dec,
-                ext.gauge_percent_pad_zeros
-            )
+        gauge_buf.clear();
+        style::push_number(
+            &mut gauge_buf,
+            f64::from(scale.unit(value) * 100.0),
+            pct_dec,
+            ext.gauge_percent_pad_zeros,
         );
+        gauge_buf.push('%');
         style::text(
             &view.painter,
             center + vec2(0.0, radius * 0.34),
             Align2::CENTER_CENTER,
-            &pct_text,
+            &gauge_buf,
             s.gauge_percent_font_size * view.scale,
             style::color_or(
                 ext.gauge_percent_color,
@@ -4859,9 +4900,9 @@ fn gauge(
         let y = radius * if s.gauge_name_above { 0.30 } else { 0.55 }
             + s.gauge_name_offset * view.scale;
         let name = if ext.gauge_custom_name.is_empty() {
-            short(&row.label, 20)
+            super::short_cow(&row.label, 20)
         } else {
-            short(&ext.gauge_custom_name, 24)
+            super::short_cow(&ext.gauge_custom_name, 24)
         };
         style::text(
             &view.painter,
@@ -4884,20 +4925,22 @@ fn gauge(
             },
             |offset| offset * view.scale,
         );
-        let num = style::number(display_value, display_precision, s.label_pad_zeros);
-        let mut label = if ext.gauge_value_prefix.is_empty() {
-            num
-        } else {
-            format!("{}{num}", ext.gauge_value_prefix)
-        };
-        label.push_str(&s.unit);
+        gauge_buf.clear();
+        gauge_buf.push_str(&ext.gauge_value_prefix);
+        style::push_number(
+            &mut gauge_buf,
+            display_value,
+            display_precision,
+            s.label_pad_zeros,
+        );
+        gauge_buf.push_str(&s.unit);
         let ink = style::color_or(s.gauge_value_color, view.foreground);
         let font = s.gauge_value_font_size * view.scale;
         style::text(
             &view.painter,
             center + vec2(0.0, y),
             Align2::CENTER_CENTER,
-            &label,
+            &gauge_buf,
             font,
             ink,
             0.0,
@@ -4907,7 +4950,7 @@ fn gauge(
                 &view.painter,
                 center + vec2(0.45 * view.scale, y),
                 Align2::CENTER_CENTER,
-                &label,
+                &gauge_buf,
                 font,
                 ink,
                 0.0,

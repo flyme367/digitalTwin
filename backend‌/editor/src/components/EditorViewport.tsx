@@ -217,6 +217,7 @@ import { resolveNodeModelRoleDefinition } from "@/lib/twinModelRoleRegistry"
 import { TwinPlottingViewportToolbar } from "@/components/TwinPlottingViewportToolbar"
 import {
   computeSmartAlignmentGuides,
+  EMPTY_GUIDE_LINES,
   type GuideLines,
   type SmartGuideResult,
 } from "@/lib/canvasGuides"
@@ -2699,7 +2700,7 @@ export function EditorViewport(props: EditorViewportProps) {
   const customGuides = useMemo<GuideLines>(
     () =>
       controlledCustomGuides ??
-      customGuidesByBoard[boardId] ?? { vertical: [], horizontal: [] },
+      customGuidesByBoard[boardId] ?? EMPTY_GUIDE_LINES,
     [boardId, controlledCustomGuides, customGuidesByBoard]
   )
   const commitCustomGuides = useCallback(

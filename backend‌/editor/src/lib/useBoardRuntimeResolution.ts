@@ -18,7 +18,8 @@ import {
   type BoardStateOverridesMap,
   type StateConfigEntry,
 } from "@/lib/componentStates"
-import { DEFAULT_BOARD_SETTINGS, type EditableLayer, type EditableScene, type EditorStateItem } from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
+import type { EditableLayer, EditableScene, EditorStateItem } from "@/lib/editorTypes"
 import {
   filterNonChartRowsByLinkage,
   resolveLinkedImageLayer,

@@ -3,7 +3,7 @@
 //! inverted-mask clipping, 3D outer contour sidewalls, South China Sea inset, scale bar, and
 //! drill-down navigation HUD.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId,
@@ -25,8 +25,8 @@ use crate::{
     proj::{Camera2d, GeoBounds},
     theme::{ThemePalette, parse_css_color},
     tiles::{
-        TileLruCache, TileRequest, expand_tile_url_hidpi, prefers_2x_raster_tiles,
-        tile_cache_key_hidpi, upstream_max_zoom,
+        TileKeyScratch, TileLruCache, TileRequest, expand_tile_url_hidpi, prefers_2x_raster_tiles,
+        upstream_max_zoom,
     },
     weather::{
         paint_weather_heatmap_with_samples, paint_weather_isoline_with_samples,
@@ -346,7 +346,7 @@ pub fn paint_gis_map(
     tile_requests: &mut Vec<TileRequest>,
     heatmap_cache: &mut HeatmapCache,
     wind_state: &mut WindFieldState,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     mvt_cache: Option<&MvtTileCache>,
     icon_requests: &mut dyn FnMut(&str),
     base_geo: Option<&GeoCollection>,
@@ -392,7 +392,7 @@ pub fn paint_gis_map(
     let imagery_above_plotting = cfg.imagery_z_index > 300;
 
     let paint_imagery_pass = |tile_cache: &mut TileLruCache,
-                                  tile_requests: &mut Vec<TileRequest>|
+                              tile_requests: &mut Vec<TileRequest>|
      -> bool {
         if !draw_imagery_enabled {
             return false;
@@ -413,49 +413,49 @@ pub fn paint_gis_map(
         };
         let (z, tiles) = camera.visible_tiles_hidpi(rect, min_z, max_z, ppp, eff_res);
         let tile_tint = Color32::from_white_alpha((cfg.tile_opacity.clamp(0.0, 1.0) * 255.0) as u8);
-        let zoom_tweening = tween_target_camera
-            .is_some_and(|target| (target.zoom - camera.zoom).abs() > 0.35);
+        let zoom_tweening =
+            tween_target_camera.is_some_and(|target| (target.zoom - camera.zoom).abs() > 0.35);
+
+        let mut key_scratch = TileKeyScratch::new(cfg);
+        let mut key_buf = String::with_capacity(64);
 
         for (tx, ty, tile_rect) in tiles {
             if !rect.intersects(tile_rect) {
                 continue;
             }
-            let expected_key = tile_cache_key_hidpi(cfg, z, tx, ty, ppp);
-            if let Some(mvt_tile) = mvt_cache.and_then(|c| c.get(&expected_key)) {
+            key_scratch.write_key(&mut key_buf, cfg, z, tx, ty, ppp);
+            if let Some(mvt_tile) = mvt_cache.and_then(|c| c.get(key_buf.as_str())) {
                 paint_mvt_tile(painter, tile_rect, mvt_tile, cfg.theme);
                 drew_any = true;
                 continue;
             }
             let cached_key = tile_cache.get_key(z, tx, ty);
-            if cached_key.as_deref() == Some(expected_key.as_str())
-                && let Some((tex_id, _)) = textures.get(&expected_key)
+            if cached_key == Some(key_buf.as_str())
+                && let Some((tex_id, _)) = textures.get(key_buf.as_str())
             {
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 painter.image(*tex_id, tile_rect, uv, tile_tint);
                 drew_any = true;
                 continue;
             }
+            let stale_tex = cached_key.and_then(|stale_key| textures.get(stale_key).copied());
 
-            if textures.contains_key(&expected_key) {
-                tile_cache.record_loaded(z, tx, ty, expected_key.clone());
-                if let Some((tex_id, _)) = textures.get(&expected_key) {
-                    painter.image(
-                        *tex_id,
-                        tile_rect,
-                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        tile_tint,
-                    );
-                    drew_any = true;
-                    continue;
-                }
+            if let Some((tex_id, _)) = textures.get(key_buf.as_str()) {
+                tile_cache.record_loaded(z, tx, ty, key_buf.clone());
+                painter.image(
+                    *tex_id,
+                    tile_rect,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    tile_tint,
+                );
+                drew_any = true;
+                continue;
             }
 
             // Use a stale variant (`1x` vs `@2x`) or ancestor tile while the exact HiDPI tile loads.
-            if let Some(ref stale_key) = cached_key
-                && let Some((tex_id, _)) = textures.get(stale_key)
-            {
+            if let Some((tex_id, _)) = stale_tex {
                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                painter.image(*tex_id, tile_rect, uv, tile_tint);
+                painter.image(tex_id, tile_rect, uv, tile_tint);
                 drew_any = true;
             } else if let Some((parent_id, parent_uv)) =
                 tile_cache.find_parent_texture(z, tx, ty, textures)
@@ -465,10 +465,10 @@ pub fn paint_gis_map(
             }
 
             // Skip intermediate zoom-level tile HTTP storms while flying to a distant target zoom.
-            if !zoom_tweening && tile_cache.should_request(&expected_key) {
+            if !zoom_tweening && tile_cache.should_request(&key_buf) {
                 tile_requests.push(TileRequest {
                     layer_id: layer_id.to_owned(),
-                    key: expected_key,
+                    key: key_buf.clone(),
                     url: expand_tile_url_hidpi(cfg, z, tx, ty, ppp),
                     preset: cfg.theme.api_slug().to_owned(),
                     z,
@@ -480,24 +480,22 @@ pub fn paint_gis_map(
 
         // Prefetch the destination LOD tiles immediately when a drill/fly-to zoom tween starts
         // so high-resolution satellite/road tiles arrive by the time the 500ms tween settles.
-        if zoom_tweening
-            && let Some(target_cam) = tween_target_camera
-        {
+        if zoom_tweening && let Some(target_cam) = tween_target_camera {
             let (tz, target_tiles) =
                 target_cam.visible_tiles_hidpi(rect, min_z, max_z, ppp, eff_res);
             for (tx, ty, tile_rect) in target_tiles {
                 if !rect.intersects(tile_rect) {
                     continue;
                 }
-                let expected_key = tile_cache_key_hidpi(cfg, tz, tx, ty, ppp);
-                if textures.contains_key(&expected_key) {
-                    tile_cache.record_loaded(tz, tx, ty, expected_key);
+                key_scratch.write_key(&mut key_buf, cfg, tz, tx, ty, ppp);
+                if textures.contains_key(key_buf.as_str()) {
+                    tile_cache.record_loaded(tz, tx, ty, key_buf.clone());
                     continue;
                 }
-                if tile_cache.should_request(&expected_key) {
+                if tile_cache.should_request(&key_buf) {
                     tile_requests.push(TileRequest {
                         layer_id: layer_id.to_owned(),
-                        key: expected_key,
+                        key: key_buf.clone(),
                         url: expand_tile_url_hidpi(cfg, tz, tx, ty, ppp),
                         preset: cfg.theme.api_slug().to_owned(),
                         z: tz,
@@ -605,12 +603,18 @@ pub fn paint_gis_map(
         s.is_empty() || s.eq_ignore_ascii_case("#00abff")
     };
     let custom_border_col = if !is_default_border {
-        Some(parse_css_color(&cfg.outline.border_color, palette.outer_border))
+        Some(parse_css_color(
+            &cfg.outline.border_color,
+            palette.outer_border,
+        ))
     } else {
         None
     };
     let custom_glow_col = if !is_default_glow {
-        Some(parse_css_color(&cfg.outline.outer_glow_color, palette.outer_glow))
+        Some(parse_css_color(
+            &cfg.outline.outer_glow_color,
+            palette.outer_glow,
+        ))
     } else {
         None
     };
@@ -626,11 +630,9 @@ pub fn paint_gis_map(
 
         if show_boundaries && let Some(geo) = mask_target_geo {
             let find_region_override = |feat: &GeoFeature| {
-                feat.adcode.as_deref().and_then(|code| {
-                    cfg.region_overrides
-                        .iter()
-                        .find(|ov| ov.adcode == code)
-                })
+                feat.adcode
+                    .as_deref()
+                    .and_then(|code| cfg.region_overrides.iter().find(|ov| ov.adcode == code))
             };
 
             // Stable z-ordered visible feature indices honoring per-region `visible` and `z_index`.
@@ -692,7 +694,10 @@ pub fn paint_gis_map(
             let is_basic = cfg.theme == MapTheme::Basic;
             let rich_theme = matches!(
                 cfg.theme,
-                MapTheme::BlackGold | MapTheme::BlueBlack | MapTheme::GrassGreen | MapTheme::DarkBlue
+                MapTheme::BlackGold
+                    | MapTheme::BlueBlack
+                    | MapTheme::GrassGreen
+                    | MapTheme::DarkBlue
             );
             let bevel_rgb = if cfg.theme == MapTheme::BlackGold {
                 (0, 0, 0)
@@ -840,8 +845,7 @@ pub fn paint_gis_map(
                             c
                         }
                     } else if cfg.outline.color_mode != "custom" {
-                        let idx = ((val.max(0.0) / max_datum)
-                            * (adaptive_palette.len() - 1) as f64)
+                        let idx = ((val.max(0.0) / max_datum) * (adaptive_palette.len() - 1) as f64)
                             .round() as usize;
                         adaptive_palette[idx.min(adaptive_palette.len() - 1)]
                     } else {
@@ -900,11 +904,7 @@ pub fn paint_gis_map(
                         if is_selected {
                             if rich_theme {
                                 paint_bevel_shadow_run(
-                                    painter,
-                                    &ring_pts,
-                                    true,
-                                    zoom_scale,
-                                    bevel_rgb,
+                                    painter, &ring_pts, true, zoom_scale, bevel_rgb,
                                 );
                                 paint_outer_glow_3layer(
                                     painter,
@@ -943,17 +943,16 @@ pub fn paint_gis_map(
                             paint_styled_closed_ring(
                                 painter,
                                 &ring_pts,
-                                Stroke::new(2.0 * zoom_scale, ov_border.unwrap_or(eff_outer_border)),
+                                Stroke::new(
+                                    2.0 * zoom_scale,
+                                    ov_border.unwrap_or(eff_outer_border),
+                                ),
                                 border_style,
                             );
                         } else if poly.outer_edges.is_empty() {
                             if rich_theme {
                                 paint_bevel_shadow_run(
-                                    painter,
-                                    &ring_pts,
-                                    true,
-                                    zoom_scale,
-                                    bevel_rgb,
+                                    painter, &ring_pts, true, zoom_scale, bevel_rgb,
                                 );
                                 paint_outer_glow_3layer(
                                     painter,
@@ -968,9 +967,19 @@ pub fn paint_gis_map(
                                     glow_stroke,
                                 )));
                             }
-                            paint_styled_closed_ring(painter, &ring_pts, feat_outer_stroke, border_style);
+                            paint_styled_closed_ring(
+                                painter,
+                                &ring_pts,
+                                feat_outer_stroke,
+                                border_style,
+                            );
                         } else {
-                            paint_styled_closed_ring(painter, &ring_pts, feat_inner_stroke, border_style);
+                            paint_styled_closed_ring(
+                                painter,
+                                &ring_pts,
+                                feat_inner_stroke,
+                                border_style,
+                            );
                             let runs = collect_outer_border_runs(
                                 &projected_buf,
                                 &poly.outer_edges,
@@ -979,11 +988,7 @@ pub fn paint_gis_map(
                             if rich_theme {
                                 for run in &runs {
                                     paint_bevel_shadow_run(
-                                        painter,
-                                        run,
-                                        false,
-                                        zoom_scale,
-                                        bevel_rgb,
+                                        painter, run, false, zoom_scale, bevel_rgb,
                                     );
                                     paint_outer_glow_3layer(
                                         painter,
@@ -1013,10 +1018,7 @@ pub fn paint_gis_map(
             // On `Basic`/`LightBlue`, render province labels at low zoom (`z < 6.5` where tiles lack province names)
             // and ALWAYS honor explicit per-region `region_overrides` labels/offsets/colors at every zoom.
             let mut placed_labels: Vec<Rect> = Vec::new();
-            if cfg.outline.show_labels
-                && rect.width() >= 220.0
-                && rect.height() >= 150.0
-            {
+            if cfg.outline.show_labels && rect.width() >= 220.0 && rect.height() >= 150.0 {
                 let mut candidates: Vec<(Pos2, &str, Color32, i32, bool, f32)> = Vec::new();
                 let safe_rect = rect.shrink(12.0);
                 let eff_label_col = {
@@ -1041,7 +1043,9 @@ pub fn paint_gis_map(
                         o.label.as_deref().is_some_and(|s| !s.trim().is_empty())
                             || o.label_offset[0].abs() > 0.1
                             || o.label_offset[1].abs() > 0.1
-                            || o.text_color.as_deref().is_some_and(|s| !s.trim().is_empty())
+                            || o.text_color
+                                .as_deref()
+                                .is_some_and(|s| !s.trim().is_empty())
                     });
                     if tiles_carry_zh_labels && !has_custom_label {
                         continue;
@@ -1189,9 +1193,12 @@ pub fn paint_gis_map(
                 if !screen_bbox_intersects(feat.bounds, camera, rect) {
                     continue;
                 }
-                let is_hov = ov_pointer_ll
-                    .is_some_and(|[lon, lat]| feat.contains_point(lon, lat));
-                let feat_fill = if is_hov { hover_ov_fill } else { default_ov_fill };
+                let is_hov = ov_pointer_ll.is_some_and(|[lon, lat]| feat.contains_point(lon, lat));
+                let feat_fill = if is_hov {
+                    hover_ov_fill
+                } else {
+                    default_ov_fill
+                };
                 for poly in &feat.polygons {
                     if feat_fill.a() > 0
                         && let Some(mesh) = triangulate_polygon_mesh(poly, camera, rect, feat_fill)
@@ -1412,16 +1419,23 @@ pub fn paint_gis_map(
             cfg.back_button_text.trim()
         };
         let display = format!("◀ {label}");
-        let galley =
-            painter.layout_no_wrap(display.clone(), FontId::proportional(11.5), palette.back_btn_text);
+        let galley = painter.layout_no_wrap(
+            display.clone(),
+            FontId::proportional(11.5),
+            palette.back_btn_text,
+        );
         let admin_btn = &cfg.admin_layer_style;
         let btn_x = if admin_btn.back_btn_x.is_finite() {
-            admin_btn.back_btn_x.clamp(4.0, (rect.width() - 40.0).max(4.0))
+            admin_btn
+                .back_btn_x
+                .clamp(4.0, (rect.width() - 40.0).max(4.0))
         } else {
             14.0
         };
         let btn_y = if admin_btn.back_btn_y.is_finite() {
-            admin_btn.back_btn_y.clamp(4.0, (rect.height() - 24.0).max(4.0))
+            admin_btn
+                .back_btn_y
+                .clamp(4.0, (rect.height() - 24.0).max(4.0))
         } else {
             14.0
         };
@@ -1445,7 +1459,11 @@ pub fn paint_gis_map(
         } else {
             palette.back_btn_bg
         };
-        let corner = if cfg.theme == MapTheme::BlackGold { 12.0 } else { 3.0 };
+        let corner = if cfg.theme == MapTheme::BlackGold {
+            12.0
+        } else {
+            3.0
+        };
         painter.rect_filled(btn_rect, corner, btn_bg);
         painter.rect_stroke(
             btn_rect,
@@ -1530,7 +1548,7 @@ fn draw_south_china_sea_tiled_inset(
     border_color: Color32,
     tile_cache: &mut TileLruCache,
     tile_requests: &mut Vec<TileRequest>,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     base_geo: Option<&GeoCollection>,
     ppp: f32,
 ) {
@@ -1557,13 +1575,17 @@ fn draw_south_china_sea_tiled_inset(
         let max_z = upstream_max_zoom(cfg).min(6);
         let (z, tiles) = scs_cam.visible_tiles_hidpi(inset, 2, max_z, ppp.min(1.5), 1.0);
         let tile_tint = Color32::from_white_alpha((cfg.tile_opacity.clamp(0.0, 1.0) * 255.0) as u8);
+        let mut key_scratch = TileKeyScratch::new(cfg);
+        let mut key_buf = String::with_capacity(64);
         for (tx, ty, tile_rect) in tiles {
             if !inset.intersects(tile_rect) {
                 continue;
             }
-            let expected_key = tile_cache_key_hidpi(cfg, z, tx, ty, ppp);
-            if let Some((tex_id, _)) = textures.get(&expected_key) {
-                tile_cache.record_loaded(z, tx, ty, expected_key);
+            key_scratch.write_key(&mut key_buf, cfg, z, tx, ty, ppp);
+            if let Some((tex_id, _)) = textures.get(key_buf.as_str()) {
+                if tile_cache.get_key(z, tx, ty) != Some(key_buf.as_str()) {
+                    tile_cache.record_loaded(z, tx, ty, key_buf.clone());
+                }
                 sub_painter.image(
                     *tex_id,
                     tile_rect,
@@ -1574,10 +1596,10 @@ fn draw_south_china_sea_tiled_inset(
                 tile_cache.find_parent_texture(z, tx, ty, textures)
             {
                 sub_painter.image(parent_id, tile_rect, parent_uv, tile_tint);
-                if tile_cache.should_request(&expected_key) {
+                if tile_cache.should_request(&key_buf) {
                     tile_requests.push(TileRequest {
                         layer_id: layer_id.to_owned(),
-                        key: expected_key,
+                        key: key_buf.clone(),
                         url: expand_tile_url_hidpi(cfg, z, tx, ty, ppp),
                         preset: cfg.theme.api_slug().to_owned(),
                         z,
@@ -1585,10 +1607,10 @@ fn draw_south_china_sea_tiled_inset(
                         y: ty,
                     });
                 }
-            } else if tile_cache.should_request(&expected_key) {
+            } else if tile_cache.should_request(&key_buf) {
                 tile_requests.push(TileRequest {
                     layer_id: layer_id.to_owned(),
-                    key: expected_key,
+                    key: key_buf.clone(),
                     url: expand_tile_url_hidpi(cfg, z, tx, ty, ppp),
                     preset: cfg.theme.api_slug().to_owned(),
                     z,
@@ -1732,8 +1754,20 @@ fn draw_scale_bar_themed(
         156_543.033_92 * camera.lat.to_radians().cos().abs().max(0.1) / 2.0_f64.powf(camera.zoom);
     let target_m = meters_per_px * 90.0;
     let steps = [
-        100.0, 200.0, 500.0, 1_000.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0, 50_000.0, 100_000.0,
-        200_000.0, 500_000.0, 1_000_000.0, 2_000_000.0,
+        100.0,
+        200.0,
+        500.0,
+        1_000.0,
+        2_000.0,
+        5_000.0,
+        10_000.0,
+        20_000.0,
+        50_000.0,
+        100_000.0,
+        200_000.0,
+        500_000.0,
+        1_000_000.0,
+        2_000_000.0,
     ];
     let chosen_m = steps
         .iter()

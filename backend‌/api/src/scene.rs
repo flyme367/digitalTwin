@@ -2272,17 +2272,15 @@ fn sanitize_public_data_source(source: &mut serde_json::Value) {
         .unwrap_or("")
         .to_ascii_lowercase();
 
-    let preserved_endpoint = if source_type == "postmessage"
-        || source_type == "static"
-        || source_type == "json"
-    {
-        obj.get("endpoint")
-            .and_then(serde_json::Value::as_str)
-            .filter(|ep| !ep.contains('?') && !ep.contains('@'))
-            .map(str::to_owned)
-    } else {
-        None
-    };
+    let preserved_endpoint =
+        if source_type == "postmessage" || source_type == "static" || source_type == "json" {
+            obj.get("endpoint")
+                .and_then(serde_json::Value::as_str)
+                .filter(|ep| !ep.contains('?') && !ep.contains('@'))
+                .map(str::to_owned)
+        } else {
+            None
+        };
 
     // Recursively strip sensitive keys from EVERY field of the data source (including sibling
     // objects like `options`, `credentials`, `db`, `http`, `extra`, `config`, `body`, `tables`).
@@ -4241,7 +4239,9 @@ mod tests {
             "VISITOR_CFG_SECRET_99",
         ] {
             assert!(
-                !sanitized.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                !sanitized
+                    .windows(needle.len())
+                    .any(|w| w == needle.as_bytes()),
                 "sanitized DTPJ must not contain secret '{needle}'"
             );
         }
@@ -4252,9 +4252,19 @@ mod tests {
         assert!(dep.guest_password().is_none());
 
         let (_meta, runtimes) = super::extract_dtpj_runtime_json(&sanitized).expect("extract");
-        assert_eq!(runtimes[0]["projectSettings"]["visitorConfig"]["requirePassword"], true);
-        assert_eq!(runtimes[0]["projectSettings"]["visitorConfig"]["watermark"], "SAFE_WM");
-        assert!(runtimes[0]["projectSettings"]["visitorConfig"].get("password").is_none());
+        assert_eq!(
+            runtimes[0]["projectSettings"]["visitorConfig"]["requirePassword"],
+            true
+        );
+        assert_eq!(
+            runtimes[0]["projectSettings"]["visitorConfig"]["watermark"],
+            "SAFE_WM"
+        );
+        assert!(
+            runtimes[0]["projectSettings"]["visitorConfig"]
+                .get("password")
+                .is_none()
+        );
         let ds = &runtimes[0]["dataSources"][0];
         assert_eq!(ds["id"], "src_mysql");
         assert_eq!(ds["refreshSec"], 5);
@@ -4342,14 +4352,20 @@ mod tests {
             "10.0.1.9",
         ] {
             assert!(
-                !sanitized.windows(secret.len()).any(|w| w == secret.as_bytes()),
+                !sanitized
+                    .windows(secret.len())
+                    .any(|w| w == secret.as_bytes()),
                 "public DTPJ leaked secret '{secret}'"
             );
         }
 
         let (_meta, runtimes) = super::extract_dtpj_runtime_json(&sanitized).expect("extract");
         assert_eq!(runtimes[0]["projectSettings"]["requestConcurrency"], 4);
-        assert!(runtimes[0]["projectSettings"].get("connectionHistory").is_none());
+        assert!(
+            runtimes[0]["projectSettings"]
+                .get("connectionHistory")
+                .is_none()
+        );
         let ps_ds = &runtimes[0]["projectSettings"]["dataSources"][0];
         assert_eq!(ps_ds["id"], "ds-mysql-1");
         assert_eq!(ps_ds["_sanitizedForPublic"], true);

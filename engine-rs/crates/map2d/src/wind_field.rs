@@ -542,9 +542,11 @@ impl WindFieldState {
         let hash = h.finish();
         if self.custom_source_hash != Some(hash) {
             self.custom_source_hash = Some(hash);
-            self.custom_grid = trimmed_json
-                .and_then(WindUvGrid::from_json)
-                .or_else(|| has_uv_samples.then(|| WindUvGrid::from_weather_samples(weather_samples)).flatten());
+            self.custom_grid = trimmed_json.and_then(WindUvGrid::from_json).or_else(|| {
+                has_uv_samples
+                    .then(|| WindUvGrid::from_weather_samples(weather_samples))
+                    .flatten()
+            });
         }
         self.custom_grid.as_ref().unwrap_or(&self.default_grid)
     }
@@ -689,7 +691,10 @@ pub fn paint_wind_field(
             let seg_fade = ((i + 1) as f32 / n as f32) * life_fade * base_alpha;
             painter.line_segment(
                 [a, b],
-                Stroke::new(width * (0.55 + 0.55 * (i + 1) as f32 / n as f32), col.gamma_multiply(seg_fade)),
+                Stroke::new(
+                    width * (0.55 + 0.55 * (i + 1) as f32 / n as f32),
+                    col.gamma_multiply(seg_fade),
+                ),
             );
         }
         if let Some(&head_ll) = p.trail.back() {

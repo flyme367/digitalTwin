@@ -49,6 +49,7 @@ egui.workspace = true
 flate2.workspace = true
 lyon_tessellation.workspace = true
 parking_lot.workspace = true
+rustc-hash.workspace = true
 tobj.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

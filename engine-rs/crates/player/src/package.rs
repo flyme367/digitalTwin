@@ -594,7 +594,11 @@ fn extract_layer_binding(cuboid: &Value) -> Option<LayerDataBinding> {
         .to_owned();
 
     let table_id = binding_obj
-        .and_then(|b| b.get("tableId").or_else(|| b.get("tableName")).and_then(Value::as_str))
+        .and_then(|b| {
+            b.get("tableId")
+                .or_else(|| b.get("tableName"))
+                .and_then(Value::as_str)
+        })
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
@@ -739,14 +743,8 @@ pub async fn fetch_remote_published_package_async(
     board_id: Option<&str>,
     guest_password: Option<&str>,
 ) -> Result<RemotePublishedPackage, PackageLoadError> {
-    fetch_remote_published_package_with_roots_async(
-        server_url,
-        slug,
-        board_id,
-        guest_password,
-        &[],
-    )
-    .await
+    fetch_remote_published_package_with_roots_async(server_url, slug, board_id, guest_password, &[])
+        .await
 }
 
 pub(crate) async fn fetch_remote_published_package_with_roots_async(
@@ -888,7 +886,9 @@ struct SimpleHttpResponse {
 
 impl SimpleHttpResponse {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(&name.to_ascii_lowercase()).map(String::as_str)
+        self.headers
+            .get(&name.to_ascii_lowercase())
+            .map(String::as_str)
     }
 }
 
@@ -927,8 +927,10 @@ async fn http_request_bytes(
 
     let mut req_buf = Vec::with_capacity(256 + body.map_or(0, <[u8]>::len));
     req_buf.extend_from_slice(
-        format!("{method} {path_and_query} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\n")
-            .as_bytes(),
+        format!(
+            "{method} {path_and_query} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\n"
+        )
+        .as_bytes(),
     );
     for (k, v) in extra_headers {
         req_buf.extend_from_slice(format!("{k}: {v}\r\n").as_bytes());
@@ -964,10 +966,9 @@ async fn http_request_bytes(
             let server_name = rustls::pki_types::ServerName::try_from(connect_host.clone())
                 .map_err(|err| PackageLoadError::RemoteHttp(format!("invalid TLS host: {err}")))?;
             let connector = tokio_rustls::TlsConnector::from(Arc::new(tls_cfg));
-            let tls_stream = connector
-                .connect(server_name, tcp)
-                .await
-                .map_err(|err| PackageLoadError::RemoteHttp(format!("TLS handshake failed: {err}")))?;
+            let tls_stream = connector.connect(server_name, tcp).await.map_err(|err| {
+                PackageLoadError::RemoteHttp(format!("TLS handshake failed: {err}"))
+            })?;
             exchange_http1(tls_stream, &req_buf, max_body_bytes).await
         } else {
             exchange_http1(tcp, &req_buf, max_body_bytes).await
@@ -1052,10 +1053,9 @@ where
             )));
         }
         while body_buf.len() < expected {
-            let n = stream
-                .read(&mut tmp)
-                .await
-                .map_err(|err| PackageLoadError::RemoteHttp(format!("HTTP body read failed: {err}")))?;
+            let n = stream.read(&mut tmp).await.map_err(|err| {
+                PackageLoadError::RemoteHttp(format!("HTTP body read failed: {err}"))
+            })?;
             if n == 0 {
                 return Err(PackageLoadError::RemoteHttp(format!(
                     "truncated HTTP body: expected {expected} bytes, got {}",

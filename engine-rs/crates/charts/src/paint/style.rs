@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{fmt::Write as _, sync::Arc};
 
 use egui::{
     Align2, Color32, FontId, Galley, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2,
@@ -41,16 +41,28 @@ pub(super) fn inset(rect: Rect, [top, right, bottom, left]: [f32; 4]) -> Rect {
     )
 }
 
-pub(super) fn number(value: f64, precision: usize, pad: bool) -> String {
-    let mut text = if value.abs() >= 1.0e10 {
-        format!("{value:.2e}")
+pub(super) fn push_number(out: &mut String, value: f64, precision: usize, pad: bool) {
+    let start = out.len();
+    if value.abs() >= 1.0e10 {
+        let _ = write!(out, "{value:.2e}");
     } else {
-        format!("{value:.precision$}")
-    };
-    if !pad && text.contains('.') && !text.contains('e') {
-        text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
+        let _ = write!(out, "{value:.precision$}");
     }
-    if text == "-0" { "0".into() } else { text }
+    let written = &out[start..];
+    if !pad && written.contains('.') && !written.contains('e') {
+        let trimmed_len = written.trim_end_matches('0').trim_end_matches('.').len();
+        out.truncate(start + trimmed_len);
+    }
+    if &out[start..] == "-0" {
+        out.truncate(start);
+        out.push('0');
+    }
+}
+
+pub(super) fn number(value: f64, precision: usize, pad: bool) -> String {
+    let mut text = String::with_capacity(24);
+    push_number(&mut text, value, precision, pad);
+    text
 }
 
 pub(super) fn path(

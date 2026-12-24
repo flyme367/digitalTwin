@@ -86,7 +86,10 @@ fn is_allowed_preset_url(url: &Url) -> bool {
 }
 
 #[cfg(test)]
-fn validate_tile_url_with_policy(raw: &str, policy: TileUpstreamPolicy) -> Result<Url, &'static str> {
+fn validate_tile_url_with_policy(
+    raw: &str,
+    policy: TileUpstreamPolicy,
+) -> Result<Url, &'static str> {
     validate_tile_url_with_proxy(raw, policy, None)
 }
 
@@ -233,7 +236,9 @@ fn validate_tile_coords(z: u8, x: u32, y: u32) -> Result<(), StatusCode> {
     if z > MAX_TILE_ZOOM {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let dim = 1u32.checked_shl(u32::from(z)).ok_or(StatusCode::BAD_REQUEST)?;
+    let dim = 1u32
+        .checked_shl(u32::from(z))
+        .ok_or(StatusCode::BAD_REQUEST)?;
     if x >= dim || y >= dim {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -270,7 +275,12 @@ fn detect_tile_content_type(bytes: &[u8], fallback_ct: Option<&str>) -> &'static
         return "image/gif";
     }
     if let Some(ct) = fallback_ct {
-        let lower = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        let lower = ct
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
         match lower.as_str() {
             "image/png" => return "image/png",
             "image/jpeg" | "image/jpg" => return "image/jpeg",
@@ -286,7 +296,12 @@ fn detect_tile_content_type(bytes: &[u8], fallback_ct: Option<&str>) -> &'static
 }
 
 fn is_allowed_tile_content_type(ct: &str) -> bool {
-    let lower = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let lower = ct
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     lower.is_empty()
         || matches!(
             lower.as_str(),
@@ -325,10 +340,20 @@ fn is_valid_tile_payload(bytes: &[u8], content_type: Option<&str>) -> bool {
         return false;
     }
     if let Some(ct) = content_type {
-        let lower = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        let lower = ct
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
         if matches!(
             lower.as_str(),
-            "text/html" | "text/plain" | "application/json" | "text/xml" | "application/xml" | "image/svg+xml"
+            "text/html"
+                | "text/plain"
+                | "application/json"
+                | "text/xml"
+                | "application/xml"
+                | "image/svg+xml"
         ) {
             return false;
         }
@@ -514,8 +539,8 @@ async fn fetch_remote_tile_with_proxy(
             if is_https {
                 let connector = data_proxy::tls_connector()
                     .map_err(|_| "failed to initialize TLS connector")?;
-                let server_name = ServerName::try_from(sni_name)
-                    .map_err(|_| "invalid TLS server name")?;
+                let server_name =
+                    ServerName::try_from(sni_name).map_err(|_| "invalid TLS server name")?;
                 let tls_stream = connector
                     .connect(server_name, tcp)
                     .await
@@ -539,9 +564,7 @@ async fn fetch_remote_tile_with_proxy(
                 .get(header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or("redirect response missing Location header")?;
-            let next_url = current
-                .join(location)
-                .map_err(|_| "invalid redirect URL")?;
+            let next_url = current.join(location).map_err(|_| "invalid redirect URL")?;
             current = validate_tile_url_with_proxy(next_url.as_str(), policy, proxy_cfg)?;
             continue;
         }
@@ -678,7 +701,11 @@ pub(crate) async fn get_tile_proxy(
     };
     let digest = sha256_hex(validated.as_str());
     let shard = &digest[..2];
-    let cache_path = cfg.cache_dir.join("proxy").join(shard).join(format!("{digest}.tile"));
+    let cache_path = cfg
+        .cache_dir
+        .join("proxy")
+        .join(shard)
+        .join(format!("{digest}.tile"));
 
     if let Ok(bytes) = tokio::fs::read(&cache_path).await
         && is_valid_tile_payload(&bytes, None)
@@ -732,7 +759,11 @@ fn json_geo_response(bytes: Vec<u8>, source_tag: &'static str) -> Response {
 fn mercator_to_lon_lat(mx: f64, my: f64) -> [f64; 2] {
     let lon = (mx / WEB_MERCATOR_HALF_CIRCUMFERENCE) * 180.0;
     let lat_rad = (my / WEB_MERCATOR_HALF_CIRCUMFERENCE) * std::f64::consts::PI;
-    let lat = lat_rad.exp().atan().mul_add(2.0, -std::f64::consts::FRAC_PI_2).to_degrees();
+    let lat = lat_rad
+        .exp()
+        .atan()
+        .mul_add(2.0, -std::f64::consts::FRAC_PI_2)
+        .to_degrees();
     [lon.clamp(-180.0, 180.0), lat.clamp(-85.051_129, 85.051_129)]
 }
 
@@ -756,7 +787,8 @@ pub(crate) fn convert_map3d_local_pack_to_geojson(bytes: &[u8]) -> Option<Vec<u8
     let max_lz = local[3].as_f64()?;
     let span_lx = max_lx - min_lx;
     let span_lz = max_lz - min_lz;
-    if !span_lx.is_finite() || !span_lz.is_finite() || span_lx.abs() < 1e-6 || span_lz.abs() < 1e-6 {
+    if !span_lx.is_finite() || !span_lz.is_finite() || span_lx.abs() < 1e-6 || span_lz.abs() < 1e-6
+    {
         return None;
     }
     let min_mx = merc[0].as_f64()?;
@@ -765,10 +797,12 @@ pub(crate) fn convert_map3d_local_pack_to_geojson(bytes: &[u8]) -> Option<Vec<u8
     let max_my = merc[3].as_f64()?;
 
     let map_uv_bounds = obj.get("mapUvBounds").and_then(Value::as_array);
-    let uv_flip_x = map_uv_bounds
-        .is_some_and(|uv| uv.len() >= 4 && uv[0].as_f64().unwrap_or(0.0) > uv[2].as_f64().unwrap_or(0.0));
-    let uv_flip_z = map_uv_bounds
-        .is_some_and(|uv| uv.len() >= 4 && uv[1].as_f64().unwrap_or(0.0) > uv[3].as_f64().unwrap_or(0.0));
+    let uv_flip_x = map_uv_bounds.is_some_and(|uv| {
+        uv.len() >= 4 && uv[0].as_f64().unwrap_or(0.0) > uv[2].as_f64().unwrap_or(0.0)
+    });
+    let uv_flip_z = map_uv_bounds.is_some_and(|uv| {
+        uv.len() >= 4 && uv[1].as_f64().unwrap_or(0.0) > uv[3].as_f64().unwrap_or(0.0)
+    });
 
     let raw_features = obj.get("features")?.as_array()?;
     let mut out_features = Vec::with_capacity(raw_features.len());
@@ -848,7 +882,11 @@ pub(crate) fn convert_map3d_local_pack_to_geojson(bytes: &[u8]) -> Option<Vec<u8
     .ok()
 }
 
-pub(crate) async fn serve_geo_scope(cfg: &Map2dConfig, scope_raw: &str, allow_upstream: bool) -> Response {
+pub(crate) async fn serve_geo_scope(
+    cfg: &Map2dConfig,
+    scope_raw: &str,
+    allow_upstream: bool,
+) -> Response {
     let scope = scope_raw.trim().to_ascii_lowercase();
     let static_rel = match scope.as_str() {
         "china" | "100000" => Some("map2d/geo/china-provinces.geojson"),
@@ -960,8 +998,8 @@ async fn fetch_remote_geojson(
             if is_https {
                 let connector = data_proxy::tls_connector()
                     .map_err(|_| "failed to initialize TLS connector")?;
-                let server_name = ServerName::try_from(sni_name)
-                    .map_err(|_| "invalid TLS server name")?;
+                let server_name =
+                    ServerName::try_from(sni_name).map_err(|_| "invalid TLS server name")?;
                 let tls_stream = connector
                     .connect(server_name, tcp)
                     .await
@@ -984,9 +1022,7 @@ async fn fetch_remote_geojson(
                 .get(header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or("redirect response missing Location header")?;
-            let next_url = current
-                .join(location)
-                .map_err(|_| "invalid redirect URL")?;
+            let next_url = current.join(location).map_err(|_| "invalid redirect URL")?;
             current = validate_tile_url_with_proxy(
                 next_url.as_str(),
                 TileUpstreamPolicy::UserProxy,
@@ -1059,9 +1095,18 @@ mod tests {
 
     #[test]
     fn preset_parsing_and_coord_validation_reject_invalid_inputs() {
-        assert_eq!(Map2dTilePreset::parse("darkblue"), Some(Map2dTilePreset::DarkBlue));
-        assert_eq!(Map2dTilePreset::parse("map-gis-darkblue"), Some(Map2dTilePreset::DarkBlue));
-        assert_eq!(Map2dTilePreset::parse("satellite"), Some(Map2dTilePreset::Satellite));
+        assert_eq!(
+            Map2dTilePreset::parse("darkblue"),
+            Some(Map2dTilePreset::DarkBlue)
+        );
+        assert_eq!(
+            Map2dTilePreset::parse("map-gis-darkblue"),
+            Some(Map2dTilePreset::DarkBlue)
+        );
+        assert_eq!(
+            Map2dTilePreset::parse("satellite"),
+            Some(Map2dTilePreset::Satellite)
+        );
         assert_eq!(Map2dTilePreset::parse("unknown"), None);
 
         assert_eq!(validate_tile_coords(0, 0, 0), Ok(()));
@@ -1105,10 +1150,19 @@ mod tests {
     fn upstream_policy_allows_tun_fake_ip_only_for_trusted_presets() {
         let fake_ip: IpAddr = "198.18.0.70".parse().expect("valid ip");
         let fake_ip_upper: IpAddr = "198.19.255.254".parse().expect("valid ip");
-        assert!(!is_forbidden_tile_ip(fake_ip, TileUpstreamPolicy::TrustedPreset));
-        assert!(!is_forbidden_tile_ip(fake_ip_upper, TileUpstreamPolicy::TrustedPreset));
+        assert!(!is_forbidden_tile_ip(
+            fake_ip,
+            TileUpstreamPolicy::TrustedPreset
+        ));
+        assert!(!is_forbidden_tile_ip(
+            fake_ip_upper,
+            TileUpstreamPolicy::TrustedPreset
+        ));
         assert!(is_forbidden_tile_ip(fake_ip, TileUpstreamPolicy::UserProxy));
-        assert!(is_forbidden_tile_ip(fake_ip_upper, TileUpstreamPolicy::UserProxy));
+        assert!(is_forbidden_tile_ip(
+            fake_ip_upper,
+            TileUpstreamPolicy::UserProxy
+        ));
 
         for forbidden in [
             "127.0.0.1",
@@ -1153,7 +1207,10 @@ mod tests {
 
         assert_eq!(Map2dTilePreset::Satellite.cache_bucket(), "world_satellite");
         assert_eq!(Map2dTilePreset::BlackGold.cache_bucket(), "world_satellite");
-        assert_eq!(Map2dTilePreset::GrassGreen.cache_bucket(), "world_satellite");
+        assert_eq!(
+            Map2dTilePreset::GrassGreen.cache_bucket(),
+            "world_satellite"
+        );
         assert_eq!(Map2dTilePreset::BlueBlack.cache_bucket(), "world_satellite");
         assert_eq!(Map2dTilePreset::Basic.cache_bucket(), "amap_road_zh");
         assert_eq!(Map2dTilePreset::LightBlue.cache_bucket(), "amap_road_zh");
@@ -1233,27 +1290,37 @@ mod tests {
         tokio::fs::create_dir_all(tile_path.parent().expect("parent"))
             .await
             .expect("mkdir");
-        tokio::fs::write(&tile_path, &png_bytes).await.expect("write");
+        tokio::fs::write(&tile_path, &png_bytes)
+            .await
+            .expect("write");
 
         let hit = serve_preset_tile(&cfg, Map2dTilePreset::DarkBlue, 4, 13, 6).await;
         assert_eq!(hit.status(), StatusCode::OK);
         assert_eq!(
-            hit.headers().get("x-map2d-tile-source").and_then(|v| v.to_str().ok()),
+            hit.headers()
+                .get("x-map2d-tile-source")
+                .and_then(|v| v.to_str().ok()),
             Some("cache")
         );
         assert_eq!(
-            hit.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+            hit.headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
             Some("image/png")
         );
         assert_eq!(
-            hit.headers().get("x-map2d-theme").and_then(|v| v.to_str().ok()),
+            hit.headers()
+                .get("x-map2d-theme")
+                .and_then(|v| v.to_str().ok()),
             Some("darkblue")
         );
 
         let miss = serve_preset_tile(&cfg, Map2dTilePreset::DarkBlue, 4, 0, 0).await;
         assert_eq!(miss.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(
-            miss.headers().get("x-map2d-tile-source").and_then(|v| v.to_str().ok()),
+            miss.headers()
+                .get("x-map2d-tile-source")
+                .and_then(|v| v.to_str().ok()),
             Some("offline")
         );
 
@@ -1280,9 +1347,15 @@ mod tests {
             "basemap-labels",
         ] {
             let resp = serve_geo_scope(&cfg, scope, false).await;
-            assert_eq!(resp.status(), StatusCode::OK, "scope {scope} should succeed");
             assert_eq!(
-                resp.headers().get("x-map2d-geo-source").and_then(|v| v.to_str().ok()),
+                resp.status(),
+                StatusCode::OK,
+                "scope {scope} should succeed"
+            );
+            assert_eq!(
+                resp.headers()
+                    .get("x-map2d-geo-source")
+                    .and_then(|v| v.to_str().ok()),
                 Some("local-map2d")
             );
         }
@@ -1290,14 +1363,26 @@ mod tests {
         let zj = serve_geo_scope(&cfg, "330000", false).await;
         assert_eq!(zj.status(), StatusCode::OK);
         assert_eq!(
-            zj.headers().get("x-map2d-geo-source").and_then(|v| v.to_str().ok()),
+            zj.headers()
+                .get("x-map2d-geo-source")
+                .and_then(|v| v.to_str().ok()),
             Some("local-converted")
         );
         let body = zj.into_body().collect().await.expect("body").to_bytes();
         let parsed: Value = serde_json::from_slice(&body).expect("json");
-        assert_eq!(parsed.get("type").and_then(Value::as_str), Some("FeatureCollection"));
-        let feats = parsed.get("features").and_then(Value::as_array).expect("features");
-        assert!(feats.len() >= 10, "Zhejiang should have 11 prefecture cities, got {}", feats.len());
+        assert_eq!(
+            parsed.get("type").and_then(Value::as_str),
+            Some("FeatureCollection")
+        );
+        let feats = parsed
+            .get("features")
+            .and_then(Value::as_array)
+            .expect("features");
+        assert!(
+            feats.len() >= 10,
+            "Zhejiang should have 11 prefecture cities, got {}",
+            feats.len()
+        );
 
         let bad = serve_geo_scope(&cfg, "../etc", false).await;
         assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
@@ -1306,26 +1391,45 @@ mod tests {
     #[test]
     fn payload_validator_rejects_html_json_svg_and_empty_error_bodies() {
         assert!(!is_valid_tile_payload(b"", Some("image/png")));
-        assert!(!is_valid_tile_payload(b"<!DOCTYPE html><html>", Some("image/png")));
-        assert!(!is_valid_tile_payload(b"{\"error\":\"nope\"}", Some("application/json")));
+        assert!(!is_valid_tile_payload(
+            b"<!DOCTYPE html><html>",
+            Some("image/png")
+        ));
+        assert!(!is_valid_tile_payload(
+            b"{\"error\":\"nope\"}",
+            Some("application/json")
+        ));
         assert!(!is_valid_tile_payload(b"{\"error\":\"nope\"}", None));
-        assert!(!is_valid_tile_payload(b"<svg xmlns='http://www.w3.org/2000/svg'/>", None));
+        assert!(!is_valid_tile_payload(
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+            None
+        ));
         assert!(!is_valid_tile_payload(b"not found", Some("text/plain")));
-        assert!(is_valid_tile_payload(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A], Some("image/png")));
+        assert!(is_valid_tile_payload(
+            &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
+            Some("image/png")
+        ));
     }
 
     #[test]
     fn converts_map3d_local_packs_to_accurate_wgs84_city_coordinates() {
         let kits_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kits/map3d/geo");
         let avg_center = |val: &Value, target: &str| -> [f64; 2] {
-            let feats = val.get("features").and_then(Value::as_array).expect("features");
+            let feats = val
+                .get("features")
+                .and_then(Value::as_array)
+                .expect("features");
             let feat = feats
                 .iter()
                 .find(|f| f.pointer("/properties/name").and_then(Value::as_str) == Some(target))
                 .expect("feature present");
             let mut sum = [0.0_f64; 2];
             let mut count = 0usize;
-            for poly in feat.pointer("/geometry/coordinates").and_then(Value::as_array).expect("polys") {
+            for poly in feat
+                .pointer("/geometry/coordinates")
+                .and_then(Value::as_array)
+                .expect("polys")
+            {
                 for ring in poly.as_array().expect("rings") {
                     for pt in ring.as_array().expect("pts") {
                         sum[0] += pt[0].as_f64().expect("lon");
@@ -1403,13 +1507,17 @@ mod tests {
         };
         let blocked_tile = get_tile_proxy(
             Extension(strict_cfg.clone()),
-            Query(TileProxyQuery { url: tile_url.clone() }),
+            Query(TileProxyQuery {
+                url: tile_url.clone(),
+            }),
         )
         .await;
         assert_eq!(blocked_tile.status(), StatusCode::BAD_REQUEST);
         let blocked_geo = get_geo_proxy(
             Extension(strict_cfg.clone()),
-            Query(TileProxyQuery { url: geo_url.clone() }),
+            Query(TileProxyQuery {
+                url: geo_url.clone(),
+            }),
         )
         .await;
         assert_eq!(blocked_geo.status(), StatusCode::BAD_REQUEST);
@@ -1442,13 +1550,17 @@ mod tests {
         };
         let ok_tile = get_tile_proxy(
             Extension(allowlist_cfg.clone()),
-            Query(TileProxyQuery { url: tile_url.clone() }),
+            Query(TileProxyQuery {
+                url: tile_url.clone(),
+            }),
         )
         .await;
         assert_eq!(ok_tile.status(), StatusCode::OK);
         let ok_geo = get_geo_proxy(
             Extension(allowlist_cfg),
-            Query(TileProxyQuery { url: geo_url.clone() }),
+            Query(TileProxyQuery {
+                url: geo_url.clone(),
+            }),
         )
         .await;
         assert_eq!(ok_geo.status(), StatusCode::OK);

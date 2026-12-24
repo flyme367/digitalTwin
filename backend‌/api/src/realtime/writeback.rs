@@ -81,7 +81,11 @@ pub(crate) struct VaultWritebackCache {
 }
 
 impl VaultWritebackCache {
-    pub(crate) fn get(&self, slug: &str, session_revision: &str) -> Option<Arc<Vec<WritebackEndpoint>>> {
+    pub(crate) fn get(
+        &self,
+        slug: &str,
+        session_revision: &str,
+    ) -> Option<Arc<Vec<WritebackEndpoint>>> {
         let now = Instant::now();
         let guard = self.entries.read();
         let entry = guard.get(slug)?;
@@ -407,8 +411,8 @@ fn validate_client_payload(
     if raw.len() > MAX_CLIENT_PAYLOAD_BYTES {
         return Err("writeback payload exceeds 64 KiB limit".to_owned());
     }
-    let parsed: Value =
-        serde_json::from_str(raw).map_err(|err| format!("invalid writeback JSON payload: {err}"))?;
+    let parsed: Value = serde_json::from_str(raw)
+        .map_err(|err| format!("invalid writeback JSON payload: {err}"))?;
     if !allowed_keys.is_empty() {
         let Some(obj) = parsed.as_object() else {
             return Err("writeback payload must be a JSON object".to_owned());
@@ -422,7 +426,12 @@ fn validate_client_payload(
     Ok(parsed)
 }
 
-fn build_ack_summary_json(status: u16, elapsed_ms: u64, body_json: Option<Value>, body_text: Option<String>) -> String {
+fn build_ack_summary_json(
+    status: u16,
+    elapsed_ms: u64,
+    body_json: Option<Value>,
+    body_text: Option<String>,
+) -> String {
     let preview = if let Some(val) = body_json {
         val
     } else if let Some(text) = body_text {
@@ -490,7 +499,8 @@ pub(crate) async fn execute_writeback_action(
         };
     };
 
-    let Some(endpoint) = match_allowlisted_endpoint(&endpoints, source_id, target_id).cloned() else {
+    let Some(endpoint) = match_allowlisted_endpoint(&endpoints, source_id, target_id).cloned()
+    else {
         tracing::warn!(
             slug = %slug,
             revision = %revision,
@@ -652,7 +662,16 @@ mod tests {
         assert!(match_allowlisted_endpoint(&eps, Some("scada_1"), None).is_some());
         assert!(match_allowlisted_endpoint(&eps, None, Some("unknown_target")).is_none());
 
-        assert!(validate_client_payload(Some(r#"{"open":true,"setpoint":42}"#), &valve.allowed_keys).is_ok());
-        assert!(validate_client_payload(Some(r#"{"url":"http://169.254.169.254/"}"#), &valve.allowed_keys).is_err());
+        assert!(
+            validate_client_payload(Some(r#"{"open":true,"setpoint":42}"#), &valve.allowed_keys)
+                .is_ok()
+        );
+        assert!(
+            validate_client_payload(
+                Some(r#"{"url":"http://169.254.169.254/"}"#),
+                &valve.allowed_keys
+            )
+            .is_err()
+        );
     }
 }

@@ -8,11 +8,11 @@ import {
   type Row,
   type StateAutoSwitchConfig,
 } from "@/lib/dataEngine"
-import {
-  DEFAULT_EDITOR_STATES,
-  type BoardSettings,
-  type EditableLayer,
-  type EditorStateItem,
+import { DEFAULT_EDITOR_STATES } from "@/lib/boardRuntimeDefaults"
+import type {
+  BoardSettings,
+  EditableLayer,
+  EditorStateItem,
 } from "@/lib/editorTypes"
 import type { KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 

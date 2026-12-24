@@ -1,8 +1,10 @@
+use std::{borrow::Cow, fmt::Write as _};
+
 use egui::{Align2, FontId, Pos2, Rect, Shape, Stroke, pos2};
 
 use crate::{AxisLabelPos, AxisValueFormat, ChartLayout, LineStyle, XAxisPosition};
 
-use super::{Scale, View, short, style};
+use super::{Scale, View, short_cow, style};
 
 pub(super) struct Axes {
     pub bounds: Rect,
@@ -269,6 +271,7 @@ impl Axes {
         let space = (view.chart.style.x_label_size * 3.4 * view.scale).max(1.0);
         let capacity = (self.bounds.width() / space).max(2.0) as usize;
         let stride = rows.len().div_ceil(capacity - 1).max(1);
+        let mut tick_buf = String::with_capacity(24);
         for (i, value) in edges.into_iter().enumerate() {
             let position = egui::lerp(
                 self.bounds.left()..=self.bounds.right(),
@@ -278,13 +281,13 @@ impl Axes {
                 self.grid(view, position, true);
             }
             if i % stride == 0 || i == rows.len() {
-                let text = format_x_number(view, value, 0);
-                let text = if text.len() > 12 {
-                    format!("{value:.3e}")
-                } else {
-                    text
-                };
-                self.x_mark(view, position, &text);
+                tick_buf.clear();
+                push_x_number(&mut tick_buf, view, value, 0);
+                if tick_buf.len() > 12 {
+                    tick_buf.clear();
+                    let _ = write!(tick_buf, "{value:.3e}");
+                }
+                self.x_mark(view, position, &tick_buf);
             }
         }
         true
@@ -360,6 +363,7 @@ impl Axes {
         } else {
             ticks(self.scale, left_interval, s.axis_round_y)
         };
+        let mut tick_buf = String::with_capacity(24);
         for value in left_ticks {
             let unit = y_log_base.map_or_else(
                 || self.scale.unit(value),
@@ -375,28 +379,28 @@ impl Axes {
                 .y_decimals
                 .or_else(|| (raw_values && !ext.y_pad_zeros).then_some(0))
                 .or_else(|| ext.y_pad_zeros.then_some(2));
-            let value = formatted_axis_number(
+            tick_buf.clear();
+            push_formatted_axis_number(
+                &mut tick_buf,
                 display_value,
                 format,
                 decimals,
                 view.chart.dual_axis().is_some() || s.stream_gradient_demo,
                 s.y_decimals.is_some() || ext.y_pad_zeros,
             );
-            let value = if s.stream_gradient_demo {
-                group_axis_digits(value)
-            } else {
-                value
-            };
+            if s.stream_gradient_demo {
+                group_axis_digits_in_place(&mut tick_buf);
+            }
             if self.horizontal {
                 if s.grid_x {
                     self.grid(view, position, true);
                 }
-                self.x_mark(view, position, &value);
+                self.x_mark(view, position, &tick_buf);
             } else {
                 if s.grid_y {
                     self.grid(view, position, false);
                 }
-                self.side_mark(view, position, &value, false, false);
+                self.side_mark(view, position, &tick_buf, false, false);
             }
         }
         // Y 轴单位标题（如山海鲸「（辆）」），复用 bar_panel_title 字段传递（仅非气泡柱状图）。
@@ -418,7 +422,7 @@ impl Axes {
             view.painter.text(
                 pos2(unit_x, unit_y),
                 Align2::RIGHT_BOTTOM,
-                super::short(&s.bar_panel_title, 24),
+                super::short_cow(&s.bar_panel_title, 24),
                 style::label_font(&view.painter, font_size, s.label_font),
                 unit_color,
             );
@@ -480,7 +484,7 @@ impl Axes {
                 view.painter.text(
                     pos,
                     align,
-                    super::short(name, 24),
+                    super::short_cow(name, 24),
                     FontId::proportional((view.font * 0.9).max(9.0)),
                     stroke_color,
                 );
@@ -531,19 +535,16 @@ impl Axes {
                 let decimals = s
                     .right_decimals
                     .or_else(|| ext.right_pad_zeros.then_some(2));
-                self.side_mark(
-                    view,
-                    ry,
-                    &formatted_axis_number(
-                        display_value,
-                        s.format_right,
-                        decimals,
-                        view.chart.dual_axis().is_some(),
-                        (s.right_decimals.is_some() && !rain) || ext.right_pad_zeros,
-                    ),
-                    true,
-                    false,
+                tick_buf.clear();
+                push_formatted_axis_number(
+                    &mut tick_buf,
+                    display_value,
+                    s.format_right,
+                    decimals,
+                    view.chart.dual_axis().is_some(),
+                    (s.right_decimals.is_some() && !rain) || ext.right_pad_zeros,
                 );
+                self.side_mark(view, ry, &tick_buf, true, false);
             }
         }
         if s.show_x && !ext.x_axis_name.is_empty() {
@@ -1075,23 +1076,30 @@ pub(super) fn ticks(scale: Scale, interval: Option<f64>, round: bool) -> Vec<f64
         .collect()
 }
 
-fn format_axis_overflow(text: &str, max_chars: usize, overflow: u8) -> String {
+fn format_axis_overflow(text: &str, max_chars: usize, overflow: u8) -> Cow<'_, str> {
     match overflow {
-        1 => short(text, max_chars.saturating_mul(2).max(1)),
+        1 => short_cow(text, max_chars.saturating_mul(2).max(1)),
         2 => {
-            if max_chars <= 1 || text.chars().count() <= max_chars {
-                text.to_owned()
-            } else {
-                let mut out: String = text.chars().take(max_chars - 1).collect();
+            if max_chars <= 1 || text.len() <= max_chars {
+                Cow::Borrowed(text)
+            } else if let Some((byte_idx, _)) = text.char_indices().nth(max_chars) {
+                let cut = text[..byte_idx]
+                    .char_indices()
+                    .next_back()
+                    .map_or(byte_idx, |(i, _)| i);
+                let mut out = String::with_capacity(cut + '…'.len_utf8());
+                out.push_str(&text[..cut]);
                 out.push('…');
-                out
+                Cow::Owned(out)
+            } else {
+                Cow::Borrowed(text)
             }
         }
-        _ => short(text, max_chars),
+        _ => short_cow(text, max_chars),
     }
 }
 
-pub(super) fn format_x_number(view: &View<'_>, value: f64, default_precision: usize) -> String {
+fn push_x_number(out: &mut String, view: &View<'_>, value: f64, default_precision: usize) {
     let ext = view.chart.style.ext();
     let scaled = if ext.x_value_scale.is_finite() && ext.x_value_scale > 0.0 {
         value * ext.x_value_scale
@@ -1103,7 +1111,13 @@ pub(super) fn format_x_number(view: &View<'_>, value: f64, default_precision: us
     } else {
         default_precision
     };
-    style::number(scaled, precision, ext.x_pad_zeros)
+    style::push_number(out, scaled, precision, ext.x_pad_zeros);
+}
+
+pub(super) fn format_x_number(view: &View<'_>, value: f64, default_precision: usize) -> String {
+    let mut out = String::with_capacity(24);
+    push_x_number(&mut out, view, value, default_precision);
+    out
 }
 
 fn log_ticks(scale: Scale, base: f64) -> Vec<f64> {
@@ -1126,6 +1140,25 @@ fn log_unit(scale: Scale, value: f64, base: f64) -> f32 {
     ((value.max(1.0e-6).log(base) - lo_exp) / span).clamp(0.0, 1.0) as f32
 }
 
+fn push_formatted_axis_number(
+    out: &mut String,
+    value: f64,
+    format: AxisValueFormat,
+    decimals: Option<usize>,
+    percent_as_fraction: bool,
+    pad_zeros: bool,
+) {
+    let value = if percent_as_fraction && format == AxisValueFormat::Percent {
+        value * 100.0
+    } else {
+        value
+    };
+    style::push_number(out, value, decimals.unwrap_or(4), pad_zeros);
+    if format == AxisValueFormat::Percent {
+        out.push('%');
+    }
+}
+
 pub(super) fn formatted_axis_number(
     value: f64,
     format: AxisValueFormat,
@@ -1133,35 +1166,40 @@ pub(super) fn formatted_axis_number(
     percent_as_fraction: bool,
     pad_zeros: bool,
 ) -> String {
-    let value = if percent_as_fraction && format == AxisValueFormat::Percent {
-        value * 100.0
-    } else {
-        value
-    };
-    let mut value = style::number(value, decimals.unwrap_or(4), pad_zeros);
-    if format == AxisValueFormat::Percent {
-        value.push('%');
-    }
-    value
+    let mut out = String::with_capacity(24);
+    push_formatted_axis_number(
+        &mut out,
+        value,
+        format,
+        decimals,
+        percent_as_fraction,
+        pad_zeros,
+    );
+    out
 }
 
-pub(super) fn group_axis_digits(label: String) -> String {
-    let unsigned = label.trim_start_matches('-');
+pub(super) fn group_axis_digits_in_place(label: &mut String) {
+    let prefix = usize::from(label.starts_with('-'));
+    let unsigned = &label[prefix..];
     let digits = unsigned.bytes().take_while(u8::is_ascii_digit).count();
     if digits <= 3 || unsigned.contains('e') {
-        return label;
+        return;
     }
-    let prefix = label.len() - unsigned.len();
-    let mut grouped = String::with_capacity(label.len() + (digits - 1) / 3);
-    grouped.push_str(&label[..prefix]);
-    for (index, digit) in unsigned[..digits].chars().enumerate() {
-        if index != 0 && (digits - index).is_multiple_of(3) {
-            grouped.push(',');
+    let commas = (digits - 1) / 3;
+    label.reserve(commas);
+    let mut rem = digits - 3;
+    loop {
+        label.insert(prefix + rem, ',');
+        if rem <= 3 {
+            break;
         }
-        grouped.push(digit);
+        rem -= 3;
     }
-    grouped.push_str(&unsigned[digits..]);
-    grouped
+}
+
+pub(super) fn group_axis_digits(mut label: String) -> String {
+    group_axis_digits_in_place(&mut label);
+    label
 }
 
 #[cfg(test)]
@@ -1239,4 +1277,28 @@ fn rain_axes_choose_reference_steps_from_the_data() {
         true,
     );
     assert_eq!(changed.max, 12.0);
+}
+
+#[cfg(test)]
+#[test]
+fn group_axis_digits_in_place_reuses_capacity_across_formats() {
+    let mut buf = String::with_capacity(32);
+    let ptr = buf.as_ptr();
+    let cap = buf.capacity();
+    for (raw, expected) in [
+        ("0", "0"),
+        ("-999", "-999"),
+        ("1000", "1,000"),
+        ("999999", "999,999"),
+        ("1000000", "1,000,000"),
+        ("-1234567.89%", "-1,234,567.89%"),
+        ("1.23e10", "1.23e10"),
+    ] {
+        buf.clear();
+        buf.push_str(raw);
+        group_axis_digits_in_place(&mut buf);
+        assert_eq!(buf, expected);
+        assert_eq!(buf.as_ptr(), ptr);
+        assert_eq!(buf.capacity(), cap);
+    }
 }

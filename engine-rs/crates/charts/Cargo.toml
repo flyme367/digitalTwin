@@ -16,6 +16,7 @@ webgl2 = ["bevy/webgl2"]
 digitaltwin-protocol.workspace = true
 egui.workspace = true
 flatbuffers = "=25.12.19"
+rustc-hash.workspace = true
 
 [target.wasm32-unknown-unknown.dependencies]
 bevy = { workspace = true, features = ["std", "async_executor", "bevy_asset", "bevy_mesh", "bevy_camera", "bevy_core_pipeline", "bevy_winit"] }

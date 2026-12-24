@@ -1,9 +1,12 @@
 //! Shared Bevy surface state, 2D drag/resize/marquee controller, and 3D orbit/raycast interaction machine.
 
-use std::collections::{BTreeMap, HashMap as StdHashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
+use rustc_hash::FxHashMap;
+
+use crate::key_ref::{OptStrPairRef, StrPairRef};
 use bevy::{
-    platform::collections::{HashMap, HashSet},
+    platform::collections::{HashMap, HashSet, hash_map::EntryRef},
     prelude::{EulerRot, Mat4, Quat, Vec3},
 };
 use digitaltwin_charts::Chart;
@@ -367,17 +370,17 @@ pub struct TwinSurfaceState {
     /// Active Shanhaibi document.
     pub doc: CanvasDocument,
     /// Decoded `DTCH` charts keyed by layer ID.
-    pub charts: StdHashMap<String, Chart>,
+    pub charts: FxHashMap<String, Chart>,
     /// Decoded `DTCT` controls keyed by layer ID.
-    pub controls: StdHashMap<String, Control>,
+    pub controls: FxHashMap<String, Control>,
     /// Decoded `DTMD` media snapshots keyed by layer ID.
-    pub media: StdHashMap<String, Media>,
+    pub media: FxHashMap<String, Media>,
     /// Decoded `DTKT` kit snapshots keyed by layer ID.
-    pub kits: StdHashMap<String, KitVisual>,
+    pub kits: FxHashMap<String, KitVisual>,
     /// Live media runtime pushes keyed by layer ID.
-    pub media_runtimes: StdHashMap<String, MediaRuntime>,
+    pub media_runtimes: FxHashMap<String, MediaRuntime>,
     /// Per-layer media view state (image animation replay tracking).
-    pub media_views: StdHashMap<String, digitaltwin_media::paint::MediaViewState>,
+    pub media_views: FxHashMap<String, digitaltwin_media::paint::MediaViewState>,
     /// Shared pure-Rust 2D GIS & outline map runtime.
     #[cfg(feature = "map2d")]
     pub map2d: digitaltwin_map2d::Map2dRuntime,
@@ -386,7 +389,7 @@ pub struct TwinSurfaceState {
     /// Newly arrived RGBA images queued for `egui::Context::load_texture`.
     pub pending_images: HashMap<String, (u32, u32, Vec<u8>)>,
     /// Active egui texture IDs and dimensions (`EguiUserTextures` shared or managed).
-    pub textures: StdHashMap<String, (TextureId, [f32; 2])>,
+    pub textures: FxHashMap<String, (TextureId, [f32; 2])>,
     /// Managed `egui::TextureHandle` instances kept alive for translucent/builtin textures.
     pub owned_egui_textures: HashMap<String, TextureHandle>,
     /// Retained pixel sources for `Managed` egui textures so the secondary WebGPU foreboard
@@ -397,7 +400,7 @@ pub struct TwinSurfaceState {
     /// while WebGPU foreground backdrop blur is active (cleared when blur deactivates).
     pub fore_owned_egui_textures: HashMap<String, TextureHandle>,
     /// Persistent chart interaction state keyed by layer ID.
-    pub chart_interactions: StdHashMap<String, digitaltwin_charts::paint::ChartInteraction>,
+    pub chart_interactions: FxHashMap<String, digitaltwin_charts::paint::ChartInteraction>,
     /// Current editor overlays (hover, snap guides, marquee, HUD).
     pub overlay: EditorOverlayState,
     /// Latest pointer coordinates in logical viewport pixels.
@@ -541,8 +544,9 @@ pub struct TwinSurfaceState {
     runtime_node_states: HashMap<(String, String), String>,
     tween_active_until_ms: f64,
     live_node_patch_seq: u64,
-    live_node_patches: HashMap<(Option<String>, String), LiveNodePatchRecord>,
-    live_patch_order: Vec<(u64, Option<String>, String)>,
+    live_node_patch_records: Vec<LiveNodePatchRecord>,
+    live_node_patch_index: HashMap<(Option<String>, String), usize>,
+    live_patch_order: Vec<(u64, usize)>,
     twin_node_index_cache: Option<(usize, usize, HashMap<String, usize>)>,
     camera_stepped_this_tick: bool,
     pending_look_delta: [f32; 2],
@@ -556,6 +560,8 @@ pub struct TwinSurfaceState {
     last_emitted_viewport: Option<(f32, f32, f32, f32, f32, bool)>,
     pending_scene_wheel_commit_sec: Option<f32>,
     pending_embedded_wheel_commit: Option<(String, f32)>,
+    /// Reusable formatting scratch buffer for per-frame 3D overlay `scope_key` strings.
+    pub(crate) overlay_scope_key_buf: String,
 }
 
 /// Maximum recommended 3D draw calls before emitting `DrawCallsExceeded`.
@@ -635,6 +641,9 @@ pub struct FrameTelemetryInput {
     pub light3d_active: bool,
     /// Optional runtime PrePass active override from `PrepassRuntimeState`.
     pub prepass_active_override: Option<bool>,
+    /// True when the host is intentionally throttling frame rate (idle `Reactive` or hidden tab),
+    /// suppressing false-positive `LowFps` warnings.
+    pub idle_throttled: bool,
 }
 
 /// Classifies a Bevy `RenderAdapterInfo` into a GPU tier label and software-rasterizer flag.
@@ -770,8 +779,8 @@ impl TwinSurfaceState {
     #[must_use]
     pub fn new(
         doc: CanvasDocument,
-        charts: StdHashMap<String, Chart>,
-        controls: StdHashMap<String, Control>,
+        charts: FxHashMap<String, Chart>,
+        controls: FxHashMap<String, Control>,
         now_ms: f64,
     ) -> Self {
         let viewport_size = [1280.0, 720.0];
@@ -814,19 +823,19 @@ impl TwinSurfaceState {
             doc: active_doc,
             charts,
             controls,
-            media: StdHashMap::new(),
-            kits: StdHashMap::new(),
-            media_runtimes: StdHashMap::new(),
-            media_views: StdHashMap::new(),
+            media: FxHashMap::default(),
+            kits: FxHashMap::default(),
+            media_runtimes: FxHashMap::default(),
+            media_views: FxHashMap::default(),
             #[cfg(feature = "map2d")]
             map2d: digitaltwin_map2d::Map2dRuntime::new(),
             map2d_editing_layer_id: None,
             pending_images: HashMap::new(),
-            textures: StdHashMap::new(),
+            textures: FxHashMap::default(),
             owned_egui_textures: HashMap::new(),
             managed_egui_sources: HashMap::new(),
             fore_owned_egui_textures: HashMap::new(),
-            chart_interactions: StdHashMap::new(),
+            chart_interactions: FxHashMap::default(),
             overlay: EditorOverlayState::default(),
             pointer_pos: None,
             chart_hit_synced_pos: None,
@@ -900,7 +909,8 @@ impl TwinSurfaceState {
             runtime_node_states: HashMap::new(),
             tween_active_until_ms: 0.0,
             live_node_patch_seq: 0,
-            live_node_patches: HashMap::new(),
+            live_node_patch_records: Vec::new(),
+            live_node_patch_index: HashMap::new(),
             live_patch_order: Vec::new(),
             twin_node_index_cache: None,
             camera_stepped_this_tick: false,
@@ -915,6 +925,7 @@ impl TwinSurfaceState {
             last_emitted_viewport: None,
             pending_scene_wheel_commit_sec: None,
             pending_embedded_wheel_commit: None,
+            overlay_scope_key_buf: String::with_capacity(64),
         }
     }
 
@@ -922,10 +933,10 @@ impl TwinSurfaceState {
     pub fn update_document(
         &mut self,
         mut doc: CanvasDocument,
-        charts: StdHashMap<String, Chart>,
-        controls: StdHashMap<String, Control>,
-        media: StdHashMap<String, Media>,
-        kits: StdHashMap<String, KitVisual>,
+        charts: FxHashMap<String, Chart>,
+        controls: FxHashMap<String, Control>,
+        media: FxHashMap<String, Media>,
+        kits: FxHashMap<String, KitVisual>,
     ) {
         let board_switched = doc.mode != self.doc.mode
             || doc.active_board.id != self.doc.active_board.id
@@ -1144,7 +1155,8 @@ impl TwinSurfaceState {
                 let _ = self.switch_node_state(&slot_k, &node_k, &st);
             }
         }
-        self.live_node_patches.clear();
+        self.live_node_patch_records.clear();
+        self.live_node_patch_index.clear();
         self.live_patch_order.clear();
         self.twin_node_index_cache = None;
         self.chart_hit_synced_pos = None;
@@ -1167,36 +1179,31 @@ impl TwinSurfaceState {
         last_seq: u64,
         expected_twin_id: Option<&str>,
     ) -> Vec<&LiveNodePatchRecord> {
-        if self.live_node_patch_seq <= last_seq || self.live_node_patches.is_empty() {
+        if self.live_node_patch_seq <= last_seq || self.live_node_patch_records.is_empty() {
             return Vec::new();
         }
         let mut out: Vec<&LiveNodePatchRecord> = Vec::new();
-        let expected_layer = expected_twin_id.map(str::to_owned);
         if self
             .live_patch_order
             .first()
-            .is_some_and(|(s, _, _)| *s > last_seq + 1)
-            && self.live_patch_order.len() < self.live_node_patches.len()
+            .is_some_and(|(s, _)| *s > last_seq + 1)
+            && self.live_patch_order.len() < self.live_node_patch_records.len()
         {
-            for rec in self.live_node_patches.values() {
-                if rec.seq > last_seq && rec.embedded_layer_id == expected_layer {
+            for rec in &self.live_node_patch_records {
+                if rec.seq > last_seq && rec.embedded_layer_id.as_deref() == expected_twin_id {
                     out.push(rec);
                 }
             }
             out.sort_unstable_by_key(|rec| rec.seq);
             return out;
         }
-        for (seq, layer_id, node_id) in self.live_patch_order.iter().rev() {
-            if *seq <= last_seq {
+        for &(seq, idx) in self.live_patch_order.iter().rev() {
+            if seq <= last_seq {
                 break;
             }
-            if *layer_id != expected_layer {
-                continue;
-            }
-            if let Some(rec) = self
-                .live_node_patches
-                .get(&(expected_layer.clone(), node_id.clone()))
-                && rec.seq == *seq
+            if let Some(rec) = self.live_node_patch_records.get(idx)
+                && rec.seq == seq
+                && rec.embedded_layer_id.as_deref() == expected_twin_id
             {
                 out.push(rec);
             }
@@ -1221,7 +1228,8 @@ impl TwinSurfaceState {
             doc,
             twin_node_index_cache,
             live_node_patch_seq,
-            live_node_patches,
+            live_node_patch_records,
+            live_node_patch_index,
             live_patch_order,
             scene_revision,
             dirty_draw,
@@ -1370,36 +1378,54 @@ impl TwinSurfaceState {
 
             *live_node_patch_seq = live_node_patch_seq.wrapping_add(1);
             let seq = *live_node_patch_seq;
-            let patch_key = (embedded_layer_id.clone(), node.id.clone());
-            let prev = live_node_patches.get(&patch_key);
-            let prev_tf_seq = prev.map_or(0, |r| r.transform_seq);
-            let prev_vis_seq = prev.map_or(0, |r| r.visible_seq);
-            let rec = LiveNodePatchRecord {
-                seq,
-                transform_seq: if tf_changed { seq } else { prev_tf_seq },
-                visible_seq: if vis_changed { seq } else { prev_vis_seq },
-                embedded_layer_id: embedded_layer_id.clone(),
-                patch: NodeLivePatch {
-                    node_id: node.id.clone(),
-                    flags: applied_flags,
-                    position: node.position,
-                    rotation_deg: node.rotation_deg,
-                    scale: node.scale,
-                    visible: node.visible,
-                    opacity: node.opacity,
-                },
+            let key_ref = OptStrPairRef(embedded_layer_id.as_deref(), node.id.as_str());
+            let rec_idx = if let Some(&idx) = live_node_patch_index.get(&key_ref) {
+                let rec = &mut live_node_patch_records[idx];
+                rec.seq = seq;
+                if tf_changed {
+                    rec.transform_seq = seq;
+                }
+                if vis_changed {
+                    rec.visible_seq = seq;
+                }
+                rec.patch.flags = applied_flags;
+                rec.patch.position = node.position;
+                rec.patch.rotation_deg = node.rotation_deg;
+                rec.patch.scale = node.scale;
+                rec.patch.visible = node.visible;
+                rec.patch.opacity = node.opacity;
+                idx
+            } else {
+                let idx = live_node_patch_records.len();
+                live_node_patch_records.push(LiveNodePatchRecord {
+                    seq,
+                    transform_seq: if tf_changed { seq } else { 0 },
+                    visible_seq: if vis_changed { seq } else { 0 },
+                    embedded_layer_id: embedded_layer_id.clone(),
+                    patch: NodeLivePatch {
+                        node_id: node.id.clone(),
+                        flags: applied_flags,
+                        position: node.position,
+                        rotation_deg: node.rotation_deg,
+                        scale: node.scale,
+                        visible: node.visible,
+                        opacity: node.opacity,
+                    },
+                });
+                live_node_patch_index.insert((embedded_layer_id.clone(), node.id.clone()), idx);
+                idx
             };
-            live_node_patches.insert(patch_key, rec);
-            live_patch_order.push((seq, embedded_layer_id.clone(), node.id.clone()));
-            let compact_threshold = live_node_patches.len().saturating_mul(2).max(512);
+            live_patch_order.push((seq, rec_idx));
+            let compact_threshold = live_node_patch_records.len().saturating_mul(2).max(512);
             if live_patch_order.len() > compact_threshold {
                 live_patch_order.clear();
                 live_patch_order.extend(
-                    live_node_patches
+                    live_node_patch_records
                         .iter()
-                        .map(|((lid, nid), r)| (r.seq, lid.clone(), nid.clone())),
+                        .enumerate()
+                        .map(|(idx, r)| (r.seq, idx)),
                 );
-                live_patch_order.sort_unstable_by_key(|(s, _, _)| *s);
+                live_patch_order.sort_unstable_by_key(|(s, _)| *s);
             }
         }
 
@@ -2248,9 +2274,9 @@ impl TwinSurfaceState {
     pub fn trigger_transition(
         &mut self,
         prev_board: BoardLayerStack,
-        prev_charts: StdHashMap<String, Chart>,
-        prev_controls: StdHashMap<String, Control>,
-        prev_kits: StdHashMap<String, KitVisual>,
+        prev_charts: FxHashMap<String, Chart>,
+        prev_controls: FxHashMap<String, Control>,
+        prev_kits: FxHashMap<String, KitVisual>,
         animation: CarouselAnimation,
         duration_sec: f32,
     ) {
@@ -2303,32 +2329,56 @@ impl TwinSurfaceState {
     }
 
     /// Updates the active 3D transform gizmo tool mode (`Orbit`, `Translate`, `Rotate`, `Scale`).
-    pub fn set_gizmo_mode(&mut self, mode: GizmoMode) {
+    /// Returns `true` when the mode changed.
+    pub fn set_gizmo_mode(&mut self, mode: GizmoMode) -> bool {
         if self.gizmo_mode != mode {
             self.gizmo_mode = mode;
             self.hovered_gizmo = None;
             self.dirty_draw = true;
+            return true;
         }
+        false
     }
 
     /// Updates the active 3D transform gizmo coordinate frame (`Global` or `Local`).
-    pub fn set_gizmo_space(&mut self, space: GizmoSpace) {
+    /// Returns `true` when the coordinate space changed.
+    pub fn set_gizmo_space(&mut self, space: GizmoSpace) -> bool {
         if self.gizmo_space != space {
             self.gizmo_space = space;
             self.dirty_draw = true;
+            return true;
         }
+        false
     }
 
     /// Toggles 3D gizmo transform snapping.
-    pub fn set_gizmo_snap(&mut self, enabled: bool) {
+    /// Returns `true` when the snap setting changed.
+    pub fn set_gizmo_snap(&mut self, enabled: bool) -> bool {
         if self.gizmo_snap != enabled {
             self.gizmo_snap = enabled;
             self.dirty_draw = true;
+            return true;
         }
+        false
     }
 
     /// Updates 2D board smart guide visibility and custom ruler guide positions (board design px).
-    pub fn set_2d_guides(&mut self, visible: bool, vertical: &[f32], horizontal: &[f32]) {
+    /// Returns `true` when guide visibility or any finite guide coordinate changed.
+    pub fn set_2d_guides(&mut self, visible: bool, vertical: &[f32], horizontal: &[f32]) -> bool {
+        let changed = self.guides_visible != visible
+            || !self
+                .custom_guides_v
+                .iter()
+                .copied()
+                .eq(vertical.iter().copied().filter(|v| v.is_finite()))
+            || !self
+                .custom_guides_h
+                .iter()
+                .copied()
+                .eq(horizontal.iter().copied().filter(|v| v.is_finite()));
+        if !changed {
+            return false;
+        }
         self.guides_visible = visible;
         self.custom_guides_v.clear();
         self.custom_guides_v
@@ -2341,6 +2391,7 @@ impl TwinSurfaceState {
             self.overlay.snap_distance_lines.clear();
         }
         self.dirty_draw = true;
+        true
     }
 
     /// Computes the combined world-space `(min, max)` AABB for `target_node_id` and all of its
@@ -3110,15 +3161,12 @@ impl TwinSurfaceState {
         ) {
             return true;
         }
-        if twin.sky.clouds.enabled
-            || twin.sky.birds.enabled
-            || !matches!(
-                twin.sky.weather.weather_type,
-                digitaltwin_scene::TwinWeatherKind::None
-            )
-            || twin.sky.weather.rain_intensity > 0.001
-            || twin.sky.weather.snow_intensity > 0.001
-        {
+        let active_precip = match twin.sky.weather.weather_type {
+            digitaltwin_scene::TwinWeatherKind::None => false,
+            digitaltwin_scene::TwinWeatherKind::Rain => twin.sky.weather.rain_intensity > 0.001,
+            digitaltwin_scene::TwinWeatherKind::Snow => twin.sky.weather.snow_intensity > 0.001,
+        };
+        if twin.sky.clouds.enabled || twin.sky.birds.enabled || active_precip {
             return true;
         }
         if twin.cameras.iter().any(|cam| cam.auto_rotate.enabled) {
@@ -3267,7 +3315,7 @@ impl TwinSurfaceState {
                 "存在超限贴图尺寸 ({max_texture_px}px > {TELEMETRY_MAX_TEXTURE_PX}px)，建议使用 <= 1024px 贴图"
             ));
         }
-        if fps > 0.0 && fps < TELEMETRY_MIN_FPS {
+        if !input.idle_throttled && fps > 0.0 && fps < TELEMETRY_MIN_FPS {
             warning_codes.push(TelemetryWarningCode::LowFps);
             warnings.push(format!(
                 "实时帧率偏低 ({fps:.1} FPS < {TELEMETRY_MIN_FPS:.0} FPS)"
@@ -4347,7 +4395,10 @@ impl TwinSurfaceState {
                     self.runtime_hovered_layer = hit;
                 }
             }
-            if is_runtime_3d_with_foreboard && (had_press || self.runtime_hovered_layer.is_some()) && self.gesture.is_none() {
+            if is_runtime_3d_with_foreboard
+                && (had_press || self.runtime_hovered_layer.is_some())
+                && self.gesture.is_none()
+            {
                 return;
             }
         }
@@ -4489,7 +4540,8 @@ impl TwinSurfaceState {
                         if self.editing_map2d_contains(&edit_id, x, y, transform) {
                             self.dirty_draw = true;
                         }
-                    } else if let Some(bar_id) = self.hit_test_whaletwin_drag_bar(x, y, &transform) {
+                    } else if let Some(bar_id) = self.hit_test_whaletwin_drag_bar(x, y, &transform)
+                    {
                         self.overlay.hovered_drag_bar_id = Some(bar_id.clone());
                         self.overlay.hovered_id = Some(bar_id);
                     } else {
@@ -5492,9 +5544,7 @@ impl TwinSurfaceState {
         match gesture {
             Gesture::PanCanvas { .. } => {}
             Gesture::Map2dPan {
-                layer_id,
-                dragged,
-                ..
+                layer_id, dragged, ..
             } => {
                 if !dragged {
                     self.pointer_pos = Some([x, y]);
@@ -5917,12 +5967,10 @@ impl TwinSurfaceState {
                             }
                             OrbitClickAction::SelectV2 { id, toggle } => {
                                 let prev_selected = self.doc.selected_ids.clone();
-                                let scene_exclusive = self
-                                    .doc
-                                    .active_board
-                                    .twin_scene_doc
-                                    .as_ref()
-                                    .is_some_and(|d| d.scene_settings.child_selection_exclusive);
+                                let scene_exclusive =
+                                    self.doc.active_board.twin_scene_doc.as_ref().is_some_and(
+                                        |d| d.scene_settings.child_selection_exclusive,
+                                    );
                                 if toggle && !scene_exclusive {
                                     if let Some(pos) =
                                         self.doc.selected_ids.iter().position(|cur| cur == &id)
@@ -6455,7 +6503,8 @@ impl TwinSurfaceState {
             && !ctrl
         {
             let zoom_delta = (-f64::from(dy) * 0.003).clamp(-1.5, 1.5);
-            self.map2d.zoom_layer(&edit_id, zoom_delta, Some(pos2(x, y)));
+            self.map2d
+                .zoom_layer(&edit_id, zoom_delta, Some(pos2(x, y)));
             self.dirty_draw = true;
             return;
         }
@@ -6631,7 +6680,9 @@ impl TwinSurfaceState {
             let pt = pos2(x, y);
             if let Some(action) = hud_layout.hit_test(pt) {
                 match action {
-                    Hud3DAction::SetMode(mode) => self.set_gizmo_mode(mode),
+                    Hud3DAction::SetMode(mode) => {
+                        self.set_gizmo_mode(mode);
+                    }
                     Hud3DAction::ToggleSpace => {
                         let next = match self.gizmo_space {
                             GizmoSpace::Global => GizmoSpace::Local,
@@ -6639,7 +6690,9 @@ impl TwinSurfaceState {
                         };
                         self.set_gizmo_space(next);
                     }
-                    Hud3DAction::ToggleSnap => self.set_gizmo_snap(!self.gizmo_snap),
+                    Hud3DAction::ToggleSnap => {
+                        self.set_gizmo_snap(!self.gizmo_snap);
+                    }
                     Hud3DAction::FrameSelected => self.frame_selected(),
                     Hud3DAction::ResetTransform => self.reset_selected_transform(),
                     Hud3DAction::SetCameraView(preset) => self.set_camera_view(preset),
@@ -8515,6 +8568,9 @@ impl TwinSurfaceState {
         node_id: &str,
         item_key: Option<&str>,
     ) -> bool {
+        if self.dismissed_popups.is_empty() {
+            return false;
+        }
         let key = Self::popup_dismiss_key(scope_key, node_id, item_key);
         self.dismissed_popups.contains(&key)
     }
@@ -8572,10 +8628,10 @@ impl TwinSurfaceState {
     /// Synchronizes live animated node & `camera-path` poses into active [`CameraSolverState`]s.
     pub fn sync_live_animation_poses(
         &mut self,
-        node_poses: StdHashMap<String, ([f32; 3], f32)>,
-        camera_poses: HashMap<String, ([f32; 3], [f32; 3])>,
+        node_poses: FxHashMap<String, ([f32; 3], f32)>,
+        camera_poses: FxHashMap<String, ([f32; 3], [f32; 3])>,
     ) {
-        let cam_map: StdHashMap<String, CameraPose> = camera_poses
+        let cam_map: FxHashMap<String, CameraPose> = camera_poses
             .into_iter()
             .map(|(k, (position, target))| (k, CameraPose { position, target }))
             .collect();
@@ -11206,10 +11262,19 @@ impl TwinSurfaceState {
             for (nid, resolved_state, target, transition_sec) in applied {
                 if resolved_state == "default" {
                     self.runtime_node_states
-                        .remove(&(slot_key.clone(), nid.clone()));
+                        .remove(&StrPairRef(&slot_key, &nid));
                 } else {
-                    self.runtime_node_states
-                        .insert((slot_key.clone(), nid.clone()), resolved_state);
+                    match self
+                        .runtime_node_states
+                        .entry_ref(&StrPairRef(&slot_key, &nid))
+                    {
+                        EntryRef::Occupied(mut occ) => {
+                            occ.insert(resolved_state);
+                        }
+                        EntryRef::Vacant(vac) => {
+                            vac.insert(resolved_state);
+                        }
+                    }
                 }
                 if all_transform_only_tween {
                     max_duration_sec = max_duration_sec.max(transition_sec);
@@ -11909,10 +11974,10 @@ impl TwinSurfaceState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use digitaltwin_scene::{
         ActiveRole, BoardSettings, CameraPose, WidgetCategory, WidgetConfig, WidgetStyle,
     };
+    use rustc_hash::FxHashMap;
 
     fn sample_doc(view: SceneView) -> CanvasDocument {
         CanvasDocument {
@@ -11994,13 +12059,17 @@ mod tests {
         // A non-pizza option may use NaN as a sentinel and must not force a rebuild.
         pizza.style.reference_values.push(f64::NAN);
         let charts = |chart: Chart| {
-            HashMap::from([
+            FxHashMap::from_iter([
                 ("pizza".to_owned(), chart),
                 ("other".to_owned(), Chart::default()),
             ])
         };
-        let mut state =
-            TwinSurfaceState::new(doc.clone(), charts(pizza.clone()), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(
+            doc.clone(),
+            charts(pizza.clone()),
+            FxHashMap::default(),
+            0.0,
+        );
         state.chart_interactions.entry("pizza".into()).or_default();
         state.chart_interactions.entry("other".into()).or_default();
         state.chart_hit_synced_pos = Some([12.0, 20.0]);
@@ -12021,9 +12090,9 @@ mod tests {
         state.update_document(
             doc.clone(),
             charts(pizza.clone()),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert!(
             state.chart_interactions.contains_key("pizza"),
@@ -12034,9 +12103,9 @@ mod tests {
         state.update_document(
             doc.clone(),
             charts(changed.clone()),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert!(
             !state.chart_interactions.contains_key("pizza"),
@@ -12050,17 +12119,17 @@ mod tests {
         other_board.active_board.layers.clear();
         state.update_document(
             other_board,
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         state.update_document(
             doc,
             charts(changed),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert!(
             !state.chart_interactions.contains_key("pizza"),
@@ -12090,11 +12159,11 @@ mod tests {
                 ticks: vec![],
             }
         };
-        let charts = |opacity| HashMap::from([("sankey".to_owned(), sankey(opacity))]);
+        let charts = |opacity| FxHashMap::from_iter([("sankey".to_owned(), sankey(opacity))]);
         let mut state = TwinSurfaceState::new(
             sample_doc(SceneView::Board),
             charts(0.6),
-            HashMap::new(),
+            FxHashMap::default(),
             0.0,
         );
         let interaction = state.chart_interactions.entry("sankey".into()).or_default();
@@ -12105,9 +12174,9 @@ mod tests {
         state.update_document(
             sample_doc(SceneView::Board),
             charts(0.6),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         let interaction = state.chart_interactions.get_mut("sankey").unwrap();
         assert_eq!(
@@ -12117,9 +12186,9 @@ mod tests {
         state.update_document(
             sample_doc(SceneView::Board),
             charts(0.61),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         let interaction = state.chart_interactions.entry("sankey".into()).or_default();
         assert_eq!(
@@ -12136,7 +12205,7 @@ mod tests {
             let mut style = Style::default();
             style.animate = false;
             style.river_top = top;
-            HashMap::from([(
+            FxHashMap::from_iter([(
                 "river".to_owned(),
                 Chart {
                     layout: ChartLayout::Stream,
@@ -12155,7 +12224,7 @@ mod tests {
         let mut state = TwinSurfaceState::new(
             sample_doc(SceneView::Board),
             charts(10.0),
-            HashMap::new(),
+            FxHashMap::default(),
             0.0,
         );
         let interaction = state.chart_interactions.entry("river".into()).or_default();
@@ -12166,9 +12235,9 @@ mod tests {
         state.update_document(
             sample_doc(SceneView::Board),
             charts(10.0),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         let interaction = state.chart_interactions.get_mut("river").unwrap();
         assert_eq!(
@@ -12178,9 +12247,9 @@ mod tests {
         state.update_document(
             sample_doc(SceneView::Board),
             charts(11.0),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         let interaction = state.chart_interactions.entry("river".into()).or_default();
         assert_eq!(
@@ -12193,8 +12262,8 @@ mod tests {
     fn skips_locked_layer_and_commits_2d_drag() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Board),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12219,7 +12288,8 @@ mod tests {
         fore.layers[0].id = "foreground".into();
         fore.layers[0].locked = true;
         doc.foreboard = Some(fore);
-        let mut surface = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut surface =
+            TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         surface.sync_viewport_size(1280.0, 720.0);
         surface.pointer_move(640.0, 360.0, false, false);
         surface.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -12259,8 +12329,8 @@ mod tests {
     fn raycast_picks_3d_layer_and_orbits_camera() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12281,8 +12351,8 @@ mod tests {
     fn orbit_drag_on_mesh_preserves_selection_while_click_selects_and_alt_drag_never_selects() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12358,8 +12428,8 @@ mod tests {
     fn gizmo_axis_translate_moves_only_along_dragged_axis() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12389,8 +12459,8 @@ mod tests {
     fn gizmo_rotate_ring_commits_rotation_deg() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12423,8 +12493,8 @@ mod tests {
     fn bevy_egui_hud_clicks_switch_modes_and_camera_views() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12458,8 +12528,8 @@ mod tests {
     fn orbit_click_on_model_keeps_selection_and_scale_gizmo_resizes() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -12542,10 +12612,10 @@ mod tests {
             style,
             ticks: Vec::new(),
         };
-        let mut charts = HashMap::new();
+        let mut charts = FxHashMap::default();
         charts.insert("pie-1".to_owned(), chart);
 
-        let mut s = TwinSurfaceState::new(doc, charts, HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, charts, FxHashMap::default(), 0.0);
         s.sync_viewport_size(400.0, 300.0);
 
         // Same-frame tap on right half (SliceA, data_index=0) with NO intermediate draw().
@@ -12635,8 +12705,8 @@ mod tests {
     fn updates_and_preserves_kit_snapshots_across_transitions() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Board),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let kit = KitVisual::default();
@@ -12647,19 +12717,19 @@ mod tests {
         let next_doc = sample_doc(SceneView::Board);
         s.update_document(
             next_doc,
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert!(s.kits.is_empty());
 
-        let mut prev_kits = HashMap::new();
+        let mut prev_kits = FxHashMap::default();
         prev_kits.insert("prev-kit".to_owned(), kit);
         s.trigger_transition(
             sample_doc(SceneView::Board).active_board,
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             prev_kits,
             CarouselAnimation::Fade,
             0.5,
@@ -12728,7 +12798,7 @@ mod tests {
                 true,
             ),
         ];
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 1000.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         // Single click on leaf (150+100=250, 150+30=180 in 1920x1080 -> 166.7, 120 in 1280x720) selects ONLY ["root"].
@@ -12781,7 +12851,8 @@ mod tests {
                 true,
             ),
         ];
-        let mut surface = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        let mut surface =
+            TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 1000.0);
         surface.sync_viewport_size(1280.0, 720.0);
         let (x, y) = (250.0 * 1280.0 / 1920.0, 180.0 * 720.0 / 1080.0);
         let child_center = surface.doc.active_board.layers[1].center;
@@ -12822,7 +12893,7 @@ mod tests {
                 false,
             ),
         ];
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 1000.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 1000.0);
         s.sync_viewport_size(1280.0, 720.0);
         let scale = 1280.0 / 1920.0;
         let lx = 250.0 * scale;
@@ -12896,7 +12967,7 @@ mod tests {
                 false,
             ),
         ];
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let scale = 1280.0 / 1920.0;
         s.pointer_down(200.0 * scale, 150.0 * scale, 0, false, false, false);
@@ -12947,7 +13018,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let input = FrameTelemetryInput {
             fps_override: Some(22.5),
             draw_calls: 1_250,
@@ -12958,6 +13029,7 @@ mod tests {
             software_rasterizer: true,
             light3d_active: false,
             prepass_active_override: None,
+            idle_throttled: false,
         };
         s.step_frame_with_telemetry(600.0, input);
 
@@ -13100,7 +13172,7 @@ mod tests {
         doc.mode = RenderMode::Editor;
         doc.zoom = ZoomMode::Percent(70.0);
         doc.pan_offset = [15.0, -12.0];
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.sync_viewport_size(1280.0, 720.0);
         let (_, _, rect) = find_embedded_twin(
             &state.doc,
@@ -13134,7 +13206,7 @@ mod tests {
     #[test]
     fn billboard_hit_is_local_to_its_viewport_and_respects_click_through() {
         let doc = embedded_board_doc(false, true);
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.marker_billboards = Some(MarkerBillboards {
             layer_id: "slot".into(),
             viewport: Rect::from_min_size(pos2(280.0, 180.0), vec2(400.0, 200.0)),
@@ -13167,7 +13239,7 @@ mod tests {
     #[test]
     fn visible_marker_label_blocks_the_object_behind_it() {
         let doc = embedded_board_doc(false, true);
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let (_, _, rect) = find_embedded_twin(
             &s.doc,
@@ -13201,7 +13273,7 @@ mod tests {
         let mut doc = embedded_board_doc(false, true);
         doc.zoom = ZoomMode::Percent(80.0);
         doc.pan_offset = [40.0, -20.0];
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         let initial_board_cam = s.doc.active_board.camera;
@@ -13320,7 +13392,12 @@ mod tests {
             }],
             twin_scene_doc: None,
         });
-        let mut s_occ = TwinSurfaceState::new(doc_occluded, HashMap::new(), HashMap::new(), 0.0);
+        let mut s_occ = TwinSurfaceState::new(
+            doc_occluded,
+            FxHashMap::default(),
+            FxHashMap::default(),
+            0.0,
+        );
         s_occ.sync_viewport_size(1280.0, 720.0);
         let occ_cam_before = s_occ
             .doc
@@ -13350,8 +13427,8 @@ mod tests {
         // 3. mouse_through == true skips runtime hit & blocks embedded 3D orbit, while Editor still picks it
         let mut s_pass = TwinSurfaceState::new(
             embedded_board_doc(true, true),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s_pass.sync_viewport_size(1280.0, 720.0);
@@ -13401,8 +13478,8 @@ mod tests {
     fn key_binary_camera_and_cesium_bridge_methods_update_state_and_emit_events() {
         let mut s = TwinSurfaceState::new(
             embedded_board_doc(false, true),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -13518,7 +13595,7 @@ mod tests {
         let twin_layer = doc.active_board.layers[0].clone();
         let initial_center = twin_layer.center;
         let initial_size = twin_layer.size;
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         s.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -13592,7 +13669,8 @@ mod tests {
             .active_board
             .layers
             .insert(insert_idx, under_layer);
-        let mut s_stacked = TwinSurfaceState::new(doc_stacked, HashMap::new(), HashMap::new(), 0.0);
+        let mut s_stacked =
+            TwinSurfaceState::new(doc_stacked, FxHashMap::default(), FxHashMap::default(), 0.0);
         s_stacked.sync_viewport_size(1280.0, 720.0);
         let under_before = s_stacked
             .doc
@@ -13644,7 +13722,7 @@ mod tests {
         twin.scene_settings.light3d.mode = TwinLight3dMode::On;
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         assert!(s.active_twin_settings().is_some());
         assert!(s.active_light3d_state(false));
         let hud = s.hud_3d_state().expect("3d editor hud");
@@ -13667,7 +13745,8 @@ mod tests {
         {
             inner.twin_scene_doc = Some(emb_twin);
         }
-        let mut s_emb = TwinSurfaceState::new(emb_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s_emb =
+            TwinSurfaceState::new(emb_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s_emb.sync_viewport_size(1280.0, 720.0);
         assert!(s_emb.active_twin_settings().is_some());
         assert!(!s_emb.active_light3d_state(false));
@@ -13719,7 +13798,7 @@ mod tests {
         ];
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         let proj = s.active_projection_params([1280.0, 720.0]);
@@ -13775,17 +13854,18 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc.clone(), HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(doc.clone(), FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         assert_eq!(s.doc.active_board.camera, preset_pose);
 
         // Second update_document with unchanged doc must preserve initial_preset_id pose.
         s.update_document(
             doc.clone(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert_eq!(s.doc.active_board.camera, preset_pose);
 
@@ -13799,10 +13879,10 @@ mod tests {
 
         s.update_document(
             doc,
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert_eq!(s.doc.active_board.camera, navigated_pose);
     }
@@ -13833,7 +13913,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         assert_eq!(s.doc.active_board.camera, initial_fps_pose);
 
@@ -13908,7 +13988,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.fly_to_camera_preset("cam-arc", "preset-1", Some(0.4))
             .expect("fly_to_camera_preset");
@@ -13972,7 +14052,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let rev_before = s.scene_revision;
 
         // Before bounds sync, ray at x=10, z=10 misses the default 1x1x1 placeholder at origin.
@@ -14048,7 +14128,7 @@ mod tests {
             ..KitVisual::default()
         };
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.kits.insert("kit-scene3d".to_owned(), initial_kit);
         s.hydrate_kits_and_embedded_solvers(true);
         let hydrated = s.doc.active_board.layers[0]
@@ -14072,7 +14152,7 @@ mod tests {
     fn pointer_leave_in_scene_view_clears_hover_and_emits_leave_with_monomer_id() {
         let mut doc = sample_doc(SceneView::Scene);
         doc.mode = RenderMode::Preview;
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.scene_hovered_node_id = Some("tiles-1".into());
         s.scene_hovered_monomer_id = Some("mono-1".into());
 
@@ -14165,7 +14245,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut bounds = super::HashMap::new();
         bounds.insert(
             "tiles-geo".into(),
@@ -14251,7 +14331,7 @@ mod tests {
         // 1. Standalone SceneView::Scene
         let mut doc = sample_doc(SceneView::Scene);
         doc.active_board.twin_scene_doc = Some(twin_scene.clone());
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.viewport_size = [1280.0, 720.0];
 
         state.select_marker("", "m1").expect("select m1");
@@ -14339,7 +14419,8 @@ mod tests {
             })),
             node_ext: None,
         });
-        let mut emb_state = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut emb_state =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         emb_state.viewport_size = [1280.0, 720.0];
 
         emb_state
@@ -14527,7 +14608,8 @@ mod tests {
         // Standalone SceneView::Scene picking also skips animation helper and unbounded TransformGroup.
         let mut scene_doc = sample_doc(SceneView::Scene);
         scene_doc.active_board.twin_scene_doc = Some(twin_doc);
-        let mut s = TwinSurfaceState::new(scene_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(scene_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_node_world_bounds(bounds);
         let scene_hit = s
             .pick_3d_v2_node([0.0, 5.0, 0.0], [0.0, -1.0, 0.0])
@@ -14658,7 +14740,8 @@ mod tests {
             twin_scene: Some(Box::new(emb_board)),
             node_ext: None,
         });
-        let mut s = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.sync_node_world_bounds(bounds);
         s.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -14705,7 +14788,8 @@ mod tests {
             })),
             node_ext: None,
         });
-        let mut s = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         // EmbeddedPan3D pointer_move sets dirty_draw = true and updates camera pose without bumping scene_revision.
@@ -14747,7 +14831,8 @@ mod tests {
         // 2. Pan3D in SceneView::Scene Preview
         let mut scene_doc = sample_doc(SceneView::Scene);
         scene_doc.mode = RenderMode::Preview;
-        let mut ss = TwinSurfaceState::new(scene_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut ss =
+            TwinSurfaceState::new(scene_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         ss.sync_viewport_size(1280.0, 720.0);
         ss.scene_selected_node_id = Some("floor-1".into());
         ss.scene_selected_monomer_id = Some("mono-1".into());
@@ -14811,7 +14896,7 @@ mod tests {
             node_ext: Some(Box::new(ext)),
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.dirty_draw = false;
         let rev0 = s.scene_revision;
 
@@ -14896,7 +14981,8 @@ mod tests {
             })),
             node_ext: None,
         });
-        let mut s = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         let rev0 = s.scene_revision;
@@ -14966,7 +15052,8 @@ mod tests {
             node_ext: None,
         });
 
-        let mut s = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let mut bounds = super::HashMap::new();
         bounds.insert(
@@ -15056,7 +15143,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let mut bounds = super::HashMap::new();
         bounds.insert(
@@ -15205,7 +15292,7 @@ mod tests {
         twin.scene_settings.main_camera_id = Some("cam-arc".into());
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.dirty_draw = false;
 
@@ -15242,7 +15329,7 @@ mod tests {
         twin.nodes.push(prim);
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.switch_node_state("", "box-1", "state-1")
             .expect("switch to state-1");
         let n1 = &s
@@ -15340,7 +15427,8 @@ mod tests {
             node_ext: None,
         });
 
-        let mut emb_state = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut emb_state =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         emb_state.sync_viewport_size(1440.0, 900.0);
 
         // `resolve_marker_target` resolves node ID `"marker-b1"` when `items` is empty.
@@ -15393,7 +15481,8 @@ mod tests {
         let mut scene_doc = sample_doc(SceneView::Scene);
         scene_doc.mode = RenderMode::Published;
         scene_doc.active_board.twin_scene_doc = Some(twin_scene);
-        let mut scene_state = TwinSurfaceState::new(scene_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut scene_state =
+            TwinSurfaceState::new(scene_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         scene_state.sync_viewport_size(1280.0, 720.0);
         scene_state.clicked_this_frame = false;
         scene_state.pointer_down(640.0, 360.0, 0, false, false, false);
@@ -15463,7 +15552,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let mut bounds = super::HashMap::new();
         bounds.insert(
@@ -15555,7 +15644,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         // 1. Clicking on the 1000x1000 ground must NOT select it when selectable == false.
@@ -15605,7 +15694,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.doc.selected_ids = vec!["unlocked".into()];
         s.set_gizmo_mode(GizmoMode::Rotate);
@@ -15671,7 +15760,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_node_world_bounds(super::HashMap::from([
             (
                 "g1-a".to_owned(),
@@ -15728,7 +15817,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         assert!(s.focus_marker_view("", "box-1", 0.8).is_ok());
         let tr = s
             .camera_solver
@@ -15794,7 +15883,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_node_world_bounds(super::HashMap::from([
             (
                 "map-root".to_owned(),
@@ -15925,7 +16014,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let cx = 640.0;
         let cy = 360.0;
         assert_eq!(s.pick_3d_node_at(cx, cy, false), None);
@@ -15997,7 +16086,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let cx = 640.0;
         let cy = 360.0;
@@ -16044,7 +16133,7 @@ mod tests {
         doc.active_board
             .layers
             .retain(|l| l.id == "whaletwin-layer");
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
 
@@ -16165,7 +16254,7 @@ mod tests {
             twin_scene: None,
             node_ext: None,
         });
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
 
@@ -16269,8 +16358,8 @@ mod tests {
     fn translate_mode_embedded_green_y_arc_rotates_and_commits_yaw() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -16453,8 +16542,8 @@ mod tests {
     fn map3d_editor_click_selects_region_group_then_drills_into_leaf_mesh_and_centers_gizmo() {
         let mut s = TwinSurfaceState::new(
             build_two_region_map3d_doc(RenderMode::Editor),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -16542,8 +16631,8 @@ mod tests {
     fn map3d_gizmo_translate_respects_ancestor_scale_and_reset_restores_centroid() {
         let mut s = TwinSurfaceState::new(
             build_two_region_map3d_doc(RenderMode::Editor),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         s.sync_viewport_size(1280.0, 720.0);
@@ -16606,7 +16695,7 @@ mod tests {
                 }
             }
         }
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let cam = s.doc.active_board.camera;
         let proj = s.active_projection_params(s.viewport_size);
@@ -16676,7 +16765,7 @@ mod tests {
                 TwinPropValue::Str("#00ffff".into()),
             );
         }
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         s.switch_node_state("", "grp-urumqi", "lifted")
             .expect("switch to lifted state");
@@ -16778,7 +16867,8 @@ mod tests {
             twin_scene: Some(Box::new(inner.active_board)),
             node_ext: None,
         }];
-        let mut s = TwinSurfaceState::new(board_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         assert!(s.apply_embedded_v2_node_selection("whale-map-1", "grp-urumqi"));
         assert_eq!(
@@ -16893,7 +16983,12 @@ mod tests {
             board_doc
         };
 
-        let mut s = TwinSurfaceState::new(build_board_doc(), HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(
+            build_board_doc(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            0.0,
+        );
         let rev0 = s.scene_revision;
 
         // 1. Toggle container `door-main-0` cascades to `door-main-0-l` & `door-main-0-r` without scene rebuild.
@@ -16930,10 +17025,10 @@ mod tests {
         // 4. Same-board 2D HUD `update_document` preserves all open door states!
         s.update_document(
             build_board_doc(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         let emb = s
             .find_embedded_board("whaletwin-main")
@@ -16978,7 +17073,7 @@ mod tests {
             twin_scene: None,
             node_ext: None,
         });
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
         let top_vp = transform.board_rect_to_viewport(Rect2D::new(700.0, 350.0, 400.0, 200.0));
@@ -17067,7 +17162,8 @@ mod tests {
             layers: vec![back_whale],
             twin_scene_doc: None,
         });
-        let mut s_back = TwinSurfaceState::new(back_doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s_back =
+            TwinSurfaceState::new(back_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s_back.sync_viewport_size(1280.0, 720.0);
         let back_cam0 = s_back
             .find_embedded_board("whaletwin-layer")
@@ -17097,7 +17193,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let initial_ow = s.active_projection_params([1280.0, 720.0]).ortho_width;
         assert!((initial_ow - 24.0).abs() < 1e-4);
@@ -17160,7 +17256,7 @@ mod tests {
         doc.active_board.layers = vec![tank];
         doc.selected_ids = vec!["tank-left".into()];
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         let model_center = Vec3::new(-9.0, 2.0, 5.0);
@@ -17219,7 +17315,7 @@ mod tests {
         });
         doc.selected_ids = vec!["v2-robot".into()];
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
 
         s.frame_selected();
@@ -17331,7 +17427,7 @@ mod tests {
             ..digitaltwin_scene::TwinSceneDocument::default()
         });
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.node_world_bounds.insert(
             "node-lamp-piece".into(),
@@ -17431,7 +17527,8 @@ mod tests {
             doc
         };
 
-        let mut s = TwinSurfaceState::new(build_doc(), HashMap::new(), HashMap::new(), 0.0);
+        let mut s =
+            TwinSurfaceState::new(build_doc(), FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.set_gizmo_mode(GizmoMode::Translate);
 
@@ -17454,10 +17551,10 @@ mod tests {
         // Simulate React re-rendering on LayerTransformPreview and pushing the pre-drag doc at Y=0.
         s.update_document(
             build_doc(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         assert!(
             (s.doc.active_board.layers[0].center[1] - dragged_y).abs() < 1e-4,
@@ -17548,7 +17645,7 @@ mod tests {
         });
         doc.selected_ids = vec!["layer-lamp-focus".into()];
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.node_world_bounds.insert(
             "node-lamp-focus".into(),
@@ -17622,7 +17719,7 @@ mod tests {
         });
         doc.selected_ids = vec!["box-drag".into()];
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.node_world_bounds.insert(
             "box-drag".into(),
@@ -17848,7 +17945,7 @@ mod tests {
         editor_doc.mode = RenderMode::Editor;
         editor_doc.active_board = base_board.clone();
         let mut editor_state =
-            TwinSurfaceState::new(editor_doc, HashMap::new(), HashMap::new(), 0.0);
+            TwinSurfaceState::new(editor_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         editor_state.sync_viewport_size(1920.0, 1080.0);
         let transform = compute_artboard_viewport(
             editor_state.viewport_size,
@@ -17874,7 +17971,7 @@ mod tests {
         preview_doc.mode = RenderMode::Preview;
         preview_doc.active_board = base_board;
         let mut preview_state =
-            TwinSurfaceState::new(preview_doc, HashMap::new(), HashMap::new(), 0.0);
+            TwinSurfaceState::new(preview_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         preview_state.sync_viewport_size(1920.0, 1080.0);
         let p_transform = compute_artboard_viewport(
             preview_state.viewport_size,
@@ -17952,7 +18049,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.set_gizmo_mode(GizmoMode::Scale);
 
@@ -18028,7 +18125,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         s.set_gizmo_mode(GizmoMode::Translate);
 
@@ -18118,7 +18215,7 @@ mod tests {
             position: [0.0, 25.0, 50.0],
             target: [0.0, 25.0, 0.0],
         };
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(800.0, 600.0);
 
         // 4x4 grid spanning [-20, 20] with a 35m peak at center
@@ -18161,7 +18258,7 @@ mod tests {
     #[test]
     fn steep_cliff_surface_point_normal_bias_prevents_penetration() {
         let doc = sample_doc(SceneView::Scene);
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         // 4-segment 16m x 16m grid (4m cell width):
         // Column 0..=1: plateau at y = 32m
@@ -18239,8 +18336,8 @@ mod tests {
     fn should_emit_telemetry_gates_500ms_window_and_updates_fps_every_frame() {
         let mut s = TwinSurfaceState::new(
             sample_doc(SceneView::Scene),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
 
@@ -18313,7 +18410,7 @@ mod tests {
         {
             twin_doc.sky.allow_pick = false;
         }
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let (_, _, sub_rect) = find_embedded_twin(
             &s.doc,
@@ -18368,7 +18465,8 @@ mod tests {
         let mut twin_doc = digitaltwin_scene::TwinSceneDocument::default();
         twin_doc.sky.allow_pick = true;
         standalone.active_board.twin_scene_doc = Some(twin_doc);
-        let mut s2 = TwinSurfaceState::new(standalone, HashMap::new(), HashMap::new(), 0.0);
+        let mut s2 =
+            TwinSurfaceState::new(standalone, FxHashMap::default(), FxHashMap::default(), 0.0);
         s2.sync_viewport_size(800.0, 600.0);
         s2.pointer_move(400.0, 40.0, false, false);
         assert_eq!(s2.scene_hovered_node_id.as_deref(), Some("__sky__"));
@@ -18422,7 +18520,7 @@ mod tests {
                     });
             }
         }
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let mut cam2d = bevy::prelude::Camera::default();
         let mut egui_ctx = bevy_egui::EguiContext::default();
@@ -18655,7 +18753,7 @@ mod tests {
         twin_doc.scene_settings.main_camera_id = Some("cam-main".to_owned());
         doc.active_board.twin_scene_doc = Some(twin_doc);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(800.0, 600.0);
 
         // Sync coarse world bounds (including 100m AO volume and 35m-tall terrain basin AABB).
@@ -18800,13 +18898,20 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
 
         // 1. Move drag on 2D board populates red guides, distance lines, X:...,Y:... HUD & hud_rect.
         let vp_rect = transform.board_rect_to_viewport(Rect2D::new(200.0, 150.0, 300.0, 200.0));
-        s.pointer_down(vp_rect.center_x(), vp_rect.center_y(), 0, false, false, false);
+        s.pointer_down(
+            vp_rect.center_x(),
+            vp_rect.center_y(),
+            0,
+            false,
+            false,
+            false,
+        );
         s.pointer_move(
             vp_rect.center_x() + 20.0,
             vp_rect.center_y() + 10.0,
@@ -18835,11 +18940,7 @@ mod tests {
         assert!(s.overlay.hud_rect.is_some());
 
         // 2. Pointer up clears guides, distance lines, HUD text, and hud_rect.
-        s.pointer_up(
-            vp_rect.center_x() + 20.0,
-            vp_rect.center_y() + 10.0,
-            true,
-        );
+        s.pointer_up(vp_rect.center_x() + 20.0, vp_rect.center_y() + 10.0, true);
         assert!(s.overlay.snap_guides.is_empty());
         assert!(s.overlay.snap_distance_lines.is_empty());
         assert!(s.overlay.hud_text.is_none());
@@ -18848,13 +18949,15 @@ mod tests {
         // 3. Resize drag emits W:...,H:... HUD and guides for active resize edge.
         let after_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
         let after_vp = transform.board_rect_to_viewport(after_rect);
-        s.pointer_down(after_vp.right(), after_vp.center_y(), 0, false, false, false);
-        s.pointer_move(
-            after_vp.right() + 30.0,
+        s.pointer_down(
+            after_vp.right(),
             after_vp.center_y(),
+            0,
+            false,
             false,
             false,
         );
+        s.pointer_move(after_vp.right() + 30.0, after_vp.center_y(), false, false);
         assert!(
             s.overlay
                 .snap_guides
@@ -18880,7 +18983,14 @@ mod tests {
         let target_x = (snap_target_rect.x + 15.0).round();
         s.set_2d_guides(true, &[target_x], &[]);
         let snap_vp = transform.board_rect_to_viewport(snap_target_rect);
-        s.pointer_down(snap_vp.center_x(), snap_vp.center_y(), 0, false, false, false);
+        s.pointer_down(
+            snap_vp.center_x(),
+            snap_vp.center_y(),
+            0,
+            false,
+            false,
+            false,
+        );
         s.pointer_move(
             snap_vp.center_x() + 13.0 * transform.scale_x,
             snap_vp.center_y(),
@@ -18947,7 +19057,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
         // Place a horizontal custom guide 3px below orig_rect.y (inside snap threshold) to verify
@@ -19024,7 +19134,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.sync_viewport_size(1280.0, 720.0);
         let transform = s.recompute_transform(false);
         let vp = transform.board_rect_to_viewport(orig_rect);
@@ -19055,9 +19165,15 @@ mod tests {
         s.pointer_down(vp.center_x(), vp.center_y(), 0, false, false, false);
         s.pointer_move(vp.center_x() + 50.0, vp.center_y() + 20.0, false, false);
         s.pointer_up(vp.center_x() + 50.0, vp.center_y() + 20.0, true);
-        assert!(!s.clicked_this_frame, "dragging outline map must not fire drill click");
+        assert!(
+            !s.clicked_this_frame,
+            "dragging outline map must not fire drill click"
+        );
         let moved_rect = layer_rect_on_board(&s.doc.active_board.layers[0], 1920.0, 1080.0);
-        assert!(moved_rect.x > orig_rect.x + 10.0, "dragging outline map must move widget");
+        assert!(
+            moved_rect.x > orig_rect.x + 10.0,
+            "dragging outline map must move widget"
+        );
     }
 
     #[test]
@@ -19136,7 +19252,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         s.media.insert(
             "bot-car".into(),
             Media {
@@ -19187,10 +19303,20 @@ mod tests {
         let mut doc = sample_doc(SceneView::Scene);
         doc.mode = RenderMode::Preview;
 
-        let (btn_center, btn_size) =
-            board_rect_to_world(Rect2D::new(100.0, 100.0, 220.0, 80.0), 0.0, 1.0, 1920.0, 1080.0);
-        let (img_center, img_size) =
-            board_rect_to_world(Rect2D::new(500.0, 100.0, 240.0, 160.0), 0.0, 1.0, 1920.0, 1080.0);
+        let (btn_center, btn_size) = board_rect_to_world(
+            Rect2D::new(100.0, 100.0, 220.0, 80.0),
+            0.0,
+            1.0,
+            1920.0,
+            1080.0,
+        );
+        let (img_center, img_size) = board_rect_to_world(
+            Rect2D::new(500.0, 100.0, 240.0, 160.0),
+            0.0,
+            1.0,
+            1920.0,
+            1080.0,
+        );
 
         let fore_btn = LayerNode {
             id: "fore-nav-btn".into(),
@@ -19239,7 +19365,8 @@ mod tests {
             twin_scene_doc: None,
         });
 
-        let mut surface = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut surface =
+            TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         surface.media.insert(
             "fore-zoom-img".into(),
             Media {
@@ -19259,7 +19386,10 @@ mod tests {
         // 2) Clean click emits layer-click without initiating 3D camera orbit.
         surface.pointer_move(200.0, 140.0, false, false);
         surface.pointer_down(200.0, 140.0, 0, false, false, false);
-        assert!(surface.gesture.is_none(), "foreboard click must not start 3D orbit drag");
+        assert!(
+            surface.gesture.is_none(),
+            "foreboard click must not start 3D orbit drag"
+        );
         surface.pointer_up(200.0, 140.0, true);
 
         // 3) Drag >6px cancels runtime_press so no extra layer-click fires on pointer_up.
@@ -19335,7 +19465,7 @@ mod tests {
         });
         doc.active_board.twin_scene_doc = Some(twin);
 
-        let mut s = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         assert!(
             s.active_camera_requests_pointer_lock(),
             "Walk camera must request pointer lock in Preview mode"
@@ -19373,5 +19503,318 @@ mod tests {
             vec!["child-mesh".to_owned()],
             "child_selection_exclusive must evict ancestor when adding child"
         );
+    }
+
+    #[test]
+    fn patch_3d_nodes_preserves_seq_channels_across_root_embedded_and_compaction() {
+        let make_twin_doc = || {
+            let mut twin = digitaltwin_scene::TwinSceneDocument::default();
+            twin.nodes.push(digitaltwin_scene::TwinSceneNode {
+                id: "shared-arm".to_owned(),
+                name: "SharedArm".to_owned(),
+                kind: digitaltwin_scene::TwinNodeKind::Primitive,
+                position: [0.0, 0.0, 0.0],
+                scale: [1.0, 1.0, 1.0],
+                visible: true,
+                opacity: 1.0,
+                ..digitaltwin_scene::TwinSceneNode::default()
+            });
+            twin.nodes.push(digitaltwin_scene::TwinSceneNode {
+                id: "other-node".to_owned(),
+                name: "OtherNode".to_owned(),
+                kind: digitaltwin_scene::TwinNodeKind::Primitive,
+                position: [0.0, 0.0, 0.0],
+                scale: [1.0, 1.0, 1.0],
+                visible: true,
+                opacity: 1.0,
+                ..digitaltwin_scene::TwinSceneNode::default()
+            });
+            twin
+        };
+
+        // Part A: Standalone SceneView::Scene (`embedded_layer_id == None`) with >512 compaction.
+        let mut root_doc = sample_doc(SceneView::Scene);
+        root_doc.active_board.twin_scene_doc = Some(make_twin_doc());
+        let mut s_root =
+            TwinSurfaceState::new(root_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
+
+        // seq 1: transform-only patch on "shared-arm"
+        assert_eq!(
+            s_root.patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_POSITION,
+                    position: [1.0, 2.0, 3.0],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: true,
+                    opacity: 1.0,
+                }],
+            ),
+            Ok(1)
+        );
+        // seq 2: visibility-only patch on "shared-arm" — must preserve transform_seq == 1!
+        assert_eq!(
+            s_root.patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_VISIBLE,
+                    position: [0.0; 3],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: false,
+                    opacity: 1.0,
+                }],
+            ),
+            Ok(1)
+        );
+        let root_patches = s_root.collect_live_node_patches_since(0, None);
+        assert_eq!(root_patches.len(), 1);
+        assert_eq!(root_patches[0].seq, 2);
+        assert_eq!(root_patches[0].transform_seq, 1);
+        assert_eq!(root_patches[0].visible_seq, 2);
+        assert_eq!(root_patches[0].patch.position, [1.0, 2.0, 3.0]);
+        assert!(!root_patches[0].patch.visible);
+        assert!(
+            s_root
+                .collect_live_node_patches_since(0, Some("twin-a"))
+                .is_empty()
+        );
+
+        // Trigger live_patch_order compaction (>512 rapid updates) on standalone root.
+        let mut last_other_seq = 0_u64;
+        for step in 1..=600_u32 {
+            let x = step as f32;
+            let _ = s_root.patch_3d_nodes(
+                "",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_POSITION,
+                    position: [x, 0.0, 0.0],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: false,
+                    opacity: 1.0,
+                }],
+            );
+            if step == 300 {
+                let _ = s_root.patch_3d_nodes(
+                    "",
+                    &[NodeLivePatch {
+                        node_id: "other-node".to_owned(),
+                        flags: NODE_PATCH_POSITION,
+                        position: [0.0, x, 0.0],
+                        rotation_deg: [0.0; 3],
+                        scale: [1.0; 3],
+                        visible: true,
+                        opacity: 1.0,
+                    }],
+                );
+                last_other_seq = s_root.live_node_patch_seq();
+            }
+        }
+        assert!(
+            s_root.live_patch_order.len() <= 512,
+            "live_patch_order must compact cleanly"
+        );
+        let after_compact = s_root.collect_live_node_patches_since(0, None);
+        assert_eq!(after_compact.len(), 2);
+        assert_eq!(after_compact[0].patch.node_id, "other-node");
+        assert_eq!(after_compact[0].seq, last_other_seq);
+        assert_eq!(after_compact[1].patch.node_id, "shared-arm");
+        assert_eq!(after_compact[1].patch.position, [600.0, 0.0, 0.0]);
+        assert_eq!(after_compact[1].visible_seq, 2);
+        let incr = s_root.collect_live_node_patches_since(last_other_seq, None);
+        assert_eq!(incr.len(), 1);
+        assert_eq!(incr[0].patch.node_id, "shared-arm");
+
+        // Part B: Two embedded twins (`Some("twin-a")` and `Some("twin-b")`) sharing node_id "shared-arm".
+        let mut board_doc = sample_doc(SceneView::Board);
+        for layer_id in ["twin-a", "twin-b"] {
+            board_doc
+                .active_board
+                .layers
+                .push(digitaltwin_scene::LayerNode {
+                    id: layer_id.to_owned(),
+                    name: layer_id.to_owned(),
+                    group_id: None,
+                    parent_id: None,
+                    category: WidgetCategory::ThreeD,
+                    preset_id: Some("3d-whaletwin".to_owned()),
+                    center: [0.0, 0.0, 0.0],
+                    size: [4.0, 3.0, 0.1],
+                    color: [1.0, 1.0, 1.0],
+                    hidden: false,
+                    locked: false,
+                    style: WidgetStyle::default(),
+                    widget_config: WidgetConfig::default(),
+                    has_chart: false,
+                    twin_scene: Some(Box::new(BoardLayerStack {
+                        id: layer_id.to_owned(),
+                        name: layer_id.to_owned(),
+                        view: SceneView::Scene,
+                        camera: CameraPose::default(),
+                        settings: BoardSettings::default(),
+                        layers: Vec::new(),
+                        twin_scene_doc: Some(make_twin_doc()),
+                    })),
+                    node_ext: None,
+                });
+        }
+        let mut s_emb =
+            TwinSurfaceState::new(board_doc, FxHashMap::default(), FxHashMap::default(), 0.0);
+        // seq 1: twin-a visibility=false; seq 2: twin-b position=[9,8,7]; seq 3: twin-a position=[4,5,6]
+        assert_eq!(
+            s_emb.patch_3d_nodes(
+                "twin-a",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_VISIBLE,
+                    position: [0.0; 3],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: false,
+                    opacity: 1.0,
+                }],
+            ),
+            Ok(1)
+        );
+        assert_eq!(
+            s_emb.patch_3d_nodes(
+                "twin-b",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_POSITION,
+                    position: [9.0, 8.0, 7.0],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: true,
+                    opacity: 1.0,
+                }],
+            ),
+            Ok(1)
+        );
+        assert_eq!(
+            s_emb.patch_3d_nodes(
+                "twin-a",
+                &[NodeLivePatch {
+                    node_id: "shared-arm".to_owned(),
+                    flags: NODE_PATCH_POSITION,
+                    position: [4.0, 5.0, 6.0],
+                    rotation_deg: [0.0; 3],
+                    scale: [1.0; 3],
+                    visible: false,
+                    opacity: 1.0,
+                }],
+            ),
+            Ok(1)
+        );
+
+        let a_patches = s_emb.collect_live_node_patches_since(0, Some("twin-a"));
+        assert_eq!(a_patches.len(), 1);
+        assert_eq!(a_patches[0].seq, 3);
+        assert_eq!(a_patches[0].visible_seq, 1);
+        assert_eq!(a_patches[0].transform_seq, 3);
+        assert_eq!(a_patches[0].patch.position, [4.0, 5.0, 6.0]);
+        assert!(!a_patches[0].patch.visible);
+
+        let b_patches = s_emb.collect_live_node_patches_since(0, Some("twin-b"));
+        assert_eq!(b_patches.len(), 1);
+        assert_eq!(b_patches[0].seq, 2);
+        assert_eq!(b_patches[0].visible_seq, 0);
+        assert_eq!(b_patches[0].transform_seq, 2);
+        assert_eq!(b_patches[0].patch.position, [9.0, 8.0, 7.0]);
+        assert!(b_patches[0].patch.visible);
+        assert!(s_emb.collect_live_node_patches_since(0, None).is_empty());
+    }
+
+    #[test]
+    fn set_2d_guides_returns_false_and_skips_dirty_draw_when_unchanged() {
+        let mut s = TwinSurfaceState::new(
+            sample_doc(SceneView::Board),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            0.0,
+        );
+        s.dirty_draw = false;
+        assert!(!s.set_2d_guides(true, &[], &[]));
+        assert!(!s.dirty_draw);
+
+        assert!(s.set_2d_guides(true, &[100.0, f32::NAN, 240.0], &[80.0]));
+        assert!(s.dirty_draw);
+        s.dirty_draw = false;
+
+        // Identical finite coordinates (ignoring non-finite entries) must not wake the loop.
+        assert!(!s.set_2d_guides(true, &[100.0, f32::INFINITY, 240.0], &[80.0]));
+        assert!(!s.dirty_draw);
+
+        // Changing visibility or coordinates must report true and dirty the frame.
+        assert!(s.set_2d_guides(false, &[100.0, 240.0], &[80.0]));
+        assert!(s.dirty_draw);
+    }
+
+    #[test]
+    fn build_telemetry_suppresses_low_fps_warning_when_idle_throttled() {
+        let s = TwinSurfaceState::new(
+            sample_doc(SceneView::Board),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            0.0,
+        );
+        let active_evt = s.build_telemetry_updated_event(&FrameTelemetryInput {
+            fps_override: Some(4.5),
+            idle_throttled: false,
+            ..FrameTelemetryInput::default()
+        });
+        match active_evt {
+            CanvasEvent::TelemetryUpdated { warning_codes, .. } => {
+                assert!(warning_codes.contains(&TelemetryWarningCode::LowFps));
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+
+        let idle_evt = s.build_telemetry_updated_event(&FrameTelemetryInput {
+            fps_override: Some(4.5),
+            idle_throttled: true,
+            ..FrameTelemetryInput::default()
+        });
+        match idle_evt {
+            CanvasEvent::TelemetryUpdated { warning_codes, .. } => {
+                assert!(!warning_codes.contains(&TelemetryWarningCode::LowFps));
+            }
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn has_continuous_scene_motion_ignores_inactive_weather_intensities() {
+        let mut doc = sample_doc(SceneView::Scene);
+        let mut twin = digitaltwin_scene::TwinSceneDocument::default();
+        twin.sky.weather.weather_type = digitaltwin_scene::TwinWeatherKind::None;
+        twin.sky.weather.rain_intensity = 1.0;
+        twin.sky.weather.snow_intensity = 1.0;
+        doc.active_board.twin_scene_doc = Some(twin);
+
+        let mut s = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
+        assert!(!s.has_continuous_scene_motion());
+
+        if let Some(twin) = s.doc.active_board.twin_scene_doc.as_mut() {
+            twin.sky.weather.weather_type = digitaltwin_scene::TwinWeatherKind::Rain;
+            twin.sky.weather.rain_intensity = 0.0;
+        }
+        assert!(!s.has_continuous_scene_motion());
+
+        if let Some(twin) = s.doc.active_board.twin_scene_doc.as_mut() {
+            twin.sky.weather.rain_intensity = 1.0;
+        }
+        assert!(s.has_continuous_scene_motion());
+
+        if let Some(twin) = s.doc.active_board.twin_scene_doc.as_mut() {
+            twin.sky.weather.weather_type = digitaltwin_scene::TwinWeatherKind::Snow;
+            twin.sky.weather.snow_intensity = 1.0;
+        }
+        assert!(s.has_continuous_scene_motion());
     }
 }

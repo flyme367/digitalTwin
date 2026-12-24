@@ -1,7 +1,11 @@
 use std::{
     collections::HashMap,
-    path::PathBuf,
-    sync::Arc,
+    io::{self, Read},
+    path::{Path as StdPath, PathBuf},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use axum::{
@@ -13,9 +17,9 @@ use axum::{
 use chrono::Utc;
 use flatbuffers::FlatBufferBuilder;
 use mime::Mime;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
@@ -36,12 +40,207 @@ pub(crate) const MAX_MULTIPART_FILE_BYTES: usize = 512 * 1024 * 1024;
 pub(crate) const MAX_MULTIPART_PART_BYTES: usize = 16 * 1024 * 1024;
 pub(crate) const DEFAULT_MULTIPART_CHUNK_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MULTIPART_PARTS: u32 = 256;
+const SESSION_IO_PERMITS: u32 = MAX_MULTIPART_PARTS * 16;
 const MULTIPART_SESSION_TTL_SECS: u64 = 3600;
 const MULTIPART_INIT_BODY_MAX_BYTES: usize = 64 * 1024;
+const DEFAULT_MULTIPART_COMPLETE_CONCURRENCY: usize = 4;
+
+fn multipart_complete_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| {
+        let permits = std::env::var("MULTIPART_COMPLETE_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(DEFAULT_MULTIPART_COMPLETE_CONCURRENCY)
+            .clamp(1, 32);
+        tokio::sync::Semaphore::new(permits)
+    })
+}
+
+struct SessionGate {
+    /// Shared across concurrent part uploads / status checks (1 permit each);
+    /// all `SESSION_IO_PERMITS` acquired exclusively across init, complete, abort, and eviction.
+    io_permits: Arc<tokio::sync::Semaphore>,
+    /// Single-permit semaphore serializing cold manifest loads, manifest updates, and disk renames
+    /// so concurrent parts never collide or regress.
+    manifest_permit: tokio::sync::Semaphore,
+}
+
+impl Default for SessionGate {
+    fn default() -> Self {
+        Self {
+            io_permits: Arc::new(tokio::sync::Semaphore::new(
+                usize::try_from(SESSION_IO_PERMITS).unwrap_or(4096),
+            )),
+            manifest_permit: tokio::sync::Semaphore::new(1),
+        }
+    }
+}
+
+fn prune_unused_session_gate(
+    session_gates: &Mutex<HashMap<String, Arc<SessionGate>>>,
+    upload_id: &str,
+) {
+    let mut guard = session_gates.lock();
+    if guard
+        .get(upload_id)
+        .is_some_and(|g| Arc::strong_count(g) == 1)
+    {
+        guard.remove(upload_id);
+    }
+}
+
+struct OwnedSessionGate {
+    gate: Option<Arc<SessionGate>>,
+    session_gates: Arc<Mutex<HashMap<String, Arc<SessionGate>>>>,
+    upload_id: String,
+}
+
+impl OwnedSessionGate {
+    fn gate(&self) -> &SessionGate {
+        self.gate.as_ref().expect("owned session gate active")
+    }
+
+    fn gate_arc(&self) -> Arc<SessionGate> {
+        Arc::clone(self.gate.as_ref().expect("owned session gate active"))
+    }
+
+    fn io_permits_arc(&self) -> Arc<tokio::sync::Semaphore> {
+        Arc::clone(&self.gate().io_permits)
+    }
+
+    async fn acquire_shared_io(
+        self,
+        unavailable_msg: &'static str,
+    ) -> Result<SessionIoPermit, ApiError> {
+        let sem = self.io_permits_arc();
+        let permit = sem
+            .acquire_owned()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable(unavailable_msg))?;
+        Ok(SessionIoPermit::new(permit, self))
+    }
+
+    async fn acquire_exclusive_io(
+        self,
+        unavailable_msg: &'static str,
+    ) -> Result<SessionIoPermit, ApiError> {
+        let sem = self.io_permits_arc();
+        let permit = sem
+            .acquire_many_owned(SESSION_IO_PERMITS)
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable(unavailable_msg))?;
+        Ok(SessionIoPermit::new(permit, self))
+    }
+
+    fn try_acquire_exclusive_io(self) -> Option<SessionIoPermit> {
+        let sem = self.io_permits_arc();
+        let permit = sem.try_acquire_many_owned(SESSION_IO_PERMITS).ok()?;
+        Some(SessionIoPermit::new(permit, self))
+    }
+}
+
+impl Drop for OwnedSessionGate {
+    fn drop(&mut self) {
+        self.gate.take();
+        prune_unused_session_gate(&self.session_gates, &self.upload_id);
+    }
+}
+
+/// Bundles an owned `io_permits` semaphore permit with its [`OwnedSessionGate`] so that the
+/// semaphore permit is guaranteed to drop **before** `Arc<SessionGate>` decrements and prunes
+/// `session_gates` (`rust-skills` `mem-drop-order`), even when moved into `spawn_blocking`.
+struct SessionIoPermit {
+    permit: Option<tokio::sync::OwnedSemaphorePermit>,
+    gate: OwnedSessionGate,
+}
+
+impl SessionIoPermit {
+    fn new(permit: tokio::sync::OwnedSemaphorePermit, gate: OwnedSessionGate) -> Self {
+        Self {
+            permit: Some(permit),
+            gate,
+        }
+    }
+
+    fn gate(&self) -> &SessionGate {
+        self.gate.gate()
+    }
+
+    fn gate_arc(&self) -> Arc<SessionGate> {
+        self.gate.gate_arc()
+    }
+}
+
+impl Drop for SessionIoPermit {
+    fn drop(&mut self) {
+        // Explicit drop order: release semaphore permit(s) before `OwnedSessionGate` drops.
+        self.permit.take();
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SessionAccess<'a> {
+    Shared(&'a SessionGate),
+    Exclusive,
+}
+
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// Owns a staged `.tmp` part file alongside its [`SessionIoPermit`]. If the upload future is
+/// cancelled or returns early before `disarm()`, `Drop` removes the `.tmp` file on Tokio's
+/// blocking pool *before* releasing `SessionIoPermit` so concurrent `abort_multipart_upload`
+/// never races `remove_dir_all` against an orphaned `.tmp` write/unlink.
+struct StagedPartFile {
+    tmp_path: Option<PathBuf>,
+    io_permit: Option<SessionIoPermit>,
+}
+
+impl StagedPartFile {
+    fn tmp_path(&self) -> &StdPath {
+        self.tmp_path.as_deref().expect("staged temp path active")
+    }
+
+    fn gate_arc(&self) -> Arc<SessionGate> {
+        self.io_permit
+            .as_ref()
+            .expect("staged part io_permit active")
+            .gate_arc()
+    }
+
+    fn disarm(&mut self) {
+        self.tmp_path = None;
+    }
+}
+
+impl Drop for StagedPartFile {
+    fn drop(&mut self) {
+        let Some(tmp_path) = self.tmp_path.take() else {
+            return;
+        };
+        let io_permit = self.io_permit.take();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn_blocking(move || {
+                let _ = std::fs::remove_file(&tmp_path);
+                drop(io_permit);
+            });
+        } else {
+            let _ = std::fs::remove_file(&tmp_path);
+            drop(io_permit);
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct MultipartUploadStore {
     sessions: Arc<RwLock<HashMap<String, MultipartSession>>>,
+    session_gates: Arc<Mutex<HashMap<String, Arc<SessionGate>>>>,
     staging_root: PathBuf,
 }
 
@@ -67,8 +266,43 @@ impl MultipartUploadStore {
     pub(crate) fn new(local_fallback_root: &std::path::Path) -> Self {
         Self {
             sessions: Arc::new(RwLock::new(HashMap::new())),
+            session_gates: Arc::new(Mutex::new(HashMap::new())),
             staging_root: local_fallback_root.join(".multipart_uploads"),
         }
+    }
+
+    fn scoped_session_gate(&self, upload_id: &str) -> OwnedSessionGate {
+        let gate = {
+            let mut guard = self.session_gates.lock();
+            guard
+                .entry(upload_id.to_owned())
+                .or_insert_with(|| Arc::new(SessionGate::default()))
+                .clone()
+        };
+        OwnedSessionGate {
+            gate: Some(gate),
+            session_gates: Arc::clone(&self.session_gates),
+            upload_id: upload_id.to_owned(),
+        }
+    }
+
+    fn has_active_session_gate(&self, upload_id: &str) -> bool {
+        self.session_gates.lock().contains_key(upload_id)
+    }
+
+    fn session_ttl_ms() -> i64 {
+        i64::try_from(MULTIPART_SESSION_TTL_SECS)
+            .unwrap_or(3600)
+            .saturating_mul(1000)
+    }
+
+    async fn session_may_exist(&self, upload_id: &str) -> bool {
+        if self.sessions.read().contains_key(upload_id) {
+            return true;
+        }
+        tokio::fs::try_exists(self.manifest_path(upload_id))
+            .await
+            .unwrap_or(false)
     }
 
     fn session_dir(&self, upload_id: &str) -> PathBuf {
@@ -91,18 +325,68 @@ impl MultipartUploadStore {
     ) -> Result<(), ApiError> {
         let dir = self.session_dir(upload_id);
         tokio::fs::create_dir_all(&dir).await?;
-        let tmp_path = dir.join("manifest.json.tmp");
+        let tmp_path = dir.join(format!("manifest.{}.tmp", Uuid::new_v4().simple()));
         let final_path = self.manifest_path(upload_id);
         let bytes = serde_json::to_vec(session)?;
         tokio::fs::write(&tmp_path, bytes).await?;
-        tokio::fs::rename(&tmp_path, &final_path).await?;
+        if let Err(err) = tokio::fs::rename(&tmp_path, &final_path).await {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            return Err(err.into());
+        }
         Ok(())
     }
 
-    async fn load_session(&self, upload_id: &str) -> Result<Option<MultipartSession>, ApiError> {
-        let ttl_ms = i64::try_from(MULTIPART_SESSION_TTL_SECS)
-            .unwrap_or(3600)
-            .saturating_mul(1000);
+    async fn evict_session_if_exclusive(
+        &self,
+        upload_id: &str,
+        access: SessionAccess<'_>,
+        now_ms: i64,
+        ttl_ms: i64,
+    ) -> Option<MultipartSession> {
+        let _upgrade_permit = match access {
+            SessionAccess::Exclusive => None,
+            SessionAccess::Shared(gate) => {
+                // Caller holds 1 shared permit; upgrade non-blockingly to all `SESSION_IO_PERMITS`
+                // before mutating `sessions` or deleting `session_dir`. If another task is
+                // actively reading/uploading on this session, never delete files out from under it.
+                let Ok(permit) = gate.io_permits.try_acquire_many(SESSION_IO_PERMITS - 1) else {
+                    return self
+                        .sessions
+                        .read()
+                        .get(upload_id)
+                        .filter(|live| now_ms.saturating_sub(live.updated_at_ms) <= ttl_ms)
+                        .cloned();
+                };
+                Some(permit)
+            }
+        };
+
+        let refreshed = {
+            let mut guard = self.sessions.write();
+            match guard.get(upload_id) {
+                Some(live) if now_ms.saturating_sub(live.updated_at_ms) <= ttl_ms => {
+                    Some(live.clone())
+                }
+                Some(_) => {
+                    guard.remove(upload_id);
+                    None
+                }
+                None => None,
+            }
+        };
+        if let Some(live) = refreshed {
+            return Some(live);
+        }
+        let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
+        None
+    }
+
+    async fn load_session_with_access(
+        &self,
+        upload_id: &str,
+        access: SessionAccess<'_>,
+    ) -> Result<Option<MultipartSession>, ApiError> {
+        let ttl_ms = Self::session_ttl_ms();
         let now_ms = Utc::now().timestamp_millis();
 
         let cached = self.sessions.read().get(upload_id).cloned();
@@ -110,62 +394,137 @@ impl MultipartUploadStore {
             if now_ms.saturating_sub(cached.updated_at_ms) <= ttl_ms {
                 return Ok(Some(cached));
             }
-            self.sessions.write().remove(upload_id);
-            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
-            return Ok(None);
+            return Ok(self
+                .evict_session_if_exclusive(upload_id, access, now_ms, ttl_ms)
+                .await);
         }
 
-        let manifest_path = self.manifest_path(upload_id);
-        let Ok(raw) = tokio::fs::read(&manifest_path).await else {
-            return Ok(None);
-        };
-        let Ok(mut session) = serde_json::from_slice::<MultipartSession>(&raw) else {
-            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
-            return Ok(None);
-        };
-        if now_ms.saturating_sub(session.updated_at_ms) > ttl_ms {
-            let _ = tokio::fs::remove_dir_all(self.session_dir(upload_id)).await;
-            return Ok(None);
-        }
-        // Retain only parts whose staging file actually exists on disk.
-        let mut verified_parts = HashMap::with_capacity(session.parts.len());
-        for (part_num, meta) in session.parts {
-            if tokio::fs::try_exists(self.part_path(upload_id, part_num))
-                .await
-                .unwrap_or(false)
-            {
-                verified_parts.insert(part_num, meta);
+        // Cold-disk load path: serialize behind `manifest_permit` when shared so concurrent
+        // cold-resume requests read disk once and cannot race disk reads against part commits.
+        {
+            let _manifest_permit = match access {
+                SessionAccess::Shared(gate) => Some(
+                    gate.manifest_permit
+                        .acquire()
+                        .await
+                        .map_err(|_| ApiError::ServiceUnavailable("分片会话加载服务暂时不可用"))?,
+                ),
+                SessionAccess::Exclusive => None,
+            };
+
+            let cached = self.sessions.read().get(upload_id).cloned();
+            if let Some(cached) = cached {
+                if now_ms.saturating_sub(cached.updated_at_ms) <= ttl_ms {
+                    return Ok(Some(cached));
+                }
+            } else {
+                let manifest_path = self.manifest_path(upload_id);
+                let Ok(raw) = tokio::fs::read(&manifest_path).await else {
+                    return Ok(None);
+                };
+                if let Ok(mut session) = serde_json::from_slice::<MultipartSession>(&raw)
+                    && now_ms.saturating_sub(session.updated_at_ms) <= ttl_ms
+                {
+                    // Retain only parts whose staging file actually exists on disk.
+                    let mut verified_parts = HashMap::with_capacity(session.parts.len());
+                    for (part_num, meta) in session.parts {
+                        if tokio::fs::try_exists(self.part_path(upload_id, part_num))
+                            .await
+                            .unwrap_or(false)
+                        {
+                            verified_parts.insert(part_num, meta);
+                        }
+                    }
+                    session.parts = verified_parts;
+                    let resolved = self
+                        .sessions
+                        .write()
+                        .entry(upload_id.to_owned())
+                        .or_insert_with(|| session)
+                        .clone();
+                    return Ok(Some(resolved));
+                }
             }
         }
-        session.parts = verified_parts;
-        self.sessions.write().insert(upload_id.to_owned(), session.clone());
-        Ok(Some(session))
+
+        Ok(self
+            .evict_session_if_exclusive(upload_id, access, now_ms, ttl_ms)
+            .await)
+    }
+
+    #[cfg(test)]
+    async fn load_session(&self, upload_id: &str) -> Result<Option<MultipartSession>, ApiError> {
+        if !self.session_may_exist(upload_id).await {
+            return Ok(None);
+        }
+        let io_permit = self
+            .scoped_session_gate(upload_id)
+            .acquire_shared_io("分片会话加载服务暂时不可用")
+            .await?;
+        self.load_session_with_access(upload_id, SessionAccess::Shared(io_permit.gate()))
+            .await
     }
 
     async fn evict_expired(&self) {
-        let ttl_ms = i64::try_from(MULTIPART_SESSION_TTL_SECS)
-            .unwrap_or(3600)
-            .saturating_mul(1000);
+        let ttl_ms = Self::session_ttl_ms();
         let now_ms = Utc::now().timestamp_millis();
-        let expired_ids: Vec<String> = {
-            let mut guard = self.sessions.write();
-            let ids: Vec<String> = guard
-                .iter()
-                .filter(|(_, s)| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms)
-                .map(|(id, _)| id.clone())
-                .collect();
-            for id in &ids {
-                guard.remove(id);
+        let expired_candidates: Vec<String> = self
+            .sessions
+            .read()
+            .iter()
+            .filter(|(_, s)| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in expired_candidates {
+            let Some(_io_permit) = self.scoped_session_gate(&id).try_acquire_exclusive_io() else {
+                continue;
+            };
+            let still_expired = self
+                .sessions
+                .read()
+                .get(&id)
+                .is_some_and(|s| now_ms.saturating_sub(s.updated_at_ms) > ttl_ms);
+            if still_expired {
+                self.sessions.write().remove(&id);
+                let _ = tokio::fs::remove_dir_all(self.session_dir(&id)).await;
             }
-            ids
-        };
-        for id in expired_ids {
-            let _ = tokio::fs::remove_dir_all(self.session_dir(&id)).await;
         }
         if let Ok(mut entries) = tokio::fs::read_dir(&self.staging_root).await {
             while let Ok(Some(entry)) = entries.next_entry().await {
+                let Ok(file_type) = entry.file_type().await else {
+                    continue;
+                };
+                if !file_type.is_dir() {
+                    continue;
+                }
                 let path = entry.path();
-                if !path.is_dir() {
+                let dir_id = path.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+                // Fast-skip sessions already live and unexpired in memory without contending on
+                // their gates or reading `manifest.json` from disk.
+                if dir_id.as_deref().is_some_and(|id| {
+                    self.sessions
+                        .read()
+                        .get(id)
+                        .is_some_and(|s| now_ms.saturating_sub(s.updated_at_ms) <= ttl_ms)
+                }) {
+                    continue;
+                }
+                let _io_permit = match dir_id.as_deref() {
+                    Some(id) => {
+                        let Some(permit) = self.scoped_session_gate(id).try_acquire_exclusive_io()
+                        else {
+                            continue;
+                        };
+                        Some(permit)
+                    }
+                    None => None,
+                };
+                if dir_id.as_deref().is_some_and(|id| {
+                    self.sessions
+                        .read()
+                        .get(id)
+                        .is_some_and(|s| now_ms.saturating_sub(s.updated_at_ms) <= ttl_ms)
+                }) {
                     continue;
                 }
                 let manifest = path.join("manifest.json");
@@ -175,6 +534,9 @@ impl MultipartUploadStore {
                     Err(_) => true,
                 };
                 if expired {
+                    if let Some(ref id) = dir_id {
+                        self.sessions.write().remove(id);
+                    }
                     let _ = tokio::fs::remove_dir_all(&path).await;
                 }
             }
@@ -259,12 +621,16 @@ pub(crate) async fn init_multipart_upload(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     if body.len() > MULTIPART_INIT_BODY_MAX_BYTES || !scene::is_dtpc_buffer(&body) {
-        return Err(ApiError::Invalid("分片上传初始化请求不是有效的 DTPC FlatBuffers"));
+        return Err(ApiError::Invalid(
+            "分片上传初始化请求不是有效的 DTPC FlatBuffers",
+        ));
     }
     let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
         .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
     if env.kind() != CatalogMessageKind::MultipartUploadInitReq {
-        return Err(ApiError::Invalid("DTPC 消息类型不是 MultipartUploadInitReq"));
+        return Err(ApiError::Invalid(
+            "DTPC 消息类型不是 MultipartUploadInitReq",
+        ));
     }
     let req = env
         .multipart_upload_init_req()
@@ -284,13 +650,15 @@ pub(crate) async fn init_multipart_upload(
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
     let total_bytes = req.total_bytes();
-    if total_bytes == 0 || total_bytes > u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX) {
+    if total_bytes == 0 || total_bytes > u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX)
+    {
         return Err(ApiError::Invalid(
             "分片上传文件大小须在 1 字节到 512 MB 之间",
         ));
     }
 
-    let requested_chunk = usize::try_from(req.chunk_bytes()).unwrap_or(DEFAULT_MULTIPART_CHUNK_BYTES);
+    let requested_chunk =
+        usize::try_from(req.chunk_bytes()).unwrap_or(DEFAULT_MULTIPART_CHUNK_BYTES);
     let chunk_bytes = if requested_chunk == 0 {
         DEFAULT_MULTIPART_CHUNK_BYTES
     } else {
@@ -299,21 +667,32 @@ pub(crate) async fn init_multipart_upload(
 
     multipart.evict_expired().await;
     let upload_id = Uuid::new_v4().to_string();
-    let dir = multipart.session_dir(&upload_id);
-    tokio::fs::create_dir_all(&dir).await?;
-    let now_ms = Utc::now().timestamp_millis();
     let chunk_u32 = u32::try_from(chunk_bytes).unwrap_or(u32::MAX);
-    let session = MultipartSession {
-        filename,
-        declared_mime,
-        expected_total_bytes: total_bytes,
-        chunk_bytes: chunk_u32,
-        parts: HashMap::new(),
-        created_at_ms: now_ms,
-        updated_at_ms: now_ms,
-    };
-    multipart.persist_manifest(&upload_id, &session).await?;
-    multipart.sessions.write().insert(upload_id.clone(), session);
+    {
+        let _io_permit = multipart
+            .scoped_session_gate(&upload_id)
+            .acquire_exclusive_io("分片初始化服务暂时不可用")
+            .await?;
+        let dir = multipart.session_dir(&upload_id);
+        let now_ms = Utc::now().timestamp_millis();
+        let session = MultipartSession {
+            filename,
+            declared_mime,
+            expected_total_bytes: total_bytes,
+            chunk_bytes: chunk_u32,
+            parts: HashMap::new(),
+            created_at_ms: now_ms,
+            updated_at_ms: now_ms,
+        };
+        if let Err(err) = multipart.persist_manifest(&upload_id, &session).await {
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+            return Err(err);
+        }
+        multipart
+            .sessions
+            .write()
+            .insert(upload_id.clone(), session);
+    }
 
     let mut fbb = FlatBufferBuilder::new();
     let id_off = fbb.create_string(&upload_id);
@@ -344,10 +723,19 @@ pub(crate) async fn get_multipart_upload_status(
     let normalized_id = Uuid::parse_str(&upload_id)
         .map(|u| u.to_string())
         .map_err(|_| ApiError::NotFound)?;
-    let session = multipart
-        .load_session(&normalized_id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    if !multipart.session_may_exist(&normalized_id).await {
+        return Err(ApiError::NotFound);
+    }
+    let session = {
+        let io_permit = multipart
+            .scoped_session_gate(&normalized_id)
+            .acquire_shared_io("分片状态服务暂时不可用")
+            .await?;
+        multipart
+            .load_session_with_access(&normalized_id, SessionAccess::Shared(io_permit.gate()))
+            .await?
+            .ok_or(ApiError::NotFound)?
+    };
     let mut part_numbers: Vec<u32> = session.parts.keys().copied().collect();
     part_numbers.sort_unstable();
     let uploaded_bytes = session
@@ -405,6 +793,50 @@ pub(crate) async fn upload_multipart_part(
     Path((upload_id, part_number)): Path<(String, u32)>,
     bytes: Bytes,
 ) -> Result<Response, ApiError> {
+    upload_multipart_part_with_max_total(
+        multipart,
+        upload_id,
+        part_number,
+        bytes,
+        MAX_MULTIPART_FILE_BYTES,
+    )
+    .await
+}
+
+#[cfg(test)]
+#[derive(Default)]
+struct PartUploadTestHooks {
+    on_blocking_write: Option<Box<dyn FnOnce() + Send>>,
+    on_post_rename: Option<Box<dyn FnOnce() + Send>>,
+}
+
+async fn upload_multipart_part_with_max_total(
+    multipart: MultipartUploadStore,
+    upload_id: String,
+    part_number: u32,
+    bytes: Bytes,
+    max_total_bytes: usize,
+) -> Result<Response, ApiError> {
+    upload_multipart_part_inner(
+        multipart,
+        upload_id,
+        part_number,
+        bytes,
+        max_total_bytes,
+        #[cfg(test)]
+        PartUploadTestHooks::default(),
+    )
+    .await
+}
+
+async fn upload_multipart_part_inner(
+    multipart: MultipartUploadStore,
+    upload_id: String,
+    part_number: u32,
+    bytes: Bytes,
+    max_total_bytes: usize,
+    #[cfg(test)] mut hooks: PartUploadTestHooks,
+) -> Result<Response, ApiError> {
     let normalized_id = Uuid::parse_str(&upload_id)
         .map(|u| u.to_string())
         .map_err(|_| ApiError::NotFound)?;
@@ -415,45 +847,142 @@ pub(crate) async fn upload_multipart_part(
         return Err(ApiError::Invalid("单个分片大小须在 1 字节到 16 MB 之间"));
     }
     let part_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    let part_sha = object_store::content_hash(&bytes);
+    let max_total = u64::try_from(max_total_bytes).unwrap_or(u64::MAX);
 
-    let existing = multipart
-        .load_session(&normalized_id)
+    if !multipart.session_may_exist(&normalized_id).await {
+        return Err(ApiError::NotFound);
+    }
+    let io_permit = multipart
+        .scoped_session_gate(&normalized_id)
+        .acquire_shared_io("分片处理服务暂时不可用")
+        .await?;
+
+    let Some(existing) = multipart
+        .load_session_with_access(&normalized_id, SessionAccess::Shared(io_permit.gate()))
         .await?
-        .ok_or(ApiError::NotFound)?;
+    else {
+        return Err(ApiError::NotFound);
+    };
     let other_sum: u64 = existing
         .parts
         .iter()
         .filter(|(n, _)| **n != part_number)
         .map(|(_, m)| m.byte_len)
         .fold(0_u64, u64::saturating_add);
-    let max_total = u64::try_from(MAX_MULTIPART_FILE_BYTES).unwrap_or(u64::MAX);
     if other_sum.saturating_add(part_len) > max_total {
         return Err(ApiError::Invalid("分片累计体积超过 512 MB 上限"));
     }
 
+    let session_dir = multipart.session_dir(&normalized_id);
     let path = multipart.part_path(&normalized_id, part_number);
-    tokio::fs::create_dir_all(multipart.session_dir(&normalized_id)).await?;
-    let mut file = tokio::fs::File::create(&path).await?;
-    file.write_all(&bytes).await?;
-    file.flush().await?;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancel_guard = CancelOnDrop(Arc::clone(&cancelled));
+    #[cfg(test)]
+    let on_blocking_write = hooks.on_blocking_write.take();
+    let (part_sha, mut staged) =
+        tokio::task::spawn_blocking(move || -> Result<(String, StagedPartFile), ApiError> {
+            let sha = object_store::content_hash(&bytes);
+            #[cfg(test)]
+            if let Some(cb) = on_blocking_write {
+                cb();
+            }
+            if cancelled.load(Ordering::Acquire) {
+                return Err(ApiError::ServiceUnavailable("分片上传已取消"));
+            }
+            let tmp_path = session_dir.join(format!(
+                "part-{part_number:04}.{}.tmp",
+                Uuid::new_v4().simple()
+            ));
+            if let Err(err) = std::fs::write(&tmp_path, &bytes) {
+                if err.kind() == io::ErrorKind::NotFound {
+                    return Err(ApiError::NotFound);
+                }
+                return Err(err.into());
+            }
+            if cancelled.load(Ordering::Acquire) {
+                let _ = std::fs::remove_file(&tmp_path);
+                return Err(ApiError::ServiceUnavailable("分片上传已取消"));
+            }
+            Ok((
+                sha,
+                StagedPartFile {
+                    tmp_path: Some(tmp_path),
+                    io_permit: Some(io_permit),
+                },
+            ))
+        })
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "multipart part hash/write blocking task failed");
+            ApiError::ServiceUnavailable("分片处理服务暂时不可用")
+        })??;
+    drop(cancel_guard);
 
-    let updated_snapshot = {
-        let mut guard = multipart.sessions.write();
-        let session = guard.get_mut(&normalized_id).ok_or(ApiError::NotFound)?;
-        session.parts.insert(
-            part_number,
-            MultipartPartMeta {
-                byte_len: part_len,
-                sha256: part_sha.clone(),
-            },
-        );
-        session.updated_at_ms = Utc::now().timestamp_millis();
-        session.clone()
-    };
-    multipart
-        .persist_manifest(&normalized_id, &updated_snapshot)
-        .await?;
+    let gate_arc = staged.gate_arc();
+    {
+        let _manifest_permit = gate_arc
+            .manifest_permit
+            .acquire()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("分片处理服务暂时不可用"))?;
+        let budget_check = {
+            let guard = multipart.sessions.read();
+            match guard.get(&normalized_id) {
+                None => Err(ApiError::NotFound),
+                Some(session) => {
+                    let live_other_sum: u64 = session
+                        .parts
+                        .iter()
+                        .filter(|(n, _)| **n != part_number)
+                        .map(|(_, m)| m.byte_len)
+                        .fold(0_u64, u64::saturating_add);
+                    if live_other_sum.saturating_add(part_len) > max_total {
+                        Err(ApiError::Invalid("分片累计体积超过 512 MB 上限"))
+                    } else {
+                        Ok(())
+                    }
+                }
+            }
+        };
+        let tmp_path = staged.tmp_path().to_path_buf();
+        if let Err(err) = budget_check {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            staged.disarm();
+            return Err(err);
+        }
+        if let Err(err) = tokio::fs::rename(&tmp_path, &path).await {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            staged.disarm();
+            return Err(err.into());
+        }
+        staged.disarm();
+        #[cfg(test)]
+        if let Some(cb) = hooks.on_post_rename.take() {
+            cb();
+        }
+        let Some(updated_snapshot) = ({
+            let mut guard = multipart.sessions.write();
+            guard.get_mut(&normalized_id).map(|session| {
+                session.parts.insert(
+                    part_number,
+                    MultipartPartMeta {
+                        byte_len: part_len,
+                        sha256: part_sha.clone(),
+                    },
+                );
+                session.updated_at_ms = Utc::now().timestamp_millis();
+                session.clone()
+            })
+        }) else {
+            let _ = tokio::fs::remove_file(&path).await;
+            return Err(ApiError::NotFound);
+        };
+        multipart
+            .persist_manifest(&normalized_id, &updated_snapshot)
+            .await?;
+    }
+    drop(gate_arc);
+    drop(staged);
 
     let mut fbb = FlatBufferBuilder::new();
     let sha_off = fbb.create_string(&part_sha);
@@ -493,8 +1022,9 @@ pub(crate) async fn complete_multipart_upload(
         if body.len() > MULTIPART_INIT_BODY_MAX_BYTES || !scene::is_dtpc_buffer(&body) {
             return Err(ApiError::Invalid("分片完成请求不是有效的 DTPC FlatBuffers"));
         }
-        let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
-            .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
+        let env =
+            root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+                .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
         if env.kind() != CatalogMessageKind::MultipartUploadCompleteReq {
             return Err(ApiError::Invalid(
                 "DTPC 消息类型不是 MultipartUploadCompleteReq",
@@ -512,24 +1042,44 @@ pub(crate) async fn complete_multipart_upload(
         (sha, cnt)
     };
 
-    let session = multipart
-        .load_session(&normalized_id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    if !multipart.session_may_exist(&normalized_id).await {
+        return Err(ApiError::NotFound);
+    }
+    let _complete_permit = multipart_complete_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::ServiceUnavailable("分片合并服务暂时不可用"))?;
+    let _io_permit = multipart
+        .scoped_session_gate(&normalized_id)
+        .acquire_exclusive_io("分片合并服务暂时不可用")
+        .await?;
 
-    let part_count = requested_part_count
-        .unwrap_or_else(|| u32::try_from(session.parts.len()).unwrap_or(0));
+    let Some(session) = multipart
+        .load_session_with_access(&normalized_id, SessionAccess::Exclusive)
+        .await?
+    else {
+        return Err(ApiError::NotFound);
+    };
+
+    let part_count =
+        requested_part_count.unwrap_or_else(|| u32::try_from(session.parts.len()).unwrap_or(0));
     if part_count == 0 || part_count > MAX_MULTIPART_PARTS {
         return Err(ApiError::Invalid("分片数量无效或尚未上传任何分片"));
     }
     let mut total_expected: usize = 0;
+    let mut part_specs: Vec<(PathBuf, String)> =
+        Vec::with_capacity(usize::try_from(part_count).unwrap_or(0));
     for idx in 1..=part_count {
         let meta = session
             .parts
             .get(&idx)
             .ok_or(ApiError::Invalid("分片不完整，缺少必要分片"))?;
-        total_expected = total_expected
-            .saturating_add(usize::try_from(meta.byte_len).unwrap_or(usize::MAX));
+        total_expected =
+            total_expected.saturating_add(usize::try_from(meta.byte_len).unwrap_or(usize::MAX));
+        part_specs.push((
+            multipart.part_path(&normalized_id, idx),
+            meta.sha256.clone(),
+        ));
     }
     if total_expected == 0 || total_expected > MAX_MULTIPART_FILE_BYTES {
         return Err(ApiError::Invalid("分片合并体积超过 512 MB 上限"));
@@ -537,33 +1087,71 @@ pub(crate) async fn complete_multipart_upload(
     let _ = session.created_at_ms;
     let _ = session.expected_total_bytes;
 
-    let mut assembled = Vec::with_capacity(total_expected);
-    for idx in 1..=part_count {
-        let part_bytes = tokio::fs::read(multipart.part_path(&normalized_id, idx)).await?;
-        if let Some(meta) = session.parts.get(&idx)
-            && object_store::content_hash(&part_bytes) != meta.sha256
-        {
-            return Err(ApiError::Invalid("分片校验和不一致，请重新上传"));
-        }
-        assembled.extend_from_slice(&part_bytes);
-    }
+    let filename = session.filename.clone();
+    let declared_mime = session.declared_mime.clone();
+    let (assembled, full_sha, content_type) =
+        tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, String, Mime), ApiError> {
+            let mut assembled = Vec::with_capacity(total_expected);
+            let mut full_hasher = Sha256::new();
+            let mut read_buf = vec![0_u8; 128 * 1024];
 
-    let full_sha = object_store::content_hash(&assembled);
-    if let Some(ref expected) = expected_sha256
-        && full_sha != *expected
-    {
-        return Err(ApiError::Invalid("文件整体 SHA-256 校验失败"));
-    }
+            for (part_path, expected_part_sha) in part_specs {
+                let mut file = match std::fs::File::open(&part_path) {
+                    Ok(f) => f,
+                    Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                        return Err(ApiError::Invalid("分片不完整，缺少必要分片"));
+                    }
+                    Err(err) => return Err(err.into()),
+                };
+                let mut part_hasher = Sha256::new();
+                loop {
+                    let n = file.read(&mut read_buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    if n > MAX_MULTIPART_FILE_BYTES.saturating_sub(assembled.len()) {
+                        return Err(ApiError::Invalid("分片合并体积超过 512 MB 上限"));
+                    }
+                    let chunk = &read_buf[..n];
+                    part_hasher.update(chunk);
+                    full_hasher.update(chunk);
+                    assembled.extend_from_slice(chunk);
+                }
+                if hex::encode(part_hasher.finalize()) != expected_part_sha {
+                    return Err(ApiError::Invalid("分片校验和不一致，请重新上传"));
+                }
+            }
 
-    let content_type = validate_and_classify_asset_with_limit(
-        session.filename.as_deref(),
-        session.declared_mime.as_deref(),
-        &assembled,
-        MAX_MULTIPART_FILE_BYTES,
-    )?;
+            let full_sha = hex::encode(full_hasher.finalize());
+            if let Some(ref expected) = expected_sha256
+                && full_sha != *expected
+            {
+                return Err(ApiError::Invalid("文件整体 SHA-256 校验失败"));
+            }
+
+            let content_type = validate_and_classify_asset_with_limit(
+                filename.as_deref(),
+                declared_mime.as_deref(),
+                &assembled,
+                MAX_MULTIPART_FILE_BYTES,
+            )?;
+            Ok((assembled, full_sha, content_type))
+        })
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "multipart complete assembly/hash blocking task failed");
+            ApiError::ServiceUnavailable("分片合并服务暂时不可用")
+        })??;
+
     let byte_len = u64::try_from(assembled.len()).unwrap_or(u64::MAX);
     let id = storage
-        .put_immutable("assets", "", Bytes::from(assembled), content_type.as_ref())
+        .put_immutable_with_hash(
+            "assets",
+            "",
+            Bytes::from(assembled),
+            content_type.as_ref(),
+            &full_sha,
+        )
         .await?;
     let url = format!("/api/project-assets/{id}/{content_type}");
 
@@ -585,6 +1173,19 @@ pub(crate) async fn abort_multipart_upload(
     let normalized_id = Uuid::parse_str(&upload_id)
         .map(|u| u.to_string())
         .map_err(|_| ApiError::NotFound)?;
+    let in_mem_or_active = multipart.has_active_session_gate(&normalized_id)
+        || multipart.sessions.read().contains_key(&normalized_id);
+    if !in_mem_or_active
+        && !tokio::fs::try_exists(multipart.session_dir(&normalized_id))
+            .await
+            .unwrap_or(false)
+    {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let _io_permit = multipart
+        .scoped_session_gate(&normalized_id)
+        .acquire_exclusive_io("分片清理服务暂时不可用")
+        .await?;
     multipart.sessions.write().remove(&normalized_id);
     let _ = tokio::fs::remove_dir_all(multipart.session_dir(&normalized_id)).await;
     Ok(StatusCode::NO_CONTENT)
@@ -609,10 +1210,32 @@ pub(crate) async fn upload_asset(
         .map(|value| value.split(';').next().unwrap_or("").trim())
         .filter(|s| !s.is_empty());
 
-    let content_type = validate_and_classify_asset(filename, declared_mime, &bytes)?;
+    let (content_type, content_sha) = if bytes.len() >= 64 * 1024 {
+        let filename_owned = filename.map(str::to_owned);
+        let declared_owned = declared_mime.map(str::to_owned);
+        let bytes_for_task = bytes.clone();
+        tokio::task::spawn_blocking(move || -> Result<(Mime, String), ApiError> {
+            let ct = validate_and_classify_asset(
+                filename_owned.as_deref(),
+                declared_owned.as_deref(),
+                &bytes_for_task,
+            )?;
+            let sha = object_store::content_hash(&bytes_for_task);
+            Ok((ct, sha))
+        })
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "upload_asset validate/hash blocking task failed");
+            ApiError::ServiceUnavailable("素材校验服务暂时不可用")
+        })??
+    } else {
+        let ct = validate_and_classify_asset(filename, declared_mime, &bytes)?;
+        let sha = object_store::content_hash(&bytes);
+        (ct, sha)
+    };
     let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let id = storage
-        .put_immutable("assets", "", bytes, content_type.as_ref())
+        .put_immutable_with_hash("assets", "", bytes, content_type.as_ref(), &content_sha)
         .await?;
     let url = format!("/api/project-assets/{id}/{content_type}");
     Ok(scene::fb_response(encode_asset_upload_dtpc(
@@ -1576,7 +2199,10 @@ fn is_valid_mvt_pbf(bytes: &[u8]) -> bool {
                 let Ok(len_usize) = usize::try_from(len) else {
                     return false;
                 };
-                if pos.checked_add(len_usize).is_none_or(|end| end > bytes.len()) {
+                if pos
+                    .checked_add(len_usize)
+                    .is_none_or(|end| end > bytes.len())
+                {
                     return false;
                 }
                 pos += len_usize;
@@ -2528,8 +3154,7 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
             }
         });
 
-        let tmp_dir =
-            std::env::temp_dir().join(format!("dt_mp_resume_{}", uuid::Uuid::new_v4()));
+        let tmp_dir = std::env::temp_dir().join(format!("dt_mp_resume_{}", uuid::Uuid::new_v4()));
         let storage =
             ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("store");
         let store_before = MultipartUploadStore::new(storage.local_fallback_root());
@@ -2548,7 +3173,8 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
         full[20..20 + json_len].copy_from_slice(json_payload);
         full[bin_header_off..bin_header_off + 4]
             .copy_from_slice(&(u32::try_from(bin_len).expect("blen")).to_le_bytes());
-        full[bin_header_off + 4..bin_header_off + 8].copy_from_slice(&0x004e_4942_u32.to_le_bytes()); // BIN
+        full[bin_header_off + 4..bin_header_off + 8]
+            .copy_from_slice(&0x004e_4942_u32.to_le_bytes()); // BIN
         let expected_sha = object_store::content_hash(&full);
         let part1 = full[..16 * 1024 * 1024].to_vec();
         let part2 = full[16 * 1024 * 1024..].to_vec();
@@ -2569,12 +3195,11 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
             }
         }
 
-        let app_before = crate::project_assets_router::<TestMultipartState>().with_state(
-            TestMultipartState {
+        let app_before =
+            crate::project_assets_router::<TestMultipartState>().with_state(TestMultipartState {
                 storage: storage.clone(),
                 multipart: store_before,
-            },
-        );
+            });
 
         let mut init_fbb = FlatBufferBuilder::new();
         let fname = init_fbb.create_string("resume.glb");
@@ -2611,15 +3236,13 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
         let init_body = to_bytes(init_resp.into_body(), 1024 * 64)
             .await
             .expect("init body");
-        let upload_id = root_as_project_catalog_envelope_with_opts(
-            &dtpc_verifier_options(),
-            &init_body,
-        )
-        .expect("init env")
-        .multipart_upload_init_resp()
-        .expect("resp")
-        .upload_id()
-        .to_owned();
+        let upload_id =
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &init_body)
+                .expect("init env")
+                .multipart_upload_init_resp()
+                .expect("resp")
+                .upload_id()
+                .to_owned();
 
         // Upload part 1 before simulated restart.
         let p1_resp = app_before
@@ -2636,12 +3259,11 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
 
         // Construct a brand-new MultipartUploadStore with empty in-memory sessions.
         let store_after = MultipartUploadStore::new(storage.local_fallback_root());
-        let app_after = crate::project_assets_router::<TestMultipartState>().with_state(
-            TestMultipartState {
+        let app_after =
+            crate::project_assets_router::<TestMultipartState>().with_state(TestMultipartState {
                 storage,
                 multipart: store_after,
-            },
-        );
+            });
 
         let status_resp = app_after
             .clone()
@@ -2661,8 +3283,13 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
         let status_env =
             root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &status_body)
                 .expect("status env");
-        assert_eq!(status_env.kind(), CatalogMessageKind::MultipartUploadStatusResp);
-        let status_msg = status_env.multipart_upload_status_resp().expect("status msg");
+        assert_eq!(
+            status_env.kind(),
+            CatalogMessageKind::MultipartUploadStatusResp
+        );
+        let status_msg = status_env
+            .multipart_upload_status_resp()
+            .expect("status msg");
         assert_eq!(
             status_msg
                 .uploaded_part_numbers()
@@ -2832,14 +3459,1224 @@ Objects: { Geometry: 1, "G", "Mesh" { Vertices: *9 { a: 0,0,0,1,0,0,0,1,0 } Poly
         }
 
         // 5. HTTP-FLV (.flv): FLV\x01 + flags (video=1|audio=4) + dataOffset=9
-        let valid_flv = [b'F', b'L', b'V', 0x01, 0x05, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00];
+        let valid_flv = [
+            b'F', b'L', b'V', 0x01, 0x05, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00,
+        ];
         assert_eq!(
             validate_and_classify_asset(Some("cam01.flv"), None, &valid_flv)
                 .expect("valid flv")
                 .as_ref(),
             "video/x-flv"
         );
-        assert!(validate_and_classify_asset(Some("bad.flv"), None, b"FLV\x02\x05\x00\x00\x00\x09").is_err());
-        assert!(validate_and_classify_asset(Some("spoof.flv"), None, b"MZ\x90\x00\x00\x00\x00\x00\x00").is_err());
+        assert!(
+            validate_and_classify_asset(Some("bad.flv"), None, b"FLV\x02\x05\x00\x00\x00\x09")
+                .is_err()
+        );
+        assert!(
+            validate_and_classify_asset(Some("spoof.flv"), None, b"MZ\x90\x00\x00\x00\x00\x00\x00")
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn large_single_asset_and_tampered_multipart_part_verify_off_runtime() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock s3");
+        let addr = listener.local_addr().expect("local addr");
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut header_buf = Vec::new();
+                let mut tmp = [0_u8; 4096];
+                let mut content_length = 0_usize;
+                let mut body_start = 0_usize;
+                let mut is_head = false;
+                while let Ok(n) = stream.read(&mut tmp).await {
+                    if n == 0 {
+                        break;
+                    }
+                    header_buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = header_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        body_start = pos + 4;
+                        let head = String::from_utf8_lossy(&header_buf[..pos]);
+                        is_head = head.starts_with("HEAD ");
+                        for line in head.lines() {
+                            if let Some((k, v)) = line.split_once(':')
+                                && k.trim().eq_ignore_ascii_case("content-length")
+                            {
+                                content_length = v.trim().parse::<usize>().unwrap_or(0);
+                            }
+                        }
+                        break;
+                    }
+                }
+                let mut received = header_buf.len().saturating_sub(body_start);
+                while received < content_length {
+                    let Ok(n) = stream.read(&mut tmp).await else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    received = received.saturating_add(n);
+                }
+                let resp: &[u8] = if is_head {
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = stream.write_all(resp).await;
+            }
+        });
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("dt_blocking_asset_{}", uuid::Uuid::new_v4()));
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("store");
+        let state = test_state(storage);
+
+        // Build an 80 KiB valid GLB (> 64 KiB spawn_blocking threshold)
+        let json_payload = br#"{"asset":{"version":"2.0"}} "#;
+        let bin_len = 80 * 1024_usize;
+        let total_len = 12 + 8 + json_payload.len() + 8 + bin_len;
+        let mut large_glb = Vec::with_capacity(total_len);
+        large_glb.extend_from_slice(b"glTF");
+        large_glb.extend_from_slice(&2_u32.to_le_bytes());
+        large_glb.extend_from_slice(&(total_len as u32).to_le_bytes());
+        large_glb.extend_from_slice(&(json_payload.len() as u32).to_le_bytes());
+        large_glb.extend_from_slice(&0x4E4F_534A_u32.to_le_bytes());
+        large_glb.extend_from_slice(json_payload);
+        large_glb.extend_from_slice(&(bin_len as u32).to_le_bytes());
+        large_glb.extend_from_slice(&0x004E_4942_u32.to_le_bytes());
+        large_glb.resize(total_len, 0xAB);
+        let expected_sha = object_store::content_hash(&large_glb);
+
+        let app = axum::Router::new()
+            .route(
+                "/api/project-assets",
+                axum::routing::post(project_files::upload_asset),
+            )
+            .route(
+                "/api/project-assets/uploads/init",
+                axum::routing::post(project_files::init_multipart_upload),
+            )
+            .route(
+                "/api/project-assets/uploads/{upload_id}/parts/{part_number}",
+                axum::routing::put(project_files::upload_multipart_part),
+            )
+            .route(
+                "/api/project-assets/uploads/{upload_id}/complete",
+                axum::routing::post(project_files::complete_multipart_upload),
+            )
+            .with_state(state.clone());
+
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/project-assets")
+                    .header("x-asset-filename", "large.glb")
+                    .header(header::CONTENT_TYPE, "model/gltf-binary")
+                    .body(Body::from(large_glb.clone()))
+                    .expect("upload large glb"),
+            )
+            .await
+            .expect("upload resp");
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = to_bytes(resp.into_body(), 64 * 1024).await.expect("body");
+        let env = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
+            .expect("dtpc");
+        assert_eq!(
+            env.asset_upload().expect("asset_upload").sha256(),
+            Some(expected_sha.as_str())
+        );
+
+        // Multipart tampered-on-disk part checksum detection across >128 KiB streaming read
+        let mut init_fbb = FlatBufferBuilder::new();
+        let fname = init_fbb.create_string("tampered.glb");
+        let init_req = MultipartUploadInitReqMsg::create(
+            &mut init_fbb,
+            &MultipartUploadInitReqMsgArgs {
+                filename: Some(fname),
+                mime_type: None,
+                total_bytes: total_len as u64,
+                chunk_bytes: 256 * 1024,
+            },
+        );
+        let init_env = ProjectCatalogEnvelope::create(
+            &mut init_fbb,
+            &ProjectCatalogEnvelopeArgs {
+                kind: CatalogMessageKind::MultipartUploadInitReq,
+                multipart_upload_init_req: Some(init_req),
+                ..Default::default()
+            },
+        );
+        finish_project_catalog_envelope_buffer(&mut init_fbb, init_env);
+        let init_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/project-assets/uploads/init")
+                    .body(Body::from(init_fbb.finished_data().to_vec()))
+                    .expect("init"),
+            )
+            .await
+            .expect("init resp");
+        assert_eq!(init_resp.status(), StatusCode::OK);
+        let init_body = to_bytes(init_resp.into_body(), 16 * 1024)
+            .await
+            .expect("ib");
+        let upload_id =
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &init_body)
+                .expect("ie")
+                .multipart_upload_init_resp()
+                .expect("ir")
+                .upload_id()
+                .to_owned();
+
+        let p_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/parts/1"))
+                    .body(Body::from(large_glb))
+                    .expect("part 1"),
+            )
+            .await
+            .expect("part resp");
+        assert_eq!(p_resp.status(), StatusCode::OK);
+
+        // Corrupt 1 byte on disk and verify incremental part_hasher catches it
+        let part_file = state.multipart.part_path(&upload_id, 1);
+        let mut disk_bytes = std::fs::read(&part_file).expect("read part");
+        disk_bytes[total_len - 1] ^= 0xFF;
+        std::fs::write(&part_file, &disk_bytes).expect("tamper part");
+
+        let bad_complete = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/project-assets/uploads/{upload_id}/complete"))
+                    .body(Body::empty())
+                    .expect("complete"),
+            )
+            .await
+            .expect("complete resp");
+        assert_eq!(bad_complete.status(), StatusCode::BAD_REQUEST);
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn multipart_concurrent_parts_budget_and_abort_races_are_safe() {
+        use axum::{
+            body::{Body, Bytes, to_bytes},
+            extract::{Path, State},
+            http::Request,
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tower::ServiceExt;
+
+        use crate::{
+            project_catalog_generated::{
+                CatalogMessageKind, MultipartUploadInitReqMsg, MultipartUploadInitReqMsgArgs,
+                ProjectCatalogEnvelope, ProjectCatalogEnvelopeArgs,
+                finish_project_catalog_envelope_buffer, root_as_project_catalog_envelope_with_opts,
+            },
+            project_files::{self, MultipartUploadStore, upload_multipart_part_with_max_total},
+            scene::dtpc_verifier_options,
+        };
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock s3");
+        let addr = listener.local_addr().expect("local addr");
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut tmp = [0_u8; 4096];
+                let mut header_buf = Vec::new();
+                let mut content_length = 0_usize;
+                let mut body_start = 0_usize;
+                let mut is_head = false;
+                while let Ok(n) = stream.read(&mut tmp).await {
+                    if n == 0 {
+                        break;
+                    }
+                    header_buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = header_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        body_start = pos + 4;
+                        let head = String::from_utf8_lossy(&header_buf[..pos]);
+                        is_head = head.starts_with("HEAD ");
+                        for line in head.lines() {
+                            if let Some((k, v)) = line.split_once(':')
+                                && k.trim().eq_ignore_ascii_case("content-length")
+                            {
+                                content_length = v.trim().parse::<usize>().unwrap_or(0);
+                            }
+                        }
+                        break;
+                    }
+                }
+                let mut received = header_buf.len().saturating_sub(body_start);
+                while received < content_length {
+                    let Ok(n) = stream.read(&mut tmp).await else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    received = received.saturating_add(n);
+                }
+                let resp: &[u8] = if is_head {
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = stream.write_all(resp).await;
+            }
+        });
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("dt_multipart_races_{}", uuid::Uuid::new_v4()));
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp_dir.clone()).expect("store");
+        let state = test_state(storage);
+
+        let build_init_body = |name: &str, total: u64| -> Vec<u8> {
+            let mut fbb = FlatBufferBuilder::new();
+            let fname = fbb.create_string(name);
+            let req = MultipartUploadInitReqMsg::create(
+                &mut fbb,
+                &MultipartUploadInitReqMsgArgs {
+                    filename: Some(fname),
+                    mime_type: None,
+                    total_bytes: total,
+                    chunk_bytes: 256 * 1024,
+                },
+            );
+            let env = ProjectCatalogEnvelope::create(
+                &mut fbb,
+                &ProjectCatalogEnvelopeArgs {
+                    kind: CatalogMessageKind::MultipartUploadInitReq,
+                    multipart_upload_init_req: Some(req),
+                    ..Default::default()
+                },
+            );
+            finish_project_catalog_envelope_buffer(&mut fbb, env);
+            fbb.finished_data().to_vec()
+        };
+
+        let init_session = |mp: MultipartUploadStore, name: &'static str, total: u64| async move {
+            let resp = project_files::init_multipart_upload(
+                State(mp),
+                Bytes::from(build_init_body(name, total)),
+            )
+            .await
+            .expect("init session");
+            let body = to_bytes(resp.into_body(), 16 * 1024).await.expect("body");
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
+                .expect("env")
+                .multipart_upload_init_resp()
+                .expect("resp")
+                .upload_id()
+                .to_owned()
+        };
+
+        // 1. 16 concurrent part uploads must never collide on manifest.json.tmp or lose parts
+        let uid_parallel = init_session(state.multipart.clone(), "parallel.glb", 1024 * 1024).await;
+        let mut set = tokio::task::JoinSet::new();
+        for part_no in 1..=16_u32 {
+            let mp = state.multipart.clone();
+            let uid = uid_parallel.clone();
+            set.spawn(async move {
+                let payload = Bytes::from(vec![part_no as u8; 4096]);
+                project_files::upload_multipart_part(State(mp), Path((uid, part_no)), payload).await
+            });
+        }
+        while let Some(joined) = set.join_next().await {
+            let resp = joined.expect("join").expect("concurrent part upload ok");
+            assert_eq!(resp.status(), StatusCode::OK);
+        }
+        // Reloading from disk into a fresh store must preserve all 16 parts
+        let fresh_store = MultipartUploadStore::new(&tmp_dir);
+        let reloaded = fresh_store
+            .load_session(&uid_parallel)
+            .await
+            .expect("reload")
+            .expect("session exists");
+        assert_eq!(reloaded.parts.len(), 16);
+
+        // 2. Atomic cumulative budget enforcement under concurrent part uploads (TOCTOU guard)
+        let uid_budget = init_session(state.multipart.clone(), "budget.glb", 24 * 1024).await;
+        let mut budget_set = tokio::task::JoinSet::new();
+        for part_no in 1..=6_u32 {
+            let mp = state.multipart.clone();
+            let uid = uid_budget.clone();
+            budget_set.spawn(async move {
+                upload_multipart_part_with_max_total(
+                    mp,
+                    uid,
+                    part_no,
+                    Bytes::from(vec![0x5A; 8 * 1024]),
+                    24 * 1024,
+                )
+                .await
+            });
+        }
+        let mut ok_count = 0_usize;
+        let mut rejected_count = 0_usize;
+        while let Some(joined) = budget_set.join_next().await {
+            match joined.expect("join") {
+                Ok(resp) => {
+                    assert_eq!(resp.status(), StatusCode::OK);
+                    ok_count += 1;
+                }
+                Err(ApiError::Invalid(_)) => {
+                    rejected_count += 1;
+                }
+                Err(other) => panic!("unexpected budget error: {other:?}"),
+            }
+        }
+        assert_eq!(ok_count, 3);
+        assert_eq!(rejected_count, 3);
+        let after_budget = state
+            .multipart
+            .load_session(&uid_budget)
+            .await
+            .expect("load")
+            .expect("exists");
+        let total_staged: u64 = after_budget.parts.values().map(|p| p.byte_len).sum();
+        assert_eq!(total_staged, 24 * 1024);
+
+        // 3. Concurrent abort vs upload_multipart_part / complete_multipart_upload:
+        //    must never return 500 or resurrect .multipart_uploads/{id} after abort finishes.
+        let app = axum::Router::new()
+            .route(
+                "/api/project-assets/uploads/{upload_id}/parts/{part_number}",
+                axum::routing::put(project_files::upload_multipart_part),
+            )
+            .route(
+                "/api/project-assets/uploads/{upload_id}/complete",
+                axum::routing::post(project_files::complete_multipart_upload),
+            )
+            .route(
+                "/api/project-assets/uploads/{upload_id}",
+                axum::routing::delete(project_files::abort_multipart_upload),
+            )
+            .with_state(state.clone());
+
+        let valid_glb = minimal_glb();
+        for _ in 0..10 {
+            let uid = init_session(
+                state.multipart.clone(),
+                "race.glb",
+                valid_glb.len() as u64 * 4,
+            )
+            .await;
+            let app_put = app.clone();
+            let uid_put = uid.clone();
+            let part_payload = valid_glb.clone();
+            let put_task = tokio::spawn(async move {
+                app_put
+                    .oneshot(
+                        Request::builder()
+                            .method("PUT")
+                            .uri(format!("/api/project-assets/uploads/{uid_put}/parts/1"))
+                            .body(Body::from(part_payload))
+                            .expect("put req"),
+                    )
+                    .await
+                    .expect("put resp")
+                    .status()
+            });
+
+            let app_complete = app.clone();
+            let uid_complete = uid.clone();
+            let complete_task = tokio::spawn(async move {
+                app_complete
+                    .oneshot(
+                        Request::builder()
+                            .method("POST")
+                            .uri(format!(
+                                "/api/project-assets/uploads/{uid_complete}/complete"
+                            ))
+                            .body(Body::empty())
+                            .expect("complete req"),
+                    )
+                    .await
+                    .expect("complete resp")
+                    .status()
+            });
+
+            let app_abort = app.clone();
+            let uid_abort = uid.clone();
+            let abort_task = tokio::spawn(async move {
+                app_abort
+                    .oneshot(
+                        Request::builder()
+                            .method("DELETE")
+                            .uri(format!("/api/project-assets/uploads/{uid_abort}"))
+                            .body(Body::empty())
+                            .expect("abort req"),
+                    )
+                    .await
+                    .expect("abort resp")
+                    .status()
+            });
+
+            let (put_status, complete_status, abort_status) =
+                tokio::join!(put_task, complete_task, abort_task);
+            let put_status = put_status.expect("put join");
+            let complete_status = complete_status.expect("complete join");
+            let abort_status = abort_status.expect("abort join");
+
+            assert_ne!(put_status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert_ne!(complete_status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(abort_status, StatusCode::NO_CONTENT);
+
+            // Re-issue abort once tasks settle and verify zero orphaned directory or resurrectable state
+            let final_abort = project_files::abort_multipart_upload(
+                State(state.multipart.clone()),
+                Path(uid.clone()),
+            )
+            .await
+            .expect("final abort");
+            assert_eq!(final_abort, StatusCode::NO_CONTENT);
+            assert!(!state.multipart.session_dir(&uid).exists());
+            assert!(
+                state
+                    .multipart
+                    .load_session(&uid)
+                    .await
+                    .expect("load after abort")
+                    .is_none()
+            );
+        }
+        assert!(state.multipart.session_gates.lock().is_empty());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn multipart_gate_pruning_concurrent_init_eviction_and_cold_resume_races() {
+        use axum::{
+            body::{Bytes, to_bytes},
+            extract::{Path, State},
+        };
+
+        use crate::{
+            project_catalog_generated::{
+                CatalogMessageKind, MultipartUploadInitReqMsg, MultipartUploadInitReqMsgArgs,
+                ProjectCatalogEnvelope, ProjectCatalogEnvelopeArgs,
+                finish_project_catalog_envelope_buffer, root_as_project_catalog_envelope_with_opts,
+            },
+            project_files::{
+                self, MULTIPART_SESSION_TTL_SECS, MultipartUploadStore, SESSION_IO_PERMITS,
+            },
+            scene::dtpc_verifier_options,
+        };
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("dt_mp_gate_edges_{}", uuid::Uuid::new_v4()));
+        let storage =
+            ObjectStore::for_test("http://127.0.0.1:9", tmp_dir.clone()).expect("test store");
+        let mp = MultipartUploadStore::new(&tmp_dir);
+
+        let build_init_body = |name: &str, total: u64| -> Vec<u8> {
+            let mut fbb = FlatBufferBuilder::new();
+            let fname = fbb.create_string(name);
+            let req = MultipartUploadInitReqMsg::create(
+                &mut fbb,
+                &MultipartUploadInitReqMsgArgs {
+                    filename: Some(fname),
+                    mime_type: None,
+                    total_bytes: total,
+                    chunk_bytes: 256 * 1024,
+                },
+            );
+            let env = ProjectCatalogEnvelope::create(
+                &mut fbb,
+                &ProjectCatalogEnvelopeArgs {
+                    kind: CatalogMessageKind::MultipartUploadInitReq,
+                    multipart_upload_init_req: Some(req),
+                    ..Default::default()
+                },
+            );
+            finish_project_catalog_envelope_buffer(&mut fbb, env);
+            fbb.finished_data().to_vec()
+        };
+
+        // 1. Bogus UUID calls across all endpoints never allocate or leak session_gates / sessions.
+        let bogus_id = uuid::Uuid::new_v4().to_string();
+        assert!(matches!(
+            project_files::get_multipart_upload_status(State(mp.clone()), Path(bogus_id.clone()))
+                .await,
+            Err(ApiError::NotFound)
+        ));
+        assert!(matches!(
+            project_files::upload_multipart_part(
+                State(mp.clone()),
+                Path((bogus_id.clone(), 1)),
+                Bytes::from_static(b"abcd"),
+            )
+            .await,
+            Err(ApiError::NotFound)
+        ));
+        assert!(matches!(
+            project_files::complete_multipart_upload(
+                State(storage.clone()),
+                State(mp.clone()),
+                Path(bogus_id.clone()),
+                Bytes::new(),
+            )
+            .await,
+            Err(ApiError::NotFound)
+        ));
+        assert_eq!(
+            project_files::abort_multipart_upload(State(mp.clone()), Path(bogus_id))
+                .await
+                .expect("abort bogus"),
+            StatusCode::NO_CONTENT
+        );
+        assert!(mp.session_gates.lock().is_empty());
+        assert!(mp.sessions.read().is_empty());
+
+        // 2. Active io_permits holder prevents evict_expired from deleting an in-flight session;
+        //    releasing the permit allows the next evict_expired to clean up both disk and memory.
+        let init_one = |store: MultipartUploadStore| async move {
+            let resp = project_files::init_multipart_upload(
+                State(store),
+                Bytes::from(build_init_body("ttl.glb", 64 * 1024)),
+            )
+            .await
+            .expect("init");
+            let body = to_bytes(resp.into_body(), 16 * 1024).await.expect("body");
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
+                .expect("env")
+                .multipart_upload_init_resp()
+                .expect("resp")
+                .upload_id()
+                .to_owned()
+        };
+        let expired_active_id = init_one(mp.clone()).await;
+        let expired_idle_id = init_one(mp.clone()).await;
+        let stale_ts = chrono::Utc::now().timestamp_millis()
+            - (i64::try_from(MULTIPART_SESSION_TTL_SECS).unwrap_or(3600) + 120) * 1000;
+        for id in [&expired_active_id, &expired_idle_id] {
+            let snapshot = {
+                let mut guard = mp.sessions.write();
+                let s = guard.get_mut(id).expect("session in memory");
+                s.updated_at_ms = stale_ts;
+                s.clone()
+            };
+            mp.persist_manifest(id, &snapshot)
+                .await
+                .expect("persist stale");
+        }
+        {
+            let active_gate = mp.scoped_session_gate(&expired_active_id);
+            let _shared_permit = active_gate
+                .gate()
+                .io_permits
+                .acquire()
+                .await
+                .expect("acquire shared permit");
+
+            // 16 concurrent init_multipart_upload calls trigger evict_expired() concurrently
+            // while creating their own staging dirs: active session must survive, idle expired
+            // session must be evicted, and none of the 16 concurrent inits may fail with ENOENT.
+            let mut init_set = tokio::task::JoinSet::new();
+            for _ in 0..16 {
+                let store_clone = mp.clone();
+                let body = Bytes::from(build_init_body("concurrent_init.glb", 32 * 1024));
+                init_set.spawn(async move {
+                    project_files::init_multipart_upload(State(store_clone), body).await
+                });
+            }
+            let mut created_ids = Vec::with_capacity(16);
+            while let Some(joined) = init_set.join_next().await {
+                let resp = joined.expect("join init").expect("concurrent init ok");
+                assert_eq!(resp.status(), StatusCode::OK);
+                let b = to_bytes(resp.into_body(), 16 * 1024).await.expect("b");
+                let id = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &b)
+                    .expect("env")
+                    .multipart_upload_init_resp()
+                    .expect("resp")
+                    .upload_id()
+                    .to_owned();
+                created_ids.push(id);
+            }
+            assert!(mp.session_dir(&expired_active_id).exists());
+            assert!(!mp.session_dir(&expired_idle_id).exists());
+            for id in created_ids {
+                assert!(mp.session_dir(&id).exists());
+                let _ = project_files::abort_multipart_upload(State(mp.clone()), Path(id))
+                    .await
+                    .expect("cleanup init");
+            }
+        }
+        // Now that active_gate + _shared_permit dropped, evict_expired cleans up expired_active_id
+        // and session_gates returns to 0 entries.
+        mp.evict_expired().await;
+        assert!(!mp.session_dir(&expired_active_id).exists());
+        assert!(mp.sessions.read().is_empty());
+        assert!(mp.session_gates.lock().is_empty());
+
+        // 3. Cancellation safety: dropping an awaiting upload_multipart_part future mid-flight
+        //    must release permits and prune session_gates via ScopedSessionGate::drop.
+        let cancel_id = init_one(mp.clone()).await;
+        {
+            let blocker_gate = mp.scoped_session_gate(&cancel_id);
+            let _exclusive = blocker_gate
+                .gate()
+                .io_permits
+                .acquire_many(SESSION_IO_PERMITS)
+                .await
+                .expect("exclusive block");
+            let mp_cancel = mp.clone();
+            let cid = cancel_id.clone();
+            let mut fut = Box::pin(project_files::upload_multipart_part(
+                State(mp_cancel),
+                Path((cid, 1)),
+                Bytes::from_static(b"cancelled-part"),
+            ));
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_millis(15), &mut fut)
+                    .await
+                    .is_err(),
+                "part upload must wait while exclusive permit is held"
+            );
+            drop(fut);
+        }
+        assert!(
+            mp.session_gates.lock().is_empty(),
+            "cancelled future must not leak SessionGate"
+        );
+        // Mid-flight session disappearance before manifest commit cleans up staged temp file
+        // and returns NotFound without leaving orphaned part files on disk.
+        {
+            let manifest_gate = mp.scoped_session_gate(&cancel_id);
+            let manifest_hold = manifest_gate
+                .gate()
+                .manifest_permit
+                .acquire()
+                .await
+                .expect("hold manifest permit");
+            let mp_race = mp.clone();
+            let cid_race = cancel_id.clone();
+            let part_join = tokio::spawn(async move {
+                project_files::upload_multipart_part(
+                    State(mp_race),
+                    Path((cid_race, 1)),
+                    Bytes::from_static(b"vanished-session-part"),
+                )
+                .await
+            });
+            // Give spawn_blocking time to stage the .tmp file and block on manifest_permit.
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            mp.sessions.write().remove(&cancel_id);
+            drop(manifest_hold);
+            drop(manifest_gate);
+            let err = part_join.await.expect("part join");
+            assert!(matches!(err, Err(ApiError::NotFound)));
+            assert!(!mp.part_path(&cancel_id, 1).exists());
+        }
+        assert_eq!(
+            project_files::abort_multipart_upload(State(mp.clone()), Path(cancel_id))
+                .await
+                .expect("abort cancel_id"),
+            StatusCode::NO_CONTENT
+        );
+
+        // 4. Cold-resume concurrent status + part upload + abort on a fresh store must never
+        //    resurrect an aborted session in memory or leak gates.
+        for _ in 0..8 {
+            let cold_id = init_one(mp.clone()).await;
+            let _ = project_files::upload_multipart_part(
+                State(mp.clone()),
+                Path((cold_id.clone(), 1)),
+                Bytes::from(vec![0x33; 2048]),
+            )
+            .await
+            .expect("seed part 1");
+
+            let cold_store = MultipartUploadStore::new(&tmp_dir);
+            let s1 = cold_store.clone();
+            let id1 = cold_id.clone();
+            let t_status = tokio::spawn(async move {
+                project_files::get_multipart_upload_status(State(s1), Path(id1)).await
+            });
+            let s2 = cold_store.clone();
+            let id2 = cold_id.clone();
+            let t_part = tokio::spawn(async move {
+                project_files::upload_multipart_part(
+                    State(s2),
+                    Path((id2, 2)),
+                    Bytes::from(vec![0x44; 2048]),
+                )
+                .await
+            });
+            let s3 = cold_store.clone();
+            let id3 = cold_id.clone();
+            let t_abort = tokio::spawn(async move {
+                project_files::abort_multipart_upload(State(s3), Path(id3)).await
+            });
+            let (r_status, r_part, r_abort) = tokio::join!(t_status, t_part, t_abort);
+            let _ = r_status.expect("status join");
+            let _ = r_part.expect("part join");
+            assert_eq!(
+                r_abort.expect("abort join").expect("abort ok"),
+                StatusCode::NO_CONTENT
+            );
+
+            // Clean up via one final abort in case abort won before part 2 even started? No:
+            // even WITHOUT a second abort, if abort ran after init, let's check:
+            // wait — if abort ran FIRST (returning 204 after deleting cold_id), then t_status
+            // and t_part MUST have returned NotFound and NOT resurrected cold_id!
+            assert!(!cold_store.session_dir(&cold_id).exists());
+            assert!(!cold_store.sessions.read().contains_key(&cold_id));
+            assert!(cold_store.session_gates.lock().is_empty());
+            let _ = mp.sessions.write().remove(&cold_id);
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn multipart_ttl_boundary_blocking_cancellation_and_post_rename_races() {
+        use axum::{
+            body::{Bytes, to_bytes},
+            extract::{Path, State},
+        };
+
+        use crate::{
+            project_catalog_generated::{
+                CatalogMessageKind, MultipartUploadInitReqMsg, MultipartUploadInitReqMsgArgs,
+                ProjectCatalogEnvelope, ProjectCatalogEnvelopeArgs,
+                finish_project_catalog_envelope_buffer, root_as_project_catalog_envelope_with_opts,
+            },
+            project_files::{
+                self, MAX_MULTIPART_FILE_BYTES, MULTIPART_SESSION_TTL_SECS, MultipartUploadStore,
+                PartUploadTestHooks, upload_multipart_part_inner,
+            },
+            scene::dtpc_verifier_options,
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind mock s3");
+        let s3_addr = listener.local_addr().expect("s3 addr");
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut header_buf = Vec::new();
+                let mut tmp = [0_u8; 4096];
+                let mut content_length = 0_usize;
+                let mut body_start = 0_usize;
+                let mut is_head = false;
+                while let Ok(n) = stream.read(&mut tmp).await {
+                    if n == 0 {
+                        break;
+                    }
+                    header_buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = header_buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        body_start = pos + 4;
+                        let head = String::from_utf8_lossy(&header_buf[..pos]);
+                        is_head = head.starts_with("HEAD ");
+                        for line in head.lines() {
+                            if let Some((k, v)) = line.split_once(':')
+                                && k.trim().eq_ignore_ascii_case("content-length")
+                            {
+                                content_length = v.trim().parse::<usize>().unwrap_or(0);
+                            }
+                        }
+                        break;
+                    }
+                }
+                let mut received = header_buf.len().saturating_sub(body_start);
+                while received < content_length {
+                    let Ok(n) = stream.read(&mut tmp).await else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    received = received.saturating_add(n);
+                }
+                let resp: &[u8] = if is_head {
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = stream.write_all(resp).await;
+            }
+        });
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("dt_mp_ttl_cancel_{}", uuid::Uuid::new_v4()));
+        let storage = ObjectStore::for_test(&format!("http://{s3_addr}"), tmp_dir.clone())
+            .expect("test store");
+        let mp = MultipartUploadStore::new(&tmp_dir);
+
+        let build_init_body = |name: &str, total: u64| -> Vec<u8> {
+            let mut fbb = FlatBufferBuilder::new();
+            let fname = fbb.create_string(name);
+            let req = MultipartUploadInitReqMsg::create(
+                &mut fbb,
+                &MultipartUploadInitReqMsgArgs {
+                    filename: Some(fname),
+                    mime_type: None,
+                    total_bytes: total,
+                    chunk_bytes: 256 * 1024,
+                },
+            );
+            let env = ProjectCatalogEnvelope::create(
+                &mut fbb,
+                &ProjectCatalogEnvelopeArgs {
+                    kind: CatalogMessageKind::MultipartUploadInitReq,
+                    multipart_upload_init_req: Some(req),
+                    ..Default::default()
+                },
+            );
+            finish_project_catalog_envelope_buffer(&mut fbb, env);
+            fbb.finished_data().to_vec()
+        };
+
+        let init_named = |store: MultipartUploadStore, name: &'static str, total: u64| async move {
+            let resp = project_files::init_multipart_upload(
+                State(store),
+                Bytes::from(build_init_body(name, total)),
+            )
+            .await
+            .expect("init");
+            let body = to_bytes(resp.into_body(), 16 * 1024).await.expect("body");
+            root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &body)
+                .expect("env")
+                .multipart_upload_init_resp()
+                .expect("resp")
+                .upload_id()
+                .to_owned()
+        };
+
+        // 1. Deterministic mid-`spawn_blocking` cancellation + immediate `abort_multipart_upload`:
+        //    must NEVER resurrect `session_dir`, leak `.tmp` files, or leak `session_gates`.
+        let cancel_blocking_id = init_named(mp.clone(), "cancel_blocking.geojson", 1024).await;
+        {
+            let (entered_tx, entered_rx) = tokio::sync::oneshot::channel::<()>();
+            let release_barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let barrier_for_worker = std::sync::Arc::clone(&release_barrier);
+            let hooks = PartUploadTestHooks {
+                on_blocking_write: Some(Box::new(move || {
+                    let _ = entered_tx.send(());
+                    barrier_for_worker.wait();
+                })),
+                on_post_rename: None,
+            };
+            let mut fut = Box::pin(upload_multipart_part_inner(
+                mp.clone(),
+                cancel_blocking_id.clone(),
+                1,
+                Bytes::from_static(b"{\"type\":\"FeatureCollection\"}"),
+                MAX_MULTIPART_FILE_BYTES,
+                hooks,
+            ));
+            tokio::select! {
+                _ = &mut fut => panic!("part upload must pause inside spawn_blocking hook"),
+                res = entered_rx => res.expect("entered spawn_blocking"),
+            }
+            // Drop the handler future while `spawn_blocking` is mid-flight, then immediately
+            // invoke `abort_multipart_upload` concurrently with releasing the blocking worker.
+            drop(fut);
+            let mp_abort = mp.clone();
+            let abort_id = cancel_blocking_id.clone();
+            let abort_task = tokio::spawn(async move {
+                project_files::abort_multipart_upload(State(mp_abort), Path(abort_id)).await
+            });
+            tokio::task::spawn_blocking(move || {
+                release_barrier.wait();
+            })
+            .await
+            .expect("release blocking worker");
+            assert_eq!(
+                abort_task.await.expect("join abort").expect("abort ok"),
+                StatusCode::NO_CONTENT
+            );
+            assert!(
+                !mp.session_dir(&cancel_blocking_id).exists(),
+                "detached spawn_blocking task must not resurrect aborted session_dir"
+            );
+            assert!(mp.session_gates.lock().is_empty());
+        }
+
+        // 2. Post-`spawn_blocking` / pre-`manifest_permit` cancellation (`StagedPartFile::drop`):
+        //    must unlink the staged `.tmp` file on the blocking pool before releasing `io_permit`.
+        let staged_cancel_id = init_named(mp.clone(), "staged_cancel.geojson", 1024).await;
+        {
+            let manifest_gate = mp.scoped_session_gate(&staged_cancel_id);
+            let manifest_hold = manifest_gate
+                .gate()
+                .manifest_permit
+                .acquire()
+                .await
+                .expect("hold manifest permit");
+            let mut fut = Box::pin(project_files::upload_multipart_part(
+                State(mp.clone()),
+                Path((staged_cancel_id.clone(), 1)),
+                Bytes::from_static(b"staged-temp-cleanup-check"),
+            ));
+            assert!(
+                tokio::time::timeout(std::time::Duration::from_millis(30), &mut fut)
+                    .await
+                    .is_err(),
+                "upload must wait on manifest_permit after staging .tmp file"
+            );
+            let count_tmp = || -> usize {
+                std::fs::read_dir(mp.session_dir(&staged_cancel_id))
+                    .expect("read session_dir")
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+                    .count()
+            };
+            assert_eq!(count_tmp(), 1, "staged .tmp file must exist before cancel");
+            drop(fut);
+            drop(manifest_hold);
+            drop(manifest_gate);
+            // Wait via exclusive gate acquisition to synchronize with StagedPartFile::drop's
+            // blocking cleanup task releasing `SessionIoPermit`.
+            {
+                let _sync = mp
+                    .scoped_session_gate(&staged_cancel_id)
+                    .acquire_exclusive_io("sync")
+                    .await
+                    .expect("sync exclusive");
+            }
+            assert_eq!(
+                count_tmp(),
+                0,
+                "StagedPartFile::drop must unlink orphaned .tmp file"
+            );
+            assert!(mp.session_gates.lock().is_empty());
+            assert_eq!(
+                project_files::abort_multipart_upload(State(mp.clone()), Path(staged_cancel_id))
+                    .await
+                    .expect("cleanup staged_cancel_id"),
+                StatusCode::NO_CONTENT
+            );
+        }
+
+        // 3. Deterministic post-`tokio::fs::rename` session disappearance branch:
+        //    if `sessions` loses the entry right after `rename(&tmp_path, &path)`, `path` is
+        //    cleaned up asynchronously outside `sessions.write()` and `NotFound` is returned.
+        let post_rename_id = init_named(mp.clone(), "post_rename.geojson", 1024).await;
+        {
+            let mp_hook = mp.clone();
+            let hook_id = post_rename_id.clone();
+            let expected_part_path = mp.part_path(&post_rename_id, 1);
+            let hooks = PartUploadTestHooks {
+                on_blocking_write: None,
+                on_post_rename: Some(Box::new(move || {
+                    assert!(
+                        expected_part_path.exists(),
+                        "renamed part file must exist before post-rename session disappearance"
+                    );
+                    mp_hook.sessions.write().remove(&hook_id);
+                })),
+            };
+            let res = upload_multipart_part_inner(
+                mp.clone(),
+                post_rename_id.clone(),
+                1,
+                Bytes::from_static(b"post-rename-vanished"),
+                MAX_MULTIPART_FILE_BYTES,
+                hooks,
+            )
+            .await;
+            assert!(matches!(res, Err(ApiError::NotFound)));
+            assert!(
+                !mp.part_path(&post_rename_id, 1).exists(),
+                "post-rename missing-session branch must delete renamed part file"
+            );
+            assert_eq!(
+                project_files::abort_multipart_upload(State(mp.clone()), Path(post_rename_id))
+                    .await
+                    .expect("cleanup post_rename_id"),
+                StatusCode::NO_CONTENT
+            );
+            assert!(mp.session_gates.lock().is_empty());
+        }
+
+        // 4. Warm & Cold `load_session` TTL boundary races vs active shared `io_permits`:
+        //    a concurrent `get_multipart_upload_status` observing TTL expiry MUST NOT delete
+        //    `session_dir` or `part-0001` while an in-flight shared `io_permit` is held, allowing
+        //    the in-flight part upload to refresh TTL and `complete_multipart_upload` to succeed.
+        let part1_bytes = br#"{"type":"FeatureCollection","#;
+        let part2_bytes = br#""features":[]}"#;
+        let ttl_race_id = init_named(
+            mp.clone(),
+            "ttl_boundary.geojson",
+            (part1_bytes.len() + part2_bytes.len()) as u64,
+        )
+        .await;
+        let _ = project_files::upload_multipart_part(
+            State(mp.clone()),
+            Path((ttl_race_id.clone(), 1)),
+            Bytes::from_static(part1_bytes),
+        )
+        .await
+        .expect("upload part 1");
+
+        let expired_ts = chrono::Utc::now().timestamp_millis()
+            - (i64::try_from(MULTIPART_SESSION_TTL_SECS).unwrap_or(3600) + 30) * 1000;
+        let stale_snapshot = {
+            let mut guard = mp.sessions.write();
+            let s = guard.get_mut(&ttl_race_id).expect("warm session");
+            s.updated_at_ms = expired_ts;
+            s.clone()
+        };
+        mp.persist_manifest(&ttl_race_id, &stale_snapshot)
+            .await
+            .expect("persist expired manifest");
+
+        // 4a. Warm store: hold 1 shared `io_permit` while status check sees expired timestamp.
+        {
+            let inflight_permit = mp
+                .scoped_session_gate(&ttl_race_id)
+                .acquire_shared_io("test")
+                .await
+                .expect("warm shared permit");
+            assert!(matches!(
+                project_files::get_multipart_upload_status(
+                    State(mp.clone()),
+                    Path(ttl_race_id.clone())
+                )
+                .await,
+                Err(ApiError::NotFound)
+            ));
+            assert!(
+                mp.part_path(&ttl_race_id, 1).exists(),
+                "warm shared load_session must NOT delete staging dir while another io_permit is active"
+            );
+            assert!(mp.sessions.read().contains_key(&ttl_race_id));
+            drop(inflight_permit);
+        }
+
+        // 4b. Cold store: empty in-memory `sessions`, expired `manifest.json` on disk, while an
+        //     in-flight shared `io_permit` is active — status check must NOT wipe `session_dir`.
+        let cold_ttl_store = MultipartUploadStore::new(&tmp_dir);
+        {
+            let cold_inflight = cold_ttl_store
+                .scoped_session_gate(&ttl_race_id)
+                .acquire_shared_io("test")
+                .await
+                .expect("cold shared permit");
+            assert!(matches!(
+                project_files::get_multipart_upload_status(
+                    State(cold_ttl_store.clone()),
+                    Path(ttl_race_id.clone()),
+                )
+                .await,
+                Err(ApiError::NotFound)
+            ));
+            assert!(
+                cold_ttl_store.part_path(&ttl_race_id, 1).exists(),
+                "cold shared load_session must NOT delete staging dir while another io_permit is active"
+            );
+            // Simulate the admitted pre-expiry part upload refreshing `updated_at_ms` and committing part 2.
+            let mut refreshed = stale_snapshot.clone();
+            refreshed.updated_at_ms = chrono::Utc::now().timestamp_millis();
+            cold_ttl_store
+                .persist_manifest(&ttl_race_id, &refreshed)
+                .await
+                .expect("refresh manifest");
+            cold_ttl_store
+                .sessions
+                .write()
+                .insert(ttl_race_id.clone(), refreshed);
+            drop(cold_inflight);
+        }
+        let _ = project_files::upload_multipart_part(
+            State(cold_ttl_store.clone()),
+            Path((ttl_race_id.clone(), 2)),
+            Bytes::from_static(part2_bytes),
+        )
+        .await
+        .expect("upload part 2 on refreshed session");
+        let complete_resp = project_files::complete_multipart_upload(
+            State(storage.clone()),
+            State(cold_ttl_store.clone()),
+            Path(ttl_race_id.clone()),
+            Bytes::new(),
+        )
+        .await
+        .expect("complete refreshed session");
+        assert_eq!(complete_resp.status(), StatusCode::OK);
+        assert!(!cold_ttl_store.session_dir(&ttl_race_id).exists());
+        assert!(cold_ttl_store.session_gates.lock().is_empty());
+        let _ = mp.sessions.write().remove(&ttl_race_id);
+
+        // 4c. Idle expired session (no other `io_permit` held): `get_multipart_upload_status`
+        //     upgrades `1 + (SESSION_IO_PERMITS - 1)` permits and evicts both memory and disk.
+        let idle_expired_id = init_named(mp.clone(), "idle_expired.geojson", 512).await;
+        {
+            let snap = {
+                let mut guard = mp.sessions.write();
+                let s = guard.get_mut(&idle_expired_id).expect("idle session");
+                s.updated_at_ms = expired_ts;
+                s.clone()
+            };
+            mp.persist_manifest(&idle_expired_id, &snap)
+                .await
+                .expect("persist idle expired");
+        }
+        assert!(matches!(
+            project_files::get_multipart_upload_status(
+                State(mp.clone()),
+                Path(idle_expired_id.clone())
+            )
+            .await,
+            Err(ApiError::NotFound)
+        ));
+        assert!(!mp.sessions.read().contains_key(&idle_expired_id));
+        assert!(!mp.session_dir(&idle_expired_id).exists());
+        assert!(mp.session_gates.lock().is_empty());
+
+        // 5. `evict_expired()` skips live unexpired in-memory sessions without disk manifest reads
+        //    (surviving even a stale/corrupt on-disk manifest while live in memory) and ignores
+        //    non-directory entries via async `entry.file_type().await`.
+        let live_id = init_named(mp.clone(), "live_skip.geojson", 512).await;
+        tokio::fs::write(mp.manifest_path(&live_id), b"{corrupt-while-live")
+            .await
+            .expect("tamper on-disk manifest while in-memory session is fresh");
+        let stray_file = mp.staging_root.join("README.keep");
+        tokio::fs::write(&stray_file, b"non-dir")
+            .await
+            .expect("write non-dir file");
+        mp.evict_expired().await;
+        assert!(
+            mp.sessions.read().contains_key(&live_id),
+            "live unexpired in-memory session must be fast-skipped by evict_expired"
+        );
+        assert!(mp.session_dir(&live_id).exists());
+        assert!(stray_file.exists());
+        assert_eq!(
+            project_files::abort_multipart_upload(State(mp.clone()), Path(live_id))
+                .await
+                .expect("abort live_id"),
+            StatusCode::NO_CONTENT
+        );
+        assert!(mp.session_gates.lock().is_empty());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

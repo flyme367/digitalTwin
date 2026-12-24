@@ -338,7 +338,10 @@ pub(crate) async fn find_projects_referencing_hashes(
         if let Some(ref url) = row.cover_url {
             extract_asset_hashes_from_bytes(url.as_bytes(), &mut draft_hashes);
         }
-        if let Some(hash) = row.draft_snapshot.filter(|h| object_store::is_valid_hash(h)) {
+        if let Some(hash) = row
+            .draft_snapshot
+            .filter(|h| object_store::is_valid_hash(h))
+        {
             let key = ("drafts".to_owned(), hash.clone());
             let entry = if let Some(cached) = snapshot_hashes_cache.get(&key) {
                 cached.clone()
@@ -455,8 +458,9 @@ pub(crate) async fn run_gc_http(
         if body.len() > GC_REQ_MAX_BYTES || !scene::is_dtpc_buffer(&body) {
             return Err(ApiError::Invalid("GC 请求体不是有效的 DTPC FlatBuffers"));
         }
-        let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
-            .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
+        let env =
+            root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+                .map_err(|_| ApiError::Invalid("DTPC FlatBuffers 校验失败"))?;
         if env.kind() != CatalogMessageKind::AssetGcReq {
             return Err(ApiError::Invalid("DTPC 消息类型不是 AssetGcReq"));
         }
@@ -641,10 +645,7 @@ mod tests {
         let env = root_as_project_catalog_envelope_with_opts(&dtpc_verifier_options(), &encoded)
             .expect("valid DTPC");
         assert_eq!(env.kind(), CatalogMessageKind::AssetGcResp);
-        assert_eq!(
-            env.asset_gc_resp().expect("resp").deleted_objects(),
-            1
-        );
+        assert_eq!(env.asset_gc_resp().expect("resp").deleted_objects(), 1);
     }
 
     #[test]
@@ -713,7 +714,8 @@ mod tests {
                     .await;
             }
         });
-        let storage = ObjectStore::for_test(&format!("http://{addr}"), tmp.clone()).expect("storage");
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp.clone()).expect("storage");
         let asset_hash = "d".repeat(64);
         let snap_hash = "e".repeat(64);
         let snap_url = format!("/api/project-assets/{asset_hash}/image/webp");
@@ -786,7 +788,8 @@ mod tests {
                     .await;
             }
         });
-        let storage = ObjectStore::for_test(&format!("http://{addr}"), tmp.clone()).expect("storage");
+        let storage =
+            ObjectStore::for_test(&format!("http://{addr}"), tmp.clone()).expect("storage");
         let cover_hash = "9".repeat(64);
         let cover_url = format!("/api/project-assets/{cover_hash}/image/webp");
         let proj_id = uuid::Uuid::new_v4().to_string();

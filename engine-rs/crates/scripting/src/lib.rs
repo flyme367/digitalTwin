@@ -1510,14 +1510,16 @@ mod tests {
             .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
                 target_node_id: Some("node-1".to_owned()),
                 event_name: "__shb_state_sync__".to_owned(),
-                payload_json: r#"{"scriptId":"ext-native","elementId":"node-1","enabled":true}"#.to_owned(),
+                payload_json: r#"{"scriptId":"ext-native","elementId":"node-1","enabled":true}"#
+                    .to_owned(),
             }))
             .unwrap();
         handle
             .try_send(ScriptInput::DispatchEvent(ScriptEventInput {
                 target_node_id: Some("node-1".to_owned()),
                 event_name: "__shb_state_sync__".to_owned(),
-                payload_json: r#"{"scriptId":"ext-off","elementId":"node-1","enabled":false}"#.to_owned(),
+                payload_json: r#"{"scriptId":"ext-off","elementId":"node-1","enabled":false}"#
+                    .to_owned(),
             }))
             .unwrap();
         handle
@@ -1547,7 +1549,9 @@ mod tests {
 
         let cmds = wait_for_batch_complete(&handle, 1);
         assert!(
-            !cmds.iter().any(|c| matches!(c, ScriptCommand::ScriptError { .. })),
+            !cmds
+                .iter()
+                .any(|c| matches!(c, ScriptCommand::ScriptError { .. })),
             "native Extension runtime produced errors: {cmds:?}"
         );
         assert!(
@@ -1559,9 +1563,9 @@ mod tests {
             "expected native Extension parity log, got: {cmds:?}"
         );
         assert!(
-            !cmds
-                .iter()
-                .any(|c| matches!(c, ScriptCommand::Log { message, .. } if message.starts_with("off:"))),
+            !cmds.iter().any(
+                |c| matches!(c, ScriptCommand::Log { message, .. } if message.starts_with("off:"))
+            ),
             "disabled Extension must not mount on native mlua: {cmds:?}"
         );
 
@@ -1584,8 +1588,11 @@ mod tests {
             .unwrap();
         let cmds2 = wait_for_batch_complete(&handle, 2);
         assert!(
-            cmds2.iter().any(|c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:mounted:33"))
-                && cmds2.iter().any(|c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:enable")),
+            cmds2.iter().any(
+                |c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:mounted:33")
+            ) && cmds2.iter().any(
+                |c| matches!(c, ScriptCommand::Log { message, .. } if message == "off:enable")
+            ),
             "enabling deferred native Extension must run mounted (with stored prop 33) + on_enable: {cmds2:?}"
         );
     }

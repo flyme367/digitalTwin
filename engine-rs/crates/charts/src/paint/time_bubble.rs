@@ -213,7 +213,10 @@ pub(super) fn tooltip(view: &View<'_>, bounds: Rect, transition: &mut TooltipTra
     };
     let mut job = egui::text::LayoutJob::default();
     if let Some((name, value)) = content.label.split_once('：') {
-        job.append(&format!("{name}："), 0.0, format(name_font, name_color));
+        let mut prefix = String::with_capacity(name.len() + '：'.len_utf8());
+        prefix.push_str(name);
+        prefix.push('：');
+        job.append(&prefix, 0.0, format(name_font, name_color));
         job.append(value, 4.5 * view.scale, format(value_font, ink));
     } else {
         job.append(&content.label, 0.0, format(value_font, ink));

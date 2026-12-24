@@ -16,7 +16,7 @@ mod time_bubble;
 mod water_custom;
 mod zoom;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use egui::{
     self, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId, pos2,
@@ -53,7 +53,7 @@ pub fn draw_with_textures(
     clicked: bool,
     hidden: &mut u32,
     elapsed: f64,
-    textures: Option<&HashMap<String, (TextureId, [f32; 2])>>,
+    textures: Option<&FxHashMap<String, (TextureId, [f32; 2])>>,
 ) {
     let mut interaction = ChartInteraction {
         hidden: *hidden,
@@ -293,7 +293,7 @@ pub fn draw_interactive(
     input: ChartPointer,
     interaction: &mut ChartInteraction,
     time: ChartTime,
-    textures: Option<&HashMap<String, (TextureId, [f32; 2])>>,
+    textures: Option<&FxHashMap<String, (TextureId, [f32; 2])>>,
 ) {
     interaction.last_hit = None;
     if !rect.is_positive() || !parent.clip_rect().intersects(rect) {
@@ -316,7 +316,7 @@ fn draw_chart(
     input: ChartPointer,
     interaction: &mut ChartInteraction,
     time: ChartTime,
-    textures: Option<&HashMap<String, (TextureId, [f32; 2])>>,
+    textures: Option<&FxHashMap<String, (TextureId, [f32; 2])>>,
 ) {
     let options = &chart.style;
     let scale = chart_scale(chart, rect);
@@ -631,7 +631,7 @@ struct View<'a> {
     heat_selection: special::HeatSelection,
     elapsed: f64,
     unix_seconds: f64,
-    textures: Option<&'a HashMap<String, (TextureId, [f32; 2])>>,
+    textures: Option<&'a FxHashMap<String, (TextureId, [f32; 2])>>,
     bar_texture: Option<TextureId>,
 }
 
@@ -870,19 +870,25 @@ impl View<'_> {
                 || unit_size_override.is_some()
                 || unit_font_choice != options.label_font)
         {
-            let num_text = style::number(value, options.precision, options.label_pad_zeros);
+            if !options.label_show_name && !options.label_show_value {
+                return;
+            }
+            let mut prefix = String::with_capacity(40);
+            if options.label_show_name {
+                push_short(&mut prefix, &row.label, 24);
+                if options.label_show_value {
+                    prefix.push_str(if options.label_multiline { "\n" } else { "  " });
+                }
+            }
+            if options.label_show_value {
+                style::push_number(
+                    &mut prefix,
+                    value,
+                    options.precision,
+                    options.label_pad_zeros,
+                );
+            }
             let mut job = egui::text::LayoutJob::default();
-            let prefix = match (options.label_show_name, options.label_show_value) {
-                (true, true) => format!(
-                    "{}{}{}",
-                    short(&row.label, 24),
-                    if options.label_multiline { "\n" } else { "  " },
-                    num_text
-                ),
-                (true, false) => short(&row.label, 24),
-                (false, true) => num_text,
-                (false, false) => return,
-            };
             job.append(
                 &prefix,
                 0.0,
@@ -928,25 +934,65 @@ impl View<'_> {
             }
             return;
         }
-        let value_text = formatted_value_override
-            .map(str::to_owned)
-            .unwrap_or_else(|| self.value(value));
-        let label = match (options.label_show_name, options.label_show_value) {
-            (true, true) => format!(
-                "{}{}{}",
-                short(&row.label, 24),
-                if options.label_multiline { "\n" } else { "  " },
-                value_text
-            ),
-            (true, false) => short(&row.label, 24),
-            (false, true) => value_text,
-            (false, false) => return,
-        };
+        if !options.label_show_name && !options.label_show_value {
+            return;
+        }
+        if options.label_show_name && !options.label_show_value {
+            let only_name = short_cow(&row.label, 24);
+            style::text_decorated_with_shadow(
+                &self.painter,
+                pos,
+                align,
+                &only_name,
+                font,
+                base_color,
+                angle,
+                ext.label_decorations,
+                None,
+                label_shadow,
+                self.scale,
+            );
+            return;
+        }
+        if !options.label_show_name
+            && let Some(override_str) = formatted_value_override
+        {
+            style::text_decorated_with_shadow(
+                &self.painter,
+                pos,
+                align,
+                override_str,
+                font,
+                base_color,
+                angle,
+                ext.label_decorations,
+                None,
+                label_shadow,
+                self.scale,
+            );
+            return;
+        }
+        let mut label_buf = String::with_capacity(48);
+        if options.label_show_name {
+            push_short(&mut label_buf, &row.label, 24);
+            label_buf.push_str(if options.label_multiline { "\n" } else { "  " });
+        }
+        if let Some(override_str) = formatted_value_override {
+            label_buf.push_str(override_str);
+        } else {
+            style::push_number(
+                &mut label_buf,
+                value,
+                options.precision,
+                options.label_pad_zeros,
+            );
+            label_buf.push_str(&options.unit);
+        }
         style::text_decorated_with_shadow(
             &self.painter,
             pos,
             align,
-            &label,
+            &label_buf,
             font,
             base_color,
             angle,
@@ -1263,16 +1309,16 @@ impl View<'_> {
                 );
             }
             let ext = options.ext();
+            let mut scratch = String::with_capacity(48);
             for (index, line) in label.lines().enumerate() {
                 if index > 0 {
                     job.append("\n", 0.0, format(name_font.clone(), name_color));
                 }
                 if let Some((name, value)) = line.split_once(separator) {
-                    job.append(
-                        &format!("{name}{separator}"),
-                        0.0,
-                        format(name_font.clone(), name_color),
-                    );
+                    scratch.clear();
+                    scratch.push_str(name);
+                    scratch.push_str(separator);
+                    job.append(&scratch, 0.0, format(name_font.clone(), name_color));
                     job.append(
                         value,
                         if color_blocks { 4.5 * self.scale } else { 0.0 },
@@ -1282,11 +1328,10 @@ impl View<'_> {
                         let unit_font =
                             FontId::proportional((ext.tooltip_unit_size * self.scale).max(1.0));
                         let unit_color = style::color_or(ext.tooltip_unit_color, name_color);
-                        job.append(
-                            &format!(" {}", ext.tooltip_unit),
-                            0.0,
-                            format(unit_font, unit_color),
-                        );
+                        scratch.clear();
+                        scratch.push(' ');
+                        scratch.push_str(&ext.tooltip_unit);
+                        job.append(&scratch, 0.0, format(unit_font, unit_color));
                     }
                 } else {
                     job.append(line, 0.0, format(value_font.clone(), ink));
@@ -1294,11 +1339,10 @@ impl View<'_> {
                         let unit_font =
                             FontId::proportional((ext.tooltip_unit_size * self.scale).max(1.0));
                         let unit_color = style::color_or(ext.tooltip_unit_color, name_color);
-                        job.append(
-                            &format!(" {}", ext.tooltip_unit),
-                            0.0,
-                            format(unit_font, unit_color),
-                        );
+                        scratch.clear();
+                        scratch.push(' ');
+                        scratch.push_str(&ext.tooltip_unit);
+                        job.append(&scratch, 0.0, format(unit_font, unit_color));
                     }
                 }
             }
@@ -1319,8 +1363,11 @@ impl View<'_> {
                 job.append(label, 0.0, egui::TextFormat::simple(font, ink));
                 let unit_font = FontId::proportional((ext.tooltip_unit_size * self.scale).max(1.0));
                 let unit_color = style::color_or(ext.tooltip_unit_color, ink);
+                let mut unit_buf = String::with_capacity(1 + ext.tooltip_unit.len());
+                unit_buf.push(' ');
+                unit_buf.push_str(&ext.tooltip_unit);
                 job.append(
-                    &format!(" {}", ext.tooltip_unit),
+                    &unit_buf,
                     0.0,
                     egui::TextFormat::simple(unit_font, unit_color),
                 );
@@ -1770,13 +1817,35 @@ fn polygon(painter: &Painter, points: impl Into<Vec<Pos2>>, color: Color32) {
     painter.add(Shape::convex_polygon(points.into(), color, Stroke::NONE));
 }
 
-fn short(text: &str, maximum: usize) -> String {
-    let mut chars = text.chars();
-    let mut result: String = chars.by_ref().take(maximum).collect();
-    if chars.next().is_some() {
-        result.push('…');
+fn short_cow(text: &str, maximum: usize) -> std::borrow::Cow<'_, str> {
+    if text.len() <= maximum {
+        return std::borrow::Cow::Borrowed(text);
     }
-    result
+    if let Some((byte_idx, _)) = text.char_indices().nth(maximum) {
+        let mut result = String::with_capacity(byte_idx + '…'.len_utf8());
+        result.push_str(&text[..byte_idx]);
+        result.push('…');
+        std::borrow::Cow::Owned(result)
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
+fn push_short(out: &mut String, text: &str, maximum: usize) {
+    if text.len() <= maximum {
+        out.push_str(text);
+        return;
+    }
+    if let Some((byte_idx, _)) = text.char_indices().nth(maximum) {
+        out.push_str(&text[..byte_idx]);
+        out.push('…');
+    } else {
+        out.push_str(text);
+    }
+}
+
+fn short(text: &str, maximum: usize) -> String {
+    short_cow(text, maximum).into_owned()
 }
 
 #[cfg(test)]
@@ -1796,7 +1865,7 @@ mod tests {
         bytes: &[u8],
         pointer: Option<Pos2>,
         elapsed: f64,
-        textures: Option<&HashMap<String, (TextureId, [f32; 2])>>,
+        textures: Option<&FxHashMap<String, (TextureId, [f32; 2])>>,
     ) -> (Vec<egui::epaint::ClippedShape>, ChartInteraction) {
         render_snapshot_at(bytes, pointer, elapsed, textures, vec2(400.0, 260.0))
     }
@@ -1805,7 +1874,7 @@ mod tests {
         bytes: &[u8],
         pointer: Option<Pos2>,
         elapsed: f64,
-        textures: Option<&HashMap<String, (TextureId, [f32; 2])>>,
+        textures: Option<&FxHashMap<String, (TextureId, [f32; 2])>>,
         size: Vec2,
     ) -> (Vec<egui::epaint::ClippedShape>, ChartInteraction) {
         let chart = decode_chart(bytes).expect("valid chart snapshot");
@@ -6747,12 +6816,15 @@ mod tests {
         pointer: Option<Pos2>,
         elapsed: f64,
         keys: &[&str],
-    ) -> (Vec<egui::epaint::ClippedShape>, HashMap<String, TextureId>) {
+    ) -> (
+        Vec<egui::epaint::ClippedShape>,
+        FxHashMap<String, TextureId>,
+    ) {
         let chart = decode_chart(bytes).expect("valid chart snapshot");
         let ctx = egui::Context::default();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         let mut _owned_handles = Vec::with_capacity(keys.len());
-        let mut ids = HashMap::new();
+        let mut ids = FxHashMap::default();
         for &key in keys {
             let handle = ctx.load_texture(
                 key,
@@ -7039,7 +7111,7 @@ mod tests {
             egui::TextureOptions::LINEAR,
         );
         let texture_id = texture.id();
-        let textures = HashMap::from([(
+        let textures = FxHashMap::from_iter([(
             "pizza-tooltip-background".to_owned(),
             (texture_id, [16.0, 16.0]),
         )]);
@@ -9459,5 +9531,36 @@ mod tests {
             "Series 0 should render Triangle markers"
         );
         assert!(saw_arrow_marker, "Series 1 should render Arrow markers");
+    }
+
+    #[test]
+    fn short_cow_and_push_number_avoid_allocations_and_preserve_prefixes() {
+        assert!(matches!(short_cow("", 0), std::borrow::Cow::Borrowed("")));
+        assert_eq!(short_cow("abc", 0).as_ref(), "…");
+        assert!(matches!(
+            short_cow("abc", 3),
+            std::borrow::Cow::Borrowed("abc")
+        ));
+        assert_eq!(short_cow("abcd", 3).as_ref(), "abc…");
+        assert!(matches!(
+            short_cow("中文测", 3),
+            std::borrow::Cow::Borrowed("中文测")
+        ));
+        assert_eq!(short_cow("中文测试", 3).as_ref(), "中文测…");
+
+        // Prefix containing '.', 'e', and '-0' must never interfere with push_number trimming
+        let mut buf = String::with_capacity(64);
+        buf.push_str("item.e  ");
+        style::push_number(&mut buf, 1.50, 2, false);
+        assert_eq!(buf, "item.e  1.5");
+
+        buf.clear();
+        buf.push_str("neg  ");
+        style::push_number(&mut buf, -0.000_01, 2, false);
+        assert_eq!(buf, "neg  0");
+
+        buf.clear();
+        style::push_number(&mut buf, 1.25e11, 2, false);
+        assert_eq!(buf, "1.25e11");
     }
 }

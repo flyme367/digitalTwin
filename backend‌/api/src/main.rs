@@ -166,8 +166,7 @@ async fn main() -> anyhow::Result<()> {
         .context("run MySQL migrations")?;
 
     let redis_url = setting("REDIS_URL", "redis://127.0.0.1:6380/");
-    let redis = redis::Client::open(redis_url.as_str())
-        .context("parse Redis connection URL")?;
+    let redis = redis::Client::open(redis_url.as_str()).context("parse Redis connection URL")?;
     let redis = ConnectionManager::new_with_config(redis, redis_connection_manager_config())
         .await
         .context("connect to Redis")?;
@@ -266,10 +265,22 @@ async fn main() -> anyhow::Result<()> {
             "/api/assets/folders/{id}/references",
             get(assets::folder_references),
         )
-        .route("/api/assets/folders/{id}/restore", post(assets::restore_folder))
-        .route("/api/assets/folders/{id}/purge", delete(assets::purge_folder))
-        .route("/api/assets/templates/{id}/restore", post(assets::restore_template))
-        .route("/api/assets/templates/{id}/purge", delete(assets::purge_template))
+        .route(
+            "/api/assets/folders/{id}/restore",
+            post(assets::restore_folder),
+        )
+        .route(
+            "/api/assets/folders/{id}/purge",
+            delete(assets::purge_folder),
+        )
+        .route(
+            "/api/assets/templates/{id}/restore",
+            post(assets::restore_template),
+        )
+        .route(
+            "/api/assets/templates/{id}/purge",
+            delete(assets::purge_template),
+        )
         .route("/api/assets/trash", get(assets::list_trash))
         .route("/api/assets/trash/empty", post(assets::empty_trash))
         .route("/api/assets/gc", post(assets_gc::run_gc_http))
@@ -615,16 +626,18 @@ where
 {
     Router::new()
         .fallback_service(precompressed_static_dir(path))
-        .layer(axum::middleware::map_response(|mut resp: Response| async move {
-            if resp.status().is_success() || resp.status() == StatusCode::NOT_MODIFIED {
-                resp.headers_mut()
-                    .entry(header::CACHE_CONTROL)
-                    .or_insert_with(|| {
-                        HeaderValue::from_static("public, max-age=31536000, immutable")
-                    });
-            }
-            resp
-        }))
+        .layer(axum::middleware::map_response(
+            |mut resp: Response| async move {
+                if resp.status().is_success() || resp.status() == StatusCode::NOT_MODIFIED {
+                    resp.headers_mut()
+                        .entry(header::CACHE_CONTROL)
+                        .or_insert_with(|| {
+                            HeaderValue::from_static("public, max-age=31536000, immutable")
+                        });
+                }
+                resp
+            },
+        ))
 }
 
 #[derive(Clone)]
@@ -880,11 +893,12 @@ mod tests {
 
     #[tokio::test]
     async fn cors_layer_supports_explicit_origins_with_credentials_and_exposes_realtime_headers() {
-        let app = Router::new()
-            .route("/ping", get(|| async { "ok" }))
-            .layer(build_cors_layer_from_raw(Some(
-                "https://viewer.example.com, https://screen2.example.com",
-            )));
+        let app =
+            Router::new()
+                .route("/ping", get(|| async { "ok" }))
+                .layer(build_cors_layer_from_raw(Some(
+                    "https://viewer.example.com, https://screen2.example.com",
+                )));
         let resp = app
             .oneshot(
                 Request::builder()

@@ -1,4 +1,4 @@
-import type { PublishedProjectPayload } from "@/lib/publishedProject"
+import type { PublishedProjectPayload } from "@/lib/publishedProjectDecoder"
 
 export type PublishedProjectDecoder = (bytes: ArrayBuffer) => PublishedProjectPayload
 

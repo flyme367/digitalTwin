@@ -5,7 +5,7 @@
 //! - Runtime 2D compass widget (`TwinCompassSettings` with custom dial/needle textures)
 //! - Bottom-right live transform status pill
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use digitaltwin_scene::{CameraPose, CameraViewPreset, GizmoMode, GizmoSpace, TwinCompassSettings};
 use egui::{
@@ -583,7 +583,7 @@ pub fn draw_runtime_compass(
     camera_yaw_rad: f32,
     artboard_scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if !compass.visible || !viewport.is_positive() || alpha <= 0.005 {
         return;
@@ -780,7 +780,7 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         draw_runtime_compass(&painter, vp, &compass, 0.75, 1.0, 1.0, &textures);
         let mut out = ctx.end_pass();
         out.textures_delta.clear();

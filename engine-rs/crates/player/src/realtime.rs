@@ -45,9 +45,7 @@ use tokio_tungstenite::{
 
 use crate::{
     cli::PlayerLaunchConfig,
-    package::{
-        LoadedProjectPackage, RemoteDiscoveryHeaders, fetch_remote_published_package_async,
-    },
+    package::{LoadedProjectPackage, RemoteDiscoveryHeaders, fetch_remote_published_package_async},
     runtime::PlayerSessionState,
 };
 
@@ -131,19 +129,20 @@ impl DecodedRealtimeTable {
     /// Returns the column index matching `name` (case-sensitive first, then ASCII case-insensitive).
     #[must_use]
     pub fn column_index(&self, name: &str) -> Option<usize> {
-        self.columns
-            .iter()
-            .position(|c| c == name)
-            .or_else(|| self.columns.iter().position(|c| c.eq_ignore_ascii_case(name)))
+        self.columns.iter().position(|c| c == name).or_else(|| {
+            self.columns
+                .iter()
+                .position(|c| c.eq_ignore_ascii_case(name))
+        })
     }
 
     /// Returns the index of the first column containing non-empty text cells.
     #[must_use]
     pub fn first_text_column_index(&self) -> Option<usize> {
         (0..self.columns.len()).find(|&col_idx| {
-            self.rows
-                .iter()
-                .any(|r| matches!(r.get(col_idx), Some(RealtimeCellValue::Text(s)) if !s.is_empty()))
+            self.rows.iter().any(
+                |r| matches!(r.get(col_idx), Some(RealtimeCellValue::Text(s)) if !s.is_empty()),
+            )
         })
     }
 
@@ -236,7 +235,8 @@ pub fn decode_columnar_table_frame(dtdf_bytes: &[u8]) -> Result<ColumnarTableBat
         });
     }
 
-    let row_count = usize::try_from(tbl.row_count()).map_err(|_| "row_count overflow".to_owned())?;
+    let row_count =
+        usize::try_from(tbl.row_count()).map_err(|_| "row_count overflow".to_owned())?;
     if row_count > MAX_COLUMNAR_ROWS {
         return Err(format!(
             "columnar row_count {row_count} exceeds max {MAX_COLUMNAR_ROWS}"
@@ -579,7 +579,11 @@ impl PlayerRealtimeConfig {
         let ws_url = discovery
             .ws_url
             .clone()
-            .or_else(|| cfg.server_url.as_deref().and_then(|s| derive_ws_url(s, slug)))
+            .or_else(|| {
+                cfg.server_url
+                    .as_deref()
+                    .and_then(|s| derive_ws_url(s, slug))
+            })
             .unwrap_or_default();
         let wt_url = cfg.wt_url.clone().or_else(|| discovery.wt_url.clone());
         let wt_cert_sha256_hex = cfg
@@ -589,10 +593,11 @@ impl PlayerRealtimeConfig {
         if ws_url.is_empty() && wt_url.is_none() {
             return None;
         }
-        let active_board_id = cfg
-            .board_id
-            .clone()
-            .or_else(|| pkg.boards.get(pkg.initial_board_index).map(|b| b.id.clone()));
+        let active_board_id = cfg.board_id.clone().or_else(|| {
+            pkg.boards
+                .get(pkg.initial_board_index)
+                .map(|b| b.id.clone())
+        });
         Some(Self {
             server_url: cfg.server_url.clone(),
             ws_url,
@@ -635,6 +640,24 @@ pub fn derive_ws_url(server_url: &str, slug: &str) -> Option<String> {
 
 type FxHashMap<K, V> = HashMap<K, V, FxBuildHasher>;
 
+fn upsert_bounded<K: Eq + std::hash::Hash, V>(
+    map: &mut FxHashMap<K, V>,
+    key: K,
+    value: V,
+    cap: usize,
+) {
+    let at_cap = map.len() >= cap;
+    match map.entry(key) {
+        Entry::Occupied(mut occ) => {
+            occ.insert(value);
+        }
+        Entry::Vacant(vac) if !at_cap => {
+            vac.insert(value);
+        }
+        Entry::Vacant(_) => {}
+    }
+}
+
 /// Symbol dictionary mapping 64-bit hashes back to `(slot_id, node_id)`, metric names, and states.
 #[derive(Debug, Default, Clone)]
 pub struct PlayerSymbolTable {
@@ -669,8 +692,7 @@ impl PlayerSymbolTable {
                         count = count.saturating_add(1);
                     }
                     df_wire::SymbolKind::Metric => {
-                        self.metrics
-                            .insert(entry.hash(), entry.symbol().to_owned());
+                        self.metrics.insert(entry.hash(), entry.symbol().to_owned());
                         count = count.saturating_add(1);
                     }
                     df_wire::SymbolKind::State => {
@@ -773,50 +795,55 @@ impl PlayerRealtimeInbox {
         if let Some(poses) = frame.poses() {
             for pose in poses.iter() {
                 let hash = pose.node_hash();
-                let at_cap = guard.poses.len() >= MAX_COALESCED_NODES;
-                let next = TwinPoseInput {
-                    node_hash: hash,
-                    patch_mask: pose.patch_mask(),
-                    state_hash_low32: pose.state_hash_low32(),
-                    position: [pose.pos_x(), pose.pos_y(), pose.pos_z()],
-                    rotation_deg: [pose.rot_x(), pose.rot_y(), pose.rot_z()],
-                    scale: [pose.scale_x(), pose.scale_y(), pose.scale_z()],
-                    opacity: pose.opacity(),
-                };
-                match guard.poses.entry(hash) {
-                    Entry::Occupied(mut occ) => {
-                        occ.insert(next);
-                    }
-                    Entry::Vacant(vac) if !at_cap => {
-                        vac.insert(next);
-                    }
-                    Entry::Vacant(_) => {}
-                }
+                upsert_bounded(
+                    &mut guard.poses,
+                    hash,
+                    TwinPoseInput {
+                        node_hash: hash,
+                        patch_mask: pose.patch_mask(),
+                        state_hash_low32: pose.state_hash_low32(),
+                        position: [pose.pos_x(), pose.pos_y(), pose.pos_z()],
+                        rotation_deg: [pose.rot_x(), pose.rot_y(), pose.rot_z()],
+                        scale: [pose.scale_x(), pose.scale_y(), pose.scale_z()],
+                        opacity: pose.opacity(),
+                    },
+                    MAX_COALESCED_NODES,
+                );
             }
         }
         if let Some(metrics) = frame.metrics() {
             for m in metrics.iter() {
-                let key = (m.node_hash(), m.metric_hash());
-                let at_cap = guard.metrics.len() >= MAX_COALESCED_METRICS;
-                let next = TwinMetricInput {
-                    node_hash: m.node_hash(),
-                    metric_hash: m.metric_hash(),
-                    timestamp_ms: m.timestamp_ms(),
-                    value: m.value(),
-                };
-                match guard.metrics.entry(key) {
-                    Entry::Occupied(mut occ) => {
-                        occ.insert(next);
-                    }
-                    Entry::Vacant(vac) if !at_cap => {
-                        vac.insert(next);
-                    }
-                    Entry::Vacant(_) => {}
-                }
+                upsert_bounded(
+                    &mut guard.metrics,
+                    (m.node_hash(), m.metric_hash()),
+                    TwinMetricInput {
+                        node_hash: m.node_hash(),
+                        metric_hash: m.metric_hash(),
+                        timestamp_ms: m.timestamp_ms(),
+                        value: m.value(),
+                    },
+                    MAX_COALESCED_METRICS,
+                );
             }
         }
     }
 
+    fn drain_into(
+        &self,
+        reliable: &mut Vec<ReliableRealtimeEvent>,
+        poses: &mut Vec<TwinPoseInput>,
+        metrics: &mut Vec<TwinMetricInput>,
+    ) {
+        reliable.clear();
+        poses.clear();
+        metrics.clear();
+        let mut guard = self.inner.lock();
+        reliable.extend(guard.reliable.drain(..));
+        poses.extend(guard.poses.drain().map(|(_, v)| v));
+        metrics.extend(guard.metrics.drain().map(|(_, v)| v));
+    }
+
+    #[cfg(test)]
     fn drain_all(
         &self,
     ) -> (
@@ -824,10 +851,10 @@ impl PlayerRealtimeInbox {
         Vec<TwinPoseInput>,
         Vec<TwinMetricInput>,
     ) {
-        let mut guard = self.inner.lock();
-        let reliable: Vec<_> = guard.reliable.drain(..).collect();
-        let poses: Vec<_> = guard.poses.drain().map(|(_, v)| v).collect();
-        let metrics: Vec<_> = guard.metrics.drain().map(|(_, v)| v).collect();
+        let mut reliable = Vec::new();
+        let mut poses = Vec::new();
+        let mut metrics = Vec::new();
+        self.drain_into(&mut reliable, &mut poses, &mut metrics);
         (reliable, poses, metrics)
     }
 }
@@ -1382,7 +1409,11 @@ async fn run_ws_session(
 
     let (mut sink, mut stream) = ws.split();
     let (hello, sub) = build_hello_and_sub(config, cursors);
-    if sink.send(Message::Binary(Bytes::from(hello))).await.is_err() {
+    if sink
+        .send(Message::Binary(Bytes::from(hello)))
+        .await
+        .is_err()
+    {
         return SessionOutcome::Disconnected { established: true };
     }
     if let Some(sub_frame) = sub
@@ -1560,7 +1591,7 @@ fn dispatch_decoded_frame(
             if let Some(tbl) = env.columnar_table() {
                 let src = tbl.source_id();
                 if !src.is_empty() {
-                    let entry = cursors.last_table_seqs.entry(src.to_owned()).or_insert(0);
+                    let entry = cursors.last_table_seqs.entry_ref(src).or_insert(0);
                     *entry = (*entry).max(tbl.sequence());
                 }
             }
@@ -1606,6 +1637,17 @@ fn dispatch_decoded_frame(
     false
 }
 
+/// Reusable per-system scratch buffers for [`drain_player_realtime_system`] to avoid
+/// per-frame heap allocations on 60 Hz telemetry ticks.
+#[derive(Default)]
+pub struct RealtimeDrainScratch {
+    reliable: Vec<ReliableRealtimeEvent>,
+    poses: Vec<TwinPoseInput>,
+    metrics: Vec<TwinMetricInput>,
+    by_slot: HashMap<String, Vec<NodeLivePatch>>,
+    state_switches: Vec<(u64, u32)>,
+}
+
 /// Bevy `Update` system draining coalesced realtime poses, state switches, telemetry metrics,
 /// symbol dictionaries, 2D columnar tables, live hot-reload packages, and remote-room commands
 /// into [`PlayerSessionState`] and [`ScriptInputStaging`].
@@ -1614,13 +1656,19 @@ pub fn drain_player_realtime_system(
     mut staging: ResMut<ScriptInputStaging>,
     inbox: Option<Res<PlayerRealtimeInbox>>,
     worker: Option<Res<PlayerRealtimeWorker>>,
+    mut scratch: Local<RealtimeDrainScratch>,
 ) {
     let Some(inbox) = inbox else {
         return;
     };
-    let (reliable, poses, metrics) = inbox.drain_all();
+    let scratch = &mut *scratch;
+    inbox.drain_into(
+        &mut scratch.reliable,
+        &mut scratch.poses,
+        &mut scratch.metrics,
+    );
 
-    for ev in reliable {
+    for ev in scratch.reliable.drain(..) {
         match ev {
             ReliableRealtimeEvent::SymbolDictionary(bytes) => {
                 if let Err(err) = session.realtime_symbols.apply_dict_dtdf(&bytes) {
@@ -1628,16 +1676,36 @@ pub fn drain_player_realtime_system(
                 }
             }
             ReliableRealtimeEvent::ColumnarTable(batch) => {
-                let source_id = batch.source_id.clone();
-                let table_id = batch.table_id.clone();
-                let key = (source_id.clone(), table_id.clone());
                 if !batch.unchanged && batch.mode != df_wire::TablePatchMode::Clear {
                     push_columnar_batch_telemetry(&batch, &mut staging);
                 }
-                let updated_table =
-                    apply_columnar_batch(session.realtime_tables.get(&key), batch);
-                session.realtime_tables.insert(key, updated_table);
-                let _ = session.apply_realtime_table_to_surface(&source_id, &table_id);
+                let updated_table = {
+                    let key_ref = crate::runtime::StrPairRef(&batch.source_id, &batch.table_id);
+                    apply_columnar_batch(session.realtime_tables.get(&key_ref), batch)
+                };
+                let session = &mut *session;
+                let stored: &DecodedRealtimeTable = if let Some(existing) =
+                    session.realtime_tables.get_mut(&crate::runtime::StrPairRef(
+                        &updated_table.source_id,
+                        &updated_table.table_id,
+                    )) {
+                    *existing = updated_table;
+                    &*existing
+                } else {
+                    let key = (
+                        updated_table.source_id.clone(),
+                        updated_table.table_id.clone(),
+                    );
+                    &*session.realtime_tables.entry(key).or_insert(updated_table)
+                };
+                let _ = crate::runtime::apply_table_to_surface(
+                    &stored.source_id,
+                    &stored.table_id,
+                    stored,
+                    &session.package,
+                    session.active_board_index,
+                    &mut session.surface,
+                );
             }
             ReliableRealtimeEvent::PublicationSync(notice) => {
                 session.latest_publication_sync = Some(notice);
@@ -1668,24 +1736,31 @@ pub fn drain_player_realtime_system(
         }
     }
 
-    if !poses.is_empty() {
+    if !scratch.poses.is_empty() {
         let session = &mut *session;
         let mask = NODE_PATCH_POSITION
             | NODE_PATCH_ROTATION_DEG
             | NODE_PATCH_SCALE
             | NODE_PATCH_VISIBLE
             | NODE_PATCH_OPACITY;
-        let mut by_slot: HashMap<&str, Vec<NodeLivePatch>> = HashMap::new();
-        let mut state_switches: Vec<(String, String, String, u32)> = Vec::new();
-        for pose in poses {
+        for patches in scratch.by_slot.values_mut() {
+            patches.clear();
+        }
+        if scratch.by_slot.len() > 64 {
+            scratch.by_slot.clear();
+        }
+        scratch.state_switches.clear();
+
+        for pose in scratch.poses.drain(..) {
             let Some((slot_id, node_id)) = session.realtime_symbols.nodes.get(&pose.node_hash)
             else {
                 continue;
             };
             let masked = pose.patch_mask & mask;
             if masked != 0 {
-                by_slot
-                    .entry(slot_id.as_str())
+                scratch
+                    .by_slot
+                    .entry_ref(slot_id.as_str())
                     .or_default()
                     .push(NodeLivePatch {
                         node_id: node_id.clone(),
@@ -1698,32 +1773,39 @@ pub fn drain_player_realtime_system(
                     });
             }
             if pose.state_hash_low32 != 0
-                && let Some(state_name) = session
+                && session
                     .realtime_symbols
                     .states
-                    .get(&pose.state_hash_low32)
+                    .contains_key(&pose.state_hash_low32)
+                && session.last_realtime_states.get(&pose.node_hash).copied()
+                    != Some(pose.state_hash_low32)
             {
-                let key = (slot_id.clone(), node_id.clone());
-                if session.last_realtime_states.get(&key).copied() != Some(pose.state_hash_low32) {
-                    state_switches.push((key.0, key.1, state_name.clone(), pose.state_hash_low32));
-                }
+                scratch
+                    .state_switches
+                    .push((pose.node_hash, pose.state_hash_low32));
             }
         }
-        for (slot_id, patches) in &by_slot {
+        for (slot_id, patches) in &scratch.by_slot {
+            if patches.is_empty() {
+                continue;
+            }
             if let Err(err) = session.surface.patch_3d_nodes(slot_id, patches) {
                 bevy::log::debug!(%slot_id, %err, "player realtime node patch skipped");
             }
         }
-        drop(by_slot);
-        for (slot_id, node_id, state_name, state_hash) in state_switches {
+        for (node_hash, state_hash) in scratch.state_switches.drain(..) {
+            let Some((slot_id, node_id)) = session.realtime_symbols.nodes.get(&node_hash) else {
+                continue;
+            };
+            let Some(state_name) = session.realtime_symbols.states.get(&state_hash) else {
+                continue;
+            };
             match session
                 .surface
-                .switch_node_state(&slot_id, &node_id, &state_name)
+                .switch_node_state(slot_id, node_id, state_name)
             {
                 Ok(_) => {
-                    session
-                        .last_realtime_states
-                        .insert((slot_id, node_id), state_hash);
+                    session.last_realtime_states.insert(node_hash, state_hash);
                 }
                 Err(err) => {
                     bevy::log::debug!(%slot_id, %node_id, %state_name, %err, "player realtime state switch deferred");
@@ -1732,7 +1814,7 @@ pub fn drain_player_realtime_system(
         }
     }
 
-    for m in metrics {
+    for m in scratch.metrics.drain(..) {
         let Some((_, node_id)) = session.realtime_symbols.nodes.get(&m.node_hash) else {
             continue;
         };
@@ -1756,11 +1838,12 @@ fn push_columnar_batch_telemetry(batch: &ColumnarTableBatch, staging: &mut Scrip
     let id_col_idx = ["node_id", "nodeId", "device_id", "deviceId", "id", "sensor"]
         .iter()
         .find_map(|name| {
-            batch
-                .columns
-                .iter()
-                .position(|c| c == name)
-                .or_else(|| batch.columns.iter().position(|c| c.eq_ignore_ascii_case(name)))
+            batch.columns.iter().position(|c| c == name).or_else(|| {
+                batch
+                    .columns
+                    .iter()
+                    .position(|c| c.eq_ignore_ascii_case(name))
+            })
         });
     let ts_ms = batch.timestamp_ms as f64;
     // Cap per-batch Lua telemetry injection to latest 128 incoming rows to protect bounded staging
@@ -1840,9 +1923,7 @@ fn apply_remote_room_command(
             } else {
                 session.next_board()
             };
-            if switched
-                && let Some(w) = worker
-            {
+            if switched && let Some(w) = worker {
                 w.update_subscribe(Some(session.active_board_id().to_owned()), None);
             }
         }
@@ -1943,54 +2024,52 @@ mod tests {
                 settings: BoardSettings::default(),
                 layers: Vec::new(),
                 twin_scene_doc: Some(TwinSceneDocument {
-                    nodes: vec![
-                        TwinSceneNode {
-                            id: "arm_1".to_owned(),
-                            name: "Arm".to_owned(),
-                            kind: TwinNodeKind::Marker,
-                            position: [0.0, 0.0, 0.0],
-                            payload: Some(TwinNodePayload::Marker {
-                                marker_key: "arm_1".to_owned(),
-                                simultaneous_select: false,
-                                click_to_deselect: true,
-                                hide_unselected_on_select: false,
-                                position_tween: false,
-                                auto_select: TwinAutoSelectMode::None,
-                                carousel_interval_sec: 5.0,
-                                disable_lighting: false,
-                                self_lit: true,
-                                lod_distance: 200.0,
-                                states: vec![
-                                    TwinMarkerState {
-                                        state_id: "normal".to_owned(),
-                                        label: "正常".to_owned(),
-                                        body_kind: 0,
-                                        body_url: None,
-                                        text_color: "#00ff00".to_owned(),
-                                        text_size: 14.0,
-                                    },
-                                    TwinMarkerState {
-                                        state_id: "hot".to_owned(),
-                                        label: "过热".to_owned(),
-                                        body_kind: 0,
-                                        body_url: None,
-                                        text_color: "#ff0000".to_owned(),
-                                        text_size: 16.0,
-                                    },
-                                ],
-                                items: vec![TwinMarkerItem {
-                                    key: "m1".to_owned(),
-                                    name: "arm_1".to_owned(),
-                                    position: [0.0, 1.0, 0.0],
-                                    lon_lat_alt: [0.0, 0.0, 0.0],
-                                    use_geo: false,
+                    nodes: vec![TwinSceneNode {
+                        id: "arm_1".to_owned(),
+                        name: "Arm".to_owned(),
+                        kind: TwinNodeKind::Marker,
+                        position: [0.0, 0.0, 0.0],
+                        payload: Some(TwinNodePayload::Marker {
+                            marker_key: "arm_1".to_owned(),
+                            simultaneous_select: false,
+                            click_to_deselect: true,
+                            hide_unselected_on_select: false,
+                            position_tween: false,
+                            auto_select: TwinAutoSelectMode::None,
+                            carousel_interval_sec: 5.0,
+                            disable_lighting: false,
+                            self_lit: true,
+                            lod_distance: 200.0,
+                            states: vec![
+                                TwinMarkerState {
                                     state_id: "normal".to_owned(),
-                                    popup_panel_uid: None,
-                                }],
-                            }),
-                            ..TwinSceneNode::default()
-                        },
-                    ],
+                                    label: "正常".to_owned(),
+                                    body_kind: 0,
+                                    body_url: None,
+                                    text_color: "#00ff00".to_owned(),
+                                    text_size: 14.0,
+                                },
+                                TwinMarkerState {
+                                    state_id: "hot".to_owned(),
+                                    label: "过热".to_owned(),
+                                    body_kind: 0,
+                                    body_url: None,
+                                    text_color: "#ff0000".to_owned(),
+                                    text_size: 16.0,
+                                },
+                            ],
+                            items: vec![TwinMarkerItem {
+                                key: "m1".to_owned(),
+                                name: "arm_1".to_owned(),
+                                position: [0.0, 1.0, 0.0],
+                                lon_lat_alt: [0.0, 0.0, 0.0],
+                                use_geo: false,
+                                state_id: "normal".to_owned(),
+                                popup_panel_uid: None,
+                            }],
+                        }),
+                        ..TwinSceneNode::default()
+                    }],
                     extensions: vec![TwinExtensionScript {
                         id: "rt_lua".to_owned(),
                         target_node_id: Some("arm_1".to_owned()),
@@ -2193,8 +2272,8 @@ end
                     saw_state = items.first().is_some_and(|i| i.state_id == "hot");
                 }
             }
-            saw_alarm = stats.ticks_completed >= 1
-                && session.alarms.iter().any(|a| a.code == "RT_HOT");
+            saw_alarm =
+                stats.ticks_completed >= 1 && session.alarms.iter().any(|a| a.code == "RT_HOT");
             if saw_pos && saw_state && saw_alarm {
                 break;
             }
@@ -2207,9 +2286,18 @@ end
             ),
             "expected WebTransport transport"
         );
-        assert!(saw_pos, "expected TwinPoseSample position applied to surface");
-        assert!(saw_state, "expected state_hash_low32 switched marker state to hot");
-        assert!(saw_alarm, "expected TwinMetricSample forwarded to mlua and raised RT_HOT");
+        assert!(
+            saw_pos,
+            "expected TwinPoseSample position applied to surface"
+        );
+        assert!(
+            saw_state,
+            "expected state_hash_low32 switched marker state to hot"
+        );
+        assert!(
+            saw_alarm,
+            "expected TwinMetricSample forwarded to mlua and raised RT_HOT"
+        );
 
         srv_task.abort();
         drop(app);
@@ -2257,7 +2345,9 @@ end
                 ] {
                     let f = encode_dtrt_frame(DtrtLane::Control, seq, 0, &payload, false)
                         .expect("frame");
-                    ws.send(Message::Binary(Bytes::from(f))).await.expect("send");
+                    ws.send(Message::Binary(Bytes::from(f)))
+                        .await
+                        .expect("send");
                 }
                 let t = encode_dtrt_frame(
                     DtrtLane::Telemetry3d,
@@ -2267,7 +2357,9 @@ end
                     false,
                 )
                 .expect("tel");
-                ws.send(Message::Binary(Bytes::from(t))).await.expect("send tel");
+                ws.send(Message::Binary(Bytes::from(t)))
+                    .await
+                    .expect("send tel");
                 tokio::time::sleep(Duration::from_millis(800)).await;
             });
             (ws_url, task)
@@ -2333,18 +2425,20 @@ end
         // use `rustls::crypto::ring::default_provider()`? Actually `ring` is already linked as a
         // transitive dep of `rustls`, or compute SHA-256 cleanly in 40 lines here.
         const K: [u32; 64] = [
-            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+            0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+            0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+            0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+            0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+            0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+            0xc67178f2,
         ];
         let mut h: [u32; 8] = [
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19,
         ];
         let mut msg = data.to_vec();
         let bit_len = (data.len() as u64) * 8;
@@ -2761,7 +2855,10 @@ end
         assert_eq!(kit.table_columns, vec!["sensor", "temp"]);
         assert_eq!(kit.table_rows.len(), 1);
         assert_eq!(kit.table_rows[0].cells, vec!["arm_1", "91.5"]);
-        assert!(lua_alarmed, "expected 2D columnar row to feed mlua telemetry and trigger RT_HOT");
+        assert!(
+            lua_alarmed,
+            "expected 2D columnar row to feed mlua telemetry and trigger RT_HOT"
+        );
     }
 
     #[test]
@@ -2811,10 +2908,7 @@ end
                 published_revision: Some(rev.to_owned()),
                 draft_revision: None,
                 exported_at_ms: 1_700_000_000_000,
-                boards: vec![
-                    make_board("b1", "Board One"),
-                    make_board("b2", "Board Two"),
-                ],
+                boards: vec![make_board("b1", "Board One"), make_board("b2", "Board Two")],
                 assets: Vec::new(),
             })
         };
@@ -3202,9 +3296,9 @@ end
 
     #[test]
     fn hot_reload_retries_after_transient_failure_catches_up_on_welcome_updates_sources_and_stops_on_fatal_error()
-    {
-        use std::sync::atomic::AtomicUsize;
+     {
         use digitaltwin_protocol::realtime_wire::encode_realtime_error;
+        use std::sync::atomic::AtomicUsize;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -3407,7 +3501,9 @@ end
             app.update();
             if !reloaded_and_pushed_sources {
                 let session = app.world().resource::<PlayerSessionState>();
-                if session.hot_reload_count >= 1 && session.package.project_name == "Retry V2 Recovered" {
+                if session.hot_reload_count >= 1
+                    && session.package.project_name == "Retry V2 Recovered"
+                {
                     app.world()
                         .resource::<PlayerRealtimeWorker>()
                         .update_subscribe_with_sources(
@@ -3632,15 +3728,25 @@ end
         let applied = sym.apply_dict_dtdf(&dict_bytes).expect("apply dict");
         assert_eq!(applied, 5);
         assert_eq!(
-            sym.nodes.get(&node_a).map(|(s, n)| (s.as_str(), n.as_str())),
+            sym.nodes
+                .get(&node_a)
+                .map(|(s, n)| (s.as_str(), n.as_str())),
             Some(("slotA", "pump_1"))
         );
         assert_eq!(
-            sym.nodes.get(&node_b).map(|(s, n)| (s.as_str(), n.as_str())),
+            sym.nodes
+                .get(&node_b)
+                .map(|(s, n)| (s.as_str(), n.as_str())),
             Some(("slotB", "pump_1"))
         );
-        assert_eq!(sym.metrics.get(&metric_temp).map(String::as_str), Some("temp"));
-        assert_eq!(sym.metrics.get(&metric_rpm).map(String::as_str), Some("rpm"));
+        assert_eq!(
+            sym.metrics.get(&metric_temp).map(String::as_str),
+            Some("temp")
+        );
+        assert_eq!(
+            sym.metrics.get(&metric_rpm).map(String::as_str),
+            Some("rpm")
+        );
         let state_low32 = u32::try_from(state_run & 0xffff_ffff).expect("low32");
         assert_eq!(
             sym.states.get(&state_low32).map(String::as_str),
@@ -3815,11 +3921,14 @@ end
             ],
         );
         assert_eq!(
-            sym.apply_dict_dtdf(&overwrite_dict).expect("overwrite dict"),
+            sym.apply_dict_dtdf(&overwrite_dict)
+                .expect("overwrite dict"),
             3
         );
         assert_eq!(
-            sym.nodes.get(&node_a).map(|(s, n)| (s.as_str(), n.as_str())),
+            sym.nodes
+                .get(&node_a)
+                .map(|(s, n)| (s.as_str(), n.as_str())),
             Some(("slotA", "pump_1_renamed"))
         );
         assert_eq!(
@@ -3830,5 +3939,156 @@ end
             sym.states.get(&state_low32).map(String::as_str),
             Some("running_fast")
         );
+    }
+
+    #[test]
+    fn drain_player_realtime_system_reuses_scratch_and_deduplicates_state_by_node_hash() {
+        let pkg = make_realtime_test_package();
+        let session = PlayerSessionState::new(pkg);
+        let inbox = PlayerRealtimeInbox::default();
+
+        let slot_id = "";
+        let node_hash = intern_node_hash64(slot_id, "arm_1");
+        let state_hot_hash = intern_hash64("hot");
+        let state_hot_low32 = state_hot_hash as u32;
+        let state_normal_hash = intern_hash64("normal");
+        let state_normal_low32 = state_normal_hash as u32;
+
+        let dict = encode_symbol_dictionary_frame(
+            1,
+            &[
+                SymbolEntryInput {
+                    hash: node_hash,
+                    slot_id: Some(slot_id.to_owned()),
+                    symbol: "arm_1".to_owned(),
+                    kind: df_wire::SymbolKind::Node,
+                },
+                SymbolEntryInput {
+                    hash: state_hot_hash,
+                    slot_id: None,
+                    symbol: "hot".to_owned(),
+                    kind: df_wire::SymbolKind::State,
+                },
+                SymbolEntryInput {
+                    hash: state_normal_hash,
+                    slot_id: None,
+                    symbol: "normal".to_owned(),
+                    kind: df_wire::SymbolKind::State,
+                },
+            ],
+        );
+        inbox.push_reliable(ReliableRealtimeEvent::SymbolDictionary(dict));
+
+        let mut app = App::new();
+        app.insert_resource(session);
+        app.insert_resource(ScriptInputStaging::default());
+        app.insert_resource(inbox.clone());
+        app.add_systems(Update, drain_player_realtime_system);
+
+        // Tick 1: move arm_1 and switch state to "hot".
+        let tel1 = encode_twin_telemetry_frame(
+            "sim",
+            1,
+            1_000,
+            1,
+            &[TwinPoseInput {
+                node_hash,
+                patch_mask: NODE_PATCH_POSITION,
+                state_hash_low32: state_hot_low32,
+                position: [5.0, 2.0, -3.0],
+                rotation_deg: [0.0; 3],
+                scale: [1.0; 3],
+                opacity: 1.0,
+            }],
+            &[],
+        );
+        inbox.ingest_telemetry(&tel1);
+        app.update();
+
+        {
+            let sess = app.world().resource::<PlayerSessionState>();
+            let node = &sess
+                .surface
+                .doc
+                .active_board
+                .twin_scene_doc
+                .as_ref()
+                .expect("twin doc")
+                .nodes[0];
+            assert_eq!(node.position, [5.0, 2.0, -3.0]);
+            assert_eq!(
+                sess.last_realtime_states.get(&node_hash).copied(),
+                Some(state_hot_low32)
+            );
+        }
+
+        // Tick 2: repeat same "hot" state with new position (must reuse scratch and skip redundant switch).
+        let rev_after_tick1 = app
+            .world()
+            .resource::<PlayerSessionState>()
+            .surface
+            .scene_revision;
+        let tel2 = encode_twin_telemetry_frame(
+            "sim",
+            2,
+            1_016,
+            1,
+            &[TwinPoseInput {
+                node_hash,
+                patch_mask: NODE_PATCH_POSITION,
+                state_hash_low32: state_hot_low32,
+                position: [8.0, 2.0, -3.0],
+                rotation_deg: [0.0; 3],
+                scale: [1.0; 3],
+                opacity: 1.0,
+            }],
+            &[],
+        );
+        inbox.ingest_telemetry(&tel2);
+        app.update();
+
+        {
+            let sess = app.world().resource::<PlayerSessionState>();
+            let node = &sess
+                .surface
+                .doc
+                .active_board
+                .twin_scene_doc
+                .as_ref()
+                .expect("twin doc")
+                .nodes[0];
+            assert_eq!(node.position, [8.0, 2.0, -3.0]);
+            assert_eq!(
+                sess.surface.scene_revision, rev_after_tick1,
+                "unchanged state_hash_low32 must not trigger redundant state switch"
+            );
+        }
+
+        // Tick 3: switch state to "normal" (must update last_realtime_states[node_hash]).
+        let tel3 = encode_twin_telemetry_frame(
+            "sim",
+            3,
+            1_033,
+            1,
+            &[TwinPoseInput {
+                node_hash,
+                patch_mask: 0,
+                state_hash_low32: state_normal_low32,
+                position: [0.0; 3],
+                rotation_deg: [0.0; 3],
+                scale: [1.0; 3],
+                opacity: 1.0,
+            }],
+            &[],
+        );
+        inbox.ingest_telemetry(&tel3);
+        app.update();
+
+        let sess = app.world().resource::<PlayerSessionState>();
+        assert_eq!(
+            sess.last_realtime_states.get(&node_hash).copied(),
+            Some(state_normal_low32)
+        );
+        assert!(sess.surface.scene_revision > rev_after_tick1);
     }
 }

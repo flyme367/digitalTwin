@@ -2,7 +2,9 @@
 //! scene settings, sky, cameras, materials, and all 36 `widget.3d.city-builder` piece types
 //! directly from `DTKT` FlatBuffers [`KitScene3d`] trees.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
+
+use rustc_hash::FxHashSet;
 
 use crate::model::{KitOptValue, KitPiece3d, KitScene3d};
 
@@ -776,7 +778,7 @@ pub fn extract_scene3d_ir(scene3d: &KitScene3d) -> KitScene3dIr {
     let mut sky = KitSkyIr::default();
     let mut cameras: Vec<KitCameraIr> = Vec::new();
     let mut materials: Vec<KitMaterialIr> = Vec::new();
-    let mut seen_materials: HashSet<String> = HashSet::new();
+    let mut seen_materials: FxHashSet<String> = FxHashSet::default();
     let mut nodes: Vec<KitNode3dIr> = Vec::new();
     let mut auto_idx: usize = 0;
 
@@ -799,7 +801,7 @@ pub fn extract_scene3d_ir(scene3d: &KitScene3d) -> KitScene3dIr {
         sky: &mut KitSkyIr,
         cameras: &mut Vec<KitCameraIr>,
         materials: &mut Vec<KitMaterialIr>,
-        seen_materials: &mut HashSet<String>,
+        seen_materials: &mut FxHashSet<String>,
         nodes: &mut Vec<KitNode3dIr>,
     ) -> Option<String> {
         let ptype = piece.piece_type.trim();

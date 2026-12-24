@@ -111,7 +111,11 @@ export function evaluateTelemetryThresholds(
         `存在超限贴图（${telemetry.maxTexturePx}px > ${TELEMETRY_THRESHOLDS.maxTexturePx}px）`,
       )
     }
-    if (telemetry.fps > 0 && telemetry.fps < TELEMETRY_THRESHOLDS.minFps) {
+    const hasAuthoritativeWarnings = Array.isArray(telemetry.warningCodes)
+    const isLowFps = hasAuthoritativeWarnings
+      ? telemetry.warningCodes!.includes(TelemetryWarningCode.LowFps)
+      : telemetry.fps > 0 && telemetry.fps < TELEMETRY_THRESHOLDS.minFps
+    if (isLowFps) {
       pushWarning(
         TelemetryWarningCode.LowFps,
         "warn",

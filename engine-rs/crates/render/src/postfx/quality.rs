@@ -1,8 +1,6 @@
 //! ENU world origin, day/night cycle clock, Light-3D policy (`E10`), quality/MSAA, and PrePass (`U8.3`, `E3`).
 
-use bevy::{
-    platform::collections::HashMap, prelude::*, render::render_resource::TextureUsages,
-};
+use bevy::{platform::collections::HashMap, prelude::*, render::render_resource::TextureUsages};
 use digitaltwin_scene::{
     TwinAntiAliasingMode, TwinDayNightMode, TwinDayNightSettings, TwinExposureMode,
     TwinLight3dMode, TwinLight3dSettings, TwinNodeKind, TwinNodePayload, TwinPostProcessSettings,
@@ -573,7 +571,12 @@ pub fn resolve_node_enu_position_with_precision(
             (f64::from(local.z) + offset_f64[2]) as f32,
         )
     } else {
-        local + Vec3::new(offset_f64[0] as f32, offset_f64[1] as f32, offset_f64[2] as f32)
+        local
+            + Vec3::new(
+                offset_f64[0] as f32,
+                offset_f64[1] as f32,
+                offset_f64[2] as f32,
+            )
     };
     if pos.is_finite() { pos } else { local }
 }
@@ -2020,7 +2023,10 @@ mod tests {
                 ..Light3dEvalContext::default()
             },
         );
-        assert!(!no_snap, "Light-3D must stay inactive when no valid snapshot exists");
+        assert!(
+            !no_snap,
+            "Light-3D must stay inactive when no valid snapshot exists"
+        );
 
         // With valid snapshot + AutoByPerformance, FPS < 24 requires 30 consecutive frames to latch,
         // and stays latched once active without flickering on a 60fps spike.

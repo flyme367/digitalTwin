@@ -2,7 +2,7 @@
 //! `map-custom`) and `map-world-1`/`map-world-2` transparent relief panels, with all 7 overlay
 //! layers (`底图`, `呼吸点`, `热力`, `柱状`, `路线`, `飞线`, `标记`) and 3-level drill-down.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId,
@@ -53,11 +53,7 @@ fn format_tooltip_number(val: f64, decimals: usize, percent: bool, thousand_sep:
     } else {
         raw
     };
-    if percent {
-        format!("{body}%")
-    } else {
-        body
-    }
+    if percent { format!("{body}%") } else { body }
 }
 
 fn paint_breathing_symbol(painter: &Painter, p: Pos2, r: f32, shape: &str, col: Color32) {
@@ -66,7 +62,11 @@ fn paint_breathing_symbol(painter: &Painter, p: Pos2, r: f32, shape: &str, col: 
             painter.rect_filled(Rect::from_center_size(p, vec2(r * 2.0, r * 2.0)), 0.0, col);
         }
         "roundRect" => {
-            painter.rect_filled(Rect::from_center_size(p, vec2(r * 2.1, r * 2.1)), r * 0.45, col);
+            painter.rect_filled(
+                Rect::from_center_size(p, vec2(r * 2.1, r * 2.1)),
+                r * 0.45,
+                col,
+            );
         }
         "diamond" => {
             let pts = vec![
@@ -119,7 +119,8 @@ fn paint_outline_axes(
     y_label: &str,
     label_col: Color32,
 ) {
-    let axis_col = Color32::from_rgba_unmultiplied(label_col.r(), label_col.g(), label_col.b(), 150);
+    let axis_col =
+        Color32::from_rgba_unmultiplied(label_col.r(), label_col.g(), label_col.b(), 150);
     let grid_col = Color32::from_rgba_unmultiplied(label_col.r(), label_col.g(), label_col.b(), 36);
     let inset_l = 34.0_f32;
     let inset_b = 24.0_f32;
@@ -128,21 +129,36 @@ fn paint_outline_axes(
     }
     let x_y = rect.bottom() - inset_b;
     let y_x = rect.left() + inset_l;
-    painter.line_segment([pos2(y_x, x_y), pos2(rect.right() - 8.0, x_y)], Stroke::new(1.0, axis_col));
-    painter.line_segment([pos2(y_x, rect.top() + 8.0), pos2(y_x, x_y)], Stroke::new(1.0, axis_col));
+    painter.line_segment(
+        [pos2(y_x, x_y), pos2(rect.right() - 8.0, x_y)],
+        Stroke::new(1.0, axis_col),
+    );
+    painter.line_segment(
+        [pos2(y_x, rect.top() + 8.0), pos2(y_x, x_y)],
+        Stroke::new(1.0, axis_col),
+    );
 
     let tick_font = FontId::proportional(9.0);
+    let mut deg_buf = String::with_capacity(12);
     let x_ticks = 4usize;
     for i in 0..=x_ticks {
         let u = i as f32 / x_ticks as f32;
         let px = y_x + u * (rect.right() - 12.0 - y_x);
         let [lon, _] = camera.unproject(rect, pos2(px, x_y));
-        painter.line_segment([pos2(px, rect.top() + 8.0), pos2(px, x_y)], Stroke::new(0.6, grid_col));
-        painter.line_segment([pos2(px, x_y), pos2(px, x_y + 4.0)], Stroke::new(1.0, axis_col));
+        painter.line_segment(
+            [pos2(px, rect.top() + 8.0), pos2(px, x_y)],
+            Stroke::new(0.6, grid_col),
+        );
+        painter.line_segment(
+            [pos2(px, x_y), pos2(px, x_y + 4.0)],
+            Stroke::new(1.0, axis_col),
+        );
+        deg_buf.clear();
+        let _ = std::fmt::Write::write_fmt(&mut deg_buf, format_args!("{lon:.0}°"));
         painter.text(
             pos2(px, x_y + 5.0),
             Align2::CENTER_TOP,
-            format!("{lon:.0}°"),
+            &deg_buf,
             tick_font.clone(),
             axis_col,
         );
@@ -152,12 +168,20 @@ fn paint_outline_axes(
         let u = i as f32 / y_ticks as f32;
         let py = x_y - u * (x_y - (rect.top() + 12.0));
         let [_, lat] = camera.unproject(rect, pos2(y_x, py));
-        painter.line_segment([pos2(y_x, py), pos2(rect.right() - 8.0, py)], Stroke::new(0.6, grid_col));
-        painter.line_segment([pos2(y_x - 4.0, py), pos2(y_x, py)], Stroke::new(1.0, axis_col));
+        painter.line_segment(
+            [pos2(y_x, py), pos2(rect.right() - 8.0, py)],
+            Stroke::new(0.6, grid_col),
+        );
+        painter.line_segment(
+            [pos2(y_x - 4.0, py), pos2(y_x, py)],
+            Stroke::new(1.0, axis_col),
+        );
+        deg_buf.clear();
+        let _ = std::fmt::Write::write_fmt(&mut deg_buf, format_args!("{lat:.0}°"));
         painter.text(
             pos2(y_x - 6.0, py),
             Align2::RIGHT_CENTER,
-            format!("{lat:.0}°"),
+            &deg_buf,
             tick_font.clone(),
             axis_col,
         );
@@ -218,7 +242,7 @@ pub fn paint_outline_map(
     cfg: &WhaleMap2dConfig,
     layer_id: &str,
     heatmap_cache: &mut HeatmapCache,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     icon_requests: &mut dyn FnMut(&str),
     geo: Option<&GeoCollection>,
     elapsed_sec: f64,
@@ -247,16 +271,30 @@ pub fn paint_outline_map(
         painter.rect_filled(rect, 0.0, palette.ocean);
     }
 
-    let base_fill = parse_css_color(&outline.base_fill_color, Color32::from_rgb(0x26, 0x88, 0xeb));
-    let hover_fill = parse_css_color(&outline.hover_fill_color, Color32::from_rgb(0x38, 0xbd, 0xf8));
-    let selected_fill =
-        parse_css_color(&outline.selected_fill_color, Color32::from_rgb(0xf5, 0x9e, 0x0b));
+    let base_fill = parse_css_color(
+        &outline.base_fill_color,
+        Color32::from_rgb(0x26, 0x88, 0xeb),
+    );
+    let hover_fill = parse_css_color(
+        &outline.hover_fill_color,
+        Color32::from_rgb(0x38, 0xbd, 0xf8),
+    );
+    let selected_fill = parse_css_color(
+        &outline.selected_fill_color,
+        Color32::from_rgb(0xf5, 0x9e, 0x0b),
+    );
     let border_col = parse_css_color(&outline.border_color, Color32::from_white_alpha(120));
     let glow_col = parse_css_color(&outline.outer_glow_color, palette.outer_glow);
-    let shadow_col = parse_css_color(&outline.shadow_color, Color32::from_rgba_unmultiplied(2, 6, 23, 150));
+    let shadow_col = parse_css_color(
+        &outline.shadow_color,
+        Color32::from_rgba_unmultiplied(2, 6, 23, 150),
+    );
     let label_col = parse_css_color(&outline.label_color, palette.label_text);
     let bar_col = parse_css_color(&outline.bar_color, Color32::from_rgb(0x38, 0xbd, 0xf8));
-    let breath_col = parse_css_color(&outline.breathing_color, Color32::from_rgb(0x22, 0xd3, 0xee));
+    let breath_col = parse_css_color(
+        &outline.breathing_color,
+        Color32::from_rgb(0x22, 0xd3, 0xee),
+    );
     let mut tooltip_info: Option<(Pos2, String, Option<f64>, Option<String>)> = None;
     let mut carousel_key: Option<String> = None;
 
@@ -266,9 +304,8 @@ pub fn paint_outline_map(
         .map(|pt| camera.unproject(rect, pt));
 
     if let Some(collection) = geo {
-        let is_world_relief = outline.transparent_bg
-            && cfg.region_scope == RegionScope::World
-            && base_fill.a() == 0;
+        let is_world_relief =
+            outline.transparent_bg && cfg.region_scope == RegionScope::World && base_fill.a() == 0;
         // Skip `100000_JD` across all outline passes because its thin capsule dashes simplify into
         // 180° hairpin miter spikes and China outline maps draw the dedicated South China Sea inset.
         let skip_feature = |feat: &GeoFeature| {
@@ -387,12 +424,18 @@ pub fn paint_outline_map(
                 && is_safe_local_icon_url(&outline.fill_image_url)
             {
                 let url = outline.fill_image_url.trim();
-                let key = format!("map2d:icon:{url}");
-                if let Some((tid, _)) = textures.get(&key) {
-                    Some(*tid)
-                } else {
+                if textures.is_empty() {
                     icon_requests(url);
                     None
+                } else {
+                    let mut key_buf = String::with_capacity(11 + url.len());
+                    crate::tiles::write_plain_icon_cache_key(&mut key_buf, url);
+                    if let Some((tid, _)) = textures.get(key_buf.as_str()) {
+                        Some(*tid)
+                    } else {
+                        icon_requests(url);
+                        None
+                    }
                 }
             } else {
                 None
@@ -465,7 +508,12 @@ pub fn paint_outline_map(
                 {
                     let ratio = (val.max(0.0) / max_datum).clamp(0.0, 1.0);
                     let idx = (ratio * (adaptive_palette.len() - 1) as f64).round() as usize;
-                    (adaptive_palette[idx.min(adaptive_palette.len() - 1)], None, None, None)
+                    (
+                        adaptive_palette[idx.min(adaptive_palette.len() - 1)],
+                        None,
+                        None,
+                        None,
+                    )
                 } else {
                     (base_fill, None, None, None)
                 };
@@ -481,8 +529,10 @@ pub fn paint_outline_map(
                                 };
                                 mesh.texture_id = tid;
                                 for v in &mut mesh.vertices {
-                                    let u = ((v.pos.x - rect.left()) / rect.width().max(1.0)) * tile_scale;
-                                    let vv = ((v.pos.y - rect.top()) / rect.height().max(1.0)) * tile_scale;
+                                    let u = ((v.pos.x - rect.left()) / rect.width().max(1.0))
+                                        * tile_scale;
+                                    let vv = ((v.pos.y - rect.top()) / rect.height().max(1.0))
+                                        * tile_scale;
                                     v.uv = pos2(u, vv);
                                     v.color = Color32::WHITE;
                                 }
@@ -611,7 +661,9 @@ pub fn paint_outline_map(
                 for (sp, short, color, _active, _area) in label_candidates {
                     let galley = painter.layout_no_wrap(short.to_owned(), font.clone(), color);
                     let label_rect = Rect::from_center_size(sp, galley.size() + vec2(6.0, 3.0));
-                    if !outline.force_show_labels && !try_place_label(&mut placed_labels, label_rect) {
+                    if !outline.force_show_labels
+                        && !try_place_label(&mut placed_labels, label_rect)
+                    {
                         continue;
                     }
                     let lum = 0.299 * f32::from(color.r())
@@ -743,7 +795,10 @@ pub fn paint_outline_map(
                                 .find_by_code_or_name(d.adcode.as_deref().unwrap_or(&d.name))
                                 .map(|f| f.center)
                         })?;
-                        Some((camera.project(rect, ll[0], ll[1]), (d.value.max(0.0) / max_v).clamp(0.0, 1.0)))
+                        Some((
+                            camera.project(rect, ll[0], ll[1]),
+                            (d.value.max(0.0) / max_v).clamp(0.0, 1.0),
+                        ))
                     })
                     .collect()
             } else {
@@ -770,7 +825,10 @@ pub fn paint_outline_map(
                 );
                 painter.rect_filled(bar_rect, 1.0, bar_col);
                 painter.rect_filled(
-                    Rect::from_min_max(bar_rect.left_top(), pos2(bar_rect.right(), bar_rect.top() + 3.0)),
+                    Rect::from_min_max(
+                        bar_rect.left_top(),
+                        pos2(bar_rect.right(), bar_rect.top() + 3.0),
+                    ),
                     1.0,
                     Color32::WHITE.gamma_multiply(0.7),
                 );
@@ -804,7 +862,13 @@ pub fn paint_outline_map(
 
     // Layers 5, 6, 7: 路线 / 飞线 / 标记.
     let mut plotting_tooltip_painted = false;
-    if outline.show_routes || outline.show_flylines || outline.show_markers || !cfg.elements.is_empty() || !cfg.shapes.is_empty() || !cfg.path_animations.is_empty() {
+    if outline.show_routes
+        || outline.show_flylines
+        || outline.show_markers
+        || !cfg.elements.is_empty()
+        || !cfg.shapes.is_empty()
+        || !cfg.path_animations.is_empty()
+    {
         let mut sub_cfg = cfg.clone();
         if !outline.show_routes {
             sub_cfg.polylines.clear();
@@ -815,7 +879,8 @@ pub fn paint_outline_map(
                 if outline.route_dashed {
                     pl.pattern = Some("dashed".to_owned());
                 } else {
-                    pl.pattern.get_or_insert_with(|| outline.route_pattern.clone());
+                    pl.pattern
+                        .get_or_insert_with(|| outline.route_pattern.clone());
                 }
             }
         }
@@ -823,7 +888,8 @@ pub fn paint_outline_map(
             sub_cfg.flylines.clear();
         } else {
             for fl in &mut sub_cfg.flylines {
-                fl.color.get_or_insert_with(|| outline.flyline_color.clone());
+                fl.color
+                    .get_or_insert_with(|| outline.flyline_color.clone());
                 fl.width.get_or_insert(outline.flyline_width);
                 fl.curvature.get_or_insert(outline.flyline_curvature);
                 fl.speed.get_or_insert(outline.flyline_speed);
@@ -919,7 +985,11 @@ pub fn paint_outline_map(
             None
         };
         let name_galley = painter.layout_no_wrap(
-            if val.is_some() { format!("{name}: ") } else { name },
+            if val.is_some() {
+                format!("{name}: ")
+            } else {
+                name
+            },
             font.clone(),
             name_col,
         );
@@ -957,7 +1027,9 @@ pub fn paint_outline_map(
             title_h + row_h + custom_h + pad_y * 2.0,
         );
         let tip_pos = pos2(
-            (pt.x + 12.0).min(rect.right() - box_size.x - 4.0).max(rect.left() + 4.0),
+            (pt.x + 12.0)
+                .min(rect.right() - box_size.x - 4.0)
+                .max(rect.left() + 4.0),
             (pt.y - box_size.y - 8.0).max(rect.top() + 8.0),
         );
         let box_rect = Rect::from_min_size(tip_pos, box_size);
@@ -975,12 +1047,24 @@ pub fn paint_outline_map(
             cursor_y += th + 3.0;
         }
         let name_w = name_galley.size().x;
-        painter.galley(pos2(box_rect.left() + pad_x, cursor_y), name_galley, name_col);
+        painter.galley(
+            pos2(box_rect.left() + pad_x, cursor_y),
+            name_galley,
+            name_col,
+        );
         if let Some(vg) = val_galley {
-            painter.galley(pos2(box_rect.left() + pad_x + name_w, cursor_y), vg, val_col);
+            painter.galley(
+                pos2(box_rect.left() + pad_x + name_w, cursor_y),
+                vg,
+                val_col,
+            );
         }
         if let Some(cg) = custom_galley {
-            painter.galley(pos2(box_rect.left() + pad_x, cursor_y + row_h + 3.0), cg, name_col);
+            painter.galley(
+                pos2(box_rect.left() + pad_x, cursor_y + row_h + 3.0),
+                cg,
+                name_col,
+            );
         }
     }
 
@@ -1001,7 +1085,8 @@ pub fn paint_outline_map(
             ]
         };
         let swatch_sz = outline.legend.icon_size.clamp(6.0, 20.0);
-        let bar_w = (104.0_f32).max(stops.len() as f32 * (swatch_sz + outline.legend.item_gap.clamp(0.0, 14.0) * 0.4));
+        let bar_w = (104.0_f32)
+            .max(stops.len() as f32 * (swatch_sz + outline.legend.item_gap.clamp(0.0, 14.0) * 0.4));
         let bar_h = swatch_sz.clamp(7.0, 14.0);
         let is_scroll_legend = outline.legend.legend_type.eq_ignore_ascii_case("scroll");
         let card_w = if is_scroll_legend {
@@ -1035,10 +1120,12 @@ pub fn paint_outline_map(
             3.0,
             Color32::from_rgba_unmultiplied(15, 23, 42, 208),
         );
-        let seg_w = (card_w - if is_scroll_legend { 34.0 } else { 20.0 }) / stops.len().max(1) as f32;
+        let seg_w =
+            (card_w - if is_scroll_legend { 34.0 } else { 20.0 }) / stops.len().max(1) as f32;
         let swatch_left = leg_rect.left() + if is_scroll_legend { 17.0 } else { 10.0 };
         if is_scroll_legend {
-            let leg_hint_col = parse_css_color(&outline.legend.text_color, Color32::from_rgb(186, 230, 253));
+            let leg_hint_col =
+                parse_css_color(&outline.legend.text_color, Color32::from_rgb(186, 230, 253));
             painter.text(
                 pos2(leg_rect.left() + 5.0, leg_rect.top() + 8.0 + bar_h * 0.5),
                 Align2::LEFT_CENTER,
@@ -1070,7 +1157,12 @@ pub fn paint_outline_map(
                     let c = sr.center();
                     let r = bar_h * 0.52;
                     painter.add(Shape::convex_polygon(
-                        vec![pos2(c.x, c.y - r), pos2(c.x + r, c.y), pos2(c.x, c.y + r), pos2(c.x - r, c.y)],
+                        vec![
+                            pos2(c.x, c.y - r),
+                            pos2(c.x + r, c.y),
+                            pos2(c.x, c.y + r),
+                            pos2(c.x - r, c.y),
+                        ],
                         col,
                         Stroke::NONE,
                     ));
@@ -1079,7 +1171,11 @@ pub fn paint_outline_map(
                     let c = sr.center();
                     let r = bar_h * 0.52;
                     painter.add(Shape::convex_polygon(
-                        vec![pos2(c.x, c.y - r), pos2(c.x + r, c.y + r), pos2(c.x - r, c.y + r)],
+                        vec![
+                            pos2(c.x, c.y - r),
+                            pos2(c.x + r, c.y + r),
+                            pos2(c.x - r, c.y + r),
+                        ],
                         col,
                         Stroke::NONE,
                     ));
@@ -1096,12 +1192,17 @@ pub fn paint_outline_map(
                 }
             }
         }
-        let leg_text_col = parse_css_color(&outline.legend.text_color, Color32::from_rgb(226, 241, 255));
+        let leg_text_col =
+            parse_css_color(&outline.legend.text_color, Color32::from_rgb(226, 241, 255));
         let leg_font = FontId::proportional(outline.legend.font_size.clamp(8.5, 16.0));
         let high_label = if outline.max_range_mode == "custom" && outline.max_range_value > 0.0 {
             format!("高 ({:.0})", outline.max_range_value)
         } else if !outline.data.is_empty() {
-            let mx = outline.data.iter().map(|d| d.value.max(0.0)).fold(0.0_f64, f64::max);
+            let mx = outline
+                .data
+                .iter()
+                .map(|d| d.value.max(0.0))
+                .fold(0.0_f64, f64::max);
             format!("高 ({mx:.0})")
         } else {
             "高".to_owned()
@@ -1154,7 +1255,12 @@ pub fn paint_outline_map(
         let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(font_sz), text_col);
         let btn_size = vec2(galley.size().x + 20.0, btn_h.max(galley.size().y + 8.0));
         let margin = 12.0;
-        let btn_pos = match outline.back_button_position.trim().to_ascii_lowercase().as_str() {
+        let btn_pos = match outline
+            .back_button_position
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "top-right" => pos2(rect.right() - margin - btn_size.x, rect.top() + margin),
             "bottom-left" => pos2(rect.left() + margin, rect.bottom() - margin - btn_size.y),
             "bottom-right" => pos2(
@@ -1174,7 +1280,14 @@ pub fn paint_outline_map(
         painter.rect_stroke(
             btn_rect,
             3.0,
-            Stroke::new(1.1, if is_btn_hovered { text_col } else { palette.back_btn_border }),
+            Stroke::new(
+                1.1,
+                if is_btn_hovered {
+                    text_col
+                } else {
+                    palette.back_btn_border
+                },
+            ),
             StrokeKind::Inside,
         );
         painter.text(
@@ -1196,7 +1309,12 @@ pub fn paint_outline_map(
     outcome
 }
 
-pub(crate) fn paint_styled_closed_ring(painter: &Painter, pts: &[Pos2], stroke: Stroke, style: &str) {
+pub(crate) fn paint_styled_closed_ring(
+    painter: &Painter,
+    pts: &[Pos2],
+    stroke: Stroke,
+    style: &str,
+) {
     match style {
         "dashed" | "dotted" => {
             let dash = if style == "dotted" { 2.5_f32 } else { 7.0_f32 };

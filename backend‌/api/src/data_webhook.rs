@@ -625,7 +625,8 @@ mod tests {
             .expect("lazy mysql");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_webhook_test_store")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql,
             redis: redis.clone(),
@@ -1021,7 +1022,8 @@ mod tests {
             .connect_lazy("mysql://digitaltwin:digitaltwin-local@127.0.0.1:3307/digitaltwin")
             .expect("lazy mysql");
         let storage = ObjectStore::from_env(PathBuf::from(".")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql,
             redis: proxy_redis,

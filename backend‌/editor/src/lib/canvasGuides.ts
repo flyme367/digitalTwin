@@ -14,6 +14,8 @@ import type { Vector } from "@/lib/projects"
 
 export type GuideLines = { vertical: number[]; horizontal: number[] }
 
+export const EMPTY_GUIDE_LINES: GuideLines = { vertical: [], horizontal: [] }
+
 export type SnapResult = {
   guides: GuideLines
   /** 吸附后的中心（看板单位），未吸附时等于原中心 */

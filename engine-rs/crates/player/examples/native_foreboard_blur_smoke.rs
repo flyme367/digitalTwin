@@ -372,9 +372,8 @@ fn drive_capture_sequence(
     let out_path = seq.out_dir.join(file_name);
     seq.in_flight = true;
     let stage_num = seq.stage + 1;
-    commands
-        .spawn(Screenshot::primary_window())
-        .observe(move |event: On<ScreenshotCaptured>, mut seq: ResMut<CaptureSequence>| {
+    commands.spawn(Screenshot::primary_window()).observe(
+        move |event: On<ScreenshotCaptured>, mut seq: ResMut<CaptureSequence>| {
             let mut save = save_to_disk(out_path.clone());
             save(event);
             println!("captured stage {stage_num}: {}", out_path.display());
@@ -382,7 +381,8 @@ fn drive_capture_sequence(
             seq.stage += 1;
             seq.stage_frames = 0;
             seq.in_flight = false;
-        });
+        },
+    );
 }
 
 fn main() {

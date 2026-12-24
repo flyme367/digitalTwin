@@ -16,6 +16,7 @@ use bevy::{
     ecs::system::SystemParam,
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::TextureFormat,
 };
@@ -4513,7 +4514,7 @@ pub fn queue_terrain_in_place_update(
             let new_mat_handle =
                 world.resource_scope::<Assets<StandardMaterial>, _>(|world, mut materials| {
                     let binary_hub = world.get_resource::<BinaryAssetHub>();
-                    let mut local_map = bevy::platform::collections::HashMap::new();
+                    let mut local_map = HashMap::new();
                     if let Some(mdef) = resolved.resolved_mat_def.as_ref() {
                         local_map.insert(mdef.id.as_str(), mdef);
                     }
@@ -6187,7 +6188,6 @@ mod tests {
             TwinMaterialDef, TwinMaterialKind, TwinNodeKind, TwinPbrMaterialConfig,
             TwinSceneDocument,
         };
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.insert_resource(Assets::<Mesh>::default())
@@ -6373,8 +6373,6 @@ mod tests {
 
     #[test]
     fn material_brush_water_channel_uses_water_material_with_builtin_bump() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::camera::visibility::RenderLayers;
 
         use crate::registry::NodeVisualRegistry;
@@ -6534,8 +6532,6 @@ mod tests {
 
     #[test]
     fn material_brush_mixed_water_and_layer_strokes_spawn_distinct_materials_and_conform() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::camera::visibility::RenderLayers;
 
         use crate::registry::NodeVisualRegistry;
@@ -6978,8 +6974,6 @@ mod tests {
 
     #[test]
     fn ecs_progressive_preview_upgrades_and_supersedes_with_late_heightmap_and_reconforms_brush() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument, TwinViewportShading};
 
@@ -7381,8 +7375,6 @@ mod tests {
 
     #[test]
     fn shallow_water_bed_recaptures_on_async_terrain_upgrade_and_in_place_dirty_rebuild() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -7584,8 +7576,6 @@ mod tests {
 
     #[test]
     fn mid_flight_dirty_rebuild_supersedes_stale_task_and_preserves_translated_world_bounds() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -7807,8 +7797,6 @@ mod tests {
 
     #[test]
     fn multi_entity_frame_sliced_budget_caps_total_per_frame_vertices_and_prevents_starvation() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -8002,8 +7990,6 @@ mod tests {
 
     #[test]
     fn parented_transform_group_conforms_brush_recaptures_shallow_water_and_tracks_group_moves() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -8272,8 +8258,6 @@ mod tests {
 
     #[test]
     fn ao_bake_cache_invalidates_and_rebakes_when_async_terrain_heightmap_upgrades_aabb() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -8421,8 +8405,6 @@ mod tests {
 
     #[test]
     fn heightmap_formats_rg8_rg16_f16_f32_lazy_stepper_and_set_heightmap_url_work() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 
@@ -8904,7 +8886,6 @@ mod tests {
         // 2. Malformed non-empty JSON blob in BinaryAssetHub terminates resolve_pending_terrain_heightmaps cleanly
         use bevy::camera::visibility::RenderLayers;
         use digitaltwin_scene::TwinSceneDocument;
-        use bevy::platform::collections::HashMap;
 
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);

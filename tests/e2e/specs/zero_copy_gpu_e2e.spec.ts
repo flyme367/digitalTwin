@@ -603,10 +603,12 @@ test.describe("Zero-Copy GPU Rendering & Compaction E2E (WebGPU & WebGL2)", () =
         const expectedVerts = (baseTel.vertices ?? 0) + 126;
         expect(afterTel.vertices).toBe(expectedVerts);
         expect(afterTel.textures).toBe(512);
-        expect(afterMemMb).toBe(1.5);
+        // PoT RGBA8 textures >= 64px receive full mip chains (4/3x factor) via ensure_image_mip_chain_and_anisotropy:
+        // (1.0 MiB + 0.25 MiB + 0.25 MiB) * 4/3 = 2.0 MiB reported by estimate_2d_image_gpu_bytes.
+        expect(afterMemMb).toBe(2);
         expect(laterTel.vertices).toBe(expectedVerts);
         expect(laterTel.textures).toBe(512);
-        expect(laterMemMb).toBe(1.5);
+        expect(laterMemMb).toBe(2);
 
         await exitTwin3DEditMode(page);
         await saveProjectViaMenu(page);
@@ -646,7 +648,8 @@ test.describe("Zero-Copy GPU Rendering & Compaction E2E (WebGPU & WebGL2)", () =
           );
           expect(hudText).toContain(`Vertices: ${expectedVerts}`);
           expect(hudText).toContain("MaxTexture: 512px");
-          expect(pubMemMb).toBe(1.5);
+          // Full mip chain (4/3x) on PoT RGBA8 textures >= 64px yields 2.0 MiB in published HUD too.
+          expect(pubMemMb).toBe(2);
           expect(pubWarnings.filter((w) => RENDER_EXTRACTION_WARN_RE.test(w))).toEqual([]);
           pubOpened.errorGate?.assertClean();
         } finally {

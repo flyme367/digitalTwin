@@ -1,7 +1,7 @@
 //! Native Bevy/egui 2.5D isometric vector, gradient mesh, and real-time fluid/mechanical
 //! animation painters for the Wastewater Treatment Plant (`污水处理厂套件`) kit family.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::f32::consts::{PI, TAU};
 
 use bevy_egui::egui::epaint::{Mesh, Vertex, WHITE_UV};
@@ -2793,7 +2793,7 @@ pub(crate) fn draw_process_equipment_25d(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
     elapsed_sec: f64,
     clicked_self: bool,
@@ -3237,7 +3237,7 @@ pub(crate) fn draw_process_chain_25d(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
     elapsed_sec: f64,
 ) -> Option<String> {
@@ -3578,7 +3578,7 @@ fn draw_floating_callouts_25d(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use bevy_egui::egui::{self, LayerId, Pos2, Rect, pos2, vec2};
 
@@ -3594,7 +3594,7 @@ mod tests {
     #[test]
     fn all_28_equipment_25d_variants_paint_and_animate_cleanly() {
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(220.0, 220.0));
 
         ctx.begin_pass(egui::RawInput::default());
@@ -3636,7 +3636,7 @@ mod tests {
     #[test]
     fn process_chain_25d_full_and_compact_emit_node_clicks_and_callouts() {
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 720.0));
 
         ctx.begin_pass(egui::RawInput::default());

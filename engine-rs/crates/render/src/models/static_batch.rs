@@ -1205,7 +1205,10 @@ mod tests {
 
     /// Merges a heterogeneous slice of `(template_mesh, world_transform)` into one single-draw-call
     /// `TriangleList` [`Mesh`] centered at `chunk_center`.
-    fn merge_primitive_chunk_meshes(items: &[(&Mesh, Transform)], chunk_center: Vec3) -> Option<Mesh> {
+    fn merge_primitive_chunk_meshes(
+        items: &[(&Mesh, Transform)],
+        chunk_center: Vec3,
+    ) -> Option<Mesh> {
         merge_primitive_chunk_meshes_with_usage(items, chunk_center, RenderAssetUsages::default())
     }
 
@@ -1379,8 +1382,8 @@ mod tests {
         app.init_resource::<crate::Light3dRuntimeState>();
         let mut state = crate::surface::TwinSurfaceState::new(
             doc,
-            std::collections::HashMap::new(),
-            std::collections::HashMap::new(),
+            rustc_hash::FxHashMap::default(),
+            rustc_hash::FxHashMap::default(),
             0.0,
         );
         state.sync_viewport_size(800.0, 600.0);

@@ -7,7 +7,7 @@
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use bevy::platform::collections::HashMap;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 /// Maximum binary asset payload accepted from JS (128 MiB).
 pub const MAX_BINARY_ASSET_BYTES: usize = 128 * 1024 * 1024;

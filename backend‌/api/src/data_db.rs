@@ -2609,10 +2609,9 @@ async fn query_mysql_inner_conn(
                             })?,
                     }
                 } else {
-                    let mut tx = conn
-                        .begin()
-                        .await
-                        .map_err(|err| ApiError::BadGateway(format!("开启 MySQL 事务失败: {err}")))?;
+                    let mut tx = conn.begin().await.map_err(|err| {
+                        ApiError::BadGateway(format!("开启 MySQL 事务失败: {err}"))
+                    })?;
                     sqlx::query("SET TRANSACTION READ ONLY")
                         .execute(&mut *tx)
                         .await
@@ -3592,7 +3591,11 @@ pub(crate) fn decode_pg_numeric_bytes(bytes: &[u8]) -> Option<String> {
         }
         return Some(out);
     }
-    let int_groups = if weight < 0 { 0usize } else { (weight as usize) + 1 };
+    let int_groups = if weight < 0 {
+        0usize
+    } else {
+        (weight as usize) + 1
+    };
     if int_groups == 0 {
         out.push('0');
     } else {
@@ -4581,7 +4584,11 @@ fn looks_like_html(body: &[u8]) -> bool {
 
 fn is_influx_v1(req: &DbConnectParams) -> bool {
     let norm = req.influx_version.trim().to_ascii_lowercase();
-    norm == "v1" || norm == "1" || norm.contains("1.") || norm.contains("influxdb 1") || norm.contains("influxql")
+    norm == "v1"
+        || norm == "1"
+        || norm.contains("1.")
+        || norm.contains("influxdb 1")
+        || norm.contains("influxql")
 }
 
 fn is_influx_v2(req: &DbConnectParams) -> bool {
@@ -5156,10 +5163,8 @@ async fn query_influxdb(
 
         let prepared = prepare_parameterized_sql(&req.sql, &req.params, SqlDialect::InfluxSql)?;
         validate_readonly_sql(&prepared.sql, SqlDialect::InfluxSql)?;
-        let mut query_pairs: Vec<(&str, String)> = vec![
-            ("db", db_name.to_owned()),
-            ("q", prepared.sql.clone()),
-        ];
+        let mut query_pairs: Vec<(&str, String)> =
+            vec![("db", db_name.to_owned()), ("q", prepared.sql.clone())];
         if !prepared.bindings.is_empty() {
             let mut params_json = Map::new();
             for (idx, val) in prepared.bindings.iter().enumerate() {
@@ -6030,7 +6035,8 @@ mod tests {
         .expect("redis conn");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_db_test_store")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql: pool.clone(),
             redis,
@@ -7324,7 +7330,8 @@ schema.measurements(bucket: "b")"#,
         .expect("redis conn");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_db_ssrf_store")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql: pool,
             redis,
@@ -7977,7 +7984,8 @@ schema.measurements(bucket: "b")"#,
         .expect("redis conn");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_db_nested_store")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql: pool,
             redis,
@@ -8660,8 +8668,7 @@ schema.measurements(bucket: "b")"#,
                 },
             );
             df_wire::finish_data_feed_envelope_buffer(&mut fbb, env);
-            let decoded =
-                decode_db_query_request(fbb.finished_data()).expect("decode pg-wire req");
+            let decoded = decode_db_query_request(fbb.finished_data()).expect("decode pg-wire req");
             assert_eq!(decoded.conn.kind, DbKind::Postgres);
             assert_eq!(decoded.conn.port, port);
             assert_eq!(decoded.conn.server_version, flavor);
@@ -8671,9 +8678,18 @@ schema.measurements(bucket: "b")"#,
     #[test]
     fn def_data_21_and_17_decimal_mongo_and_influx_helpers() {
         // DEF-DATA-21: MySQL/PG decimal decoding never returns Null for valid numeric text
-        assert_eq!(super::parse_decimal_cell_text("120.50"), serde_json::json!(120.5));
-        assert_eq!(super::parse_decimal_cell_text("-290.75"), serde_json::json!(-290.75));
-        assert_eq!(super::parse_decimal_cell_text("180.00"), serde_json::json!(180.0));
+        assert_eq!(
+            super::parse_decimal_cell_text("120.50"),
+            serde_json::json!(120.5)
+        );
+        assert_eq!(
+            super::parse_decimal_cell_text("-290.75"),
+            serde_json::json!(-290.75)
+        );
+        assert_eq!(
+            super::parse_decimal_cell_text("180.00"),
+            serde_json::json!(180.0)
+        );
         assert_eq!(super::parse_decimal_cell_text("42"), serde_json::json!(42));
         assert_eq!(super::parse_decimal_cell_text(""), Value::Null);
 
@@ -8685,10 +8701,15 @@ schema.measurements(bucket: "b")"#,
         pg_bytes.extend_from_slice(&2u16.to_be_bytes());
         pg_bytes.extend_from_slice(&120u16.to_be_bytes());
         pg_bytes.extend_from_slice(&5000u16.to_be_bytes());
-        assert_eq!(super::decode_pg_numeric_bytes(&pg_bytes).as_deref(), Some("120.50"));
+        assert_eq!(
+            super::decode_pg_numeric_bytes(&pg_bytes).as_deref(),
+            Some("120.50")
+        );
         assert_eq!(
             super::parse_decimal_cell_text(
-                super::decode_pg_numeric_bytes(&pg_bytes).as_deref().unwrap_or("")
+                super::decode_pg_numeric_bytes(&pg_bytes)
+                    .as_deref()
+                    .unwrap_or("")
             ),
             serde_json::json!(120.5)
         );
@@ -8696,10 +8717,16 @@ schema.measurements(bucket: "b")"#,
         // MySQL-wire optional read-only tx flavors (OLAP engines without transactions only;
         // OceanBase/TiDB/MariaDB keep read-only transaction enforcement enabled).
         for flavor in ["starrocks", "doris"] {
-            assert!(is_mysql_wire_tx_optional(flavor), "expected {flavor} tx optional");
+            assert!(
+                is_mysql_wire_tx_optional(flavor),
+                "expected {flavor} tx optional"
+            );
         }
         for flavor in ["mysql", "mariadb", "tidb", "oceanbase"] {
-            assert!(!is_mysql_wire_tx_optional(flavor), "expected {flavor} tx enforced");
+            assert!(
+                !is_mysql_wire_tx_optional(flavor),
+                "expected {flavor} tx enforced"
+            );
         }
 
         // DEF-DATA-17: MongoDB SSL + authSource + safe filter validation
@@ -8724,7 +8751,10 @@ schema.measurements(bucket: "b")"#,
         let mongo_opts = build_mongo_options_with_host(&mongo_req, "127.0.0.1");
         assert!(mongo_opts.tls.is_some());
         assert_eq!(
-            mongo_opts.credential.as_ref().and_then(|c| c.source.as_deref()),
+            mongo_opts
+                .credential
+                .as_ref()
+                .and_then(|c| c.source.as_deref()),
             Some("app_auth_db")
         );
 
@@ -8732,18 +8762,16 @@ schema.measurements(bucket: "b")"#,
             ("region".to_owned(), "华南".to_owned()),
             ("evil".to_owned(), r#"x","role":{"$ne":"user"#.to_owned()),
         ]);
-        let filter_ok =
-            super::parse_safe_mongo_filter(
-                r#"{"region":"{:region}","fallback":"{missing:华东}","score":{"$gt":10}}"#,
-                &params,
-            )
-            .expect("valid mongo filter");
+        let filter_ok = super::parse_safe_mongo_filter(
+            r#"{"region":"{:region}","fallback":"{missing:华东}","score":{"$gt":10}}"#,
+            &params,
+        )
+        .expect("valid mongo filter");
         assert_eq!(filter_ok.get_str("region").ok(), Some("华南"));
         assert_eq!(filter_ok.get_str("fallback").ok(), Some("华东"));
         // Parameter containing quotes/braces/$ne must stay a literal string value (zero AST injection)
-        let filter_injected =
-            super::parse_safe_mongo_filter(r#"{"region":"{:evil}"}"#, &params)
-                .expect("evil param must not break JSON or inject keys");
+        let filter_injected = super::parse_safe_mongo_filter(r#"{"region":"{:evil}"}"#, &params)
+            .expect("evil param must not break JSON or inject keys");
         assert_eq!(filter_injected.len(), 1);
         assert_eq!(
             filter_injected.get_str("region").ok(),
@@ -8832,7 +8860,11 @@ schema.measurements(bucket: "b")"#,
         }
         // Benign column names matching table function names are still allowed without `(`
         assert!(
-            validate_readonly_sql("SELECT url, file, s3, remote FROM access_logs LIMIT 10", SqlDialect::HttpSql).is_ok()
+            validate_readonly_sql(
+                "SELECT url, file, s3, remote FROM access_logs LIMIT 10",
+                SqlDialect::HttpSql
+            )
+            .is_ok()
         );
     }
 
@@ -8872,9 +8904,25 @@ schema.measurements(bucket: "b")"#,
         .expect("live MySQL 5.6 DECIMAL query must succeed");
         assert_eq!(tables.len(), 1);
         let row = &tables[0].rows[0];
-        assert_eq!(row["amount"], json!(120.5), "DECIMAL(10,2) must decode to 120.5, not null");
-        assert_eq!(row["tax"], json!(290.75), "DECIMAL(10,2) must decode to 290.75, not null");
-        assert_eq!(row["discount"], json!(180.0), "DECIMAL(10,2) 180.00 must decode to 180.0, not null");
-        assert_eq!(row["neg"], json!(-42.125), "negative DECIMAL must decode accurately");
+        assert_eq!(
+            row["amount"],
+            json!(120.5),
+            "DECIMAL(10,2) must decode to 120.5, not null"
+        );
+        assert_eq!(
+            row["tax"],
+            json!(290.75),
+            "DECIMAL(10,2) must decode to 290.75, not null"
+        );
+        assert_eq!(
+            row["discount"],
+            json!(180.0),
+            "DECIMAL(10,2) 180.00 must decode to 180.0, not null"
+        );
+        assert_eq!(
+            row["neg"],
+            json!(-42.125),
+            "negative DECIMAL must decode accurately"
+        );
     }
 }

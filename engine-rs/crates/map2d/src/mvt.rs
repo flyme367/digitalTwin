@@ -1,6 +1,8 @@
 //! Pure-Rust zero-`unsafe` Mapbox Vector Tile (MVT v2 `.pbf`) decoder, LRU cache, and painter.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+
+use rustc_hash::FxHashMap;
 use std::io::{Cursor, Read};
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
@@ -75,7 +77,7 @@ pub struct MvtTile {
 /// LRU cache holding decoded MVT vector tiles keyed by cache key.
 #[derive(Debug, Default)]
 pub struct MvtTileCache {
-    entries: HashMap<String, MvtTile>,
+    entries: FxHashMap<String, MvtTile>,
     order: VecDeque<String>,
 }
 
@@ -184,11 +186,12 @@ const fn zigzag_decode(raw: u64) -> i64 {
     ((raw >> 1) as i64) ^ -((raw & 1) as i64)
 }
 
-fn decode_geometry_commands(
-    bytes: &[u8],
-    extent: f32,
-) -> Result<Vec<Vec<[f32; 2]>>, MvtError> {
-    let inv = if extent > 0.0 { 1.0 / extent } else { 1.0 / 4096.0 };
+fn decode_geometry_commands(bytes: &[u8], extent: f32) -> Result<Vec<Vec<[f32; 2]>>, MvtError> {
+    let inv = if extent > 0.0 {
+        1.0 / extent
+    } else {
+        1.0 / 4096.0
+    };
     let mut ints = Vec::new();
     let mut pos = 0usize;
     while pos < bytes.len() {
@@ -375,7 +378,10 @@ pub fn decode_mvt_tile(bytes: &[u8]) -> Result<MvtTile, MvtError> {
 
 fn layer_palette(layer_name: &str, theme: MapTheme) -> (Color32, Color32) {
     let lower = layer_name.to_ascii_lowercase();
-    let dark = !matches!(theme, MapTheme::Basic | MapTheme::LightBlue | MapTheme::GrassGreen);
+    let dark = !matches!(
+        theme,
+        MapTheme::Basic | MapTheme::LightBlue | MapTheme::GrassGreen
+    );
     if lower.contains("water") || lower.contains("river") || lower.contains("ocean") {
         return (
             if dark {
@@ -427,7 +433,10 @@ fn layer_palette(layer_name: &str, theme: MapTheme) -> (Color32, Color32) {
 /// Paints a decoded MVT vector tile directly inside `tile_rect` using theme colors.
 pub fn paint_mvt_tile(painter: &Painter, tile_rect: Rect, tile: &MvtTile, theme: MapTheme) {
     let clipped = painter.with_clip_rect(tile_rect);
-    let bg = if matches!(theme, MapTheme::Basic | MapTheme::LightBlue | MapTheme::GrassGreen) {
+    let bg = if matches!(
+        theme,
+        MapTheme::Basic | MapTheme::LightBlue | MapTheme::GrassGreen
+    ) {
         Color32::from_rgb(242, 246, 250)
     } else {
         Color32::from_rgb(12, 22, 36)
@@ -542,11 +551,7 @@ mod tests {
         encode_field_bytes(&mut line_feat, 4, &line_geom);
 
         let mut pt_geom = Vec::new();
-        for v in [
-            (1u64) | (1 << 3),
-            zigzag_encode(2048),
-            zigzag_encode(2048),
-        ] {
+        for v in [(1u64) | (1 << 3), zigzag_encode(2048), zigzag_encode(2048)] {
             encode_varint(&mut pt_geom, v);
         }
         let mut pt_feat = Vec::new();
@@ -575,7 +580,10 @@ mod tests {
         assert_eq!(tile.layers[0].name, "roads");
         assert_eq!(tile.layers[0].features.len(), 3);
         assert_eq!(tile.layers[0].features[0].geom_type, MvtGeomType::Polygon);
-        assert_eq!(tile.layers[0].features[1].geom_type, MvtGeomType::LineString);
+        assert_eq!(
+            tile.layers[0].features[1].geom_type,
+            MvtGeomType::LineString
+        );
         assert_eq!(tile.layers[0].features[2].geom_type, MvtGeomType::Point);
 
         use std::io::Write;

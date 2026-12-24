@@ -11,7 +11,8 @@ use std::{
     task::{Poll, Waker},
 };
 
-use bevy::platform::collections::{HashMap, hash_map::Entry};
+use crate::telemetry_buffer::TelemetryBatchBuffer;
+use bevy::platform::collections::HashMap;
 use digitaltwin_protocol::{
     data_feed_generated as df_wire,
     realtime_wire::{
@@ -65,10 +66,7 @@ struct CancelFuture {
 impl std::future::Future for CancelFuture {
     type Output = ();
 
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Self::Output> {
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<Self::Output> {
         let me = self.get_mut();
         let mut guard = me.signal.inner.borrow_mut();
         if guard.cancelled {
@@ -171,10 +169,7 @@ impl CancelableTimer {
 impl std::future::Future for CancelableTimer {
     type Output = ();
 
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Self::Output> {
+    fn poll(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<Self::Output> {
         if self.fired.get() {
             return Poll::Ready(());
         }
@@ -239,10 +234,7 @@ impl LocalOutboundQueue {
     }
 
     fn clear_pending_subscribes(&self) {
-        self.inner
-            .borrow_mut()
-            .frames
-            .retain(|f| !f.is_subscribe);
+        self.inner.borrow_mut().frames.retain(|f| !f.is_subscribe);
     }
 
     fn wake(&self) {
@@ -339,8 +331,10 @@ pub(crate) struct RealtimeSymbolTable {
 
 pub(crate) struct RealtimeTelemetryState {
     pub(crate) symbols: RealtimeSymbolTable,
-    telemetry_map: FxHashMap<(u64, u64), TelemetrySample>,
-    last_state_by_node: HashMap<(String, String), u32>,
+    telemetry_buf: TelemetryBatchBuffer<(u64, u64), TelemetrySample>,
+    last_state_by_node: FxHashMap<u64, u32>,
+    by_slot_scratch: HashMap<String, Vec<NodeLivePatch>>,
+    state_switches_scratch: Vec<(u64, u32)>,
     last_flush_ms: f64,
     flush_interval_ms: f64,
     tick_seq: u64,
@@ -358,8 +352,10 @@ impl Default for RealtimeTelemetryState {
     fn default() -> Self {
         Self {
             symbols: RealtimeSymbolTable::default(),
-            telemetry_map: FxHashMap::default(),
-            last_state_by_node: HashMap::new(),
+            telemetry_buf: TelemetryBatchBuffer::default(),
+            last_state_by_node: FxHashMap::default(),
+            by_slot_scratch: HashMap::new(),
+            state_switches_scratch: Vec::new(),
             last_flush_ms: 0.0,
             flush_interval_ms: DEFAULT_LUA_FLUSH_INTERVAL_MS,
             tick_seq: 0,
@@ -384,8 +380,8 @@ impl RealtimeTelemetryState {
         } else {
             5.0
         };
-        self.flush_interval_ms = (1000.0 / clamped_hz)
-            .clamp(MIN_LUA_FLUSH_INTERVAL_MS, MAX_LUA_FLUSH_INTERVAL_MS);
+        self.flush_interval_ms =
+            (1000.0 / clamped_hz).clamp(MIN_LUA_FLUSH_INTERVAL_MS, MAX_LUA_FLUSH_INTERVAL_MS);
     }
 
     pub(crate) fn cancel_connection(&mut self) {
@@ -529,9 +525,7 @@ impl RealtimeTelemetryState {
                     df_wire::SymbolKind::State => {
                         let low32 = u32::try_from(entry.hash() & 0xffff_ffff).unwrap_or(0);
                         if low32 != 0 {
-                            self.symbols
-                                .states
-                                .insert(low32, entry.symbol().to_owned());
+                            self.symbols.states.insert(low32, entry.symbol().to_owned());
                             count = count.saturating_add(1);
                         }
                     }
@@ -571,20 +565,26 @@ impl RealtimeTelemetryState {
             | NODE_PATCH_SCALE
             | NODE_PATCH_VISIBLE
             | NODE_PATCH_OPACITY;
-        let mut by_slot: HashMap<&str, Vec<NodeLivePatch>> = HashMap::new();
-        let mut state_switches: Vec<(String, String, u32, String)> = Vec::new();
+        for patches in self.by_slot_scratch.values_mut() {
+            patches.clear();
+        }
+        if self.by_slot_scratch.len() > 64 {
+            self.by_slot_scratch.clear();
+        }
+        self.state_switches_scratch.clear();
         let mut applied = 0_u32;
 
         if let Some(poses) = frame.poses() {
             for pose in poses.iter() {
-                let Some((slot_id, node_id)) = self.symbols.nodes.get(&pose.node_hash()) else {
+                let node_hash = pose.node_hash();
+                let Some((slot_id, node_id)) = self.symbols.nodes.get(&node_hash) else {
                     continue;
                 };
                 let raw_flags = pose.patch_mask();
                 let patch_flags = raw_flags & mask;
                 if patch_flags != 0 {
-                    by_slot
-                        .entry(slot_id.as_str())
+                    self.by_slot_scratch
+                        .entry_ref(slot_id.as_str())
                         .or_default()
                         .push(NodeLivePatch {
                             node_id: node_id.clone(),
@@ -598,28 +598,37 @@ impl RealtimeTelemetryState {
                 }
                 let state_low32 = pose.state_hash_low32();
                 if state_low32 != 0
-                    && let Some(state_name) = self.symbols.states.get(&state_low32)
+                    && self.symbols.states.contains_key(&state_low32)
+                    && self.last_state_by_node.get(&node_hash).copied() != Some(state_low32)
                 {
-                    let key = (slot_id.clone(), node_id.clone());
-                    if self.last_state_by_node.get(&key).copied() != Some(state_low32) {
-                        state_switches.push((key.0, key.1, state_low32, state_name.clone()));
-                    }
+                    self.state_switches_scratch.push((node_hash, state_low32));
                 }
             }
         }
 
-        for (slot_id, patches) in &by_slot {
+        for (slot_id, patches) in &self.by_slot_scratch {
+            if patches.is_empty() {
+                continue;
+            }
             if let Ok(n) = surface.patch_3d_nodes(slot_id, patches) {
                 applied = applied.saturating_add(n);
             }
         }
-        for (slot_id, node_id, state_low32, state_name) in state_switches {
+        for (node_hash, state_low32) in self.state_switches_scratch.drain(..) {
+            if self.last_state_by_node.get(&node_hash).copied() == Some(state_low32) {
+                continue;
+            }
+            let Some((slot_id, node_id)) = self.symbols.nodes.get(&node_hash) else {
+                continue;
+            };
+            let Some(state_name) = self.symbols.states.get(&state_low32) else {
+                continue;
+            };
             if surface
-                .switch_node_state(&slot_id, &node_id, &state_name)
+                .switch_node_state(slot_id, node_id, state_name)
                 .is_ok()
             {
-                self.last_state_by_node
-                    .insert((slot_id, node_id), state_low32);
+                self.last_state_by_node.insert(node_hash, state_low32);
                 applied = applied.saturating_add(1);
             }
         }
@@ -636,31 +645,30 @@ impl RealtimeTelemetryState {
                     continue;
                 };
                 let key = (metric.node_hash(), metric.metric_hash());
-                let at_cap = self.telemetry_map.len() >= MAX_COALESCED_METRICS;
-                match self.telemetry_map.entry(key) {
-                    Entry::Occupied(mut occ) => {
-                        let sample = occ.get_mut();
+                let val = metric.value();
+                let ts_ms = metric.timestamp_ms() as f64;
+                self.telemetry_buf.upsert_capped(
+                    key,
+                    MAX_COALESCED_METRICS,
+                    |sample| {
                         if sample.node_id != *node_id {
                             sample.node_id.clone_from(node_id);
                         }
                         if sample.metric != *metric_name {
                             sample.metric.clone_from(metric_name);
                         }
-                        sample.value = Some(metric.value());
+                        sample.value = Some(val);
                         sample.text = None;
-                        sample.timestamp_ms = metric.timestamp_ms() as f64;
-                    }
-                    Entry::Vacant(vac) if !at_cap => {
-                        vac.insert(TelemetrySample {
-                            node_id: node_id.clone(),
-                            metric: metric_name.clone(),
-                            value: Some(metric.value()),
-                            text: None,
-                            timestamp_ms: metric.timestamp_ms() as f64,
-                        });
-                    }
-                    Entry::Vacant(_) => {}
-                }
+                        sample.timestamp_ms = ts_ms;
+                    },
+                    || TelemetrySample {
+                        node_id: node_id.clone(),
+                        metric: metric_name.clone(),
+                        value: Some(val),
+                        text: None,
+                        timestamp_ms: ts_ms,
+                    },
+                );
             }
         }
         self.telemetry_frames_applied = self.telemetry_frames_applied.saturating_add(1);
@@ -670,7 +678,7 @@ impl RealtimeTelemetryState {
 
     /// Flushes coalesced telemetry into the attached Lua worker if the 1–10Hz interval elapsed.
     pub(crate) fn flush_telemetry_if_due(&mut self, lua_handle: &ScriptRuntimeHandle, now_ms: f64) {
-        if self.telemetry_map.is_empty() {
+        if self.telemetry_buf.is_empty() {
             return;
         }
         if self.last_flush_ms > 0.0 && (now_ms - self.last_flush_ms) < self.flush_interval_ms {
@@ -681,20 +689,23 @@ impl RealtimeTelemetryState {
         } else {
             0.0
         };
-        let samples: Vec<TelemetrySample> = self.telemetry_map.values().cloned().collect();
         let next_seq = self.tick_seq.saturating_add(1);
-        if lua_handle
-            .try_send(ScriptInput::TickBatch(TickBatchSnapshot {
+        let elapsed_sec = self.latest_elapsed_sec;
+        if self.telemetry_buf.flush_with(|samples| {
+            let mut input = ScriptInput::TickBatch(TickBatchSnapshot {
                 tick_seq: next_seq,
                 dt_sec,
-                elapsed_sec: self.latest_elapsed_sec,
+                elapsed_sec,
                 nodes: Vec::new(),
-                telemetry: samples,
+                telemetry: std::mem::take(samples),
                 events: Vec::new(),
-            }))
-            .is_ok()
-        {
-            self.telemetry_map.clear();
+            });
+            let sent = lua_handle.try_send_ref(&input).is_ok();
+            if let ScriptInput::TickBatch(batch) = &mut input {
+                *samples = std::mem::take(&mut batch.telemetry);
+            }
+            sent
+        }) {
             self.tick_seq = next_seq;
         }
         // Always advance the timer so a temporarily full queue waits one interval instead of spinning.
@@ -816,7 +827,12 @@ pub(crate) fn spawn_wasm_realtime(
                     .await
                     {
                         SessionEnd::FatalAuthError(msg) => {
-                            emit_status(args.on_status.as_ref(), "auth_error", "webtransport", &msg);
+                            emit_status(
+                                args.on_status.as_ref(),
+                                "auth_error",
+                                "webtransport",
+                                &msg,
+                            );
                             fatal_stopped = true;
                         }
                         SessionEnd::FatalTerminalError(msg) => {
@@ -972,7 +988,8 @@ async fn try_connect_wt_with_timeout(
         return None;
     }
     let parsed_url = url::Url::parse(wt_url).ok()?;
-    let builder = web_transport_wasm::ClientBuilder::new().with_protocols([REALTIME_WS_SUBPROTOCOL]);
+    let builder =
+        web_transport_wasm::ClientBuilder::new().with_protocols([REALTIME_WS_SUBPROTOCOL]);
     let client = if let Some(fp_hex) = cert_sha256_hex.map(str::trim).filter(|s| !s.is_empty())
         && let Ok(fp_bytes) = hex::decode(fp_hex)
         && fp_bytes.len() == 32
@@ -1092,7 +1109,9 @@ async fn run_wt_loop(
                 }
                 if hdr.lane == DtrtLane::Telemetry3d
                     && (hdr.flags & DTRT_FLAG_DROP_ELIGIBLE) != 0
-                    && !dg_cursors.borrow_mut().record_telemetry_low16(hdr.seq_low16)
+                    && !dg_cursors
+                        .borrow_mut()
+                        .record_telemetry_low16(hdr.seq_low16)
                 {
                     continue;
                 }
@@ -1137,12 +1156,8 @@ async fn run_wt_loop(
                         c.heartbeat_nonce = c.heartbeat_nonce.wrapping_add(1);
                         let nonce = c.heartbeat_nonce;
                         let seq = c.next_out_seq();
-                        let hb = encode_realtime_heartbeat(
-                            nonce,
-                            Date::now().max(0.0) as u64,
-                            0,
-                            false,
-                        );
+                        let hb =
+                            encode_realtime_heartbeat(nonce, Date::now().max(0.0) as u64, 0, false);
                         encode_dtrt_frame(DtrtLane::Control, seq, 0, &hb, false).ok()
                     };
                     if let Some(frame) = hb_frame
@@ -1333,12 +1348,8 @@ async fn run_ws_loop(
                     c.heartbeat_nonce = c.heartbeat_nonce.wrapping_add(1);
                     let nonce = c.heartbeat_nonce;
                     let seq = c.next_out_seq();
-                    let hb = encode_realtime_heartbeat(
-                        nonce,
-                        Date::now().max(0.0) as u64,
-                        0,
-                        false,
-                    );
+                    let hb =
+                        encode_realtime_heartbeat(nonce, Date::now().max(0.0) as u64, 0, false);
                     encode_dtrt_frame(DtrtLane::Control, seq, 0, &hb, false).ok()
                 };
                 if let Some(frame) = hb_frame
@@ -1412,7 +1423,7 @@ fn handle_incoming_dtdf(
                 let src = tbl.source_id();
                 if !src.is_empty() {
                     let mut c = cursors.borrow_mut();
-                    let entry = c.last_table_seqs.entry(src.to_owned()).or_insert(0);
+                    let entry = c.last_table_seqs.entry_ref(src).or_insert(0);
                     *entry = (*entry).max(tbl.sequence());
                 }
             }

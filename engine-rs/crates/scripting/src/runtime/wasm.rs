@@ -50,10 +50,23 @@ pub(super) struct WasmSender {
 
 impl WasmSender {
     pub(super) fn try_send(&self, input: ScriptInput) -> Result<(), ScriptBridgeError> {
-        let bytes = encode_script_input(&input);
+        self.try_send_ref(&input)
+    }
+
+    pub(super) fn try_send_ref(&self, input: &ScriptInput) -> Result<(), ScriptBridgeError> {
         match &self.transport {
-            WasmTransport::Worker { worker_id } => post_binary_to_worker(*worker_id, &bytes),
+            WasmTransport::Worker { worker_id } => {
+                let bytes = encode_script_input(input);
+                post_binary_to_worker(*worker_id, &bytes)
+            }
             WasmTransport::BinaryQueue { outbound } => {
+                {
+                    let q = outbound.lock();
+                    if q.len() >= 64 {
+                        return Err(ScriptBridgeError::ChannelFull);
+                    }
+                }
+                let bytes = encode_script_input(input);
                 let mut q = outbound.lock();
                 if q.len() >= 64 {
                     return Err(ScriptBridgeError::ChannelFull);

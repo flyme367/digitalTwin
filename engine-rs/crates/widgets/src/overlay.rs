@@ -298,7 +298,8 @@ pub fn draw_editor_overlays(
         })
         .or(hud_anchor);
     if let (Some(text), Some(anchor)) = (&overlay.hud_text, resolved_hud_anchor) {
-        let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(12.0), Color32::WHITE);
+        let galley =
+            painter.layout_no_wrap(text.clone(), FontId::proportional(12.0), Color32::WHITE);
         let box_w = galley.size().x + 12.0;
         let box_h = 24.0;
         let min_x = viewport_rect.left() + 4.0;
@@ -1092,7 +1093,7 @@ fn quad_screen_area(q: &[Pos2; 4]) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use digitaltwin_scene::{
         ActiveRole, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument, LayerNode,
@@ -1162,14 +1163,14 @@ mod tests {
             doc.zoom,
             doc.pan_offset,
         );
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -1301,14 +1302,14 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let kits = HashMap::new();
-        let runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let data = RenderContextData {
             charts: &charts,
@@ -1420,14 +1421,14 @@ mod tests {
         };
 
         let run_pass = |doc: &CanvasDocument| {
-            let charts = HashMap::new();
-            let controls = HashMap::new();
-            let media = HashMap::new();
-            let kits = HashMap::new();
-            let media_runtimes = HashMap::new();
-            let mut media_views = HashMap::new();
-            let textures = HashMap::new();
-            let mut chart_interactions = HashMap::new();
+            let charts = FxHashMap::default();
+            let controls = FxHashMap::default();
+            let media = FxHashMap::default();
+            let kits = FxHashMap::default();
+            let media_runtimes = FxHashMap::default();
+            let mut media_views = FxHashMap::default();
+            let textures = FxHashMap::default();
+            let mut chart_interactions = FxHashMap::default();
             let mut widget_events = Vec::new();
             let data = RenderContextData {
                 charts: &charts,
@@ -1551,14 +1552,14 @@ mod tests {
             hud_rect: Some(Rect2D::new(400.0, 200.0, 300.0, 200.0)),
             ..EditorOverlayState::default()
         };
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let data = RenderContextData {
             charts: &charts,

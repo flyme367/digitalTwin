@@ -7642,13 +7642,7 @@ fn try_incremental_leaf_respawn(
             spawned_ids: &spawned_ids,
             node_by_id: &node_by_id,
         };
-        if !is_isolated_incremental_leaf(
-            node,
-            twin_doc,
-            &topology,
-            &ctx,
-            phase_changed,
-        ) {
+        if !is_isolated_incremental_leaf(node, twin_doc, &topology, &ctx, phase_changed) {
             return false;
         }
     }
@@ -9352,11 +9346,11 @@ fn build_grid_quads_mesh(radius_lines: i32, step: f32, half_width: f32, major_on
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use bevy::{asset::io::memory::Dir, ecs::system::RunSystemOnce};
     use digitaltwin_scene::{
         ActiveRole, BoardSettings, CameraPose, CanvasDocument, RenderMode, SceneView, ZoomMode,
     };
+    use rustc_hash::FxHashMap;
 
     #[test]
     fn e1_suppresses_shadow_casting_for_ground_water_and_clouds() {
@@ -9495,7 +9489,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
@@ -9652,7 +9646,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -9793,7 +9787,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -9926,8 +9920,8 @@ mod tests {
 
         let state = std::sync::Arc::new(TwinSurfaceState::new(
             doc,
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         ));
         let mut app = App::new();
@@ -10078,7 +10072,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.sync_viewport_size(1280.0, 720.0);
         let mut bounds = super::HashMap::new();
         bounds.insert(
@@ -10584,8 +10578,8 @@ mod tests {
 
         let state_res = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             make_doc(false, None),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         )));
         let revisions = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
@@ -10666,10 +10660,10 @@ mod tests {
             let mut s = state_res.lock();
             s.update_document(
                 make_doc(true, Some("grp-1")),
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
             );
         }
         run_sync(&mut app);
@@ -10707,10 +10701,10 @@ mod tests {
             let mut s = state_res.lock();
             s.update_document(
                 make_doc(true, Some("box-1")),
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
             );
         }
         run_sync(&mut app);
@@ -10857,8 +10851,8 @@ mod tests {
 
         let state = std::sync::Arc::new(TwinSurfaceState::new(
             doc,
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         ));
         let state_run = state.clone();
@@ -11107,11 +11101,12 @@ mod tests {
 
         let state = std::sync::Arc::new(TwinSurfaceState::new(
             doc,
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         ));
-        let revisions_res = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
+        let revisions_res =
+            std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
 
         let run_sync = |app: &mut App| {
             let state_run = state.clone();
@@ -11850,8 +11845,8 @@ mod tests {
         };
         let state = std::sync::Arc::new(TwinSurfaceState::new(
             doc,
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         ));
         let rev_arc = std::sync::Arc::new(parking_lot::Mutex::new(SyncedRevisions::default()));
@@ -12026,8 +12021,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -12090,10 +12085,10 @@ mod tests {
         // Drag / rotate / positive-scale `model-a` across revision bump.
         state.update_document(
             mk_doc([4.5, 2.25, -1.5], [0.0, 45.0, 0.0], [1.5, 1.5, 1.5]),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
@@ -12380,8 +12375,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc(1.0, &["old", "keep"]),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -12449,10 +12444,10 @@ mod tests {
         // Edit box-b width and m1 items while keeping box-a untouched.
         state.update_document(
             mk_doc(4.0, &["keep", "new"]),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
@@ -12547,87 +12542,87 @@ mod tests {
                 );
                 let doc = TwinSceneDocument {
                     nodes: vec![
-                    TwinSceneNode {
-                        id: "plane-1".to_owned(),
-                        name: "平面".to_owned(),
-                        kind: TwinNodeKind::Primitive,
-                        visible: true,
-                        payload: Some(TwinNodePayload::Primitive {
-                            shape: TwinPrimitiveShape::Plane,
-                            width: 100.0,
-                            height: 1.0,
-                            depth: 100.0,
-                            radius: 1.0,
-                            subdivisions: 1,
-                            hemisphere_ratio: 1.0,
-                            polygon_points: Vec::new(),
-                            use_independent_origin: false,
-                            follow_path_rotation: false,
-                            receive_decals: false,
-                            face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
-                            skip_shallow_water: false,
-                            use_vertex_colors: false,
-                            alpha_index: 0,
-                            reflection_thickness: 10.0,
-                            vr_ground: false,
-                            heat_distortion: false,
-                            is_room: false,
-                            clipping_target_id: None,
-                        }),
-                        ..TwinSceneNode::default()
-                    },
-                    TwinSceneNode {
-                        id: "group-surface".to_owned(),
-                        name: "地表".to_owned(),
-                        kind: TwinNodeKind::TransformGroup,
-                        visible: true,
-                        ..TwinSceneNode::default()
-                    },
-                    TwinSceneNode {
-                        id: "terrain-1".to_owned(),
-                        name: "地形".to_owned(),
-                        kind: TwinNodeKind::Terrain,
-                        parent_id: Some("group-surface".to_owned()),
-                        visible: true,
-                        payload: Some(TwinNodePayload::Terrain {
-                            width: 200.0,
-                            height: 200.0,
-                            subdivisions: 64,
-                            heightmap_url: None,
-                            flatten_zones: Vec::new(),
-                        }),
-                        extra_props: terrain_props,
-                        ..TwinSceneNode::default()
-                    },
-                    TwinSceneNode {
-                        id: "terrain-proxy".to_owned(),
-                        name: "地形材质".to_owned(),
-                        kind: TwinNodeKind::TransformGroup,
-                        parent_id: Some("terrain-1".to_owned()),
-                        visible: true,
-                        extra_props: proxy_props,
-                        ..TwinSceneNode::default()
-                    },
-                    TwinSceneNode {
-                        id: "terrain-grass".to_owned(),
-                        name: "草地".to_owned(),
-                        kind: TwinNodeKind::TransformGroup,
-                        parent_id: Some("terrain-proxy".to_owned()),
-                        visible: true,
-                        extra_props: grass_props,
-                        ..TwinSceneNode::default()
-                    },
-                    TwinSceneNode {
-                        id: "terrain-land".to_owned(),
-                        name: "土地".to_owned(),
-                        kind: TwinNodeKind::TransformGroup,
-                        parent_id: Some("terrain-proxy".to_owned()),
-                        visible: land_visible,
-                        extra_props: land_props,
-                        ..TwinSceneNode::default()
-                    },
-                ],
-                ..Default::default()
+                        TwinSceneNode {
+                            id: "plane-1".to_owned(),
+                            name: "平面".to_owned(),
+                            kind: TwinNodeKind::Primitive,
+                            visible: true,
+                            payload: Some(TwinNodePayload::Primitive {
+                                shape: TwinPrimitiveShape::Plane,
+                                width: 100.0,
+                                height: 1.0,
+                                depth: 100.0,
+                                radius: 1.0,
+                                subdivisions: 1,
+                                hemisphere_ratio: 1.0,
+                                polygon_points: Vec::new(),
+                                use_independent_origin: false,
+                                follow_path_rotation: false,
+                                receive_decals: false,
+                                face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
+                                skip_shallow_water: false,
+                                use_vertex_colors: false,
+                                alpha_index: 0,
+                                reflection_thickness: 10.0,
+                                vr_ground: false,
+                                heat_distortion: false,
+                                is_room: false,
+                                clipping_target_id: None,
+                            }),
+                            ..TwinSceneNode::default()
+                        },
+                        TwinSceneNode {
+                            id: "group-surface".to_owned(),
+                            name: "地表".to_owned(),
+                            kind: TwinNodeKind::TransformGroup,
+                            visible: true,
+                            ..TwinSceneNode::default()
+                        },
+                        TwinSceneNode {
+                            id: "terrain-1".to_owned(),
+                            name: "地形".to_owned(),
+                            kind: TwinNodeKind::Terrain,
+                            parent_id: Some("group-surface".to_owned()),
+                            visible: true,
+                            payload: Some(TwinNodePayload::Terrain {
+                                width: 200.0,
+                                height: 200.0,
+                                subdivisions: 64,
+                                heightmap_url: None,
+                                flatten_zones: Vec::new(),
+                            }),
+                            extra_props: terrain_props,
+                            ..TwinSceneNode::default()
+                        },
+                        TwinSceneNode {
+                            id: "terrain-proxy".to_owned(),
+                            name: "地形材质".to_owned(),
+                            kind: TwinNodeKind::TransformGroup,
+                            parent_id: Some("terrain-1".to_owned()),
+                            visible: true,
+                            extra_props: proxy_props,
+                            ..TwinSceneNode::default()
+                        },
+                        TwinSceneNode {
+                            id: "terrain-grass".to_owned(),
+                            name: "草地".to_owned(),
+                            kind: TwinNodeKind::TransformGroup,
+                            parent_id: Some("terrain-proxy".to_owned()),
+                            visible: true,
+                            extra_props: grass_props,
+                            ..TwinSceneNode::default()
+                        },
+                        TwinSceneNode {
+                            id: "terrain-land".to_owned(),
+                            name: "土地".to_owned(),
+                            kind: TwinNodeKind::TransformGroup,
+                            parent_id: Some("terrain-proxy".to_owned()),
+                            visible: land_visible,
+                            extra_props: land_props,
+                            ..TwinSceneNode::default()
+                        },
+                    ],
+                    ..Default::default()
                 };
                 CanvasDocument {
                     mode: RenderMode::Editor,
@@ -12654,8 +12649,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc("flat", 0, Vec::new(), true),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -12746,10 +12741,10 @@ mod tests {
         // 1. Sculpt peak in-place: ZERO entity despawn, ZERO 16x16 preview downgrade, SAME-FRAME 64x64 commit.
         state.update_document(
             mk_doc("flat", 0, vec![0.0, 0.0, 40.0, 35.0, 0.3, 0.0], true),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -12802,10 +12797,10 @@ mod tests {
         // 2. Alpine preset + child layer visibility toggle: still ZERO entity despawn & SAME-FRAME commit.
         state.update_document(
             mk_doc("alpine", 7, Vec::new(), false),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -12834,10 +12829,10 @@ mod tests {
         // 3. Reset flat: still ZERO entity despawn & SAME-FRAME commit back to y = 0.
         state.update_document(
             mk_doc("flat", 0, Vec::new(), true),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -12957,77 +12952,77 @@ mod tests {
 
             let mut doc = TwinSceneDocument {
                 materials: vec![
-                TwinMaterialDef {
-                    id: "mat-ocean".to_owned(),
-                    name: "海洋材质".to_owned(),
-                    kind: TwinMaterialKind::Water,
-                    water: Some(TwinWaterMaterialConfig {
-                        waveshape_type: cfg.waveshape,
-                        water_type: TwinWaterSurfaceType::Ocean,
-                        use_vertex_displacement: false,
-                        refraction_color: cfg.ocean_refract.to_owned(),
-                        scatter_color: "#338c8c".to_owned(),
-                        max_transparent_depth: 15.0,
-                        foam_enabled: true,
-                        ..TwinWaterMaterialConfig::default()
-                    }),
-                    extra_props: ocean_mat_extra,
-                    ..TwinMaterialDef::default()
-                },
-                TwinMaterialDef {
-                    id: "mat-river".to_owned(),
-                    name: "河流材质".to_owned(),
-                    kind: TwinMaterialKind::Water,
-                    water: Some(TwinWaterMaterialConfig {
-                        waveshape_type: TwinWaterWaveshape::Gerstner,
-                        water_type: TwinWaterSurfaceType::River,
-                        refraction_color: "#008099".to_owned(),
-                        scatter_color: "#338c8c".to_owned(),
-                        max_transparent_depth: 15.0,
-                        foam_enabled: true,
-                        ..TwinWaterMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-                TwinMaterialDef {
-                    id: "mat-shallow".to_owned(),
-                    name: "浅水模拟材质".to_owned(),
-                    kind: TwinMaterialKind::Water,
-                    water: Some(TwinWaterMaterialConfig {
-                        refraction_color: cfg.sw_refract.to_owned(),
-                        scatter_color: "#338c8c".to_owned(),
-                        max_transparent_depth: 15.0,
-                        foam_enabled: true,
-                        ..TwinWaterMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-                TwinMaterialDef {
-                    id: "mat-brush-water".to_owned(),
-                    name: "水体材质".to_owned(),
-                    kind: TwinMaterialKind::Water,
-                    water: Some(TwinWaterMaterialConfig {
-                        waveshape_type: TwinWaterWaveshape::NormalMap,
-                        refraction_color: "#008099".to_owned(),
-                        scatter_color: "#338c8c".to_owned(),
-                        max_transparent_depth: 15.0,
-                        foam_enabled: true,
-                        ..TwinWaterMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-                TwinMaterialDef {
-                    id: "mat-brush-grass".to_owned(),
-                    name: "非水体材质".to_owned(),
-                    kind: TwinMaterialKind::Pbr,
-                    pbr: Some(TwinPbrMaterialConfig {
-                        albedo_color: cfg.brush_grass_hex.to_owned(),
-                        ..TwinPbrMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-            ],
-            ..Default::default()
+                    TwinMaterialDef {
+                        id: "mat-ocean".to_owned(),
+                        name: "海洋材质".to_owned(),
+                        kind: TwinMaterialKind::Water,
+                        water: Some(TwinWaterMaterialConfig {
+                            waveshape_type: cfg.waveshape,
+                            water_type: TwinWaterSurfaceType::Ocean,
+                            use_vertex_displacement: false,
+                            refraction_color: cfg.ocean_refract.to_owned(),
+                            scatter_color: "#338c8c".to_owned(),
+                            max_transparent_depth: 15.0,
+                            foam_enabled: true,
+                            ..TwinWaterMaterialConfig::default()
+                        }),
+                        extra_props: ocean_mat_extra,
+                        ..TwinMaterialDef::default()
+                    },
+                    TwinMaterialDef {
+                        id: "mat-river".to_owned(),
+                        name: "河流材质".to_owned(),
+                        kind: TwinMaterialKind::Water,
+                        water: Some(TwinWaterMaterialConfig {
+                            waveshape_type: TwinWaterWaveshape::Gerstner,
+                            water_type: TwinWaterSurfaceType::River,
+                            refraction_color: "#008099".to_owned(),
+                            scatter_color: "#338c8c".to_owned(),
+                            max_transparent_depth: 15.0,
+                            foam_enabled: true,
+                            ..TwinWaterMaterialConfig::default()
+                        }),
+                        ..TwinMaterialDef::default()
+                    },
+                    TwinMaterialDef {
+                        id: "mat-shallow".to_owned(),
+                        name: "浅水模拟材质".to_owned(),
+                        kind: TwinMaterialKind::Water,
+                        water: Some(TwinWaterMaterialConfig {
+                            refraction_color: cfg.sw_refract.to_owned(),
+                            scatter_color: "#338c8c".to_owned(),
+                            max_transparent_depth: 15.0,
+                            foam_enabled: true,
+                            ..TwinWaterMaterialConfig::default()
+                        }),
+                        ..TwinMaterialDef::default()
+                    },
+                    TwinMaterialDef {
+                        id: "mat-brush-water".to_owned(),
+                        name: "水体材质".to_owned(),
+                        kind: TwinMaterialKind::Water,
+                        water: Some(TwinWaterMaterialConfig {
+                            waveshape_type: TwinWaterWaveshape::NormalMap,
+                            refraction_color: "#008099".to_owned(),
+                            scatter_color: "#338c8c".to_owned(),
+                            max_transparent_depth: 15.0,
+                            foam_enabled: true,
+                            ..TwinWaterMaterialConfig::default()
+                        }),
+                        ..TwinMaterialDef::default()
+                    },
+                    TwinMaterialDef {
+                        id: "mat-brush-grass".to_owned(),
+                        name: "非水体材质".to_owned(),
+                        kind: TwinMaterialKind::Pbr,
+                        pbr: Some(TwinPbrMaterialConfig {
+                            albedo_color: cfg.brush_grass_hex.to_owned(),
+                            ..TwinPbrMaterialConfig::default()
+                        }),
+                        ..TwinMaterialDef::default()
+                    },
+                ],
+                ..Default::default()
             };
             doc.nodes = vec![
                 TwinSceneNode {
@@ -13206,7 +13201,12 @@ mod tests {
             brush_visible: true,
         };
 
-        let mut state = TwinSurfaceState::new(mk_doc(&cfg), HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(
+            mk_doc(&cfg),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            0.0,
+        );
         let mut revisions = SyncedRevisions::default();
 
         let run_sync = |app: &mut App, st: &TwinSurfaceState, revs: &mut SyncedRevisions| {
@@ -13365,10 +13365,10 @@ mod tests {
         cfg.ocean_irr_frag = true;
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         assert_all_entities_unchanged(&app, "ocean material edit");
@@ -13421,10 +13421,10 @@ mod tests {
         cfg.river_pos = [2.0, 0.5, 22.0];
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         assert_all_entities_unchanged(&app, "river geometry edit");
@@ -13450,10 +13450,10 @@ mod tests {
         cfg.producer_pos = [3.0, 1.0, -2.0];
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         assert_all_entities_unchanged(&app, "shallow water + producer edit");
@@ -13493,10 +13493,10 @@ mod tests {
         cfg.brush_grass_hex = "#88cc33";
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         assert_all_entities_unchanged(&app, "material brush stroke + PBR edit");
@@ -13516,10 +13516,10 @@ mod tests {
         cfg.brush_visible = false;
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         app.world_mut()
@@ -13544,10 +13544,10 @@ mod tests {
         cfg.brush_visible = true;
         state.update_document(
             mk_doc(&cfg),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         app.world_mut()
@@ -13647,7 +13647,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.sync_viewport_size(800.0, 600.0);
         app.insert_resource(LivePatchTestHarness(state, SyncedRevisions::default()));
         app
@@ -13826,10 +13826,10 @@ mod tests {
             .0
             .update_document(
                 initial_doc,
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
-                HashMap::new(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
+                FxHashMap::default(),
             );
         run_live_patch_sync(&mut app);
         let reverted_e0 = app
@@ -14086,73 +14086,73 @@ mod tests {
 
             let doc = TwinSceneDocument {
                 nodes: vec![
-                TwinSceneNode {
-                    id: "sibling-box".into(),
-                    name: "正方体".into(),
-                    kind: TwinNodeKind::Primitive,
-                    visible: true,
-                    payload: Some(TwinNodePayload::Primitive {
-                        shape: TwinPrimitiveShape::Box,
-                        width: 2.0,
-                        height: 2.0,
-                        depth: 2.0,
-                        radius: 1.0,
-                        subdivisions: 1,
-                        hemisphere_ratio: 1.0,
-                        polygon_points: Vec::new(),
-                        use_independent_origin: false,
-                        follow_path_rotation: false,
-                        receive_decals: false,
-                        face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
-                        skip_shallow_water: false,
-                        use_vertex_colors: false,
-                        alpha_index: 0,
-                        reflection_thickness: 10.0,
-                        vr_ground: false,
-                        heat_distortion: false,
-                        is_room: false,
-                        clipping_target_id: None,
-                    }),
-                    ..TwinSceneNode::default()
-                },
-                TwinSceneNode {
-                    id: "veg-group".into(),
-                    name: "植被".into(),
-                    kind: TwinNodeKind::TransformGroup,
-                    visible: true,
-                    children: vec!["veg-pine".into()],
-                    ..TwinSceneNode::default()
-                },
-                TwinSceneNode {
-                    id: "veg-pine".into(),
-                    name: "鸟瞰松".into(),
-                    parent_id: Some("veg-group".into()),
-                    kind: TwinNodeKind::VegetationBrush,
-                    visible: true,
-                    payload: Some(TwinNodePayload::VegetationBrush {
-                        brush_radius,
-                        density: 40.0,
-                        size_min: 0.8,
-                        size_max: 1.2,
-                        rot_min_deg: 0.0,
-                        rot_max_deg: 360.0,
-                        lod_distance,
-                        cull_distance: 5000.0,
-                        instances: instances
-                            .into_iter()
-                            .map(|pos| TwinVegetationInstance {
-                                position: pos,
-                                rotation_y_deg: 15.0,
-                                scale: 1.0,
-                                model_url: String::new(),
-                            })
-                            .collect(),
-                    }),
-                    extra_props: veg_props,
-                    ..TwinSceneNode::default()
-                },
-            ],
-            ..Default::default()
+                    TwinSceneNode {
+                        id: "sibling-box".into(),
+                        name: "正方体".into(),
+                        kind: TwinNodeKind::Primitive,
+                        visible: true,
+                        payload: Some(TwinNodePayload::Primitive {
+                            shape: TwinPrimitiveShape::Box,
+                            width: 2.0,
+                            height: 2.0,
+                            depth: 2.0,
+                            radius: 1.0,
+                            subdivisions: 1,
+                            hemisphere_ratio: 1.0,
+                            polygon_points: Vec::new(),
+                            use_independent_origin: false,
+                            follow_path_rotation: false,
+                            receive_decals: false,
+                            face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
+                            skip_shallow_water: false,
+                            use_vertex_colors: false,
+                            alpha_index: 0,
+                            reflection_thickness: 10.0,
+                            vr_ground: false,
+                            heat_distortion: false,
+                            is_room: false,
+                            clipping_target_id: None,
+                        }),
+                        ..TwinSceneNode::default()
+                    },
+                    TwinSceneNode {
+                        id: "veg-group".into(),
+                        name: "植被".into(),
+                        kind: TwinNodeKind::TransformGroup,
+                        visible: true,
+                        children: vec!["veg-pine".into()],
+                        ..TwinSceneNode::default()
+                    },
+                    TwinSceneNode {
+                        id: "veg-pine".into(),
+                        name: "鸟瞰松".into(),
+                        parent_id: Some("veg-group".into()),
+                        kind: TwinNodeKind::VegetationBrush,
+                        visible: true,
+                        payload: Some(TwinNodePayload::VegetationBrush {
+                            brush_radius,
+                            density: 40.0,
+                            size_min: 0.8,
+                            size_max: 1.2,
+                            rot_min_deg: 0.0,
+                            rot_max_deg: 360.0,
+                            lod_distance,
+                            cull_distance: 5000.0,
+                            instances: instances
+                                .into_iter()
+                                .map(|pos| TwinVegetationInstance {
+                                    position: pos,
+                                    rotation_y_deg: 15.0,
+                                    scale: 1.0,
+                                    model_url: String::new(),
+                                })
+                                .collect(),
+                        }),
+                        extra_props: veg_props,
+                        ..TwinSceneNode::default()
+                    },
+                ],
+                ..Default::default()
             };
             CanvasDocument {
                 mode: RenderMode::Editor,
@@ -14189,8 +14189,8 @@ mod tests {
                 true,
                 0.18,
             ),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -14271,10 +14271,10 @@ mod tests {
                 true,
                 0.18,
             ),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         assert_eq!(
@@ -14302,10 +14302,10 @@ mod tests {
                 true,
                 0.18,
             ),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -14338,10 +14338,10 @@ mod tests {
                 true,
                 2.8,
             ),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -14364,10 +14364,10 @@ mod tests {
         // 4. Erasing back down to 1 tree keeps tree_0 alive and despawns removed trees cleanly.
         state.update_document(
             mk_doc(vec![[0.0, 0.0, 0.0]], 25.0, 80.0, 6.5, true, 2.8),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
@@ -14642,8 +14642,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc(0.0, 1.0, 0.0, 1.0, 1.0, 100.0),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -14715,30 +14715,30 @@ mod tests {
         // 1. Editing `__cam_meta_cam-tp` (`modelPosition`) -> ZERO despawn!
         state.update_document(
             mk_doc(15.0, 1.0, 0.0, 1.0, 1.0, 100.0),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
         // 2. Editing SpotLight intensity & Tyndall + `灯光` gizmo scale -> ZERO despawn!
         state.update_document(
             mk_doc(15.0, 3.2, 2.5, 2.0, 1.0, 100.0),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
         // 3. Editing `AO区域` size & intensity (+ `TwinMaterialKind::AoRegion`) -> ZERO despawn!
         state.update_document(
             mk_doc(15.0, 3.2, 2.5, 2.0, 0.75, 60.0),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
@@ -14803,165 +14803,162 @@ mod tests {
         app.init_resource::<Light3dRuntimeState>();
         app.init_resource::<crate::SlotViewportShading>();
 
-        let mk_doc = |albedo: &str,
-                      roughness: f32,
-                      metallic: f32,
-                      node_opacity: f32,
-                      prim_color: &str| {
-            let mut doc = TwinSceneDocument {
-                materials: vec![
-                TwinMaterialDef {
-                    id: "mat-pbr-1".into(),
-                    name: "金属面板".into(),
-                    kind: TwinMaterialKind::Pbr,
-                    pbr: Some(TwinPbrMaterialConfig {
-                        albedo_color: albedo.to_owned(),
-                        roughness,
-                        metallic,
-                        ..TwinPbrMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-                TwinMaterialDef {
-                    id: "mat-unused".into(),
-                    name: "未绑定材质".into(),
-                    kind: TwinMaterialKind::Pbr,
-                    pbr: Some(TwinPbrMaterialConfig {
-                        albedo_color: "#22c55e".to_owned(),
-                        roughness: 0.4,
-                        metallic: 0.1,
-                        ..TwinPbrMaterialConfig::default()
-                    }),
-                    ..TwinMaterialDef::default()
-                },
-            ],
-            ..Default::default()
+        let mk_doc =
+            |albedo: &str, roughness: f32, metallic: f32, node_opacity: f32, prim_color: &str| {
+                let mut doc = TwinSceneDocument {
+                    materials: vec![
+                        TwinMaterialDef {
+                            id: "mat-pbr-1".into(),
+                            name: "金属面板".into(),
+                            kind: TwinMaterialKind::Pbr,
+                            pbr: Some(TwinPbrMaterialConfig {
+                                albedo_color: albedo.to_owned(),
+                                roughness,
+                                metallic,
+                                ..TwinPbrMaterialConfig::default()
+                            }),
+                            ..TwinMaterialDef::default()
+                        },
+                        TwinMaterialDef {
+                            id: "mat-unused".into(),
+                            name: "未绑定材质".into(),
+                            kind: TwinMaterialKind::Pbr,
+                            pbr: Some(TwinPbrMaterialConfig {
+                                albedo_color: "#22c55e".to_owned(),
+                                roughness: 0.4,
+                                metallic: 0.1,
+                                ..TwinPbrMaterialConfig::default()
+                            }),
+                            ..TwinMaterialDef::default()
+                        },
+                    ],
+                    ..Default::default()
+                };
+                let mut prim_props = std::collections::BTreeMap::new();
+                prim_props.insert("color".into(), TwinPropValue::Str(prim_color.to_owned()));
+                doc.nodes = vec![
+                    TwinSceneNode {
+                        id: "prim-mat".into(),
+                        name: "材质盒子".into(),
+                        kind: TwinNodeKind::Primitive,
+                        material_id: Some("mat-pbr-1".into()),
+                        visible: true,
+                        opacity: node_opacity,
+                        position: [0.0, 1.0, 0.0],
+                        payload: Some(TwinNodePayload::Primitive {
+                            shape: TwinPrimitiveShape::Box,
+                            width: 2.0,
+                            height: 2.0,
+                            depth: 2.0,
+                            radius: 1.0,
+                            subdivisions: 1,
+                            hemisphere_ratio: 1.0,
+                            polygon_points: Vec::new(),
+                            use_independent_origin: false,
+                            follow_path_rotation: false,
+                            receive_decals: false,
+                            face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
+                            skip_shallow_water: false,
+                            use_vertex_colors: false,
+                            alpha_index: 0,
+                            reflection_thickness: 1.0,
+                            vr_ground: false,
+                            heat_distortion: false,
+                            is_room: false,
+                            clipping_target_id: None,
+                        }),
+                        ..TwinSceneNode::default()
+                    },
+                    TwinSceneNode {
+                        id: "prim-direct".into(),
+                        name: "直调色块".into(),
+                        kind: TwinNodeKind::Primitive,
+                        visible: true,
+                        opacity: 1.0,
+                        position: [5.0, 1.0, 0.0],
+                        payload: Some(TwinNodePayload::Primitive {
+                            shape: TwinPrimitiveShape::Box,
+                            width: 2.0,
+                            height: 2.0,
+                            depth: 2.0,
+                            radius: 1.0,
+                            subdivisions: 1,
+                            hemisphere_ratio: 1.0,
+                            polygon_points: Vec::new(),
+                            use_independent_origin: false,
+                            follow_path_rotation: false,
+                            receive_decals: false,
+                            face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
+                            skip_shallow_water: false,
+                            use_vertex_colors: false,
+                            alpha_index: 0,
+                            reflection_thickness: 1.0,
+                            vr_ground: false,
+                            heat_distortion: false,
+                            is_room: false,
+                            clipping_target_id: None,
+                        }),
+                        extra_props: prim_props,
+                        ..TwinSceneNode::default()
+                    },
+                    TwinSceneNode {
+                        id: "sibling-box".into(),
+                        name: "旁观节点".into(),
+                        kind: TwinNodeKind::Primitive,
+                        visible: true,
+                        position: [-5.0, 1.0, 0.0],
+                        payload: Some(TwinNodePayload::Primitive {
+                            shape: TwinPrimitiveShape::Box,
+                            width: 1.0,
+                            height: 1.0,
+                            depth: 1.0,
+                            radius: 1.0,
+                            subdivisions: 1,
+                            hemisphere_ratio: 1.0,
+                            polygon_points: Vec::new(),
+                            use_independent_origin: false,
+                            follow_path_rotation: false,
+                            receive_decals: false,
+                            face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
+                            skip_shallow_water: false,
+                            use_vertex_colors: false,
+                            alpha_index: 0,
+                            reflection_thickness: 1.0,
+                            vr_ground: false,
+                            heat_distortion: false,
+                            is_room: false,
+                            clipping_target_id: None,
+                        }),
+                        ..TwinSceneNode::default()
+                    },
+                ];
+                CanvasDocument {
+                    mode: RenderMode::Editor,
+                    active_board: BoardLayerStack {
+                        id: "board-pbr".into(),
+                        name: "3D".into(),
+                        view: SceneView::Scene,
+                        camera: CameraPose::default(),
+                        settings: BoardSettings::default(),
+                        layers: Vec::new(),
+                        twin_scene_doc: Some(doc),
+                    },
+                    foreboard: None,
+                    backboard: None,
+                    transition: None,
+                    active_role: digitaltwin_scene::ActiveRole::Board,
+                    selected_ids: Vec::new(),
+                    show_grid: false,
+                    show_rulers: false,
+                    zoom: ZoomMode::Fit,
+                    pan_offset: [0.0, 0.0],
+                }
             };
-            let mut prim_props = std::collections::BTreeMap::new();
-            prim_props.insert("color".into(), TwinPropValue::Str(prim_color.to_owned()));
-            doc.nodes = vec![
-                TwinSceneNode {
-                    id: "prim-mat".into(),
-                    name: "材质盒子".into(),
-                    kind: TwinNodeKind::Primitive,
-                    material_id: Some("mat-pbr-1".into()),
-                    visible: true,
-                    opacity: node_opacity,
-                    position: [0.0, 1.0, 0.0],
-                    payload: Some(TwinNodePayload::Primitive {
-                        shape: TwinPrimitiveShape::Box,
-                        width: 2.0,
-                        height: 2.0,
-                        depth: 2.0,
-                        radius: 1.0,
-                        subdivisions: 1,
-                        hemisphere_ratio: 1.0,
-                        polygon_points: Vec::new(),
-                        use_independent_origin: false,
-                        follow_path_rotation: false,
-                        receive_decals: false,
-                        face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
-                        skip_shallow_water: false,
-                        use_vertex_colors: false,
-                        alpha_index: 0,
-                        reflection_thickness: 1.0,
-                        vr_ground: false,
-                        heat_distortion: false,
-                        is_room: false,
-                        clipping_target_id: None,
-                    }),
-                    ..TwinSceneNode::default()
-                },
-                TwinSceneNode {
-                    id: "prim-direct".into(),
-                    name: "直调色块".into(),
-                    kind: TwinNodeKind::Primitive,
-                    visible: true,
-                    opacity: 1.0,
-                    position: [5.0, 1.0, 0.0],
-                    payload: Some(TwinNodePayload::Primitive {
-                        shape: TwinPrimitiveShape::Box,
-                        width: 2.0,
-                        height: 2.0,
-                        depth: 2.0,
-                        radius: 1.0,
-                        subdivisions: 1,
-                        hemisphere_ratio: 1.0,
-                        polygon_points: Vec::new(),
-                        use_independent_origin: false,
-                        follow_path_rotation: false,
-                        receive_decals: false,
-                        face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
-                        skip_shallow_water: false,
-                        use_vertex_colors: false,
-                        alpha_index: 0,
-                        reflection_thickness: 1.0,
-                        vr_ground: false,
-                        heat_distortion: false,
-                        is_room: false,
-                        clipping_target_id: None,
-                    }),
-                    extra_props: prim_props,
-                    ..TwinSceneNode::default()
-                },
-                TwinSceneNode {
-                    id: "sibling-box".into(),
-                    name: "旁观节点".into(),
-                    kind: TwinNodeKind::Primitive,
-                    visible: true,
-                    position: [-5.0, 1.0, 0.0],
-                    payload: Some(TwinNodePayload::Primitive {
-                        shape: TwinPrimitiveShape::Box,
-                        width: 1.0,
-                        height: 1.0,
-                        depth: 1.0,
-                        radius: 1.0,
-                        subdivisions: 1,
-                        hemisphere_ratio: 1.0,
-                        polygon_points: Vec::new(),
-                        use_independent_origin: false,
-                        follow_path_rotation: false,
-                        receive_decals: false,
-                        face_camera: digitaltwin_scene::TwinFaceCameraMode::None,
-                        skip_shallow_water: false,
-                        use_vertex_colors: false,
-                        alpha_index: 0,
-                        reflection_thickness: 1.0,
-                        vr_ground: false,
-                        heat_distortion: false,
-                        is_room: false,
-                        clipping_target_id: None,
-                    }),
-                    ..TwinSceneNode::default()
-                },
-            ];
-            CanvasDocument {
-                mode: RenderMode::Editor,
-                active_board: BoardLayerStack {
-                    id: "board-pbr".into(),
-                    name: "3D".into(),
-                    view: SceneView::Scene,
-                    camera: CameraPose::default(),
-                    settings: BoardSettings::default(),
-                    layers: Vec::new(),
-                    twin_scene_doc: Some(doc),
-                },
-                foreboard: None,
-                backboard: None,
-                transition: None,
-                active_role: digitaltwin_scene::ActiveRole::Board,
-                selected_ids: Vec::new(),
-                show_grid: false,
-                show_rulers: false,
-                zoom: ZoomMode::Fit,
-                pan_offset: [0.0, 0.0],
-            }
-        };
 
         let mut state = TwinSurfaceState::new(
             mk_doc("#3b82f6", 0.5, 0.2, 1.0, "#f97316"),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -15017,9 +15014,15 @@ mod tests {
         let (e_mat, e_dir, e_sib, h_mat_0) = {
             let reg = app.world().resource::<NodeVisualRegistry>();
             (
-                reg.get(0, "prim-mat").and_then(|r| r.root_entity).expect("e_mat"),
-                reg.get(0, "prim-direct").and_then(|r| r.root_entity).expect("e_dir"),
-                reg.get(0, "sibling-box").and_then(|r| r.root_entity).expect("e_sib"),
+                reg.get(0, "prim-mat")
+                    .and_then(|r| r.root_entity)
+                    .expect("e_mat"),
+                reg.get(0, "prim-direct")
+                    .and_then(|r| r.root_entity)
+                    .expect("e_dir"),
+                reg.get(0, "sibling-box")
+                    .and_then(|r| r.root_entity)
+                    .expect("e_sib"),
                 reg.get(0, "prim-mat")
                     .and_then(|r| r.material_handles.first().cloned())
                     .expect("h_mat_0"),
@@ -15029,19 +15032,32 @@ mod tests {
         // 1. Edit PBR material color, roughness, and metallic -> ZERO entity despawn!
         state.update_document(
             mk_doc("#ef4444", 0.15, 0.92, 1.0, "#f97316"),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
             let reg = app.world().resource::<NodeVisualRegistry>();
-            assert_eq!(reg.get(0, "prim-mat").and_then(|r| r.root_entity), Some(e_mat));
-            assert_eq!(reg.get(0, "prim-direct").and_then(|r| r.root_entity), Some(e_dir));
-            assert_eq!(reg.get(0, "sibling-box").and_then(|r| r.root_entity), Some(e_sib));
+            assert_eq!(
+                reg.get(0, "prim-mat").and_then(|r| r.root_entity),
+                Some(e_mat)
+            );
+            assert_eq!(
+                reg.get(0, "prim-direct").and_then(|r| r.root_entity),
+                Some(e_dir)
+            );
+            assert_eq!(
+                reg.get(0, "sibling-box").and_then(|r| r.root_entity),
+                Some(e_sib)
+            );
             let rec_mat = reg.get(0, "prim-mat").expect("rec_mat");
-            assert_eq!(rec_mat.material_handles.len(), 1, "material handle reused without growth");
+            assert_eq!(
+                rec_mat.material_handles.len(),
+                1,
+                "material handle reused without growth"
+            );
             assert_eq!(rec_mat.material_handles[0], h_mat_0);
             let std_mat = app
                 .world()
@@ -15055,17 +15071,26 @@ mod tests {
         // 2. Edit node-level color directly on `prim-direct` -> ZERO entity despawn!
         state.update_document(
             mk_doc("#ef4444", 0.15, 0.92, 1.0, "#a855f7"),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         {
             let reg = app.world().resource::<NodeVisualRegistry>();
-            assert_eq!(reg.get(0, "prim-mat").and_then(|r| r.root_entity), Some(e_mat));
-            assert_eq!(reg.get(0, "prim-direct").and_then(|r| r.root_entity), Some(e_dir));
-            assert_eq!(reg.get(0, "sibling-box").and_then(|r| r.root_entity), Some(e_sib));
+            assert_eq!(
+                reg.get(0, "prim-mat").and_then(|r| r.root_entity),
+                Some(e_mat)
+            );
+            assert_eq!(
+                reg.get(0, "prim-direct").and_then(|r| r.root_entity),
+                Some(e_dir)
+            );
+            assert_eq!(
+                reg.get(0, "sibling-box").and_then(|r| r.root_entity),
+                Some(e_sib)
+            );
         }
 
         // 3. Patch node opacity via `patch_3d_nodes` -> ZERO entity despawn!
@@ -15087,9 +15112,18 @@ mod tests {
         run_sync(&mut app, &state, &mut revisions);
         {
             let reg = app.world().resource::<NodeVisualRegistry>();
-            assert_eq!(reg.get(0, "prim-mat").and_then(|r| r.root_entity), Some(e_mat));
-            assert_eq!(reg.get(0, "prim-direct").and_then(|r| r.root_entity), Some(e_dir));
-            assert_eq!(reg.get(0, "sibling-box").and_then(|r| r.root_entity), Some(e_sib));
+            assert_eq!(
+                reg.get(0, "prim-mat").and_then(|r| r.root_entity),
+                Some(e_mat)
+            );
+            assert_eq!(
+                reg.get(0, "prim-direct").and_then(|r| r.root_entity),
+                Some(e_dir)
+            );
+            assert_eq!(
+                reg.get(0, "sibling-box").and_then(|r| r.root_entity),
+                Some(e_sib)
+            );
             let std_mat = app
                 .world()
                 .resource::<Assets<StandardMaterial>>()
@@ -15223,8 +15257,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc(true, 0.5),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -15310,10 +15344,10 @@ mod tests {
         // `try_in_place_*` must NOT swallow `was_vis_ids`, so `b0` returns to `Visibility::Inherited`.
         state.update_document(
             mk_doc(true, 0.25),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         let restored_b0 = app
@@ -15451,8 +15485,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc("#3b82f6", 0.6, true),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -15528,13 +15562,11 @@ mod tests {
             mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, vec![[0.0_f32, 0.0_f32]; vcount]);
         }
         // Re-insert Lightmap manually via re-sync on UV_1 mesh or verify clearing works after attaching.
-        app.world_mut()
-            .entity_mut(e_child)
-            .insert(Lightmap {
-                image: Handle::default(),
-                uv_rect: bevy::math::Rect::new(0.0, 0.0, 1.0, 1.0),
-                bicubic_sampling: false,
-            });
+        app.world_mut().entity_mut(e_child).insert(Lightmap {
+            image: Handle::default(),
+            uv_rect: bevy::math::Rect::new(0.0, 0.0, 1.0, 1.0),
+            bicubic_sampling: false,
+        });
 
         // Switch viewport shading to Wireframe.
         app.world_mut()
@@ -15549,17 +15581,20 @@ mod tests {
             Some(TwinViewportShading::Wireframe)
         );
         assert_ne!(
-            app.world().entity(e_child).get::<Mesh3d>().map(|m| m.0.clone()),
+            app.world()
+                .entity(e_child)
+                .get::<Mesh3d>()
+                .map(|m| m.0.clone()),
             Some(orig_mesh_h.clone())
         );
 
         // Edit PBR material (roughness 0.12, new albedo, AND clear lightmap) while in Wireframe mode!
         state.update_document(
             mk_doc("#22c55e", 0.12, false),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
         // Entity preserved, material_handles did NOT grow (still 1), and Wireframe shading remains active!
@@ -15583,9 +15618,17 @@ mod tests {
             .resource_mut::<SlotViewportShading>()
             .set_slot_mode(0, TwinViewportShading::Rendered);
         app.update();
-        assert!(app.world().entity(e_child).get::<ShadingOverrideBackup>().is_none());
+        assert!(
+            app.world()
+                .entity(e_child)
+                .get::<ShadingOverrideBackup>()
+                .is_none()
+        );
         assert_eq!(
-            app.world().entity(e_child).get::<Mesh3d>().map(|m| m.0.clone()),
+            app.world()
+                .entity(e_child)
+                .get::<Mesh3d>()
+                .map(|m| m.0.clone()),
             Some(orig_mesh_h)
         );
         let ext_h = app
@@ -15699,8 +15742,8 @@ mod tests {
 
         let mut state = TwinSurfaceState::new(
             mk_doc(2.0, false, 1.0),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -15757,8 +15800,12 @@ mod tests {
         let (car_e, runner_e) = {
             let reg = app.world().resource::<NodeVisualRegistry>();
             (
-                reg.get(0, "car-1").and_then(|r| r.root_entity).expect("car entity"),
-                reg.get(0, "path-1").and_then(|r| r.root_entity).expect("runner entity"),
+                reg.get(0, "car-1")
+                    .and_then(|r| r.root_entity)
+                    .expect("car entity"),
+                reg.get(0, "path-1")
+                    .and_then(|r| r.root_entity)
+                    .expect("runner entity"),
             )
         };
         app.world_mut()
@@ -15770,24 +15817,41 @@ mod tests {
         // Edit path speed, enable trail, and widen trail -> MUST update in-place with ZERO respawn!
         state.update_document(
             mk_doc(5.5, true, 1.8),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
-            HashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
+            FxHashMap::default(),
         );
         run_sync(&mut app, &state, &mut revisions);
 
         let (car_e_after, runner_e_after) = {
             let reg = app.world().resource::<NodeVisualRegistry>();
             (
-                reg.get(0, "car-1").and_then(|r| r.root_entity).expect("car entity"),
-                reg.get(0, "path-1").and_then(|r| r.root_entity).expect("runner entity"),
+                reg.get(0, "car-1")
+                    .and_then(|r| r.root_entity)
+                    .expect("car entity"),
+                reg.get(0, "path-1")
+                    .and_then(|r| r.root_entity)
+                    .expect("runner entity"),
             )
         };
-        assert_eq!(car_e_after, car_e, "vehicle GltfModel entity must NOT respawn/flicker");
-        assert_eq!(runner_e_after, runner_e, "PathAnimationRunner entity must update in-place");
-        let runner = app.world().entity(runner_e).get::<PathAnimationRunner>().unwrap();
-        assert!((runner.progress - 0.42).abs() < 1e-4, "live progress must be preserved");
+        assert_eq!(
+            car_e_after, car_e,
+            "vehicle GltfModel entity must NOT respawn/flicker"
+        );
+        assert_eq!(
+            runner_e_after, runner_e,
+            "PathAnimationRunner entity must update in-place"
+        );
+        let runner = app
+            .world()
+            .entity(runner_e)
+            .get::<PathAnimationRunner>()
+            .unwrap();
+        assert!(
+            (runner.progress - 0.42).abs() < 1e-4,
+            "live progress must be preserved"
+        );
         assert_eq!(runner.speed, 5.5);
         assert!(runner.show_trail);
         assert_eq!(runner.trail_size, 1.8);
@@ -15795,7 +15859,7 @@ mod tests {
 
     #[test]
     fn patch_3d_nodes_on_gis_imagery_and_terrain_forces_clean_resync_without_scale_explosion_or_vis_revert()
-    {
+     {
         use crate::gis::{GisPlugin, PendingGisTerrain, PendingImageryTile};
         use crate::surface::{NODE_PATCH_POSITION, NODE_PATCH_VISIBLE, NodeLivePatch};
         use digitaltwin_scene::{
@@ -15815,7 +15879,10 @@ mod tests {
         app.init_resource::<BinaryAssetHub>();
 
         let mut img_props = BTreeMap::new();
-        img_props.insert("imageSize".to_owned(), TwinPropValue::Vec3([3200.0, 3200.0, 0.0]));
+        img_props.insert(
+            "imageSize".to_owned(),
+            TwinPropValue::Vec3([3200.0, 3200.0, 0.0]),
+        );
         img_props.insert(
             "imagePosition".to_owned(),
             TwinPropValue::Vec3([0.0, 0.0, -320.0]),
@@ -15895,7 +15962,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let mut state = TwinSurfaceState::new(doc, HashMap::new(), HashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut revisions = SyncedRevisions::default();
 
         let run_sync = |app: &mut App, st: &TwinSurfaceState, revs: &mut SyncedRevisions| {
@@ -15973,14 +16040,19 @@ mod tests {
             .get(0, "gis-imagery-arcgis")
             .and_then(|r| r.root_entity)
             .expect("imagery entity");
-        let img_tf = *app.world().entity(img_e).get::<Transform>().expect("img tf");
+        let img_tf = *app
+            .world()
+            .entity(img_e)
+            .get::<Transform>()
+            .expect("img tf");
         assert_eq!(
             img_tf.scale,
             Vec3::ONE,
             "GisImagery transform scale must stay Vec3::ONE after position patch"
         );
         assert!(
-            (img_tf.translation.x - 10.0).abs() < 1e-3 && (img_tf.translation.z + 320.0).abs() < 1e-3,
+            (img_tf.translation.x - 10.0).abs() < 1e-3
+                && (img_tf.translation.z + 320.0).abs() < 1e-3,
             "GisImagery translation must preserve imagePosition offset: got {:?}",
             img_tf.translation
         );
@@ -16027,7 +16099,10 @@ mod tests {
             .and_then(|r| r.root_entity)
             .expect("imagery entity 2");
         assert_eq!(
-            *app.world().entity(img_e2).get::<Visibility>().expect("img vis"),
+            *app.world()
+                .entity(img_e2)
+                .get::<Visibility>()
+                .expect("img vis"),
             Visibility::Inherited,
             "GisImagery must reveal when terrain is hidden"
         );
@@ -16062,7 +16137,10 @@ mod tests {
             .and_then(|r| r.root_entity)
             .expect("restored terrain entity");
         assert_eq!(
-            *app.world().entity(terr_e3).get::<Visibility>().expect("terr vis 3"),
+            *app.world()
+                .entity(terr_e3)
+                .get::<Visibility>()
+                .expect("terr vis 3"),
             Visibility::Inherited
         );
         let img_e3 = app
@@ -16072,7 +16150,10 @@ mod tests {
             .and_then(|r| r.root_entity)
             .expect("imagery entity 3");
         assert_eq!(
-            *app.world().entity(img_e3).get::<Visibility>().expect("img vis 3"),
+            *app.world()
+                .entity(img_e3)
+                .get::<Visibility>()
+                .expect("img vis 3"),
             Visibility::Hidden,
             "GisImagery flat plane must re-hide once draped onto restored terrain"
         );

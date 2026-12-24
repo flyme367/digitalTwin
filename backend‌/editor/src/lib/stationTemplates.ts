@@ -1,4 +1,4 @@
-import { DEFAULT_BOARD_SETTINGS } from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
 import type { ProjectTemplate } from "@/lib/projects"
 
 // A fresh import per project keeps board layers, sample feeds and asset references editable.

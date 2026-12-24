@@ -1537,7 +1537,7 @@ pub fn step_plotting_lod_culling(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap as StdHashMap;
+    use rustc_hash::FxHashMap;
 
     use super::*;
     use bevy::{
@@ -1891,7 +1891,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -2511,7 +2511,7 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, crate::TwinScene3dPlugin));
         app.insert_resource(Assets::<Mesh>::default());
@@ -2750,8 +2750,8 @@ mod tests {
 
         let dist_state = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             dist_doc,
-            StdHashMap::new(),
-            StdHashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         )));
         let mut app = App::new();
@@ -2992,8 +2992,8 @@ mod tests {
         };
         let car_state = std::sync::Arc::new(parking_lot::Mutex::new(TwinSurfaceState::new(
             car_doc,
-            StdHashMap::new(),
-            StdHashMap::new(),
+            FxHashMap::default(),
+            FxHashMap::default(),
             0.0,
         )));
         let mut car_app = App::new();

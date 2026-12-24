@@ -1,8 +1,9 @@
 //! Bevy 0.20.1 camera projection (`Perspective`/`Orthographic`/`SubCameraView`) sync
 //! and procedural articulated 3D third-person avatar rigs (`F8.4`).
 
-use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use rustc_hash::FxHashMap;
 
 use crate::materials::ao_bake::AoRegionHelperMesh;
 use bevy::{
@@ -341,7 +342,7 @@ pub fn sync_scene_cameras_and_avatars_with_live<
     active_avatar: Option<AvatarRigState>,
     active_eye: Vec3,
     time_sec: f32,
-    live_targets: Option<&HashMap<String, ([f32; 3], f32)>>,
+    live_targets: Option<&FxHashMap<String, ([f32; 3], f32)>>,
     render_layer: &RenderLayers,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -613,7 +614,7 @@ fn sync_editor_camera_gizmos<F3: QueryFilter>(
     board: &BoardLayerStack,
     active_cam_id: &str,
     active_eye: Vec3,
-    live_targets: Option<&HashMap<String, ([f32; 3], f32)>>,
+    live_targets: Option<&FxHashMap<String, ([f32; 3], f32)>>,
     render_layer: &RenderLayers,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,

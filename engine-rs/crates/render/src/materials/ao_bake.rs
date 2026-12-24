@@ -6,7 +6,7 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::{primitives::Aabb, visibility::RenderLayers},
     image::{ImageSampler, ImageSamplerDescriptor},
-    platform::collections::HashMap,
+    platform::collections::{HashMap, hash_map::EntryRef},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -18,6 +18,7 @@ use crate::{
         weather_birds::{BirdAgentEntity, WeatherParticleEntity},
     },
     fx::{FxLightEditorGizmo, ParticleEmitterRunner},
+    key_ref::SlotKeyRef,
 };
 
 use super::ao_region::{AoRegionRegistry, AoRegionVolume};
@@ -111,7 +112,7 @@ impl AoBakeCache {
     /// Returns a specific baked entry if present.
     #[must_use]
     pub fn get(&self, slot: usize, id: &str) -> Option<&AoBakeEntry> {
-        self.entries.get(&(slot, id.to_owned()))
+        self.entries.get(&SlotKeyRef(slot, id))
     }
 
     /// Invalidates all cached heightfield AO maps for `slot` so `bake_ao_regions` re-bakes them
@@ -395,20 +396,21 @@ pub fn bake_ao_regions(
         return;
     };
 
-    let mut active_volumes: HashMap<(usize, String), &AoRegionVolume> = HashMap::new();
+    let mut active_volumes: HashMap<SlotKeyRef<'_>, &AoRegionVolume> = HashMap::new();
     for (slot, vols) in ao_registry.iter_slots() {
         for vol in vols {
-            active_volumes.insert((slot, vol.id.clone()), vol);
+            active_volumes.insert(SlotKeyRef(slot, vol.id.as_str()), vol);
         }
     }
     cache
         .entries
-        .retain(|key, _| active_volumes.contains_key(key));
+        .retain(|(s, id), _| active_volumes.contains_key(&SlotKeyRef(*s, id.as_str())));
     cache
         .raw_grids
-        .retain(|key, _| active_volumes.contains_key(key));
+        .retain(|(s, id), _| active_volumes.contains_key(&SlotKeyRef(*s, id.as_str())));
 
-    for ((slot, id), vol) in active_volumes {
+    for (key_ref, vol) in active_volumes {
+        let SlotKeyRef(slot, _) = key_ref;
         let stamp = vol.bake_stamp.unwrap_or(0.0);
         let slot_layer = RenderLayers::layer(slot);
         let pad = vol.radius.max(2.0);
@@ -436,9 +438,9 @@ pub fn bake_ao_regions(
         }
 
         let signature = compute_ao_bake_signature(vol, &occluders);
-        if let Some(existing) = cache.entries.get(&(slot, id.clone()))
+        if let Some(existing) = cache.entries.get(&key_ref)
             && existing.signature == signature
-            && cache.raw_grids.contains_key(&(slot, id.clone()))
+            && cache.raw_grids.contains_key(&key_ref)
         {
             continue;
         }
@@ -484,19 +486,31 @@ pub fn bake_ao_regions(
             vol.center.y - vol.half_extents.y,
             vol.center.y + vol.half_extents.y,
         );
-        cache.raw_grids.insert((slot, id.clone()), (res_u, rg_grid));
-        cache.entries.insert(
-            (slot, id),
-            AoBakeEntry {
-                stamp,
-                signature,
-                image: handle,
-                res: res_u,
-                min_xz,
-                size_xz,
-                y_range,
-            },
-        );
+        match cache.raw_grids.entry_ref(&key_ref) {
+            EntryRef::Occupied(mut occ) => {
+                occ.insert((res_u, rg_grid));
+            }
+            EntryRef::Vacant(vac) => {
+                vac.insert((res_u, rg_grid));
+            }
+        }
+        let next_entry = AoBakeEntry {
+            stamp,
+            signature,
+            image: handle,
+            res: res_u,
+            min_xz,
+            size_xz,
+            y_range,
+        };
+        match cache.entries.entry_ref(&key_ref) {
+            EntryRef::Occupied(mut occ) => {
+                occ.insert(next_entry);
+            }
+            EntryRef::Vacant(vac) => {
+                vac.insert(next_entry);
+            }
+        }
     }
 
     // Pack per-slot `4 × 2` (`512 × 256`) multi-volume atlas in exact `ao_registry.get_slot(slot)` order
@@ -513,7 +527,7 @@ pub fn bake_ao_regions(
         count.hash(&mut sh);
         for vol in vols.iter().take(count) {
             vol.id.hash(&mut sh);
-            if let Some(entry) = cache.entries.get(&(slot, vol.id.clone())) {
+            if let Some(entry) = cache.entries.get(&SlotKeyRef(slot, &vol.id)) {
                 entry.signature.hash(&mut sh);
             }
         }
@@ -530,7 +544,7 @@ pub fn bake_ao_regions(
         let atlas_h = AO_ATLAS_ROWS * AO_ATLAS_TILE_RES;
         let mut atlas_pixels = vec![255_u8; (atlas_w * atlas_h * 4) as usize];
         for (tile_idx, vol) in vols.iter().take(count).enumerate() {
-            let Some((src_res, src_rg)) = cache.raw_grids.get(&(slot, vol.id.clone())) else {
+            let Some((src_res, src_rg)) = cache.raw_grids.get(&SlotKeyRef(slot, &vol.id)) else {
                 continue;
             };
             let src_n = (*src_res).max(2) as usize;

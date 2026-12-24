@@ -53,6 +53,7 @@ use bevy::ecs::system::SystemParam;
 use crate::{
     asset_hub::BinaryAssetHub,
     env::{SlotSurfaceModifiers, WeatherRuntimeState},
+    key_ref::SlotKeyRef,
     plotting::video_fusion::{
         MAX_SIMULTANEOUS_VF_PROJECTORS, VideoFusionProjector, VideoFusionRegistry,
     },
@@ -640,10 +641,7 @@ struct MultiVfHit {
     revision: u64,
 }
 
-fn compute_vf_projector_matrix(
-    proj: &VideoFusionProjector,
-    receiver_pos: [f32; 3],
-) -> Mat4 {
+fn compute_vf_projector_matrix(proj: &VideoFusionProjector, receiver_pos: [f32; 3]) -> Mat4 {
     let pose = proj.camera_pose.unwrap_or_else(|| {
         let pos = proj.world_position;
         let target =
@@ -685,36 +683,50 @@ fn resolve_vf_projections(
     node_id: &str,
     receiver_pos: [f32; 3],
 ) -> Option<MultiVfHit> {
-    let mut matching_ids: Vec<String> = vf_reg
-        .projectors
-        .iter()
-        .filter(|((s, _), p)| *s == slot && p.active_receiver_ids.iter().any(|id| id == node_id))
-        .map(|((_, pid), _)| pid.clone())
-        .collect();
-    if matching_ids.is_empty() {
+    // Keep the lexicographically smallest `MAX_SIMULTANEOUS_VF_PROJECTORS` matching projector IDs
+    // on the stack so single- and zero-projector receivers allocate nothing on the heap.
+    let mut matching_ids: [&str; MAX_SIMULTANEOUS_VF_PROJECTORS] =
+        [""; MAX_SIMULTANEOUS_VF_PROJECTORS];
+    let mut count = 0_usize;
+    for ((s, pid), p) in &vf_reg.projectors {
+        if *s != slot || !p.active_receiver_ids.iter().any(|id| id == node_id) {
+            continue;
+        }
+        let pid = pid.as_str();
+        let pos = matching_ids[..count].partition_point(|&existing| existing < pid);
+        if pos < MAX_SIMULTANEOUS_VF_PROJECTORS {
+            let end = count.min(MAX_SIMULTANEOUS_VF_PROJECTORS - 1);
+            if end > pos {
+                matching_ids.copy_within(pos..end, pos + 1);
+            }
+            matching_ids[pos] = pid;
+            if count < MAX_SIMULTANEOUS_VF_PROJECTORS {
+                count += 1;
+            }
+        }
+    }
+    if count == 0 {
         return None;
     }
-    matching_ids.sort();
-    matching_ids.truncate(MAX_SIMULTANEOUS_VF_PROJECTORS);
 
     let mut view_projs = [Mat4::IDENTITY; MAX_SIMULTANEOUS_VF_PROJECTORS];
     let mut alphas = [0.0_f32; MAX_SIMULTANEOUS_VF_PROJECTORS];
     let mut biases = [0.0_f32; MAX_SIMULTANEOUS_VF_PROJECTORS];
-    let mut tex_inputs: Vec<Option<(Handle<Image>, u64)>> = Vec::with_capacity(matching_ids.len());
+    let mut tex_inputs: [Option<(Handle<Image>, u64)>; MAX_SIMULTANEOUS_VF_PROJECTORS] =
+        [const { None }; MAX_SIMULTANEOUS_VF_PROJECTORS];
 
-    for (i, pid) in matching_ids.iter().enumerate() {
-        if let Some(proj) = vf_reg.projectors.get(&(slot, pid.clone())) {
+    for (i, &pid) in matching_ids[..count].iter().enumerate() {
+        if let Some(proj) = vf_reg.projectors.get(&SlotKeyRef(slot, pid)) {
             view_projs[i] = compute_vf_projector_matrix(proj, receiver_pos);
             alphas[i] = proj.alpha.clamp(0.0, 1.0);
             biases[i] = proj.depth_bias;
         }
         let (tex_opt, rev) = vf_reg.resolve_projector_texture(slot, pid, binary_hub);
-        tex_inputs.push(tex_opt.map(|h| (h, rev)));
+        tex_inputs[i] = tex_opt.map(|h| (h, rev));
     }
 
-    let count = matching_ids.len();
     if count == 1 {
-        let (texture, revision) = match tex_inputs.into_iter().next().flatten() {
+        let (texture, revision) = match tex_inputs[0].take() {
             Some((h, r)) => (Some(h), r),
             None => (None, 0),
         };
@@ -736,10 +748,10 @@ fn resolve_vf_projections(
         });
     }
 
-    let cache_key = matching_ids.join("|");
+    let cache_key = matching_ids[..count].join("|");
     if let Some(imgs) = images
         && let Some((atlas_h, uv_rects, rev)) =
-            vf_reg.pack_multi_projector_atlas(slot, &cache_key, &tex_inputs, imgs)
+            vf_reg.pack_multi_projector_atlas(slot, &cache_key, &tex_inputs[..count], imgs)
     {
         return Some(MultiVfHit {
             count,
@@ -759,6 +771,7 @@ fn resolve_vf_projections(
     let mut uv_rects = [Vec4::ZERO; MAX_SIMULTANEOUS_VF_PROJECTORS];
     let first_tex = tex_inputs
         .into_iter()
+        .take(count)
         .enumerate()
         .find_map(|(idx, item)| item.map(|tex| (idx, tex)));
     let (texture, revision) = if let Some((idx, (h, r))) = first_tex {
@@ -917,7 +930,7 @@ fn resolve_entity_vf_hit(
 ) -> Option<VfHit> {
     if vf_receivers.is_empty()
         || allow_vf_flag <= 0.5
-        || !vf_receivers.contains(&(target.0, target.1.to_owned()))
+        || !vf_receivers.contains(&SlotKeyRef(target.0, target.1))
     {
         return None;
     }
@@ -2671,8 +2684,8 @@ mod tests {
         };
         let state = TwinSurfaceState::new(
             doc,
-            std::collections::HashMap::new(),
-            std::collections::HashMap::new(),
+            rustc_hash::FxHashMap::default(),
+            rustc_hash::FxHashMap::default(),
             0.0,
         );
         let mut revisions = SyncedRevisions::default();
@@ -3555,6 +3568,154 @@ mod tests {
                 .get::<MeshMaterial3d<PbrExtendedMaterial>>()
                 .is_some(),
             "normal-mapped extracted RENDER_WORLD mesh must upgrade without panicking"
+        );
+    }
+
+    #[test]
+    fn resolve_vf_projections_stack_arrays_handle_zero_one_partial_and_overflow_projectors() {
+        use crate::plotting::video_fusion::VideoFusionProjector;
+        use bevy::asset::RenderAssetUsages;
+        use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+        use digitaltwin_scene::TwinVideoFusionKind;
+
+        let make_proj = |id: &str, alpha: f32, url: &str| VideoFusionProjector {
+            slot: 0,
+            node_id: id.to_owned(),
+            kind: TwinVideoFusionKind::Projection,
+            target_node_ids: vec!["recv-1".to_owned()],
+            active_receiver_ids: vec!["recv-1".to_owned()],
+            fov: 60.0,
+            size: [10.0, 10.0],
+            near: 0.5,
+            far: 100.0,
+            depth_bias: 0.002,
+            video_url: url.to_owned(),
+            protocol_type: None,
+            rtsp_transport: None,
+            allow_h265: false,
+            alpha,
+            alpha_map_url: None,
+            camera_pose: None,
+            world_position: [0.0, 10.0, 10.0],
+            material: Handle::default(),
+        };
+
+        // 0 projectors -> None
+        let mut vf_reg = VideoFusionRegistry::default();
+        assert!(resolve_vf_projections(&mut vf_reg, None, None, 0, "recv-1", [0.0; 3]).is_none());
+
+        // 1 projector without loaded texture -> count = 1, zero-area UV rects, texture = None
+        vf_reg
+            .projectors
+            .insert((0, "proj-c".to_owned()), make_proj("proj-c", 0.75, ""));
+        let hit1 = resolve_vf_projections(&mut vf_reg, None, None, 0, "recv-1", [0.0; 3])
+            .expect("single projector hit");
+        assert_eq!(hit1.count, 1);
+        assert!(hit1.texture.is_none());
+        assert_eq!(hit1.uv_rects[0], Vec4::ZERO);
+        assert!((hit1.alphas[0] - 0.75).abs() < 1e-6);
+
+        // 6 out-of-order projectors (> MAX_SIMULTANEOUS_VF_PROJECTORS = 4) with ONLY the 3rd
+        // sorted projector ("proj-c") having a loaded texture (slot 0 = None, slot 2 = Some).
+        let mut images = Assets::<Image>::default();
+        let mut hub = BinaryAssetHub::default();
+        let rgba_2x2 = vec![255_u8; 2 * 2 * 4];
+        let mut pending_bin = HashMap::new();
+        let mut pending_rgba = HashMap::new();
+        pending_rgba.insert("vid-c".to_owned(), (2_u32, 2_u32, rgba_2x2));
+        hub.ingest_pending_assets(&mut pending_bin, &pending_rgba, None, &mut images);
+
+        vf_reg.projectors.clear();
+        for (id, alpha, url) in [
+            ("proj-f", 0.60, ""),
+            ("proj-b", 0.20, ""),
+            ("proj-e", 0.50, ""),
+            ("proj-c", 0.30, "vid-c"),
+            ("proj-a", 0.10, ""),
+            ("proj-d", 0.40, ""),
+        ] {
+            vf_reg
+                .projectors
+                .insert((0, id.to_owned()), make_proj(id, alpha, url));
+        }
+
+        // Fallback path (images = None): must pick lexicographically first 4 (a, b, c, d),
+        // bind slot 2's texture ("proj-c"), and enable ONLY uv_rects[2].
+        let fallback = resolve_vf_projections(&mut vf_reg, Some(&hub), None, 0, "recv-1", [0.0; 3])
+            .expect("fallback multi-projector hit");
+        assert_eq!(fallback.count, MAX_SIMULTANEOUS_VF_PROJECTORS);
+        assert!((fallback.alphas[0] - 0.10).abs() < 1e-6);
+        assert!((fallback.alphas[1] - 0.20).abs() < 1e-6);
+        assert!((fallback.alphas[2] - 0.30).abs() < 1e-6);
+        assert!((fallback.alphas[3] - 0.40).abs() < 1e-6);
+        assert!(fallback.texture.is_some());
+        assert_eq!(fallback.uv_rects[0], Vec4::ZERO);
+        assert_eq!(fallback.uv_rects[1], Vec4::ZERO);
+        assert_eq!(fallback.uv_rects[2], Vec4::new(0.0, 0.0, 1.0, 1.0));
+        assert_eq!(fallback.uv_rects[3], Vec4::ZERO);
+
+        // Atlas-packing path (images = Some): must pack a 2x2 atlas with only quadrant 2 populated
+        // (and cache-hit on repeat call with the exact sorted key "proj-a|proj-b|proj-c|proj-d").
+        let atlas_hit = resolve_vf_projections(
+            &mut vf_reg,
+            Some(&hub),
+            Some(&mut images),
+            0,
+            "recv-1",
+            [0.0; 3],
+        )
+        .expect("atlas multi-projector hit");
+        assert_eq!(atlas_hit.count, MAX_SIMULTANEOUS_VF_PROJECTORS);
+        let atlas_handle = atlas_hit.texture.as_ref().expect("atlas handle");
+        let atlas_img = images.get(atlas_handle).expect("atlas image");
+        let atlas_data = atlas_img.data.as_deref().expect("atlas pixels");
+        // Quadrant 0 (top-left) is transparent; quadrant 2 (bottom-left, row 256) is opaque white.
+        assert_eq!(&atlas_data[0..4], &[0, 0, 0, 0]);
+        let q2_off = (256 * 512) * 4;
+        assert_eq!(&atlas_data[q2_off..q2_off + 4], &[255, 255, 255, 255]);
+        assert!(
+            vf_reg
+                .atlas_textures
+                .contains_key(&(0, "proj-a|proj-b|proj-c|proj-d".to_owned()))
+        );
+        // Repeat call must hit the cached atlas at the same revision.
+        let atlas_hit_2 = resolve_vf_projections(
+            &mut vf_reg,
+            Some(&hub),
+            Some(&mut images),
+            0,
+            "recv-1",
+            [0.0; 3],
+        )
+        .expect("cached atlas hit");
+        assert_eq!(atlas_hit_2.revision, atlas_hit.revision);
+        assert_eq!(
+            atlas_hit_2.texture.as_ref().map(Handle::id),
+            Some(atlas_handle.id())
+        );
+
+        // Ensure another slot (slot 1) is completely isolated.
+        let _dummy = Image::new(
+            Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![0; 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        assert!(
+            resolve_vf_projections(
+                &mut vf_reg,
+                Some(&hub),
+                Some(&mut images),
+                1,
+                "recv-1",
+                [0.0; 3],
+            )
+            .is_none()
         );
     }
 }

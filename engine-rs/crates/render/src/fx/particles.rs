@@ -15,6 +15,7 @@ use bevy::{
     image::{ImageSampler, ImageSamplerDescriptor},
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexAttribute, PrimitiveTopology, VertexAttributeValues},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
@@ -1255,8 +1256,8 @@ fn run_particle_prewarm(runner: &mut ParticleEmitterRunner) {
         if runner.fluid_render && runner.particles.len() >= 2 && runner.particles.len() <= 2_000 {
             let h = (runner.max_size * 1.4).clamp(0.15, 4.0);
             let inv_h = 1.0 / h;
-            let mut grid: bevy::platform::collections::HashMap<(i32, i32, i32), Vec<usize>> =
-                bevy::platform::collections::HashMap::with_capacity(runner.particles.len());
+            let mut grid: HashMap<(i32, i32, i32), Vec<usize>> =
+                HashMap::with_capacity(runner.particles.len());
             for (idx, p) in runner.particles.iter().enumerate() {
                 let cell = (
                     (p.pos.x * inv_h).floor() as i32,
@@ -2334,8 +2335,7 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         .unwrap_or_default();
 
     let mut follow_local_tfs: Vec<(Entity, Vec3, Quat)> = Vec::with_capacity(follow_targets.len());
-    let mut resolved_mesh_samplers: bevy::platform::collections::HashMap<Entity, Arc<MeshSurfaceSampler>> =
-        bevy::platform::collections::HashMap::new();
+    let mut resolved_mesh_samplers: HashMap<Entity, Arc<MeshSurfaceSampler>> = HashMap::new();
     if !follow_targets.is_empty() {
         let gt_q = params.queries.p0();
         for (emitter_e, target_e, parent_opt) in &follow_targets {
@@ -2382,7 +2382,10 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         let gt_q = params.queries.p0();
         for (emitter_e, slot, follow_id, parent_opt) in mesh_emit_requests {
             let mut candidate_entities: Vec<Entity> = Vec::new();
-            if let Some(fid) = follow_id.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            if let Some(fid) = follow_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
                 && let Some(reg) = params.registry.as_deref()
                 && let Some(rec) = reg.get(slot, fid)
             {
@@ -2407,8 +2410,7 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         }
     }
 
-    let mut emitter_rotations: bevy::platform::collections::HashMap<Entity, Quat> =
-        bevy::platform::collections::HashMap::new();
+    let mut emitter_rotations: HashMap<Entity, Quat> = HashMap::new();
     let emitter_ids: Vec<Entity> = params.queries.p1().iter().map(|(e, ..)| e).collect();
     {
         let gt_q = params.queries.p0();
@@ -2608,8 +2610,8 @@ pub fn step_particle_systems(mut params: StepParticleSystemsParams<'_, '_>) {
         if runner.fluid_render && runner.particles.len() >= 2 && runner.particles.len() <= 2_000 {
             let h = (runner.max_size * 1.4).clamp(0.15, 4.0);
             let inv_h = 1.0 / h;
-            let mut grid: bevy::platform::collections::HashMap<(i32, i32, i32), Vec<usize>> =
-                bevy::platform::collections::HashMap::with_capacity(runner.particles.len());
+            let mut grid: HashMap<(i32, i32, i32), Vec<usize>> =
+                HashMap::with_capacity(runner.particles.len());
             for (idx, p) in runner.particles.iter().enumerate() {
                 let cell = (
                     (p.pos.x * inv_h).floor() as i32,
@@ -2757,13 +2759,13 @@ mod tests {
     use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
     use bevy::asset::RenderAssetUsages;
     use bevy::camera::visibility::RenderLayers;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
     use digitaltwin_scene::{
         TwinAlphaBlendMode, TwinEmitterShape, TwinNodeKind, TwinNodePayload, TwinPropValue,
         TwinSceneDocument, TwinSceneNode,
     };
-    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]
@@ -4240,7 +4242,10 @@ mod tests {
         for i in 0..16 {
             let s = i as f32 / 16.0;
             let (p, n) = sampler.sample(s, (s * 0.7).fract(), (s * 0.3).fract());
-            assert!(p.y.abs() < 1e-4, "sample must lie on Y=0 triangle plane: {p:?}");
+            assert!(
+                p.y.abs() < 1e-4,
+                "sample must lie on Y=0 triangle plane: {p:?}"
+            );
             assert!(p.x >= -1e-4 && p.z >= -1e-4 && p.x + p.z <= 4.001);
             assert!(n.y > 0.99, "face normal must point +Y: {n:?}");
         }
@@ -4251,7 +4256,11 @@ mod tests {
         assert_eq!(img.texture_descriptor.size.height, 64);
         let data = img.data.as_deref().expect("impostor RGBA data");
         let center_idx = (32 * 64 + 32) * 4;
-        assert_eq!(data[center_idx + 3], 255, "fluid sphere core should have full alpha");
+        assert_eq!(
+            data[center_idx + 3],
+            255,
+            "fluid sphere core should have full alpha"
+        );
         assert!(
             data[center_idx + 2] >= data[center_idx],
             "Beer-Lambert water absorption must keep blue >= red at core"
@@ -4305,7 +4314,7 @@ mod tests {
             .remove_resource::<NodeVisualRegistry>()
             .unwrap();
         {
-            let empty_mat_map = bevy::platform::collections::HashMap::new();
+            let empty_mat_map = HashMap::new();
             let mut cmds = app.world_mut().commands();
             let mut ctx = NodeSpawnContext {
                 slot: 0,

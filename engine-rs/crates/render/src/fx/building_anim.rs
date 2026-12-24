@@ -1179,12 +1179,12 @@ mod tests {
     use crate::registry::{NodeVisualRegistry, NodeWorldBounds};
     use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
     use bevy::camera::visibility::RenderLayers;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use digitaltwin_scene::{
         TwinEasingKind, TwinLayerSelectAnimMode, TwinNodeKind, TwinNodePayload, TwinSceneDocument,
         TwinSceneNode,
     };
-    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]

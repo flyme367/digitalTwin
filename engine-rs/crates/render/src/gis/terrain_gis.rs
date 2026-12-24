@@ -231,7 +231,12 @@ pub fn detect_terrain_rgb_encoding(
     url: Option<&str>,
 ) -> Option<TerrainRgbEncoding> {
     if let Some(n) = node {
-        for key in ["terrainEncoding", "terrain-encoding", "demEncoding", "encoding"] {
+        for key in [
+            "terrainEncoding",
+            "terrain-encoding",
+            "demEncoding",
+            "encoding",
+        ] {
             if let Some(TwinPropValue::Str(raw)) = n.extra_props.get(key) {
                 let norm = raw.trim().to_ascii_lowercase();
                 if norm.contains("terrarium") || norm.contains("aws") || norm.contains("mapzen") {
@@ -337,11 +342,8 @@ pub fn spawn_gis_terrain_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
         &["requestVertexNormals", "request-vertex-normals"],
         true,
     );
-    let request_water_mask = prop_bool(
-        ctx.node,
-        &["requestWaterMask", "request-water-mask"],
-        false,
-    );
+    let request_water_mask =
+        prop_bool(ctx.node, &["requestWaterMask", "request-water-mask"], false);
     let subdivisions = read_u32_prop(ctx.node, &["subdivisions", "segments"], 64)
         .clamp(4, MAX_GIS_TERRAIN_SUBDIVISIONS);
     let base_height_scale = read_f32_prop(
@@ -893,6 +895,7 @@ pub fn poll_pending_gis_terrain(mut params: GisTerrainPollParams<'_, '_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::platform::collections::HashMap;
 
     #[test]
     fn gis_terrain_caps_subdivisions_and_flattens_polygon_zone_with_skirt() {
@@ -999,8 +1002,6 @@ mod tests {
 
     #[test]
     fn gis_terrain_async_preview_upgrades_regional_preset_and_late_heightmap() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{
             asset::{RenderAssetUsages, io::memory::Dir},
             camera::visibility::RenderLayers,
@@ -1262,8 +1263,6 @@ mod tests {
 
     #[test]
     fn poll_pending_gis_terrain_skips_entities_despawned_in_same_update() {
-        use bevy::platform::collections::HashMap;
-
         use bevy::{asset::io::memory::Dir, camera::visibility::RenderLayers};
         use digitaltwin_scene::{TwinNodeKind, TwinSceneDocument};
 

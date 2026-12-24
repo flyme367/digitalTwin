@@ -10,7 +10,7 @@ use bevy::{
     },
     ecs::system::SystemParam,
     math::Affine3A,
-    platform::collections::{HashMap, HashSet},
+    platform::collections::{HashMap, HashSet, hash_map::EntryRef},
     prelude::*,
 };
 use digitaltwin_protocol::CanvasEvent;
@@ -23,6 +23,7 @@ use parking_lot::Mutex;
 
 use crate::{
     events3d::Pending3dEvents,
+    key_ref::SlotKeyRef,
     postfx::enu_offset_vec3,
     postfx::resolve_world_origin_llh,
     registry::{NodeVisualRegistry, NodeWorldBounds},
@@ -265,7 +266,7 @@ pub fn step_plotting_triggers(mut params: PlottingTriggersParams<'_, '_>) {
         let main_cam_id = slot_cam_meta.and_then(|(mid, _)| mid.as_deref());
         let cameras = slot_cam_meta.map_or(&[][..], |(_, cams)| cams.as_slice());
 
-        let key = (target.slot, target.node_id.clone());
+        let key_ref = SlotKeyRef(target.slot, target.node_id.as_str());
         let center = Vec3::from_array(bounds.center);
 
         if target.distance_enabled {
@@ -288,18 +289,24 @@ pub fn step_plotting_triggers(mut params: PlottingTriggersParams<'_, '_>) {
                 },
             );
             let dist = ref_point.distance(center);
-            let prev = params
-                .trigger_state
-                .distance_zones
-                .get(&key)
-                .copied()
-                .unwrap_or(DistanceZone::Unknown);
-            let (next_zone, evt) =
-                evaluate_distance_hysteresis(prev, dist, target.near_m, target.far_m);
-            params
-                .trigger_state
-                .distance_zones
-                .insert(key.clone(), next_zone);
+            let evt = match params.trigger_state.distance_zones.entry_ref(&key_ref) {
+                EntryRef::Occupied(mut occ) => {
+                    let (next_zone, evt) =
+                        evaluate_distance_hysteresis(*occ.get(), dist, target.near_m, target.far_m);
+                    *occ.get_mut() = next_zone;
+                    evt
+                }
+                EntryRef::Vacant(vac) => {
+                    let (next_zone, evt) = evaluate_distance_hysteresis(
+                        DistanceZone::Unknown,
+                        dist,
+                        target.near_m,
+                        target.far_m,
+                    );
+                    vac.insert(next_zone);
+                    evt
+                }
+            };
             match evt {
                 Some(true) => params.pending_events.push_distance_near(
                     target.slot,
@@ -331,8 +338,13 @@ pub fn step_plotting_triggers(mut params: PlottingTriggersParams<'_, '_>) {
                 let aabb = Aabb::from_min_max(center - half, center + half);
                 frustum.intersects_obb(&aabb, &Affine3A::IDENTITY, true, true)
             };
-            let prev_in = params.trigger_state.in_frustum.get(&key).copied();
-            params.trigger_state.in_frustum.insert(key, is_in);
+            let prev_in = match params.trigger_state.in_frustum.entry_ref(&key_ref) {
+                EntryRef::Occupied(mut occ) => Some(occ.insert(is_in)),
+                EntryRef::Vacant(vac) => {
+                    vac.insert(is_in);
+                    None
+                }
+            };
             match (prev_in, is_in) {
                 (Some(false), true) | (None, true) => {
                     params.pending_events.push_frustum_enter(
@@ -875,9 +887,7 @@ pub fn step_surface_triggers_and_markers<'s>(
             .filter(|s| !s.is_empty())
         {
             Some(ref_id) if ref_id != cam.id => {
-                if is_main_camera_alias(ref_id, main_cam_id)
-                    || default_main_id == Some(ref_id)
-                {
+                if is_main_camera_alias(ref_id, main_cam_id) || default_main_id == Some(ref_id) {
                     input.camera_pose.position[1]
                 } else if let Some(other_cam) =
                     cameras.iter().find(|c| c.id == ref_id || c.name == ref_id)

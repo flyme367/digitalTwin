@@ -57,17 +57,17 @@ fn main() -> ExitCode {
                     }
                 }
             } else {
-                (builtin_demo_package(), RemoteDiscoveryHeaders::default(), None)
+                (
+                    builtin_demo_package(),
+                    RemoteDiscoveryHeaders::default(),
+                    None,
+                )
             }
         }
     };
 
-    let realtime_cfg = PlayerRealtimeConfig::from_launch_and_remote(
-        &config,
-        &package,
-        &discovery,
-        guest_token,
-    );
+    let realtime_cfg =
+        PlayerRealtimeConfig::from_launch_and_remote(&config, &package, &discovery, guest_token);
 
     if let Some(ticks) = config.headless_ticks {
         let mut app = if let Some(rt_cfg) = realtime_cfg {

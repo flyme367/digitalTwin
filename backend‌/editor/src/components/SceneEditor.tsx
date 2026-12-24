@@ -311,7 +311,7 @@ import {
   type ProjectResourceEntry,
 } from "@/lib/projectResourceCheck"
 import type { KitCatalogEntry } from "@/kits/types"
-import type { GuideLines } from "@/lib/canvasGuides"
+import { EMPTY_GUIDE_LINES, type GuideLines } from "@/lib/canvasGuides"
 import {
   applyBoardLayerDisplayName,
   buildCopiedBoardLayers,
@@ -3109,7 +3109,7 @@ export function SceneEditor({
   const [rulers, setRulers] = useState(true)
   const guidesVisible = boardSettings.guidesVisible ?? true
   const guidesLocked = boardSettings.guidesLocked ?? false
-  const customGuides: GuideLines = boardSettings.customGuides ?? { vertical: [], horizontal: [] }
+  const customGuides: GuideLines = boardSettings.customGuides ?? EMPTY_GUIDE_LINES
   const hasCustomGuides = customGuides.vertical.length > 0 || customGuides.horizontal.length > 0
   const [preview, setPreview] = useState(false)
   const [previewInteraction, setPreviewInteraction] = useState<{ layerId: string; rule: InteractionRule }>()

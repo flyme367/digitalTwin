@@ -192,7 +192,9 @@ fn validate_internal_asset_url(
     }
     if trimmed.len() > max_len
         || !trimmed.starts_with("/api/project-assets/")
-        || trimmed.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
     {
         return Err(ApiError::Invalid(err_msg));
     }
@@ -546,7 +548,9 @@ pub(crate) async fn list_history(
         });
     }
 
-    Ok(scene::fb_response(encode_project_history_list_dtpc(&history)))
+    Ok(scene::fb_response(encode_project_history_list_dtpc(
+        &history,
+    )))
 }
 
 pub(crate) async fn read_history_version(
@@ -604,7 +608,10 @@ pub(crate) async fn read_history_version(
         .ok_or(ApiError::NotFound)?;
     let mut meta = ProjectMeta::try_from(project)?;
     meta.draft_revision = Some(revision);
-    Ok(scene::fb_response(encode_project_detail_dtpc(&meta, Some(&bytes))))
+    Ok(scene::fb_response(encode_project_detail_dtpc(
+        &meta,
+        Some(&bytes),
+    )))
 }
 
 pub(crate) async fn restore_history_version(
@@ -847,7 +854,10 @@ async fn build_project_list_response(
     Ok(scene::fb_response(encode_project_list_dtpc(&entries)))
 }
 
-fn push_list_filters(query: &mut QueryBuilder<'_, MySql>, filter: &ListProjects) -> Result<(), ApiError> {
+fn push_list_filters(
+    query: &mut QueryBuilder<'_, MySql>,
+    filter: &ListProjects,
+) -> Result<(), ApiError> {
     if let Some(raw_kind) = filter
         .kind
         .as_deref()
@@ -1001,7 +1011,9 @@ fn decode_import_req_bytes(
         return Ok((body.clone(), true, None, None));
     }
     if !scene::is_dtpc_buffer(bytes) {
-        return Err(ApiError::Invalid("导入文件必须为有效的 .dtpj 或 DTPC FlatBuffers 格式"));
+        return Err(ApiError::Invalid(
+            "导入文件必须为有效的 .dtpj 或 DTPC FlatBuffers 格式",
+        ));
     }
     let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), bytes)
         .map_err(|err| ApiError::InvalidDetail(format!("DTPC 请求体格式无效: {err}")))?;
@@ -1016,7 +1028,9 @@ fn decode_import_req_bytes(
         .ok_or(ApiError::Invalid("导入请求缺少 dtpj_bytes 项目文件数据"))?;
     let raw = dtpj_vec.bytes();
     if !scene::is_dtpj_buffer(raw) {
-        return Err(ApiError::Invalid("上传的文件不是有效的 .dtpj (DTPJ) 项目文件"));
+        return Err(ApiError::Invalid(
+            "上传的文件不是有效的 .dtpj (DTPJ) 项目文件",
+        ));
     }
     let name_override = msg
         .name()
@@ -1404,7 +1418,12 @@ pub(crate) fn transform_dtpj_dynamic_sources(
             };
             let mut changed = false;
             if let Some(Value::Array(sources)) = home.get_mut("dataSources")
-                && mutate_data_sources_list(sources, convert_to_static, restore_dynamic, keep_backup)
+                && mutate_data_sources_list(
+                    sources,
+                    convert_to_static,
+                    restore_dynamic,
+                    keep_backup,
+                )
             {
                 changed = true;
             }
@@ -1564,16 +1583,8 @@ pub(crate) async fn create(
     if kind == EntryKind::Project
         && let (Some(rev), Some(hash)) = (draft_revision.as_deref(), draft_snapshot.as_deref())
     {
-        insert_project_history_tx(
-            &mut tx,
-            &id,
-            rev,
-            hash,
-            cover_url.as_deref(),
-            "save",
-            None,
-        )
-        .await?;
+        insert_project_history_tx(&mut tx, &id, rev, hash, cover_url.as_deref(), "save", None)
+            .await?;
     }
 
     let row = fetch_row_in_tx(&mut tx, &id).await?;
@@ -1843,11 +1854,12 @@ async fn collect_deleted_subtree_ids(
     while idx < result.len() {
         let current = result[idx].clone();
         idx += 1;
-        let children: Vec<(String,)> =
-            sqlx::query_as("SELECT id FROM projects WHERE folder_id = ? AND deleted_at IS NOT NULL")
-                .bind(current)
-                .fetch_all(&mut **tx)
-                .await?;
+        let children: Vec<(String,)> = sqlx::query_as(
+            "SELECT id FROM projects WHERE folder_id = ? AND deleted_at IS NOT NULL",
+        )
+        .bind(current)
+        .fetch_all(&mut **tx)
+        .await?;
         for (child_id,) in children {
             if seen.insert(child_id.clone()) {
                 result.push(child_id);
@@ -1920,7 +1932,10 @@ pub(crate) async fn restore(
     )))
 }
 
-async fn evict_published_cache_keys(redis: &mut redis::aio::ConnectionManager, hashes: Vec<String>) {
+async fn evict_published_cache_keys(
+    redis: &mut redis::aio::ConnectionManager,
+    hashes: Vec<String>,
+) {
     for hash in hashes {
         let _: redis::RedisResult<usize> = redis.del(publications::cache_key(&hash)).await;
     }
@@ -1935,11 +1950,12 @@ pub(crate) async fn purge(
         .map_err(|_| ApiError::NotFound)?;
     let mut tx = state.mysql.begin().await?;
 
-    let exists: Option<(String,)> =
-        sqlx::query_as("SELECT id FROM projects WHERE id = ? AND deleted_at IS NOT NULL FOR UPDATE")
-            .bind(&id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let exists: Option<(String,)> = sqlx::query_as(
+        "SELECT id FROM projects WHERE id = ? AND deleted_at IS NOT NULL FOR UPDATE",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?;
     if exists.is_none() {
         return Err(ApiError::NotFound);
     }
@@ -1965,7 +1981,9 @@ pub(crate) async fn purge(
 
     let mut hashes = Vec::new();
     for chunk in ids.chunks(128) {
-        let mut qb = QueryBuilder::new("SELECT published_snapshot FROM projects WHERE published_snapshot IS NOT NULL AND id IN (");
+        let mut qb = QueryBuilder::new(
+            "SELECT published_snapshot FROM projects WHERE published_snapshot IS NOT NULL AND id IN (",
+        );
         let mut sep = qb.separated(", ");
         for item in chunk {
             sep.push_bind(item);
@@ -2011,14 +2029,17 @@ pub(crate) async fn empty_trash(
         if !scene::is_dtpc_buffer(&body) {
             return Err(ApiError::Invalid("请求缺少 DTPC FlatBuffers 文件头标识"));
         }
-        let env = root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
-            .map_err(|err| ApiError::InvalidDetail(format!("DTPC 请求体格式无效: {err}")))?;
+        let env =
+            root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &body)
+                .map_err(|err| ApiError::InvalidDetail(format!("DTPC 请求体格式无效: {err}")))?;
         if env.kind() != CatalogMessageKind::ProjectTrashActionReq {
-            return Err(ApiError::Invalid("DTPC 消息类型必须为 ProjectTrashActionReq"));
+            return Err(ApiError::Invalid(
+                "DTPC 消息类型必须为 ProjectTrashActionReq",
+            ));
         }
-        let msg = env
-            .project_trash_action_req()
-            .ok_or(ApiError::Invalid("DTPC 消息缺少 project_trash_action_req 字段"))?;
+        let msg = env.project_trash_action_req().ok_or(ApiError::Invalid(
+            "DTPC 消息缺少 project_trash_action_req 字段",
+        ))?;
         if msg.action() != ProjectTrashAction::EmptyTrash {
             return Err(ApiError::Invalid("回收站清空操作类型无效"));
         }
@@ -2051,7 +2072,8 @@ pub(crate) async fn empty_trash(
             qb.build().execute(&mut *tx).await?;
         }
         for chunk in ids.chunks(128) {
-            let mut qb = QueryBuilder::new("UPDATE projects SET folder_id = NULL WHERE folder_id IN (");
+            let mut qb =
+                QueryBuilder::new("UPDATE projects SET folder_id = NULL WHERE folder_id IN (");
             let mut sep = qb.separated(", ");
             for item in chunk {
                 sep.push_bind(item);
@@ -2143,7 +2165,9 @@ fn ensure_import_editable(
     parsed: &crate::published_project_generated::PublishedProject<'_>,
 ) -> Result<(), ApiError> {
     if parsed.deployment().is_some_and(|d| d.edit_locked()) {
-        return Err(ApiError::Invalid("该文件已锁定编辑权限，禁止导入到编辑器修改"));
+        return Err(ApiError::Invalid(
+            "该文件已锁定编辑权限，禁止导入到编辑器修改",
+        ));
     }
     Ok(())
 }
@@ -3245,12 +3269,12 @@ mod tests {
 
     #[test]
     fn dtpc_trash_meta_export_and_import_envelopes_roundtrip() {
-        use axum::body::Bytes;
         use crate::project_catalog_generated::{
             ProjectExportReqMsg, ProjectExportReqMsgArgs, ProjectImportReqMsg,
             ProjectImportReqMsgArgs, ProjectTrashAction, ProjectTrashActionReqMsg,
             ProjectTrashActionReqMsgArgs,
         };
+        use axum::body::Bytes;
 
         // 1. ProjectRecordMeta preserves deleted_at_ms for trash entries
         let trashed_meta = ProjectMeta {
@@ -3310,9 +3334,15 @@ mod tests {
             fbb.finished_data(),
         )
         .expect("valid trash req");
-        assert_eq!(parsed_trash.kind(), CatalogMessageKind::ProjectTrashActionReq);
         assert_eq!(
-            parsed_trash.project_trash_action_req().expect("req").action(),
+            parsed_trash.kind(),
+            CatalogMessageKind::ProjectTrashActionReq
+        );
+        assert_eq!(
+            parsed_trash
+                .project_trash_action_req()
+                .expect("req")
+                .action(),
             ProjectTrashAction::Restore
         );
 
@@ -3425,7 +3455,9 @@ mod tests {
         use serde_json::json;
 
         let base = scene::build_default_dtpj("p-dyn", "动态数据源项目", "rev-0");
-        let rows: Vec<_> = (0..135).map(|i| json!({ "idx": i, "val": i * 2 })).collect();
+        let rows: Vec<_> = (0..135)
+            .map(|i| json!({ "idx": i, "val": i * 2 }))
+            .collect();
         let (with_dyn, _) = scene::rewrite_dtpj_runtime_json(&base, "rev-1", |_, runtimes| {
             let home = runtimes[0].as_object_mut().expect("home obj");
             let ds = json!([
@@ -3503,13 +3535,17 @@ mod tests {
         let static_dtpj =
             super::transform_dtpj_dynamic_sources(&with_dyn, true, false, true, "rev-exp")
                 .expect("convert dynamic to static");
-        let (_, static_rt) = scene::extract_dtpj_runtime_json(&static_dtpj).expect("extract static");
+        let (_, static_rt) =
+            scene::extract_dtpj_runtime_json(&static_dtpj).expect("extract static");
         let static_ds = &static_rt[0]["dataSources"][0];
         assert_eq!(static_ds["dataCategory"], "static");
         assert_eq!(static_ds["type"], "static");
         assert_eq!(static_ds["endpoint"], "");
         assert_eq!(
-            static_ds["tables"][0]["rows"].as_array().expect("rows").len(),
+            static_ds["tables"][0]["rows"]
+                .as_array()
+                .expect("rows")
+                .len(),
             100
         );
         for stripped_key in [
@@ -3535,10 +3571,19 @@ mod tests {
         assert_eq!(backup["headers"], json!({ "X-Tenant": "acme-corp" }));
         assert_eq!(backup["variables"], json!({ "env": "prod" }));
         let backup_cfg = backup["config"].as_object().expect("backup config");
-        assert_eq!(backup_cfg.get("host").and_then(|v| v.as_str()), Some("db.internal"));
+        assert_eq!(
+            backup_cfg.get("host").and_then(|v| v.as_str()),
+            Some("db.internal")
+        );
         assert_eq!(backup_cfg.get("port").and_then(|v| v.as_i64()), Some(3306));
-        assert_eq!(backup_cfg.get("database").and_then(|v| v.as_str()), Some("prod"));
-        assert_eq!(backup_cfg.get("username").and_then(|v| v.as_str()), Some("readonly"));
+        assert_eq!(
+            backup_cfg.get("database").and_then(|v| v.as_str()),
+            Some("prod")
+        );
+        assert_eq!(
+            backup_cfg.get("username").and_then(|v| v.as_str()),
+            Some("readonly")
+        );
         for secret_key in [
             "password",
             "api_key",
@@ -3565,12 +3610,20 @@ mod tests {
         assert!(hist.get("username").is_none());
         assert!(hist.get("password").is_none());
         assert!(hist.get("token").is_none());
-        assert_eq!(hist.get("host").and_then(|v| v.as_str()), Some("db.internal"));
+        assert_eq!(
+            hist.get("host").and_then(|v| v.as_str()),
+            Some("db.internal")
+        );
 
         // Import with restore_dynamic_sources = false -> removes _dynamicSourceBackup cleanly
-        let no_restore_dtpj =
-            super::transform_dtpj_dynamic_sources(&static_dtpj, true, false, false, "rev-imp-static")
-                .expect("import without restoring dynamic sources");
+        let no_restore_dtpj = super::transform_dtpj_dynamic_sources(
+            &static_dtpj,
+            true,
+            false,
+            false,
+            "rev-imp-static",
+        )
+        .expect("import without restoring dynamic sources");
         let (_, no_restore_rt) =
             scene::extract_dtpj_runtime_json(&no_restore_dtpj).expect("extract no-restore");
         assert!(
@@ -3625,7 +3678,10 @@ mod tests {
 
         assert_eq!(super::validate_cover_url("  ").unwrap(), None);
         let valid = "/api/project-assets/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/image/webp";
-        assert_eq!(super::validate_cover_url(valid).unwrap(), Some(valid.to_owned()));
+        assert_eq!(
+            super::validate_cover_url(valid).unwrap(),
+            Some(valid.to_owned())
+        );
         assert!(super::validate_cover_url("https://example.com/cover.webp").is_err());
         assert!(super::validate_cover_url("/api/project-assets/has space").is_err());
 
@@ -3705,8 +3761,8 @@ mod tests {
 
     #[tokio::test]
     async fn real_mysql_soft_delete_clears_published_slug_for_reuse_and_restore() {
-        use std::time::Duration;
         use sqlx::mysql::MySqlPoolOptions;
+        use std::time::Duration;
         use uuid::Uuid;
 
         let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
@@ -3806,13 +3862,8 @@ mod tests {
         .expect("decode board 0");
         board_doc.document.active_board.settings.width_px = 3840.0;
         board_doc.document.active_board.settings.height_px = 2160.0;
-        let updated_dtcd = digitaltwin_protocol::encode_canvas_document(
-            &board_doc.document,
-            &[],
-            &[],
-            &[],
-            &[],
-        );
+        let updated_dtcd =
+            digitaltwin_protocol::encode_canvas_document(&board_doc.document, &[], &[], &[], &[]);
         let resized = scene::rewrite_dtpj_board_snapshots(&base, &[Some(updated_dtcd)])
             .expect("rewrite board snapshots");
 
@@ -3837,8 +3888,14 @@ mod tests {
             parsed_stamped.boards().get(0).canvas_snapshot().bytes(),
         )
         .expect("decode stamped board 0");
-        assert_eq!(decoded_board.document.active_board.settings.width_px, 3840.0);
-        assert_eq!(decoded_board.document.active_board.settings.height_px, 2160.0);
+        assert_eq!(
+            decoded_board.document.active_board.settings.width_px,
+            3840.0
+        );
+        assert_eq!(
+            decoded_board.document.active_board.settings.height_px,
+            2160.0
+        );
     }
 
     #[test]
@@ -3913,11 +3970,18 @@ mod tests {
             root_as_project_catalog_envelope_with_opts(&scene::dtpc_verifier_options(), &encoded)
                 .expect("decode history list");
         assert_eq!(decoded.kind(), CatalogMessageKind::ProjectHistoryList);
-        let items = decoded.project_history_list().expect("list").items().expect("items");
+        let items = decoded
+            .project_history_list()
+            .expect("list")
+            .items()
+            .expect("items");
         assert_eq!(items.len(), 2);
         assert!(items.get(0).is_current());
         assert_eq!(items.get(0).action(), ProjectHistoryAction::Restore);
-        assert_eq!(items.get(0).restore_target_timestamp_ms(), 1_700_000_000_000);
+        assert_eq!(
+            items.get(0).restore_target_timestamp_ms(),
+            1_700_000_000_000
+        );
         assert_eq!(items.get(0).snapshot_url(), Some(snap));
         assert!(!items.get(1).is_current());
         assert_eq!(items.get(1).action(), ProjectHistoryAction::Save);
@@ -3960,7 +4024,11 @@ mod tests {
             }
             let rev = format!("rev-{i}");
             let action = if i == 51 { "restore" } else { "save" };
-            let target_ts = if i == 51 { Some(1_700_000_000_000_u64) } else { None };
+            let target_ts = if i == 51 {
+                Some(1_700_000_000_000_u64)
+            } else {
+                None
+            };
             super::insert_project_history_tx(
                 &mut tx,
                 &proj_id,
@@ -3975,13 +4043,12 @@ mod tests {
         }
         tx.commit().await.expect("commit history");
 
-        let remaining: (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM project_history_versions WHERE project_id = ?",
-        )
-        .bind(&proj_id)
-        .fetch_one(&pool)
-        .await
-        .expect("count history rows");
+        let remaining: (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM project_history_versions WHERE project_id = ?")
+                .bind(&proj_id)
+                .fetch_one(&pool)
+                .await
+                .expect("count history rows");
         assert_eq!(remaining.0, 50);
 
         let latest: (String, Option<u64>) = sqlx::query_as(
@@ -4033,7 +4100,9 @@ mod tests {
         let locked_parsed = scene::validate_dtpj(&locked_bytes).expect("valid locked");
         assert!(matches!(
             super::ensure_import_editable(&locked_parsed),
-            Err(ApiError::Invalid("该文件已锁定编辑权限，禁止导入到编辑器修改"))
+            Err(ApiError::Invalid(
+                "该文件已锁定编辑权限，禁止导入到编辑器修改"
+            ))
         ));
     }
 }

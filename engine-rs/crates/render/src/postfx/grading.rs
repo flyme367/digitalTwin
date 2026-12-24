@@ -808,13 +808,14 @@ pub fn sync_camera_postfx_and_quality(
             ev100: target_ev100,
         }
     } else {
-        let tracker = prepass_state
-            .auto_exposure
-            .entry(input.slot)
-            .or_insert(AutoExposureTracker {
-                current_ev100: target_ev100,
-                last_time_sec: input.time_sec,
-            });
+        let tracker =
+            prepass_state
+                .auto_exposure
+                .entry(input.slot)
+                .or_insert(AutoExposureTracker {
+                    current_ev100: target_ev100,
+                    last_time_sec: input.time_sec,
+                });
         let dt = (input.time_sec - tracker.last_time_sec).max(0.0);
         if dt > 1e-4 {
             tracker.current_ev100 = step_auto_exposure_adaptation(
@@ -839,9 +840,7 @@ pub fn sync_camera_postfx_and_quality(
             .map(str::trim)
             .filter(|s| !s.is_empty())
     {
-        prepass_state
-            .warmed_files
-            .insert(input.slot, wf.to_owned());
+        prepass_state.warmed_files.insert(input.slot, wf.to_owned());
     }
     let postfx_settings = build_postfx_render_settings(doc, &profile, lut_registry, input.time_sec);
 
@@ -1681,7 +1680,8 @@ mod tests {
     }
 
     #[test]
-    fn def_twin_07_23_auto_exposure_adaptation_high_color_precision_hdr_and_motion_blur_per_object() {
+    fn def_twin_07_23_auto_exposure_adaptation_high_color_precision_hdr_and_motion_blur_per_object()
+    {
         // 1. Auto-exposure estimates dynamic EV100 and adapts asymmetrically via speed_up/speed_down
         let mut doc = TwinSceneDocument::default();
         doc.scene_settings.post_process.exposure.mode = TwinExposureMode::HistogramAuto;
@@ -1690,10 +1690,16 @@ mod tests {
         doc.sky.sun.intensity = 10_000.0;
 
         let (noon_ev, noon_guard) = estimate_scene_luminance_ev100(&doc, 1.0, false);
-        assert!(!noon_guard, "physically lit sun >= 100 lux must not trip E2 low-sun guard");
+        assert!(
+            !noon_guard,
+            "physically lit sun >= 100 lux must not trip E2 low-sun guard"
+        );
         doc.sky.sun.intensity = 10.0;
         let (low_sun_ev, low_sun_guard) = estimate_scene_luminance_ev100(&doc, -0.3, true);
-        assert!(low_sun_guard, "low sun intensity < 100 lux must preserve E2 low-sun guard");
+        assert!(
+            low_sun_guard,
+            "low sun intensity < 100 lux must preserve E2 low-sun guard"
+        );
         assert!(
             (noon_ev - low_sun_ev).abs() > 0.2,
             "noon EV100 ({noon_ev}) and low-sun EV100 ({low_sun_ev}) should differ"

@@ -379,7 +379,12 @@ pub(crate) async fn read(
     if let Ok(Some(cached)) = redis.get::<_, Option<Vec<u8>>>(&key).await
         && scene::is_dtpj_buffer(&cached)
     {
-        return Ok(dtpj_public_response(trimmed_slug, &state.realtime, &etag, cached));
+        return Ok(dtpj_public_response(
+            trimmed_slug,
+            &state.realtime,
+            &etag,
+            cached,
+        ));
     }
 
     let raw_bytes = state
@@ -392,7 +397,12 @@ pub(crate) async fn read(
     let public_bytes = Bytes::from(scene::sanitize_dtpj_for_public_viewer(&raw_bytes)?);
 
     let _: redis::RedisResult<()> = redis.set_ex(&key, public_bytes.as_ref(), 300).await;
-    Ok(dtpj_public_response(trimmed_slug, &state.realtime, &etag, public_bytes))
+    Ok(dtpj_public_response(
+        trimmed_slug,
+        &state.realtime,
+        &etag,
+        public_bytes,
+    ))
 }
 
 fn dtpj_public_response(
@@ -764,12 +774,10 @@ pub(crate) async fn guest_auth(
         )
             .into_response());
     }
-    let (token, expires_at_ms) = state.auth.issue_guest_token(
-        trimmed_slug,
-        expected_hash,
-        now_secs,
-        GUEST_TOKEN_TTL_SECS,
-    );
+    let (token, expires_at_ms) =
+        state
+            .auth
+            .issue_guest_token(trimmed_slug, expected_hash, now_secs, GUEST_TOKEN_TTL_SECS);
     Ok((
         StatusCode::OK,
         axum::Json(serde_json::json!({
@@ -1511,8 +1519,8 @@ mod tests {
         let redis = redis::aio::ConnectionManager::new(redis_client)
             .await
             .expect("redis conn");
-        let storage = crate::object_store::ObjectStore::from_env(tmp.clone())
-            .expect("local storage");
+        let storage =
+            crate::object_store::ObjectStore::from_env(tmp.clone()).expect("local storage");
         let state = crate::AppState {
             mysql,
             redis,

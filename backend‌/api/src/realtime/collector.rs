@@ -13,8 +13,8 @@ use axum::body::Bytes;
 use digitaltwin_protocol::{
     data_feed_generated as df_wire,
     realtime_wire::{
-        ColumnarColumnInput, ColumnarColumnValues, ColumnarTableInput,
-        encode_columnar_table_frame, fnv1a_init, fnv1a_update, set_null_bit,
+        ColumnarColumnInput, ColumnarColumnValues, ColumnarTableInput, encode_columnar_table_frame,
+        fnv1a_init, fnv1a_update, set_null_bit,
     },
 };
 use parking_lot::Mutex;
@@ -191,7 +191,9 @@ impl CollectorEmitContext {
             dtdf_bytes,
         });
         if !unchanged {
-            self.latest_full_by_table.lock().insert(table_id, Arc::clone(&snap));
+            self.latest_full_by_table
+                .lock()
+                .insert(table_id, Arc::clone(&snap));
         }
         let _ = self.updates_tx.send(snap);
     }
@@ -280,80 +282,86 @@ impl CollectorManager {
         source: CollectorSource,
     ) -> CollectorSubscription {
         let mut guard = self.entries.lock();
-        let (initial_snapshots, updates_rx, force_refresh) = if let Some(entry) = guard.get_mut(&key) {
-            entry.refcount += 1;
-            entry.idle_gen = entry.idle_gen.wrapping_add(1);
-            // Subscribe BEFORE reading `latest_full_by_table` so no snapshot emitted between the
-            // two operations can be missed (overlap is deduplicated by `max_init_seq`).
-            let updates_rx = entry.updates_tx.subscribe();
-            let initial = entry.latest_full_by_table.lock().values().cloned().collect();
-            (initial, updates_rx, Arc::clone(&entry.force_refresh))
-        } else {
-            let latest_full_by_table = Arc::new(Mutex::new(HashMap::new()));
-            let (updates_tx, updates_rx) = broadcast::channel(UPDATES_CHANNEL_CAPACITY);
-            let (cancel_tx, cancel_rx) = watch::channel(false);
-            let force_refresh = Arc::new(Notify::new());
-            let entry = CollectorEntry {
-                refcount: 1,
-                latest_full_by_table: Arc::clone(&latest_full_by_table),
-                updates_tx: updates_tx.clone(),
-                force_refresh: Arc::clone(&force_refresh),
-                cancel_tx,
-                idle_gen: 1,
-            };
-            guard.insert(key.clone(), entry);
-            match source {
-                CollectorSource::Poll {
-                    interval,
-                    fetcher,
-                    table_id_by_name,
-                    table_refresh_overrides,
-                } => {
-                    let mut effective_interval = if interval.is_zero() {
-                        Duration::ZERO
-                    } else {
-                        interval.max(Duration::from_millis(25))
-                    };
-                    for &ov in table_refresh_overrides.values() {
-                        if !ov.is_zero() {
-                            let clamped = ov.max(Duration::from_millis(25));
-                            if effective_interval.is_zero() || clamped < effective_interval {
-                                effective_interval = clamped;
-                            }
-                        }
-                    }
-                    spawn_collector_actor(
-                        key.source_id.clone(),
+        let (initial_snapshots, updates_rx, force_refresh) =
+            if let Some(entry) = guard.get_mut(&key) {
+                entry.refcount += 1;
+                entry.idle_gen = entry.idle_gen.wrapping_add(1);
+                // Subscribe BEFORE reading `latest_full_by_table` so no snapshot emitted between the
+                // two operations can be missed (overlap is deduplicated by `max_init_seq`).
+                let updates_rx = entry.updates_tx.subscribe();
+                let initial = entry
+                    .latest_full_by_table
+                    .lock()
+                    .values()
+                    .cloned()
+                    .collect();
+                (initial, updates_rx, Arc::clone(&entry.force_refresh))
+            } else {
+                let latest_full_by_table = Arc::new(Mutex::new(HashMap::new()));
+                let (updates_tx, updates_rx) = broadcast::channel(UPDATES_CHANNEL_CAPACITY);
+                let (cancel_tx, cancel_rx) = watch::channel(false);
+                let force_refresh = Arc::new(Notify::new());
+                let entry = CollectorEntry {
+                    refcount: 1,
+                    latest_full_by_table: Arc::clone(&latest_full_by_table),
+                    updates_tx: updates_tx.clone(),
+                    force_refresh: Arc::clone(&force_refresh),
+                    cancel_tx,
+                    idle_gen: 1,
+                };
+                guard.insert(key.clone(), entry);
+                match source {
+                    CollectorSource::Poll {
+                        interval,
+                        fetcher,
                         table_id_by_name,
                         table_refresh_overrides,
-                        interval,
-                        effective_interval,
-                        fetcher,
-                        latest_full_by_table,
-                        updates_tx,
-                        Arc::clone(&force_refresh),
-                        cancel_rx,
-                    );
-                }
-                CollectorSource::Push {
-                    runner,
-                    table_id_by_name,
-                } => {
-                    let ctx = CollectorEmitContext {
-                        source_id: key.source_id.clone(),
+                    } => {
+                        let mut effective_interval = if interval.is_zero() {
+                            Duration::ZERO
+                        } else {
+                            interval.max(Duration::from_millis(25))
+                        };
+                        for &ov in table_refresh_overrides.values() {
+                            if !ov.is_zero() {
+                                let clamped = ov.max(Duration::from_millis(25));
+                                if effective_interval.is_zero() || clamped < effective_interval {
+                                    effective_interval = clamped;
+                                }
+                            }
+                        }
+                        spawn_collector_actor(
+                            key.source_id.clone(),
+                            table_id_by_name,
+                            table_refresh_overrides,
+                            interval,
+                            effective_interval,
+                            fetcher,
+                            latest_full_by_table,
+                            updates_tx,
+                            Arc::clone(&force_refresh),
+                            cancel_rx,
+                        );
+                    }
+                    CollectorSource::Push {
+                        runner,
                         table_id_by_name,
-                        sequence: 0,
-                        last_hashes: HashMap::new(),
-                        latest_full_by_table,
-                        updates_tx,
-                    };
-                    tokio::spawn(async move {
-                        runner.run(ctx, cancel_rx).await;
-                    });
+                    } => {
+                        let ctx = CollectorEmitContext {
+                            source_id: key.source_id.clone(),
+                            table_id_by_name,
+                            sequence: 0,
+                            last_hashes: HashMap::new(),
+                            latest_full_by_table,
+                            updates_tx,
+                        };
+                        tokio::spawn(async move {
+                            runner.run(ctx, cancel_rx).await;
+                        });
+                    }
                 }
-            }
-            (Vec::new(), updates_rx, force_refresh)
-        };
+                (Vec::new(), updates_rx, force_refresh)
+            };
         drop(guard);
 
         CollectorSubscription {
@@ -705,7 +713,12 @@ fn build_column_input(col_name: &str, rows: &[Value], hash: &mut u64) -> Columna
     if all_bool {
         let vals = rows
             .iter()
-            .map(|r| r.as_object().and_then(|o| o.get(col_name)).and_then(Value::as_bool).unwrap_or(false))
+            .map(|r| {
+                r.as_object()
+                    .and_then(|o| o.get(col_name))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
             .collect();
         return ColumnarColumnInput {
             name: col_name.to_owned(),
@@ -716,7 +729,12 @@ fn build_column_input(col_name: &str, rows: &[Value], hash: &mut u64) -> Columna
     if all_i64 {
         let vals = rows
             .iter()
-            .map(|r| r.as_object().and_then(|o| o.get(col_name)).and_then(Value::as_i64).unwrap_or(0))
+            .map(|r| {
+                r.as_object()
+                    .and_then(|o| o.get(col_name))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+            })
             .collect();
         return ColumnarColumnInput {
             name: col_name.to_owned(),
@@ -727,7 +745,12 @@ fn build_column_input(col_name: &str, rows: &[Value], hash: &mut u64) -> Columna
     if all_num {
         let vals = rows
             .iter()
-            .map(|r| r.as_object().and_then(|o| o.get(col_name)).and_then(Value::as_f64).unwrap_or(0.0))
+            .map(|r| {
+                r.as_object()
+                    .and_then(|o| o.get(col_name))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0)
+            })
             .collect();
         return ColumnarColumnInput {
             name: col_name.to_owned(),
@@ -883,7 +906,11 @@ mod tests {
 
         drop(subs);
         tokio::time::sleep(Duration::from_millis(120)).await;
-        assert_eq!(mgr.active_count(), 0, "idle collector must terminate after grace period");
+        assert_eq!(
+            mgr.active_count(),
+            0,
+            "idle collector must terminate after grace period"
+        );
     }
 
     #[test]
@@ -893,7 +920,10 @@ mod tests {
             active_sheet: None,
             table_name: Some("sensors".to_owned()),
             columns: vec!["temp".to_owned(), "ok".to_owned()],
-            rows: vec![json!({"temp": 24.5, "ok": true}), json!({"temp": 25.0, "ok": false})],
+            rows: vec![
+                json!({"temp": 24.5, "ok": true}),
+                json!({"temp": 25.0, "ok": false}),
+            ],
         };
         let (raw1, hash1, unchanged1) = encode_parsed_table_columnar(
             "s1",

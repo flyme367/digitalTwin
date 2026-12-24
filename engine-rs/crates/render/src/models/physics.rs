@@ -1015,7 +1015,13 @@ fn compute_contact(
         }
         (ModelColliderShape::Sphere, ModelColliderShape::Box) => {
             let r_a = half_a.x.max(half_a.y).max(half_a.z);
-            compute_sphere_obb_contact(pos_a, r_a, other.position, other.rotation, other.half_extents)
+            compute_sphere_obb_contact(
+                pos_a,
+                r_a,
+                other.position,
+                other.rotation,
+                other.half_extents,
+            )
         }
         (ModelColliderShape::Box, ModelColliderShape::Sphere) => {
             let r_b = other
@@ -1069,7 +1075,9 @@ fn compute_contact(
                 let r_b = other.half_extents.x.max(other.half_extents.z);
                 let hh_a = (half_a.y - r_a).max(0.0);
                 let hh_b = (other.half_extents.y - r_b).max(0.0);
-                let a_y = pos_a.y.clamp(other.position.y - hh_b, other.position.y + hh_b);
+                let a_y = pos_a
+                    .y
+                    .clamp(other.position.y - hh_b, other.position.y + hh_b);
                 let b_y = other.position.y.clamp(pos_a.y - hh_a, pos_a.y + hh_a);
                 let p_a = Vec3::new(pos_a.x, a_y, pos_a.z);
                 let p_b = Vec3::new(other.position.x, b_y, other.position.z);
@@ -1233,7 +1241,12 @@ pub fn step_model_rigid_bodies(
     visual_registry: Option<Res<crate::registry::NodeVisualRegistry>>,
     meshes: Option<Res<Assets<Mesh>>>,
     child_meshes_q: Query<(&Mesh3d, Option<&GlobalTransform>), Without<ModelPhysicsBody>>,
-    mut bodies_q: Query<(Entity, &mut ModelPhysicsBody, &mut Transform, Option<&Mesh3d>)>,
+    mut bodies_q: Query<(
+        Entity,
+        &mut ModelPhysicsBody,
+        &mut Transform,
+        Option<&Mesh3d>,
+    )>,
 ) {
     let dt = time
         .map(|t| t.delta_secs())
@@ -1447,11 +1460,7 @@ pub fn step_model_rigid_bodies(
             let vn = body.linear_velocity.dot(normal);
             if vn < 0.0 {
                 let combined_rest = (body.restitution + other.restitution) * 0.5;
-                let bounce_v = if -vn > 0.35 {
-                    -vn * combined_rest
-                } else {
-                    0.0
-                };
+                let bounce_v = if -vn > 0.35 { -vn * combined_rest } else { 0.0 };
                 let tangent_v = body.linear_velocity - normal * vn;
                 let combined_friction = (body.friction + other.friction) * 0.5;
                 let tangent_scale = (1.0 - combined_friction * 8.0 * dt).clamp(0.0, 1.0);
@@ -1472,8 +1481,7 @@ pub fn step_model_rigid_bodies(
         body.sim_position = next_pos;
         let ang_speed = body.angular_velocity.length();
         if ang_speed > 1e-4 && body.angular_velocity.is_finite() {
-            let delta_q =
-                Quat::from_axis_angle(body.angular_velocity / ang_speed, ang_speed * dt);
+            let delta_q = Quat::from_axis_angle(body.angular_velocity / ang_speed, ang_speed * dt);
             body.sim_rotation = (delta_q * body.sim_rotation).normalize();
         }
         if supported
@@ -1708,12 +1716,18 @@ mod tests {
 
     #[test]
     fn collider_shapes_mesh_bounds_angular_velocity_and_terrain_floor_work() {
-        assert_eq!(ModelColliderShape::from_prop_str("capsule"), ModelColliderShape::Capsule);
+        assert_eq!(
+            ModelColliderShape::from_prop_str("capsule"),
+            ModelColliderShape::Capsule
+        );
         assert_eq!(
             ModelColliderShape::from_prop_str("convexHull"),
             ModelColliderShape::ConvexHull
         );
-        assert_eq!(ModelColliderShape::from_prop_str("mesh"), ModelColliderShape::Mesh);
+        assert_eq!(
+            ModelColliderShape::from_prop_str("mesh"),
+            ModelColliderShape::Mesh
+        );
 
         // Capsule vs Capsule contact check differs from plain empty space.
         let other = ColliderSnapshot {
@@ -1729,8 +1743,28 @@ mod tests {
             rotation: Quat::IDENTITY,
             mesh_collider: None,
         };
-        assert!(compute_contact(Vec3::new(0.6, 0.0, 0.0), Quat::IDENTITY, ModelColliderShape::Capsule, Vec3::new(0.5, 1.5, 0.5), None, &other).is_some());
-        assert!(compute_contact(Vec3::new(1.5, 0.0, 0.0), Quat::IDENTITY, ModelColliderShape::Capsule, Vec3::new(0.5, 1.5, 0.5), None, &other).is_none());
+        assert!(
+            compute_contact(
+                Vec3::new(0.6, 0.0, 0.0),
+                Quat::IDENTITY,
+                ModelColliderShape::Capsule,
+                Vec3::new(0.5, 1.5, 0.5),
+                None,
+                &other
+            )
+            .is_some()
+        );
+        assert!(
+            compute_contact(
+                Vec3::new(1.5, 0.0, 0.0),
+                Quat::IDENTITY,
+                ModelColliderShape::Capsule,
+                Vec3::new(0.5, 1.5, 0.5),
+                None,
+                &other
+            )
+            .is_none()
+        );
 
         // ConvexHull applies inset relative to Box.
         let box_other = ColliderSnapshot {
@@ -1738,8 +1772,28 @@ mod tests {
             half_extents: Vec3::splat(1.0),
             ..other
         };
-        assert!(compute_contact(Vec3::new(1.95, 0.0, 0.0), Quat::IDENTITY, ModelColliderShape::Box, Vec3::splat(1.0), None, &box_other).is_some());
-        assert!(compute_contact(Vec3::new(1.95, 0.0, 0.0), Quat::IDENTITY, ModelColliderShape::ConvexHull, Vec3::splat(1.0), None, &box_other).is_none());
+        assert!(
+            compute_contact(
+                Vec3::new(1.95, 0.0, 0.0),
+                Quat::IDENTITY,
+                ModelColliderShape::Box,
+                Vec3::splat(1.0),
+                None,
+                &box_other
+            )
+            .is_some()
+        );
+        assert!(
+            compute_contact(
+                Vec3::new(1.95, 0.0, 0.0),
+                Quat::IDENTITY,
+                ModelColliderShape::ConvexHull,
+                Vec3::splat(1.0),
+                None,
+                &box_other
+            )
+            .is_none()
+        );
 
         // Mesh world bounds sync + TerrainHeightfieldCollider floor support + angular_velocity reset.
         let mut app = App::new();
@@ -1784,15 +1838,24 @@ mod tests {
             }),
             ..TwinSceneNode::default()
         };
-        let mut body = parse_model_physics_body(0, &node, Vec3::new(0.0, 6.2, 0.0), Vec3::ONE, false)
-            .expect("mesh body");
+        let mut body =
+            parse_model_physics_body(0, &node, Vec3::new(0.0, 6.2, 0.0), Vec3::ONE, false)
+                .expect("mesh body");
         body.linear_velocity = Vec3::new(2.0, -1.0, 0.0);
-        let ent = app.world_mut().spawn((body, Transform::from_xyz(0.0, 6.2, 0.0))).id();
+        let ent = app
+            .world_mut()
+            .spawn((body, Transform::from_xyz(0.0, 6.2, 0.0)))
+            .id();
 
         for _ in 0..30 {
             app.update();
         }
-        let mut body_after = app.world().entity(ent).get::<ModelPhysicsBody>().expect("body").clone();
+        let mut body_after = app
+            .world()
+            .entity(ent)
+            .get::<ModelPhysicsBody>()
+            .expect("body")
+            .clone();
         assert!(body_after.bounds_synced_from_mesh);
         assert!((body_after.half_extents - Vec3::new(2.0, 1.0, 3.0)).length() < 1e-4);
         assert!(
@@ -1812,10 +1875,30 @@ mod tests {
         let rot45 = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
         let half = Vec3::new(1.0, 1.0, 1.0);
         // Rotated unit box extends sqrt(2) ≈ 1.414 along X; centers 2.6 apart overlap, 3.0 apart do not.
-        let hit_obb = compute_obb_obb_sat(Vec3::ZERO, rot45, half, Vec3::new(2.6, 0.0, 0.0), rot45, half);
-        assert!(hit_obb.is_some(), "45-deg rotated boxes at dx=2.6 must overlap (2*sqrt(2)≈2.828)");
-        let miss_obb = compute_obb_obb_sat(Vec3::ZERO, rot45, half, Vec3::new(3.0, 0.0, 0.0), rot45, half);
-        assert!(miss_obb.is_none(), "45-deg rotated boxes at dx=3.0 must be separated");
+        let hit_obb = compute_obb_obb_sat(
+            Vec3::ZERO,
+            rot45,
+            half,
+            Vec3::new(2.6, 0.0, 0.0),
+            rot45,
+            half,
+        );
+        assert!(
+            hit_obb.is_some(),
+            "45-deg rotated boxes at dx=2.6 must overlap (2*sqrt(2)≈2.828)"
+        );
+        let miss_obb = compute_obb_obb_sat(
+            Vec3::ZERO,
+            rot45,
+            half,
+            Vec3::new(3.0, 0.0, 0.0),
+            rot45,
+            half,
+        );
+        assert!(
+            miss_obb.is_none(),
+            "45-deg rotated boxes at dx=3.0 must be separated"
+        );
 
         // 2. Triangle-level Mesh contact on sloped ramp produces accurate sloped normal
         let mut ramp_mesh = Mesh::new(
@@ -1881,7 +1964,9 @@ mod tests {
                 [0.0, 1.0, 0.5],
             ],
         );
-        prism_mesh.insert_indices(bevy::mesh::Indices::U32(vec![0, 1, 4, 1, 2, 5, 2, 3, 5, 3, 0, 4]));
+        prism_mesh.insert_indices(bevy::mesh::Indices::U32(vec![
+            0, 1, 4, 1, 2, 5, 2, 3, 5, 3, 0, 4,
+        ]));
         let prism_col = std::sync::Arc::new(
             PhysicsMeshCollider::from_mesh(&prism_mesh, Vec3::ONE).expect("prism collider"),
         );
@@ -1906,7 +1991,10 @@ mod tests {
             Some(prism_col.as_ref()),
             &hull_b,
         );
-        assert!(gjk_hit.is_some(), "overlapping 3D ConvexHull prisms must resolve via GJK+EPA");
+        assert!(
+            gjk_hit.is_some(),
+            "overlapping 3D ConvexHull prisms must resolve via GJK+EPA"
+        );
         let gjk_miss = compute_contact(
             Vec3::new(0.0, 3.0, 0.0),
             Quat::IDENTITY,
@@ -1915,7 +2003,10 @@ mod tests {
             Some(prism_col.as_ref()),
             &hull_b,
         );
-        assert!(gjk_miss.is_none(), "separated 3D ConvexHull prisms must not report contact");
+        assert!(
+            gjk_miss.is_none(),
+            "separated 3D ConvexHull prisms must not report contact"
+        );
 
         // 4. Rotated horizontal Capsule vs Sphere resolves via GJK+EPA (respects 90-deg Z rotation)
         let horiz_cap = ColliderSnapshot {

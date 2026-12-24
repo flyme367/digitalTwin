@@ -889,6 +889,7 @@ dependencies = [
 name = "digitaltwin-api"
 version = "0.1.0"
 dependencies = [
+ "ahash",
  "anyhow",
  "axum",
  "base64 0.22.1",
@@ -944,11 +945,15 @@ dependencies = [
  "digitaltwin-scene",
  "flatbuffers",
  "lz4_flex",
+ "rustc-hash",
 ]
 
 [[package]]
 name = "digitaltwin-scene"
 version = "0.1.0"
+dependencies = [
+ "rustc-hash",
+]
 
 [[package]]
 name = "displaydoc"

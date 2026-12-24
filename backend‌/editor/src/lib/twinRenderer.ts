@@ -219,21 +219,20 @@ import {
   TelemetryWarningCode,
 } from "@/lib/generated/canvas-event/canvas_event"
 export { FxDiagnosticCode, PlottingDiagnosticKind }
-import {
-  colorHex,
-  DEFAULT_BOARD_SETTINGS,
-  type BoardBackgroundFillMode,
-  type BoardCarouselAnimation,
-  type BoardDisplayMode,
-  type BoardLayoutMode,
-  type BoardSettings,
-  type ComponentCategoryId,
-  type EditableLayer,
-  type EditableScene,
-  type EditorZoom,
-  type InteractionRule,
-  type WidgetConfig,
-  type WidgetTextAlign,
+import { colorHex, DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
+import type {
+  BoardBackgroundFillMode,
+  BoardCarouselAnimation,
+  BoardDisplayMode,
+  BoardLayoutMode,
+  BoardSettings,
+  ComponentCategoryId,
+  EditableLayer,
+  EditableScene,
+  EditorZoom,
+  InteractionRule,
+  WidgetConfig,
+  WidgetTextAlign,
 } from "@/lib/editorTypes"
 import type { Cuboid, Scene, Vector } from "@/lib/projects"
 import { inferLayerCategory, upgradeTwinScene } from "@/lib/twinSceneMigration"
@@ -5238,7 +5237,7 @@ export function decodeCanvasEvent(bytes: Uint8Array): TwinCanvasEvent | null {
         mercatorClamped,
         memoryMb,
         warnings,
-        ...(warningCodes.length > 0 ? { warningCodes } : {}),
+        warningCodes,
         prepassActive: snap.prepassActive(),
         highCostFxCount: snap.highCostFxCount(),
       }
@@ -7058,6 +7057,7 @@ export class TwinCanvasHost {
     vertical: [],
     horizontal: [],
   }
+  private guides2dSyncedFor?: RawTwinCanvas
   private readonly controlSnapshots = new Map<string, Uint8Array>()
   private readonly controlOverlay: UnifiedControlOverlay
   private mediaRuntimeHostCache?: { instance: RawTwinCanvas; host: MediaRuntimeHost }
@@ -9602,9 +9602,18 @@ export class TwinCanvasHost {
       new Float32Array(this.guides2dState.vertical),
       new Float32Array(this.guides2dState.horizontal),
     )
+    this.guides2dSyncedFor = this.instance
   }
 
   set2dGuides(visible: boolean, vertical: number[], horizontal: number[]) {
+    const prev = this.guides2dState
+    const unchanged =
+      prev.visible === visible &&
+      prev.vertical.length === vertical.length &&
+      prev.horizontal.length === horizontal.length &&
+      prev.vertical.every((v, i) => v === vertical[i]) &&
+      prev.horizontal.every((h, i) => h === horizontal[i])
+    if (unchanged && this.guides2dSyncedFor === this.instance) return
     this.guides2dState = {
       visible,
       vertical: vertical.slice(),

@@ -1,7 +1,9 @@
 //! Manual Bevy `EguiContext` 2D dashboard & HUD overlay pass plus 3D bounding-box,
 //! marker label, leader-line, and linked popup anchor projection.
 
-use std::collections::HashMap as StdHashMap;
+use std::fmt::Write as _;
+
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use bevy::{
     camera::CameraOutputMode,
@@ -568,7 +570,9 @@ pub fn paint_surface_2d_split(
             // Retain pixel source for non-tile Managed textures so the secondary WebGPU
             // foreboard `EguiContext` can mirror translucent PNGs/SVGs/icons cleanly.
             if !is_map2d_tile {
-                state.managed_egui_sources.insert(key.clone(), (img_arc, tex_options));
+                state
+                    .managed_egui_sources
+                    .insert(key.clone(), (img_arc, tex_options));
                 state.fore_owned_egui_textures.remove(&key);
             }
         }
@@ -654,7 +658,14 @@ pub fn paint_surface_2d_split(
             #[cfg(feature = "map2d")]
             map2d: Some(&mut state.map2d),
         };
-        draw_document_with_pass(ctx, &state.doc, rect, &state.overlay, &mut render_data, primary_pass)
+        draw_document_with_pass(
+            ctx,
+            &state.doc,
+            rect,
+            &state.overlay,
+            &mut render_data,
+            primary_pass,
+        )
     };
 
     if !has_3d_underlay {
@@ -698,11 +709,13 @@ pub fn paint_surface_2d_split(
         fore_cam.clear_color = ClearColorConfig::Custom(Color::NONE);
 
         let fore_ctx = fore_egui_ctx.get_mut();
-        let mut fore_textures: StdHashMap<String, (egui::TextureId, [f32; 2])> =
-            StdHashMap::with_capacity(state.textures.len());
+        let mut fore_textures: FxHashMap<String, (egui::TextureId, [f32; 2])> =
+            FxHashMap::with_capacity_and_hasher(state.textures.len(), FxBuildHasher);
         state.fore_owned_egui_textures.retain(|k, _| {
-            matches!(state.textures.get(k), Some((egui::TextureId::Managed(_), _)))
-                && state.managed_egui_sources.contains_key(k)
+            matches!(
+                state.textures.get(k),
+                Some((egui::TextureId::Managed(_), _))
+            ) && state.managed_egui_sources.contains_key(k)
         });
         ensure_builtin_popup_egui_textures(
             fore_ctx,
@@ -787,8 +800,7 @@ pub fn paint_surface_2d_split(
     }
     #[cfg(not(feature = "map2d"))]
     {
-        state.dirty_draw =
-            state.has_active_world_relief_animation() || map2d_click_moved_away;
+        state.dirty_draw = state.has_active_world_relief_animation() || map2d_click_moved_away;
     }
     state.chart_hit_synced_pos = state.pointer_pos;
     #[cfg(feature = "map2d")]
@@ -808,9 +820,40 @@ pub fn paint_surface_2d_split(
     }
 }
 
+#[derive(Clone, Copy)]
+enum OverlayScopeKey<'a> {
+    Scene {
+        board_id: &'a str,
+    },
+    Board {
+        board_id: &'a str,
+        layer_id: &'a str,
+    },
+}
+
+impl OverlayScopeKey<'_> {
+    fn write_into(self, out: &mut String) {
+        out.clear();
+        match self {
+            Self::Scene { board_id } => {
+                out.reserve(6 + board_id.len());
+                out.push_str("scene:");
+                out.push_str(board_id);
+            }
+            Self::Board { board_id, layer_id } => {
+                out.reserve(7 + board_id.len() + layer_id.len());
+                out.push_str("board:");
+                out.push_str(board_id);
+                out.push(':');
+                out.push_str(layer_id);
+            }
+        }
+    }
+}
+
 struct Active3dOverlayTarget<'a> {
-    scope_key: String,
-    layer_id: String,
+    scope_key: OverlayScopeKey<'a>,
+    layer_id: &'a str,
     vp_rect: Rect,
     camera_pose: CameraPose,
     twin_doc: &'a TwinSceneDocument,
@@ -824,8 +867,10 @@ fn resolve_active_3d_overlay_target<'a>(
     if state.doc.active_board.view == SceneView::Scene {
         let twin_doc = state.doc.active_board.twin_scene_doc.as_ref()?;
         return Some(Active3dOverlayTarget {
-            scope_key: format!("scene:{}", state.doc.active_board.id),
-            layer_id: String::new(),
+            scope_key: OverlayScopeKey::Scene {
+                board_id: &state.doc.active_board.id,
+            },
+            layer_id: "",
             vp_rect: rect,
             camera_pose: state.doc.active_board.camera,
             twin_doc,
@@ -835,8 +880,11 @@ fn resolve_active_3d_overlay_target<'a>(
     let board_ref: &BoardLayerStack = twin_board;
     let twin_doc = board_ref.twin_scene_doc.as_ref()?;
     Some(Active3dOverlayTarget {
-        scope_key: format!("board:{}:{}", state.doc.active_board.id, layer.id),
-        layer_id: layer.id.clone(),
+        scope_key: OverlayScopeKey::Board {
+            board_id: &state.doc.active_board.id,
+            layer_id: &layer.id,
+        },
+        layer_id: &layer.id,
         vp_rect: sub_rect,
         camera_pose: board_ref.camera,
         twin_doc,
@@ -845,7 +893,7 @@ fn resolve_active_3d_overlay_target<'a>(
 
 fn ensure_builtin_popup_egui_textures(
     ctx: &egui::Context,
-    textures: &mut StdHashMap<String, (egui::TextureId, [f32; 2])>,
+    textures: &mut FxHashMap<String, (egui::TextureId, [f32; 2])>,
     owned_textures: &mut HashMap<String, egui::TextureHandle>,
 ) {
     if !textures.contains_key(BUILTIN_VEHICLE_POPUP_BG_URI) {
@@ -2639,18 +2687,19 @@ fn paint_map3d_persistent_region_labels(
 
     // Collect compact 2D chips for top batched Geo POI beacons (`mapPoiLabels`) before decluttering
     // so region pills and POI chips share one unified cross-layer collision grid.
-    struct PoiChipCandidate {
+    struct PoiChipCandidate<'a> {
         priority: u8,
         selected: bool,
-        node_id: String,
-        marker_id: String,
-        name: String,
+        node_id: &'a str,
+        entry_idx: usize,
+        name: &'a str,
         anchor: Pos2,
-        galley: egui::Galley,
+        galley: std::sync::Arc<egui::Galley>,
         accent: Color32,
         pill: Rect,
     }
-    let mut poi_candidates: Vec<PoiChipCandidate> = Vec::new();
+    let mut poi_candidates: Vec<PoiChipCandidate<'_>> = Vec::new();
+    let mut marker_id_buf = String::with_capacity(16);
     for node in nodes {
         if !node.visible || node_extra_str(node, &["mapVizPart"]) != Some("poi-batch") {
             continue;
@@ -2658,6 +2707,7 @@ fn paint_map3d_persistent_region_labels(
         let Some(TwinPropValue::StrList(entries)) = node.extra_props.get("mapPoiLabels") else {
             continue;
         };
+        let node_sel_list = state.selected_markers.get(&node.id);
         for (entry_idx, raw) in entries.iter().enumerate().take(24) {
             let mut parts = raw.split('|');
             let (Some(name), Some(x_s), Some(y_s), Some(z_s), Some(hex)) = (
@@ -2683,11 +2733,11 @@ fn paint_map3d_persistent_region_labels(
             if !target.vp_rect.expand(40.0).contains(anchor) {
                 continue;
             }
-            let marker_id = format!("poi:{entry_idx}");
-            let is_sel = state
-                .selected_markers
-                .get(&node.id)
-                .is_some_and(|list| list.iter().any(|k| k == &marker_id));
+            let is_sel = node_sel_list.is_some_and(|list| {
+                marker_id_buf.clear();
+                let _ = write!(marker_id_buf, "poi:{entry_idx}");
+                list.iter().any(|k| k == &marker_id_buf)
+            });
             let accent = color32_from_hex(hex, Color32::from_rgb(0x22, 0xd3, 0xee));
             let priority = if is_sel {
                 3
@@ -2709,11 +2759,11 @@ fn paint_map3d_persistent_region_labels(
             poi_candidates.push(PoiChipCandidate {
                 priority,
                 selected: is_sel,
-                node_id: node.id.clone(),
-                marker_id,
-                name: name.to_owned(),
+                node_id: &node.id,
+                entry_idx,
+                name,
                 anchor,
-                galley: (*galley).clone(),
+                galley,
                 accent,
                 pill,
             });
@@ -2872,7 +2922,7 @@ fn paint_map3d_persistent_region_labels(
         );
         painter.galley(
             pos2(poi.pill.left() + 12.0, poi.pill.top() + 2.5),
-            std::sync::Arc::new(poi.galley),
+            poi.galley,
             Color32::from_rgb(0xf8, 0xfa, 0xfc),
         );
         painter.line_segment(
@@ -2880,7 +2930,13 @@ fn paint_map3d_persistent_region_labels(
             Stroke::new(0.9, poi.accent.gamma_multiply(0.8)),
         );
         if clicked && is_hovered && clicked_poi.is_none() {
-            clicked_poi = Some((poi.node_id, poi.marker_id, poi.name));
+            marker_id_buf.clear();
+            let _ = write!(marker_id_buf, "poi:{}", poi.entry_idx);
+            clicked_poi = Some((
+                poi.node_id.to_owned(),
+                marker_id_buf.clone(),
+                poi.name.to_owned(),
+            ));
         }
     }
     clicked_poi
@@ -3272,11 +3328,14 @@ fn paint_plotting_2d_overlays_and_triggers(
     pointer_press: Option<(&str, Pos2)>,
     widget_events: &mut Vec<digitaltwin_widgets::WidgetClickFeedback>,
 ) {
+    let mut scope_key_buf = std::mem::take(&mut state.overlay_scope_key_buf);
     let Some(target) = resolve_active_3d_overlay_target(state, rect, transform) else {
+        state.overlay_scope_key_buf = scope_key_buf;
         state.marker_label_hits.clear();
         state.marker_billboards = None;
         return;
     };
+    target.scope_key.write_into(&mut scope_key_buf);
     let vp_wh = [
         target.vp_rect.width().max(1.0),
         target.vp_rect.height().max(1.0),
@@ -3307,9 +3366,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             node_extra_str(node, &["marker-panel-line-color"]).unwrap_or("#38bdf8"),
             Color32::from_rgb(0x38, 0xbd, 0xf8),
         );
-        let line_pos = node_extra_str(node, &["marker-panel-line-position"])
-            .unwrap_or("center")
-            .to_owned();
+        let line_pos = node_extra_str(node, &["marker-panel-line-position"]).unwrap_or("center");
         let popup_offset_2d = node_extra_vec2(
             node,
             &["panel-offset-2D", "mark-panel-offset-2D"],
@@ -3462,7 +3519,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                         || node.extra_props.contains_key("mark-panel-size-3D"),
                     line_enabled,
                     line_color,
-                    line_pos: line_pos.clone(),
+                    line_pos: line_pos.to_owned(),
                     popup_offset_2d,
                     cam_dist: dist,
                     depth_m: (world_pt - cam_pos).dot(cam_fwd).max(0.1),
@@ -3534,7 +3591,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                 has_panel_size_3d: node.extra_props.contains_key("panel-size-3D"),
                 line_enabled,
                 line_color,
-                line_pos,
+                line_pos: line_pos.to_owned(),
                 popup_offset_2d,
                 cam_dist: cam_pos.distance(world_pt),
                 depth_m: depth_m.max(0.1),
@@ -3597,7 +3654,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                 has_panel_size_3d: false,
                 line_enabled: false,
                 line_color,
-                line_pos,
+                line_pos: line_pos.to_owned(),
                 popup_offset_2d,
                 cam_dist: cam_pos.distance(base_anchor),
                 depth_m: depth_m.max(0.1),
@@ -3619,10 +3676,10 @@ fn paint_plotting_2d_overlays_and_triggers(
     // item the user clicked if it still exists, without dropping other hit shapes.
     let previous_hit = pointer.and_then(|pos| {
         if clicked {
-            state.marker_at(&target.layer_id, pos.x, pos.y)
+            state.marker_at(target.layer_id, pos.x, pos.y)
         } else {
             state
-                .marker_label_at(&target.layer_id, pos.x, pos.y)
+                .marker_label_at(target.layer_id, pos.x, pos.y)
                 .map(|label| (label.node_id.as_str(), label.item_key.as_str()))
         }
     });
@@ -3642,8 +3699,8 @@ fn paint_plotting_2d_overlays_and_triggers(
     let mut emitted_events = Vec::new();
     let mut interaction_snap: OverlayInteractionSnapshot<'_> = step_surface_triggers_and_markers(
         &SurfaceTriggerInput {
-            scope_key: &target.scope_key,
-            layer_id: &target.layer_id,
+            scope_key: &scope_key_buf,
+            layer_id: target.layer_id,
             twin_doc: target.twin_doc,
             camera_pose: target.camera_pose,
             proj_params: &proj_params,
@@ -3664,7 +3721,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             state.scene_selection_ids()
         }
     } else {
-        state.embedded_selection_for(&target.layer_id)
+        state.embedded_selection_for(target.layer_id)
     };
     let active_hover_node: Option<String> = if target.layer_id.is_empty() {
         if state.doc.mode == RenderMode::Editor {
@@ -3673,7 +3730,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             state.scene_hover_id()
         }
     } else {
-        state.embedded_hover_for(&target.layer_id)
+        state.embedded_hover_for(target.layer_id)
     };
     interaction_snap.selected_node_ids = active_sel_nodes;
     interaction_snap.hovered_node_id = active_hover_node;
@@ -3695,14 +3752,21 @@ fn paint_plotting_2d_overlays_and_triggers(
         clicked,
     );
     let legend_click = paint_map3d_legend_hud(&painter, state, &target, clicked);
-    let legend_target_layer_id = target.layer_id.clone();
+    let need_owned_layer_id = poi_click.is_some()
+        || legend_click.is_some()
+        || !hit_candidates.is_empty()
+        || (clicked && local_pointer.is_some());
+    let legend_target_layer_id = if need_owned_layer_id {
+        target.layer_id.to_owned()
+    } else {
+        String::new()
+    };
 
     let mut label_hits = Vec::new();
     let mut cluster_buckets: HashMap<(i32, i32), ([f32; 2], u32)> = HashMap::new();
     let mut bound_popup_jobs: Vec<BoundPopupPaintJob> = Vec::new();
     let mut fallback_popup_jobs: Vec<FallbackPopupPaintJob> = Vec::new();
     let target_vp_rect = target.vp_rect;
-    let target_scope_key = target.scope_key.clone();
     let board_label_scale = marker_label_scale(transform, !target.layer_id.is_empty());
 
     for item in &draw_items {
@@ -3812,7 +3876,7 @@ fn paint_plotting_2d_overlays_and_triggers(
                     && let Some(key) = &item.item_key
                 {
                     label_hits.push(MarkerLabelHit {
-                        layer_id: target.layer_id.clone(),
+                        layer_id: target.layer_id.to_owned(),
                         node_id: item.node_id.clone(),
                         item_key: key.clone(),
                         rect: label_rect,
@@ -3867,7 +3931,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             });
 
         if let Some(popup) = &item.popup
-            && !state.is_popup_dismissed(&target_scope_key, &item.node_id, item.item_key.as_deref())
+            && !state.is_popup_dismissed(&scope_key_buf, &item.node_id, item.item_key.as_deref())
             && (editor_selected_for_panel_preview
                 || is_popup_visible_for_item(
                     popup,
@@ -3896,7 +3960,7 @@ fn paint_plotting_2d_overlays_and_triggers(
             );
             if let Some((board_w, board_h, root_layer, descendants)) = bound_tree {
                 bound_popup_jobs.push(BoundPopupPaintJob {
-                    scope_key: target_scope_key.clone(),
+                    scope_key: scope_key_buf.clone(),
                     node_id: item.node_id.clone(),
                     item_key: item.item_key.clone(),
                     anchor,
@@ -4605,6 +4669,7 @@ fn paint_plotting_2d_overlays_and_triggers(
         panels: occupied_label_rects,
         candidates: hit_candidates,
     });
+    state.overlay_scope_key_buf = scope_key_buf;
 }
 
 #[cfg(test)]
@@ -4737,7 +4802,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
 
@@ -4881,7 +4946,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         // Pointer at center of 800x600 viewport where (0,0,0) projects
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
@@ -4992,7 +5057,7 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
 
         state.pointer_pos = Some([400.0, 300.0]);
         state.clicked_this_frame = true;
@@ -5163,7 +5228,7 @@ mod tests {
         doc.active_board.settings.width_px = 1280.0;
         doc.active_board.settings.height_px = 720.0;
 
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         let mut cam2d = Camera::default();
         let mut egui_ctx = EguiContext::default();
         let mut egui_output = EguiFullOutput::default();
@@ -5531,8 +5596,8 @@ mod tests {
         for mode in [RenderMode::Preview, RenderMode::Editor] {
             let mut state = TwinSurfaceState::new(
                 make_vehicle_doc(mode),
-                StdHashMap::new(),
-                StdHashMap::new(),
+                FxHashMap::default(),
+                FxHashMap::default(),
                 1000.0,
             );
             let mut cam2d = Camera::default();
@@ -5567,9 +5632,9 @@ mod tests {
             let close_rect_a = state.popup_close_hit_rects[0].rect;
 
             // Moving the car via live_node_positions must shift the projected popup right.
-            let mut poses = StdHashMap::new();
+            let mut poses = FxHashMap::default();
             poses.insert("car-piece-1".to_owned(), ([18.0, 0.0, 0.0], 0.0));
-            state.sync_live_animation_poses(poses, HashMap::new());
+            state.sync_live_animation_poses(poses, FxHashMap::default());
             paint_frame(&mut state, 1016.0);
             assert_eq!(state.popup_close_hit_rects.len(), 1);
             let close_rect_b = state.popup_close_hit_rects[0].rect;
@@ -5745,7 +5810,8 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 1000.0);
+        let mut state =
+            TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 1000.0);
         let mut cam2d = Camera::default();
         let mut egui_ctx = EguiContext::default();
         let mut egui_out = EguiFullOutput::default();
@@ -5841,7 +5907,8 @@ mod tests {
             zoom: ZoomMode::Fit,
             pan_offset: [0.0, 0.0],
         };
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 1000.0);
+        let mut state =
+            TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 1000.0);
         state.media.insert(
             "wr-bg-1".to_owned(),
             digitaltwin_media::Media {
@@ -5995,7 +6062,7 @@ mod tests {
             transition: None,
         };
 
-        let mut state = TwinSurfaceState::new(doc, StdHashMap::new(), StdHashMap::new(), 0.0);
+        let mut state = TwinSurfaceState::new(doc, FxHashMap::default(), FxHashMap::default(), 0.0);
         // Translucent 2x2 RGBA texture registered through pending_images (Managed texture path).
         state.pending_images.insert(
             "fore-logo.png".into(),
@@ -6028,18 +6095,15 @@ mod tests {
             state.fore_owned_egui_textures.contains_key("fore-logo.png"),
             "secondary foreboard context must mirror Managed texture handles"
         );
-        let fore_mesh_uses_managed = fore_out
-            .0
-            .as_ref()
-            .is_some_and(|out| {
-                out.shapes.iter().any(|cs| {
-                    matches!(
-                        &cs.shape,
-                        egui::Shape::Mesh(m)
-                            if m.texture_id == state.fore_owned_egui_textures["fore-logo.png"].id()
-                    )
-                })
-            });
+        let fore_mesh_uses_managed = fore_out.0.as_ref().is_some_and(|out| {
+            out.shapes.iter().any(|cs| {
+                matches!(
+                    &cs.shape,
+                    egui::Shape::Mesh(m)
+                        if m.texture_id == state.fore_owned_egui_textures["fore-logo.png"].id()
+                )
+            })
+        });
         assert!(
             fore_mesh_uses_managed,
             "foreboard layer must paint a textured mesh using the mirrored Managed texture ID"
@@ -6071,5 +6135,33 @@ mod tests {
         if let Some(mut out) = egui_out.0.take() {
             out.textures_delta.clear();
         }
+    }
+
+    #[test]
+    fn overlay_scope_key_reuses_buffer_across_scene_and_embedded_board_targets() {
+        let mut buf = String::with_capacity(64);
+        let ptr = buf.as_ptr();
+        let cap = buf.capacity();
+
+        OverlayScopeKey::Scene {
+            board_id: "board-main",
+        }
+        .write_into(&mut buf);
+        assert_eq!(buf, "scene:board-main");
+        assert_eq!(buf.as_ptr(), ptr);
+        assert_eq!(buf.capacity(), cap);
+
+        OverlayScopeKey::Board {
+            board_id: "board-main",
+            layer_id: "twin-layer-1",
+        }
+        .write_into(&mut buf);
+        assert_eq!(buf, "board:board-main:twin-layer-1");
+        assert_eq!(buf.as_ptr(), ptr);
+        assert_eq!(buf.capacity(), cap);
+
+        OverlayScopeKey::Scene { board_id: "" }.write_into(&mut buf);
+        assert_eq!(buf, "scene:");
+        assert_eq!(buf.as_ptr(), ptr);
     }
 }

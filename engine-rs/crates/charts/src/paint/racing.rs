@@ -1,4 +1,6 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::hash_map::Entry;
+
+use rustc_hash::FxHashMap;
 
 use egui::{Align2, Color32, Pos2, Rect, pos2, vec2};
 
@@ -9,7 +11,7 @@ use super::{Scale, View, axes::Axes, color, short, style};
 pub(super) fn draw(view: &mut View<'_>) {
     let options = &view.chart.style;
     let mut periods = Vec::new();
-    let mut period_index = HashMap::new();
+    let mut period_index = FxHashMap::default();
     for row in view.chart.rows.iter().filter(|row| !row.label.is_empty()) {
         let index = match period_index.entry(row.period.as_str()) {
             Entry::Occupied(entry) => *entry.get(),
@@ -42,7 +44,7 @@ pub(super) fn draw(view: &mut View<'_>) {
     let value = |row: &Row| row.value(0).unwrap_or_default().max(0.0);
     let (caption, mut current) = std::mem::take(&mut periods[frame]);
     current.sort_by(|a, b| value(b).total_cmp(&value(a)));
-    let mut upcoming = HashMap::new();
+    let mut upcoming = FxHashMap::default();
     if progress > 0.0 {
         let rows = &mut periods[frame + 1].1;
         rows.sort_by(|a, b| value(b).total_cmp(&value(a)));

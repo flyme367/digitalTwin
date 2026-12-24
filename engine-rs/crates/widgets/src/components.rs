@@ -1,6 +1,8 @@
 //! Native egui vector rendering for all Shanhaibi dashboard widget presets and interactive controls.
 
-use std::{collections::HashMap, f32::consts::TAU};
+use std::f32::consts::TAU;
+
+use rustc_hash::FxHashMap;
 
 use digitaltwin_media::BorderStyle as MediaBorderStyle;
 use digitaltwin_scene::{
@@ -8,8 +10,7 @@ use digitaltwin_scene::{
 };
 use egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, TextureId, Vec2,
-    epaint::CubicBezierShape,
-    pos2, vec2,
+    epaint::CubicBezierShape, pos2, vec2,
 };
 
 use crate::{
@@ -301,7 +302,16 @@ pub fn draw_layer_widget_with_blur_mode(
     // Plain uncategorized shape/rectangle (legacy templates).
     if layer.category == WidgetCategory::Shape && layer.preset_id.is_none() {
         draw_panel_fill(painter, rect, corner, alpha, layer, Some(accent));
-        draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
+        draw_widget_panel_media_bg(
+            painter,
+            rect,
+            corner,
+            scale,
+            alpha,
+            layer,
+            data.textures,
+            skip_panel_blur_fallback,
+        );
         if border_w > 0.0 {
             draw_widget_border(
                 painter,
@@ -325,7 +335,16 @@ pub fn draw_layer_widget_with_blur_mode(
 
     match (layer.category, preset) {
         (WidgetCategory::Text, text_preset) if crate::text::supports(text_preset) => {
-            draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
+            draw_widget_panel_media_bg(
+                painter,
+                rect,
+                corner,
+                scale,
+                alpha,
+                layer,
+                data.textures,
+                skip_panel_blur_fallback,
+            );
             crate::text::draw(painter, layer, rect, scale);
         }
         (WidgetCategory::Text, "text-title") => {
@@ -416,7 +435,16 @@ pub fn draw_layer_widget_with_blur_mode(
                     .is_some_and(|css| {
                         crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha)
                     });
-                draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
+                draw_widget_panel_media_bg(
+                    painter,
+                    rect,
+                    corner,
+                    scale,
+                    alpha,
+                    layer,
+                    data.textures,
+                    skip_panel_blur_fallback,
+                );
                 digitaltwin_controls::paint::draw_styled(
                     painter,
                     control,
@@ -499,7 +527,16 @@ pub fn draw_layer_widget_with_blur_mode(
                 .is_some_and(|p| p.starts_with("map-world-1") || p.starts_with("map-world-2"));
             if !is_world_relief {
                 draw_panel_fill(painter, rect, corner, alpha, layer, None);
-                draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
+                draw_widget_panel_media_bg(
+                    painter,
+                    rect,
+                    corner,
+                    scale,
+                    alpha,
+                    layer,
+                    data.textures,
+                    skip_panel_blur_fallback,
+                );
                 if border_w > 0.0 {
                     draw_widget_border(
                         painter,
@@ -730,7 +767,9 @@ pub fn draw_layer_widget_with_blur_mode(
                 .style
                 .panel_background_gradient_css
                 .as_deref()
-                .is_some_and(|css| crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha));
+                .is_some_and(|css| {
+                    crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha)
+                });
             if !drew_grad {
                 let fill = layer
                     .style
@@ -739,7 +778,16 @@ pub fn draw_layer_widget_with_blur_mode(
                     .unwrap_or(accent);
                 painter.rect_filled(rect, corner, fill);
             }
-            draw_widget_panel_media_bg(painter, rect, corner, scale, alpha, layer, data.textures, skip_panel_blur_fallback);
+            draw_widget_panel_media_bg(
+                painter,
+                rect,
+                corner,
+                scale,
+                alpha,
+                layer,
+                data.textures,
+                skip_panel_blur_fallback,
+            );
             if border_w > 0.0 {
                 draw_widget_border(
                     painter,
@@ -792,7 +840,7 @@ fn draw_widget_panel_bg(
     scale: f32,
     alpha: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     draw_widget_panel_bg_ex(painter, rect, corner, scale, alpha, layer, textures, false);
 }
@@ -836,7 +884,7 @@ fn draw_widget_panel_bg_ex(
     scale: f32,
     alpha: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     skip_panel_blur_fallback: bool,
 ) {
     draw_panel_fill(painter, rect, corner, alpha, layer, None);
@@ -860,7 +908,7 @@ fn draw_widget_panel_media_bg(
     scale: f32,
     alpha: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     skip_panel_blur_fallback: bool,
 ) {
     if !rect.is_positive() {
@@ -1007,7 +1055,7 @@ fn draw_panel_chrome(
     accent: Color32,
     alpha: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let has_media_tex = layer
         .style
@@ -1022,13 +1070,17 @@ fn draw_panel_chrome(
             .style
             .panel_background_gradient_css
             .as_deref()
-            .is_some_and(|css| crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha));
+            .is_some_and(|css| {
+                crate::artboard::draw_css_gradient_fill(painter, rect, corner, css, alpha)
+            });
         if !drew_grad {
             let panel_bg = layer
                 .style
                 .panel_background
                 .map(|rgba| rgba_to_color32(rgba, alpha))
-                .unwrap_or_else(|| Color32::from_rgba_unmultiplied(18, 24, 34, (218.0 * alpha) as u8));
+                .unwrap_or_else(|| {
+                    Color32::from_rgba_unmultiplied(18, 24, 34, (218.0 * alpha) as u8)
+                });
             painter.rect_filled(rect, corner, panel_bg);
         }
     }
@@ -1087,7 +1139,7 @@ fn draw_title_widget(
     accent: Color32,
     font_base: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     skip_panel_blur_fallback: bool,
 ) {
     let radius = (layer.style.border_radius * scale).clamp(0.0, 12.0);
@@ -1097,7 +1149,12 @@ fn draw_title_widget(
         radius,
         alpha,
         layer,
-        Some(Color32::from_rgba_unmultiplied(12, 22, 38, (185.0 * alpha) as u8)),
+        Some(Color32::from_rgba_unmultiplied(
+            12,
+            22,
+            38,
+            (185.0 * alpha) as u8,
+        )),
     );
     draw_widget_panel_media_bg(
         painter,
@@ -1187,7 +1244,7 @@ fn draw_kpi_widget(
     border_col: Color32,
     font_base: f32,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     draw_panel_chrome(
         painter,
@@ -1276,7 +1333,12 @@ fn draw_marquee_widget(
         corner,
         alpha,
         layer,
-        Some(Color32::from_rgba_unmultiplied(20, 28, 38, (220.0 * alpha) as u8)),
+        Some(Color32::from_rgba_unmultiplied(
+            20,
+            28,
+            38,
+            (220.0 * alpha) as u8,
+        )),
     );
     painter.rect_stroke(
         rect,
@@ -1343,7 +1405,12 @@ fn draw_clock_widget(
         corner,
         alpha,
         layer,
-        Some(Color32::from_rgba_unmultiplied(16, 22, 32, (205.0 * alpha) as u8)),
+        Some(Color32::from_rgba_unmultiplied(
+            16,
+            22,
+            32,
+            (205.0 * alpha) as u8,
+        )),
     );
     painter.rect_stroke(
         rect,
@@ -1481,7 +1548,12 @@ fn draw_tech_border(
         corner,
         alpha,
         layer,
-        Some(Color32::from_rgba_unmultiplied(15, 23, 36, (165.0 * alpha) as u8)),
+        Some(Color32::from_rgba_unmultiplied(
+            15,
+            23,
+            36,
+            (165.0 * alpha) as u8,
+        )),
     );
     painter.rect_stroke(
         rect,
@@ -1652,7 +1724,12 @@ fn draw_tabs_control(
         corner,
         alpha,
         layer,
-        Some(Color32::from_rgba_unmultiplied(22, 28, 38, (230.0 * alpha) as u8)),
+        Some(Color32::from_rgba_unmultiplied(
+            22,
+            28,
+            38,
+            (230.0 * alpha) as u8,
+        )),
     );
     painter.rect_stroke(
         rect,
@@ -1886,7 +1963,7 @@ fn draw_whaletwin_overlay(
     font_base: f32,
     is_editor: bool,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let draw_rect = foreshorten_3d_rect(rect, layer.style.rotate_x_deg, layer.style.rotate_y_deg);
 
@@ -2508,7 +2585,7 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("bg-key".to_owned(), (tex_id, [32.0, 32.0]));
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(128.0, 96.0));
         let uv_tl = pos2(0.0, 0.0);
@@ -2588,7 +2665,7 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("bg-key".to_owned(), (tex_id, [32.0, 32.0]));
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(200.0, 120.0));
         let cases = [
@@ -2606,13 +2683,13 @@ mod tests {
             layer.style.panel_background_media_key = Some("bg-key".into());
             layer.style.panel_background_fill_mode = BackgroundFillMode::Stretch;
 
-            let charts = HashMap::new();
-            let controls = HashMap::new();
-            let media = HashMap::new();
-            let kits = HashMap::new();
-            let media_runtimes = HashMap::new();
-            let mut media_views = HashMap::new();
-            let mut chart_interactions = HashMap::new();
+            let charts = FxHashMap::default();
+            let controls = FxHashMap::default();
+            let media = FxHashMap::default();
+            let kits = FxHashMap::default();
+            let media_runtimes = FxHashMap::default();
+            let mut media_views = FxHashMap::default();
+            let mut chart_interactions = FxHashMap::default();
             let mut widget_events = Vec::new();
             let mut data = RenderContextData {
                 charts: &charts,
@@ -2669,15 +2746,15 @@ mod tests {
         ctx: &egui::Context,
         rect: Rect,
         layer: &LayerNode,
-        controls: &HashMap<String, digitaltwin_controls::Control>,
-        textures: &HashMap<String, (TextureId, [f32; 2])>,
+        controls: &FxHashMap<String, digitaltwin_controls::Control>,
+        textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     ) -> Vec<egui::epaint::ClippedShape> {
-        let charts = HashMap::new();
-        let media = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -2719,8 +2796,8 @@ mod tests {
     fn kit_panel_renders_transparent_and_textured_without_legacy_kpi_chrome() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(220.0, 140.0));
-        let controls = HashMap::new();
-        let empty_textures = HashMap::new();
+        let controls = FxHashMap::default();
+        let empty_textures = FxHashMap::default();
 
         for preset in ["kit-panel", "kit-popup", "kit-group"] {
             let mut transparent_layer = sample_panel_layer(WidgetBorderStyle::Solid);
@@ -2744,7 +2821,7 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("kit-bg".to_owned(), (tex_id, [32.0, 32.0]));
 
         let mut textured_layer = sample_panel_layer(WidgetBorderStyle::Solid);
@@ -2784,9 +2861,9 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("bg-key".to_owned(), (tex_id, [32.0, 32.0]));
-        let empty_controls = HashMap::new();
+        let empty_controls = FxHashMap::default();
 
         let mut metric = sample_panel_layer(WidgetBorderStyle::Solid);
         metric.category = WidgetCategory::Text;
@@ -2823,7 +2900,7 @@ mod tests {
         control_layer.style.panel_background_media_key = Some("bg-key".into());
         control_layer.style.panel_background_fill_mode = BackgroundFillMode::Stretch;
 
-        let mut controls = HashMap::new();
+        let mut controls = FxHashMap::default();
         controls.insert(
             "ctrl-kit".to_owned(),
             digitaltwin_controls::Control {
@@ -2879,7 +2956,7 @@ mod tests {
         layer.category = WidgetCategory::Suite;
         layer.preset_id = Some("kit-panel".into());
 
-        let mut kits = HashMap::new();
+        let mut kits = FxHashMap::default();
         kits.insert(
             "kit-tabs-1".to_owned(),
             digitaltwin_kits::KitVisual {
@@ -2899,13 +2976,13 @@ mod tests {
             },
         );
 
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media = HashMap::new();
-        let textures = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -2968,10 +3045,10 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("main-vis-1".to_owned(), (tex_id, [16.0, 16.0]));
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             "main-vis-1".to_owned(),
             digitaltwin_media::Media {
@@ -2980,7 +3057,7 @@ mod tests {
                 ..digitaltwin_media::Media::default()
             },
         );
-        let mut kits = HashMap::new();
+        let mut kits = FxHashMap::default();
         kits.insert(
             "main-vis-1".to_owned(),
             digitaltwin_kits::KitVisual {
@@ -2998,11 +3075,11 @@ mod tests {
             },
         );
 
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -3078,14 +3155,14 @@ mod tests {
             layer.widget_config.title = Some("数字孪生区域综合态势大屏".to_owned());
             layer.widget_config.subtitle = Some("2D↔3D 双向联动".to_owned());
 
-            let charts = HashMap::new();
-            let controls = HashMap::new();
-            let media = HashMap::new();
-            let kits = HashMap::new();
-            let media_runtimes = HashMap::new();
-            let textures = HashMap::new();
-            let mut media_views = HashMap::new();
-            let mut chart_interactions = HashMap::new();
+            let charts = FxHashMap::default();
+            let controls = FxHashMap::default();
+            let media = FxHashMap::default();
+            let kits = FxHashMap::default();
+            let media_runtimes = FxHashMap::default();
+            let textures = FxHashMap::default();
+            let mut media_views = FxHashMap::default();
+            let mut chart_interactions = FxHashMap::default();
             let mut widget_events = Vec::new();
             let mut data = RenderContextData {
                 charts: &charts,
@@ -3181,7 +3258,7 @@ mod tests {
         layer.style.rotate_y_deg = 60.0;
         layer.style.panel_background = Some([20, 30, 40, 200]);
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             layer.id.clone(),
             digitaltwin_media::Media {
@@ -3196,16 +3273,16 @@ mod tests {
         );
         let fg_tex = egui::TextureId::Managed(11);
         let bg_tex = egui::TextureId::Managed(12);
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert(layer.id.clone(), (fg_tex, [200.0, 200.0]));
         textures.insert(format!("{}::bg", layer.id), (bg_tex, [200.0, 200.0]));
 
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut widget_events = Vec::new();
         let mut data = RenderContextData {
             charts: &charts,
@@ -3283,7 +3360,7 @@ mod tests {
         carousel_layer.category = WidgetCategory::Media;
         carousel_layer.preset_id = Some("media-carousel".into());
 
-        let mut media = HashMap::new();
+        let mut media = FxHashMap::default();
         media.insert(
             carousel_layer.id.clone(),
             digitaltwin_media::Media {
@@ -3294,16 +3371,16 @@ mod tests {
                 ..digitaltwin_media::Media::default()
             },
         );
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let textures = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let textures = FxHashMap::default();
         let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 120.0));
 
         let run_click = |layer: &LayerNode, pt: Pos2| -> Vec<WidgetClickFeedback> {
-            let mut media_views = HashMap::new();
-            let mut chart_interactions = HashMap::new();
+            let mut media_views = FxHashMap::default();
+            let mut chart_interactions = FxHashMap::default();
             let mut widget_events = Vec::new();
             let mut data = RenderContextData {
                 charts: &charts,
@@ -3383,15 +3460,21 @@ mod tests {
             Color32::WHITE,
             14.0,
             &layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             false,
         );
         let mut frame = ctx.end_pass();
         frame.textures_delta.clear();
         let has_red_and_blue_mesh = frame.shapes.iter().any(|cs| {
             if let Shape::Mesh(mesh) = &cs.shape {
-                let has_red = mesh.vertices.iter().any(|v| v.color.r() > 200 && v.color.b() < 40);
-                let has_blue = mesh.vertices.iter().any(|v| v.color.b() > 200 && v.color.r() < 40);
+                let has_red = mesh
+                    .vertices
+                    .iter()
+                    .any(|v| v.color.r() > 200 && v.color.b() < 40);
+                let has_blue = mesh
+                    .vertices
+                    .iter()
+                    .any(|v| v.color.b() > 200 && v.color.r() < 40);
                 has_red && has_blue
             } else {
                 false

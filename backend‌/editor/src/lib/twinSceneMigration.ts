@@ -1,4 +1,5 @@
-import { colorHex, type ComponentCategoryId } from "@/lib/editorTypes"
+import { colorHex } from "@/lib/boardRuntimeDefaults"
+import type { ComponentCategoryId } from "@/lib/editorTypes"
 import type { Cuboid, Scene } from "@/lib/projects"
 import {
   createDefaultTwinCamera,

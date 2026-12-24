@@ -1403,9 +1403,9 @@ mod tests {
         poll_pending_instanced_meshes, update_lod_distance_culling,
     };
     use crate::{asset_hub::BinaryAssetHub, models::mesh_formats::ModelsMeshCache};
+    use bevy::platform::collections::HashMap;
     use bevy::{camera::visibility::RenderLayers, mesh::PrimitiveTopology, prelude::*};
     use digitaltwin_scene::{TwinLineKind, TwinLineSegment, TwinTransform3d};
-    use bevy::platform::collections::HashMap;
 
     #[test]
     fn parametric_lines_build_solid_dashed_and_segment_group_meshes() {

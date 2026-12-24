@@ -8,6 +8,7 @@ pub mod events3d;
 pub mod fx;
 pub mod gis;
 pub mod gizmo;
+pub(crate) mod key_ref;
 pub mod materials;
 pub mod models;
 pub(crate) mod node_props;

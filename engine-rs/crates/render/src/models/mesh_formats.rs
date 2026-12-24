@@ -400,7 +400,11 @@ fn push_fbx_geometry(
         if !chunk.iter().all(|v| v.is_finite()) {
             return Err("FBX contains non-finite vertex coordinates".to_owned());
         }
-        ctrl_positions.push(world_matrix.transform_point3(Vec3::from_array(*chunk)).to_array());
+        ctrl_positions.push(
+            world_matrix
+                .transform_point3(Vec3::from_array(*chunk))
+                .to_array(),
+        );
     }
 
     let normal_mapping = geom.normal_mapping.as_str();
@@ -496,7 +500,9 @@ fn push_fbx_geometry(
                 && (idx as usize) < vert_count
             {
                 if accum.positions.len().saturating_add(1) > MAX_FBX_VERTICES {
-                    return Err(format!("FBX vertex count exceeds {MAX_FBX_VERTICES} budget"));
+                    return Err(format!(
+                        "FBX vertex count exceeds {MAX_FBX_VERTICES} budget"
+                    ));
                 }
                 let ci = idx as usize;
                 let v_idx = u32::try_from(accum.positions.len())
@@ -533,7 +539,9 @@ fn push_fbx_geometry(
         }
     } else {
         if accum.positions.len().saturating_add(vert_count) > MAX_FBX_VERTICES {
-            return Err(format!("FBX vertex count exceeds {MAX_FBX_VERTICES} budget"));
+            return Err(format!(
+                "FBX vertex count exceeds {MAX_FBX_VERTICES} budget"
+            ));
         }
         accum.positions.extend_from_slice(&ctrl_positions);
         if emit_normals {
@@ -813,20 +821,30 @@ fn read_fbx_i32_array(bytes: &[u8], prop_start: usize) -> Result<Option<Vec<i32>
     Ok(Some(out))
 }
 
-fn parse_fbx_bin_header(bytes: &[u8], offset: usize, is_64: bool) -> Result<(usize, usize, usize, usize, String), String> {
+fn parse_fbx_bin_header(
+    bytes: &[u8],
+    offset: usize,
+    is_64: bool,
+) -> Result<(usize, usize, usize, usize, String), String> {
     let (end_offset, num_props, prop_len, name_len_off, hdr_end) = if is_64 {
         (
-            usize::try_from(read_fbx_u64(bytes, offset)?).map_err(|_| "FBX 64-bit end offset overflow".to_owned())?,
-            usize::try_from(read_fbx_u64(bytes, offset + 8)?).map_err(|_| "FBX 64-bit prop count overflow".to_owned())?,
-            usize::try_from(read_fbx_u64(bytes, offset + 16)?).map_err(|_| "FBX 64-bit prop len overflow".to_owned())?,
+            usize::try_from(read_fbx_u64(bytes, offset)?)
+                .map_err(|_| "FBX 64-bit end offset overflow".to_owned())?,
+            usize::try_from(read_fbx_u64(bytes, offset + 8)?)
+                .map_err(|_| "FBX 64-bit prop count overflow".to_owned())?,
+            usize::try_from(read_fbx_u64(bytes, offset + 16)?)
+                .map_err(|_| "FBX 64-bit prop len overflow".to_owned())?,
             offset + 24,
             offset + 25,
         )
     } else {
         (
-            usize::try_from(read_fbx_u32(bytes, offset)?).map_err(|_| "FBX end offset overflow".to_owned())?,
-            usize::try_from(read_fbx_u32(bytes, offset + 4)?).map_err(|_| "FBX prop count overflow".to_owned())?,
-            usize::try_from(read_fbx_u32(bytes, offset + 8)?).map_err(|_| "FBX prop len overflow".to_owned())?,
+            usize::try_from(read_fbx_u32(bytes, offset)?)
+                .map_err(|_| "FBX end offset overflow".to_owned())?,
+            usize::try_from(read_fbx_u32(bytes, offset + 4)?)
+                .map_err(|_| "FBX prop count overflow".to_owned())?,
+            usize::try_from(read_fbx_u32(bytes, offset + 8)?)
+                .map_err(|_| "FBX prop len overflow".to_owned())?,
             offset + 12,
             offset + 13,
         )
@@ -834,7 +852,11 @@ fn parse_fbx_bin_header(bytes: &[u8], offset: usize, is_64: bool) -> Result<(usi
     if end_offset == 0 && num_props == 0 && prop_len == 0 {
         return Ok((0, 0, 0, hdr_end, String::new()));
     }
-    let name_len = usize::from(*bytes.get(name_len_off).ok_or_else(|| "truncated FBX name len".to_owned())?);
+    let name_len = usize::from(
+        *bytes
+            .get(name_len_off)
+            .ok_or_else(|| "truncated FBX name len".to_owned())?,
+    );
     let name_end = hdr_end
         .checked_add(name_len)
         .ok_or_else(|| "FBX name overflow".to_owned())?;
@@ -1066,8 +1088,7 @@ fn walk_fbx_binary(
                 if sname == "Properties70" && sc < se {
                     let mut p_off = sc;
                     while p_off < se {
-                        let (pe, pnp, pps, pcs, pname) =
-                            parse_fbx_bin_header(bytes, p_off, is_64)?;
+                        let (pe, pnp, pps, pcs, pname) = parse_fbx_bin_header(bytes, p_off, is_64)?;
                         if pe == 0 {
                             break;
                         }
@@ -1110,8 +1131,7 @@ fn walk_fbx_binary(
                 if sname == "Properties70" && sc < se {
                     let mut p_off = sc;
                     while p_off < se {
-                        let (pe, pnp, pps, pcs, pname) =
-                            parse_fbx_bin_header(bytes, p_off, is_64)?;
+                        let (pe, pnp, pps, pcs, pname) = parse_fbx_bin_header(bytes, p_off, is_64)?;
                         if pe == 0 {
                             break;
                         }
@@ -1288,7 +1308,8 @@ fn decode_fbx_ascii(bytes: &[u8]) -> Result<DecodedMeshAsset, String> {
                 let verts = extract_ascii_fbx_first_array(body, "Vertices").map(parse_f32s);
                 let indices =
                     extract_ascii_fbx_first_array(body, "PolygonVertexIndex").map(parse_i32s);
-                let norm_scope = extract_ascii_fbx_block(body, "LayerElementNormal").unwrap_or(body);
+                let norm_scope =
+                    extract_ascii_fbx_block(body, "LayerElementNormal").unwrap_or(body);
                 let normals = extract_ascii_fbx_first_array(norm_scope, "Normals").map(parse_f32s);
                 let normal_indices =
                     extract_ascii_fbx_first_array(norm_scope, "NormalsIndex").map(parse_i32s);
@@ -1296,8 +1317,7 @@ fn decode_fbx_ascii(bytes: &[u8]) -> Result<DecodedMeshAsset, String> {
                     .unwrap_or_default();
                 let uv_scope = extract_ascii_fbx_block(body, "LayerElementUV").unwrap_or(body);
                 let uvs = extract_ascii_fbx_first_array(uv_scope, "UV").map(parse_f32s);
-                let uv_indices =
-                    extract_ascii_fbx_first_array(uv_scope, "UVIndex").map(parse_i32s);
+                let uv_indices = extract_ascii_fbx_first_array(uv_scope, "UVIndex").map(parse_i32s);
                 let uv_mapping = extract_ascii_fbx_quoted(uv_scope, "MappingInformationType")
                     .unwrap_or_default();
                 scene.geometries.push(FbxRawGeometry {
@@ -2865,12 +2885,24 @@ mod tests {
         );
     }
 
-    fn build_fbx_bin_node(name: &str, props: &[u8], num_props: u32, children: &[u8], start_offset: usize, is_64: bool) -> Vec<u8> {
+    fn build_fbx_bin_node(
+        name: &str,
+        props: &[u8],
+        num_props: u32,
+        children: &[u8],
+        start_offset: usize,
+        is_64: bool,
+    ) -> Vec<u8> {
         let header_len = if is_64 { 25 } else { 13 };
         let name_bytes = name.as_bytes();
         let has_children = !children.is_empty();
-        let null_len = if has_children { if is_64 { 25 } else { 13 } } else { 0 };
-        let end_offset = start_offset + header_len + name_bytes.len() + props.len() + children.len() + null_len;
+        let null_len = if has_children {
+            if is_64 { 25 } else { 13 }
+        } else {
+            0
+        };
+        let end_offset =
+            start_offset + header_len + name_bytes.len() + props.len() + children.len() + null_len;
         let mut out = Vec::new();
         if is_64 {
             out.extend_from_slice(&(end_offset as u64).to_le_bytes());
@@ -2900,7 +2932,8 @@ mod tests {
         p.extend_from_slice(&(vals.len() as u32).to_le_bytes());
         if compress {
             use std::io::Write;
-            let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            let mut enc =
+                flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
             enc.write_all(&raw).expect("zlib write");
             let compressed = enc.finish().expect("zlib finish");
             p.extend_from_slice(&1u32.to_le_bytes());
@@ -2956,20 +2989,26 @@ Objects:  {
             let objects_start = bin.len();
             let geom_start = objects_start + header_len + "Objects".len();
             let v_start = geom_start + header_len + "Geometry".len();
-            let v_prop = build_fbx_f64_prop(&[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0, 0.0, 0.0, 2.0, 0.0], compress);
+            let v_prop = build_fbx_f64_prop(
+                &[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 2.0, 2.0, 0.0, 0.0, 2.0, 0.0],
+                compress,
+            );
             let v_node = build_fbx_bin_node("Vertices", &v_prop, 1, &[], v_start, is_64);
             let p_start = v_start + v_node.len();
             let p_prop = build_fbx_i32_prop(&[0, 1, 2, -4]);
             let p_node = build_fbx_bin_node("PolygonVertexIndex", &p_prop, 1, &[], p_start, is_64);
             let mut geom_children = v_node;
             geom_children.extend_from_slice(&p_node);
-            let geom_node = build_fbx_bin_node("Geometry", &[], 0, &geom_children, geom_start, is_64);
-            let objects_node = build_fbx_bin_node("Objects", &[], 0, &geom_node, objects_start, is_64);
+            let geom_node =
+                build_fbx_bin_node("Geometry", &[], 0, &geom_children, geom_start, is_64);
+            let objects_node =
+                build_fbx_bin_node("Objects", &[], 0, &geom_node, objects_start, is_64);
             bin.extend_from_slice(&objects_node);
             bin.resize(bin.len() + header_len, 0);
 
-            let parsed = parse_mesh_from_bytes("/api/project-assets/x/application/octet-stream", &bin)
-                .expect("binary fbx");
+            let parsed =
+                parse_mesh_from_bytes("/api/project-assets/x/application/octet-stream", &bin)
+                    .expect("binary fbx");
             assert_eq!(parsed.mesh.count_vertices(), 4);
             assert_eq!(parsed.mesh.indices().expect("idx").len(), 6);
         }
@@ -3013,7 +3052,8 @@ Connections: {
     C: "OO",201,200
 }
 "#;
-        let decoded = parse_mesh_from_bytes("panel.fbx", ascii).expect("fbx with transform & material");
+        let decoded =
+            parse_mesh_from_bytes("panel.fbx", ascii).expect("fbx with transform & material");
         let positions = match decoded.mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
             Some(bevy::mesh::VertexAttributeValues::Float32x3(v)) => v,
             other => panic!("expected Float32x3 positions, got {other:?}"),

@@ -1076,12 +1076,12 @@ mod tests {
         registry::NodeVisualRegistry,
         scene3d::{NodeSpawnContext, NodeSpawnOutcome},
     };
+    use bevy::platform::collections::HashMap;
     use bevy::{camera::visibility::RenderLayers, prelude::*};
     use digitaltwin_scene::{
         TwinFaceCameraMode, TwinNodeKind, TwinNodePayload, TwinPrimitiveShape, TwinPropValue,
         TwinSceneDocument, TwinSceneNode,
     };
-    use bevy::platform::collections::HashMap;
 
     #[test]
     fn spawn_node_handles_all_five_m31_kinds_and_enforces_e5_leaf_only() {
@@ -1908,7 +1908,6 @@ mod tests {
     #[test]
     fn state_transform_tween_interpolates_and_updates_rotated_child_world_bounds() {
         use crate::registry::NodeTransformTarget;
-        use bevy::platform::collections::HashMap;
         use std::time::Duration;
 
         let mut app = App::new();

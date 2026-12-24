@@ -442,13 +442,19 @@ impl fmt::Display for RealtimeWireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TruncatedHeader { actual } => {
-                write!(f, "truncated DTRT header: expected {DTRT_HEADER_LEN} bytes, got {actual}")
+                write!(
+                    f,
+                    "truncated DTRT header: expected {DTRT_HEADER_LEN} bytes, got {actual}"
+                )
             }
             Self::UnsupportedVersion(v) => write!(f, "unsupported DTRT version: {v}"),
             Self::UnknownFlags(flags) => write!(f, "unknown DTRT flags: 0x{flags:02x}"),
             Self::UnknownLane(lane) => write!(f, "unknown DTRT lane: {lane}"),
             Self::PayloadLengthMismatch { expected, actual } => {
-                write!(f, "DTRT payload length mismatch: expected {expected} bytes, got {actual}")
+                write!(
+                    f,
+                    "DTRT payload length mismatch: expected {expected} bytes, got {actual}"
+                )
             }
             Self::PayloadTooLarge { size, max } => {
                 write!(f, "DTRT payload size {size} exceeds limit {max}")
@@ -458,7 +464,10 @@ impl fmt::Display for RealtimeWireError {
             Self::WrongIdentifier => f.write_str("expected a DTDF FlatBuffers payload"),
             Self::InvalidFlatbuffer(err) => write!(f, "invalid DTDF FlatBuffer: {err}"),
             Self::UnexpectedKind { expected, actual } => {
-                write!(f, "unexpected DTDF kind: expected {expected:?}, got {actual:?}")
+                write!(
+                    f,
+                    "unexpected DTDF kind: expected {expected:?}, got {actual:?}"
+                )
             }
         }
     }
@@ -564,21 +573,19 @@ pub fn encode_dtrt_frame(
         });
     }
     let clean_flags = flags & DTRT_KNOWN_FLAGS & !DTRT_FLAG_LZ4;
-    let compressed_opt = if allow_lz4
-        && lane != DtrtLane::Telemetry3d
-        && dtdf_payload.len() >= LZ4_MIN_BYTES
-    {
-        let compressed = lz4_flex::block::compress_prepend_size(dtdf_payload);
-        let lhs = compressed.len().saturating_mul(LZ4_SAVINGS_DENOMINATOR);
-        let rhs = dtdf_payload.len().saturating_mul(LZ4_SAVINGS_NUMERATOR);
-        if lhs < rhs && compressed.len() <= MAX_RAW_FRAME_BYTES {
-            Some(compressed)
+    let compressed_opt =
+        if allow_lz4 && lane != DtrtLane::Telemetry3d && dtdf_payload.len() >= LZ4_MIN_BYTES {
+            let compressed = lz4_flex::block::compress_prepend_size(dtdf_payload);
+            let lhs = compressed.len().saturating_mul(LZ4_SAVINGS_DENOMINATOR);
+            let rhs = dtdf_payload.len().saturating_mul(LZ4_SAVINGS_NUMERATOR);
+            if lhs < rhs && compressed.len() <= MAX_RAW_FRAME_BYTES {
+                Some(compressed)
+            } else {
+                None
+            }
         } else {
             None
-        }
-    } else {
-        None
-    };
+        };
 
     let (body, final_flags): (&[u8], u8) = match compressed_opt.as_deref() {
         Some(compressed) => (compressed, clean_flags | DTRT_FLAG_LZ4),
@@ -667,12 +674,13 @@ pub fn decode_dtrt_stream_prefix(
             size: usize::MAX,
             max: MAX_RAW_FRAME_BYTES,
         })?;
-    let total = DTRT_HEADER_LEN
-        .checked_add(payload_len)
-        .ok_or(RealtimeWireError::PayloadTooLarge {
-            size: usize::MAX,
-            max: MAX_RAW_FRAME_BYTES,
-        })?;
+    let total =
+        DTRT_HEADER_LEN
+            .checked_add(payload_len)
+            .ok_or(RealtimeWireError::PayloadTooLarge {
+                size: usize::MAX,
+                max: MAX_RAW_FRAME_BYTES,
+            })?;
     if buf.len() < total {
         return Ok(None);
     }
@@ -811,9 +819,13 @@ pub fn encode_twin_telemetry_frame(
             metrics: metrics_vec,
         },
     );
-    finish_envelope(&mut fbb, df_wire::DataFeedKind::TwinTelemetryFrame, |args| {
-        args.twin_telemetry = Some(frame);
-    })
+    finish_envelope(
+        &mut fbb,
+        df_wire::DataFeedKind::TwinTelemetryFrame,
+        |args| {
+            args.twin_telemetry = Some(frame);
+        },
+    )
 }
 
 /// Splits a `TwinTelemetryFrame` into one or more DTRT-framed, uncompressed, drop-eligible
@@ -838,25 +850,24 @@ pub fn split_twin_telemetry_for_mtu(
     if poses.is_empty() && metrics.is_empty() {
         return Ok(Vec::new());
     }
-    let encode_chunk = |seq_low: FrameSeq16,
-                        pose_chunk: &[TwinPoseInput],
-                        metric_chunk: &[TwinMetricInput]| {
-        let dtdf = encode_twin_telemetry_frame(
-            source_id,
-            sequence.as_u64(),
-            timestamp_ms,
-            dict_generation,
-            pose_chunk,
-            metric_chunk,
-        );
-        encode_dtrt_frame(
-            DtrtLane::Telemetry3d,
-            seq_low.as_u16(),
-            DTRT_FLAG_DROP_ELIGIBLE,
-            &dtdf,
-            false,
-        )
-    };
+    let encode_chunk =
+        |seq_low: FrameSeq16, pose_chunk: &[TwinPoseInput], metric_chunk: &[TwinMetricInput]| {
+            let dtdf = encode_twin_telemetry_frame(
+                source_id,
+                sequence.as_u64(),
+                timestamp_ms,
+                dict_generation,
+                pose_chunk,
+                metric_chunk,
+            );
+            encode_dtrt_frame(
+                DtrtLane::Telemetry3d,
+                seq_low.as_u16(),
+                DTRT_FLAG_DROP_ELIGIBLE,
+                &dtdf,
+                false,
+            )
+        };
 
     let mut out = Vec::new();
     let mut seq_low = first_seq_low16;
@@ -1067,9 +1078,13 @@ pub fn encode_columnar_table_frame(input: &ColumnarTableInput<'_>) -> Vec<u8> {
             columns: cols_vec,
         },
     );
-    finish_envelope(&mut fbb, df_wire::DataFeedKind::ColumnarTableFrame, |args| {
-        args.columnar_table = Some(frame);
-    })
+    finish_envelope(
+        &mut fbb,
+        df_wire::DataFeedKind::ColumnarTableFrame,
+        |args| {
+            args.columnar_table = Some(frame);
+        },
+    )
 }
 
 /// Owned entry for building a [`df_wire::SymbolDictionaryFrame`].
@@ -1238,10 +1253,7 @@ pub fn encode_realtime_subscribe(
 
 /// Encodes a `RealtimeUnsubscribe` envelope.
 #[must_use]
-pub fn encode_realtime_unsubscribe(
-    source_ids: &[String],
-    remote_room_id: Option<&str>,
-) -> Vec<u8> {
+pub fn encode_realtime_unsubscribe(source_ids: &[String], remote_room_id: Option<&str>) -> Vec<u8> {
     let mut fbb = FlatBufferBuilder::with_capacity(96);
     let sources_vec = (!source_ids.is_empty()).then(|| {
         let offs: Vec<_> = source_ids.iter().map(|s| fbb.create_string(s)).collect();
@@ -1419,7 +1431,11 @@ pub fn encode_realtime_error(message: &str) -> Vec<u8> {
 fn encode_param_pairs<'a>(
     fbb: &mut FlatBufferBuilder<'a>,
     params: &[(String, String)],
-) -> Option<flatbuffers::WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<df_wire::RealtimeParamPair<'a>>>>> {
+) -> Option<
+    flatbuffers::WIPOffset<
+        flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<df_wire::RealtimeParamPair<'a>>>,
+    >,
+> {
     (!params.is_empty()).then(|| {
         let offs: Vec<_> = params
             .iter()
@@ -1487,8 +1503,14 @@ mod tests {
             }],
             &[],
         );
-        let framed = encode_dtrt_frame(DtrtLane::Telemetry3d, 1, DTRT_FLAG_DROP_ELIGIBLE, &dtdf, false)
-            .expect("frame");
+        let framed = encode_dtrt_frame(
+            DtrtLane::Telemetry3d,
+            1,
+            DTRT_FLAG_DROP_ELIGIBLE,
+            &dtdf,
+            false,
+        )
+        .expect("frame");
         let mut padded = vec![0xaa_u8];
         padded.extend_from_slice(&framed);
         let (_hdr, aligned) = decode_dtrt_frame_aligned(&padded[1..]).expect("aligned decode");
@@ -1530,11 +1552,18 @@ mod tests {
         let mut total_poses = 0usize;
         let mut total_metrics = 0usize;
         for (idx, chunk) in chunks.iter().enumerate() {
-            assert!(chunk.len() <= 1200, "chunk {idx} exceeded MTU: {}", chunk.len());
+            assert!(
+                chunk.len() <= 1200,
+                "chunk {idx} exceeded MTU: {}",
+                chunk.len()
+            );
             let (hdr, body) = decode_dtrt_frame(chunk).expect("chunk frame");
             assert_eq!(hdr.lane, DtrtLane::Telemetry3d);
             assert!(hdr.is_drop_eligible());
-            assert_eq!(hdr.seq_low16, 10_u16.wrapping_add(u16::try_from(idx).expect("idx")));
+            assert_eq!(
+                hdr.seq_low16,
+                10_u16.wrapping_add(u16::try_from(idx).expect("idx"))
+            );
             let env = verify_dtdf_envelope(&body).expect("chunk dtdf");
             let tel = env.twin_telemetry().expect("tel");
             total_poses += tel.poses().map_or(0, |v| v.len());
@@ -1562,7 +1591,10 @@ mod tests {
     #[test]
     fn twin_struct_sizes_match_schema_contract() {
         assert_eq!(size_of::<df_wire::TwinPoseSample>(), TWIN_POSE_SAMPLE_BYTES);
-        assert_eq!(size_of::<df_wire::TwinMetricSample>(), TWIN_METRIC_SAMPLE_BYTES);
+        assert_eq!(
+            size_of::<df_wire::TwinMetricSample>(),
+            TWIN_METRIC_SAMPLE_BYTES
+        );
     }
 
     #[test]
@@ -1575,7 +1607,10 @@ mod tests {
         };
         let raw = header.encode();
         assert_eq!(raw.len(), DTRT_HEADER_LEN);
-        assert_eq!(raw[0], DTRT_VERSION | DTRT_FLAG_DELTA | DTRT_FLAG_DROP_ELIGIBLE);
+        assert_eq!(
+            raw[0],
+            DTRT_VERSION | DTRT_FLAG_DELTA | DTRT_FLAG_DROP_ELIGIBLE
+        );
         assert_eq!(raw[1], 2);
         let decoded = DtrtHeader::decode(&raw).expect("valid header");
         assert_eq!(decoded, header);
@@ -1627,18 +1662,12 @@ mod tests {
     fn fnv1a_hashes_are_deterministic_and_utf8_safe() {
         assert_eq!(intern_hash64(""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(intern_hash64("hello"), 0xa430_d846_80aa_bd0b);
-        assert_eq!(
-            intern_node_hash64("", "pump_01"),
-            intern_hash64("pump_01")
-        );
+        assert_eq!(intern_node_hash64("", "pump_01"), intern_hash64("pump_01"));
         assert_eq!(
             intern_node_hash64("slotA", "pump_01"),
             intern_hash64("slotA::pump_01")
         );
-        assert_eq!(
-            intern_hash64("温度传感器"),
-            intern_hash64("温度传感器")
-        );
+        assert_eq!(intern_hash64("温度传感器"), intern_hash64("温度传感器"));
     }
 
     #[test]
@@ -1675,7 +1704,10 @@ mod tests {
         let (hdr, body) = decode_dtrt_frame(&framed).expect("decode telemetry");
         assert!(!hdr.is_lz4(), "telemetry frames must never use LZ4");
         assert!(hdr.is_drop_eligible());
-        assert!(matches!(body, Cow::Borrowed(_)), "uncompressed frame must be zero-copy");
+        assert!(
+            matches!(body, Cow::Borrowed(_)),
+            "uncompressed frame must be zero-copy"
+        );
         assert_eq!(body.as_ptr().align_offset(align_of::<f64>()), 0);
         let env = verify_dtdf_envelope(&body).expect("verify telemetry");
         assert_eq!(env.kind(), df_wire::DataFeedKind::TwinTelemetryFrame);
@@ -1717,12 +1749,22 @@ mod tests {
         assert_eq!(lbody.as_ref(), large_dtdf.as_slice());
 
         // Stream prefix handles partial header, partial body, and back-to-back frames.
-        assert!(decode_dtrt_stream_prefix(&lz4_framed[..4]).expect("partial hdr").is_none());
-        assert!(decode_dtrt_stream_prefix(&lz4_framed[..12]).expect("partial body").is_none());
+        assert!(
+            decode_dtrt_stream_prefix(&lz4_framed[..4])
+                .expect("partial hdr")
+                .is_none()
+        );
+        assert!(
+            decode_dtrt_stream_prefix(&lz4_framed[..12])
+                .expect("partial body")
+                .is_none()
+        );
         let mut stream = Vec::new();
         stream.extend_from_slice(&framed);
         stream.extend_from_slice(&lz4_framed);
-        let f1 = decode_dtrt_stream_prefix(&stream).expect("frame 1").expect("some");
+        let f1 = decode_dtrt_stream_prefix(&stream)
+            .expect("frame 1")
+            .expect("some");
         assert_eq!(f1.header.lane, DtrtLane::Telemetry3d);
         let f2 = decode_dtrt_stream_prefix(&stream[f1.consumed..])
             .expect("frame 2")
@@ -1860,20 +1902,17 @@ mod tests {
         assert_eq!(tbl.primary_key_col(), Some("label"));
         let wire_cols = tbl.columns().expect("columns");
         assert_eq!(wire_cols.len(), 6);
-        assert_eq!(wire_cols.get(0).encoding(), df_wire::ColumnEncodingKind::Null);
+        assert_eq!(
+            wire_cols.get(0).encoding(),
+            df_wire::ColumnEncodingKind::Null
+        );
         let temp_nulls = wire_cols.get(1).null_bitmap().expect("null bitmap");
         assert!(!is_null_bit_set(temp_nulls.bytes(), 0));
         assert!(is_null_bit_set(temp_nulls.bytes(), 1));
         assert_eq!(wire_cols.get(2).i64_values().expect("i64").get(2), -3);
         assert!(wire_cols.get(3).bool_values().expect("bool").get(0));
-        assert_eq!(
-            wire_cols.get(4).utf8_offsets().expect("offsets").get(3),
-            5
-        );
-        assert_eq!(
-            wire_cols.get(5).dict_strings().expect("dict").get(1),
-            "OFF"
-        );
+        assert_eq!(wire_cols.get(4).utf8_offsets().expect("offsets").get(3), 5);
+        assert_eq!(wire_cols.get(5).dict_strings().expect("dict").get(1), "OFF");
     }
 
     #[test]
@@ -1898,10 +1937,7 @@ mod tests {
 
         let notice = encode_publication_sync_notice("factory", "rev-2", Some("\"h\""), 1, 2000);
         let n_env = verify_dtdf_envelope(&notice).expect("notice");
-        assert_eq!(
-            n_env.publication_sync().expect("n").new_revision(),
-            "rev-2"
-        );
+        assert_eq!(n_env.publication_sync().expect("n").new_revision(), "rev-2");
 
         let room = encode_remote_room_frame("room-9", "controller", 3000, r#"{"cmd":"next"}"#);
         let r_env = verify_dtdf_envelope(&room).expect("room");
@@ -1942,7 +1978,9 @@ mod tests {
                 null_bitmap: None,
                 values: ColumnarColumnValues::DictUtf8 {
                     dictionary: vec!["OK".to_owned(), "WARN".to_owned()],
-                    indices: (0..count).map(|i| u32::try_from(i % 2).expect("idx")).collect(),
+                    indices: (0..count)
+                        .map(|i| u32::try_from(i % 2).expect("idx"))
+                        .collect(),
                 },
             },
         ];
@@ -1962,7 +2000,10 @@ mod tests {
         let framed =
             encode_dtrt_frame(DtrtLane::TableData, 77, 0, &raw, true).expect("encode golden lz4");
         let (hdr, body) = decode_dtrt_frame(&framed).expect("decode golden lz4");
-        assert!(hdr.is_lz4(), "golden fixture must actually use LZ4 compression");
+        assert!(
+            hdr.is_lz4(),
+            "golden fixture must actually use LZ4 compression"
+        );
         assert_eq!(body.as_ref(), raw.as_slice());
         if std::env::var("PRINT_GOLDEN_LZ4").is_ok() {
             let hex: String = framed.iter().map(|b| format!("{b:02x}")).collect();

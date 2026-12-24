@@ -1,13 +1,11 @@
 //! Pure-Rust geometry, instancing, and texture optimization passes for model import.
 
-use std::{
-    collections::{HashMap, HashSet},
-    io::Cursor,
-};
+use std::io::Cursor;
 
 use image::{
     DynamicImage, GenericImageView, ImageFormat, codecs::jpeg::JpegEncoder, imageops::FilterType,
 };
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 use crate::types::{
     ImportOptions, ImportStats, ManifestInstanceGroup, ManifestMaterial, ManifestNode,
@@ -140,7 +138,8 @@ fn weld_primitive_vertices(prim: &mut RawPrimitive, epsilon: f32) {
     let has_uvs = prim.uvs.len() == prim.positions.len();
     let has_colors = prim.colors.len() == prim.positions.len();
 
-    let mut map: HashMap<QuantizedVertexKey, u32> = HashMap::with_capacity(prim.positions.len());
+    let mut map: FxHashMap<QuantizedVertexKey, u32> =
+        FxHashMap::with_capacity_and_hasher(prim.positions.len(), FxBuildHasher);
     let mut new_pos = Vec::with_capacity(prim.positions.len());
     let mut new_norm = if has_normals {
         Vec::with_capacity(prim.positions.len())
@@ -515,8 +514,10 @@ fn deduplicate_shared_meshes(scene: &mut RawScene) {
     }
 
     // Pass 1: group by centered geometry hash for recenter-safe meshes, or raw hash otherwise.
-    let mut raw_hash_to_new: HashMap<u64, usize> = HashMap::with_capacity(scene.meshes.len());
-    let mut centered_hash_to_new: HashMap<u64, usize> = HashMap::with_capacity(scene.meshes.len());
+    let mut raw_hash_to_new: FxHashMap<u64, usize> =
+        FxHashMap::with_capacity_and_hasher(scene.meshes.len(), FxBuildHasher);
+    let mut centered_hash_to_new: FxHashMap<u64, usize> =
+        FxHashMap::with_capacity_and_hasher(scene.meshes.len(), FxBuildHasher);
     let mut old_to_new: Vec<usize> = Vec::with_capacity(scene.meshes.len());
     // Per original mesh index: local translation offset to bake into referencing nodes when mapped.
     let mut old_mesh_node_shift: Vec<[f32; 3]> = vec![[0.0, 0.0, 0.0]; scene.meshes.len()];
@@ -709,7 +710,8 @@ fn cluster_primitive_at_cell_size(
     let has_uvs = prim.uvs.len() == vert_count;
     let has_colors = prim.colors.len() == vert_count;
 
-    let mut cell_to_id: HashMap<[i32; 3], u32> = HashMap::with_capacity(vert_count / 2 + 8);
+    let mut cell_to_id: FxHashMap<[i32; 3], u32> =
+        FxHashMap::with_capacity_and_hasher(vert_count / 2 + 8, FxBuildHasher);
     let mut clusters: Vec<CellCluster> = Vec::with_capacity(vert_count / 2 + 8);
     let mut vert_to_cluster = vec![0_u32; vert_count];
 
@@ -1201,14 +1203,14 @@ pub fn build_scene_manifest(
     original_bytes: u64,
     optimized_bytes: u64,
 ) -> ModelManifest {
-    let mut mesh_users: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut mesh_users: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
     for (idx, node) in scene.nodes.iter().enumerate() {
         if let Some(mi) = node.mesh_index {
             mesh_users.entry(mi).or_default().push(idx);
         }
     }
 
-    let instanced_mesh_set: HashSet<usize> = mesh_users
+    let instanced_mesh_set: FxHashSet<usize> = mesh_users
         .iter()
         .filter(|(_, users)| users.len() >= 2)
         .map(|(&mi, _)| mi)
@@ -1238,7 +1240,7 @@ pub fn build_scene_manifest(
     let mut world_max = [f32::NEG_INFINITY; 3];
     let mut has_bounds = false;
     let mut draw_calls = 0_u32;
-    let mut counted_instanced_meshes: HashSet<usize> = HashSet::new();
+    let mut counted_instanced_meshes: FxHashSet<usize> = FxHashSet::default();
 
     let mut manifest_nodes = Vec::with_capacity(scene.nodes.len());
     for (idx, node) in scene.nodes.iter().enumerate() {

@@ -17,8 +17,8 @@ use egui::{
 use crate::{
     config::{MapTheme, ProjectionMode},
     paint_gis::{
-        MIN_BORDER_STEP_PX, closed_ring_path_safe, screen_bbox_intersects,
-        simplify_projected_ring, try_place_label,
+        MIN_BORDER_STEP_PX, closed_ring_path_safe, screen_bbox_intersects, simplify_projected_ring,
+        try_place_label,
     },
     proj::{Camera2d, GeoBounds, project_norm, snap_to_physical_px, y_scale_for},
     theme::ThemePalette,
@@ -291,23 +291,35 @@ pub fn paint_basemap_vectors(
 ) {
     let is_dark = theme.is_dark();
     let water_col = match theme {
-        MapTheme::BlackGold => Color32::from_rgba_unmultiplied(120, 96, 48, if tiles_drawn { 82 } else { 155 }),
+        MapTheme::BlackGold => {
+            Color32::from_rgba_unmultiplied(120, 96, 48, if tiles_drawn { 82 } else { 155 })
+        }
         MapTheme::BlueBlack | MapTheme::DarkBlue => {
             Color32::from_rgba_unmultiplied(56, 189, 248, if tiles_drawn { 72 } else { 145 })
         }
-        MapTheme::Satellite => Color32::from_rgba_unmultiplied(125, 211, 252, if tiles_drawn { 64 } else { 120 }),
-        MapTheme::GrassGreen => Color32::from_rgba_unmultiplied(34, 139, 148, if tiles_drawn { 85 } else { 150 }),
+        MapTheme::Satellite => {
+            Color32::from_rgba_unmultiplied(125, 211, 252, if tiles_drawn { 64 } else { 120 })
+        }
+        MapTheme::GrassGreen => {
+            Color32::from_rgba_unmultiplied(34, 139, 148, if tiles_drawn { 85 } else { 150 })
+        }
         MapTheme::LightBlue | MapTheme::Basic => {
             Color32::from_rgba_unmultiplied(59, 130, 246, if tiles_drawn { 80 } else { 145 })
         }
     };
     let road_col = match theme {
-        MapTheme::BlackGold => Color32::from_rgba_unmultiplied(234, 179, 8, if tiles_drawn { 112 } else { 170 }),
+        MapTheme::BlackGold => {
+            Color32::from_rgba_unmultiplied(234, 179, 8, if tiles_drawn { 112 } else { 170 })
+        }
         MapTheme::BlueBlack | MapTheme::DarkBlue => {
             Color32::from_rgba_unmultiplied(103, 212, 255, if tiles_drawn { 88 } else { 145 })
         }
-        MapTheme::Satellite => Color32::from_rgba_unmultiplied(253, 224, 71, if tiles_drawn { 92 } else { 140 }),
-        MapTheme::GrassGreen => Color32::from_rgba_unmultiplied(21, 128, 61, if tiles_drawn { 95 } else { 145 }),
+        MapTheme::Satellite => {
+            Color32::from_rgba_unmultiplied(253, 224, 71, if tiles_drawn { 92 } else { 140 })
+        }
+        MapTheme::GrassGreen => {
+            Color32::from_rgba_unmultiplied(21, 128, 61, if tiles_drawn { 95 } else { 145 })
+        }
         MapTheme::LightBlue | MapTheme::Basic => {
             Color32::from_rgba_unmultiplied(100, 116, 139, if tiles_drawn { 105 } else { 150 })
         }
@@ -433,12 +445,7 @@ pub fn paint_galley_with_halo(
         snap_to_physical_px(center.y - size.y * 0.5, ppp),
     );
     let r = (halo_radius_px.max(0.5) * ppp).round().max(1.0) / ppp;
-    let offsets = [
-        vec2(-r, 0.0),
-        vec2(r, 0.0),
-        vec2(0.0, -r),
-        vec2(0.0, r),
-    ];
+    let offsets = [vec2(-r, 0.0), vec2(r, 0.0), vec2(0.0, -r), vec2(0.0, r)];
     let halo_col = halo.gamma_multiply(0.86);
     for off in offsets {
         painter.add(Shape::Text(

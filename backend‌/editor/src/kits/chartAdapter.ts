@@ -2,7 +2,7 @@
 
 import type { ChartState } from "@/charts/wire"
 import { resolveBarTexture } from "@/vendor/data-wind/data/bubbleBars"
-import { chartPaddingOrder } from "@/vendor/data-wind/data/chartCatalog"
+import { chartPaddingOrder } from "@/vendor/data-wind/data/chartLayoutMeta"
 import { boxPlotRows, chartDate, ganttTicks } from "@/vendor/data-wind/data/chartDataTransforms"
 import { filterConditionRows, type KitConditionContext } from "@/vendor/data-wind/data/dataConditions"
 import { applyUniversalRowFilter, type DataFilterConfig, type Row as EngineRow } from "@/lib/dataEngine"

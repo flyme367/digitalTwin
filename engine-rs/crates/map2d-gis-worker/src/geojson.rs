@@ -1,7 +1,7 @@
 //! Pure-Rust Bevy-free & egui-free GeoJSON parser, dual projection precomputation,
 //! `earcutr` polygon triangulation, outer-edge classification, and shared-border dissolution.
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -295,7 +295,7 @@ fn classify_outer_edges(features: &mut [RawGeoFeature]) {
     if features.len() <= 1 {
         return;
     }
-    let mut counts: HashMap<QuantizedEdgeKey, u32> = HashMap::new();
+    let mut counts: FxHashMap<QuantizedEdgeKey, u32> = FxHashMap::default();
     for feat in features.iter() {
         if feat.adcode.as_deref() == Some("100000_JD") {
             continue;
@@ -378,8 +378,8 @@ fn compute_dissolved_outer_rings(features: &[RawGeoFeature]) -> Vec<Vec<[f64; 2]
         return Vec::new();
     }
 
-    let mut dir_counts: HashMap<(QuantizedVertex, QuantizedVertex), u32> = HashMap::new();
-    let mut coord_map: HashMap<QuantizedVertex, [f64; 2]> = HashMap::new();
+    let mut dir_counts: FxHashMap<(QuantizedVertex, QuantizedVertex), u32> = FxHashMap::default();
+    let mut coord_map: FxHashMap<QuantizedVertex, [f64; 2]> = FxHashMap::default();
 
     for feat in &valid_feats {
         for poly in &feat.polygons {
@@ -415,7 +415,7 @@ fn compute_dissolved_outer_rings(features: &[RawGeoFeature]) -> Vec<Vec<[f64; 2]
         }
     }
 
-    let mut adj: HashMap<QuantizedVertex, Vec<QuantizedVertex>> = HashMap::new();
+    let mut adj: FxHashMap<QuantizedVertex, Vec<QuantizedVertex>> = FxHashMap::default();
     let mut active_starts: Vec<QuantizedVertex> = Vec::new();
     for ((qa, qb), count) in dir_counts {
         if count == 0 {
@@ -442,7 +442,7 @@ fn compute_dissolved_outer_rings(features: &[RawGeoFeature]) -> Vec<Vec<[f64; 2]
         };
 
         let mut path: Vec<QuantizedVertex> = vec![start, first_next];
-        let mut pos_in_path: HashMap<QuantizedVertex, usize> = HashMap::new();
+        let mut pos_in_path: FxHashMap<QuantizedVertex, usize> = FxHashMap::default();
         pos_in_path.insert(start, 0);
         pos_in_path.insert(first_next, 1);
 
@@ -515,7 +515,7 @@ fn compute_dissolved_outer_rings(features: &[RawGeoFeature]) -> Vec<Vec<[f64; 2]
     }
 
     candidate_loops.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let mut used_vertices: HashSet<QuantizedVertex> = HashSet::new();
+    let mut used_vertices: FxHashSet<QuantizedVertex> = FxHashSet::default();
     let mut kept: Vec<Vec<[f64; 2]>> = Vec::with_capacity(candidate_loops.len());
     let mut kept_bboxes: Vec<RawGeoBounds> = Vec::with_capacity(candidate_loops.len());
 

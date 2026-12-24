@@ -377,19 +377,19 @@ export type Twin3DPreset = ComponentPreset & {
   tags?: string[]
 }
 
-export function isWhaleTwinPreset(presetId?: string): boolean {
-  return Boolean(presetId && (presetId === "3d-whaletwin" || presetId.startsWith("3d-whaletwin-")))
-}
-
-export function isWhaleTwinLayer(
-  layer?: (Pick<Cuboid, "presetId" | "twinScene"> & { kit?: { widgetType?: string } }) | null,
-): boolean {
-  if (!layer) return false
-  return (
-    Boolean(layer.twinScene) ||
-    isWhaleTwinPreset(layer.presetId) ||
-    layer.kit?.widgetType === "widget.3d.city-builder"
-  )
+import {
+  colorHex,
+  DEFAULT_BOARD_SETTINGS,
+  DEFAULT_EDITOR_STATES,
+  isWhaleTwinLayer,
+  isWhaleTwinPreset,
+} from "@/lib/boardRuntimeDefaults"
+export {
+  colorHex,
+  DEFAULT_BOARD_SETTINGS,
+  DEFAULT_EDITOR_STATES,
+  isWhaleTwinLayer,
+  isWhaleTwinPreset,
 }
 
 export type BoardDisplayMode = "contain" | "cover" | "responsive" | "original" | "stretch"
@@ -441,35 +441,6 @@ export type BoardSettings = {
   boardStateOverrides?: Record<string, Partial<BoardSettings>>
 }
 
-export const DEFAULT_BOARD_SETTINGS: BoardSettings = {
-  widthPx: 1920,
-  heightPx: 1080,
-  displayMode: "stretch",
-  layoutMode: "static",
-  fluidDirection: "vertical",
-  fluidGapMode: "fixed",
-  fluidGapPx: 10,
-  fluidAlignX: "left",
-  fluidAlignY: "top",
-  fluidPadding: [2, 2, 2, 2],
-  fillColor: "#000000",
-  carouselEnabled: false,
-  carouselAnimation: "none",
-  carouselDurationSec: 1,
-  carouselIntervalSec: 3,
-  backgroundEnabled: true,
-  backgroundMediaName: "",
-  backgroundMediaUrl: "",
-  backgroundFillMode: "tile",
-  backgroundBlurPx: 0,
-  backgroundAudioName: "",
-  backgroundAudioVolume: 80,
-  coverEnabled: false,
-  coverDataUrl: "",
-  guidesVisible: true,
-  guidesLocked: false,
-}
-
 export type EditableScene = Omit<Scene, "cuboids"> & {
   cuboids: EditableLayer[]
 }
@@ -490,10 +461,6 @@ export type EditorStateItem = {
   name: string
   builtin?: boolean
 }
-
-export const DEFAULT_EDITOR_STATES: EditorStateItem[] = [
-  { id: "default", name: "默认状态", builtin: true },
-]
 
 export type InteractionExecutionOrder = "parallel" | "sequential"
 export type InteractionTextField = "content" | "title" | "subtitle" | "value" | "unit" | "trend"
@@ -2160,16 +2127,6 @@ export type DebugLogEntry = {
   channel: "dev" | "system"
   level: "info" | "warn" | "error"
   message: string
-}
-
-export function colorHex(color: Vector): string {
-  const channels = color.map((value) => {
-    const clamped = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
-    return Math.round(clamped * 255)
-      .toString(16)
-      .padStart(2, "0")
-  })
-  return `#${channels.join("")}`
 }
 
 export function hexToRgb(hex: string): Vector {

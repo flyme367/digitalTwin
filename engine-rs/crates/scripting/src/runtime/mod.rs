@@ -92,6 +92,16 @@ impl ScriptSender {
     pub fn try_send(&self, input: ScriptInput) -> Result<(), ScriptBridgeError> {
         self.inner.try_send(input)
     }
+
+    /// Attempts to encode and push a borrowed input message without consuming owned buffers.
+    ///
+    /// # Errors
+    /// Returns [`ScriptBridgeError::ChannelFull`] when backpressure is saturated or
+    /// [`ScriptBridgeError::Disconnected`] when the background runtime has exited.
+    #[cfg(target_arch = "wasm32")]
+    pub fn try_send_ref(&self, input: &ScriptInput) -> Result<(), ScriptBridgeError> {
+        self.inner.try_send_ref(input)
+    }
 }
 
 /// Platform-independent non-blocking receiver draining [`ScriptCommand`] items on the render thread.
@@ -239,6 +249,15 @@ impl ScriptRuntimeHandle {
     /// Returns [`ScriptBridgeError`] when full or disconnected.
     pub fn try_send(&self, input: ScriptInput) -> Result<(), ScriptBridgeError> {
         self.sender.try_send(input)
+    }
+
+    /// Attempts to encode and enqueue a borrowed [`ScriptInput`] without consuming owned buffers.
+    ///
+    /// # Errors
+    /// Returns [`ScriptBridgeError`] when full or disconnected.
+    #[cfg(target_arch = "wasm32")]
+    pub fn try_send_ref(&self, input: &ScriptInput) -> Result<(), ScriptBridgeError> {
+        self.sender.try_send_ref(input)
     }
 
     /// Attempts to dequeue a single [`ScriptCommand`] without blocking.

@@ -5,11 +5,7 @@
 //! `(slug, revision)`) and constructs SSRF-checked `CollectorFetcher` actors for `api` and DB
 //! connectors (`mysql`, `postgresql`, `sqlserver`, `mongodb`, `influxdb`, `sqlite`).
 
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::body::Bytes;
 use base64::Engine;
@@ -41,6 +37,7 @@ use crate::{
     },
     data_webhook, publications,
     realtime::{
+        StrPairKey,
         collector::{
             CollectorEmitContext, CollectorFetchFuture, CollectorFetcher, CollectorSource,
             CollectorStreamFuture, CollectorStreamRunner,
@@ -67,17 +64,20 @@ impl VaultSourceCache {
     pub(crate) fn get(&self, slug: &str, revision: &str) -> Option<Arc<Vec<Value>>> {
         self.entries
             .read()
-            .get(&(slug.to_owned(), revision.to_owned()))
+            .get(&(slug, revision) as &dyn StrPairKey)
             .cloned()
     }
 
     pub(crate) fn insert(&self, slug: &str, revision: &str, sources: Arc<Vec<Value>>) {
         let mut guard = self.entries.write();
-        if guard.len() >= MAX_VAULT_CACHE_ENTRIES {
-            // Simple bounded eviction: drop stale revision entries first or clear one key.
-            if let Some(evict_key) = guard.keys().next().cloned() {
-                guard.remove(&evict_key);
-            }
+        if let Some(existing) = guard.get_mut(&(slug, revision) as &dyn StrPairKey) {
+            *existing = sources;
+            return;
+        }
+        if guard.len() >= MAX_VAULT_CACHE_ENTRIES
+            && let Some(evict_key) = guard.keys().next().cloned()
+        {
+            guard.remove(&evict_key);
         }
         guard.insert((slug.to_owned(), revision.to_owned()), sources);
     }
@@ -280,7 +280,9 @@ pub(crate) async fn resolve_vault_webhook_channel(
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase();
-    let bare_type = source_type.strip_prefix("connectors_").unwrap_or(&source_type);
+    let bare_type = source_type
+        .strip_prefix("connectors_")
+        .unwrap_or(&source_type);
     if bare_type != "webhook" {
         return VaultWebhookResolution::NotWebhook;
     }
@@ -394,7 +396,10 @@ pub(crate) async fn resolve_vault_collector_source(
         });
     }
 
-    if matches!(bare_type.as_str(), "api" | "apiv2" | "http" | "rest" | "geojson") {
+    if matches!(
+        bare_type.as_str(),
+        "api" | "apiv2" | "http" | "rest" | "geojson"
+    ) {
         let spec = build_api_spec(source, &params_map)?;
         let fetcher: Arc<dyn CollectorFetcher> = Arc::new(ApiCollectorFetcher {
             cfg: state.data_proxy.clone(),
@@ -670,10 +675,7 @@ fn build_db_query_params(
     params: HashMap<String, String>,
 ) -> Option<DbQueryParams> {
     let obj = source.as_object()?;
-    let cfg = obj
-        .get("config")
-        .and_then(Value::as_object)
-        .unwrap_or(obj);
+    let cfg = obj.get("config").and_then(Value::as_object).unwrap_or(obj);
 
     let sqlite_bytes = cfg
         .get("sqliteBytes")
@@ -689,7 +691,11 @@ fn build_db_query_params(
             if b64.is_empty() {
                 let b64_top = str_field(obj, &["sqliteBase64"]);
                 (!b64_top.is_empty())
-                    .then(|| base64::engine::general_purpose::STANDARD.decode(b64_top).ok())
+                    .then(|| {
+                        base64::engine::general_purpose::STANDARD
+                            .decode(b64_top)
+                            .ok()
+                    })
                     .flatten()
             } else {
                 base64::engine::general_purpose::STANDARD.decode(b64).ok()
@@ -861,10 +867,7 @@ struct ApiCollectorSpec {
     params: HashMap<String, String>,
 }
 
-fn build_merged_vars(
-    source: &Value,
-    params: &HashMap<String, String>,
-) -> HashMap<String, String> {
+fn build_merged_vars(source: &Value, params: &HashMap<String, String>) -> HashMap<String, String> {
     let mut vars = params.clone();
     if let Some(obj) = source.as_object() {
         let cfg = obj.get("config").and_then(Value::as_object);
@@ -885,7 +888,9 @@ fn interpolate_json_value_with_pools(
     params: &HashMap<String, String>,
 ) -> Value {
     match value {
-        Value::String(text) => Value::String(interpolate_template_with_pools(text, vars, params, false)),
+        Value::String(text) => {
+            Value::String(interpolate_template_with_pools(text, vars, params, false))
+        }
         Value::Array(items) => Value::Array(
             items
                 .iter()
@@ -1079,19 +1084,26 @@ fn apply_oauth1(
         oauth_params.push(("oauth_verifier".to_owned(), spec.verifier.clone()));
     }
 
-    let parsed_url = url::Url::parse(url_str).map_err(|err| format!("invalid OAuth1 URL: {err}"))?;
+    let parsed_url =
+        url::Url::parse(url_str).map_err(|err| format!("invalid OAuth1 URL: {err}"))?;
     let base_url = match parsed_url.port() {
         Some(p) => format!(
             "{}://{}:{}{}",
             parsed_url.scheme().to_ascii_lowercase(),
-            parsed_url.host_str().unwrap_or_default().to_ascii_lowercase(),
+            parsed_url
+                .host_str()
+                .unwrap_or_default()
+                .to_ascii_lowercase(),
             p,
             parsed_url.path()
         ),
         None => format!(
             "{}://{}{}",
             parsed_url.scheme().to_ascii_lowercase(),
-            parsed_url.host_str().unwrap_or_default().to_ascii_lowercase(),
+            parsed_url
+                .host_str()
+                .unwrap_or_default()
+                .to_ascii_lowercase(),
             parsed_url.path()
         ),
     };
@@ -1147,13 +1159,11 @@ fn apply_oauth1(
     oauth_params.push(("oauth_signature".to_owned(), signature));
 
     if spec.add_to.eq_ignore_ascii_case("query_or_body") {
-        let is_form = headers
-            .iter()
-            .any(|(k, v)| {
-                k.eq_ignore_ascii_case("content-type")
-                    && v.to_ascii_lowercase()
-                        .contains("application/x-www-form-urlencoded")
-            });
+        let is_form = headers.iter().any(|(k, v)| {
+            k.eq_ignore_ascii_case("content-type")
+                && v.to_ascii_lowercase()
+                    .contains("application/x-www-form-urlencoded")
+        });
         if is_form && !matches!(method, "GET" | "HEAD") {
             let mut pairs: Vec<(String, String)> = match body.as_ref() {
                 Some(Value::String(s)) => url::form_urlencoded::parse(s.as_bytes())
@@ -1178,7 +1188,10 @@ fn apply_oauth1(
         for (k, v) in oauth_params {
             parts.push(format!("{}=\"{}\"", encode_rfc5849(&k), encode_rfc5849(&v)));
         }
-        headers.insert("Authorization".to_owned(), format!("OAuth {}", parts.join(", ")));
+        headers.insert(
+            "Authorization".to_owned(),
+            format!("OAuth {}", parts.join(", ")),
+        );
     }
     Ok(())
 }
@@ -1447,14 +1460,14 @@ fn parse_json_path_segments(rest: &str) -> Option<Vec<JsonPathSeg>> {
 
             if inside == "*" {
                 segs.push(JsonPathSeg::Wildcard);
-            } else if let Some(filter_inner) = inside
-                .strip_prefix("?(")
-                .and_then(|s| s.strip_suffix(')'))
+            } else if let Some(filter_inner) =
+                inside.strip_prefix("?(").and_then(|s| s.strip_suffix(')'))
             {
                 segs.push(JsonPathSeg::Filter(filter_inner.trim().to_owned()));
             } else if let Some(filter_inner) = inside.strip_prefix('?') {
                 segs.push(JsonPathSeg::Filter(filter_inner.trim().to_owned()));
-            } else if inside.contains(':') && !inside.starts_with('\'') && !inside.starts_with('"') {
+            } else if inside.contains(':') && !inside.starts_with('\'') && !inside.starts_with('"')
+            {
                 let parts: Vec<&str> = inside.split(':').collect();
                 let parse_opt = |s: Option<&&str>| -> Option<isize> {
                     s.map(|v| v.trim())
@@ -1470,7 +1483,10 @@ fn parse_json_path_segments(rest: &str) -> Option<Vec<JsonPathSeg>> {
                 let parts: Vec<&str> = inside.split(',').map(str::trim).collect();
                 if parts.iter().all(|p| p.parse::<isize>().is_ok()) {
                     segs.push(JsonPathSeg::UnionIndices(
-                        parts.iter().filter_map(|p| p.parse::<isize>().ok()).collect(),
+                        parts
+                            .iter()
+                            .filter_map(|p| p.parse::<isize>().ok())
+                            .collect(),
                     ));
                 } else {
                     let keys: Vec<String> = parts
@@ -1567,7 +1583,9 @@ fn eval_json_path_filter(item: &Value, raw_expr: &str, depth: usize) -> bool {
                 "==" | "===" => json_values_equal(&lv, &rhs_val),
                 "!=" | "!==" => !json_values_equal(&lv, &rhs_val),
                 ">" | ">=" | "<" | "<=" => {
-                    let a = lv.as_f64().or_else(|| lv.as_str().and_then(|s| s.parse().ok()));
+                    let a = lv
+                        .as_f64()
+                        .or_else(|| lv.as_str().and_then(|s| s.parse().ok()));
                     let b = rhs_val.as_f64();
                     match (a, b) {
                         (Some(x), Some(y)) => match op {
@@ -1755,8 +1773,14 @@ fn parse_extended_auth(
                 algorithm,
                 secret,
                 secret_base64_encoded: bool_field(obj, &["secretBase64Encoded"]),
-                payload_json: interpolate_params(&str_field(obj, &["payloadJson", "payload"]), vars),
-                headers_json: interpolate_params(&str_field(obj, &["headersJson", "headers"]), vars),
+                payload_json: interpolate_params(
+                    &str_field(obj, &["payloadJson", "payload"]),
+                    vars,
+                ),
+                headers_json: interpolate_params(
+                    &str_field(obj, &["headersJson", "headers"]),
+                    vars,
+                ),
                 add_to: str_field(obj, &["addTo"]),
                 header_prefix: str_field(obj, &["headerPrefix"]),
                 query_param_name: str_field(obj, &["queryParamName"]),
@@ -1793,7 +1817,8 @@ fn attach_extra_fields(tables: &mut [ParsedTable], extra: &HashMap<String, Strin
         for row in tbl.rows.iter_mut() {
             if let Some(map) = row.as_object_mut() {
                 for (k, v) in extra {
-                    map.entry(k.clone()).or_insert_with(|| Value::String(v.clone()));
+                    map.entry(k.clone())
+                        .or_insert_with(|| Value::String(v.clone()));
                 }
             }
         }
@@ -2061,7 +2086,8 @@ fn build_api_spec(source: &Value, params: &HashMap<String, String>) -> Option<Ap
     let pre_script = {
         let s = str_field(obj, &["preScript"]);
         let s = if s.is_empty() {
-            cfg.map(|c| str_field(c, &["preScript"])).unwrap_or_default()
+            cfg.map(|c| str_field(c, &["preScript"]))
+                .unwrap_or_default()
         } else {
             s
         };
@@ -2070,7 +2096,8 @@ fn build_api_spec(source: &Value, params: &HashMap<String, String>) -> Option<Ap
     let post_script = {
         let s = str_field(obj, &["postScript"]);
         let s = if s.is_empty() {
-            cfg.map(|c| str_field(c, &["postScript"])).unwrap_or_default()
+            cfg.map(|c| str_field(c, &["postScript"]))
+                .unwrap_or_default()
         } else {
             s
         };
@@ -2096,8 +2123,10 @@ fn build_api_spec(source: &Value, params: &HashMap<String, String>) -> Option<Ap
             m.to_ascii_uppercase()
         }
     };
-    let mut headers =
-        extract_string_map(obj.get("headers").or_else(|| cfg.and_then(|c| c.get("headers"))));
+    let mut headers = extract_string_map(
+        obj.get("headers")
+            .or_else(|| cfg.and_then(|c| c.get("headers"))),
+    );
     let body_mode = {
         let bm = str_field(obj, &["bodyMode"]);
         let bm = if bm.is_empty() {
@@ -2122,7 +2151,10 @@ fn build_api_spec(source: &Value, params: &HashMap<String, String>) -> Option<Ap
             *value = interpolate_template_with_pools(value, &vars, params, false);
         }
     }
-    let mut query = extract_string_map(obj.get("query").or_else(|| cfg.and_then(|c| c.get("query"))));
+    let mut query = extract_string_map(
+        obj.get("query")
+            .or_else(|| cfg.and_then(|c| c.get("query"))),
+    );
     if !defer_interp_for_pre_script {
         for value in query.values_mut() {
             *value = interpolate_template_with_pools(value, &vars, params, false);
@@ -2226,7 +2258,8 @@ fn build_api_spec(source: &Value, params: &HashMap<String, String>) -> Option<Ap
     let signing_key = {
         let sk = str_field(obj, &["signingKey"]);
         let sk = if sk.is_empty() {
-            cfg.map(|c| str_field(c, &["signingKey"])).unwrap_or_default()
+            cfg.map(|c| str_field(c, &["signingKey"]))
+                .unwrap_or_default()
         } else {
             sk
         };
@@ -2420,7 +2453,10 @@ impl CollectorFetcher for ApiCollectorFetcher {
                             && let Some(mut first) = tbls.drain(..).next()
                         {
                             first.table_name = Some(entry.name.clone());
-                            attach_extra_fields(std::slice::from_mut(&mut first), &entry.extra_fields);
+                            attach_extra_fields(
+                                std::slice::from_mut(&mut first),
+                                &entry.extra_fields,
+                            );
                             extracted.push(first);
                         }
                     }
@@ -2522,7 +2558,11 @@ fn build_http_sql_base_url(
         });
     }
     let port = u16_field(cfg, &["port"], default_port);
-    let scheme = if bool_field(cfg, &["ssl"]) { "https" } else { "http" };
+    let scheme = if bool_field(cfg, &["ssl"]) {
+        "https"
+    } else {
+        "http"
+    };
     let authority = if host.contains(':') && !host.starts_with('[') {
         format!("[{host}]")
     } else {
@@ -2537,10 +2577,7 @@ fn build_http_sql_spec(
     params: &HashMap<String, String>,
 ) -> Option<HttpSqlCollectorSpec> {
     let obj = source.as_object()?;
-    let cfg = obj
-        .get("config")
-        .and_then(Value::as_object)
-        .unwrap_or(obj);
+    let cfg = obj.get("config").and_then(Value::as_object).unwrap_or(obj);
     let (default_port, default_path) = match kind {
         HttpSqlKind::ClickHouse => (8123, "/"),
         HttpSqlKind::Tdengine => (6041, "/rest/sql"),
@@ -2559,8 +2596,12 @@ fn build_http_sql_spec(
         .get("tables")
         .and_then(Value::as_array)
         .and_then(|arr| {
-            arr.iter()
-                .find_map(|t| t.get("sql").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+            arr.iter().find_map(|t| {
+                t.get("sql")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            })
         })
         .unwrap_or("")
         .to_owned();
@@ -2789,7 +2830,10 @@ fn parse_clickhouse_json_response(raw_text: &str, table_name: &str) -> Result<Pa
                         cols.push(format!("col_{}", cols.len() + 1));
                     }
                     for (idx, col_name) in cols.iter().enumerate() {
-                        map.insert(col_name.clone(), vals.get(idx).cloned().unwrap_or(Value::Null));
+                        map.insert(
+                            col_name.clone(),
+                            vals.get(idx).cloned().unwrap_or(Value::Null),
+                        );
                     }
                     rows.push(Value::Object(map));
                 } else if let Some(row_obj) = entry.as_object() {
@@ -2811,7 +2855,11 @@ fn parse_clickhouse_json_response(raw_text: &str, table_name: &str) -> Result<Pa
         }
     }
     // NDJSON (`JSONEachRow`) fallback
-    let lines: Vec<&str> = trimmed.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let lines: Vec<&str> = trimmed
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     if !lines.is_empty() && lines.iter().all(|l| l.starts_with('{')) {
         let mut cols: Vec<String> = Vec::new();
         let mut rows: Vec<Value> = Vec::new();
@@ -2871,19 +2919,31 @@ fn parse_tdengine_json_response(raw_text: &str, table_name: &str) -> Result<Pars
     let Some(obj) = val.as_object() else {
         return Err("TDengine response is not a JSON object".to_owned());
     };
-    let code_err = obj.get("code").and_then(Value::as_i64).is_some_and(|c| c != 0);
+    let code_err = obj
+        .get("code")
+        .and_then(Value::as_i64)
+        .is_some_and(|c| c != 0);
     let status_err = obj.get("status").and_then(Value::as_str) == Some("error");
     if code_err || status_err {
         let desc = str_field(obj, &["desc", "message"]);
         return Err(if desc.is_empty() {
-            format!("TDengine query failed (code={})", obj.get("code").unwrap_or(&Value::Null))
+            format!(
+                "TDengine query failed (code={})",
+                obj.get("code").unwrap_or(&Value::Null)
+            )
         } else {
             desc
         });
     }
-    let mut cols: Vec<String> = if let Some(meta) = obj.get("column_meta").and_then(Value::as_array) {
+    let mut cols: Vec<String> = if let Some(meta) = obj.get("column_meta").and_then(Value::as_array)
+    {
         meta.iter()
-            .filter_map(|m| m.as_array().and_then(|a| a.first()).and_then(Value::as_str).map(str::to_owned))
+            .filter_map(|m| {
+                m.as_array()
+                    .and_then(|a| a.first())
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
             .collect()
     } else if let Some(head) = obj.get("head").and_then(Value::as_array) {
         head.iter()
@@ -2913,7 +2973,10 @@ fn parse_tdengine_json_response(raw_text: &str, table_name: &str) -> Result<Pars
             }
             let mut map = Map::new();
             for (idx, col_name) in cols.iter().enumerate() {
-                map.insert(col_name.clone(), vals.get(idx).cloned().unwrap_or(Value::Null));
+                map.insert(
+                    col_name.clone(),
+                    vals.get(idx).cloned().unwrap_or(Value::Null),
+                );
             }
             rows.push(Value::Object(map));
         }
@@ -3035,26 +3098,23 @@ impl HttpSqlCollectorFetcher {
                     url.query_pairs_mut()
                         .append_pair("database", &self.spec.database);
                 }
-                let auth_header = if !self.spec.username.is_empty() || !self.spec.password.is_empty() {
-                    let user = if self.spec.username.is_empty() {
-                        "default"
+                let auth_header =
+                    if !self.spec.username.is_empty() || !self.spec.password.is_empty() {
+                        let user = if self.spec.username.is_empty() {
+                            "default"
+                        } else {
+                            self.spec.username.as_str()
+                        };
+                        let b64 = base64::engine::general_purpose::STANDARD
+                            .encode(format!("{user}:{}", self.spec.password));
+                        Some(format!("Basic {b64}"))
                     } else {
-                        self.spec.username.as_str()
+                        None
                     };
-                    let b64 = base64::engine::general_purpose::STANDARD
-                        .encode(format!("{user}:{}", self.spec.password));
-                    Some(format!("Basic {b64}"))
-                } else {
-                    None
-                };
                 let body = append_clickhouse_format(sql);
-                let (status, text) = execute_http_sql_post(
-                    &self.cfg,
-                    url.as_str(),
-                    auth_header.as_deref(),
-                    &body,
-                )
-                .await?;
+                let (status, text) =
+                    execute_http_sql_post(&self.cfg, url.as_str(), auth_header.as_deref(), &body)
+                        .await?;
                 if status >= 400 {
                     return Err(format!("ClickHouse HTTP {status}: {}", text.trim()));
                 }
@@ -3102,7 +3162,9 @@ impl CollectorFetcher for HttpSqlCollectorFetcher {
         Box::pin(async move {
             let helper = HttpSqlCollectorFetcher { cfg, spec };
             if helper.spec.mode_sql {
-                let tbl = helper.run_single_sql(&helper.spec.sql, "sql_result").await?;
+                let tbl = helper
+                    .run_single_sql(&helper.spec.sql, "sql_result")
+                    .await?;
                 return Ok(vec![tbl]);
             }
             let mut out = Vec::with_capacity(helper.spec.selected_tables.len());
@@ -3298,7 +3360,10 @@ fn build_ws_spec(
     }
     .to_ascii_lowercase();
     let socketio_v4 = matches!(source_type, "socketio" | "socket.io")
-        || matches!(protocol_hint.as_str(), "socketio" | "socket.io" | "socketio-v4")
+        || matches!(
+            protocol_hint.as_str(),
+            "socketio" | "socket.io" | "socketio-v4"
+        )
         || interpolated.contains("socket.io");
 
     let url = normalize_ws_url(&interpolated, socketio_v4)?;
@@ -3373,8 +3438,12 @@ fn build_ws_spec(
                 let n = str_field(t_obj, &["name", "id"]);
                 if n.is_empty() { "table".to_owned() } else { n }
             };
-            let explicit_ev =
-                interpolate_template_with_pools(&str_field(t_obj, &["eventName"]), &vars, params, false);
+            let explicit_ev = interpolate_template_with_pools(
+                &str_field(t_obj, &["eventName"]),
+                &vars,
+                params,
+                false,
+            );
             let explicit_event_name = !explicit_ev.is_empty();
             let event_name = if explicit_event_name {
                 explicit_ev
@@ -3403,13 +3472,21 @@ fn build_ws_spec(
         }
     }
     if pull_targets.is_empty() && ws_mode == WsMode::Pull {
-        let ev = socketio_event
-            .clone()
-            .unwrap_or_else(|| if socketio_v4 { "table".to_owned() } else { String::new() });
+        let ev = socketio_event.clone().unwrap_or_else(|| {
+            if socketio_v4 {
+                "table".to_owned()
+            } else {
+                String::new()
+            }
+        });
         let event_params = interpolate_template_with_pools(&cfg_event_params, &vars, params, false);
         if !ev.is_empty() || !event_params.is_empty() {
             pull_targets.push(WsPullTarget {
-                table_name: if ev.is_empty() { "table".to_owned() } else { ev.clone() },
+                table_name: if ev.is_empty() {
+                    "table".to_owned()
+                } else {
+                    ev.clone()
+                },
                 event_name: ev,
                 event_params,
                 explicit_event_name: socketio_event.is_some(),
@@ -3499,7 +3576,10 @@ impl CollectorStreamRunner for UpstreamWsCollector {
     }
 }
 
-fn build_ws_handshake_request(spec: &UpstreamWsSpec, host_header: &str) -> Result<Request<()>, String> {
+fn build_ws_handshake_request(
+    spec: &UpstreamWsSpec,
+    host_header: &str,
+) -> Result<Request<()>, String> {
     let mut builder = Request::builder()
         .uri(spec.url.as_str())
         .header("Host", host_header)
@@ -3589,8 +3669,8 @@ async fn run_upstream_ws_once(
     if is_tls {
         let connector =
             tls_connector_for_config(cfg).map_err(|err| format!("TLS config failed: {err:?}"))?;
-        let server_name = ServerName::try_from(sni_name)
-            .map_err(|err| format!("invalid TLS SNI name: {err}"))?;
+        let server_name =
+            ServerName::try_from(sni_name).map_err(|err| format!("invalid TLS SNI name: {err}"))?;
         let tls_stream = tokio::select! {
             res = tokio::time::timeout(WS_CONNECT_TIMEOUT, connector.connect(server_name, tcp)) => {
                 res.map_err(|_| "upstream WSS TLS handshake timeout".to_owned())?
@@ -3660,7 +3740,10 @@ fn build_ws_pull_frames(spec: &UpstreamWsSpec) -> Vec<String> {
             if !target.event_name.is_empty() {
                 obj.insert("event".to_owned(), Value::String(target.event_name.clone()));
             }
-            obj.insert("params".to_owned(), parse_event_params_value(&target.event_params));
+            obj.insert(
+                "params".to_owned(),
+                parse_event_params_value(&target.event_params),
+            );
             frames.push(Value::Object(obj).to_string());
         }
     }
@@ -3675,7 +3758,12 @@ fn is_socketio_v4_connect_ack(frame: &str, expected_namespace: Option<&str>) -> 
         None => rest.is_empty() || rest.starts_with('{'),
         Some(expected_ns) => {
             let norm_expected = expected_ns.trim_start_matches('/');
-            let ns_part = rest.split(',').next().unwrap_or("").trim().trim_start_matches('/');
+            let ns_part = rest
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .trim_start_matches('/');
             ns_part == norm_expected
         }
     }
@@ -3706,7 +3794,11 @@ where
         }
         if !pull_frames.is_empty() {
             for frame in &pull_frames {
-                if sink.send(Message::Text(frame.clone().into())).await.is_err() {
+                if sink
+                    .send(Message::Text(frame.clone().into()))
+                    .await
+                    .is_err()
+                {
                     return Ok(false);
                 }
             }
@@ -3908,28 +4000,46 @@ mod tests {
         });
         assert_eq!(resolve_refresh_interval(&api_src), Duration::ZERO);
         let default_src = json!({ "id": "src_default", "connectorType": "api" });
-        assert_eq!(resolve_refresh_interval(&default_src), Duration::from_secs(5));
+        assert_eq!(
+            resolve_refresh_interval(&default_src),
+            Duration::from_secs(5)
+        );
         let disabled_policy_src = json!({
             "id": "src_disabled",
             "refreshSec": 2,
             "refreshPolicy": { "enabled": false, "intervalSec": 2 }
         });
-        assert_eq!(resolve_refresh_interval(&disabled_policy_src), Duration::ZERO);
+        assert_eq!(
+            resolve_refresh_interval(&disabled_policy_src),
+            Duration::ZERO
+        );
         let preset_1s_src = json!({
             "id": "src_1s",
             "refreshPolicy": { "enabled": true, "mode": "preset", "presetId": "1s" }
         });
-        assert_eq!(resolve_refresh_interval(&preset_1s_src), Duration::from_secs(1));
+        assert_eq!(
+            resolve_refresh_interval(&preset_1s_src),
+            Duration::from_secs(1)
+        );
         let clamped_high_src = json!({ "id": "src_high", "refreshSec": 99999 });
-        assert_eq!(resolve_refresh_interval(&clamped_high_src), Duration::from_secs(86_400));
+        assert_eq!(
+            resolve_refresh_interval(&clamped_high_src),
+            Duration::from_secs(86_400)
+        );
 
         let mut params = HashMap::new();
         params.insert("line".to_owned(), "A1/../../secret".to_owned());
         params.insert("unit".to_owned(), "kW".to_owned());
         let spec = build_api_spec(&api_src, &params).expect("api spec");
-        assert_eq!(spec.url, "https://example.com/metrics/A1%2F..%2F..%2Fsecret");
+        assert_eq!(
+            spec.url,
+            "https://example.com/metrics/A1%2F..%2F..%2Fsecret"
+        );
         assert_eq!(spec.query.get("unit").map(String::as_str), Some("kW"));
-        assert_eq!(spec.headers.get("X-Custom").map(String::as_str), Some("v1-kW"));
+        assert_eq!(
+            spec.headers.get("X-Custom").map(String::as_str),
+            Some("v1-kW")
+        );
         assert_eq!(
             spec.body,
             Some(json!({ "filter": { "unit": "kW" }, "tags": ["A1/../../secret"] }))
@@ -3964,7 +4074,10 @@ mod tests {
         let qp = build_db_query_params(DbKind::Mysql, &db_src, params).expect("db query params");
         assert_eq!(qp.conn.port, 3307);
         assert_eq!(qp.mode, DbQueryMode::Sql);
-        assert_eq!(qp.params.get("line").map(String::as_str), Some("A1/../../secret"));
+        assert_eq!(
+            qp.params.get("line").map(String::as_str),
+            Some("A1/../../secret")
+        );
     }
 
     #[test]
@@ -3985,8 +4098,8 @@ mod tests {
         });
         let mut params = HashMap::new();
         params.insert("site".to_owned(), "east".to_owned());
-        let spec = build_ws_spec(&ws_src, "websocket", &params, Duration::from_secs(2))
-            .expect("ws spec");
+        let spec =
+            build_ws_spec(&ws_src, "websocket", &params, Duration::from_secs(2)).expect("ws spec");
         assert!(spec.socketio_v4);
         assert_eq!(spec.ws_mode, WsMode::Pull);
         assert_eq!(spec.subprotocol.as_deref(), Some("dt-proto-v1, json-rpc"));
@@ -4000,7 +4113,10 @@ mod tests {
         assert!(is_socketio_v4_connect_ack("40", None));
         assert!(is_socketio_v4_connect_ack(r#"40{"sid":"abc"}"#, None));
         assert!(!is_socketio_v4_connect_ack(r#"42["ev",{}]"#, None));
-        assert!(is_socketio_v4_connect_ack(r#"40/metrics,{"sid":"x"}"#, Some("/metrics")));
+        assert!(is_socketio_v4_connect_ack(
+            r#"40/metrics,{"sid":"x"}"#,
+            Some("/metrics")
+        ));
 
         let table_map = extract_table_id_by_name(&ws_src);
         assert_eq!(table_map.get("kpi").map(String::as_str), Some("tbl_a"));
@@ -4036,11 +4152,16 @@ mod tests {
         let ch_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind ch");
         let ch_port = ch_listener.local_addr().expect("addr").port();
         let ch_srv = tokio::spawn(async move {
-            let Ok((mut sock, _)) = ch_listener.accept().await else { return };
+            let Ok((mut sock, _)) = ch_listener.accept().await else {
+                return;
+            };
             let mut buf = [0u8; 4096];
             let n = sock.read(&mut buf).await.unwrap_or(0);
             let req = String::from_utf8_lossy(&buf[..n]);
-            assert!(req.contains("FORMAT JSONCompact"), "expected ClickHouse JSONCompact: {req}");
+            assert!(
+                req.contains("FORMAT JSONCompact"),
+                "expected ClickHouse JSONCompact: {req}"
+            );
             let body = r#"{"meta":[{"name":"city","type":"String"},{"name":"v","type":"Int64"}],"data":[["HZ",42],["SH",88]]}"#;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -4052,11 +4173,16 @@ mod tests {
         let td_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind td");
         let td_port = td_listener.local_addr().expect("addr").port();
         let td_srv = tokio::spawn(async move {
-            let Ok((mut sock, _)) = td_listener.accept().await else { return };
+            let Ok((mut sock, _)) = td_listener.accept().await else {
+                return;
+            };
             let mut buf = [0u8; 4096];
             let n = sock.read(&mut buf).await.unwrap_or(0);
             let req = String::from_utf8_lossy(&buf[..n]);
-            assert!(req.starts_with("POST /rest/sql/iot_db"), "expected TDengine /rest/sql/iot_db: {req}");
+            assert!(
+                req.starts_with("POST /rest/sql/iot_db"),
+                "expected TDengine /rest/sql/iot_db: {req}"
+            );
             let body = r#"{"code":0,"column_meta":[["ts","TIMESTAMP",8],["temp","FLOAT",4]],"data":[["2026-01-01",26.5]]}"#;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -4100,8 +4226,8 @@ mod tests {
                 "sql": "SELECT ts, temp FROM meters LIMIT 10"
             }
         });
-        let td_spec = build_http_sql_spec(HttpSqlKind::Tdengine, &td_src, &HashMap::new())
-            .expect("td spec");
+        let td_spec =
+            build_http_sql_spec(HttpSqlKind::Tdengine, &td_src, &HashMap::new()).expect("td spec");
         let td_fetcher = HttpSqlCollectorFetcher {
             cfg: db_cfg,
             spec: td_spec,
@@ -4131,7 +4257,9 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind ws");
         let port = listener.local_addr().expect("addr").port();
         let srv = tokio::spawn(async move {
-            let Ok((stream, _)) = listener.accept().await else { return };
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
             #[allow(clippy::result_large_err)]
             let Ok(mut ws) = accept_hdr_async(stream, move |req: &SrvReq, mut resp: SrvResp| {
                 if let Some(p) = req
@@ -4157,7 +4285,10 @@ mod tests {
             }
             // Wait briefly to prove client does NOT send subscribe/pull BEFORE 40 ACK!
             let premature = tokio::time::timeout(Duration::from_millis(80), ws.next()).await;
-            assert!(premature.is_err(), "client sent frame before server 40 ACK: {premature:?}");
+            assert!(
+                premature.is_err(),
+                "client sent frame before server 40 ACK: {premature:?}"
+            );
             // 3. Send server 40 ACK
             let _ = ws.send(Message::Text(r#"40{"sid":"ns-ok"}"#.into())).await;
             // 4. Receive subscribeMessage then pull 42[...]
@@ -4168,7 +4299,9 @@ mod tests {
             }
             // 5. Reply with matching event payload
             let _ = ws
-                .send(Message::Text(r#"42["metrics_ev",[{"k":"cpu","v":77}]]"#.into()))
+                .send(Message::Text(
+                    r#"42["metrics_ev",[{"k":"cpu","v":77}]]"#.into(),
+                ))
                 .await;
             tokio::time::sleep(Duration::from_millis(100)).await;
         });
@@ -4229,7 +4362,8 @@ mod tests {
     }
 
     #[test]
-    fn http_sql_prefers_sql_mode_even_when_saved_tables_exist_and_socketio_push_allows_unfiltered_events() {
+    fn http_sql_prefers_sql_mode_even_when_saved_tables_exist_and_socketio_push_allows_unfiltered_events()
+     {
         // ClickHouse SQL source with Editor-saved `tables` and omitted `config.mode` must stay in SQL mode.
         let ch_sql_src = json!({
             "id": "ds_ch_sql",
@@ -4244,7 +4378,10 @@ mod tests {
         });
         let ch_spec = build_http_sql_spec(HttpSqlKind::ClickHouse, &ch_sql_src, &HashMap::new())
             .expect("ch sql spec");
-        assert!(ch_spec.mode_sql, "omitted mode with sql + saved tables must use SQL mode");
+        assert!(
+            ch_spec.mode_sql,
+            "omitted mode with sql + saved tables must use SQL mode"
+        );
         assert_eq!(ch_spec.sql, "SELECT ts, temp FROM sensors LIMIT 10");
 
         // Socket.IO Push with Editor-saved preview table (no explicit eventName) must NOT drop arbitrary events!
@@ -4255,9 +4392,13 @@ mod tests {
             "tables": [{ "id": "t1", "name": "数据表1" }],
             "config": { "protocol": "Socket.io", "wsMode": "push" }
         });
-        let push_spec =
-            build_ws_spec(&sio_push_src, "websocket", &HashMap::new(), Duration::from_secs(5))
-                .expect("push spec");
+        let push_spec = build_ws_spec(
+            &sio_push_src,
+            "websocket",
+            &HashMap::new(),
+            Duration::from_secs(5),
+        )
+        .expect("push spec");
         assert_eq!(push_spec.ws_mode, WsMode::Push);
         let parsed = extract_socketio_v4_event_payload(
             r#"42["telemetry",[{"v":42}]]"#,
@@ -4266,7 +4407,10 @@ mod tests {
             push_spec.ws_mode,
             &push_spec.pull_targets,
         );
-        assert_eq!(parsed, Some(("telemetry".to_owned(), r#"[{"v":42}]"#.to_owned())));
+        assert_eq!(
+            parsed,
+            Some(("telemetry".to_owned(), r#"[{"v":42}]"#.to_owned()))
+        );
 
         // Omitted wsMode defaults to Pull (matching Editor), while omitted wsMode + subscribeMessage stays Push.
         let sio_default_pull = json!({
@@ -4275,9 +4419,13 @@ mod tests {
             "endpoint": "ws://127.0.0.1:9001",
             "config": { "protocol": "Socket.io", "eventName": "metrics" }
         });
-        let def_spec =
-            build_ws_spec(&sio_default_pull, "websocket", &HashMap::new(), Duration::from_secs(5))
-                .expect("default spec");
+        let def_spec = build_ws_spec(
+            &sio_default_pull,
+            "websocket",
+            &HashMap::new(),
+            Duration::from_secs(5),
+        )
+        .expect("default spec");
         assert_eq!(def_spec.ws_mode, WsMode::Pull);
 
         let sio_sub_push = json!({
@@ -4286,9 +4434,13 @@ mod tests {
             "endpoint": "ws://127.0.0.1:9001",
             "config": { "protocol": "Socket.io", "subscribeMessage": "42[\"sub\",{}]" }
         });
-        let sub_spec =
-            build_ws_spec(&sio_sub_push, "websocket", &HashMap::new(), Duration::from_secs(5))
-                .expect("sub spec");
+        let sub_spec = build_ws_spec(
+            &sio_sub_push,
+            "websocket",
+            &HashMap::new(),
+            Duration::from_secs(5),
+        )
+        .expect("sub spec");
         assert_eq!(sub_spec.ws_mode, WsMode::Push);
     }
 
@@ -4312,16 +4464,28 @@ mod tests {
             .expect("shanhaibi-manager spec");
         assert_eq!(mgr_spec.url, "http://127.0.0.1:19291/api/data");
         assert_eq!(mgr_spec.method, "POST");
-        assert_eq!(mgr_spec.headers.get("X-App-Key").map(String::as_str), Some("ak-audit-123"));
-        assert_eq!(mgr_spec.headers.get("X-Access-Token").map(String::as_str), Some("tok-audit-456"));
+        assert_eq!(
+            mgr_spec.headers.get("X-App-Key").map(String::as_str),
+            Some("ak-audit-123")
+        );
+        assert_eq!(
+            mgr_spec.headers.get("X-Access-Token").map(String::as_str),
+            Some("tok-audit-456")
+        );
         assert_eq!(mgr_spec.body, Some(json!({ "datasetId": "ds_sales_001" })));
 
         // DEF-DATA-04: PG-wire & MySQL-wire flavors + all 7 bridge DBs
         assert_eq!(parse_db_kind_str("kingbase"), Some(DbKind::Postgres));
         assert_eq!(parse_db_kind_str("gaussdb"), Some(DbKind::Postgres));
         assert_eq!(parse_db_kind_str("oceanbase"), Some(DbKind::Mysql));
-        for bridge_kind in ["oracle", "dm", "dm8", "hana", "sap-hana", "hive", "shentong", "oscar", "gbase8s", "presto"] {
-            assert!(is_bridge_db_kind_str(bridge_kind), "expected bridge kind {bridge_kind}");
+        for bridge_kind in [
+            "oracle", "dm", "dm8", "hana", "sap-hana", "hive", "shentong", "oscar", "gbase8s",
+            "presto",
+        ] {
+            assert!(
+                is_bridge_db_kind_str(bridge_kind),
+                "expected bridge kind {bridge_kind}"
+            );
         }
         let ora_src = json!({
             "id": "ds-ora-1",
@@ -4333,9 +4497,17 @@ mod tests {
                 "sql": "SELECT metric, val FROM metrics WHERE region = '{region:east}'"
             }
         });
-        let ora_spec = build_bridge_db_spec("oracle", &ora_src, &HashMap::new()).expect("oracle bridge spec");
+        let ora_spec =
+            build_bridge_db_spec("oracle", &ora_src, &HashMap::new()).expect("oracle bridge spec");
         assert_eq!(ora_spec.url, "http://127.0.0.1:19290/query");
-        assert_eq!(ora_spec.body.as_ref().and_then(|b| b.get("sql")).and_then(Value::as_str), Some("SELECT metric, val FROM metrics WHERE region = 'east'"));
+        assert_eq!(
+            ora_spec
+                .body
+                .as_ref()
+                .and_then(|b| b.get("sql"))
+                .and_then(Value::as_str),
+            Some("SELECT metric, val FROM metrics WHERE region = 'east'")
+        );
         // Reject malicious bridge SQL
         let evil_ora = json!({
             "id": "ds-ora-evil",
@@ -4394,7 +4566,12 @@ mod tests {
         let p = HashMap::from([("region".to_owned(), "south".to_owned())]);
         let v = HashMap::from([("region".to_owned(), "east_var".to_owned())]);
         assert_eq!(
-            interpolate_template_with_pools("?r={:region}&var={{region}}&min={min:150}", &v, &p, false),
+            interpolate_template_with_pools(
+                "?r={:region}&var={{region}}&min={min:150}",
+                &v,
+                &p,
+                false
+            ),
             "?r=south&var=east_var&min=150"
         );
         // `bodyMode: "urlencoded"` sets Content-Type header automatically
@@ -4430,7 +4607,9 @@ mod tests {
         .expect("influx query");
         assert_eq!(influx_q.conn.schema, "-7d");
         // Unclosed block comment in ClickHouse SQL does not swallow trailing FORMAT append
-        assert!(append_clickhouse_format("SELECT 1 /* FORMAT JSON").ends_with("\nFORMAT JSONCompact"));
+        assert!(
+            append_clickhouse_format("SELECT 1 /* FORMAT JSON").ends_with("\nFORMAT JSONCompact")
+        );
         assert_eq!(
             interpolate_params("?region={:region}&min={min:150}&env={{env}}", &p),
             "?region=south&min=150&env="
@@ -4446,9 +4625,15 @@ mod tests {
             "config": { "protocol": "Socket.io", "wsMode": "pull" },
             "tables": [{ "id": "t1", "name": "m", "eventName": "metrics_{:region}" }]
         });
-        let ws_spec = build_ws_spec(&ws_src, "websocket", &p, Duration::from_secs(2)).expect("ws spec");
-        assert_eq!(ws_spec.headers.get("X-Tenant").map(String::as_str), Some("default_t"));
-        assert!(matches!(ws_spec.auth, Some(ProxyAuth::Bearer { ref token }) if token == "tok_south"));
+        let ws_spec =
+            build_ws_spec(&ws_src, "websocket", &p, Duration::from_secs(2)).expect("ws spec");
+        assert_eq!(
+            ws_spec.headers.get("X-Tenant").map(String::as_str),
+            Some("default_t")
+        );
+        assert!(
+            matches!(ws_spec.auth, Some(ProxyAuth::Bearer { ref token }) if token == "tok_south")
+        );
         assert_eq!(ws_spec.pull_targets[0].event_name, "metrics_south");
 
         // DEF-DATA-18: 3h preset (10800s) & 1d (86400s) not clamped to 3600s + per-table overrides
@@ -4473,7 +4658,11 @@ mod tests {
 
     #[tokio::test]
     async fn def_data_02_04_08_live_http_mock_collectors_e2e() {
-        use axum::{Router, extract::Request, routing::{get, post}};
+        use axum::{
+            Router,
+            extract::Request,
+            routing::{get, post},
+        };
 
         let app = Router::new()
             .route(
@@ -4563,8 +4752,7 @@ mod tests {
                 "sql": "SELECT 99.5 AS amount FROM DUAL"
             }
         });
-        let ora_spec =
-            build_bridge_db_spec("oracle", &ora_src, &HashMap::new()).expect("ora spec");
+        let ora_spec = build_bridge_db_spec("oracle", &ora_src, &HashMap::new()).expect("ora spec");
         let ora_fetcher = ApiCollectorFetcher {
             cfg: proxy_cfg.clone(),
             spec: ora_spec,

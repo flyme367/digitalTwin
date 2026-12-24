@@ -142,7 +142,10 @@ impl GisImageryGradeSpec {
 
     fn cache_signature(&self) -> String {
         let globe_tag = match self.globe_composite {
-            Some([r, g, b]) => format!("gc{r}_{g}_{b}_o{:.2}", self.color_adjust.opacity.clamp(0.0, 1.0)),
+            Some([r, g, b]) => format!(
+                "gc{r}_{g}_{b}_o{:.2}",
+                self.color_adjust.opacity.clamp(0.0, 1.0)
+            ),
             None => "gc0".to_owned(),
         };
         format!(
@@ -837,11 +840,7 @@ fn fbm_2d(mut x: f32, mut y: f32, seed: u32) -> f32 {
 }
 
 #[inline]
-fn grade_rgba_pixel(
-    px: [u8; 4],
-    spec: &GisImageryGradeSpec,
-    apply_gis_filter: bool,
-) -> [u8; 4] {
+fn grade_rgba_pixel(px: [u8; 4], spec: &GisImageryGradeSpec, apply_gis_filter: bool) -> [u8; 4] {
     let mut r = f32::from(px[0]) / 255.0;
     let mut g = f32::from(px[1]) / 255.0;
     let mut b = f32::from(px[2]) / 255.0;
@@ -1435,15 +1434,19 @@ pub fn spawn_gis_imagery_node(ctx: &mut NodeSpawnContext<'_, '_, '_>) -> NodeSpa
     // `NodeGisImageryPayload` takes precedence when non-empty so inspector URL edits are not
     // shadowed by a stale preset `imageAddress` extra prop.
     let enabled = prop_bool(ctx.node, &["enable", "enabled"], true);
-    let image_address = url_template
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            prop_str(
-                ctx.node,
-                &["urlTemplate", "imageAddress", "image-address", "url", "baseMapUrl"],
-            )
-            .map(str::to_owned)
-        });
+    let image_address = url_template.filter(|s| !s.trim().is_empty()).or_else(|| {
+        prop_str(
+            ctx.node,
+            &[
+                "urlTemplate",
+                "imageAddress",
+                "image-address",
+                "url",
+                "baseMapUrl",
+            ],
+        )
+        .map(str::to_owned)
+    });
     let bottom_pos = prop_vec3(ctx.node, &["imagePosition", "image-position"]);
     let bottom_size = prop_vec2(ctx.node, &["imageSize", "image-size"]);
     let map_center = prop_vec2(ctx.node, &["map-center", "mapCenter"]);
@@ -2020,12 +2023,8 @@ pub fn poll_pending_imagery_tiles(
                 }
                 continue;
             }
-            let graded = cache.get_or_grade_gis_real_tile(
-                matched_key,
-                &real_img,
-                &grade_spec,
-                &mut images,
-            );
+            let graded =
+                cache.get_or_grade_gis_real_tile(matched_key, &real_img, &grade_spec, &mut images);
             record_desired_sampler(&graded, pending.uv_repeat);
             // If non-identity grading had to fall back to the ungraded handle (e.g. while a
             // previously GPU-only `ImageBitmap` tile is being re-uploaded with CPU RGBA pixels),
@@ -2056,7 +2055,8 @@ pub fn poll_pending_imagery_tiles(
             .get(&pending.material)
             .is_some_and(|mat| mat.base_color_texture.is_none() || grade_dirty);
         if needs_fallback && let Some(mut mat) = materials.get_mut(&pending.material) {
-            let fallback = cache.get_or_build_gis_fallback(&tag.style_key, &grade_spec, &mut images);
+            let fallback =
+                cache.get_or_build_gis_fallback(&tag.style_key, &grade_spec, &mut images);
             record_desired_sampler(&fallback, pending.uv_repeat);
             mat.base_color_texture = Some(fallback);
             pending.applied_filter = gis_cfg.filter;
@@ -3071,7 +3071,8 @@ mod tests {
     }
 
     #[test]
-    fn sampler_address_modes_handle_asymmetric_uv_reset_to_clamp_and_shared_handles_without_churn() {
+    fn sampler_address_modes_handle_asymmetric_uv_reset_to_clamp_and_shared_handles_without_churn()
+    {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.init_resource::<Assets<StandardMaterial>>();
@@ -3080,17 +3081,20 @@ mod tests {
         app.init_resource::<Messages<AssetEvent<Image>>>();
         app.add_systems(Update, poll_pending_imagery_tiles);
 
-        let tex = app.world_mut().resource_mut::<Assets<Image>>().add(Image::new(
-            Extent3d {
-                width: 4,
-                height: 4,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            vec![128_u8; 4 * 4 * 4],
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
-        ));
+        let tex = app
+            .world_mut()
+            .resource_mut::<Assets<Image>>()
+            .add(Image::new(
+                Extent3d {
+                    width: 4,
+                    height: 4,
+                    depth_or_array_layers: 1,
+                },
+                TextureDimension::D2,
+                vec![128_u8; 4 * 4 * 4],
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
+            ));
         let mat_a = app
             .world_mut()
             .resource_mut::<Assets<StandardMaterial>>()
@@ -3134,7 +3138,11 @@ mod tests {
 
         // 1. Asymmetric 2x1 -> Repeat on U, ClampToEdge on V.
         app.update();
-        let img = app.world().resource::<Assets<Image>>().get(&tex).expect("img");
+        let img = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(&tex)
+            .expect("img");
         assert!(
             matches!(
                 &img.sampler,
@@ -3173,7 +3181,9 @@ mod tests {
             ))
             .id();
         app.update();
-        app.world_mut().resource_mut::<Messages<AssetEvent<Image>>>().clear();
+        app.world_mut()
+            .resource_mut::<Messages<AssetEvent<Image>>>()
+            .clear();
         app.update();
         let modified_count = app
             .world()
@@ -3194,7 +3204,11 @@ mod tests {
             .uv_repeat = [1.0, 1.0];
         let _ = ent_b;
         app.update();
-        let img_reset = app.world().resource::<Assets<Image>>().get(&tex).expect("img");
+        let img_reset = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(&tex)
+            .expect("img");
         assert!(
             matches!(
                 &img_reset.sampler,
@@ -3244,8 +3258,17 @@ mod tests {
         };
         let mip0_end = 64 * 64 * 4;
         let mip1_end = mip0_end + 32 * 32 * 4;
-        assert!(has_amber(&bytes[..mip0_end]), "mip0 must contain amber test stripes");
-        assert!(has_amber(&bytes[mip0_end..mip1_end]), "mip1 must contain amber test stripes");
-        assert!(has_amber(&bytes[mip1_end..]), "mip2 must contain amber test stripes");
+        assert!(
+            has_amber(&bytes[..mip0_end]),
+            "mip0 must contain amber test stripes"
+        );
+        assert!(
+            has_amber(&bytes[mip0_end..mip1_end]),
+            "mip1 must contain amber test stripes"
+        );
+        assert!(
+            has_amber(&bytes[mip1_end..]),
+            "mip2 must contain amber test stripes"
+        );
     }
 }

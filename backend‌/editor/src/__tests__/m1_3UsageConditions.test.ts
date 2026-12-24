@@ -480,6 +480,28 @@ describe("F03: U7–U8 GIS guards, telemetry diagnostics, shortcuts & DTPC wire"
       policyOverrideEval.warnings.some((w) => w.code === TelemetryWarningCode.Light3dActive),
     )
 
+    // Authoritative empty warningCodes suppresses false-positive LowFps during idle Reactive pacing
+    const idleThrottledEval = evaluateTelemetryThresholds({
+      fps: 4.5,
+      visibleLayers: 1,
+      totalLayers: 1,
+      warningCodes: [],
+    })
+    assert.equal(
+      idleThrottledEval.warnings.some((w) => w.code === TelemetryWarningCode.LowFps),
+      false,
+    )
+    const activeLowFpsEval = evaluateTelemetryThresholds({
+      fps: 4.5,
+      visibleLayers: 1,
+      totalLayers: 1,
+      warningCodes: [TelemetryWarningCode.LowFps],
+    })
+    assert.equal(
+      activeLowFpsEval.warnings.some((w) => w.code === TelemetryWarningCode.LowFps),
+      true,
+    )
+
     // normalizeInputLight3d aligns mobileOnly & low-tier autoByPerformance to TwinLight3dMode::On in DTCD
     const mobileProbe = await probeRuntimeCapabilities({
       userAgent: "Mozilla/5.0 (Linux; Android 14; Mobile) Chrome/130.0.0.0",

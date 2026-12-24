@@ -42,6 +42,7 @@ const MAX_XLSX_ROWS: usize = 200_000;
 const MAX_XLSX_CELLS: usize = 1_000_000;
 const DEFAULT_PROXY_MAX_CONCURRENCY: usize = 64;
 const MAX_PROXY_CONCURRENCY_CAP: usize = 1024;
+const BLOCKING_PARSE_THRESHOLD_BYTES: usize = 64 * 1024;
 const OLE2_MAGIC: &[u8; 8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 
 fn proxy_upstream_semaphore() -> &'static Arc<tokio::sync::Semaphore> {
@@ -53,6 +54,22 @@ fn proxy_upstream_semaphore() -> &'static Arc<tokio::sync::Semaphore> {
             .unwrap_or(DEFAULT_PROXY_MAX_CONCURRENCY)
             .clamp(1, MAX_PROXY_CONCURRENCY_CAP);
         Arc::new(tokio::sync::Semaphore::new(permits))
+    })
+}
+
+fn data_parse_semaphore() -> &'static tokio::sync::Semaphore {
+    static SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| {
+        let default_permits = std::thread::available_parallelism()
+            .map(|n| n.get().saturating_mul(2))
+            .unwrap_or(8)
+            .clamp(4, 64);
+        let permits = std::env::var("DATA_PARSE_MAX_CONCURRENCY")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(default_permits)
+            .clamp(1, 256);
+        tokio::sync::Semaphore::new(permits)
     })
 }
 
@@ -253,6 +270,7 @@ pub(crate) struct ParsedTable {
     pub(crate) rows: Vec<Value>,
 }
 
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct DataParseRequest {
     format: ParseFormat,
@@ -270,13 +288,41 @@ pub(crate) async fn proxy(
 ) -> Result<Response, ApiError> {
     let input = decode_dtdf_proxy_request(&bytes)?;
     let response = execute_proxy(&state.data_proxy, input).await?;
-    Ok(scene::fb_response(encode_dtdf_proxy_response(&response)))
+    let large_response = response.body_bytes.len() >= BLOCKING_PARSE_THRESHOLD_BYTES
+        || response
+            .parsed_tables
+            .iter()
+            .map(|t| t.rows.len())
+            .sum::<usize>()
+            >= 512;
+    let encoded = if large_response {
+        tokio::task::spawn_blocking(move || encode_dtdf_proxy_response(&response))
+            .await
+            .map_err(|err| {
+                tracing::error!(error = %err, "data_proxy response encode blocking task failed");
+                ApiError::ServiceUnavailable("数据代理编码服务暂时不可用")
+            })?
+    } else {
+        encode_dtdf_proxy_response(&response)
+    };
+    Ok(scene::fb_response(encoded))
 }
 
 pub(crate) async fn parse_data(bytes: Bytes) -> Result<Response, ApiError> {
-    let input = decode_dtdf_parse_request(&bytes)?;
-    let parsed = parse_payload(input)?;
-    Ok(scene::fb_response(encode_dtdf_parse_response(&parsed)))
+    let _permit = data_parse_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::ServiceUnavailable("数据解析服务暂时不可用"))?;
+    let encoded = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, ApiError> {
+        let parsed = parse_dtdf_request_bytes(&bytes)?;
+        Ok(encode_dtdf_parse_response(&parsed))
+    })
+    .await
+    .map_err(|err| {
+        tracing::error!(error = %err, "data_parse blocking task failed");
+        ApiError::ServiceUnavailable("数据解析服务暂时不可用")
+    })??;
+    Ok(scene::fb_response(encoded))
 }
 
 fn decode_parse_format(f: df_wire::DataParseFormat) -> ParseFormat {
@@ -373,6 +419,69 @@ fn decode_dtdf_proxy_request(bytes: &[u8]) -> Result<DataProxyRequest, ApiError>
     })
 }
 
+fn parse_dtdf_request_bytes(bytes: &[u8]) -> Result<DataParseResponse, ApiError> {
+    if !is_dtdf_envelope_bytes(bytes) {
+        return Err(ApiError::Invalid("解析请求必须使用 DTDF FlatBuffers 格式"));
+    }
+    let env = df_wire::root_as_data_feed_envelope_with_opts(&scene::dtdf_verifier_options(), bytes)
+        .map_err(|err| ApiError::InvalidDetail(format!("DTDF 解析请求无效: {err}")))?;
+    if env.kind() != df_wire::DataFeedKind::ParseRequest {
+        return Err(ApiError::Invalid("DTDF 消息类型必须为 ParseRequest"));
+    }
+    let req = env
+        .parse_request()
+        .ok_or(ApiError::Invalid("DTDF 请求缺少 parse_request"))?;
+    let format = decode_parse_format(req.format());
+    let raw_bytes = req
+        .content_bytes()
+        .map(|v| v.bytes())
+        .ok_or(ApiError::Invalid("解析请求缺少文件字节内容"))?;
+    if raw_bytes.len() > MAX_PARSE_INPUT_BYTES {
+        return Err(ApiError::Invalid("解析文件大小超过 10 MB 限制"));
+    }
+    let has_header = req.header_row();
+    let sheet_name = req.sheet_name();
+
+    let tables = match format {
+        ParseFormat::Xlsx => parse_excel_to_tables(raw_bytes, sheet_name, has_header)?,
+        ParseFormat::Xls => parse_xls_to_tables(raw_bytes, sheet_name, has_header)?,
+        ParseFormat::Csv => {
+            let text = std::str::from_utf8(raw_bytes)
+                .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))?;
+            let delimiter = parse_delimiter(req.delimiter())?;
+            vec![parse_csv_to_table(text, delimiter, has_header)?]
+        }
+        fmt @ (ParseFormat::Json | ParseFormat::GeoJson) => {
+            let text = std::str::from_utf8(raw_bytes)
+                .map_err(|_| ApiError::Invalid("文本数据文件必须为 UTF-8 编码"))?;
+            parse_json_to_tables(text, fmt)?
+        }
+        ParseFormat::Text => {
+            let text = std::str::from_utf8(raw_bytes)
+                .map_err(|_| ApiError::Invalid("文本数据文件必须为 UTF-8 编码"))?;
+            let rows: Vec<Value> = text.lines().map(|line| json!({ "value": line })).collect();
+            vec![ParsedTable {
+                sheets: None,
+                active_sheet: None,
+                table_name: None,
+                columns: vec!["value".to_owned()],
+                rows,
+            }]
+        }
+    };
+
+    let primary = select_primary_table(&tables, sheet_name)?;
+    Ok(DataParseResponse {
+        sheets: primary.sheets,
+        active_sheet: primary.active_sheet,
+        table_name: primary.table_name,
+        columns: primary.columns,
+        rows: primary.rows,
+        tables,
+    })
+}
+
+#[cfg(test)]
 fn decode_dtdf_parse_request(bytes: &[u8]) -> Result<DataParseRequest, ApiError> {
     if !is_dtdf_envelope_bytes(bytes) {
         return Err(ApiError::Invalid("解析请求必须使用 DTDF FlatBuffers 格式"));
@@ -792,6 +901,43 @@ pub(crate) async fn execute_proxy_with_redirects(
 
     let (status, resp_headers, resp_bytes) = raw_response;
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let parse_format = input.parse_format;
+    let should_offload = matches!(parse_format, Some(ParseFormat::Xlsx | ParseFormat::Xls))
+        || resp_bytes.len() >= BLOCKING_PARSE_THRESHOLD_BYTES;
+
+    if should_offload {
+        tokio::task::spawn_blocking(move || {
+            build_proxy_response_from_upstream(
+                status,
+                resp_headers,
+                resp_bytes,
+                parse_format,
+                elapsed_ms,
+            )
+        })
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, "data_proxy upstream parse blocking task failed");
+            ApiError::ServiceUnavailable("数据代理解析服务暂时不可用")
+        })?
+    } else {
+        build_proxy_response_from_upstream(
+            status,
+            resp_headers,
+            resp_bytes,
+            parse_format,
+            elapsed_ms,
+        )
+    }
+}
+
+fn build_proxy_response_from_upstream(
+    status: u16,
+    resp_headers: HashMap<String, String>,
+    resp_bytes: Vec<u8>,
+    parse_format: Option<ParseFormat>,
+    elapsed_ms: u64,
+) -> Result<DataProxyResponse, ApiError> {
     if let Some(dtdf_resp) =
         try_decode_upstream_dtdf(status, resp_headers.clone(), &resp_bytes, elapsed_ms)?
     {
@@ -806,13 +952,10 @@ pub(crate) async fn execute_proxy_with_redirects(
         content_type.contains("flatbuffers") || content_type.contains("octet-stream");
 
     let is_upstream_error = status >= 400;
-    let is_binary_excel = matches!(
-        input.parse_format,
-        Some(ParseFormat::Xlsx | ParseFormat::Xls)
-    );
+    let is_binary_excel = matches!(parse_format, Some(ParseFormat::Xlsx | ParseFormat::Xls));
     let body_text = if is_binary_fb || (!is_upstream_error && is_binary_excel) {
         None
-    } else if !is_upstream_error && input.parse_format == Some(ParseFormat::Csv) {
+    } else if !is_upstream_error && parse_format == Some(ParseFormat::Csv) {
         let valid = std::str::from_utf8(&resp_bytes)
             .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))?;
         Some(valid.to_owned())
@@ -820,14 +963,12 @@ pub(crate) async fn execute_proxy_with_redirects(
         Some(String::from_utf8_lossy(&resp_bytes).into_owned())
     };
 
-    let body_json = if matches!(
-        input.parse_format,
-        Some(ParseFormat::Json | ParseFormat::GeoJson)
-    ) || (input.parse_format.is_none()
-        && (content_type.contains("json")
-            || body_text.as_deref().is_some_and(|t| {
-                t.trim_start().starts_with('{') || t.trim_start().starts_with('[')
-            }))) {
+    let body_json = if matches!(parse_format, Some(ParseFormat::Json | ParseFormat::GeoJson))
+        || (parse_format.is_none()
+            && (content_type.contains("json")
+                || body_text.as_deref().is_some_and(|t| {
+                    t.trim_start().starts_with('{') || t.trim_start().starts_with('[')
+                }))) {
         serde_json::from_slice::<Value>(&resp_bytes).ok()
     } else {
         None
@@ -836,7 +977,7 @@ pub(crate) async fn execute_proxy_with_redirects(
     let (parsed_table, parsed_tables) = if is_upstream_error {
         (None, Vec::new())
     } else {
-        match input.parse_format {
+        match parse_format {
             Some(fmt @ (ParseFormat::Json | ParseFormat::GeoJson)) if !is_binary_fb => {
                 let text = body_text.as_deref().unwrap_or("");
                 let tbl = parse_json_to_table(text, fmt)?;
@@ -852,7 +993,7 @@ pub(crate) async fn execute_proxy_with_redirects(
                 let is_ole2_xls = resp_bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]);
                 let tables = if is_ole2_xls {
                     parse_xls_to_tables(&resp_bytes, None, true)?
-                } else if input.parse_format == Some(ParseFormat::Xls) {
+                } else if parse_format == Some(ParseFormat::Xls) {
                     parse_xls_to_tables(&resp_bytes, None, true)
                         .or_else(|_| parse_excel_to_tables(&resp_bytes, None, true))?
                 } else {
@@ -873,7 +1014,7 @@ pub(crate) async fn execute_proxy_with_redirects(
     Ok(DataProxyResponse {
         status,
         headers: resp_headers,
-        body_bytes: resp_bytes.to_vec(),
+        body_bytes: resp_bytes,
         body_json,
         body_text,
         parsed_table,
@@ -1644,10 +1785,12 @@ where
         .map_err(|err| ApiError::BadGateway(format!("发送上游请求失败: {err}")))
 }
 
+#[cfg(test)]
 pub(crate) fn parse_payload(input: DataParseRequest) -> Result<DataParseResponse, ApiError> {
     parse_payload_with_encoding(input, None)
 }
 
+#[cfg(test)]
 pub(crate) fn decode_csv_bytes_with_encoding(
     raw_bytes: &[u8],
     encoding: Option<&str>,
@@ -1665,6 +1808,7 @@ pub(crate) fn decode_csv_bytes_with_encoding(
         .map_err(|_| ApiError::Invalid("CSV 文件必须为 UTF-8 编码"))
 }
 
+#[cfg(test)]
 pub(crate) fn parse_payload_with_encoding(
     input: DataParseRequest,
     encoding: Option<&str>,
@@ -4461,7 +4605,8 @@ mod tests {
         .expect("redis conn");
         let storage =
             ObjectStore::from_env(std::env::temp_dir().join("dt_proxy_short_store")).expect("s3");
-        let multipart = crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
+        let multipart =
+            crate::project_files::MultipartUploadStore::new(storage.local_fallback_root());
         let state = AppState {
             mysql,
             redis,
@@ -5032,12 +5177,12 @@ mod tests {
         use axum::{Router, http::header, routing::get};
         use tokio::net::TcpListener;
 
-        let blocked = execute_asset_proxy(
-            &DataProxyConfig::default(),
-            "http://127.0.0.1:9/model.glb",
-        )
-        .await;
-        assert!(blocked.is_err(), "loopback asset fetch must be blocked without allowlist");
+        let blocked =
+            execute_asset_proxy(&DataProxyConfig::default(), "http://127.0.0.1:9/model.glb").await;
+        assert!(
+            blocked.is_err(),
+            "loopback asset fetch must be blocked without allowlist"
+        );
 
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
@@ -5105,7 +5250,10 @@ mod tests {
             &form_headers,
         )
         .expect("encode form kv array");
-        assert_eq!(std::str::from_utf8(&arr_bytes).expect("utf8"), "k1=v1&k2=v2");
+        assert_eq!(
+            std::str::from_utf8(&arr_bytes).expect("utf8"),
+            "k1=v1&k2=v2"
+        );
 
         // DEF-DATA-13: GBK CSV decoding succeeds when encoding="gbk" while default stays strict UTF-8
         let (gbk_bytes, _, _) = encoding_rs::GB18030.encode("地区,数值\n华南,290\n");
@@ -5211,12 +5359,7 @@ mod tests {
                 "/legacy.xls",
                 get(move || {
                     let b = xls_clone.clone();
-                    async move {
-                        (
-                            [(header::CONTENT_TYPE, "application/vnd.ms-excel")],
-                            b,
-                        )
-                    }
+                    async move { ([(header::CONTENT_TYPE, "application/vnd.ms-excel")], b) }
                 }),
             );
         let server = tokio::spawn(async move {
@@ -5256,11 +5399,7 @@ mod tests {
             Some("Alerts")
         );
         assert_eq!(
-            xlsx_res
-                .parsed_table
-                .as_ref()
-                .expect("sheet 0 compat")
-                .rows[0]["site"],
+            xlsx_res.parsed_table.as_ref().expect("sheet 0 compat").rows[0]["site"],
             "PlantA"
         );
 
@@ -5304,5 +5443,97 @@ mod tests {
         );
 
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn async_parse_data_handler_offloads_xlsx_and_rejects_empty_or_corrupt_dtdf() {
+        use axum::body::to_bytes;
+        use digitaltwin_protocol::data_feed_generated as df_wire;
+        use flatbuffers::FlatBufferBuilder;
+        use hyper::body::Bytes;
+
+        assert!(matches!(
+            super::parse_data(Bytes::new()).await,
+            Err(ApiError::Invalid(_))
+        ));
+        assert!(matches!(
+            super::parse_data(Bytes::from_static(b"not-a-dtdf-buffer")).await,
+            Err(ApiError::Invalid(_))
+        ));
+
+        let mut zip_buf = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut zip_buf);
+            let opts = SimpleFileOptions::default();
+            zip.start_file("xl/workbook.xml", opts).expect("wb");
+            zip.write_all(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+          xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="AsyncSheet" sheetId="1" r:id="rId1"/></sheets>
+</workbook>"#,
+            )
+            .expect("write wb");
+            zip.start_file("xl/worksheets/sheet1.xml", opts)
+                .expect("sheet1");
+            zip.write_all(
+                br#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="1"><c r="A1" t="inlineStr"><is><t>metric</t></is></c><c r="B1" t="inlineStr"><is><t>val</t></is></c></row>
+    <row r="2"><c r="A2" t="inlineStr"><is><t>rpm</t></is></c><c r="B2"><v>1500</v></c></row>
+  </sheetData>
+</worksheet>"#,
+            )
+            .expect("write sheet1");
+            zip.finish().expect("finish zip");
+        }
+        let xlsx_bytes = zip_buf.into_inner();
+
+        let mut fbb = FlatBufferBuilder::new();
+        let fname = fbb.create_string("rpm.xlsx");
+        let content_vec = fbb.create_vector(&xlsx_bytes);
+        let req = df_wire::DataParseRequestMsg::create(
+            &mut fbb,
+            &df_wire::DataParseRequestMsgArgs {
+                format: df_wire::DataParseFormat::Xlsx,
+                filename: Some(fname),
+                content_bytes: Some(content_vec),
+                delimiter: None,
+                sheet_name: None,
+                header_row: true,
+            },
+        );
+        let env = df_wire::DataFeedEnvelope::create(
+            &mut fbb,
+            &df_wire::DataFeedEnvelopeArgs {
+                kind: df_wire::DataFeedKind::ParseRequest,
+                parse_request: Some(req),
+                ..Default::default()
+            },
+        );
+        df_wire::finish_data_feed_envelope_buffer(&mut fbb, env);
+
+        let resp = super::parse_data(Bytes::from(fbb.finished_data().to_vec()))
+            .await
+            .expect("async parse_data xlsx");
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .expect("resp body");
+        let decoded_env = df_wire::root_as_data_feed_envelope_with_opts(
+            &crate::scene::dtdf_verifier_options(),
+            &body,
+        )
+        .expect("dtdf parse response");
+        let tbl = decoded_env.parse_response().expect("pr").table();
+        assert_eq!(tbl.active_sheet(), Some("AsyncSheet"));
+        let cols = tbl.columns().expect("cols");
+        assert_eq!(cols.len(), 2);
+        assert_eq!(cols.get(0), "metric");
+        assert_eq!(cols.get(1), "val");
+        let rows = tbl.rows().expect("rows");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows.get(0).cells().expect("cells").get(1).int_val(), 1500);
     }
 }

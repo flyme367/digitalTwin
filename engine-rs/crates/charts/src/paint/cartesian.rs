@@ -1898,6 +1898,7 @@ fn series_line(
     let ext = view.chart.style.ext();
     let show_labels =
         view.chart.style.show_line_labels || (placement.right && ext.has_line_label_right);
+    let mut num_buf = String::new();
     for (&i, point) in rows.iter().zip(points) {
         if let (Some(point), Some(value)) = (point, view.chart.rows[i].value(series)) {
             marker(view, point, &view.chart.rows[i], series, value);
@@ -1979,11 +1980,13 @@ fn series_line(
                 } else {
                     Align2::CENTER_BOTTOM
                 };
-                let num = if percent {
-                    format!("{}%", style::number(value * 100.0, decimals, pad_zeros))
+                num_buf.clear();
+                if percent {
+                    style::push_number(&mut num_buf, value * 100.0, decimals, pad_zeros);
+                    num_buf.push('%');
                 } else {
-                    style::number(value, decimals, pad_zeros)
-                };
+                    style::push_number(&mut num_buf, value, decimals, pad_zeros);
+                }
                 let ink = if follow_col {
                     view.series_color(series)
                 } else {
@@ -1993,7 +1996,11 @@ fn series_line(
                     style::label_font(&view.painter, (size * view.scale).max(1.0), font_choice);
                 let unit_trimmed = unit.trim();
                 let mut job = egui::text::LayoutJob::default();
-                job.append(&num, 0.0, style::decorated_text_format(font, ink, decor));
+                job.append(
+                    &num_buf,
+                    0.0,
+                    style::decorated_text_format(font, ink, decor),
+                );
                 if !unit_trimmed.is_empty() {
                     let ufont = style::label_font(
                         &view.painter,
@@ -4573,8 +4580,8 @@ pub fn points(view: &mut View<'_>) {
     axes.frame(view, None);
     let numeric_x = rows.iter().all(|row| row.x.is_some_and(f64::is_finite));
     let ext = view.chart.style.ext();
-    let x_log_base = (numeric_x && ext.x_log_base > 1.0 && ext.x_log_base.is_finite())
-        .then_some(ext.x_log_base);
+    let x_log_base =
+        (numeric_x && ext.x_log_base > 1.0 && ext.x_log_base.is_finite()).then_some(ext.x_log_base);
     let mut x_scale = Scale::new(
         rows.iter()
             .filter_map(|row| row.x.filter(|v| v.is_finite())),

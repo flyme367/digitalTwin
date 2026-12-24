@@ -28,6 +28,7 @@ use digitaltwin_scene::{
 use crate::{
     asset_hub::BinaryAssetHub,
     events3d::Pending3dEvents,
+    key_ref::{SlotKeyRef, StrPairRef},
     postfx::{enu_offset_vec3, parse_hex_color, resolve_world_origin_llh},
     registry::{NodeVisualRegistry, NodeWorldBounds},
     scene3d::{NodeSpawnContext, TwinSceneEntity, should_suppress_shadow_casting},
@@ -215,7 +216,7 @@ impl MarkerRuntimeState {
     #[must_use]
     pub fn is_selected(&self, slot: usize, node_id: &str, item_key: &str) -> bool {
         self.clusters
-            .get(&(slot, node_id.to_owned()))
+            .get(&SlotKeyRef(slot, node_id))
             .is_some_and(|c| c.selected_keys.iter().any(|k| k == item_key))
     }
 
@@ -223,7 +224,7 @@ impl MarkerRuntimeState {
     #[must_use]
     pub fn selected_keys(&self, slot: usize, node_id: &str) -> &[String] {
         self.clusters
-            .get(&(slot, node_id.to_owned()))
+            .get(&SlotKeyRef(slot, node_id))
             .map_or(&[], |c| c.selected_keys.as_slice())
     }
 }
@@ -1100,8 +1101,7 @@ impl SlotMarkerBatchState {
     #[must_use]
     pub(crate) fn contains_item(&self, node_id: &str, item_key: &str) -> bool {
         self.item_to_chunk
-            .iter()
-            .any(|((nid, key), _)| nid == node_id && key == item_key)
+            .contains_key(&StrPairRef(node_id, item_key))
     }
 
     #[must_use]
@@ -1134,14 +1134,7 @@ impl SlotMarkerBatchState {
     }
 
     fn remove_item_index(&mut self, node_id: &str, item_key: &str) {
-        let remove_key = self
-            .item_to_chunk
-            .keys()
-            .find(|k| k.0 == node_id && k.1 == item_key)
-            .cloned();
-        if let Some(k) = remove_key {
-            self.item_to_chunk.remove(&k);
-        }
+        self.item_to_chunk.remove(&StrPairRef(node_id, item_key));
         let mut node_empty = false;
         if let Some(items) = self.node_to_items.get_mut(node_id) {
             items.retain(|k| k != item_key);
@@ -1156,7 +1149,7 @@ impl SlotMarkerBatchState {
     fn remove_node_indices(&mut self, node_id: &str) {
         if let Some(items) = self.node_to_items.remove(node_id) {
             for item_key in items {
-                self.item_to_chunk.remove(&(node_id.to_owned(), item_key));
+                self.item_to_chunk.remove(&StrPairRef(node_id, &item_key));
             }
         }
         self.detach_ancestor_links(node_id);
@@ -1205,8 +1198,7 @@ impl<'a> MarkerBatchCollector<'a> {
             return true;
         }
         self.dynamic_unbatched_items
-            .iter()
-            .any(|(nid, key)| nid == node_id && key == item_key)
+            .contains(&StrPairRef(node_id, item_key))
     }
 }
 
@@ -2134,14 +2126,19 @@ pub(crate) fn split_marker_items_out_of_batch(
         return 0;
     }
 
-    let mut target_set: HashSet<(String, String)> = HashSet::new();
+    let mut target_set: HashSet<StrPairRef<'_>> = HashSet::new();
     let mut affected_chunks: HashSet<u64> = HashSet::new();
     for (node_id, item_key) in targets {
-        let key = (node_id.clone(), item_key.clone());
-        params.state.dynamic_unbatched_items.insert(key.clone());
-        if let Some(&chunk_id) = params.state.item_to_chunk.get(&key) {
+        let key_ref = StrPairRef(node_id.as_str(), item_key.as_str());
+        if !params.state.dynamic_unbatched_items.contains(&key_ref) {
+            params
+                .state
+                .dynamic_unbatched_items
+                .insert((node_id.clone(), item_key.clone()));
+        }
+        if let Some(&chunk_id) = params.state.item_to_chunk.get(&key_ref) {
             affected_chunks.insert(chunk_id);
-            target_set.insert(key);
+            target_set.insert(key_ref);
         }
     }
     if affected_chunks.is_empty() {
@@ -2156,7 +2153,7 @@ pub(crate) fn split_marker_items_out_of_batch(
         params.commands.entity(old_rec.entity).try_despawn();
         let mut remaining: Vec<StaticMarkerBatchMember> = Vec::new();
         for member in old_rec.members.clone() {
-            if target_set.contains(&(member.node_id.clone(), member.item_key.clone())) {
+            if target_set.contains(&StrPairRef(&member.node_id, &member.item_key)) {
                 params
                     .state
                     .remove_item_index(&member.node_id, &member.item_key);
@@ -2206,10 +2203,7 @@ pub(crate) fn split_marker_nodes_out_of_batch(
         params.state.dynamic_unbatched_nodes.insert(nid.clone());
         if let Some(items) = params.state.node_to_items.get(nid) {
             for item_key in items {
-                if let Some(&chunk_id) = params
-                    .state
-                    .item_to_chunk
-                    .get(&(nid.clone(), item_key.clone()))
+                if let Some(&chunk_id) = params.state.item_to_chunk.get(&StrPairRef(nid, item_key))
                 {
                     affected_chunks.insert(chunk_id);
                 }
@@ -2602,7 +2596,7 @@ pub fn step_marker_animations_and_billboards(
     for (vis_meta, lod, mut vis, mut tf) in &mut tf_set.p2() {
         let cluster = marker_state
             .clusters
-            .get(&(vis_meta.slot, vis_meta.node_id.clone()));
+            .get(&SlotKeyRef(vis_meta.slot, &vis_meta.node_id));
         let is_selected =
             cluster.is_some_and(|c| c.selected_keys.iter().any(|k| k == &vis_meta.item_key));
         let is_hovered =

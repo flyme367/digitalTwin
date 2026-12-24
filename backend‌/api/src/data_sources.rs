@@ -732,7 +732,10 @@ fn remap_source_table_pair(
     if is_composite_src {
         obj.insert(
             source_key.to_owned(),
-            Value::String(format!("{}:{}", matched.new_source_id, matched.new_table_id)),
+            Value::String(format!(
+                "{}:{}",
+                matched.new_source_id, matched.new_table_id
+            )),
         );
     } else {
         obj.insert(
@@ -1093,8 +1096,12 @@ fn remap_widget_config_bindings(
         *content = serialized;
         changed = true;
     }
-    for legacy_key in ["map2dDataBinding", "map2dPointsBinding", "mediaBinding", "mediaUrlBinding"]
-    {
+    for legacy_key in [
+        "map2dDataBinding",
+        "map2dPointsBinding",
+        "mediaBinding",
+        "mediaUrlBinding",
+    ] {
         if let Some(Value::Object(obj)) = wc.get_mut(legacy_key)
             && remap_source_table_pair(
                 obj,
@@ -1125,11 +1132,8 @@ fn remap_widget_config_bindings(
                 } else {
                     for fk in ["boundField", "field"] {
                         if let Some(Value::String(s)) = entry.get_mut(fk)
-                            && let Some(next) = remap_composite_source_field_token(
-                                s,
-                                plan,
-                                first_table_by_source,
-                            )
+                            && let Some(next) =
+                                remap_composite_source_field_token(s, plan, first_table_by_source)
                         {
                             *s = next;
                             changed = true;
@@ -1248,144 +1252,41 @@ pub(crate) fn apply_replacement_plan_to_runtime(
         if depth > 4 {
             return 0;
         }
-    if let Some(Value::Array(board_twin_bindings)) = scene_obj.get_mut("dataBindings") {
-        let _ = remap_twin_data_bindings_array(board_twin_bindings, plan, first_table_by_source);
-    }
-    if let Some(ps_state_configs) = scene_obj
-        .get_mut("projectSettings")
-        .and_then(Value::as_object_mut)
-        .and_then(|ps| ps.get_mut("stateConfigs"))
-        .and_then(Value::as_object_mut)
-    {
-        let _ = remap_state_configs_map(ps_state_configs, plan, first_table_by_source);
-    }
+        if let Some(Value::Array(board_twin_bindings)) = scene_obj.get_mut("dataBindings") {
+            let _ =
+                remap_twin_data_bindings_array(board_twin_bindings, plan, first_table_by_source);
+        }
+        if let Some(ps_state_configs) = scene_obj
+            .get_mut("projectSettings")
+            .and_then(Value::as_object_mut)
+            .and_then(|ps| ps.get_mut("stateConfigs"))
+            .and_then(Value::as_object_mut)
+        {
+            let _ = remap_state_configs_map(ps_state_configs, plan, first_table_by_source);
+        }
 
-    let mut replaced_layer_count = 0_usize;
-    if let Some(cuboids) = scene_obj.get_mut("cuboids").and_then(Value::as_array_mut) {
-        for layer in cuboids.iter_mut() {
-            let Some(layer_obj) = layer.as_object_mut() else {
-                continue;
-            };
-            let mut layer_changed = false;
+        let mut replaced_layer_count = 0_usize;
+        if let Some(cuboids) = scene_obj.get_mut("cuboids").and_then(Value::as_array_mut) {
+            for layer in cuboids.iter_mut() {
+                let Some(layer_obj) = layer.as_object_mut() else {
+                    continue;
+                };
+                let mut layer_changed = false;
 
-            if let Some(chart_data) = layer_obj
-                .get_mut("chart")
-                .and_then(Value::as_object_mut)
-                .and_then(|c| c.get_mut("data"))
-                .and_then(Value::as_object_mut)
-            {
-                if chart_data.get("sourceMode").and_then(Value::as_str) == Some("public") {
-                    let sid = chart_data
-                        .get("publicSourceId")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
-                    let tid = chart_data
-                        .get("publicTableId")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned);
-                    if let Some(matched) =
-                        match_replacement_plan(plan, first_table_by_source, &sid, tid.as_deref())
-                    {
-                        let fmap = build_field_map(matched);
-                        remap_chart_data_object(chart_data, matched, &fmap);
-                        layer_changed = true;
-                    }
-                }
-                if let Some(Value::Object(df)) = chart_data.get_mut("dataFilter")
-                    && remap_source_table_pair(
-                        df,
-                        "directSourceId",
-                        "directTableId",
-                        &["directField", "field"],
-                        plan,
-                        first_table_by_source,
-                    )
-                {
-                    layer_changed = true;
-                }
-                if let Some(Value::Object(pcs)) = chart_data.get_mut("propertyConditionStyles")
-                    && remap_condition_style_entries(pcs, plan, first_table_by_source)
-                {
-                    layer_changed = true;
-                }
-            }
-
-            if let Some(kit_obj) = layer_obj.get_mut("kit").and_then(Value::as_object_mut) {
-                if kit_obj.get("sourceMode").and_then(Value::as_str) == Some("public") {
-                    let sid = kit_obj
-                        .get("publicSourceId")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
-                    let tid = kit_obj
-                        .get("publicTableId")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned);
-                    if let Some(matched) =
-                        match_replacement_plan(plan, first_table_by_source, &sid, tid.as_deref())
-                    {
-                        let fmap = build_field_map(matched);
-                        remap_chart_data_object(kit_obj, matched, &fmap);
-                        layer_changed = true;
-                    }
-                }
-
-                if let Some(Value::Object(direct_opts)) = kit_obj.get_mut("options") {
-                    if direct_opts.get("__dt_source_mode").and_then(Value::as_str) == Some("public")
-                    {
-                        let sid = direct_opts
-                            .get("__dt_public_source_id")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_owned();
-                        let tid = direct_opts
-                            .get("__dt_public_table_id")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned);
-                        if let Some(matched) = match_replacement_plan(
-                            plan,
-                            first_table_by_source,
-                            &sid,
-                            tid.as_deref(),
-                        ) {
-                            let fmap = build_field_map(matched);
-                            remap_kit_options_map(direct_opts, matched, &fmap);
-                            layer_changed = true;
-                        }
-                    }
-                    if let Some(Value::String(ft)) = direct_opts.get_mut("filter-table") {
-                        let (sid, tid) = match ft.split_once(':') {
-                            Some((s, t)) => (s.trim(), Some(t.trim())),
-                            None => (ft.trim(), None),
-                        };
-                        if let Some(matched) =
-                            match_replacement_plan(plan, first_table_by_source, sid, tid)
-                        {
-                            *ft = if ft.contains(':') {
-                                format!("{}:{}", matched.new_source_id, matched.new_table_id)
-                            } else {
-                                matched.new_source_id.clone()
-                            };
-                            layer_changed = true;
-                        }
-                    }
-                }
-
-                if let Some(Value::Object(source_opts)) = kit_obj
-                    .get_mut("source")
+                if let Some(chart_data) = layer_obj
+                    .get_mut("chart")
                     .and_then(Value::as_object_mut)
-                    .and_then(|s| s.get_mut("options"))
+                    .and_then(|c| c.get_mut("data"))
+                    .and_then(Value::as_object_mut)
                 {
-                    if source_opts.get("__dt_source_mode").and_then(Value::as_str) == Some("public")
-                    {
-                        let sid = source_opts
-                            .get("__dt_public_source_id")
+                    if chart_data.get("sourceMode").and_then(Value::as_str) == Some("public") {
+                        let sid = chart_data
+                            .get("publicSourceId")
                             .and_then(Value::as_str)
                             .unwrap_or("")
                             .to_owned();
-                        let tid = source_opts
-                            .get("__dt_public_table_id")
+                        let tid = chart_data
+                            .get("publicTableId")
                             .and_then(Value::as_str)
                             .map(str::to_owned);
                         if let Some(matched) = match_replacement_plan(
@@ -1395,61 +1296,172 @@ pub(crate) fn apply_replacement_plan_to_runtime(
                             tid.as_deref(),
                         ) {
                             let fmap = build_field_map(matched);
-                            remap_kit_options_map(source_opts, matched, &fmap);
+                            remap_chart_data_object(chart_data, matched, &fmap);
                             layer_changed = true;
                         }
                     }
-                    if let Some(Value::String(ft)) = source_opts.get_mut("filter-table") {
-                        let (sid, tid) = match ft.split_once(':') {
-                            Some((s, t)) => (s.trim(), Some(t.trim())),
-                            None => (ft.trim(), None),
-                        };
-                        if let Some(matched) =
-                            match_replacement_plan(plan, first_table_by_source, sid, tid)
-                        {
-                            *ft = if ft.contains(':') {
-                                format!("{}:{}", matched.new_source_id, matched.new_table_id)
-                            } else {
-                                matched.new_source_id.clone()
-                            };
+                    if let Some(Value::Object(df)) = chart_data.get_mut("dataFilter")
+                        && remap_source_table_pair(
+                            df,
+                            "directSourceId",
+                            "directTableId",
+                            &["directField", "field"],
+                            plan,
+                            first_table_by_source,
+                        )
+                    {
+                        layer_changed = true;
+                    }
+                    if let Some(Value::Object(pcs)) = chart_data.get_mut("propertyConditionStyles")
+                        && remap_condition_style_entries(pcs, plan, first_table_by_source)
+                    {
+                        layer_changed = true;
+                    }
+                }
+
+                if let Some(kit_obj) = layer_obj.get_mut("kit").and_then(Value::as_object_mut) {
+                    if kit_obj.get("sourceMode").and_then(Value::as_str) == Some("public") {
+                        let sid = kit_obj
+                            .get("publicSourceId")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_owned();
+                        let tid = kit_obj
+                            .get("publicTableId")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned);
+                        if let Some(matched) = match_replacement_plan(
+                            plan,
+                            first_table_by_source,
+                            &sid,
+                            tid.as_deref(),
+                        ) {
+                            let fmap = build_field_map(matched);
+                            remap_chart_data_object(kit_obj, matched, &fmap);
                             layer_changed = true;
+                        }
+                    }
+
+                    if let Some(Value::Object(direct_opts)) = kit_obj.get_mut("options") {
+                        if direct_opts.get("__dt_source_mode").and_then(Value::as_str)
+                            == Some("public")
+                        {
+                            let sid = direct_opts
+                                .get("__dt_public_source_id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_owned();
+                            let tid = direct_opts
+                                .get("__dt_public_table_id")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned);
+                            if let Some(matched) = match_replacement_plan(
+                                plan,
+                                first_table_by_source,
+                                &sid,
+                                tid.as_deref(),
+                            ) {
+                                let fmap = build_field_map(matched);
+                                remap_kit_options_map(direct_opts, matched, &fmap);
+                                layer_changed = true;
+                            }
+                        }
+                        if let Some(Value::String(ft)) = direct_opts.get_mut("filter-table") {
+                            let (sid, tid) = match ft.split_once(':') {
+                                Some((s, t)) => (s.trim(), Some(t.trim())),
+                                None => (ft.trim(), None),
+                            };
+                            if let Some(matched) =
+                                match_replacement_plan(plan, first_table_by_source, sid, tid)
+                            {
+                                *ft = if ft.contains(':') {
+                                    format!("{}:{}", matched.new_source_id, matched.new_table_id)
+                                } else {
+                                    matched.new_source_id.clone()
+                                };
+                                layer_changed = true;
+                            }
+                        }
+                    }
+
+                    if let Some(Value::Object(source_opts)) = kit_obj
+                        .get_mut("source")
+                        .and_then(Value::as_object_mut)
+                        .and_then(|s| s.get_mut("options"))
+                    {
+                        if source_opts.get("__dt_source_mode").and_then(Value::as_str)
+                            == Some("public")
+                        {
+                            let sid = source_opts
+                                .get("__dt_public_source_id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_owned();
+                            let tid = source_opts
+                                .get("__dt_public_table_id")
+                                .and_then(Value::as_str)
+                                .map(str::to_owned);
+                            if let Some(matched) = match_replacement_plan(
+                                plan,
+                                first_table_by_source,
+                                &sid,
+                                tid.as_deref(),
+                            ) {
+                                let fmap = build_field_map(matched);
+                                remap_kit_options_map(source_opts, matched, &fmap);
+                                layer_changed = true;
+                            }
+                        }
+                        if let Some(Value::String(ft)) = source_opts.get_mut("filter-table") {
+                            let (sid, tid) = match ft.split_once(':') {
+                                Some((s, t)) => (s.trim(), Some(t.trim())),
+                                None => (ft.trim(), None),
+                            };
+                            if let Some(matched) =
+                                match_replacement_plan(plan, first_table_by_source, sid, tid)
+                            {
+                                *ft = if ft.contains(':') {
+                                    format!("{}:{}", matched.new_source_id, matched.new_table_id)
+                                } else {
+                                    matched.new_source_id.clone()
+                                };
+                                layer_changed = true;
+                            }
                         }
                     }
                 }
-            }
 
-            // DEF-DATA-07: Text / Media / 2D Map / Dynamic Data Items / Multi-State / Filter bindings
-            if let Some(Value::Object(wc)) = layer_obj.get_mut("widgetConfig")
-                && remap_widget_config_bindings(wc, plan, first_table_by_source)
-            {
-                layer_changed = true;
-            }
+                // DEF-DATA-07: Text / Media / 2D Map / Dynamic Data Items / Multi-State / Filter bindings
+                if let Some(Value::Object(wc)) = layer_obj.get_mut("widgetConfig")
+                    && remap_widget_config_bindings(wc, plan, first_table_by_source)
+                {
+                    layer_changed = true;
+                }
 
-            // DEF-DATA-07: Embedded 3D WhaleTwin `layer.twinScene.dataBindings`
-            if let Some(Value::Array(twin_bindings)) = layer_obj
-                .get_mut("twinScene")
-                .and_then(Value::as_object_mut)
-                .and_then(|ts| ts.get_mut("dataBindings"))
-                && remap_twin_data_bindings_array(twin_bindings, plan, first_table_by_source)
-            {
-                layer_changed = true;
-            }
+                // DEF-DATA-07: Embedded 3D WhaleTwin `layer.twinScene.dataBindings`
+                if let Some(Value::Array(twin_bindings)) = layer_obj
+                    .get_mut("twinScene")
+                    .and_then(Value::as_object_mut)
+                    .and_then(|ts| ts.get_mut("dataBindings"))
+                    && remap_twin_data_bindings_array(twin_bindings, plan, first_table_by_source)
+                {
+                    layer_changed = true;
+                }
 
-            if layer_changed {
-                replaced_layer_count += 1;
+                if layer_changed {
+                    replaced_layer_count += 1;
+                }
             }
         }
-    }
 
-    // Also remap overlay boards (`foreboard` / `backboard`) persisted on the board runtime (`DEF-DATA-07`)
+        // Also remap overlay boards (`foreboard` / `backboard`) persisted on the board runtime (`DEF-DATA-07`)
         for overlay_key in ["foreboard", "backboard"] {
             if let Some(overlay_obj) = scene_obj
                 .get_mut(overlay_key)
                 .and_then(Value::as_object_mut)
             {
-                if let Some(nested_scene) = overlay_obj
-                    .get_mut("scene")
-                    .and_then(Value::as_object_mut)
+                if let Some(nested_scene) =
+                    overlay_obj.get_mut("scene").and_then(Value::as_object_mut)
                 {
                     replaced_layer_count += remap_scene_object_bindings(
                         nested_scene,
@@ -1951,7 +1963,11 @@ pub(crate) struct ReplaceApiDomainResponse {
 
 const DOMAIN_CONFIG_URL_KEYS: [&str; 5] = ["url", "endpoint", "baseUrl", "bridgeUrl", "wsUrl"];
 
-fn replace_domain_in_map(map: &mut Map<String, Value>, old_domain: &str, new_domain: &str) -> usize {
+fn replace_domain_in_map(
+    map: &mut Map<String, Value>,
+    old_domain: &str,
+    new_domain: &str,
+) -> usize {
     let mut count = 0_usize;
     if let Some(Value::String(ep)) = map.get_mut("endpoint")
         && ep.contains(old_domain)
@@ -2039,7 +2055,10 @@ pub(crate) async fn replace_api_domain(
         .await?;
 
     let message = if replaced_count > 0 {
-        format!("已替换 {replaced_count} 处域名引用（涉及 {} 个数据源）", matched_source_ids.len())
+        format!(
+            "已替换 {replaced_count} 处域名引用（涉及 {} 个数据源）",
+            matched_source_ids.len()
+        )
     } else {
         "未匹配到包含原域名的数据源".to_owned()
     };
@@ -2506,33 +2525,52 @@ mod tests {
             }],
         }];
 
-        let (replaced_layers, _, _) =
-            apply_replacement_plan_to_runtime(&mut runtimes, &plan, true)
-                .expect("replace all surfaces");
+        let (replaced_layers, _, _) = apply_replacement_plan_to_runtime(&mut runtimes, &plan, true)
+            .expect("replace all surfaces");
         assert_eq!(replaced_layers, 5);
 
         let rt = &runtimes[0];
-        assert_eq!(rt["projectSettings"]["stateConfigs"]["s-proj"]["dataSourceId"], "ds-new");
-        assert_eq!(rt["projectSettings"]["stateConfigs"]["s-proj"]["dataField"], "score");
+        assert_eq!(
+            rt["projectSettings"]["stateConfigs"]["s-proj"]["dataSourceId"],
+            "ds-new"
+        );
+        assert_eq!(
+            rt["projectSettings"]["stateConfigs"]["s-proj"]["dataField"],
+            "score"
+        );
 
         let wc0 = &rt["cuboids"][0]["widgetConfig"];
         assert_eq!(wc0["fieldMappings"][0]["sourceId"], "ds-new");
         assert_eq!(wc0["fieldMappings"][0]["sourceField"], "score");
         assert_eq!(wc0["dataBinding"]["sourceId"], "ds-new");
         assert_eq!(wc0["dataBinding"]["valueField"], "score");
-        assert_eq!(wc0["optionRoleMeta"]["relatedFields"]["title"]["boundSourceId"], "ds-new");
-        assert_eq!(wc0["optionRoleMeta"]["relatedFields"]["title"]["boundField"], "score");
-        assert_eq!(wc0["optionRoleMeta"]["conditionStyles"]["color"]["field"], "score");
+        assert_eq!(
+            wc0["optionRoleMeta"]["relatedFields"]["title"]["boundSourceId"],
+            "ds-new"
+        );
+        assert_eq!(
+            wc0["optionRoleMeta"]["relatedFields"]["title"]["boundField"],
+            "score"
+        );
+        assert_eq!(
+            wc0["optionRoleMeta"]["conditionStyles"]["color"]["field"],
+            "score"
+        );
         assert_eq!(wc0["stateConfigs"]["s1"]["dataSourceId"], "ds-new");
         assert_eq!(wc0["stateConfigs"]["s1"]["dataField"], "score");
         assert_eq!(wc0["dataFilterSourceId"], "ds-new");
         assert_eq!(wc0["dataFilterField"], "score");
 
         let map_json: Value = serde_json::from_str(
-            rt["cuboids"][1]["widgetConfig"]["content"].as_str().expect("str"),
+            rt["cuboids"][1]["widgetConfig"]["content"]
+                .as_str()
+                .expect("str"),
         )
         .expect("json");
-        assert_eq!(map_json["__whaleMap2d"]["dataBindings"]["value"], "ds-new::t-new::score");
+        assert_eq!(
+            map_json["__whaleMap2d"]["dataBindings"]["value"],
+            "ds-new::t-new::score"
+        );
 
         let twin_b = &rt["cuboids"][2]["twinScene"]["dataBindings"][0];
         assert_eq!(twin_b["sourceId"], "ds-new");

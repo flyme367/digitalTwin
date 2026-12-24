@@ -1,8 +1,5 @@
-import {
-  DEFAULT_BOARD_SETTINGS,
-  type EditableBoard,
-  type EditableLayer,
-} from "@/lib/editorTypes"
+import { DEFAULT_BOARD_SETTINGS } from "@/lib/boardRuntimeDefaults"
+import type { EditableBoard, EditableLayer } from "@/lib/editorTypes"
 import type { TwinSceneDocumentFields } from "@/lib/twinSceneTypes"
 
 export type ProjectResourceTab = "image" | "video" | "twin"

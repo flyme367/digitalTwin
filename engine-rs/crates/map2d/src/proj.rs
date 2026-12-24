@@ -142,7 +142,10 @@ pub fn unproject_norm(nx: f64, ny: f64, mode: ProjectionMode) -> [f64; 2] {
     let lat = match mode {
         ProjectionMode::WebMercator => {
             let n = PI * (1.0 - 2.0 * ny.clamp(0.0, 1.0));
-            n.sinh().atan().to_degrees().clamp(-MAX_MERCATOR_LAT, MAX_MERCATOR_LAT)
+            n.sinh()
+                .atan()
+                .to_degrees()
+                .clamp(-MAX_MERCATOR_LAT, MAX_MERCATOR_LAT)
         }
         ProjectionMode::PlateCarree => (90.0 - ny.clamp(0.0, 1.0) * 180.0).clamp(-90.0, 90.0),
     };
@@ -259,11 +262,7 @@ impl Camera2d {
         let dy = ((y1 - y0).abs() * y_scale_for(projection)).max(1e-6);
         let cap = rect.width().min(rect.height()) * 0.12;
         let clamp_pad = |p: f32| {
-            if p <= 0.0 {
-                0.0
-            } else {
-                p.min(cap).max(8.0)
-            }
+            if p <= 0.0 { 0.0 } else { p.min(cap).max(8.0) }
         };
         let pad_t = clamp_pad(padding_trbl[0]);
         let pad_r = clamp_pad(padding_trbl[1]);
@@ -278,7 +277,9 @@ impl Camera2d {
         } else {
             min_zoom
         };
-        let zoom = z_x.min(z_y).clamp(effective_min_zoom, max_zoom.max(effective_min_zoom));
+        let zoom = z_x
+            .min(z_y)
+            .clamp(effective_min_zoom, max_zoom.max(effective_min_zoom));
         let world = TILE_SIZE_PX * 2.0_f64.powf(zoom.clamp(-1.0, 20.0));
         let shift_x = f64::from((pad_r - pad_l) * 0.5) / world.max(1.0);
         let shift_y = f64::from((pad_b - pad_t) * 0.5) / (world * y_scale_for(projection)).max(1.0);
@@ -408,10 +409,8 @@ impl Camera2d {
         for ty in y_start..=y_end {
             let tile_top_norm = f64::from(ty) / dim_f;
             let tile_bottom_norm = f64::from(ty + 1) / dim_f;
-            let y0 = snap_to_physical_px(
-                center_y + ((tile_top_norm - cy) * world_y) as f32,
-                ppp_f32,
-            );
+            let y0 =
+                snap_to_physical_px(center_y + ((tile_top_norm - cy) * world_y) as f32, ppp_f32);
             let y1 = snap_to_physical_px(
                 center_y + ((tile_bottom_norm - cy) * world_y) as f32,
                 ppp_f32,
@@ -420,10 +419,8 @@ impl Camera2d {
                 let tx = tx_signed.rem_euclid(i64::from(dim)) as u32;
                 let tile_left_norm = (tx_signed as f64) / dim_f;
                 let tile_right_norm = ((tx_signed + 1) as f64) / dim_f;
-                let x0 = snap_to_physical_px(
-                    center_x + ((tile_left_norm - cx) * world) as f32,
-                    ppp_f32,
-                );
+                let x0 =
+                    snap_to_physical_px(center_x + ((tile_left_norm - cx) * world) as f32, ppp_f32);
                 let x1 = snap_to_physical_px(
                     center_x + ((tile_right_norm - cx) * world) as f32,
                     ppp_f32,

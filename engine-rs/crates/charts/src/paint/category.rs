@@ -838,14 +838,16 @@ pub(super) fn paint_tooltip_with_axes(
     let mut rendered_unit = false;
     let unit_font = FontId::proportional((ext.tooltip_unit_size * view.scale).max(1.0));
     let unit_color = super::style::color_or(ext.tooltip_unit_color, name_color);
+    let mut scratch = String::with_capacity(48);
     let entries: Vec<_> = entries
         .into_iter()
         .enumerate()
-        .map(|(idx, (name, value, tint))| {
+        .map(|(idx, (mut name, value, tint))| {
             let mut job = LayoutJob::default();
             if !name.is_empty() {
+                name.push('：');
                 job.append(
-                    &format!("{name}："),
+                    &name,
                     0.0,
                     TextFormat::simple(name_font.clone(), name_color),
                 );
@@ -865,8 +867,11 @@ pub(super) fn paint_tooltip_with_axes(
                 };
                 if !unit.is_empty() {
                     rendered_unit = true;
+                    scratch.clear();
+                    scratch.push(' ');
+                    scratch.push_str(unit);
                     job.append(
-                        &format!(" {unit}"),
+                        &scratch,
                         0.0,
                         TextFormat::simple(unit_font.clone(), unit_color),
                     );

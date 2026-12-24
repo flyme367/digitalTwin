@@ -11,7 +11,7 @@ pub use hud3d::{
 };
 pub mod text;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use digitaltwin_charts::{Chart, paint::ChartInteraction};
 use digitaltwin_controls::Control;
@@ -104,21 +104,21 @@ pub struct WidgetClickFeedback {
 /// External assets and caches provided by the Bevy render bridge.
 pub struct RenderContextData<'a> {
     /// Decoded `DTCH` charts keyed by layer ID.
-    pub charts: &'a HashMap<String, Chart>,
+    pub charts: &'a FxHashMap<String, Chart>,
     /// Decoded `DTCT` controls keyed by layer ID.
-    pub controls: &'a HashMap<String, Control>,
+    pub controls: &'a FxHashMap<String, Control>,
     /// Decoded `DTMD` media snapshots keyed by layer ID.
-    pub media: &'a HashMap<String, Media>,
+    pub media: &'a FxHashMap<String, Media>,
     /// Decoded `DTKT` kit snapshots keyed by layer ID.
-    pub kits: &'a HashMap<String, KitVisual>,
+    pub kits: &'a FxHashMap<String, KitVisual>,
     /// Live media runtime pushes keyed by layer ID.
-    pub media_runtimes: &'a HashMap<String, MediaRuntime>,
+    pub media_runtimes: &'a FxHashMap<String, MediaRuntime>,
     /// Per-layer media view state (image animation replay tracking).
-    pub media_views: &'a mut HashMap<String, digitaltwin_media::paint::MediaViewState>,
+    pub media_views: &'a mut FxHashMap<String, digitaltwin_media::paint::MediaViewState>,
     /// Registered background or media textures (`TextureId` + original dimensions).
-    pub textures: &'a HashMap<String, (TextureId, [f32; 2])>,
+    pub textures: &'a FxHashMap<String, (TextureId, [f32; 2])>,
     /// Persistent chart interaction state keyed by layer ID.
-    pub chart_interactions: &'a mut HashMap<String, ChartInteraction>,
+    pub chart_interactions: &'a mut FxHashMap<String, ChartInteraction>,
     /// Layer and pointer origin for the current runtime gesture.
     pub pointer_press: Option<(&'a str, Pos2)>,
     /// Current pointer position in viewport pixels.
@@ -299,15 +299,15 @@ mod tests {
             pan_offset: [0.0, 0.0],
         };
 
-        let charts = HashMap::new();
-        let controls = HashMap::new();
-        let textures = HashMap::new();
-        let mut chart_interactions = HashMap::new();
+        let charts = FxHashMap::default();
+        let controls = FxHashMap::default();
+        let textures = FxHashMap::default();
+        let mut chart_interactions = FxHashMap::default();
         let mut events = Vec::new();
-        let media = HashMap::new();
-        let kits = HashMap::new();
-        let media_runtimes = HashMap::new();
-        let mut media_views = HashMap::new();
+        let media = FxHashMap::default();
+        let kits = FxHashMap::default();
+        let media_runtimes = FxHashMap::default();
+        let mut media_views = FxHashMap::default();
         let mut data = RenderContextData {
             charts: &charts,
             controls: &controls,

@@ -15,7 +15,7 @@ pub mod optimize;
 pub mod parsers;
 pub mod types;
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use crate::{
     glb_writer::{repack_animated_glb_images, write_glb},
@@ -47,7 +47,7 @@ fn normalize_output_filename(filename: &str, format: OutputFormat) -> String {
 pub fn import_and_optimize_model(
     filename: &str,
     bytes: Vec<u8>,
-    sidecars: &HashMap<String, Vec<u8>>,
+    sidecars: &FxHashMap<String, Vec<u8>>,
     options: &ImportOptions,
 ) -> Result<ImportOutput, ImportError> {
     let original_bytes =
@@ -161,7 +161,7 @@ pub fn import_and_optimize_model(
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_bindings {
-    use std::collections::HashMap;
+    use rustc_hash::{FxBuildHasher, FxHashMap};
 
     use js_sys::{Array, Uint8Array};
     use wasm_bindgen::{JsCast, prelude::*};
@@ -242,7 +242,7 @@ mod wasm_bindings {
                 .map_err(|e| JsValue::from_str(&format!("无效的附属文件列表: {e}")))?
         };
 
-        let mut sidecars = HashMap::with_capacity(sidecar_names.len());
+        let mut sidecars = FxHashMap::with_capacity_and_hasher(sidecar_names.len(), FxBuildHasher);
         for (idx, name) in sidecar_names.into_iter().enumerate() {
             let blob_val = sidecar_blobs.get(idx as u32);
             if !blob_val.is_undefined() && !blob_val.is_null() {
@@ -277,7 +277,7 @@ mod wasm_bindings {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use gltf::Gltf;
 
@@ -308,7 +308,7 @@ mod tests {
         let out = import_and_optimize_model(
             "panel.stl",
             stl.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("stl import should succeed");
@@ -341,7 +341,7 @@ mod tests {
         let out = import_and_optimize_model(
             "table.obj",
             obj.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("obj import should succeed");
@@ -365,7 +365,7 @@ mod tests {
         let base_glb = import_and_optimize_model(
             "tower.obj",
             obj.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("base glb")
@@ -377,7 +377,7 @@ mod tests {
         let out = import_and_optimize_model(
             "tower.obj3",
             obj3,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("obj3 should normalize and optimize");
@@ -405,7 +405,7 @@ mod tests {
         let out = import_and_optimize_model(
             "scan.splat",
             splat,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("splat should validate");
@@ -425,7 +425,7 @@ mod tests {
         let err = import_and_optimize_model(
             "building.fbx",
             b"Kaydara FBX Binary  \x00\x1a\x00".to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect_err("fbx must be rejected");
@@ -476,7 +476,7 @@ f 15 16 20 19
         let out = import_and_optimize_model(
             "pavilion_demo.obj",
             obj.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("pavilion obj should optimize");
@@ -536,8 +536,9 @@ f 15 16 20 19
             simplify_ratio: 0.35,
             ..ImportOptions::default()
         };
-        let out = import_and_optimize_model("grid.obj", obj.into_bytes(), &HashMap::new(), &opts)
-            .expect("grid obj should simplify");
+        let out =
+            import_and_optimize_model("grid.obj", obj.into_bytes(), &FxHashMap::default(), &opts)
+                .expect("grid obj should simplify");
         assert_eq!(out.manifest.stats.original_triangles, 512);
         assert!(
             out.manifest.stats.optimized_triangles < 300,
@@ -556,7 +557,7 @@ f 15 16 20 19
         let err = import_and_optimize_model(
             "protected.glb",
             fake_b8,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect_err("encrypted B8 glb must fail gracefully");
@@ -568,9 +569,13 @@ f 15 16 20 19
         // 1. Point-cloud PLY passes through owning the exact input allocation.
         let ply = b"ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n2 3 4\n".to_vec();
         let ply_ptr = ply.as_ptr();
-        let ply_out =
-            import_and_optimize_model("cloud.ply", ply, &HashMap::new(), &ImportOptions::default())
-                .expect("ply point cloud passthrough");
+        let ply_out = import_and_optimize_model(
+            "cloud.ply",
+            ply,
+            &FxHashMap::default(),
+            &ImportOptions::default(),
+        )
+        .expect("ply point cloud passthrough");
         assert_eq!(ply_out.format, OutputFormat::Ply);
         assert_eq!(ply_out.bytes.as_ptr(), ply_ptr);
         assert_eq!(ply_out.manifest.bounds_max, [2.0, 3.0, 4.0]);
@@ -621,7 +626,7 @@ f 15 16 20 19
         let anim_out = import_and_optimize_model(
             "lift.obj3",
             anim_obj3,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("animated obj3 passthrough");
@@ -786,7 +791,7 @@ f 15 16 20 19
         let out = import_and_optimize_model(
             "rig.glb",
             src_glb,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions {
                 optimize_textures: true,
                 max_texture_dim: 64,
@@ -977,9 +982,13 @@ f 15 16 20 19
             preserve_original_glb: true,
             ..ImportOptions::default()
         };
-        let out =
-            import_and_optimize_model("baked_factory.glb", glb.clone(), &HashMap::new(), &opts)
-                .expect("passthrough import");
+        let out = import_and_optimize_model(
+            "baked_factory.glb",
+            glb.clone(),
+            &FxHashMap::default(),
+            &opts,
+        )
+        .expect("passthrough import");
         assert_eq!(
             out.bytes, glb,
             "static GLB with preserve_original_glb must be byte-identical"
@@ -1264,7 +1273,7 @@ f 15 16 20 19
         let out = import_and_optimize_model(
             "copper_hall.fbx",
             fbx,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("binary FBX 7400 with zlib must convert to valid GLB");
@@ -1343,7 +1352,7 @@ Connections:  {
         let out = import_and_optimize_model(
             "frame_ascii.fbx",
             ascii_fbx.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("ASCII FBX with cyclic Model connections must convert without hanging");
@@ -1392,7 +1401,7 @@ Objects:  {
         let out = import_and_optimize_model(
             "quad_uv.fbx",
             ascii_fbx.to_vec(),
-            &HashMap::new(),
+            &FxHashMap::default(),
             &ImportOptions::default(),
         )
         .expect("ASCII FBX with LayerElementUV + UVIndex must parse cleanly");
@@ -1424,13 +1433,13 @@ Objects:  {
         assert!((uvs[0][0] - 0.0).abs() < 1e-4 && (uvs[0][1] - 1.0).abs() < 1e-4);
         assert!((uvs[2][0] - 1.0).abs() < 1e-4 && (uvs[2][1] - 0.0).abs() < 1e-4);
 
-        let normals: Vec<[f32; 3]> = reader
-            .read_normals()
-            .expect("NORMAL must exist")
-            .collect();
+        let normals: Vec<[f32; 3]> = reader.read_normals().expect("NORMAL must exist").collect();
         assert_eq!(normals.len(), 4);
         for n in &normals {
-            assert!((n[2] - 1.0).abs() < 1e-4, "ByPolygon normal must be +Z, got {n:?}");
+            assert!(
+                (n[2] - 1.0).abs() < 1e-4,
+                "ByPolygon normal must be +Z, got {n:?}"
+            );
         }
     }
 }

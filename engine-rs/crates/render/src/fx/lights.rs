@@ -12,6 +12,7 @@ use bevy::{
     light::{NotShadowCaster, NotShadowReceiver},
     mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     pbr::{MaterialPipeline, MaterialPipelineKey},
+    platform::collections::HashMap,
     prelude::*,
     render::render_resource::{
         AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
@@ -19,7 +20,6 @@ use bevy::{
     shader::ShaderRef,
 };
 use digitaltwin_scene::{TwinNodeKind, TwinNodePayload, TwinSceneDocument, TwinSceneNode};
-use bevy::platform::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// Internal shader handle for soft Fresnel volumetric Tyndall light shafts (`tyndall_beam.wgsl`).
@@ -1766,9 +1766,9 @@ mod tests {
     use crate::registry::NodeVisualRegistry;
     use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
     use bevy::camera::visibility::RenderLayers;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use digitaltwin_scene::{TwinNodeKind, TwinNodePayload, TwinSceneDocument, TwinSceneNode};
-    use bevy::platform::collections::HashMap;
 
     #[test]
     fn spot_and_point_lights_respect_night_only_and_volumetric_fog_gate() {
@@ -2207,7 +2207,7 @@ mod tests {
         app.init_resource::<Assets<StandardMaterial>>();
         app.init_resource::<NodeVisualRegistry>();
 
-        let mat_map = bevy::platform::collections::HashMap::new();
+        let mat_map = HashMap::new();
         {
             let world = app.world_mut();
             world.resource_scope(|world, mut meshes: Mut<Assets<Mesh>>| {

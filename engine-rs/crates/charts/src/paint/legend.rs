@@ -193,6 +193,7 @@ pub(super) fn draw(view: &mut View<'_>, clicked: bool, area: Rect) {
         0.0
     };
     let mut entries = Vec::new();
+    let mut numeric = String::new();
     let range_count = options.bullet_range_labels.len().min(8);
     for position in 0..count.min(32) {
         let (index, label, tint) = if view.chart.layout == L::Bullet {
@@ -242,9 +243,9 @@ pub(super) fn draw(view: &mut View<'_>, clicked: bool, area: Rect) {
             continue;
         }
         let display_label = if options.legend_max_chars > 0 {
-            super::short(label, options.legend_max_chars)
+            super::short_cow(label, options.legend_max_chars)
         } else {
-            label.to_owned()
+            std::borrow::Cow::Borrowed(label)
         };
         let wrap_width = if ext.legend_text_custom_width > 0.0 {
             (ext.legend_text_custom_width * view.scale).max(1.0)
@@ -260,27 +261,29 @@ pub(super) fn draw(view: &mut View<'_>, clicked: bool, area: Rect) {
         );
         if is_pie_family && ext.pie_legend_value_visible && categories {
             let raw_val = view.chart.rows[index].positive_total();
-            let numeric = if ext.pie_legend_value_percent {
+            numeric.clear();
+            numeric.reserve(24);
+            if ext.pie_legend_value_percent {
                 let pct = if pie_total > 0.0 {
                     raw_val / pie_total * 100.0
                 } else {
                     0.0
                 };
-                format!(
-                    "{}%",
-                    style::number(
-                        pct,
-                        ext.pie_legend_value_decimals,
-                        ext.pie_legend_value_pad_zeros
-                    )
-                )
+                style::push_number(
+                    &mut numeric,
+                    pct,
+                    ext.pie_legend_value_decimals,
+                    ext.pie_legend_value_pad_zeros,
+                );
+                numeric.push('%');
             } else {
-                style::number(
+                style::push_number(
+                    &mut numeric,
                     raw_val,
                     ext.pie_legend_value_decimals,
                     ext.pie_legend_value_pad_zeros,
-                )
-            };
+                );
+            }
             let val_font = style::label_font(
                 &view.painter,
                 (ext.pie_legend_value_size * view.scale).max(1.0),
@@ -1478,7 +1481,7 @@ mod tests {
         );
         let left_id = left_tex.id();
         let right_id = right_tex.id();
-        let textures = std::collections::HashMap::from([
+        let textures = rustc_hash::FxHashMap::from_iter([
             ("pager-left".to_owned(), (left_id, [16.0, 16.0])),
             ("pager-right".to_owned(), (right_id, [16.0, 16.0])),
         ]);
@@ -1976,7 +1979,7 @@ mod tests {
             egui::TextureOptions::LINEAR,
         );
         let (id_a, id_b, id_dyn) = (tex_a.id(), tex_b.id(), tex_dyn.id());
-        let textures = std::collections::HashMap::from([
+        let textures = rustc_hash::FxHashMap::from_iter([
             ("cap-a".to_owned(), (id_a, [8.0, 8.0])),
             ("cap-b".to_owned(), (id_b, [8.0, 8.0])),
             ("dyn-top".to_owned(), (id_dyn, [8.0, 8.0])),

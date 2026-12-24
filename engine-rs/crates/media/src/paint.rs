@@ -6,8 +6,7 @@
 //! 纹理槽位协议：`${id}` 主图 / `${id}::selected` 选中态 /
 //! `${id}::slide:${idx}` 轮播各卡 / `${id}::arrow:prev|next` 自定义箭头。
 
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, DefaultHasher, Hash, Hasher};
 
 use bevy_egui::egui::epaint::{Shape, Vertex, WHITE_UV};
 use bevy_egui::egui::{
@@ -32,7 +31,7 @@ pub trait TextureSource {
     fn texture(&self, key: &str) -> Option<(TextureId, [f32; 2])>;
 }
 
-impl TextureSource for HashMap<String, (TextureId, [f32; 2])> {
+impl<S: BuildHasher> TextureSource for std::collections::HashMap<String, (TextureId, [f32; 2]), S> {
     fn texture(&self, key: &str) -> Option<(TextureId, [f32; 2])> {
         self.get(key).copied()
     }
@@ -1436,9 +1435,9 @@ pub fn draw(
     now_ms: f64,
 ) -> Option<MediaCommand> {
     let drag_cmd = if preview && pointer.primary_down {
-        pointer.position.and_then(|pt| {
-            handle_media_drag(media, rect, scale, pt, view)
-        })
+        pointer
+            .position
+            .and_then(|pt| handle_media_drag(media, rect, scale, pt, view))
     } else {
         if view.active_drag.take().is_some() {
             view.suppress_next_click = true;
@@ -2961,6 +2960,7 @@ mod paint_smoke_tests {
     use crate::model::decode_media;
     use bevy_egui::egui;
     use flatbuffers::FlatBufferBuilder;
+    use rustc_hash::FxHashMap;
 
     struct NullTextures;
     impl TextureSource for NullTextures {
@@ -3110,7 +3110,7 @@ mod paint_smoke_tests {
         };
         let rect = Rect::from_min_max(pos2(10.0, 10.0), pos2(210.0, 110.0));
         let bg_tex_id = TextureId::Managed(77);
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("m-bg::bg".to_owned(), (bg_tex_id, [64.0, 64.0]));
         let runtime = MediaRuntime::default();
 
@@ -3279,7 +3279,7 @@ mod paint_smoke_tests {
         let prev_tex = TextureId::Managed(101);
         let next_tex = TextureId::Managed(102);
         let page_tex = TextureId::Managed(103);
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("pdf-1::pdf:prev".to_owned(), (prev_tex, [48.0, 48.0]));
         textures.insert("pdf-1::pdf:next".to_owned(), (next_tex, [48.0, 48.0]));
         textures.insert("pdf-1::pdf:page".to_owned(), (page_tex, [120.0, 36.0]));
@@ -3340,13 +3340,19 @@ mod paint_smoke_tests {
         let seek_track = layout.seek_track.expect("video seek track");
         let mut view = MediaViewState::default();
 
-        let p_start = pos2(seek_track.left() + seek_track.width() * 0.25, seek_track.center().y);
+        let p_start = pos2(
+            seek_track.left() + seek_track.width() * 0.25,
+            seek_track.center().y,
+        );
         let cmd1 = handle_media_drag(&video, rect, 1.0, p_start, &mut view);
         assert!(matches!(cmd1, Some(MediaCommand::Seek(r)) if (r - 0.25).abs() < 0.05));
         assert_eq!(view.active_drag, Some(MediaDragTarget::Seek));
 
         // Dragging outside the vertical bounds of the track still tracks horizontal seek smoothly.
-        let p_drag = pos2(seek_track.left() + seek_track.width() * 0.75, rect.top() + 10.0);
+        let p_drag = pos2(
+            seek_track.left() + seek_track.width() * 0.75,
+            rect.top() + 10.0,
+        );
         let cmd2 = handle_media_drag(&video, rect, 1.0, p_drag, &mut view);
         assert!(matches!(cmd2, Some(MediaCommand::Seek(r)) if (r - 0.75).abs() < 0.05));
 
@@ -3358,7 +3364,10 @@ mod paint_smoke_tests {
         let a_layout = audio_bar_layout(&audio, rect, 1.0, true).expect("audio bar layout");
         let vol_track = a_layout.volume_track.expect("audio volume track");
         let mut a_view = MediaViewState::default();
-        let pv = pos2(vol_track.left() + vol_track.width() * 0.6, vol_track.center().y);
+        let pv = pos2(
+            vol_track.left() + vol_track.width() * 0.6,
+            vol_track.center().y,
+        );
         let vcmd = handle_media_drag(&audio, rect, 1.0, pv, &mut a_view);
         assert!(matches!(vcmd, Some(MediaCommand::Volume(v)) if (55.0..=65.0).contains(&v)));
         assert_eq!(a_view.active_drag, Some(MediaDragTarget::Volume));

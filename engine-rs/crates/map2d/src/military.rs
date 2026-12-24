@@ -73,12 +73,22 @@ pub fn build_symbol_contour(kind: MilitaryPlotKind, pts: &[Pos2]) -> Vec<Pos2> {
         return Vec::new();
     }
     match kind {
-        MilitaryPlotKind::StraightArrow => arrow_contour(pts, 0.08, 0.08, 0.22, PI / 6.0, PI / 18.0, false),
-        MilitaryPlotKind::AssaultDirection => arrow_contour(pts, 0.14, 0.14, 0.28, PI / 5.5, PI / 14.0, false),
-        MilitaryPlotKind::AttackArrow => arrow_contour(pts, 0.10, 0.15, 0.30, PI / 7.5, PI / 11.0, false),
-        MilitaryPlotKind::AttackArrowSwallow => arrow_contour(pts, 0.10, 0.15, 0.30, PI / 7.5, PI / 11.0, true),
+        MilitaryPlotKind::StraightArrow => {
+            arrow_contour(pts, 0.08, 0.08, 0.22, PI / 6.0, PI / 18.0, false)
+        }
+        MilitaryPlotKind::AssaultDirection => {
+            arrow_contour(pts, 0.14, 0.14, 0.28, PI / 5.5, PI / 14.0, false)
+        }
+        MilitaryPlotKind::AttackArrow => {
+            arrow_contour(pts, 0.10, 0.15, 0.30, PI / 7.5, PI / 11.0, false)
+        }
+        MilitaryPlotKind::AttackArrowSwallow => {
+            arrow_contour(pts, 0.10, 0.15, 0.30, PI / 7.5, PI / 11.0, true)
+        }
         MilitaryPlotKind::DiagonalArrow => diagonal_arrow_contour(pts),
-        MilitaryPlotKind::SquadCombat => arrow_contour(pts, 0.12, 0.11, 0.24, PI / 6.0, PI / 12.0, true),
+        MilitaryPlotKind::SquadCombat => {
+            arrow_contour(pts, 0.12, 0.11, 0.24, PI / 6.0, PI / 12.0, true)
+        }
         MilitaryPlotKind::DoubleArrow => double_arrow_contour(pts),
         MilitaryPlotKind::Sector => sector_contour(pts),
         MilitaryPlotKind::GatheringPlace => gathering_place_contour(pts),
@@ -168,8 +178,24 @@ fn double_arrow_contour(pts: &[Pos2]) -> Vec<Pos2> {
         pos2(mid.x + (mid.x - tip_l.x) * 0.65, tip_l.y)
     });
     let mid_base = pos2((base_l.x + base_r.x) * 0.5, (base_l.y + base_r.y) * 0.5);
-    let mut left_arm = arrow_contour(&[base_l, tip_l], 0.06, 0.10, 0.24, PI / 6.5, PI / 12.0, false);
-    let right_arm = arrow_contour(&[base_r, tip_r], 0.06, 0.10, 0.24, PI / 6.5, PI / 12.0, false);
+    let mut left_arm = arrow_contour(
+        &[base_l, tip_l],
+        0.06,
+        0.10,
+        0.24,
+        PI / 6.5,
+        PI / 12.0,
+        false,
+    );
+    let right_arm = arrow_contour(
+        &[base_r, tip_r],
+        0.06,
+        0.10,
+        0.24,
+        PI / 6.5,
+        PI / 12.0,
+        false,
+    );
     left_arm.push(mid_base);
     left_arm.extend(right_arm);
     left_arm
@@ -193,7 +219,10 @@ fn sector_contour(pts: &[Pos2]) -> Vec<Pos2> {
     out.push(center);
     for i in 0..=steps {
         let a = a1 + (a2 - a1) * (i as f32 / steps as f32);
-        out.push(pos2(center.x + a.cos() * radius, center.y + a.sin() * radius));
+        out.push(pos2(
+            center.x + a.cos() * radius,
+            center.y + a.sin() * radius,
+        ));
     }
     out
 }

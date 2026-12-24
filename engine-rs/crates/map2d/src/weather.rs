@@ -27,7 +27,9 @@ pub fn is_ocean_point(lon: f64, lat: f64, land_geo: Option<&GeoCollection>) -> b
     }
     let wrapped_lon = (lon + 180.0).rem_euclid(360.0);
     let px = ((wrapped_lon * 4.0).floor() as usize).min(OCEAN_MASK_W - 1);
-    let py = (((90.0 - lat) * 4.0).floor().clamp(0.0, (OCEAN_MASK_H - 1) as f64)) as usize;
+    let py = (((90.0 - lat) * 4.0)
+        .floor()
+        .clamp(0.0, (OCEAN_MASK_H - 1) as f64)) as usize;
     let bit_idx = py * OCEAN_MASK_W + px;
     if (OCEAN_MASK_BITS[bit_idx >> 3] & (1u8 << (bit_idx & 7))) != 0 {
         return false;
@@ -102,14 +104,11 @@ impl ScalarWeatherField {
             if s.lon.abs() <= 1e-6 && s.lat.abs() <= 1e-6 {
                 continue;
             }
-            let val = s
-                .value
-                .filter(|v| v.is_finite())
-                .or_else(|| {
-                    let u = s.u.filter(|x| x.is_finite())?;
-                    let v = s.v.filter(|y| y.is_finite())?;
-                    Some(u.hypot(v))
-                });
+            let val = s.value.filter(|v| v.is_finite()).or_else(|| {
+                let u = s.u.filter(|x| x.is_finite())?;
+                let v = s.v.filter(|y| y.is_finite())?;
+                Some(u.hypot(v))
+            });
             let Some(v) = val else {
                 continue;
             };
@@ -305,7 +304,8 @@ pub fn paint_weather_heatmap_with_samples(
             let i10 = i00 + 1;
             let i01 = ((r + 1) * stride + c) as u32;
             let i11 = i01 + 1;
-            mesh.indices.extend_from_slice(&[i00, i10, i11, i00, i11, i01]);
+            mesh.indices
+                .extend_from_slice(&[i00, i10, i11, i00, i11, i01]);
         }
     }
     painter.with_clip_rect(rect).add(Shape::mesh(mesh));
@@ -355,8 +355,8 @@ pub fn paint_weather_wave_with_samples(
         return;
     }
     let custom_field = ScalarWeatherField::from_samples(weather_samples, 1.0);
-    let is_default_wave = cfg.color.trim().is_empty()
-        || cfg.color.trim().eq_ignore_ascii_case("#38bdf8");
+    let is_default_wave =
+        cfg.color.trim().is_empty() || cfg.color.trim().eq_ignore_ascii_case("#38bdf8");
     let base_col = if is_default_wave && !is_dark_theme {
         Color32::from_rgb(2, 132, 199)
     } else {
@@ -406,7 +406,8 @@ pub fn paint_weather_wave_with_samples(
             let alpha = (fade * opacity * (0.48 + 0.52 * intensity) * 255.0)
                 .round()
                 .clamp(14.0, 238.0) as u8;
-            let col = Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), alpha);
+            let col =
+                Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), alpha);
             let foam = if is_dark_theme {
                 Color32::from_rgba_unmultiplied(
                     base_col.r().saturating_add(75),
@@ -423,12 +424,16 @@ pub fn paint_weather_wave_with_samples(
             for i in 0..=8 {
                 let u = i as f32 / 8.0;
                 let x = center.x + (u - 0.5) * span;
-                let dy = ((u * std::f32::consts::TAU * 1.2 + phase as f32 * 4.0).sin()) * amp * 0.45;
+                let dy =
+                    ((u * std::f32::consts::TAU * 1.2 + phase as f32 * 4.0).sin()) * amp * 0.45;
                 pts.push(pos2(x, center.y + dy));
                 crest_pts.push(pos2(x, center.y + dy - width * 1.6));
             }
             sub.add(Shape::line(pts, Stroke::new(width, col)));
-            sub.add(Shape::line(crest_pts, Stroke::new((width * 0.6).max(0.6), foam)));
+            sub.add(Shape::line(
+                crest_pts,
+                Stroke::new((width * 0.6).max(0.6), foam),
+            ));
         }
     }
 }
@@ -471,8 +476,8 @@ pub fn paint_weather_isoline_with_samples(
     } else {
         cfg.levels.clamp(3, 20)
     };
-    let is_default_iso = cfg.color.trim().is_empty()
-        || cfg.color.trim().eq_ignore_ascii_case("#7dd3fc");
+    let is_default_iso =
+        cfg.color.trim().is_empty() || cfg.color.trim().eq_ignore_ascii_case("#7dd3fc");
     let line_col = if is_default_iso && !is_dark_theme {
         Color32::from_rgb(3, 105, 161)
     } else {
@@ -534,7 +539,8 @@ pub fn paint_weather_isoline_with_samples(
                 let i10 = i00 + 1;
                 let i01 = ((r + 1) * stride + c) as u32;
                 let i11 = i01 + 1;
-                mesh.indices.extend_from_slice(&[i00, i10, i11, i00, i11, i01]);
+                mesh.indices
+                    .extend_from_slice(&[i00, i10, i11, i00, i11, i01]);
             }
         }
         sub.add(Shape::mesh(mesh));
@@ -646,8 +652,7 @@ pub fn paint_weather_isoline_with_samples(
                             |f| f.format_iso_label(iso),
                         );
                         let mid = pos2((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-                        let galley =
-                            sub.layout_no_wrap(label_text, font.clone(), label_col);
+                        let galley = sub.layout_no_wrap(label_text, font.clone(), label_col);
                         paint_galley_with_halo(&sub, mid, galley, label_halo, 1.0);
                         label_placed = true;
                     }

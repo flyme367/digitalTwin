@@ -1,7 +1,7 @@
 //! Native Bevy/egui vector, gradient, 9-slice texture, and interactive rendering for `DTKT` kits.
 
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use std::fmt::Write as _;
 
@@ -81,7 +81,7 @@ pub fn draw(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     draw_with_time(painter, kit, rect, scale, alpha, textures, pointer, 0.0)
@@ -96,7 +96,7 @@ pub fn draw_with_time(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
     elapsed_sec: f64,
 ) -> Option<String> {
@@ -258,7 +258,10 @@ pub fn draw_with_time(
                 );
                 let close_hit = Rect::from_center_size(
                     pos2(cx, cy),
-                    vec2((close_sz + 8.0 * scale).max(18.0 * scale), (close_sz + 8.0 * scale).max(18.0 * scale)),
+                    vec2(
+                        (close_sz + 8.0 * scale).max(18.0 * scale),
+                        (close_sz + 8.0 * scale).max(18.0 * scale),
+                    ),
                 );
                 close_clicked = interactive_ptr.is_some_and(|p| p.clicked)
                     && interactive_ptr
@@ -558,7 +561,7 @@ pub fn draw_fill_style(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if !rect.is_positive() {
         return;
@@ -1397,7 +1400,7 @@ pub(crate) fn draw_icon(
     key: &str,
     rect: Rect,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) -> bool {
     if key.is_empty() || !rect.is_positive() {
         return false;
@@ -1431,7 +1434,7 @@ fn draw_card(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let has_value = !kit.value.is_empty() || !kit.unit.is_empty();
     let has_sub = !kit.subtext.is_empty();
@@ -1658,7 +1661,7 @@ fn draw_button_group(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     if kit.items.is_empty() {
@@ -1754,7 +1757,7 @@ fn draw_panel_tab(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     if kit.items.is_empty() {
@@ -1850,7 +1853,7 @@ fn draw_item_content(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let text_rect = if !item.icon_key.is_empty() && rect.width() > 24.0 * scale {
         let icon_s = (rect.height() * 0.65).min(rect.width() * 0.35);
@@ -1875,7 +1878,7 @@ fn draw_weather(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let pad = (4.0 * scale).min(rect.width().min(rect.height()) * 0.12);
     let inner = rect.shrink(pad);
@@ -1971,7 +1974,7 @@ fn draw_table(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     let col_count = kit.table_columns.len() + usize::from(kit.table_show_index);
@@ -2287,7 +2290,7 @@ fn draw_list(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     let pager_h = if kit.show_pager && kit.page_count > 1 {
@@ -2353,12 +2356,8 @@ fn draw_list(
                     painter.rect_filled(row_rect, 2.0 * scale, bg);
                 }
             } else if hovered {
-                let bg = Color32::from_rgba_unmultiplied(
-                    44,
-                    107,
-                    178,
-                    (55.0 * alpha).round() as u8,
-                );
+                let bg =
+                    Color32::from_rgba_unmultiplied(44, 107, 178, (55.0 * alpha).round() as u8);
                 painter.rect_filled(row_rect, 2.0 * scale, bg);
             }
             let label_rect = if item.ratio >= 0.0 {
@@ -2439,7 +2438,7 @@ fn draw_graphical(
     raw_rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
 ) {
     let phase = (elapsed_sec as f32 * std::f32::consts::TAU * 0.5).max(0.0);
@@ -2453,9 +2452,28 @@ fn draw_graphical(
                 0.0_f32,
             )
         }
-        2 => (raw_rect, (alpha * (0.6 + 0.4 * (0.5 + 0.5 * phase.sin()))).clamp(0.0, 1.0), 0.0, 0.0),
-        3 => (raw_rect, if phase.sin() >= 0.0 { alpha } else { alpha * 0.25 }, 0.0, 0.0),
-        4 => (raw_rect, alpha, (elapsed_sec as f32 * 0.8) % std::f32::consts::TAU, 0.0),
+        2 => (
+            raw_rect,
+            (alpha * (0.6 + 0.4 * (0.5 + 0.5 * phase.sin()))).clamp(0.0, 1.0),
+            0.0,
+            0.0,
+        ),
+        3 => (
+            raw_rect,
+            if phase.sin() >= 0.0 {
+                alpha
+            } else {
+                alpha * 0.25
+            },
+            0.0,
+            0.0,
+        ),
+        4 => (
+            raw_rect,
+            alpha,
+            (elapsed_sec as f32 * 0.8) % std::f32::consts::TAU,
+            0.0,
+        ),
         5 => (raw_rect, alpha, 0.0, (elapsed_sec as f32 * 24.0 * scale)),
         _ => (raw_rect, alpha, 0.0, 0.0),
     };
@@ -2475,11 +2493,12 @@ fn draw_graphical(
     }
     let border_col = unpack_color(kit.fill.border_color, eff_alpha);
     let border_w = (kit.fill.border_width * scale).clamp(0.0, 24.0);
-    let stroke = if border_w > 0.0 && border_col.a() > 0 && kit.fill.border_style != KitBorderStyle::None {
-        Stroke::new(border_w, border_col)
-    } else {
-        Stroke::NONE
-    };
+    let stroke =
+        if border_w > 0.0 && border_col.a() > 0 && kit.fill.border_style != KitBorderStyle::None {
+            Stroke::new(border_w, border_col)
+        } else {
+            Stroke::NONE
+        };
     let draw_styled_polyline = |pts: &[Pos2], closed: bool, st: Stroke| {
         if st == Stroke::NONE || pts.len() < 2 {
             return;
@@ -2494,7 +2513,11 @@ fn draw_graphical(
                 };
                 let gap = (dash * 0.7).max(2.0 * scale);
                 let period = dash + gap;
-                let seg_count = if closed { transformed.len() } else { transformed.len() - 1 };
+                let seg_count = if closed {
+                    transformed.len()
+                } else {
+                    transformed.len() - 1
+                };
                 let mut dist_acc = dash_offset;
                 for i in 0..seg_count {
                     let a = transformed[i];
@@ -2628,10 +2651,16 @@ fn draw_graphical(
                 let span_y = (max_y - min_y).max(1.0);
                 let pad = border_w.max(2.0 * scale);
                 let inner = rect.shrink(pad).intersect(rect);
-                let s_fit = (inner.width() / span_x).min(inner.height() / span_y).max(1e-3);
+                let s_fit = (inner.width() / span_x)
+                    .min(inner.height() / span_y)
+                    .max(1e-3);
                 let ox = inner.center().x - (min_x + span_x * 0.5) * s_fit;
                 let oy = inner.center().y - (min_y + span_y * 0.5) * s_fit;
-                let line_col = if border_col.a() > 0 { border_col } else { fill_col };
+                let line_col = if border_col.a() > 0 {
+                    border_col
+                } else {
+                    fill_col
+                };
                 let svg_stroke = Stroke::new(border_w.max(1.5 * scale), line_col);
                 for (pts, closed) in subpaths {
                     let mapped: Vec<Pos2> = pts
@@ -2762,7 +2791,11 @@ pub(crate) fn parse_svg_path_subpaths(d: &str) -> Vec<(Vec<Pos2>, bool)> {
                 if !cur_pts.is_empty() {
                     out.push((std::mem::take(&mut cur_pts), false));
                 }
-                cur = if cmd == 'm' { pos2(cur.x + x, cur.y + y) } else { pos2(x, y) };
+                cur = if cmd == 'm' {
+                    pos2(cur.x + x, cur.y + y)
+                } else {
+                    pos2(x, y)
+                };
                 start_pt = cur;
                 cur_pts.push(cur);
                 cmd = if cmd == 'm' { 'l' } else { 'L' };
@@ -2771,7 +2804,11 @@ pub(crate) fn parse_svg_path_subpaths(d: &str) -> Vec<(Vec<Pos2>, bool)> {
                 let (Some(x), Some(y)) = (next_f(&mut idx), next_f(&mut idx)) else {
                     break;
                 };
-                cur = if cmd == 'l' { pos2(cur.x + x, cur.y + y) } else { pos2(x, y) };
+                cur = if cmd == 'l' {
+                    pos2(cur.x + x, cur.y + y)
+                } else {
+                    pos2(x, y)
+                };
                 cur_pts.push(cur);
             }
             'H' | 'h' => {
@@ -2794,8 +2831,16 @@ pub(crate) fn parse_svg_path_subpaths(d: &str) -> Vec<(Vec<Pos2>, bool)> {
                     break;
                 };
                 let p0 = cur;
-                let p1 = if cmd == 'q' { pos2(p0.x + x1, p0.y + y1) } else { pos2(x1, y1) };
-                let p2 = if cmd == 'q' { pos2(p0.x + x, p0.y + y) } else { pos2(x, y) };
+                let p1 = if cmd == 'q' {
+                    pos2(p0.x + x1, p0.y + y1)
+                } else {
+                    pos2(x1, y1)
+                };
+                let p2 = if cmd == 'q' {
+                    pos2(p0.x + x, p0.y + y)
+                } else {
+                    pos2(x, y)
+                };
                 for s in 1..=8 {
                     let t = s as f32 / 8.0;
                     let mt = 1.0 - t;
@@ -2818,9 +2863,21 @@ pub(crate) fn parse_svg_path_subpaths(d: &str) -> Vec<(Vec<Pos2>, bool)> {
                     break;
                 };
                 let p0 = cur;
-                let p1 = if cmd == 'c' { pos2(p0.x + x1, p0.y + y1) } else { pos2(x1, y1) };
-                let p2 = if cmd == 'c' { pos2(p0.x + x2, p0.y + y2) } else { pos2(x2, y2) };
-                let p3 = if cmd == 'c' { pos2(p0.x + x, p0.y + y) } else { pos2(x, y) };
+                let p1 = if cmd == 'c' {
+                    pos2(p0.x + x1, p0.y + y1)
+                } else {
+                    pos2(x1, y1)
+                };
+                let p2 = if cmd == 'c' {
+                    pos2(p0.x + x2, p0.y + y2)
+                } else {
+                    pos2(x2, y2)
+                };
+                let p3 = if cmd == 'c' {
+                    pos2(p0.x + x, p0.y + y)
+                } else {
+                    pos2(x, y)
+                };
                 for s in 1..=10 {
                     let t = s as f32 / 10.0;
                     let mt = 1.0 - t;
@@ -2871,7 +2928,7 @@ fn draw_main_visual(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
     elapsed_sec: f64,
 ) -> Option<String> {
@@ -3239,7 +3296,7 @@ fn draw_main_visual(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use bevy_egui::egui::{
         self, Color32, ColorImage, LayerId, Pos2, Rect, Shape, TextureOptions, pos2, vec2,
@@ -3261,7 +3318,7 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("np-bg".to_owned(), (tex_id, [64.0, 64.0]));
 
         let kit = KitVisual {
@@ -3359,7 +3416,7 @@ mod tests {
     fn interactive_hit_testing_emits_commands_and_respects_pass_through() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 100.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
         let tab_kit = KitVisual {
             kind: KitKind::PanelTab,
@@ -3434,7 +3491,7 @@ mod tests {
     fn renders_all_thirteen_kit_kinds_and_pager_and_button_toggle() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(320.0, 180.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
         let kinds = [
             KitKind::Panel,
@@ -3559,7 +3616,7 @@ mod tests {
     fn single_line_text_prevents_wrapping_and_top_clipping_in_tight_subtitle_rect() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(pos2(31.0, 1.0), vec2(127.0, 19.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         let subtitle = KitVisual {
             kind: KitKind::Text,
             text: "这是一个小标题".into(),
@@ -3608,7 +3665,7 @@ mod tests {
     fn button_group_honors_item_default_fill_without_synthetic_blue_fallback() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(240.0, 40.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
         let transparent_pill_group = KitVisual {
             kind: KitKind::ButtonGroup,
@@ -3683,7 +3740,7 @@ mod tests {
             TextureOptions::default(),
         );
         let tex_id = tex.id();
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("brain".to_owned(), (tex_id, [64.0, 64.0]));
         textures.insert("menu-bg".to_owned(), (tex_id, [64.0, 64.0]));
         textures.insert("menu-icon".to_owned(), (tex_id, [64.0, 64.0]));
@@ -3800,7 +3857,7 @@ mod tests {
     fn centered_single_line_text_matches_rect_center_without_double_shift() {
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(pos2(50.0, 20.0), vec2(260.0, 32.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         let centered = KitVisual {
             kind: KitKind::Text,
             text: "见化信息平台".into(),
@@ -3851,7 +3908,7 @@ mod tests {
 
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(640.0, 360.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
         // 1. Live 3D active (`shouldLoad = true`, no border): transparent cutout emits 0 shapes.
         let live_kit = KitVisual {
@@ -3919,7 +3976,7 @@ mod tests {
             TextureOptions::default(),
         );
         let cover_tex_id = cover_tex.id();
-        let mut cover_textures = HashMap::new();
+        let mut cover_textures = FxHashMap::default();
         cover_textures.insert(
             "/kits/assets/cover.webp".to_owned(),
             (cover_tex_id, [16.0, 16.0]),
@@ -3988,7 +4045,10 @@ mod tests {
         assert_eq!(mesh.indices.len(), 54);
         // Left cap width = 0.16 * 546 * (36 / 108) = 29.12px (not clamped to 184 * 87/524)
         let left_cap_max_x = mesh.vertices[1].pos.x;
-        assert!((left_cap_max_x - 29.12).abs() < 0.05, "left_cap_max_x={left_cap_max_x}");
+        assert!(
+            (left_cap_max_x - 29.12).abs() < 0.05,
+            "left_cap_max_x={left_cap_max_x}"
+        );
     }
 
     #[test]
@@ -4015,7 +4075,7 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(LayerId::background());
-        super::draw_fill_style(&painter, &fill, rect, 1.0, 1.0, &HashMap::new());
+        super::draw_fill_style(&painter, &fill, rect, 1.0, 1.0, &FxHashMap::default());
         let mut frame = ctx.end_pass();
         frame.textures_delta.clear();
         let mesh_count = frame
@@ -4059,7 +4119,15 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(LayerId::background());
-        let _ = super::draw(&painter, &table_kit, rect, 1.0, 1.0, &HashMap::new(), None);
+        let _ = super::draw(
+            &painter,
+            &table_kit,
+            rect,
+            1.0,
+            1.0,
+            &FxHashMap::default(),
+            None,
+        );
         let mut frame = ctx.end_pass();
         frame.textures_delta.clear();
         let has_rose_table_accent = frame.shapes.iter().any(|cs| {
@@ -4095,7 +4163,15 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(LayerId::background());
-        let _ = super::draw(&painter, &list_kit, rect, 1.0, 1.0, &HashMap::new(), None);
+        let _ = super::draw(
+            &painter,
+            &list_kit,
+            rect,
+            1.0,
+            1.0,
+            &FxHashMap::default(),
+            None,
+        );
         let mut frame = ctx.end_pass();
         frame.textures_delta.clear();
         let has_rose_list_accent = frame.shapes.iter().any(|cs| {

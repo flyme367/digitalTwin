@@ -148,7 +148,11 @@ pub fn resolve_shadow_distance(sun: &TwinSunSettings) -> f32 {
         100.0
     };
     let base = raw.max(min_height);
-    let adaptive = if sun.spatial_adaptive { base * 0.85 } else { base };
+    let adaptive = if sun.spatial_adaptive {
+        base * 0.85
+    } else {
+        base
+    };
     if sun.auto_calc_shadow_z_bounds {
         (adaptive + min_height * 0.25).clamp(30.0, 4_000.0)
     } else {
@@ -168,10 +172,7 @@ pub fn resolve_shadow_bounds_adaptive(
     let Some(bounds) = scene_bounds else {
         return (0.1, base_max);
     };
-    if !cam_pos.is_finite()
-        || !bounds.center.is_finite()
-        || !bounds.half_extents.is_finite()
-    {
+    if !cam_pos.is_finite() || !bounds.center.is_finite() || !bounds.half_extents.is_finite() {
         return (0.1, base_max);
     }
     let scene_radius = bounds.half_extents.length().max(5.0);
@@ -402,9 +403,9 @@ pub fn sync_sun_and_shadows<F: QueryFilter>(
     };
     let refresh_interval_u64 = u64::from(sun.refresh_interval.max(1));
     let prev_cached = sun_state.cached_sync.get(&input.slot).cloned();
-    let force_shadow_refresh = prev_cached.as_ref().is_none_or(|prev| {
-        prev.key_entity != input.key_light || prev.cascades != cascades
-    });
+    let force_shadow_refresh = prev_cached
+        .as_ref()
+        .is_none_or(|prev| prev.key_entity != input.key_light || prev.cascades != cascades);
     let should_refresh_shadows = force_shadow_refresh || (frame_idx % refresh_interval_u64 == 0);
 
     // Update global shadow map size on shadow refresh ticks.
@@ -866,8 +867,12 @@ mod tests {
             center: Vec3::new(0.0, 5.0, 0.0),
             half_extents: Vec3::new(20.0, 8.0, 20.0),
         };
-        let (min_d, max_d) = resolve_shadow_bounds_adaptive(&sun, Some(bounds), Vec3::new(0.0, 30.0, 80.0));
-        assert!(min_d > 10.0, "auto_calc_shadow_z_bounds should advance min_d, got {min_d}");
+        let (min_d, max_d) =
+            resolve_shadow_bounds_adaptive(&sun, Some(bounds), Vec3::new(0.0, 30.0, 80.0));
+        assert!(
+            min_d > 10.0,
+            "auto_calc_shadow_z_bounds should advance min_d, got {min_d}"
+        );
         assert!(
             max_d < 300.0,
             "spatial_adaptive should tighten max_d well below 1000m, got {max_d}"
@@ -943,10 +948,26 @@ mod tests {
             .id();
 
         app.update();
-        assert!(!app.world().entity(in_view).contains::<bevy::light::NotShadowCaster>());
-        assert!(app.world().entity(behind_cam).contains::<bevy::light::NotShadowCaster>());
-        assert!(app.world().entity(behind_cam).contains::<FrustumCulledShadowCaster>());
-        assert!(!app.world().entity(manual_no_shadow).contains::<FrustumCulledShadowCaster>());
+        assert!(
+            !app.world()
+                .entity(in_view)
+                .contains::<bevy::light::NotShadowCaster>()
+        );
+        assert!(
+            app.world()
+                .entity(behind_cam)
+                .contains::<bevy::light::NotShadowCaster>()
+        );
+        assert!(
+            app.world()
+                .entity(behind_cam)
+                .contains::<FrustumCulledShadowCaster>()
+        );
+        assert!(
+            !app.world()
+                .entity(manual_no_shadow)
+                .contains::<FrustumCulledShadowCaster>()
+        );
 
         // Disable culling: system-culled entity restores casting; manually flagged keeps NotShadowCaster.
         app.world_mut()
@@ -956,7 +977,15 @@ mod tests {
             .expect("slot 0")
             .cull_outside_frustum = false;
         app.update();
-        assert!(!app.world().entity(behind_cam).contains::<bevy::light::NotShadowCaster>());
-        assert!(app.world().entity(manual_no_shadow).contains::<bevy::light::NotShadowCaster>());
+        assert!(
+            !app.world()
+                .entity(behind_cam)
+                .contains::<bevy::light::NotShadowCaster>()
+        );
+        assert!(
+            app.world()
+                .entity(manual_no_shadow)
+                .contains::<bevy::light::NotShadowCaster>()
+        );
     }
 }

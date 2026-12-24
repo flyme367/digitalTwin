@@ -64,8 +64,8 @@ async fn build_live_test_state() -> (AppState, String, String, String, std::path
     .expect("connect test Redis");
 
     let temp_dir = std::env::temp_dir().join(format!("dt-rt-test-{}", Uuid::new_v4()));
-    let storage = object_store::ObjectStore::from_env(temp_dir.clone())
-        .expect("local RustFS object store");
+    let storage =
+        object_store::ObjectStore::from_env(temp_dir.clone()).expect("local RustFS object store");
 
     let project_id = Uuid::new_v4().to_string();
     let slug = format!("rt-live-{}", &project_id[..8]);
@@ -91,17 +91,18 @@ async fn build_live_test_state() -> (AppState, String, String, String, std::path
         Some(&dep),
     )
     .expect("rewrite vault dtpj");
-    let (vault_with_secret, ()) = scene::rewrite_dtpj_runtime_json(&vault_dtpj, &revision, |_m, r| {
-        r[0] = json!({
-            "dataSources": [{
-                "id": "ch_live",
-                "type": "webhook",
-                "config": { "channel": "ch_live", "secret": "TOP_SECRET_WEBHOOK_KEY" }
-            }]
-        });
-        Ok(())
-    })
-    .expect("inject secret");
+    let (vault_with_secret, ()) =
+        scene::rewrite_dtpj_runtime_json(&vault_dtpj, &revision, |_m, r| {
+            r[0] = json!({
+                "dataSources": [{
+                    "id": "ch_live",
+                    "type": "webhook",
+                    "config": { "channel": "ch_live", "secret": "TOP_SECRET_WEBHOOK_KEY" }
+                }]
+            });
+            Ok(())
+        })
+        .expect("inject secret");
     let public_dtpj = scene::sanitize_dtpj_for_public_viewer(&vault_with_secret).expect("sanitize");
     assert!(
         !public_dtpj
@@ -156,7 +157,12 @@ async fn build_live_test_state() -> (AppState, String, String, String, std::path
     (state, project_id, slug, revision, temp_dir)
 }
 
-async fn cleanup_test_project(state: &AppState, project_id: &str, channel: &str, temp_dir: &std::path::Path) {
+async fn cleanup_test_project(
+    state: &AppState,
+    project_id: &str,
+    channel: &str,
+    temp_dir: &std::path::Path,
+) {
     let _ = sqlx::query("DELETE FROM projects WHERE id = ?")
         .bind(project_id)
         .execute(&state.mysql)
@@ -182,12 +188,17 @@ async fn connect_ws(
         .await
         .expect("connect tcp");
     let req = Request::builder()
-        .uri(format!("ws://127.0.0.1:{port}/api/public/projects/{slug}/realtime/ws"))
+        .uri(format!(
+            "ws://127.0.0.1:{port}/api/public/projects/{slug}/realtime/ws"
+        ))
         .header("Host", format!("127.0.0.1:{port}"))
         .header("Connection", "Upgrade")
         .header("Upgrade", "websocket")
         .header("Sec-WebSocket-Version", "13")
-        .header("Sec-WebSocket-Key", tokio_tungstenite::tungstenite::handshake::client::generate_key())
+        .header(
+            "Sec-WebSocket-Key",
+            tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+        )
         .header("Sec-WebSocket-Protocol", REALTIME_WS_SUBPROTOCOL)
         .body(())
         .expect("ws req");
@@ -214,8 +225,14 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
     let (state, project_id, slug, revision, temp_dir) = build_live_test_state().await;
     let app = Router::new()
         .route("/api/public/projects/{slug}", get(publications::read))
-        .route("/api/public/projects/{slug}/realtime/ws", get(realtime::ws_handler))
-        .route("/api/webhooks/{project_id}/{channel}", post(data_webhook::ingest))
+        .route(
+            "/api/public/projects/{slug}/realtime/ws",
+            get(realtime::ws_handler),
+        )
+        .route(
+            "/api/webhooks/{project_id}/{channel}",
+            post(data_webhook::ingest),
+        )
         .route("/api/data-webhook/poll", post(data_webhook::poll))
         .with_state(state.clone());
 
@@ -229,11 +246,17 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
     let client = TcpStream::connect(("127.0.0.1", port)).await.expect("tcp");
     drop(client);
     let resp = reqwest_free_get(port, &format!("/api/public/projects/{slug}/realtime/ws")).await;
-    assert!(resp.starts_with("HTTP/1.1 400") || resp.starts_with("HTTP/1.1 426"), "got: {resp}");
+    assert!(
+        resp.starts_with("HTTP/1.1 400") || resp.starts_with("HTTP/1.1 426"),
+        "got: {resp}"
+    );
 
     // 2. Public DTPJ endpoint returns discovery header and ZERO secret bytes.
     let pub_resp = reqwest_free_get(port, &format!("/api/public/projects/{slug}")).await;
-    assert!(pub_resp.to_ascii_lowercase().contains("x-dt-realtime-ws:"), "missing header: {pub_resp}");
+    assert!(
+        pub_resp.to_ascii_lowercase().contains("x-dt-realtime-ws:"),
+        "missing header: {pub_resp}"
+    );
     assert!(!pub_resp.contains("TOP_SECRET_WEBHOOK_KEY"));
 
     // 3. Slug mismatch rejected.
@@ -262,11 +285,19 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         false,
     )
     .expect("frame");
-    bad_slug_ws.send(Message::Binary(Bytes::from(bad_hello))).await.expect("send");
+    bad_slug_ws
+        .send(Message::Binary(Bytes::from(bad_hello)))
+        .await
+        .expect("send");
     let (_, err_bytes) = recv_next_dtdf(&mut bad_slug_ws).await;
     let err_env = verify_dtdf_envelope(&err_bytes).expect("verify err");
     assert_eq!(err_env.kind(), df_wire::DataFeedKind::Error);
-    assert!(err_env.error_message().unwrap_or("").contains("slug mismatch"));
+    assert!(
+        err_env
+            .error_message()
+            .unwrap_or("")
+            .contains("slug mismatch")
+    );
 
     // 4. Wrong guest password rejected.
     let (mut bad_pw_ws, _) = connect_ws(port, &slug).await;
@@ -287,7 +318,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         false,
     )
     .expect("frame");
-    bad_pw_ws.send(Message::Binary(Bytes::from(bad_pw_hello))).await.expect("send");
+    bad_pw_ws
+        .send(Message::Binary(Bytes::from(bad_pw_hello)))
+        .await
+        .expect("send");
     let (_, err_bytes) = recv_next_dtdf(&mut bad_pw_ws).await;
     let err_env = verify_dtdf_envelope(&err_bytes).expect("verify err");
     assert_eq!(err_env.kind(), df_wire::DataFeedKind::Error);
@@ -313,7 +347,9 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
             false,
         )
         .expect("hello");
-        ws.send(Message::Binary(Bytes::from(hello))).await.expect("send hello");
+        ws.send(Message::Binary(Bytes::from(hello)))
+            .await
+            .expect("send hello");
         let (_, welcome_bytes) = recv_next_dtdf(ws).await;
         let env = verify_dtdf_envelope(&welcome_bytes).expect("verify welcome");
         assert_eq!(env.kind(), df_wire::DataFeedKind::RealtimeWelcome);
@@ -322,16 +358,13 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
             DtrtLane::Control,
             1,
             0,
-            &encode_realtime_subscribe(
-                Some("b1"),
-                &["ch_live".to_owned()],
-                &[],
-                Some("room-1"),
-            ),
+            &encode_realtime_subscribe(Some("b1"), &["ch_live".to_owned()], &[], Some("room-1")),
             false,
         )
         .expect("sub");
-        ws.send(Message::Binary(Bytes::from(sub))).await.expect("send sub");
+        ws.send(Message::Binary(Bytes::from(sub)))
+            .await
+            .expect("send sub");
     }
     tokio::time::sleep(Duration::from_millis(80)).await;
 
@@ -355,7 +388,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         "TOP_SECRET_WEBHOOK_KEY",
     )
     .await;
-    assert!(ingest_resp.starts_with("HTTP/1.1 200"), "ingest failed: {ingest_resp}");
+    assert!(
+        ingest_resp.starts_with("HTTP/1.1 200"),
+        "ingest failed: {ingest_resp}"
+    );
 
     let (lane1, body1) = recv_next_dtdf(&mut ws1).await;
     let (lane2, body2) = recv_next_dtdf(&mut ws2).await;
@@ -383,7 +419,9 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         false,
     )
     .expect("room frame");
-    ws1.send(Message::Binary(Bytes::from(room_msg))).await.expect("send room");
+    ws1.send(Message::Binary(Bytes::from(room_msg)))
+        .await
+        .expect("send room");
     let (rlane, rbody) = recv_next_dtdf(&mut ws2).await;
     assert_eq!(rlane, DtrtLane::RemoteRoom);
     assert_eq!(
@@ -425,7 +463,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         false,
     )
     .expect("replay hello");
-    ws2_replay.send(Message::Binary(Bytes::from(replay_hello))).await.expect("send");
+    ws2_replay
+        .send(Message::Binary(Bytes::from(replay_hello)))
+        .await
+        .expect("send");
     let _ = recv_next_dtdf(&mut ws2_replay).await; // Welcome
     let sub_replay = encode_dtrt_frame(
         DtrtLane::Control,
@@ -435,7 +476,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         false,
     )
     .expect("sub replay");
-    ws2_replay.send(Message::Binary(Bytes::from(sub_replay))).await.expect("send");
+    ws2_replay
+        .send(Message::Binary(Bytes::from(sub_replay)))
+        .await
+        .expect("send");
 
     let (_, rep1) = recv_next_dtdf(&mut ws2_replay).await;
     let (_, rep2) = recv_next_dtdf(&mut ws2_replay).await;
@@ -480,19 +524,16 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
             }],
             &[],
         );
-        state
-            .realtime
-            .bus()
-            .publish_local_webhook(
-                &project_id,
-                "ch_live",
-                Arc::new(BusEvent {
-                    lane: DtrtLane::Telemetry3d,
-                    dtdf_bytes: Bytes::from(tel),
-                    sequence: i + 1,
-                    drop_eligible: true,
-                }),
-            );
+        state.realtime.bus().publish_local_webhook(
+            &project_id,
+            "ch_live",
+            Arc::new(BusEvent {
+                lane: DtrtLane::Telemetry3d,
+                dtdf_bytes: Bytes::from(tel),
+                sequence: i + 1,
+                drop_eligible: true,
+            }),
+        );
     }
     let mut saw_latest = false;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
@@ -500,14 +541,22 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         let (lane, body) = recv_next_dtdf(&mut ws1).await;
         if lane == DtrtLane::Telemetry3d {
             let env = verify_dtdf_envelope(&body).expect("tel dtdf");
-            let pose = env.twin_telemetry().expect("tel").poses().expect("poses").get(0);
+            let pose = env
+                .twin_telemetry()
+                .expect("tel")
+                .poses()
+                .expect("poses")
+                .get(0);
             if (pose.pos_x() - 999.0).abs() < f32::EPSILON {
                 saw_latest = true;
                 break;
             }
         }
     }
-    assert!(saw_latest, "WS viewer must observe final coalesced telemetry frame pos_x=999");
+    assert!(
+        saw_latest,
+        "WS viewer must observe final coalesced telemetry frame pos_x=999"
+    );
 
     // 11. Test concurrent legacy clear=true poll does NOT prevent live WS fan-out.
     let poll_resp = reqwest_free_post_json_with_secret(
@@ -560,7 +609,9 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
             }
         }),
     );
-    let mock_listener = TcpListener::bind("127.0.0.1:0").await.expect("mock listener");
+    let mock_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("mock listener");
     let mock_port = mock_listener.local_addr().expect("mock addr").port();
     let mock_srv = tokio::spawn(async move {
         let _ = axum::serve(mock_listener, mock_app).await;
@@ -580,7 +631,8 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
         Ok(())
     })
     .expect("vault api dtpj");
-    let public_api_dtpj = scene::sanitize_dtpj_for_public_viewer(&vault_api_dtpj).expect("sanitize");
+    let public_api_dtpj =
+        scene::sanitize_dtpj_for_public_viewer(&vault_api_dtpj).expect("sanitize");
     assert!(
         !public_api_dtpj
             .windows("VAULT_ONLY_TOKEN_777".len())
@@ -620,15 +672,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
 
     let mut vault_state = state.clone();
     vault_state.data_proxy = data_proxy::DataProxyConfig::parse(&format!("127.0.0.1:{mock_port}"));
-    let (interval, fetcher) = realtime::collector_fetcher_for_source(
-        &vault_state,
-        &slug,
-        &v_rev,
-        "vault_api_1",
-        &[],
-    )
-    .await
-    .expect("vault fetcher resolved");
+    let (interval, fetcher) =
+        realtime::collector_fetcher_for_source(&vault_state, &slug, &v_rev, "vault_api_1", &[])
+            .await
+            .expect("vault fetcher resolved");
     assert_eq!(interval, Duration::from_secs(10));
     let fetched = fetcher.fetch().await.expect("fetch via vault bearer token");
     assert_eq!(fetched.len(), 1);
@@ -646,7 +693,10 @@ async fn live_ws_end_to_end_auth_fanout_stream_replay_and_room() {
 
 #[tokio::test]
 async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysql_collector() {
-    use axum::{body::Body, http::{Method, Request as HttpRequest, StatusCode, header}};
+    use axum::{
+        body::Body,
+        http::{Method, Request as HttpRequest, StatusCode, header},
+    };
     use digitaltwin_protocol::encode_canvas_document;
     use digitaltwin_scene::{
         ActiveRole, BoardLayerStack, BoardSettings, CameraPose, CanvasDocument, RenderMode,
@@ -664,18 +714,23 @@ async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysq
             cert_sha256_hex: Some("ab".repeat(32)),
         }),
     );
-    let existing_pub_hash: String = sqlx::query_scalar(
-        "SELECT published_snapshot FROM projects WHERE id = ?",
-    )
-    .bind(&project_id)
-    .fetch_one(&state.mysql)
-    .await
-    .expect("existing published_snapshot");
+    let existing_pub_hash: String =
+        sqlx::query_scalar("SELECT published_snapshot FROM projects WHERE id = ?")
+            .bind(&project_id)
+            .fetch_one(&state.mysql)
+            .await
+            .expect("existing published_snapshot");
     let app = Router::new()
         .route("/api/projects/{id}/publish", post(crate::projects::publish))
         .route("/api/public/projects/{slug}", get(publications::read))
-        .route("/api/public/projects/{slug}/guest-auth", post(publications::guest_auth))
-        .route("/api/public/projects/{slug}/realtime/ws", get(realtime::ws_handler))
+        .route(
+            "/api/public/projects/{slug}/guest-auth",
+            post(publications::guest_auth),
+        )
+        .route(
+            "/api/public/projects/{slug}/realtime/ws",
+            get(realtime::ws_handler),
+        )
         .route(
             "/api/webhooks/{project_id}/{channel}/dtdf",
             post(data_webhook::ingest_dtdf),
@@ -852,15 +907,29 @@ async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysq
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    for h in ["x-dt-realtime-ws", "x-dt-realtime-wt", "x-dt-wt-cert-sha256"] {
-        assert!(exposed.contains(h), "missing {h} in exposed headers: {exposed}");
+    for h in [
+        "x-dt-realtime-ws",
+        "x-dt-realtime-wt",
+        "x-dt-wt-cert-sha256",
+    ] {
+        assert!(
+            exposed.contains(h),
+            "missing {h} in exposed headers: {exposed}"
+        );
     }
     let pub_bytes = axum::body::to_bytes(get_pub.into_body(), 1024 * 1024)
         .await
         .expect("pub bytes");
-    for secret in ["PUB_SECRET_PW_88", "VISITOR_PLAIN_PW_77", "INGEST_HMAC_KEY_99", "digitaltwin-local"] {
+    for secret in [
+        "PUB_SECRET_PW_88",
+        "VISITOR_PLAIN_PW_77",
+        "INGEST_HMAC_KEY_99",
+        "digitaltwin-local",
+    ] {
         assert!(
-            !pub_bytes.windows(secret.len()).any(|w| w == secret.as_bytes()),
+            !pub_bytes
+                .windows(secret.len())
+                .any(|w| w == secret.as_bytes()),
             "public DTPJ leaked '{secret}'"
         );
     }
@@ -927,7 +996,9 @@ async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysq
         false,
     )
     .expect("hello");
-    ws.send(Message::Binary(Bytes::from(hello))).await.expect("send hello");
+    ws.send(Message::Binary(Bytes::from(hello)))
+        .await
+        .expect("send hello");
     let (_, welcome_bytes) = recv_next_dtdf(&mut ws).await;
     let w_env = verify_dtdf_envelope(&welcome_bytes).expect("welcome");
     assert_eq!(w_env.kind(), df_wire::DataFeedKind::RealtimeWelcome);
@@ -943,9 +1014,21 @@ async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysq
         "SymbolDictionaryFrame generation must match RealtimeWelcome.dict_generation"
     );
     let entries = sd.entries().expect("entries");
-    assert!(entries.iter().any(|e| e.kind() == df_wire::SymbolKind::Node && e.symbol() == "pump_alpha"));
-    assert!(entries.iter().any(|e| e.kind() == df_wire::SymbolKind::State && e.symbol() == "alarm_hot"));
-    assert!(entries.iter().any(|e| e.kind() == df_wire::SymbolKind::Metric && e.symbol() == "temperature"));
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.kind() == df_wire::SymbolKind::Node && e.symbol() == "pump_alpha")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.kind() == df_wire::SymbolKind::State && e.symbol() == "alarm_hot")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.kind() == df_wire::SymbolKind::Metric && e.symbol() == "temperature")
+    );
 
     // 6. Verify binary ingest endpoints fail closed without auth, enforce channel scope, accept valid token & HMAC.
     let tel_frame = encode_twin_telemetry_frame(
@@ -1081,15 +1164,10 @@ async fn live_publish_dual_write_guest_auth_symbol_dict_ingest_security_and_mysq
         .expect("some meta");
     let mut db_state = state.clone();
     db_state.data_db = data_db::DataDbConfig::parse("127.0.0.1:3307", false);
-    let (interval, fetcher) = realtime::collector_fetcher_for_source(
-        &db_state,
-        &slug,
-        &meta.revision,
-        "mysql_live",
-        &[],
-    )
-    .await
-    .expect("mysql fetcher");
+    let (interval, fetcher) =
+        realtime::collector_fetcher_for_source(&db_state, &slug, &meta.revision, "mysql_live", &[])
+            .await
+            .expect("mysql fetcher");
     assert_eq!(interval, Duration::from_secs(10));
     let tables = fetcher.fetch().await.expect("live mysql collector query");
     assert_eq!(tables.len(), 1);
@@ -1158,12 +1236,18 @@ async fn live_webtransport_run_wt_session_hello_subscribe_and_telemetry_datagram
     send.write_all(&hello).await.expect("write hello");
 
     let mut buf = [0u8; 2048];
-    let n = recv.read(&mut buf).await.expect("read").expect("welcome bytes");
+    let n = recv
+        .read(&mut buf)
+        .await
+        .expect("read")
+        .expect("welcome bytes");
     let welcome = decode_dtrt_stream_prefix(&buf[..n])
         .expect("prefix")
         .expect("complete welcome");
     assert_eq!(
-        verify_dtdf_envelope(&welcome.payload).expect("welcome").kind(),
+        verify_dtdf_envelope(&welcome.payload)
+            .expect("welcome")
+            .kind(),
         df_wire::DataFeedKind::RealtimeWelcome
     );
 
@@ -1196,7 +1280,13 @@ async fn live_webtransport_run_wt_session_hello_subscribe_and_telemetry_datagram
     );
     state
         .realtime
-        .publish_raw_dtdf(&project_id, "ch_live", DtrtLane::Telemetry3d, 42, Bytes::from(tel))
+        .publish_raw_dtdf(
+            &project_id,
+            "ch_live",
+            DtrtLane::Telemetry3d,
+            42,
+            Bytes::from(tel),
+        )
         .await;
 
     let dg = tokio::time::timeout(Duration::from_secs(3), sess.read_datagram())
@@ -1207,7 +1297,12 @@ async fn live_webtransport_run_wt_session_hello_subscribe_and_telemetry_datagram
     assert_eq!(hdr.lane, DtrtLane::Telemetry3d);
     assert!(hdr.is_drop_eligible());
     let env = verify_dtdf_envelope(&body).expect("verify tel");
-    let pose = env.twin_telemetry().expect("tel").poses().expect("poses").get(0);
+    let pose = env
+        .twin_telemetry()
+        .expect("tel")
+        .poses()
+        .expect("poses")
+        .get(0);
     assert!((pose.pos_z() - 5.0).abs() < f32::EPSILON);
 
     sess.close(0, b"done");
@@ -1438,7 +1533,9 @@ async fn live_realtime_hello_password_brute_force_lockout_across_guest_auth_ws_a
             send_ws_hello_and_read_first_kind(http_port, &slug, &format!("wrong-ws-{i}")).await;
         assert_eq!(kind, df_wire::DataFeedKind::Error);
         assert!(
-            msg.as_deref().unwrap_or("").contains("invalid guest password"),
+            msg.as_deref()
+                .unwrap_or("")
+                .contains("invalid guest password"),
             "unexpected WS error at attempt {i}: {msg:?}"
         );
     }
@@ -1466,7 +1563,9 @@ async fn live_realtime_hello_password_brute_force_lockout_across_guest_auth_ws_a
                 .await;
         assert_eq!(kind, df_wire::DataFeedKind::Error);
         assert!(
-            msg.as_deref().unwrap_or("").contains("invalid guest password"),
+            msg.as_deref()
+                .unwrap_or("")
+                .contains("invalid guest password"),
             "unexpected WT error at attempt {i}: {msg:?}"
         );
     }
@@ -1526,18 +1625,22 @@ async fn live_realtime_hello_password_brute_force_lockout_across_guest_auth_ws_a
     let (ws_tok_kind, ws_tok_msg) =
         send_ws_hello_and_read_first_kind(http_port, &slug, &valid_token).await;
     assert_eq!(ws_tok_kind, df_wire::DataFeedKind::Error);
-    assert!(ws_tok_msg
-        .as_deref()
-        .unwrap_or("")
-        .contains("too many authentication attempts"));
+    assert!(
+        ws_tok_msg
+            .as_deref()
+            .unwrap_or("")
+            .contains("too many authentication attempts")
+    );
 
     let (wt_tok_kind, wt_tok_msg) =
         send_wt_hello_and_read_first_kind(&wt_client, wt_port, &slug, &valid_token).await;
     assert_eq!(wt_tok_kind, df_wire::DataFeedKind::Error);
-    assert!(wt_tok_msg
-        .as_deref()
-        .unwrap_or("")
-        .contains("too many authentication attempts"));
+    assert!(
+        wt_tok_msg
+            .as_deref()
+            .unwrap_or("")
+            .contains("too many authentication attempts")
+    );
 
     // 6. Lockout counters are strictly scoped to the targeted slug.
     assert!(
@@ -1696,8 +1799,7 @@ async fn live_realtime_hello_rejects_stale_guest_token_after_password_rotation()
     .await
     .expect("update rotated project");
 
-    let (stale_kind, stale_msg) =
-        send_ws_hello_and_read_first_kind(port, &slug, &old_token).await;
+    let (stale_kind, stale_msg) = send_ws_hello_and_read_first_kind(port, &slug, &old_token).await;
     assert_eq!(stale_kind, df_wire::DataFeedKind::Error);
     assert_eq!(stale_msg.as_deref(), Some("invalid guest password"));
 
@@ -1908,17 +2010,37 @@ async fn live_publish_http_dual_write_sanitizes_public_and_populates_vault() {
     let public_bytes = axum::body::to_bytes(get_resp.into_body(), 4 * 1024 * 1024)
         .await
         .expect("public body");
-    assert!(!public_bytes.windows(guest_pw.len()).any(|w| w == guest_pw.as_bytes()));
-    assert!(!public_bytes.windows(db_pw.len()).any(|w| w == db_pw.as_bytes()));
-    assert!(!public_bytes.windows(wb_tok.len()).any(|w| w == wb_tok.as_bytes()));
+    assert!(
+        !public_bytes
+            .windows(guest_pw.len())
+            .any(|w| w == guest_pw.as_bytes())
+    );
+    assert!(
+        !public_bytes
+            .windows(db_pw.len())
+            .any(|w| w == db_pw.as_bytes())
+    );
+    assert!(
+        !public_bytes
+            .windows(wb_tok.len())
+            .any(|w| w == wb_tok.as_bytes())
+    );
 
     // 3. Vault bucket must retain unredacted DB password & writeback token.
     let (_, rev1, vault_bytes) = publications::load_published_vault_dtpj_by_slug(&state, &slug)
         .await
         .expect("load vault")
         .expect("vault exists");
-    assert!(vault_bytes.windows(db_pw.len()).any(|w| w == db_pw.as_bytes()));
-    assert!(vault_bytes.windows(wb_tok.len()).any(|w| w == wb_tok.as_bytes()));
+    assert!(
+        vault_bytes
+            .windows(db_pw.len())
+            .any(|w| w == db_pw.as_bytes())
+    );
+    assert!(
+        vault_bytes
+            .windows(wb_tok.len())
+            .any(|w| w == wb_tok.as_bytes())
+    );
 
     // 4. Connect live WS viewer, trigger a second POST /publish, and verify PublicationSyncNotice.
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
@@ -1980,7 +2102,10 @@ async fn live_publish_http_dual_write_sanitizes_public_and_populates_vault() {
             break;
         }
     }
-    assert!(saw_sync, "expected PublicationSyncNotice after second POST /publish");
+    assert!(
+        saw_sync,
+        "expected PublicationSyncNotice after second POST /publish"
+    );
 
     server.abort();
     cleanup_test_project(&state, &project_id, "ch_live", &temp_dir).await;
@@ -2140,9 +2265,9 @@ async fn live_mysql_db_collector_polls_and_fans_out_columnar_frames() {
 /// SSRF + Bearer auth from vault and returns `ControlActionAck` on `DtrtLane::Writeback`.
 #[tokio::test]
 async fn live_writeback_control_action_enforces_vault_allowlist_and_returns_ack() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use axum::http::HeaderMap;
     use digitaltwin_protocol::realtime_wire::encode_control_action_request;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let (mut state, project_id, slug, revision, temp_dir) = build_live_test_state().await;
     // Allow loopback mock downstream for this test.
@@ -2166,8 +2291,7 @@ async fn live_writeback_control_action_enforces_vault_allowlist_and_returns_ack(
                 if let Some(a) = headers.get("authorization").and_then(|v| v.to_str().ok()) {
                     *auth.lock() = a.to_owned();
                 }
-                *last_body.lock() =
-                    String::from_utf8_lossy(&body).into_owned();
+                *last_body.lock() = String::from_utf8_lossy(&body).into_owned();
                 axum::Json(json!({ "accepted": true, "valve": "01" }))
             }
         }),
@@ -2343,7 +2467,11 @@ async fn live_writeback_control_action_enforces_vault_allowlist_and_returns_ack(
     let ack3 = env3.control_action_ack().expect("ack3");
     assert_eq!(ack3.request_id(), "req-good");
     assert!(ack3.ok(), "expected ok ack, got: {:?}", ack3.message());
-    assert!(ack3.payload_json().unwrap_or("").contains("\"accepted\":true"));
+    assert!(
+        ack3.payload_json()
+            .unwrap_or("")
+            .contains("\"accepted\":true")
+    );
     assert_eq!(hits.load(Ordering::SeqCst), 1);
     assert_eq!(*last_auth.lock(), "Bearer WB_VAULT_TOKEN_99");
     assert!(last_body.lock().contains("\"setpoint\":75"));
@@ -2387,7 +2515,11 @@ async fn live_upstream_ws_collector_fans_out_socketio_to_multiple_viewers() {
                 let bearer_hdr = Arc::clone(&bearer_c);
                 #[allow(clippy::result_large_err)]
                 let Ok(mut ws) = accept_hdr_async(stream, move |req: &SrvReq, resp: SrvResp| {
-                    if let Some(a) = req.headers().get("authorization").and_then(|v| v.to_str().ok()) {
+                    if let Some(a) = req
+                        .headers()
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                    {
                         *bearer_hdr.lock() = a.to_owned();
                     }
                     Ok(resp)
@@ -2406,7 +2538,8 @@ async fn live_upstream_ws_collector_fans_out_socketio_to_multiple_viewers() {
                         && pong == "3"
                     {
                         for i in 1..=3 {
-                            let ev = format!(r#"42["metrics",[{{"sensor":"S{i}","val":{}}}] ]"#, i * 10);
+                            let ev =
+                                format!(r#"42["metrics",[{{"sensor":"S{i}","val":{}}}] ]"#, i * 10);
                             let _ = ws.send(Message::Text(ev.into())).await;
                             tokio::time::sleep(Duration::from_millis(80)).await;
                         }
@@ -2451,7 +2584,11 @@ async fn live_upstream_ws_collector_fans_out_socketio_to_multiple_viewers() {
     })
     .expect("inject ws ds");
     let public_dtpj = scene::sanitize_dtpj_for_public_viewer(&vault_dtpj).expect("sanitize");
-    assert!(!public_dtpj.windows("UPSTREAM_WS_SECRET".len()).any(|w| w == b"UPSTREAM_WS_SECRET"));
+    assert!(
+        !public_dtpj
+            .windows("UPSTREAM_WS_SECRET".len())
+            .any(|w| w == b"UPSTREAM_WS_SECRET")
+    );
     let vault_hash = state
         .storage
         .put_immutable(
@@ -2527,7 +2664,8 @@ async fn live_upstream_ws_collector_fans_out_socketio_to_multiple_viewers() {
         for _ in 0..6 {
             let (lane, body) = recv_next_dtdf(ws).await;
             let env = verify_dtdf_envelope(&body).expect("env");
-            if lane == DtrtLane::TableData && env.kind() == df_wire::DataFeedKind::ColumnarTableFrame
+            if lane == DtrtLane::TableData
+                && env.kind() == df_wire::DataFeedKind::ColumnarTableFrame
             {
                 let tbl = env.columnar_table().expect("tbl");
                 assert_eq!(tbl.source_id(), "src_ws_up");
@@ -2536,7 +2674,10 @@ async fn live_upstream_ws_collector_fans_out_socketio_to_multiple_viewers() {
                 break;
             }
         }
-        assert!(got_table, "viewer {idx} must receive fanned-out ColumnarTableFrame");
+        assert!(
+            got_table,
+            "viewer {idx} must receive fanned-out ColumnarTableFrame"
+        );
     }
     assert_eq!(
         upstream_conn_count.load(Ordering::SeqCst),
@@ -2625,8 +2766,7 @@ async fn live_redis_distributed_rate_limit_and_auth_lockout_shared_across_replic
 /// 4. Re-publishing without a writeback target immediately revokes it for already-connected sessions.
 #[tokio::test]
 async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_errors_and_bounds_concurrency()
-{
-    use std::sync::atomic::{AtomicUsize, Ordering};
+ {
     use axum::{
         http::{HeaderValue, StatusCode, header},
         response::IntoResponse,
@@ -2634,6 +2774,7 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
     use digitaltwin_protocol::realtime_wire::{
         encode_control_action_request, encode_realtime_heartbeat,
     };
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let (mut state, project_id, slug, revision, temp_dir) = build_live_test_state().await;
     state.data_proxy = data_proxy::DataProxyConfig::parse_with_options("127.0.0.1", true);
@@ -2703,12 +2844,11 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
                 Some(&dep),
             )
             .expect("dep");
-            let (vault_dtpj, ()) =
-                scene::rewrite_dtpj_runtime_json(&with_dep, &rev, |_m, r| {
-                    r[0] = json!({ "writebackEndpoints": wb_json });
-                    Ok(())
-                })
-                .expect("inject wb");
+            let (vault_dtpj, ()) = scene::rewrite_dtpj_runtime_json(&with_dep, &rev, |_m, r| {
+                r[0] = json!({ "writebackEndpoints": wb_json });
+                Ok(())
+            })
+            .expect("inject wb");
             let public_dtpj =
                 scene::sanitize_dtpj_for_public_viewer(&vault_dtpj).expect("sanitize");
             let vault_hash = state
@@ -2846,9 +2986,18 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
     assert_eq!(dead_ack.request_id(), "req-dead");
     assert!(!dead_ack.ok());
     let dead_msg = dead_ack.message().unwrap_or("");
-    assert!(!dead_msg.contains("BadGateway("), "leaked Debug error: {dead_msg}");
-    assert!(!dead_msg.contains("Internal("), "leaked Debug error: {dead_msg}");
-    assert!(!dead_msg.contains(&closed_port.to_string()), "leaked internal port: {dead_msg}");
+    assert!(
+        !dead_msg.contains("BadGateway("),
+        "leaked Debug error: {dead_msg}"
+    );
+    assert!(
+        !dead_msg.contains("Internal("),
+        "leaked Debug error: {dead_msg}"
+    );
+    assert!(
+        !dead_msg.contains(&closed_port.to_string()),
+        "leaked internal port: {dead_msg}"
+    );
 
     // 3. Burst 6 slow writebacks + immediate heartbeat: 4 succeed, 2 rejected by Semaphore(4),
     //    and heartbeat pong arrives without waiting for the 300ms slow writebacks.
@@ -2900,8 +3049,14 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
             _ => {}
         }
     }
-    assert_eq!(slow_ok, 4, "expected 4 concurrent writebacks admitted by Semaphore(4)");
-    assert_eq!(slow_busy, 2, "expected 2 excess writebacks rejected immediately");
+    assert_eq!(
+        slow_ok, 4,
+        "expected 4 concurrent writebacks admitted by Semaphore(4)"
+    );
+    assert_eq!(
+        slow_busy, 2,
+        "expected 2 excess writebacks rejected immediately"
+    );
     let pong_ms = hb_pong_ms.expect("expected heartbeat pong during slow writebacks");
     assert!(
         pong_ms < 250,
@@ -2914,8 +3069,13 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
     store_snapshot(&rev2, json!([])).await;
     state.realtime.invalidate_slug_caches(&slug);
 
-    let revoked_req =
-        encode_control_action_request("req-revoked", "writeback", None, Some("wb_slow"), Some("{}"));
+    let revoked_req = encode_control_action_request(
+        "req-revoked",
+        "writeback",
+        None,
+        Some("wb_slow"),
+        Some("{}"),
+    );
     ws.send(Message::Binary(Bytes::from(
         encode_dtrt_frame(DtrtLane::Writeback, 30, 0, &revoked_req, false).expect("revoked"),
     )))
@@ -2927,7 +3087,10 @@ async fn live_writeback_blocks_redirects_revokes_after_republish_sanitizes_error
         .control_action_ack()
         .expect("ack");
     assert_eq!(rev_ack.request_id(), "req-revoked");
-    assert!(!rev_ack.ok(), "revoked writeback endpoint must be rejected on existing session");
+    assert!(
+        !rev_ack.ok(),
+        "revoked writeback endpoint must be rejected on existing session"
+    );
     assert!(
         rev_ack.message().unwrap_or("").contains("not allowlisted"),
         "expected not allowlisted, got: {:?}",
@@ -2973,9 +3136,9 @@ async fn live_upstream_wss_tls_collector_ingests_raw_dtdf_and_rejects_spoofed_so
         .with_no_client_auth()
         .with_single_cert(
             vec![rustls::pki_types::CertificateDer::from(cert_der.clone())],
-            rustls::pki_types::PrivateKeyDer::Pkcs8(
-                rustls::pki_types::PrivatePkcs8KeyDer::from(kp.serialize_der()),
-            ),
+            rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(
+                kp.serialize_der(),
+            )),
         )
         .expect("tls server cfg");
     let tls_acceptor = TlsAcceptor::from(Arc::new(server_tls_cfg));
@@ -3092,7 +3255,9 @@ async fn live_upstream_wss_tls_collector_ingests_raw_dtdf_and_rejects_spoofed_so
     .expect("inject wss ds");
     let public_dtpj = scene::sanitize_dtpj_for_public_viewer(&vault_dtpj).expect("sanitize");
     assert!(
-        !public_dtpj.windows("wss://127.0.0.1".len()).any(|w| w == b"wss://127.0.0.1"),
+        !public_dtpj
+            .windows("wss://127.0.0.1".len())
+            .any(|w| w == b"wss://127.0.0.1"),
         "wsUrl must be stripped from public DTPJ"
     );
     let vault_hash = state
@@ -3179,7 +3344,10 @@ async fn live_upstream_wss_tls_collector_ingests_raw_dtdf_and_rejects_spoofed_so
             break;
         }
     }
-    assert!(got_valid, "expected raw DTDF ColumnarTableFrame over wss:// TLS");
+    assert!(
+        got_valid,
+        "expected raw DTDF ColumnarTableFrame over wss:// TLS"
+    );
     assert_eq!(
         auth_header_count.load(std::sync::atomic::Ordering::SeqCst),
         1,
@@ -3199,7 +3367,9 @@ async fn live_upstream_wss_tls_collector_ingests_raw_dtdf_and_rejects_spoofed_so
 async fn live_redis_outage_fails_over_within_timeout_to_local_limiter() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    let mock_redis = TcpListener::bind("127.0.0.1:0").await.expect("bind mock redis");
+    let mock_redis = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind mock redis");
     let redis_port = mock_redis.local_addr().expect("redis addr").port();
     let mock_task = tokio::spawn(async move {
         while let Ok((mut sock, _)) = mock_redis.accept().await {
@@ -3257,7 +3427,10 @@ async fn live_redis_outage_fails_over_within_timeout_to_local_limiter() {
                             break;
                         }
                         acc.drain(..pos);
-                        let cmd = args.first().map(|s| s.to_ascii_uppercase()).unwrap_or_default();
+                        let cmd = args
+                            .first()
+                            .map(|s| s.to_ascii_uppercase())
+                            .unwrap_or_default();
                         if cmd == "EVALSHA" || cmd == "EVAL" || cmd == "SCRIPT" {
                             // Simulate a frozen Redis / network blackhole mid-flight.
                             tokio::time::sleep(Duration::from_secs(10)).await;
@@ -3291,14 +3464,25 @@ async fn live_redis_outage_fails_over_within_timeout_to_local_limiter() {
     let started = tokio::time::Instant::now();
 
     // 1. check_rate_limit fails over to local limiter and enforces limit=2.
-    assert!(hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60).await);
-    assert!(hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60).await);
-    assert!(!hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60).await);
+    assert!(
+        hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60)
+            .await
+    );
+    assert!(
+        hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60)
+            .await
+    );
+    assert!(
+        !hub.check_rate_limit("dt:rl:guest_ip:outage:1.2.3.4", 2, 60)
+            .await
+    );
 
     // 2. record_rate_limit_hit + is_rate_limited fail over to local auth_fail limiter.
     assert!(!hub.is_rate_limited("dt:rl:auth_fail:outage", 2, 60).await);
-    hub.record_rate_limit_hit("dt:rl:auth_fail:outage", 60).await;
-    hub.record_rate_limit_hit("dt:rl:auth_fail:outage", 60).await;
+    hub.record_rate_limit_hit("dt:rl:auth_fail:outage", 60)
+        .await;
+    hub.record_rate_limit_hit("dt:rl:auth_fail:outage", 60)
+        .await;
     assert!(hub.is_rate_limited("dt:rl:auth_fail:outage", 2, 60).await);
 
     // 7 calls against a 10-second stalled Redis must complete well under 4 seconds via 250ms timeout.
@@ -3543,27 +3727,24 @@ async fn multi_table_webhook_preserves_named_subtable_id_on_single_table_post_an
         ));
     }
     assert!(
-        seen.iter()
-            .any(|(seq, sid, tid, tname)| *seq == 1
-                && sid == target_source_id
-                && tid.as_deref() == Some("alerts")
-                && tname.as_deref() == Some("alerts")),
+        seen.iter().any(|(seq, sid, tid, tname)| *seq == 1
+            && sid == target_source_id
+            && tid.as_deref() == Some("alerts")
+            && tname.as_deref() == Some("alerts")),
         "expected seq=1 alerts frame; got {seen:?}"
     );
     assert!(
-        seen.iter()
-            .any(|(seq, sid, tid, tname)| *seq == 1
-                && sid == target_source_id
-                && tid.as_deref() == Some("metrics")
-                && tname.as_deref() == Some("metrics")),
+        seen.iter().any(|(seq, sid, tid, tname)| *seq == 1
+            && sid == target_source_id
+            && tid.as_deref() == Some("metrics")
+            && tname.as_deref() == Some("metrics")),
         "expected seq=1 metrics frame; got {seen:?}"
     );
     assert!(
-        seen.iter()
-            .any(|(seq, sid, tid, tname)| *seq == 2
-                && sid == target_source_id
-                && tid.as_deref() == Some("alerts")
-                && tname.as_deref() == Some("alerts")),
+        seen.iter().any(|(seq, sid, tid, tname)| *seq == 2
+            && sid == target_source_id
+            && tid.as_deref() == Some("alerts")
+            && tname.as_deref() == Some("alerts")),
         "single-subtable POST on seq=2 must keep table_id='alerts' even when channel=='alerts'; got {seen:?}"
     );
 }

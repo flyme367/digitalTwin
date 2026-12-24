@@ -188,7 +188,9 @@ impl GeoCollection {
             && let Some(features) = val.get("features").and_then(serde_json::Value::as_array)
         {
             for (feat, json_feat) in col.features.iter_mut().zip(features.iter()) {
-                if let Some(props) = json_feat.get("properties").and_then(serde_json::Value::as_object)
+                if let Some(props) = json_feat
+                    .get("properties")
+                    .and_then(serde_json::Value::as_object)
                     && let Some(custom) = props.get(prop)
                 {
                     let label = match custom {
@@ -361,7 +363,8 @@ pub fn build_inverted_mask_mesh(
             sampled.push(p);
             last = Some(p);
         }
-        while sampled.len() >= 2 && (sampled[sampled.len() - 1] - sampled[0]).length_sq() < min_step_sq
+        while sampled.len() >= 2
+            && (sampled[sampled.len() - 1] - sampled[0]).length_sq() < min_step_sq
         {
             sampled.pop();
         }

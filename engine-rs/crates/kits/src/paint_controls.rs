@@ -1,6 +1,6 @@
 //! Native Bevy/egui 1:1 Shanhaibi canvas painters for all 20 control `KitKind` variants.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fmt::Write as _;
 
 use bevy_egui::egui::{
@@ -22,7 +22,7 @@ pub(crate) fn draw_control_kit(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
     elapsed_sec: f64,
     clicked_self: bool,
@@ -176,7 +176,7 @@ fn draw_dropdown(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     let box_h = (kit.tab_height * scale).clamp(16.0 * scale, rect.height());
@@ -186,7 +186,8 @@ fn draw_dropdown(
     draw_fill_style(painter, &box_fill, box_rect, scale, alpha, textures);
 
     let has_nine_patch = box_fill.nine_patch.left > 0.0 || box_fill.nine_patch.right > 0.0;
-    let pad_l = ((14.0 + kit.control_pad_left).max(if has_nine_patch { 20.0 } else { 14.0 })) * scale;
+    let pad_l =
+        ((14.0 + kit.control_pad_left).max(if has_nine_patch { 20.0 } else { 14.0 })) * scale;
     let icon_size = (box_h * 0.36).clamp(8.0 * scale, 18.0 * scale);
     let icon_margin = kit.control_offset_x.max(16.0) * scale;
     let icon_center = pos2(
@@ -319,7 +320,7 @@ fn draw_search(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) {
     let show_btn = (kit.control_flags & 32) != 0;
@@ -329,7 +330,9 @@ fn draw_search(
         0.0
     };
     let mut box_fill = fill_or_default(kit.item_default_fill.as_ref(), 0x161b_26cc, 4.0);
-    box_fill.border_radius = box_fill.border_radius.min(rect.height() * 0.5 / scale.max(0.01));
+    box_fill.border_radius = box_fill
+        .border_radius
+        .min(rect.height() * 0.5 / scale.max(0.01));
     draw_fill_style(painter, &box_fill, rect, scale, alpha, textures);
 
     let pad_l = kit.control_pad_left.max(16.0) * scale;
@@ -382,11 +385,11 @@ fn draw_search(
         let icon_dim = (btn_rect.height() * 0.48).clamp(10.0 * scale, 22.0 * scale);
         let icon_rect = Rect::from_center_size(btn_rect.center(), vec2(icon_dim, icon_dim));
         if !kit.value.is_empty() {
-            let b_font = btn_style
-                .and_then(|s| s.text)
-                .unwrap_or(kit.text_style);
+            let b_font = btn_style.and_then(|s| s.text).unwrap_or(kit.text_style);
             draw_styled_text_ex(painter, &b_font, btn_rect, &kit.value, scale, alpha, true);
-        } else if !draw_icon(painter, &kit.menu_icon_key, icon_rect, alpha, textures) && !has_btn_bg_img {
+        } else if !draw_icon(painter, &kit.menu_icon_key, icon_rect, alpha, textures)
+            && !has_btn_bg_img
+        {
             let fg = unpack_color(kit.text_style.color, alpha);
             let r = (icon_dim * 0.34).max(3.0 * scale);
             let c = btn_rect.center() - vec2(r * 0.35, r * 0.35);
@@ -405,7 +408,7 @@ fn draw_progress_bar(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
 ) {
     let pad_x = (kit.control_size.max(8.0) + 4.0) * scale;
@@ -761,7 +764,7 @@ fn draw_timing(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
 ) {
     let formatted = format_timing_display(kit, elapsed_sec);
@@ -887,7 +890,10 @@ fn draw_time_scale(painter: &Painter, kit: &KitVisual, rect: Rect, scale: f32, a
         cur_color,
     );
     painter.line_segment(
-        [pos2(cur_x, cur_top), pos2(cur_x, (cur_top + cur_size).min(rect.bottom()))],
+        [
+            pos2(cur_x, cur_top),
+            pos2(cur_x, (cur_top + cur_size).min(rect.bottom())),
+        ],
         Stroke::new((2.0 * scale).max(1.2), cur_color),
     );
 }
@@ -898,7 +904,7 @@ fn draw_time_select(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
         painter.rect_filled(rect, 4.0 * scale, unpack_color(0x141c_28cc, alpha));
@@ -945,7 +951,7 @@ fn draw_time_range(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if kit.fill.bg_color == 0 && kit.fill.border_width <= 0.0 {
         painter.rect_filled(rect, 4.0 * scale, unpack_color(0x141c_28cc, alpha));
@@ -1030,7 +1036,7 @@ fn draw_ai_chat(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if !kit.checked {
         // Floating AI whale orb icon anchored at bottom-right inside full 400x600 frame
@@ -1043,7 +1049,13 @@ fn draw_ai_chat(
             (rect.bottom() - orb_r - 12.0 * scale).max(rect.top() + orb_r),
         );
         let orb_rect = Rect::from_center_size(orb_center, vec2(orb_dim, orb_dim));
-        if !draw_icon(painter, &kit.main_element_image_key, orb_rect, alpha, textures) {
+        if !draw_icon(
+            painter,
+            &kit.main_element_image_key,
+            orb_rect,
+            alpha,
+            textures,
+        ) {
             let r = orb_r * 0.88;
             painter.circle_filled(orb_center, r, unpack_color(0x1e6b_f2ff, alpha));
             painter.circle_stroke(
@@ -1087,7 +1099,7 @@ fn draw_gis2d(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if !kit.main_element_image_key.is_empty() {
         let img_fill = KitFillStyle {
@@ -1150,7 +1162,7 @@ fn draw_checkbox(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let text_right = (kit.control_flags & 1) != 0;
     let has_label = (kit.control_flags & 2) != 0 && !kit.text.is_empty();
@@ -1283,7 +1295,7 @@ fn draw_input(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let text_right = (kit.control_flags & 1) != 0;
     let has_label = (kit.control_flags & 2) != 0 && !kit.text.is_empty();
@@ -1394,7 +1406,7 @@ fn draw_switch(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let text_right = (kit.control_flags & 1) != 0;
     let has_label = (kit.control_flags & 2) != 0 && !kit.text.is_empty();
@@ -1524,7 +1536,7 @@ fn draw_number_slider(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let show_val = (kit.control_flags & 4) != 0;
     let gap = kit.item_gap_x.max(8.0) * scale;
@@ -1627,7 +1639,7 @@ fn draw_time_slider(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
 ) {
     let pad = 12.0 * scale;
@@ -1872,7 +1884,7 @@ fn draw_color_picker(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     let show_label = (kit.control_flags & 2) != 0 && !kit.text.is_empty();
     let show_value = (kit.control_flags & 4) != 0;
@@ -1971,7 +1983,7 @@ fn draw_upload(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
 ) {
     if let Some(ctrl_fill) = kit.item_default_fill.as_ref() {
         draw_fill_style(painter, ctrl_fill, rect, scale, alpha, textures);
@@ -2007,7 +2019,7 @@ fn draw_tree(
     rect: Rect,
     scale: f32,
     alpha: f32,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     pointer: Option<KitPointer>,
 ) -> Option<String> {
     let inner = Rect::from_min_max(
@@ -2154,7 +2166,7 @@ fn draw_tree(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use rustc_hash::FxHashMap;
 
     use bevy_egui::egui::{Context, LayerId, RawInput, Rect, pos2, vec2};
 
@@ -2171,7 +2183,7 @@ mod tests {
             pos2(0.0, 0.0),
             vec2(kit.design_width.max(120.0), kit.design_height.max(48.0)),
         );
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         ctx.begin_pass(RawInput {
             screen_rect: Some(rect),
             ..Default::default()
@@ -2357,12 +2369,12 @@ mod tests {
 
     #[test]
     fn search_button_hover_uses_active_style_with_nine_patch() {
-        use bevy_egui::egui::{Shape, TextureId};
         use crate::model::{KitButtonStateStyle, KitFillStyle, KitImageFit, KitNinePatch};
+        use bevy_egui::egui::{Shape, TextureId};
 
         let tex_default = TextureId::Managed(1);
         let tex_active = TextureId::Managed(2);
-        let mut textures = HashMap::new();
+        let mut textures = FxHashMap::default();
         textures.insert("btn-default".to_owned(), (tex_default, [64.0, 64.0]));
         textures.insert("btn-active".to_owned(), (tex_active, [64.0, 64.0]));
 
@@ -2436,8 +2448,14 @@ mod tests {
             position: Some(pos2(40.0, 28.0)),
             clicked: false,
         }));
-        assert!(idle_tex.contains(&tex_default), "idle search button should draw default nine-patch texture");
-        assert!(!idle_tex.contains(&tex_active), "idle search button must not draw active texture");
+        assert!(
+            idle_tex.contains(&tex_default),
+            "idle search button should draw default nine-patch texture"
+        );
+        assert!(
+            !idle_tex.contains(&tex_active),
+            "idle search button must not draw active texture"
+        );
         assert!(idle_colors.contains(&0x2233_44ff));
 
         // Inside btn_rect (244..300): swaps to active_style (hover/click nine-patch style).
@@ -2445,8 +2463,14 @@ mod tests {
             position: Some(pos2(272.0, 28.0)),
             clicked: false,
         }));
-        assert!(hover_tex.contains(&tex_active), "hovered search button should draw active nine-patch texture");
-        assert!(!hover_tex.contains(&tex_default), "hovered search button must not draw default texture");
+        assert!(
+            hover_tex.contains(&tex_active),
+            "hovered search button should draw active nine-patch texture"
+        );
+        assert!(
+            !hover_tex.contains(&tex_default),
+            "hovered search button must not draw default texture"
+        );
         assert!(hover_colors.contains(&0xff55_00ff));
     }
 
@@ -2515,7 +2539,7 @@ mod tests {
         };
         let ctx = Context::default();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(240.0, 200.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         ctx.begin_pass(RawInput {
             screen_rect: Some(rect),
             ..Default::default()
@@ -2579,7 +2603,7 @@ mod tests {
         };
         let ctx = Context::default();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(430.0, 266.0));
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         ctx.begin_pass(RawInput {
             screen_rect: Some(rect),
             ..Default::default()

@@ -1,13 +1,15 @@
 //! Per-slot 3D node entity, material, bounds, and monomer visual registry.
 
-use std::collections::HashMap as StdHashMap;
+use rustc_hash::FxHashMap;
 
 use bevy::{
     pbr::StandardMaterial,
-    platform::collections::{HashMap, hash_map::Entry},
+    platform::collections::{HashMap, hash_map::EntryRef},
     prelude::*,
 };
 use digitaltwin_scene::TwinCameraDef;
+
+use crate::key_ref::SlotKeyRef;
 
 /// Axis-aligned world bounds (`center`, `size`) resolved for a 3D scene node.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -778,7 +780,7 @@ impl NodeVisualRegistry {
         }
         let mut removed_poses = self
             .live_node_poses
-            .remove(&(slot, node_id.to_owned()))
+            .remove(&SlotKeyRef(slot, node_id))
             .is_some();
         self.live_node_poses.retain(|(s, id), _| {
             if *s == slot && is_sub_item_key(id, node_id) {
@@ -793,7 +795,7 @@ impl NodeVisualRegistry {
         }
         if self
             .terrain_colliders
-            .remove(&(slot, node_id.to_owned()))
+            .remove(&SlotKeyRef(slot, node_id))
             .is_some()
         {
             bump_non_zero(&mut self.terrain_collider_revisions, slot);
@@ -815,8 +817,15 @@ impl NodeVisualRegistry {
     /// Stores or updates a [`TerrainHeightfieldCollider`] for `(slot, collider.node_id)` and bumps
     /// the per-slot terrain collider revision for lazy surface synchronization.
     pub fn set_terrain_collider(&mut self, slot: usize, collider: TerrainHeightfieldCollider) {
-        let key = (slot, collider.node_id.clone());
-        self.terrain_colliders.insert(key, collider);
+        if let Some(existing) = self
+            .terrain_colliders
+            .get_mut(&SlotKeyRef(slot, &collider.node_id))
+        {
+            *existing = collider;
+        } else {
+            let key = (slot, collider.node_id.clone());
+            self.terrain_colliders.insert(key, collider);
+        }
         bump_non_zero(&mut self.terrain_collider_revisions, slot);
     }
 
@@ -828,7 +837,7 @@ impl NodeVisualRegistry {
         node_id: &str,
         world_affine: bevy::math::Affine3A,
     ) -> bool {
-        let Some(collider) = self.terrain_colliders.get_mut(&(slot, node_id.to_owned())) else {
+        let Some(collider) = self.terrain_colliders.get_mut(&SlotKeyRef(slot, node_id)) else {
             return false;
         };
         if !collider.set_world_affine(world_affine) {
@@ -867,8 +876,7 @@ impl NodeVisualRegistry {
         slot: usize,
         node_id: &str,
     ) -> Option<&ShallowWaterSnapshot> {
-        self.shallow_water_snapshots
-            .get(&(slot, node_id.to_owned()))
+        self.shallow_water_snapshots.get(&SlotKeyRef(slot, node_id))
     }
 
     /// Saves or updates the live [`ShallowWaterSnapshot`] for `(slot, node_id)`.
@@ -878,14 +886,23 @@ impl NodeVisualRegistry {
         node_id: &str,
         snapshot: ShallowWaterSnapshot,
     ) {
-        self.shallow_water_snapshots
-            .insert((slot, node_id.to_owned()), snapshot);
+        match self
+            .shallow_water_snapshots
+            .entry_ref(&SlotKeyRef(slot, node_id))
+        {
+            EntryRef::Occupied(mut occ) => {
+                occ.insert(snapshot);
+            }
+            EntryRef::Vacant(vac) => {
+                vac.insert(snapshot);
+            }
+        }
     }
 
     /// Removes any cached [`ShallowWaterSnapshot`] for `(slot, node_id)` (e.g. on simulation reset).
     pub fn remove_shallow_water_snapshot(&mut self, slot: usize, node_id: &str) {
         self.shallow_water_snapshots
-            .remove(&(slot, node_id.to_owned()));
+            .remove(&SlotKeyRef(slot, node_id));
     }
 
     /// Records the live animated world `(position, yaw_rad)` of `node_id` for `Follow` cameras.
@@ -897,14 +914,14 @@ impl NodeVisualRegistry {
         yaw_rad: f32,
     ) {
         let next = (position, yaw_rad);
-        match self.live_node_poses.entry((slot, node_id.to_owned())) {
-            Entry::Occupied(mut occ) => {
+        match self.live_node_poses.entry_ref(&SlotKeyRef(slot, node_id)) {
+            EntryRef::Occupied(mut occ) => {
                 if *occ.get() != next {
                     occ.insert(next);
                     bump_non_zero(&mut self.live_poses_revisions, slot);
                 }
             }
-            Entry::Vacant(vac) => {
+            EntryRef::Vacant(vac) => {
                 vac.insert(next);
                 bump_non_zero(&mut self.live_poses_revisions, slot);
             }
@@ -913,7 +930,7 @@ impl NodeVisualRegistry {
 
     /// Snapshots all live animated `(position, yaw_rad)` entries for `slot`.
     #[must_use]
-    pub fn slot_live_node_poses_snapshot(&self, slot: usize) -> StdHashMap<String, ([f32; 3], f32)> {
+    pub fn slot_live_node_poses_snapshot(&self, slot: usize) -> FxHashMap<String, ([f32; 3], f32)> {
         self.live_node_poses
             .iter()
             .filter(|((s, _), _)| *s == slot)
@@ -930,14 +947,17 @@ impl NodeVisualRegistry {
         target: [f32; 3],
     ) {
         let next = (position, target);
-        match self.live_camera_poses.entry((slot, camera_id.to_owned())) {
-            Entry::Occupied(mut occ) => {
+        match self
+            .live_camera_poses
+            .entry_ref(&SlotKeyRef(slot, camera_id))
+        {
+            EntryRef::Occupied(mut occ) => {
                 if *occ.get() != next {
                     occ.insert(next);
                     bump_non_zero(&mut self.live_poses_revisions, slot);
                 }
             }
-            Entry::Vacant(vac) => {
+            EntryRef::Vacant(vac) => {
                 vac.insert(next);
                 bump_non_zero(&mut self.live_poses_revisions, slot);
             }
@@ -949,7 +969,7 @@ impl NodeVisualRegistry {
     pub fn slot_live_camera_poses_snapshot(
         &self,
         slot: usize,
-    ) -> HashMap<String, ([f32; 3], [f32; 3])> {
+    ) -> FxHashMap<String, ([f32; 3], [f32; 3])> {
         self.live_camera_poses
             .iter()
             .filter(|((s, _), _)| *s == slot)
@@ -991,7 +1011,10 @@ impl NodeVisualRegistry {
     /// Returns the live 3D `GIS层` configuration for `slot` (defaults when absent).
     #[must_use]
     pub fn gis_layer_config(&self, slot: usize) -> crate::gis::GisLayerConfig {
-        self.slot_gis_configs.get(&slot).copied().unwrap_or_default()
+        self.slot_gis_configs
+            .get(&slot)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Clears the live 3D `GIS层` configuration when `slot` has no active 3D view or closes.
@@ -1073,7 +1096,7 @@ impl NodeVisualRegistry {
             .records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default();
         record.root_entity = Some(entity);
         record.static_batch_chunk = None;
@@ -1092,7 +1115,7 @@ impl NodeVisualRegistry {
             .records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default();
         record.root_entity = None;
         record.static_batch_chunk = Some(chunk_entity);
@@ -1119,7 +1142,7 @@ impl NodeVisualRegistry {
         self.records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default()
             .child_entities
             .push(child);
@@ -1133,7 +1156,7 @@ impl NodeVisualRegistry {
             .records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default();
         for old in record.child_entities.drain(..) {
             self.entity_to_node.remove(&old);
@@ -1150,7 +1173,7 @@ impl NodeVisualRegistry {
         self.records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default()
             .material_handles
             .push(mat);
@@ -1162,7 +1185,7 @@ impl NodeVisualRegistry {
             .records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default();
         if !record.monomer_ids.contains(&monomer_id) {
             record.monomer_ids.push(monomer_id);
@@ -1175,7 +1198,7 @@ impl NodeVisualRegistry {
             .records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default();
         if record.world_bounds != Some(bounds) {
             record.world_bounds = Some(bounds);
@@ -1197,7 +1220,7 @@ impl NodeVisualRegistry {
         self.records
             .entry(slot)
             .or_default()
-            .entry(node_id.to_owned())
+            .entry_ref(node_id)
             .or_default()
             .highlight_meta = Some(meta);
     }

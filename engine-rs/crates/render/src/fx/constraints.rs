@@ -366,8 +366,8 @@ pub fn step_physics_constraints(
 mod tests {
     use super::*;
     use crate::env::SlotSurfaceModifiers;
-    use digitaltwin_scene::{TwinNodeKind, TwinPropValue, TwinSceneDocument};
     use bevy::platform::collections::HashMap;
+    use digitaltwin_scene::{TwinNodeKind, TwinPropValue, TwinSceneDocument};
 
     fn make_constraint_node(id: &str, ctype: &str, body_a: &str, target_b: &str) -> TwinSceneNode {
         let mut node = TwinSceneNode {

@@ -393,11 +393,11 @@ mod tests {
     use crate::registry::NodeVisualRegistry;
     use crate::scene3d::{NodeSpawnContext, NodeSpawnOutcome};
     use bevy::camera::visibility::RenderLayers;
+    use bevy::platform::collections::HashMap;
     use bevy::prelude::*;
     use digitaltwin_scene::{
         TwinNodeKind, TwinNodePayload, TwinPropValue, TwinSceneDocument, TwinSceneNode,
     };
-    use bevy::platform::collections::HashMap;
     use std::time::Duration;
 
     #[test]

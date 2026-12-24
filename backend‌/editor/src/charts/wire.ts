@@ -1,6 +1,6 @@
 import { Builder } from "flatbuffers"
 import { bubbleCaseSize, starBlueBubbleOptions, starBlueBubblePreset } from "@/vendor/data-wind/data/bubbleBars"
-import { chartHasLegend, chartPaddingOrder } from "@/vendor/data-wind/data/chartCatalog"
+import { chartHasLegend, chartPaddingOrder } from "@/vendor/data-wind/data/chartLayoutMeta"
 import { bindChartInput } from "@/vendor/data-wind/data/chartInput"
 import { chartDate } from "@/vendor/data-wind/data/chartDataTransforms"
 import { bindColumnChart, columnChartType } from "@/vendor/data-wind/data/columnChart"

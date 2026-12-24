@@ -1,12 +1,12 @@
 import { createContext, useContext, type ReactNode } from "react"
 import { boardHeight, boardWidth } from "@/lib/boardGeometry"
 import { isBoardGroupPanel, resolveLayerParents } from "@/lib/layerHierarchy"
-import {
-  isWhaleTwinLayer,
-  type BoardDisplayMode,
-  type BoardLayoutMode,
-  type BoardSettings,
-  type EditableLayer,
+import { isWhaleTwinLayer } from "@/lib/boardRuntimeDefaults"
+import type {
+  BoardDisplayMode,
+  BoardLayoutMode,
+  BoardSettings,
+  EditableLayer,
 } from "@/lib/editorTypes"
 import type { Cuboid, Scene } from "@/lib/projects"
 

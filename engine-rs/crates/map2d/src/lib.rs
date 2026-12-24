@@ -19,7 +19,7 @@ pub mod tiles;
 pub mod weather;
 pub mod wind_field;
 
-use std::collections::{HashMap, HashSet};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use digitaltwin_scene::LayerNode;
 use egui::{Pos2, Rect, TextureId};
@@ -47,7 +47,11 @@ pub use tiles::{MAX_TILES_PER_MAP, TileLruCache, TileRequest, expand_tile_url, t
 
 /// Event emitted by the 2D map runtime back to the host (`DTEV` `WidgetInteraction` envelope).
 #[derive(Debug, Clone, Serialize)]
-#[serde(tag = "event", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Map2dEvent {
     /// Administrative region clicked.
     RegionSelected {
@@ -191,6 +195,8 @@ pub struct Map2dLayerState {
     pub heatmap_cache: heatmap::HeatmapCache,
     /// Persistent bilinear U/V wind vector-field particle simulation state.
     pub wind_state: wind_field::WindFieldState,
+    /// Reusable scratch buffer for per-frame `tile_signature` comparison.
+    scratch_sig_buf: String,
 }
 
 /// Returns whether `raw` points at one of the built-in `/api/map2d/geo/{china,100000,world,usa}`
@@ -198,7 +204,11 @@ pub struct Map2dLayerState {
 /// cyan custom GeoJSON overlay on top of GIS themes).
 fn is_builtin_geo_url(raw: &str) -> bool {
     let trimmed = raw.trim();
-    let path = trimmed.split('?').next().unwrap_or(trimmed).trim_end_matches('/');
+    let path = trimmed
+        .split('?')
+        .next()
+        .unwrap_or(trimmed)
+        .trim_end_matches('/');
     matches!(
         path.to_ascii_lowercase().as_str(),
         "/api/map2d/geo/china"
@@ -244,7 +254,9 @@ const fn default_root_adcode(scope: RegionScope) -> &'static str {
 fn normalize_root_bounds(scope: RegionScope, raw: GeoBounds) -> GeoBounds {
     match scope {
         RegionScope::China
-            if raw.max_lon - raw.min_lon > 40.0 && raw.max_lat > 45.0 && raw.min_lat < GeoBounds::CHINA.min_lat =>
+            if raw.max_lon - raw.min_lon > 40.0
+                && raw.max_lat > 45.0
+                && raw.min_lat < GeoBounds::CHINA.min_lat =>
         {
             GeoBounds {
                 min_lon: raw.min_lon.max(GeoBounds::CHINA.min_lon),
@@ -272,18 +284,20 @@ fn normalize_root_bounds(scope: RegionScope, raw: GeoBounds) -> GeoBounds {
 /// Returns whether `code` represents the top-level root view of `scope`.
 fn is_root_adcode(code: &str, scope: RegionScope) -> bool {
     let trimmed = code.trim();
-    trimmed.is_empty() || trimmed == default_root_adcode(scope) || (scope == RegionScope::China && trimmed == "china")
+    trimmed.is_empty()
+        || trimmed == default_root_adcode(scope)
+        || (scope == RegionScope::China && trimmed == "china")
 }
 
 /// Shared multi-layer 2D map runtime owned by `TwinSurfaceState`.
 #[derive(Debug, Default)]
 pub struct Map2dRuntime {
     /// Per-layer interactive states keyed by `LayerNode::id`.
-    layers: HashMap<String, Map2dLayerState>,
+    layers: FxHashMap<String, Map2dLayerState>,
     /// Cached parsed GeoJSON collections keyed by scope/adcode (`"china"`, `"world"`, `"usa"`, `"330000"`).
-    geojson_cache: HashMap<String, GeoCollection>,
+    geojson_cache: FxHashMap<String, GeoCollection>,
     /// Scopes already requested from the host fetch loop.
-    requested_geo: HashSet<String>,
+    requested_geo: FxHashSet<String>,
     /// Pending GeoJSON scope fetch requests drained by WASM host.
     pending_geo_requests: Vec<String>,
     /// Pending raster/vector tile fetch requests drained by WASM host.
@@ -291,7 +305,7 @@ pub struct Map2dRuntime {
     /// Decoded Mapbox Vector Tile (`.pbf`/`.mvt`) cache keyed by tile cache key (`DEF-MAP2D-07`).
     mvt_cache: mvt::MvtTileCache,
     /// Local element/POI icon URLs already queued for fetching.
-    requested_icons: HashSet<String>,
+    requested_icons: FxHashSet<String>,
     /// Pending outgoing interaction events emitted to JS.
     pending_events: Vec<Map2dEvent>,
     /// Cached local vector basemap detail lines (`basemap-vectors.json`).
@@ -303,13 +317,13 @@ pub struct Map2dRuntime {
     /// Fallback 4-region custom map sample built once lazily.
     fallback_custom: Option<GeoCollection>,
     /// Map layer IDs painted during the current frame (used to clear stale `overlay_animating`).
-    drawn_this_frame: HashSet<String>,
+    drawn_this_frame: FxHashSet<String>,
     /// Whether `begin_frame` was called for the active frame pass.
     frame_active: bool,
     /// Latest runtime clock (seconds) observed from painting or interaction calls.
     last_elapsed_sec: f64,
     /// Last refresh timestamp (seconds) per periodic remote GeoJSON key (`geoJsonRefreshSec`).
-    geo_refresh_last_sec: HashMap<String, f64>,
+    geo_refresh_last_sec: FxHashMap<String, f64>,
 }
 
 impl Map2dRuntime {
@@ -562,7 +576,9 @@ impl Map2dRuntime {
                 .geojson_cache
                 .get("china")
                 .and_then(|g| g.bounds)
-                .map_or(GeoBounds::CHINA, |b| normalize_root_bounds(RegionScope::China, b));
+                .map_or(GeoBounds::CHINA, |b| {
+                    normalize_root_bounds(RegionScope::China, b)
+                });
             let state = self.layers.entry(layer_id.to_owned()).or_default();
             let prev_cam = state.camera.unwrap_or_default();
             state.drill_stack.clear();
@@ -599,7 +615,11 @@ impl Map2dRuntime {
             self.pending_events.push(Map2dEvent::DrillChanged {
                 layer_id: layer_id.to_owned(),
                 adcode: "100000".to_owned(),
-                name: if name.is_empty() { "全国".to_owned() } else { name.to_owned() },
+                name: if name.is_empty() {
+                    "全国".to_owned()
+                } else {
+                    name.to_owned()
+                },
                 depth: 0,
             });
             return;
@@ -620,8 +640,11 @@ impl Map2dRuntime {
                 .geojson_cache
                 .get(&parent_code)
                 .and_then(|g| {
-                    g.find_by_code_or_name(&normalized)
-                        .or_else(|| (!name.is_empty()).then(|| g.find_by_code_or_name(name)).flatten())
+                    g.find_by_code_or_name(&normalized).or_else(|| {
+                        (!name.is_empty())
+                            .then(|| g.find_by_code_or_name(name))
+                            .flatten()
+                    })
                 })
                 .cloned()
                 .map(GeoCollection::from_single_feature);
@@ -638,8 +661,11 @@ impl Map2dRuntime {
             .geojson_cache
             .get(&parent_code)
             .and_then(|g| {
-                g.find_by_code_or_name(&normalized)
-                    .or_else(|| (!name.is_empty()).then(|| g.find_by_code_or_name(name)).flatten())
+                g.find_by_code_or_name(&normalized).or_else(|| {
+                    (!name.is_empty())
+                        .then(|| g.find_by_code_or_name(name))
+                        .flatten()
+                })
             })
             .or_else(|| {
                 self.geojson_cache
@@ -656,13 +682,16 @@ impl Map2dRuntime {
         } else {
             state.active_adcode.clone()
         };
-        if let Some(existing_idx) = state.drill_stack.iter().position(|(c, _, _)| c == &normalized) {
+        if let Some(existing_idx) = state
+            .drill_stack
+            .iter()
+            .position(|(c, _, _)| c == &normalized)
+        {
             state.drill_stack.truncate(existing_idx);
         } else if prev_code != normalized {
             let is_province = normalized.len() == 6 && normalized.ends_with("0000");
-            let prev_is_city = prev_code.len() == 6
-                && prev_code.ends_with("00")
-                && !prev_code.ends_with("0000");
+            let prev_is_city =
+                prev_code.len() == 6 && prev_code.ends_with("00") && !prev_code.ends_with("0000");
             let prev_name = adcode::resolve_name_for_adcode(&prev_code)
                 .unwrap_or("")
                 .to_owned();
@@ -678,7 +707,8 @@ impl Map2dRuntime {
             } else if is_leaf_county && prev_is_city && normalized.starts_with(&prev_code[..4]) {
                 // Direct city -> child county/district drill keeps full 3-level stack (`100000 -> province -> city`).
                 state.drill_stack.push((prev_code, prev_name, prev_cam));
-            } else if let Some((prov_code, prov_name)) = adcode::resolve_province_for_adcode(&normalized)
+            } else if let Some((prov_code, prov_name)) =
+                adcode::resolve_province_for_adcode(&normalized)
                 && prov_code != normalized
             {
                 if prev_code == prov_code {
@@ -716,14 +746,8 @@ impl Map2dRuntime {
                 [DEFAULT_FIT_PADDING_PX; 4]
             };
             let min_z = if state.is_outline_layer { -1.0 } else { 1.5 };
-            let target = Camera2d::fit_bounds_insets(
-                bounds,
-                rect,
-                pad,
-                prev_cam.projection,
-                min_z,
-                14.0,
-            );
+            let target =
+                Camera2d::fit_bounds_insets(bounds, rect, pad, prev_cam.projection, min_z, 14.0);
             let duration_sec = if state.drill_duration_sec > 0.05 {
                 state.drill_duration_sec
             } else {
@@ -747,7 +771,18 @@ impl Map2dRuntime {
     /// Pops one level up the drill-down stack (triggered by return button or right-click).
     pub fn drill_back(&mut self, layer_id: &str, now_sec: f64) -> bool {
         self.last_elapsed_sec = now_sec;
-        let Some((prev_code, prev_name, prev_cam, cur_cam, last_rect, drill_padding, last_outline_pad, is_outline_layer, drill_duration_sec, next_depth)) = ({
+        let Some((
+            prev_code,
+            prev_name,
+            prev_cam,
+            cur_cam,
+            last_rect,
+            drill_padding,
+            last_outline_pad,
+            is_outline_layer,
+            drill_duration_sec,
+            next_depth,
+        )) = ({
             let Some(state) = self.layers.get_mut(layer_id) else {
                 return false;
             };
@@ -758,14 +793,18 @@ impl Map2dRuntime {
                             lon: 105.95,
                             lat: 36.75,
                             zoom: 4.65,
-                            projection: state.camera.map_or(ProjectionMode::WebMercator, |c| c.projection),
+                            projection: state
+                                .camera
+                                .map_or(ProjectionMode::WebMercator, |c| c.projection),
                         },
                         |rect| {
                             Camera2d::fit_bounds(
                                 GeoBounds::CHINA,
                                 rect,
                                 18.0,
-                                state.camera.map_or(ProjectionMode::WebMercator, |c| c.projection),
+                                state
+                                    .camera
+                                    .map_or(ProjectionMode::WebMercator, |c| c.projection),
                                 -1.0,
                                 14.0,
                             )
@@ -810,7 +849,8 @@ impl Map2dRuntime {
                 state.drill_duration_sec,
                 state.drill_stack.len(),
             ))
-        }) else {
+        })
+        else {
             return false;
         };
 
@@ -854,14 +894,23 @@ impl Map2dRuntime {
                 .geojson_cache
                 .get("china")
                 .and_then(|g| g.bounds)
-                .map_or(GeoBounds::CHINA, |b| normalize_root_bounds(RegionScope::China, b));
+                .map_or(GeoBounds::CHINA, |b| {
+                    normalize_root_bounds(RegionScope::China, b)
+                });
             let root_pad = if last_outline_pad.iter().any(|&v| v > 0.0) {
                 last_outline_pad
             } else {
                 [18.0; 4]
             };
             let target = last_rect.map_or(prev_cam, |rect| {
-                Camera2d::fit_bounds_insets(root_bounds, rect, root_pad, cur_cam.projection, -1.0, 14.0)
+                Camera2d::fit_bounds_insets(
+                    root_bounds,
+                    rect,
+                    root_pad,
+                    cur_cam.projection,
+                    -1.0,
+                    14.0,
+                )
             });
             (target, None)
         };
@@ -1021,7 +1070,7 @@ pub fn paint_map2d_widget(
     painter: &egui::Painter,
     rect: Rect,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
     pointer: Option<Pos2>,
     clicked: bool,
@@ -1049,7 +1098,7 @@ pub fn paint_map2d_widget_interactive(
     painter: &egui::Painter,
     rect: Rect,
     layer: &LayerNode,
-    textures: &HashMap<String, (TextureId, [f32; 2])>,
+    textures: &FxHashMap<String, (TextureId, [f32; 2])>,
     elapsed_sec: f64,
     pointer: Option<Pos2>,
     clicked: bool,
@@ -1062,13 +1111,16 @@ pub fn paint_map2d_widget_interactive(
 
     runtime.last_elapsed_sec = elapsed_sec;
     runtime.drawn_this_frame.insert(layer.id.clone());
-    let cfg = WhaleMap2dConfig::from_widget_config(layer.preset_id.as_deref(), &layer.widget_config);
+    let cfg =
+        WhaleMap2dConfig::from_widget_config(layer.preset_id.as_deref(), &layer.widget_config);
     let is_outline = WhaleMap2dConfig::is_outline_preset(layer.preset_id.as_deref());
-    let base_scope = cfg.region_scope.api_slug().to_owned();
-    let is_world_relief = matches!(layer.preset_id.as_deref(), Some("map-world-1" | "map-world-2"))
-        || (cfg.outline.transparent_bg
-            && cfg.region_scope == RegionScope::World
-            && theme::parse_css_color(&cfg.outline.base_fill_color, egui::Color32::WHITE).a() == 0);
+    let base_scope = cfg.region_scope.api_slug();
+    let is_world_relief = matches!(
+        layer.preset_id.as_deref(),
+        Some("map-world-1" | "map-world-2")
+    ) || (cfg.outline.transparent_bg
+        && cfg.region_scope == RegionScope::World
+        && theme::parse_css_color(&cfg.outline.base_fill_color, egui::Color32::WHITE).a() == 0);
     let root_adcode = default_root_adcode(cfg.region_scope);
 
     // Resolve optional custom GeoJSON (inline JSON or remote `geoJsonUrl`) and WFS (`wfsUrl`)
@@ -1092,7 +1144,11 @@ pub fn paint_map2d_widget_interactive(
         let key = format!(
             "inline:{:016x}:{}",
             fnv1a_hash_str(inline_raw),
-            if key_prop.is_empty() { "name" } else { key_prop }
+            if key_prop.is_empty() {
+                "name"
+            } else {
+                key_prop
+            }
         );
         if !runtime.geojson_cache.contains_key(&key)
             && let Ok(parsed) = GeoCollection::parse_json_with_key_prop(inline_raw, key_prop)
@@ -1127,7 +1183,7 @@ pub fn paint_map2d_widget_interactive(
     };
 
     if cfg.region_scope != RegionScope::Custom {
-        runtime.ensure_geo_requested(&base_scope);
+        runtime.ensure_geo_requested(base_scope);
     }
     if !is_root_adcode(&cfg.active_adcode, cfg.region_scope) {
         runtime.ensure_geo_requested(&cfg.active_adcode);
@@ -1164,7 +1220,7 @@ pub fn paint_map2d_widget_interactive(
             } else {
                 runtime
                     .geojson_cache
-                    .get(&base_scope)
+                    .get(base_scope)
                     .and_then(|g| g.bounds)
                     .map(|b| normalize_root_bounds(cfg.region_scope, b))
             }
@@ -1181,8 +1237,8 @@ pub fn paint_map2d_widget_interactive(
     state.right_click_back_disabled = !cfg.right_click_back;
     state.drill_duration_sec = (cfg.drill_duration_ms.clamp(100.0, 3000.0)) / 1000.0;
     state.drill_padding = cfg.drill_padding;
-    let sig = tiles::tile_signature(&cfg);
-    state.tiles.ensure_signature(&sig);
+    tiles::write_tile_signature(&mut state.scratch_sig_buf, &cfg);
+    state.tiles.ensure_signature(&state.scratch_sig_buf);
 
     // Sync external `active_adcode` changes from Inspector / region picker (skip spurious tween on frame 1).
     let is_initial_frame = state.camera.is_none();
@@ -1261,9 +1317,7 @@ pub fn paint_map2d_widget_interactive(
                 }
             } else if is_world_relief {
                 Camera2d::fit_world_relief(rect, cfg.min_zoom, cfg.max_zoom)
-            } else if is_outline
-                && let Some(b) = base_bounds
-            {
+            } else if is_outline && let Some(b) = base_bounds {
                 Camera2d::fit_bounds_insets(
                     b,
                     rect,
@@ -1344,8 +1398,8 @@ pub fn paint_map2d_widget_interactive(
         }
     }
     // Auto-fit when a custom GeoJSON source changes on `map-custom`.
-    let custom_key_changed = cfg.region_scope == RegionScope::Custom
-        && state.last_custom_geo_key != custom_geo_key;
+    let custom_key_changed =
+        cfg.region_scope == RegionScope::Custom && state.last_custom_geo_key != custom_geo_key;
     if custom_key_changed {
         state.last_custom_geo_key = custom_geo_key.clone();
         if let Some(ref key) = custom_geo_key {
@@ -1417,7 +1471,9 @@ pub fn paint_map2d_widget_interactive(
             .any(|el| el.visible && (el.auto_rotate || el.water_ball_enabled));
     let has_path_anim = !is_hidden("path-anims") && !cfg.path_animations.is_empty();
     let has_outline_carousel = cfg.outline.display_anim.enabled
-        || (cfg.outline.show_tooltip && cfg.outline.tooltip.enabled && cfg.outline.tooltip.cycle_tooltip);
+        || (cfg.outline.show_tooltip
+            && cfg.outline.tooltip.enabled
+            && cfg.outline.tooltip.cycle_tooltip);
     let has_wind = cfg.wind_field_enabled && !is_hidden("wind-field");
     let has_wave = cfg.weather_wave.enabled
         && !is_hidden("weather-wave")
@@ -1457,17 +1513,18 @@ pub fn paint_map2d_widget_interactive(
     let base_geo_ref = if cfg.region_scope == RegionScope::Custom {
         custom_geo_ref.or(runtime.fallback_custom.as_ref())
     } else {
-        runtime
-            .geojson_cache
-            .get(&base_scope)
-            .or(if cfg.region_scope == RegionScope::China && is_outline {
+        runtime.geojson_cache.get(base_scope).or(
+            if cfg.region_scope == RegionScope::China && is_outline {
                 runtime.fallback_china.as_ref()
             } else {
                 None
-            })
+            },
+        )
     };
     let active_geo_ref = if !is_root_adcode(&effective_adcode, cfg.region_scope) {
-        runtime.geojson_cache.get(&effective_adcode.to_ascii_lowercase())
+        runtime
+            .geojson_cache
+            .get(&effective_adcode.to_ascii_lowercase())
     } else {
         None
     };
@@ -1527,7 +1584,7 @@ pub fn paint_map2d_widget_interactive(
             } else {
                 runtime
                     .geojson_cache
-                    .get(&base_scope)
+                    .get(base_scope)
                     .and_then(|g| g.bounds)
                     .map(|b| normalize_root_bounds(cfg.region_scope, b))
                     .or(match cfg.region_scope {
@@ -1545,7 +1602,7 @@ pub fn paint_map2d_widget_interactive(
             exact.or_else(|| {
                 runtime
                     .geojson_cache
-                    .get(&base_scope)
+                    .get(base_scope)
                     .and_then(|g| g.find_by_code_or_name(&cfg.active_adcode))
                     .map(|f| f.bounds)
             })
@@ -1565,7 +1622,11 @@ pub fn paint_map2d_widget_interactive(
                     rect,
                     pad_insets,
                     cfg.projection,
-                    if is_outline { outline_min_z } else { cfg.min_zoom },
+                    if is_outline {
+                        outline_min_z
+                    } else {
+                        cfg.min_zoom
+                    },
                     cfg.max_zoom,
                 ),
                 start_sec: elapsed_sec,
@@ -1760,7 +1821,10 @@ mod tests {
     #[test]
     fn geodesic_distance_and_area_match_expected_ranges() {
         let d = proj::haversine_distance_m([120.1551, 30.2741], [116.3919, 39.9071]);
-        assert!(d > 1_050_000.0 && d < 1_200_000.0, "HZ->BJ distance was {d}");
+        assert!(
+            d > 1_050_000.0 && d < 1_200_000.0,
+            "HZ->BJ distance was {d}"
+        );
         let area = proj::spherical_polygon_area_m2(&[
             [120.0, 30.0],
             [121.0, 30.0],
@@ -1768,7 +1832,10 @@ mod tests {
             [120.0, 31.0],
         ]);
         let km2 = area / 1_000_000.0;
-        assert!(km2 > 10_000.0 && km2 < 11_500.0, "1deg box area was {km2} km2");
+        assert!(
+            km2 > 10_000.0 && km2 < 11_500.0,
+            "1deg box area was {km2} km2"
+        );
     }
 
     #[test]
@@ -1782,7 +1849,10 @@ mod tests {
         assert!(cache.get_key(6, 299, 0).is_some());
 
         let mut cfg = WhaleMap2dConfig::for_preset(Some("map-gis-darkblue"));
-        assert_eq!(expand_tile_url(&cfg, 4, 13, 6), "/api/map2d/tile/darkblue/4/13/6");
+        assert_eq!(
+            expand_tile_url(&cfg, 4, 13, 6),
+            "/api/map2d/tile/darkblue/4/13/6"
+        );
 
         cfg.imagery_protocol = ImageryProtocol::TiandituWmts;
         cfg.tianditu_key = "abc123".to_owned();
@@ -1800,12 +1870,7 @@ mod tests {
             zoom: 4.0,
             projection: ProjectionMode::WebMercator,
         };
-        let hole: Vec<[f64; 2]> = vec![
-            [100.0, 30.0],
-            [110.0, 30.0],
-            [110.0, 40.0],
-            [100.0, 40.0],
-        ];
+        let hole: Vec<[f64; 2]> = vec![[100.0, 30.0], [110.0, 30.0], [110.0, 40.0], [100.0, 40.0]];
         let mesh = build_inverted_mask_mesh(
             rect,
             &[hole.as_slice()],
@@ -1850,7 +1915,9 @@ mod tests {
                 }
             }]
         }"#;
-        let count = runtime.register_geojson("china", sample_geo).expect("parse");
+        let count = runtime
+            .register_geojson("china", sample_geo)
+            .expect("parse");
         assert_eq!(count, 1);
 
         let wc = WidgetConfig {
@@ -1903,8 +1970,18 @@ mod tests {
         };
         ctx.begin_pass(input);
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let textures = HashMap::new();
-        paint_map2d_widget(&mut runtime, &painter, rect, &layer, &textures, 1.2, None, false, true);
+        let textures = FxHashMap::default();
+        paint_map2d_widget(
+            &mut runtime,
+            &painter,
+            rect,
+            &layer,
+            &textures,
+            1.2,
+            None,
+            false,
+            true,
+        );
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
 
@@ -1930,10 +2007,20 @@ mod tests {
         assert!(zj.name.contains("浙江"));
 
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 600.0));
-        let cam = Camera2d::fit_bounds(zj.bounds, rect, 120.0, ProjectionMode::WebMercator, 1.5, 14.0);
+        let cam = Camera2d::fit_bounds(
+            zj.bounds,
+            rect,
+            120.0,
+            ProjectionMode::WebMercator,
+            1.5,
+            14.0,
+        );
         for poly in &zj.polygons {
             if poly.outer.len() >= 3 {
-                assert!(geojson::triangulate_polygon_mesh(poly, cam, rect, egui::Color32::BLUE).is_some());
+                assert!(
+                    geojson::triangulate_polygon_mesh(poly, cam, rect, egui::Color32::BLUE)
+                        .is_some()
+                );
             }
         }
         let zj_rings: Vec<&[[f64; 2]]> = zj.polygons.iter().map(|p| p.outer.as_slice()).collect();
@@ -1943,8 +2030,13 @@ mod tests {
             cam,
             egui::Color32::from_rgba_unmultiplied(0, 0, 0, 160),
         );
-        assert!(mask.is_some(), "real Zhejiang inverted mask should triangulate");
-        let hit = geo.hit_test(120.1551, 30.2741).expect("Hangzhou hits Zhejiang");
+        assert!(
+            mask.is_some(),
+            "real Zhejiang inverted mask should triangulate"
+        );
+        let hit = geo
+            .hit_test(120.1551, 30.2741)
+            .expect("Hangzhou hits Zhejiang");
         assert_eq!(hit.adcode.as_deref(), Some("330000"));
     }
 
@@ -1955,7 +2047,10 @@ mod tests {
         let sig1 = tiles::tile_signature(&cfg);
         cfg.tianditu_key = "k2".to_owned();
         let sig2 = tiles::tile_signature(&cfg);
-        assert_ne!(sig1, sig2, "changing TianDiTu key must invalidate tile signature");
+        assert_ne!(
+            sig1, sig2,
+            "changing TianDiTu key must invalidate tile signature"
+        );
 
         let mut rt = Map2dRuntime::new();
         let st = rt.layers.entry("m1".to_owned()).or_default();
@@ -2003,9 +2098,16 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        let cam = Camera2d::fit_bounds(geo.bounds.expect("bounds"), rect, 20.0, ProjectionMode::WebMercator, 1.0, 12.0);
+        let cam = Camera2d::fit_bounds(
+            geo.bounds.expect("bounds"),
+            rect,
+            20.0,
+            ProjectionMode::WebMercator,
+            1.0,
+            12.0,
+        );
         let mut heat_cache = heatmap::HeatmapCache::default();
-        let empty_tex = HashMap::new();
+        let empty_tex = FxHashMap::default();
         let mut noop_icons = |_: &str| {};
         paint_outline::paint_outline_map(
             &painter,
@@ -2033,12 +2135,18 @@ mod tests {
             .shapes
             .iter()
             .filter(|s| match &s.shape {
-                egui::Shape::Mesh(m) => m.vertices.first().is_some_and(|v| v.color == egui::Color32::from_rgb(255, 0, 0)),
+                egui::Shape::Mesh(m) => m
+                    .vertices
+                    .first()
+                    .is_some_and(|v| v.color == egui::Color32::from_rgb(255, 0, 0)),
                 _ => false,
             })
             .count();
         out.textures_delta.clear();
-        assert_eq!(red_meshes, 1, "only Alpha should match datum without adcode, got {red_meshes}");
+        assert_eq!(
+            red_meshes, 1,
+            "only Alpha should match datum without adcode, got {red_meshes}"
+        );
     }
 
     #[test]
@@ -2061,7 +2169,10 @@ mod tests {
             MilitaryPlotKind::GatheringPlace,
         ] {
             let contour = military::build_symbol_contour(kind, &pts);
-            assert!(contour.len() >= 3, "military plot {kind:?} produced empty contour");
+            assert!(
+                contour.len() >= 3,
+                "military plot {kind:?} produced empty contour"
+            );
         }
     }
 
@@ -2075,17 +2186,31 @@ mod tests {
             projection: ProjectionMode::WebMercator,
         };
         let pts = vec![
-            HeatPoint { lon: 119.95, lat: 30.0, value: 80.0 },
-            HeatPoint { lon: 120.05, lat: 30.0, value: 80.0 },
+            HeatPoint {
+                lon: 119.95,
+                lat: 30.0,
+                value: 80.0,
+            },
+            HeatPoint {
+                lon: 120.05,
+                lat: 30.0,
+                value: 80.0,
+            },
         ];
         let (gw, gh, field) = heatmap::compute_kde_grid(rect, cam, &pts, 48.0, 0.9);
         assert!(gw >= 64 && gh >= 48);
         assert_eq!(field.len(), gw * gh);
         let peak = field.iter().copied().fold(0.0_f32, f32::max);
-        assert!((peak - 1.0).abs() < 1e-3, "normalized peak should be 1.0, got {peak}");
+        assert!(
+            (peak - 1.0).abs() < 1e-3,
+            "normalized peak should be 1.0, got {peak}"
+        );
         let corner = field[0];
         let center = field[(gh / 2) * gw + (gw / 2)];
-        assert!(center > 0.7 && corner < 0.05, "expected smooth Gaussian falloff: center={center}, corner={corner}");
+        assert!(
+            center > 0.7 && corner < 0.05,
+            "expected smooth Gaussian falloff: center={center}, corner={corner}"
+        );
 
         let lut = heatmap::build_gradient_lut(&["#0000ff".to_owned(), "#ff0000".to_owned()]);
         assert_eq!(lut[0][3], 0, "zero density must be transparent");
@@ -2097,8 +2222,14 @@ mod tests {
         let synoptic = wind_field::WindUvGrid::east_asia_synoptic();
         let (u_jet, _) = synoptic.sample_uv(115.0, 39.0);
         let (u_trade, _) = synoptic.sample_uv(115.0, 14.0);
-        assert!(u_jet > 4.0, "expected strong westerly jet at 39N, got {u_jet}");
-        assert!(u_trade < -1.0, "expected easterly trades at 14N, got {u_trade}");
+        assert!(
+            u_jet > 4.0,
+            "expected strong westerly jet at 39N, got {u_jet}"
+        );
+        assert!(
+            u_trade < -1.0,
+            "expected easterly trades at 14N, got {u_trade}"
+        );
 
         let custom_json = r#"{
             "nx": 2,
@@ -2109,7 +2240,10 @@ mod tests {
         }"#;
         let grid = wind_field::WindUvGrid::from_json(custom_json).expect("parse custom uv");
         let (cu, cv) = grid.sample_uv(105.0, 25.0);
-        assert!((cu - 5.0).abs() < 1e-3 && (cv - 10.0).abs() < 1e-3, "bilinear mid got ({cu}, {cv})");
+        assert!(
+            (cu - 5.0).abs() < 1e-3 && (cv - 10.0).abs() < 1e-3,
+            "bilinear mid got ({cu}, {cv})"
+        );
 
         let gfs_json = r#"[
             {"header":{"nx":2,"ny":2,"lo1":100,"la1":30,"dx":10,"dy":10},"data":[4,4,4,4]},
@@ -2158,7 +2292,9 @@ mod tests {
                 }
             }]
         }"#;
-        runtime.register_geojson("330000", zj_no_adcode).expect("register zj");
+        runtime
+            .register_geojson("330000", zj_no_adcode)
+            .expect("register zj");
 
         let layer = LayerNode {
             id: "gis-drill".to_owned(),
@@ -2204,7 +2340,7 @@ mod tests {
             &painter,
             rect,
             &layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.0,
             Some(rect.center()),
             true,
@@ -2215,7 +2351,9 @@ mod tests {
 
         let events = runtime.drain_events();
         assert!(
-            events.iter().any(|e| matches!(e, Map2dEvent::DrillChanged { adcode, .. } if adcode == "330100")),
+            events.iter().any(
+                |e| matches!(e, Map2dEvent::DrillChanged { adcode, .. } if adcode == "330100")
+            ),
             "clicking 杭州市 without adcode should drill to 330100, events={events:?}"
         );
 
@@ -2244,7 +2382,7 @@ mod tests {
             &painter,
             rect,
             &blocked_layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.1,
             Some(rect.center()),
             true,
@@ -2253,8 +2391,14 @@ mod tests {
         let mut out2 = ctx.end_pass();
         out2.textures_delta.clear();
         let blocked_events = runtime.drain_events();
-        assert!(blocked_events.iter().any(|e| matches!(e, Map2dEvent::RegionSelected { adcode: Some(c), .. } if c == "330100")));
-        assert!(!blocked_events.iter().any(|e| matches!(e, Map2dEvent::DrillChanged { .. })));
+        assert!(blocked_events.iter().any(
+            |e| matches!(e, Map2dEvent::RegionSelected { adcode: Some(c), .. } if c == "330100")
+        ));
+        assert!(
+            !blocked_events
+                .iter()
+                .any(|e| matches!(e, Map2dEvent::DrillChanged { .. }))
+        );
     }
 
     #[test]
@@ -2348,7 +2492,7 @@ mod tests {
             &painter,
             rect,
             &layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.0,
             None,
             false,
@@ -2358,9 +2502,17 @@ mod tests {
         out.textures_delta.clear();
 
         let reqs = runtime.drain_tile_requests();
-        assert!(reqs.iter().any(|r| r.key == "map2d:icon:/kits/map2d/icons/element/wind.webp"));
-        assert!(reqs.iter().any(|r| r.key == "map2d:icon:/kits/map2d/icons/poi/theme-airport.webp"));
-        assert!(tiles::is_icon_texture_key("map2d:icon:/kits/map2d/icons/element/wind.webp"));
+        assert!(
+            reqs.iter()
+                .any(|r| r.key == "map2d:icon:/kits/map2d/icons/element/wind.webp")
+        );
+        assert!(
+            reqs.iter()
+                .any(|r| r.key == "map2d:icon:/kits/map2d/icons/poi/theme-airport.webp")
+        );
+        assert!(tiles::is_icon_texture_key(
+            "map2d:icon:/kits/map2d/icons/element/wind.webp"
+        ));
         assert!(!tiles::is_icon_texture_key("map2d:darkblue:f0:4/13/6"));
 
         // Second frame must not re-queue already requested icon URLs.
@@ -2374,7 +2526,7 @@ mod tests {
             &painter,
             rect,
             &layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.1,
             None,
             false,
@@ -2426,15 +2578,18 @@ mod tests {
         ];
         let sorted = paint_outline::sorted_choropleth_ranges(&ranges);
         assert_eq!(
-            paint_outline::match_sorted_choropleth_range(&sorted, 30.0).map(|r| r.fill_color.as_str()),
+            paint_outline::match_sorted_choropleth_range(&sorted, 30.0)
+                .map(|r| r.fill_color.as_str()),
             Some("#000004")
         );
         assert_eq!(
-            paint_outline::match_sorted_choropleth_range(&sorted, 10.0).map(|r| r.fill_color.as_str()),
+            paint_outline::match_sorted_choropleth_range(&sorted, 10.0)
+                .map(|r| r.fill_color.as_str()),
             Some("#000003")
         );
         assert_eq!(
-            paint_outline::match_sorted_choropleth_range(&sorted, 75.0).map(|r| r.fill_color.as_str()),
+            paint_outline::match_sorted_choropleth_range(&sorted, 75.0)
+                .map(|r| r.fill_color.as_str()),
             Some("#000002")
         );
 
@@ -2454,19 +2609,58 @@ mod tests {
     fn round4_fit_bounds_pending_city_fit_world_relief_idle_perf_and_label_culling() {
         // 1. Proportional padding frames Zhejiang ~z=6.5–7.5 and Hangzhou ~z=8.0–9.5.
         let card = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
-        let zj_bounds = GeoBounds { min_lon: 118.0, min_lat: 27.1, max_lon: 123.0, max_lat: 31.2 };
-        let zj_cam = Camera2d::fit_bounds(zj_bounds, card, DEFAULT_FIT_PADDING_PX, ProjectionMode::WebMercator, 1.5, 14.0);
-        assert!(zj_cam.zoom >= 6.4 && zj_cam.zoom <= 7.6, "unexpected Zhejiang card zoom {}", zj_cam.zoom);
+        let zj_bounds = GeoBounds {
+            min_lon: 118.0,
+            min_lat: 27.1,
+            max_lon: 123.0,
+            max_lat: 31.2,
+        };
+        let zj_cam = Camera2d::fit_bounds(
+            zj_bounds,
+            card,
+            DEFAULT_FIT_PADDING_PX,
+            ProjectionMode::WebMercator,
+            1.5,
+            14.0,
+        );
+        assert!(
+            zj_cam.zoom >= 6.4 && zj_cam.zoom <= 7.6,
+            "unexpected Zhejiang card zoom {}",
+            zj_cam.zoom
+        );
         let board = Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0));
-        let hz_bounds = GeoBounds { min_lon: 118.3, min_lat: 29.1, max_lon: 120.7, max_lat: 30.6 };
-        let hz_cam = Camera2d::fit_bounds(hz_bounds, board, DEFAULT_FIT_PADDING_PX, ProjectionMode::WebMercator, 1.5, 14.0);
-        assert!(hz_cam.zoom >= 8.5 && hz_cam.zoom <= 10.5, "unexpected Hangzhou board zoom {}", hz_cam.zoom);
+        let hz_bounds = GeoBounds {
+            min_lon: 118.3,
+            min_lat: 29.1,
+            max_lon: 120.7,
+            max_lat: 30.6,
+        };
+        let hz_cam = Camera2d::fit_bounds(
+            hz_bounds,
+            board,
+            DEFAULT_FIT_PADDING_PX,
+            ProjectionMode::WebMercator,
+            1.5,
+            14.0,
+        );
+        assert!(
+            hz_cam.zoom >= 8.5 && hz_cam.zoom <= 10.5,
+            "unexpected Hangzhou board zoom {}",
+            hz_cam.zoom
+        );
 
         // 2. City drill-down queues 330100, builds 100000->330000->330100 stack, and auto-fits on register_geojson.
         let mut rt = Map2dRuntime::new();
         let st = rt.layers.entry("m1".to_owned()).or_default();
         st.last_rect = Some(board);
-        st.camera = Some(Camera2d::fit_bounds(GeoBounds::CHINA, board, 18.0, ProjectionMode::WebMercator, 1.5, 14.0));
+        st.camera = Some(Camera2d::fit_bounds(
+            GeoBounds::CHINA,
+            board,
+            18.0,
+            ProjectionMode::WebMercator,
+            1.5,
+            14.0,
+        ));
         rt.drill_to("m1", "330100", "杭州市", 1.0);
         let reqs = rt.drain_geo_requests();
         assert_eq!(reqs, vec!["330100".to_owned()]);
@@ -2487,8 +2681,14 @@ mod tests {
         rt.register_geojson("330100", hz_geo).expect("register hz");
         let st = rt.layers.get("m1").expect("layer");
         assert!(st.pending_fit_scope.is_none());
-        let tw = st.tween.expect("register_geojson must launch fit_bounds tween");
-        assert!(tw.to.zoom >= 8.5, "expected city-level zoom after register_geojson, got {}", tw.to.zoom);
+        let tw = st
+            .tween
+            .expect("register_geojson must launch fit_bounds tween");
+        assert!(
+            tw.to.zoom >= 8.5,
+            "expected city-level zoom after register_geojson, got {}",
+            tw.to.zoom
+        );
 
         // Re-entering province 330000 truncates stack back to depth 1 (not depth 3).
         rt.drill_to("m1", "330000", "浙江省", 2.0);
@@ -2532,7 +2732,10 @@ mod tests {
         let lat_90 = wr_cam.project(relief_rect, 0.0, 90.0);
         let dx = (lon_90.x - eq_px.x).abs();
         let dy = (lat_90.y - eq_px.y).abs();
-        assert!((dx - dy).abs() < 1.5, "PlateCarree 90° lon ({dx}) must equal 90° lat ({dy})");
+        assert!(
+            (dx - dy).abs() < 1.5,
+            "PlateCarree 90° lon ({dx}) must equal 90° lat ({dy})"
+        );
 
         // Antarctica must not trigger hover tooltip on blank ocean of world relief overlay.
         let world_ant_geo = GeoCollection::parse_json(r#"{
@@ -2547,10 +2750,16 @@ mod tests {
                 "geometry": { "type": "Polygon", "coordinates": [[[-180,50],[180,50],[180,75],[-180,75],[-180,50]]] }
             }]
         }"#).expect("world sample");
-        assert!((world_ant_geo.features[1].center[0] - 44.7).abs() < 1e-4, "LABEL_X should be preferred over bbox center");
+        assert!(
+            (world_ant_geo.features[1].center[0] - 44.7).abs() < 1e-4,
+            "LABEL_X should be preferred over bbox center"
+        );
         let ant_pt = wr_cam.project(relief_rect, 0.0, -75.0);
         let ctx_wr = egui::Context::default();
-        ctx_wr.begin_pass(egui::RawInput { screen_rect: Some(relief_rect), ..Default::default() });
+        ctx_wr.begin_pass(egui::RawInput {
+            screen_rect: Some(relief_rect),
+            ..Default::default()
+        });
         let painter_wr = ctx_wr.layer_painter(egui::LayerId::background());
         let mut hov_wr = None;
         let mut heat_wr = heatmap::HeatmapCache::default();
@@ -2562,7 +2771,7 @@ mod tests {
             &wr,
             "wr-test",
             &mut heat_wr,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &mut noop,
             Some(&world_ant_geo),
             0.0,
@@ -2578,11 +2787,16 @@ mod tests {
         );
         let mut out_wr = ctx_wr.end_pass();
         out_wr.textures_delta.clear();
-        assert!(hov_wr.is_none(), "Antarctica must be ignored during world-relief hit-test, got {hov_wr:?}");
+        assert!(
+            hov_wr.is_none(),
+            "Antarctica must be ignored during world-relief hit-test, got {hov_wr:?}"
+        );
 
         // Self-heal legacy world save with poisoned activeAdcode="100000".
         let legacy_world = WidgetConfig {
-            content: Some(r#"{"__whaleMap2d":{"regionScope":"world","activeAdcode":"100000"}}"#.to_owned()),
+            content: Some(
+                r#"{"__whaleMap2d":{"regionScope":"world","activeAdcode":"100000"}}"#.to_owned(),
+            ),
             ..WidgetConfig::default()
         };
         let healed = WhaleMap2dConfig::from_widget_config(Some("map-world-1"), &legacy_world);
@@ -2615,16 +2829,38 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt_idle, &painter, card, &static_china, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt_idle,
+            &painter,
+            card,
+            &static_china,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
-        assert!(!rt_idle.has_active_animation(), "static default map must not spin continuous animation");
+        assert!(
+            !rt_idle.has_active_animation(),
+            "static default map must not spin continuous animation"
+        );
 
         // 5. AABB label collision culling rejects overlapping rects.
         let mut placed = Vec::new();
-        assert!(paint_gis::try_place_label(&mut placed, Rect::from_min_size(Pos2::ZERO, egui::vec2(40.0, 16.0))));
-        assert!(!paint_gis::try_place_label(&mut placed, Rect::from_min_size(egui::pos2(20.0, 8.0), egui::vec2(40.0, 16.0))));
-        assert!(paint_gis::try_place_label(&mut placed, Rect::from_min_size(egui::pos2(80.0, 0.0), egui::vec2(40.0, 16.0))));
+        assert!(paint_gis::try_place_label(
+            &mut placed,
+            Rect::from_min_size(Pos2::ZERO, egui::vec2(40.0, 16.0))
+        ));
+        assert!(!paint_gis::try_place_label(
+            &mut placed,
+            Rect::from_min_size(egui::pos2(20.0, 8.0), egui::vec2(40.0, 16.0))
+        ));
+        assert!(paint_gis::try_place_label(
+            &mut placed,
+            Rect::from_min_size(egui::pos2(80.0, 0.0), egui::vec2(40.0, 16.0))
+        ));
 
         // 6. Real china-provinces.geojson outer vs shared border edge classification.
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -2636,11 +2872,18 @@ mod tests {
         for f in &geo.features {
             for p in &f.polygons {
                 for &is_outer in &p.outer_edges {
-                    if is_outer { outer_edges += 1; } else { shared_edges += 1; }
+                    if is_outer {
+                        outer_edges += 1;
+                    } else {
+                        shared_edges += 1;
+                    }
                 }
             }
         }
-        assert!(shared_edges > 5000 && outer_edges > 5000, "expected both shared ({shared_edges}) and outer ({outer_edges}) edges");
+        assert!(
+            shared_edges > 5000 && outer_edges > 5000,
+            "expected both shared ({shared_edges}) and outer ({outer_edges}) edges"
+        );
     }
 
     #[test]
@@ -2692,10 +2935,19 @@ mod tests {
 
         // Extreme DPR + resolution_scale steps zoom down instead of truncating viewport rows.
         let (capped_z, capped_tiles) = cam.visible_tiles_hidpi(board, 0, 18, 3.0, 2.0);
-        assert!(capped_z < 7, "expected zoom step-down from extreme scale, got {capped_z}");
+        assert!(
+            capped_z < 7,
+            "expected zoom step-down from extreme scale, got {capped_z}"
+        );
         assert!(capped_tiles.len() <= proj::MAX_VISIBLE_TILES);
-        let min_y = capped_tiles.iter().map(|t| t.2.top()).fold(f32::INFINITY, f32::min);
-        let max_y = capped_tiles.iter().map(|t| t.2.bottom()).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = capped_tiles
+            .iter()
+            .map(|t| t.2.top())
+            .fold(f32::INFINITY, f32::min);
+        let max_y = capped_tiles
+            .iter()
+            .map(|t| t.2.bottom())
+            .fold(f32::NEG_INFINITY, f32::max);
         assert!(
             min_y <= board.top() + 1.0 && max_y >= board.bottom() - 1.0,
             "stepped-down tiles must cover full viewport vertically: [{min_y}, {max_y}]"
@@ -2739,10 +2991,20 @@ mod tests {
         assert!(basemap::max_river_sr_for_zoom(6.0).is_some());
 
         let mut rt = Map2dRuntime::new();
-        let vec_count = rt.register_geojson("basemap-vectors", &vec_json).expect("parse vectors");
-        let lbl_count = rt.register_geojson("basemap-labels", &lbl_json).expect("parse labels");
-        assert!(vec_count > 5000, "expected full vector pack, got {vec_count}");
-        assert!(lbl_count > 2000, "expected full label pack, got {lbl_count}");
+        let vec_count = rt
+            .register_geojson("basemap-vectors", &vec_json)
+            .expect("parse vectors");
+        let lbl_count = rt
+            .register_geojson("basemap-labels", &lbl_json)
+            .expect("parse labels");
+        assert!(
+            vec_count > 5000,
+            "expected full vector pack, got {vec_count}"
+        );
+        assert!(
+            lbl_count > 2000,
+            "expected full label pack, got {lbl_count}"
+        );
         assert!(rt.has_geojson("basemap-vectors"));
         assert!(rt.has_geojson("basemap-labels"));
 
@@ -2793,7 +3055,17 @@ mod tests {
         ctx.begin_pass(raw_input);
         rt.begin_frame();
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &gis_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &gis_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out = ctx.end_pass();
         rt.end_frame();
         let text_shapes = out
@@ -2807,9 +3079,18 @@ mod tests {
             .filter(|s| matches!(s.shape, egui::Shape::Path(_)))
             .count();
         out.textures_delta.clear();
-        assert!(text_shapes >= 4, "expected 4-way halo text shapes from basemap labels, got {text_shapes}");
-        assert!(path_shapes > 10, "expected vector detail + glow/bevel paths, got {path_shapes}");
-        assert!(rt.has_active_animation(), "windFieldEnabled layer must animate while visible");
+        assert!(
+            text_shapes >= 4,
+            "expected 4-way halo text shapes from basemap labels, got {text_shapes}"
+        );
+        assert!(
+            path_shapes > 10,
+            "expected vector detail + glow/bevel paths, got {path_shapes}"
+        );
+        assert!(
+            rt.has_active_animation(),
+            "windFieldEnabled layer must animate while visible"
+        );
 
         // Second frame with the animated map hidden/removed must clear stale overlay_animating.
         ctx.begin_pass(egui::RawInput {
@@ -2853,7 +3134,10 @@ mod tests {
                 (parsed.render_resolution - 1.5).abs() < 1e-4,
                 "renderResolution dropped for {slug}"
             );
-            assert!(parsed.wind_field_enabled, "windFieldEnabled dropped for {slug}");
+            assert!(
+                parsed.wind_field_enabled,
+                "windFieldEnabled dropped for {slug}"
+            );
         }
     }
 
@@ -2885,7 +3169,17 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &outline_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &outline_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
         let outline_reqs = rt.drain_geo_requests();
@@ -2905,11 +3199,24 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &gis_hidden_base, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &gis_hidden_base,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out2 = ctx.end_pass();
         out2.textures_delta.clear();
         let hidden_reqs = rt.drain_geo_requests();
-        assert!(hidden_reqs.is_empty(), "hidden basemap must not request vector/label packs");
+        assert!(
+            hidden_reqs.is_empty(),
+            "hidden basemap must not request vector/label packs"
+        );
 
         let mut gis_vis = gis_hidden_base;
         gis_vis.id = "gis-vis".into();
@@ -2919,7 +3226,17 @@ mod tests {
             ..Default::default()
         });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &gis_vis, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &gis_vis,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out3 = ctx.end_pass();
         out3.textures_delta.clear();
         let gis_reqs = rt.drain_geo_requests();
@@ -2938,7 +3255,10 @@ mod tests {
             projection: ProjectionMode::WebMercator,
         };
         let (z_38, tiles_38) = cam_38.visible_tiles_hidpi(board, 0, 16, 2.0, 1.0);
-        assert_eq!(z_38, 5, "expected Retina 1920x1080 zoom=3.8 to retain z=5 instead of dropping to z=4");
+        assert_eq!(
+            z_38, 5,
+            "expected Retina 1920x1080 zoom=3.8 to retain z=5 instead of dropping to z=4"
+        );
         assert!(tiles_38.len() <= proj::MAX_VISIBLE_TILES);
 
         // 2. PlateCarree visible_tiles_hidpi honors y_scale=0.5 (vertical span covers true 2:1 world).
@@ -2974,7 +3294,12 @@ mod tests {
         mb_cfg.imagery_protocol = ImageryProtocol::MapboxMvt;
         mb_cfg.mapbox_access_token = "tok".to_owned();
         let small = Rect::from_min_size(Pos2::ZERO, egui::vec2(256.0, 256.0));
-        let cam_mb = Camera2d { lon: 104.2, lat: 35.8, zoom: 5.0, projection: ProjectionMode::WebMercator };
+        let cam_mb = Camera2d {
+            lon: 104.2,
+            lat: 35.8,
+            zoom: 5.0,
+            projection: ProjectionMode::WebMercator,
+        };
         let (z_1x, ts_1x) = cam_mb.visible_tiles_hidpi(small, 0, 18, 1.0, 1.0);
         let (tx0, ty0, _) = ts_1x[0];
         let key_1x = tiles::tile_cache_key_hidpi(&mb_cfg, z_1x, tx0, ty0, 1.0);
@@ -2982,26 +3307,63 @@ mod tests {
         assert_ne!(key_1x, key_2x);
         let mut cache = TileLruCache::default();
         cache.record_loaded(z_1x, tx0, ty0, key_1x.clone());
-        let mut textures = HashMap::new();
-        textures.insert(key_1x.clone(), (egui::TextureId::Managed(1), [256.0, 256.0]));
+        let mut textures = FxHashMap::default();
+        textures.insert(
+            key_1x.clone(),
+            (egui::TextureId::Managed(1), [256.0, 256.0]),
+        );
         let mut reqs = Vec::new();
         let mut heat = heatmap::HeatmapCache::default();
         let mut wind = wind_field::WindFieldState::default();
         let mut noop_icons = |_: &str| {};
         let ctx_hi = egui::Context::default();
-        let mut raw_hi = egui::RawInput { screen_rect: Some(small), ..Default::default() };
-        raw_hi.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(2.0);
+        let mut raw_hi = egui::RawInput {
+            screen_rect: Some(small),
+            ..Default::default()
+        };
+        raw_hi
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(2.0);
         ctx_hi.begin_pass(raw_hi);
         let painter_hi = ctx_hi.layer_painter(egui::LayerId::background());
         paint_gis::paint_gis_map(
-            &painter_hi, small, cam_mb, &mb_cfg, "mb", &mut cache, &mut reqs, &mut heat, &mut wind,
-            &textures, None, &mut noop_icons, None, None, None, None, None, None, 0.0, None, false,
-            &mut None, &None, &mut None, &None, &mut None, &None, false, None,
+            &painter_hi,
+            small,
+            cam_mb,
+            &mb_cfg,
+            "mb",
+            &mut cache,
+            &mut reqs,
+            &mut heat,
+            &mut wind,
+            &textures,
+            None,
+            &mut noop_icons,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0.0,
+            None,
+            false,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            false,
+            None,
         );
         let mut out_hi = ctx_hi.end_pass();
         out_hi.textures_delta.clear();
         assert!(
-            reqs.iter().any(|r| r.key == key_2x && r.url.contains("%402x")),
+            reqs.iter()
+                .any(|r| r.key == key_2x && r.url.contains("%402x")),
             "stale 1x tile must trigger @2x upgrade request on DPR 2.0, got {reqs:?}"
         );
 
@@ -3064,31 +3426,79 @@ mod tests {
         let cn_cfg = WhaleMap2dConfig::for_preset(Some("map-china"));
         let ctx_ol = egui::Context::default();
         let rect_ol = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
-        let cam_ol = Camera2d::fit_bounds(adj_geo.bounds.expect("bounds"), rect_ol, 20.0, ProjectionMode::WebMercator, 1.0, 12.0);
-        ctx_ol.begin_pass(egui::RawInput { screen_rect: Some(rect_ol), ..Default::default() });
+        let cam_ol = Camera2d::fit_bounds(
+            adj_geo.bounds.expect("bounds"),
+            rect_ol,
+            20.0,
+            ProjectionMode::WebMercator,
+            1.0,
+            12.0,
+        );
+        ctx_ol.begin_pass(egui::RawInput {
+            screen_rect: Some(rect_ol),
+            ..Default::default()
+        });
         let painter_ol = ctx_ol.layer_painter(egui::LayerId::background());
         let mut heat_ol = heatmap::HeatmapCache::default();
         paint_outline::paint_outline_map(
-            &painter_ol, rect_ol, cam_ol, &cn_cfg, "ol-order", &mut heat_ol, &HashMap::new(),
-            &mut noop_icons, Some(&adj_geo), 0.0, None, false,
-            &mut None, &None, &mut None, &None, &mut None, &None, false,
+            &painter_ol,
+            rect_ol,
+            cam_ol,
+            &cn_cfg,
+            "ol-order",
+            &mut heat_ol,
+            &FxHashMap::default(),
+            &mut noop_icons,
+            Some(&adj_geo),
+            0.0,
+            None,
+            false,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            false,
         );
         let mut out_ol = ctx_ol.end_pass();
-        let last_mesh_idx = out_ol.shapes.iter().rposition(|s| matches!(s.shape, egui::Shape::Mesh(_))).expect("meshes");
-        let first_path_idx = out_ol.shapes.iter().position(|s| matches!(s.shape, egui::Shape::Path(_))).expect("paths");
-        assert!(last_mesh_idx < first_path_idx, "all outline fills must precede border/glow paths ({last_mesh_idx} vs {first_path_idx})");
+        let last_mesh_idx = out_ol
+            .shapes
+            .iter()
+            .rposition(|s| matches!(s.shape, egui::Shape::Mesh(_)))
+            .expect("meshes");
+        let first_path_idx = out_ol
+            .shapes
+            .iter()
+            .position(|s| matches!(s.shape, egui::Shape::Path(_)))
+            .expect("paths");
+        assert!(
+            last_mesh_idx < first_path_idx,
+            "all outline fills must precede border/glow paths ({last_mesh_idx} vs {first_path_idx})"
+        );
         // Closed thick glow paths must NOT exist when outer_edges splits shared interior edges.
-        let closed_wide_paths = out_ol.shapes.iter().filter(|s| match &s.shape {
-            egui::Shape::Path(p) => p.closed && p.stroke.width >= 2.0,
-            _ => false,
-        }).count();
-        assert_eq!(closed_wide_paths, 0, "glow must follow open outer frontier runs, not internal closed province rings");
+        let closed_wide_paths = out_ol
+            .shapes
+            .iter()
+            .filter(|s| match &s.shape {
+                egui::Shape::Path(p) => p.closed && p.stroke.width >= 2.0,
+                _ => false,
+            })
+            .count();
+        assert_eq!(
+            closed_wide_paths, 0,
+            "glow must follow open outer frontier runs, not internal closed province rings"
+        );
         out_ol.textures_delta.clear();
     }
 
     #[test]
     fn round6_china_geojson_skips_jd_in_outline_and_eliminates_miter_spikes() {
-        fn assert_no_tessellated_miter_spikes(ctx: &egui::Context, shapes: Vec<egui::epaint::ClippedShape>, label: &str) {
+        fn assert_no_tessellated_miter_spikes(
+            ctx: &egui::Context,
+            shapes: Vec<egui::epaint::ClippedShape>,
+            label: &str,
+        ) {
             for clipped in shapes {
                 let raw_path_info = match &clipped.shape {
                     egui::Shape::Path(p) => {
@@ -3137,7 +3547,10 @@ mod tests {
         let raw = std::fs::read_to_string(&path).expect("read china geojson");
         let full_geo = GeoCollection::parse_json(&raw).expect("parse china geojson");
         assert!(
-            full_geo.features.iter().any(|f| f.adcode.as_deref() == Some("100000_JD")),
+            full_geo
+                .features
+                .iter()
+                .any(|f| f.adcode.as_deref() == Some("100000_JD")),
             "real china-provinces.geojson must contain 100000_JD for this regression test"
         );
         let mut stripped_geo = full_geo.clone();
@@ -3159,9 +3572,21 @@ mod tests {
         ];
 
         for (rect, show_shadow, selected) in [
-            (Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0)), false, None),
-            (Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0)), false, None),
-            (Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0)), true, None),
+            (
+                Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0)),
+                false,
+                None,
+            ),
+            (
+                Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
+                false,
+                None,
+            ),
+            (
+                Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
+                true,
+                None,
+            ),
             (
                 Rect::from_min_size(Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
                 false,
@@ -3202,7 +3627,7 @@ mod tests {
                     &cfg,
                     "cn-r6",
                     &mut heat,
-                    &HashMap::new(),
+                    &FxHashMap::default(),
                     &mut noop_icons,
                     Some(geo),
                     0.0,
@@ -3310,7 +3735,7 @@ mod tests {
                     &cfg,
                     "cn-r6-style",
                     &mut heat,
-                    &HashMap::new(),
+                    &FxHashMap::default(),
                     &mut noop_icons,
                     Some(geo),
                     0.0,
@@ -3393,7 +3818,7 @@ mod tests {
                     &mut reqs,
                     &mut heat,
                     &mut wind,
-                    &HashMap::new(),
+                    &FxHashMap::default(),
                     None,
                     &mut noop_icons,
                     Some(geo),
@@ -3422,8 +3847,16 @@ mod tests {
             let (_ctx_gis_strip, gis_strip) = run_gis(&stripped_geo);
             let (fp, fm, fs) = count_kinds(&gis_full);
             let (sp, sm, ss) = count_kinds(&gis_strip);
-            assert_eq!(fp, sp, "GIS 100000_JD must emit zero PathShape strokes (zoom={})", cam_gis.zoom);
-            assert_eq!(fm, sm, "GIS 100000_JD must emit zero Mesh shapes (zoom={})", cam_gis.zoom);
+            assert_eq!(
+                fp, sp,
+                "GIS 100000_JD must emit zero PathShape strokes (zoom={})",
+                cam_gis.zoom
+            );
+            assert_eq!(
+                fm, sm,
+                "GIS 100000_JD must emit zero Mesh shapes (zoom={})",
+                cam_gis.zoom
+            );
             let jd_segs = fs.saturating_sub(ss);
             assert!(
                 (1..=80).contains(&jd_segs),
@@ -3452,7 +3885,11 @@ mod tests {
             egui::pos2(0.0, 0.0),
         ];
         let simplified = paint_gis::simplify_projected_ring(&dup_ring_wide, 1.5);
-        assert_eq!(simplified.len(), 3, "simplify_projected_ring must drop closing duplicate");
+        assert_eq!(
+            simplified.len(),
+            3,
+            "simplify_projected_ring must drop closing duplicate"
+        );
         let safe_shape = paint_gis::closed_ring_path_safe(
             &dup_ring,
             egui::Stroke::new(8.0, egui::Color32::CYAN),
@@ -3540,7 +3977,7 @@ mod tests {
             rect_bv,
             cam_bv,
             &plot_cfg,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &mut noop_icons,
             None,
             0.0,
@@ -3561,11 +3998,17 @@ mod tests {
         // 1. Satellite relief grading for GrassGreen (emerald-cyan) and BlueBlack (slate-indigo).
         let mut gg = [90u8, 120, 85, 255];
         apply_theme_and_filter_rgba(&mut gg, MapTheme::GrassGreen, &MapFilter::default());
-        assert!(gg[1] > gg[0] && gg[1] > 80, "GrassGreen must grade bright emerald-green: {gg:?}");
+        assert!(
+            gg[1] > gg[0] && gg[1] > 80,
+            "GrassGreen must grade bright emerald-green: {gg:?}"
+        );
 
         let mut bb = [90u8, 120, 85, 255];
         apply_theme_and_filter_rgba(&mut bb, MapTheme::BlueBlack, &MapFilter::default());
-        assert!(bb[2] > bb[0], "BlueBlack must grade cool steel-indigo: {bb:?}");
+        assert!(
+            bb[2] > bb[0],
+            "BlueBlack must grade cool steel-indigo: {bb:?}"
+        );
 
         // 2. Default China marker matches ShanHaiBi single `多算科技` marker at Hangzhou.
         let basic_cfg = WhaleMap2dConfig::for_preset(Some("map-gis"));
@@ -3614,7 +4057,7 @@ mod tests {
             &ctx.layer_painter(egui::LayerId::background()),
             rect,
             &layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.0,
             None,
             false,
@@ -3626,7 +4069,11 @@ mod tests {
         let before = rt.camera_json("gis-lock");
         rt.pan_layer("gis-lock", 120.0, -80.0);
         rt.zoom_layer("gis-lock", 2.0, Some(rect.center()));
-        assert_eq!(rt.camera_json("gis-lock"), before, "lock_camera must block pan and zoom");
+        assert_eq!(
+            rt.camera_json("gis-lock"),
+            before,
+            "lock_camera must block pan and zoom"
+        );
 
         rt.drill_to("gis-lock", "330000", "浙江省", 1.0);
         assert!(
@@ -3802,38 +4249,88 @@ mod tests {
         );
 
         // Single click with `drillTrigger: "double"` must select only and NOT drill down.
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
         paint_map2d_widget_interactive(
-            &mut rt, &painter, rect, &gis_double, &HashMap::new(), 0.0, Some(rect.center()), true, false, true,
+            &mut rt,
+            &painter,
+            rect,
+            &gis_double,
+            &FxHashMap::default(),
+            0.0,
+            Some(rect.center()),
+            true,
+            false,
+            true,
         );
         let mut out = ctx.end_pass();
         out.textures_delta.clear();
         let ev1 = rt.drain_events();
-        assert!(ev1.iter().any(|e| matches!(e, Map2dEvent::RegionSelected { adcode: Some(c), .. } if c == "330000")));
-        assert!(!ev1.iter().any(|e| matches!(e, Map2dEvent::DrillChanged { .. })), "single-click must not drill in double mode");
+        assert!(ev1.iter().any(
+            |e| matches!(e, Map2dEvent::RegionSelected { adcode: Some(c), .. } if c == "330000")
+        ));
+        assert!(
+            !ev1.iter()
+                .any(|e| matches!(e, Map2dEvent::DrillChanged { .. })),
+            "single-click must not drill in double mode"
+        );
 
         // Double click with `drillTrigger: "double"` MUST drill down and emit CameraChanged when tween finishes.
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
         paint_map2d_widget_interactive(
-            &mut rt, &painter, rect, &gis_double, &HashMap::new(), 0.2, Some(rect.center()), true, true, true,
+            &mut rt,
+            &painter,
+            rect,
+            &gis_double,
+            &FxHashMap::default(),
+            0.2,
+            Some(rect.center()),
+            true,
+            true,
+            true,
         );
         let mut out2 = ctx.end_pass();
         out2.textures_delta.clear();
         let ev2 = rt.drain_events();
-        assert!(ev2.iter().any(|e| matches!(e, Map2dEvent::DrillChanged { adcode, .. } if adcode == "330000")));
+        assert!(
+            ev2.iter().any(
+                |e| matches!(e, Map2dEvent::DrillChanged { adcode, .. } if adcode == "330000")
+            )
+        );
 
         // Advance past 900ms drill duration so tween finishes and emits CameraChanged.
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
         paint_map2d_widget_interactive(
-            &mut rt, &painter, rect, &gis_double, &HashMap::new(), 1.5, None, false, false, true,
+            &mut rt,
+            &painter,
+            rect,
+            &gis_double,
+            &FxHashMap::default(),
+            1.5,
+            None,
+            false,
+            false,
+            true,
         );
         let mut out3 = ctx.end_pass();
         out3.textures_delta.clear();
         let ev3 = rt.drain_events();
-        assert!(ev3.iter().any(|e| matches!(e, Map2dEvent::CameraChanged { .. })), "completed tween must emit CameraChanged");
+        assert!(
+            ev3.iter()
+                .any(|e| matches!(e, Map2dEvent::CameraChanged { .. })),
+            "completed tween must emit CameraChanged"
+        );
 
         // Verify Map2dEvent JSON serialization emits camelCase fields (`layerId`, `markerId`, `popupLayerId`).
         let mk_json = Map2dEvent::MarkerClicked {
@@ -3846,39 +4343,112 @@ mod tests {
         .expect("serialize marker event");
         assert!(mk_json.contains("\"event\":\"markerClicked\""), "{mk_json}");
         assert!(mk_json.contains("\"layerId\":\"m-gis\""), "{mk_json}");
-        assert!(mk_json.contains("\"markerId\":\"wm-mk-duosuan\""), "{mk_json}");
-        assert!(mk_json.contains("\"popupLayerId\":\"popup-1\""), "{mk_json}");
+        assert!(
+            mk_json.contains("\"markerId\":\"wm-mk-duosuan\""),
+            "{mk_json}"
+        );
+        assert!(
+            mk_json.contains("\"popupLayerId\":\"popup-1\""),
+            "{mk_json}"
+        );
 
         // World outline map on 640x400 card must frame Canada AND Australia inside rect (`zoom < 1.5`).
         let world_layer = make_layer("w-card", "map-world", serde_json::json!({}));
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &world_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &world_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out_w = ctx.end_pass();
         out_w.textures_delta.clear();
-        let w_cam = rt.layers.get("w-card").and_then(|s| s.camera).expect("world camera");
-        assert!(w_cam.zoom < 1.35, "world map zoom should fit full globe, got {}", w_cam.zoom);
-        assert!(rect.contains(w_cam.project(rect, -106.0, 56.0)), "Canada must be visible inside world card");
-        assert!(rect.contains(w_cam.project(rect, 134.0, -25.0)), "Australia must be visible inside world card");
+        let w_cam = rt
+            .layers
+            .get("w-card")
+            .and_then(|s| s.camera)
+            .expect("world camera");
+        assert!(
+            w_cam.zoom < 1.35,
+            "world map zoom should fit full globe, got {}",
+            w_cam.zoom
+        );
+        assert!(
+            rect.contains(w_cam.project(rect, -106.0, 56.0)),
+            "Canada must be visible inside world card"
+        );
+        assert!(
+            rect.contains(w_cam.project(rect, 134.0, -25.0)),
+            "Australia must be visible inside world card"
+        );
 
         // USA outline map must frame Alaska AND Texas cleanly inside 600x380 card.
         let usa_rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 380.0));
         let usa_layer = make_layer("usa-card", "map-usa", serde_json::json!({}));
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(usa_rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(usa_rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, usa_rect, &usa_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            usa_rect,
+            &usa_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out_u = ctx.end_pass();
         out_u.textures_delta.clear();
-        let u_cam = rt.layers.get("usa-card").and_then(|s| s.camera).expect("usa camera");
-        assert!(usa_rect.contains(u_cam.project(usa_rect, -150.0, 63.0)), "Alaska must be visible inside USA card");
-        assert!(usa_rect.contains(u_cam.project(usa_rect, -99.0, 31.0)), "Texas must be visible inside USA card");
+        let u_cam = rt
+            .layers
+            .get("usa-card")
+            .and_then(|s| s.camera)
+            .expect("usa camera");
+        assert!(
+            usa_rect.contains(u_cam.project(usa_rect, -150.0, 63.0)),
+            "Alaska must be visible inside USA card"
+        );
+        assert!(
+            usa_rect.contains(u_cam.project(usa_rect, -99.0, 31.0)),
+            "Texas must be visible inside USA card"
+        );
 
         // Custom map renders built-in 4-region sample, inline GeoJSON, and preserves case on `url:` requests.
         let custom_url = "https://Example.COM/Areas/CustomMap.geojson";
-        let custom_layer = make_layer("cust-1", "map-custom", serde_json::json!({ "geoJsonUrl": custom_url }));
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        let custom_layer = make_layer(
+            "cust-1",
+            "map-custom",
+            serde_json::json!({ "geoJsonUrl": custom_url }),
+        );
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &custom_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &custom_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out_c = ctx.end_pass();
         out_c.textures_delta.clear();
         let reqs = rt.drain_geo_requests();
@@ -3899,13 +4469,27 @@ mod tests {
         assert_eq!(def.drill_padding, [150.0, 150.0, 150.0, 150.0]);
 
         // 2. All outline presets default to transparent_bg = true without conflating map-world with relief.
-        for pid in ["map-china", "map-world", "map-usa", "map-custom", "map-world-1", "map-world-2"] {
+        for pid in [
+            "map-china",
+            "map-world",
+            "map-usa",
+            "map-custom",
+            "map-world-1",
+            "map-world-2",
+        ] {
             let cfg = WhaleMap2dConfig::for_preset(Some(pid));
-            assert!(cfg.outline.transparent_bg, "{pid} must default to transparent_bg=true");
+            assert!(
+                cfg.outline.transparent_bg,
+                "{pid} must default to transparent_bg=true"
+            );
         }
         let world_outline = WhaleMap2dConfig::for_preset(Some("map-world"));
         assert_ne!(
-            theme::parse_css_color(&world_outline.outline.base_fill_color, egui::Color32::TRANSPARENT).a(),
+            theme::parse_css_color(
+                &world_outline.outline.base_fill_color,
+                egui::Color32::TRANSPARENT
+            )
+            .a(),
             0,
             "map-world must retain opaque polygon fill while having transparent canvas backdrop"
         );
@@ -3928,7 +4512,8 @@ mod tests {
         }"#;
         let mut rt = Map2dRuntime::new();
         rt.register_geojson("china", sample_geo).expect("china");
-        rt.register_geojson("url:/api/map2d/geo/china", sample_geo).expect("url china");
+        rt.register_geojson("url:/api/map2d/geo/china", sample_geo)
+            .expect("url china");
 
         let make_layer = |id: &str, preset: &str, env: serde_json::Value| LayerNode {
             id: id.into(),
@@ -3962,9 +4547,22 @@ mod tests {
         );
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &bg_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &bg_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out_bg = ctx.end_pass();
 
         let is_rgb = |c: egui::Color32, r: u8, g: u8, b: u8| c.r() == r && c.g() == g && c.b() == b;
@@ -4004,16 +4602,38 @@ mod tests {
                 _ => {}
             }
         }
-        assert!(saw_gold_border, "BlackGold GIS map must draw warm gold border (#E8BE60)");
-        assert!(!saw_cyan_overlay, "BlackGold GIS map must NOT draw cyan #38bdf8 or #4fa0db border overlay");
-        assert!(!saw_bright_white_scalebar, "BlackGold scale bar must NOT be bright white");
+        assert!(
+            saw_gold_border,
+            "BlackGold GIS map must draw warm gold border (#E8BE60)"
+        );
+        assert!(
+            !saw_cyan_overlay,
+            "BlackGold GIS map must NOT draw cyan #38bdf8 or #4fa0db border overlay"
+        );
+        assert!(
+            !saw_bright_white_scalebar,
+            "BlackGold scale bar must NOT be bright white"
+        );
         out_bg.textures_delta.clear();
 
         // 4. China outline map emits ZERO full-rect ocean background fill when transparent_bg=true.
         let cn_layer = make_layer("cn-transparent", "map-china", serde_json::json!({}));
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
-        paint_map2d_widget(&mut rt, &painter, rect, &cn_layer, &HashMap::new(), 0.0, None, false, true);
+        paint_map2d_widget(
+            &mut rt,
+            &painter,
+            rect,
+            &cn_layer,
+            &FxHashMap::default(),
+            0.0,
+            None,
+            false,
+            true,
+        );
         let mut out_cn = ctx.end_pass();
         let has_opaque_bg = out_cn.shapes.iter().any(|s| match &s.shape {
             egui::Shape::Rect(r) => {
@@ -4023,7 +4643,10 @@ mod tests {
             }
             _ => false,
         });
-        assert!(!has_opaque_bg, "map-china must have transparent background by default");
+        assert!(
+            !has_opaque_bg,
+            "map-china must have transparent background by default"
+        );
         out_cn.textures_delta.clear();
 
         // 5. Per-side drill_padding shifts fit_bounds_insets center cleanly.
@@ -4043,7 +4666,10 @@ mod tests {
             1.0,
             14.0,
         );
-        assert!(asym.lon < sym.lon, "larger left padding than right must shift camera west so bounds appear right");
+        assert!(
+            asym.lon < sym.lon,
+            "larger left padding than right must shift camera west so bounds appear right"
+        );
     }
 
     fn make_layer(id: &str, preset: &str, env: serde_json::Value) -> LayerNode {
@@ -4076,8 +4702,10 @@ mod tests {
         // Register real China GeoJSON (including `100000_JD` nine-dash line) if present; fall back to synthetic with JD.
         let geo_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../backend\u{200C}/kits/map2d/geo/china-provinces.geojson");
-        let geo_json = std::fs::read_to_string(&geo_path).expect("china-provinces.geojson must exist");
-        rt.register_geojson("china", &geo_json).expect("register china geojson");
+        let geo_json =
+            std::fs::read_to_string(&geo_path).expect("china-provinces.geojson must exist");
+        rt.register_geojson("china", &geo_json)
+            .expect("register china geojson");
 
         let ctx = egui::Context::default();
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1200.0, 720.0));
@@ -4103,15 +4731,24 @@ mod tests {
         let inset_w = (rect.width() * 0.088).clamp(66.0, 118.0);
         let inset_h = inset_w * 1.44;
         let inset_rect = Rect::from_min_size(
-            egui::pos2(rect.right() - inset_w - 14.0, rect.bottom() - inset_h - 14.0),
+            egui::pos2(
+                rect.right() - inset_w - 14.0,
+                rect.bottom() - inset_h - 14.0,
+            ),
             egui::vec2(inset_w, inset_h),
         );
 
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
         // Click inside Xinjiang (`85.0, 41.5`) to trigger RegionSelected with admin_popup_layer_id.
         let cam_init = Camera2d::fit_bounds(
-            rt.geojson_cache.get("china").and_then(|g| g.bounds).unwrap_or(GeoBounds::CHINA),
+            rt.geojson_cache
+                .get("china")
+                .and_then(|g| g.bounds)
+                .unwrap_or(GeoBounds::CHINA),
             rect,
             18.0,
             ProjectionMode::WebMercator,
@@ -4124,7 +4761,7 @@ mod tests {
             &painter,
             rect,
             &bg_layer,
-            &HashMap::new(),
+            &FxHashMap::default(),
             0.0,
             Some(xj_pt),
             true,
@@ -4177,16 +4814,36 @@ mod tests {
             }
         }
         out.textures_delta.clear();
-        assert!(saw_warm_gold_label, "BlackGold province labels must use warm gold palette.label_text");
-        assert!(!saw_cyan_label, "BlackGold province labels must NOT render in cyan #cde6ff");
-        assert!(scs_dash_count >= 5, "SCS inset must frame 100000_JD dashes inside inset (got {scs_dash_count})");
-        assert!(saw_choropleth_red_mesh, "GIS map must render custom 数据样式 choropleth fill");
+        assert!(
+            saw_warm_gold_label,
+            "BlackGold province labels must use warm gold palette.label_text"
+        );
+        assert!(
+            !saw_cyan_label,
+            "BlackGold province labels must NOT render in cyan #cde6ff"
+        );
+        assert!(
+            scs_dash_count >= 5,
+            "SCS inset must frame 100000_JD dashes inside inset (got {scs_dash_count})"
+        );
+        assert!(
+            saw_choropleth_red_mesh,
+            "GIS map must render custom 数据样式 choropleth fill"
+        );
 
         // 2. Clicking a province emits `RegionSelected` carrying `popupLayerId` from `adminPopupLayerId`.
         let events = rt.drain_events();
-        let region_ev = events.iter().find(|e| matches!(e, Map2dEvent::RegionSelected { .. }));
-        assert!(region_ev.is_some(), "expected RegionSelected event on click");
-        let ev_json = region_ev.unwrap().to_json().expect("serialize RegionSelected");
+        let region_ev = events
+            .iter()
+            .find(|e| matches!(e, Map2dEvent::RegionSelected { .. }));
+        assert!(
+            region_ev.is_some(),
+            "expected RegionSelected event on click"
+        );
+        let ev_json = region_ev
+            .unwrap()
+            .to_json()
+            .expect("serialize RegionSelected");
         assert!(
             ev_json.contains("\"popupLayerId\":\"popup-admin-1\""),
             "RegionSelected JSON must include camelCase popupLayerId, got: {ev_json}"
@@ -4230,29 +4887,61 @@ mod tests {
             st.pending_fit_scope = Some("china".to_owned());
         }
 
-        let c_json = rt_json.register_geojson("china", &china_json).expect("json china");
-        let c_bin = rt_bin.register_geo_binary("china", &china_bin).expect("bin china");
+        let c_json = rt_json
+            .register_geojson("china", &china_json)
+            .expect("json china");
+        let c_bin = rt_bin
+            .register_geo_binary("china", &china_bin)
+            .expect("bin china");
         assert_eq!(c_json, c_bin);
         assert_eq!(
             rt_json.geojson_cache.get("china").and_then(|g| g.bounds),
             rt_bin.geojson_cache.get("china").and_then(|g| g.bounds),
         );
         assert_eq!(
-            rt_json.geojson_cache.get("china").map(|g| g.dissolved_outer_rings.len()),
-            rt_bin.geojson_cache.get("china").map(|g| g.dissolved_outer_rings.len()),
+            rt_json
+                .geojson_cache
+                .get("china")
+                .map(|g| g.dissolved_outer_rings.len()),
+            rt_bin
+                .geojson_cache
+                .get("china")
+                .map(|g| g.dissolved_outer_rings.len()),
         );
         // Hit-test parity on Zhejiang (Hangzhou)
-        let hit_j = rt_json.geojson_cache.get("china").and_then(|g| g.hit_test(120.15, 30.28)).map(|f| f.name.clone());
-        let hit_b = rt_bin.geojson_cache.get("china").and_then(|g| g.hit_test(120.15, 30.28)).map(|f| f.name.clone());
+        let hit_j = rt_json
+            .geojson_cache
+            .get("china")
+            .and_then(|g| g.hit_test(120.15, 30.28))
+            .map(|f| f.name.clone());
+        let hit_b = rt_bin
+            .geojson_cache
+            .get("china")
+            .and_then(|g| g.hit_test(120.15, 30.28))
+            .map(|f| f.name.clone());
         assert_eq!(hit_j, hit_b);
-        assert!(rt_bin.layers.get("layer-fit").and_then(|s| s.tween).is_some());
+        assert!(
+            rt_bin
+                .layers
+                .get("layer-fit")
+                .and_then(|s| s.tween)
+                .is_some()
+        );
 
-        let v_json = rt_json.register_geojson("basemap-vectors", &vectors_json).expect("json vectors");
-        let v_bin = rt_bin.register_geo_binary("basemap-vectors", &vectors_bin).expect("bin vectors");
+        let v_json = rt_json
+            .register_geojson("basemap-vectors", &vectors_json)
+            .expect("json vectors");
+        let v_bin = rt_bin
+            .register_geo_binary("basemap-vectors", &vectors_bin)
+            .expect("bin vectors");
         assert_eq!(v_json, v_bin);
 
-        let l_json = rt_json.register_geojson("basemap-labels", &labels_json).expect("json labels");
-        let l_bin = rt_bin.register_geo_binary("basemap-labels", &labels_bin).expect("bin labels");
+        let l_json = rt_json
+            .register_geojson("basemap-labels", &labels_json)
+            .expect("json labels");
+        let l_bin = rt_bin
+            .register_geo_binary("basemap-labels", &labels_bin)
+            .expect("bin labels");
         assert_eq!(l_json, l_bin);
 
         // Corrupt binary must fail gracefully without panicking.
@@ -4288,48 +4977,63 @@ mod tests {
         }"#;
 
         let mut rt = Map2dRuntime::new();
-        rt.register_geojson("china", china_geo).expect("register china");
-        rt.register_geojson("330000", zj_geo).expect("register 330000");
-        rt.register_geojson("330100", hz_geo).expect("register 330100");
+        rt.register_geojson("china", china_geo)
+            .expect("register china");
+        rt.register_geojson("330000", zj_geo)
+            .expect("register 330000");
+        rt.register_geojson("330100", hz_geo)
+            .expect("register 330100");
         let layer = make_layer("cn-drill", "map-china", serde_json::json!({}));
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 500.0));
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
-        let paint_at = |rt: &mut Map2dRuntime, t: f64, ptr: Option<Pos2>, clicked: bool, dbl: bool| {
-            let mut out = None;
-            let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let p = ui.painter();
-                paint_map2d_widget_interactive(rt, p, rect, &layer, &textures, t, ptr, clicked, dbl, true);
-                out = rt.layers.get("cn-drill").and_then(|s| s.last_back_rect);
-            });
-            full.textures_delta.clear();
-            out
-        };
+        let paint_at =
+            |rt: &mut Map2dRuntime, t: f64, ptr: Option<Pos2>, clicked: bool, dbl: bool| {
+                let mut out = None;
+                let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let p = ui.painter();
+                    paint_map2d_widget_interactive(
+                        rt, p, rect, &layer, &textures, t, ptr, clicked, dbl, true,
+                    );
+                    out = rt.layers.get("cn-drill").and_then(|s| s.last_back_rect);
+                });
+                full.textures_delta.clear();
+                out
+            };
 
         // Frame 0 initializes camera fitted to China bounds; no back button at root.
         assert!(paint_at(&mut rt, 0.0, None, false, false).is_none());
-        let zj_pt = rt.layers["cn-drill"].camera.unwrap().project(rect, 120.2, 29.5);
+        let zj_pt = rt.layers["cn-drill"]
+            .camera
+            .unwrap()
+            .project(rect, 120.2, 29.5);
         let back_rect = paint_at(&mut rt, 0.1, Some(zj_pt), true, false);
         assert_eq!(rt.layers["cn-drill"].active_adcode, "330000");
         assert!(back_rect.is_none());
 
         // Next frame renders `← 返回上一级` and stores `last_back_rect`.
-        let back_rect = paint_at(&mut rt, 1.0, None, false, false).expect("province back button rect");
+        let back_rect =
+            paint_at(&mut rt, 1.0, None, false, false).expect("province back button rect");
         assert!(rt.hit_test_back_button("cn-drill", back_rect.center()));
         assert!(!rt.hit_test_back_button("cn-drill", rect.right_bottom()));
 
         // Click Hangzhou (no `adcode` in GeoJSON) -> resolves 330100 via static lookup table.
-        let hz_pt = rt.layers["cn-drill"].camera.unwrap().project(rect, 120.0, 30.0);
+        let hz_pt = rt.layers["cn-drill"]
+            .camera
+            .unwrap()
+            .project(rect, 120.0, 30.0);
         paint_at(&mut rt, 1.1, Some(hz_pt), true, false);
         assert_eq!(rt.layers["cn-drill"].active_adcode, "330100");
         assert_eq!(rt.layers["cn-drill"].drill_stack.len(), 2);
 
         // Clicking back button twice returns 330100 -> 330000 -> 100000.
-        let back_rect_hz = paint_at(&mut rt, 2.0, None, false, false).expect("city back button rect");
+        let back_rect_hz =
+            paint_at(&mut rt, 2.0, None, false, false).expect("city back button rect");
         paint_at(&mut rt, 2.1, Some(back_rect_hz.center()), true, false);
         assert_eq!(rt.layers["cn-drill"].active_adcode, "330000");
-        let back_rect_zj = paint_at(&mut rt, 3.0, None, false, false).expect("province back button rect 2");
+        let back_rect_zj =
+            paint_at(&mut rt, 3.0, None, false, false).expect("province back button rect 2");
         paint_at(&mut rt, 3.1, Some(back_rect_zj.center()), true, false);
         assert_eq!(rt.layers["cn-drill"].active_adcode, "100000");
         assert!(rt.layers["cn-drill"].drill_stack.is_empty());
@@ -4395,26 +5099,52 @@ mod tests {
         );
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 500.0));
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
-        let paint_at = |rt: &mut Map2dRuntime, l: &LayerNode, t: f64, ptr: Option<Pos2>, clicked: bool| {
-            let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-                paint_map2d_widget_interactive(rt, ui.painter(), rect, l, &textures, t, ptr, clicked, false, true);
-            });
-            full.textures_delta.clear();
-        };
+        let textures = FxHashMap::default();
+        let paint_at =
+            |rt: &mut Map2dRuntime, l: &LayerNode, t: f64, ptr: Option<Pos2>, clicked: bool| {
+                let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    paint_map2d_widget_interactive(
+                        rt,
+                        ui.painter(),
+                        rect,
+                        l,
+                        &textures,
+                        t,
+                        ptr,
+                        clicked,
+                        false,
+                        true,
+                    );
+                });
+                full.textures_delta.clear();
+            };
 
         paint_at(&mut rt, &layer_d1, 0.0, None, false);
-        let fj_pt = rt.layers["cn-d1"].camera.unwrap().project(rect, 118.1, 26.0);
+        let fj_pt = rt.layers["cn-d1"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 26.0);
         paint_at(&mut rt, &layer_d1, 0.1, Some(fj_pt), true);
         assert_eq!(rt.layers["cn-d1"].active_adcode, "350000");
 
         paint_at(&mut rt, &layer_d1, 1.0, None, false);
-        let back_rect = rt.layers["cn-d1"].last_back_rect.expect("bottom-right back button");
-        assert!(back_rect.center().x > rect.center().x, "expected right half");
-        assert!(back_rect.center().y > rect.center().y, "expected bottom half");
+        let back_rect = rt.layers["cn-d1"]
+            .last_back_rect
+            .expect("bottom-right back button");
+        assert!(
+            back_rect.center().x > rect.center().x,
+            "expected right half"
+        );
+        assert!(
+            back_rect.center().y > rect.center().y,
+            "expected bottom half"
+        );
 
         // With maxDrillDepth=1, clicking Xiamen inside Fujian must stay at province 350000.
-        let xm_pt = rt.layers["cn-d1"].camera.unwrap().project(rect, 118.1, 24.6);
+        let xm_pt = rt.layers["cn-d1"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 24.6);
         paint_at(&mut rt, &layer_d1, 1.1, Some(xm_pt), true);
         assert_eq!(rt.layers["cn-d1"].active_adcode, "350000");
 
@@ -4435,15 +5165,15 @@ mod tests {
             expand_tile_url(&cfg, 4, 13, 6),
             "/api/map2d/tile/satellite/4/13/6"
         );
-        assert_eq!(
-            tile_cache_key(&cfg, 4, 13, 6),
-            "map2d:blackgold:f0:4/13/6"
-        );
+        assert_eq!(tile_cache_key(&cfg, 4, 13, 6), "map2d:blackgold:f0:4/13/6");
         // Sunlit terrain pixel graded under BlackGold must yield warm golden-bronze (R > G > B).
         let mut terrain_px = [140u8, 132, 96, 255];
         apply_theme_and_filter_rgba(&mut terrain_px, MapTheme::BlackGold, &MapFilter::default());
         assert!(terrain_px[0] > terrain_px[1] && terrain_px[1] > terrain_px[2]);
-        assert!(terrain_px[0] >= 35, "BlackGold relief must not crush sunlit terrain to black: {terrain_px:?}");
+        assert!(
+            terrain_px[0] >= 35,
+            "BlackGold relief must not crush sunlit terrain to black: {terrain_px:?}"
+        );
     }
 
     #[test]
@@ -4467,7 +5197,7 @@ mod tests {
         };
 
         // 1. Without loaded tiles (offline), coarse basemap road vector IS painted.
-        let run_paths = |textures: &HashMap<String, (egui::TextureId, [f32; 2])>,
+        let run_paths = |textures: &FxHashMap<String, (egui::TextureId, [f32; 2])>,
                          cam: Camera2d,
                          tween_to: Option<Camera2d>| {
             let ctx = egui::Context::default();
@@ -4522,12 +5252,15 @@ mod tests {
             (path_count, reqs)
         };
 
-        let (offline_paths, initial_reqs) = run_paths(&HashMap::new(), xiamen_cam, None);
-        assert!(offline_paths > 0, "offline mode must still draw coarse basemap vectors");
+        let (offline_paths, initial_reqs) = run_paths(&FxHashMap::default(), xiamen_cam, None);
+        assert!(
+            offline_paths > 0,
+            "offline mode must still draw coarse basemap vectors"
+        );
         assert!(!initial_reqs.is_empty());
 
         // 2. With live satellite tiles present, coarse road vectors MUST be suppressed over Xiamen.
-        let mut live_textures = HashMap::new();
+        let mut live_textures = FxHashMap::default();
         for r in &initial_reqs {
             live_textures.insert(r.key.clone(), (egui::TextureId::Managed(1), [256.0, 256.0]));
         }
@@ -4545,8 +5278,11 @@ mod tests {
             zoom: 4.5,
             projection: ProjectionMode::WebMercator,
         };
-        let (_, tween_reqs) = run_paths(&HashMap::new(), china_cam, Some(xiamen_cam));
-        assert!(!tween_reqs.is_empty(), "zoom tween must prefetch destination LOD tiles");
+        let (_, tween_reqs) = run_paths(&FxHashMap::default(), china_cam, Some(xiamen_cam));
+        assert!(
+            !tween_reqs.is_empty(),
+            "zoom tween must prefetch destination LOD tiles"
+        );
         assert!(
             tween_reqs.iter().any(|r| r.z == 10),
             "zoom tween to z=10 must prefetch destination z=10 tiles, got zooms: {:?}",
@@ -4563,7 +5299,7 @@ mod tests {
     fn review_fixes_element_click_hidden_region_zorder_depth3_drill_and_deep_parent_fallback() {
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 500.0));
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
 
         // 1. Element click respects `clickable`, `minZoom..=maxZoom`, and emits `ElementClicked` with `popupLayerId`.
         let mut rt = Map2dRuntime::new();
@@ -4612,12 +5348,26 @@ mod tests {
         );
         let paint_el = |rt: &mut Map2dRuntime, l: &LayerNode, ptr: Option<Pos2>, click: bool| {
             let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-                paint_map2d_widget_interactive(rt, ui.painter(), rect, l, &textures, 0.2, ptr, click, false, true);
+                paint_map2d_widget_interactive(
+                    rt,
+                    ui.painter(),
+                    rect,
+                    l,
+                    &textures,
+                    0.2,
+                    ptr,
+                    click,
+                    false,
+                    true,
+                );
             });
             full.textures_delta.clear();
         };
         paint_el(&mut rt, &layer_el, None, false);
-        let el_pt = rt.layers["gis-el"].camera.unwrap().project(rect, 118.1, 26.0);
+        let el_pt = rt.layers["gis-el"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 26.0);
         paint_el(&mut rt, &layer_el, Some(el_pt), true);
         let evs = rt.drain_events();
         assert!(
@@ -4629,7 +5379,8 @@ mod tests {
             "clicking stacked elements must skip clickable=false top element and hit clickable=true element, got {evs:?}"
         );
         assert!(
-            !evs.iter().any(|e| matches!(e, Map2dEvent::RegionSelected { .. })),
+            !evs.iter()
+                .any(|e| matches!(e, Map2dEvent::RegionSelected { .. })),
             "clicking element must not also emit RegionSelected underneath"
         );
 
@@ -4656,7 +5407,9 @@ mod tests {
         paint_el(&mut rt, &layer_zoom_cut, Some(el_pt), true);
         let evs2 = rt.drain_events();
         assert!(
-            !evs2.iter().any(|e| matches!(e, Map2dEvent::ElementClicked { .. })),
+            !evs2
+                .iter()
+                .any(|e| matches!(e, Map2dEvent::ElementClicked { .. })),
             "element outside minZoom..=maxZoom must not be clickable"
         );
 
@@ -4669,7 +5422,10 @@ mod tests {
             }),
         );
         paint_el(&mut rt, &layer_hidden_reg, None, false);
-        let fj_pt = rt.layers["gis-hide-reg"].camera.unwrap().project(rect, 118.1, 26.0);
+        let fj_pt = rt.layers["gis-hide-reg"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 26.0);
         paint_el(&mut rt, &layer_hidden_reg, Some(fj_pt), true);
         assert!(rt.layers["gis-hide-reg"].hovered_region.is_none());
         assert_eq!(rt.layers["gis-hide-reg"].active_adcode, "100000");
@@ -4699,33 +5455,89 @@ mod tests {
             serde_json::json!({ "outline": { "maxDrillDepth": 3 } }),
         );
         paint_el(&mut rt, &layer_d3, None, false);
-        let p_fj = rt.layers["cn-d3"].camera.unwrap().project(rect, 118.1, 26.0);
+        let p_fj = rt.layers["cn-d3"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 26.0);
         paint_el(&mut rt, &layer_d3, Some(p_fj), true);
         assert_eq!(rt.layers["cn-d3"].active_adcode, "350000");
         // Settle tween & drill to Xiamen (depth 2).
         let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_map2d_widget_interactive(&mut rt, ui.painter(), rect, &layer_d3, &textures, 1.5, None, false, false, true);
+            paint_map2d_widget_interactive(
+                &mut rt,
+                ui.painter(),
+                rect,
+                &layer_d3,
+                &textures,
+                1.5,
+                None,
+                false,
+                false,
+                true,
+            );
         });
         full.textures_delta.clear();
-        let p_xm = rt.layers["cn-d3"].camera.unwrap().project(rect, 118.1, 24.6);
+        let p_xm = rt.layers["cn-d3"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 24.6);
         let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_map2d_widget_interactive(&mut rt, ui.painter(), rect, &layer_d3, &textures, 1.6, Some(p_xm), true, false, true);
+            paint_map2d_widget_interactive(
+                &mut rt,
+                ui.painter(),
+                rect,
+                &layer_d3,
+                &textures,
+                1.6,
+                Some(p_xm),
+                true,
+                false,
+                true,
+            );
         });
         full.textures_delta.clear();
         assert_eq!(rt.layers["cn-d3"].active_adcode, "350200");
         // Settle tween & drill to Siming District 350203 (depth 3).
         let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_map2d_widget_interactive(&mut rt, ui.painter(), rect, &layer_d3, &textures, 3.0, None, false, false, true);
+            paint_map2d_widget_interactive(
+                &mut rt,
+                ui.painter(),
+                rect,
+                &layer_d3,
+                &textures,
+                3.0,
+                None,
+                false,
+                false,
+                true,
+            );
         });
         full.textures_delta.clear();
-        let p_sm = rt.layers["cn-d3"].camera.unwrap().project(rect, 118.1, 24.46);
+        let p_sm = rt.layers["cn-d3"]
+            .camera
+            .unwrap()
+            .project(rect, 118.1, 24.46);
         let mut full = ctx.run_ui(egui::RawInput::default(), |ui| {
-            paint_map2d_widget_interactive(&mut rt, ui.painter(), rect, &layer_d3, &textures, 3.1, Some(p_sm), true, false, true);
+            paint_map2d_widget_interactive(
+                &mut rt,
+                ui.painter(),
+                rect,
+                &layer_d3,
+                &textures,
+                3.1,
+                Some(p_sm),
+                true,
+                false,
+                true,
+            );
         });
         full.textures_delta.clear();
         assert_eq!(rt.layers["cn-d3"].active_adcode, "350203");
         assert_eq!(rt.layers["cn-d3"].drill_stack.len(), 3);
-        assert!(rt.has_geojson("350203"), "leaf district must be synthesized immediately from parent city");
+        assert!(
+            rt.has_geojson("350203"),
+            "leaf district must be synthesized immediately from parent city"
+        );
         assert!(rt.drill_back("cn-d3", 3.5));
         assert_eq!(rt.layers["cn-d3"].active_adcode, "350200");
         assert!(rt.drill_back("cn-d3", 4.0));
@@ -4735,7 +5547,7 @@ mod tests {
 
         // 4. Parent-tile fallback resolves cached z=4 tile from z=11 (7 levels deep) without ocean flash.
         let mut cache = tiles::TileLruCache::default();
-        let mut tex_map = HashMap::new();
+        let mut tex_map = FxHashMap::default();
         let z4_key = "map2d:blackgold:f0:4/13/6".to_owned();
         cache.record_loaded(4, 13, 6, z4_key.clone());
         tex_map.insert(z4_key, (egui::TextureId::Managed(9), [256.0, 256.0]));
@@ -4762,22 +5574,54 @@ mod tests {
         let mut noop = |_: &str| {};
         let geo_cn = GeoCollection::parse_json(china_geo).expect("cn");
         let (z_lb, tiles_lb) = lb_cam.visible_tiles_hidpi(rect, 1, 18, 1.0, 1.0);
-        let mut lb_tex = HashMap::new();
+        let mut lb_tex = FxHashMap::default();
         for (tx, ty, _) in tiles_lb {
             let k = tiles::tile_cache_key_hidpi(&lb_cfg, z_lb, tx, ty, 1.0);
             lb_tex.insert(k, (egui::TextureId::Managed(2), [256.0, 256.0]));
         }
-        ctx.begin_pass(egui::RawInput { screen_rect: Some(rect), ..Default::default() });
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        });
         let painter = ctx.layer_painter(egui::LayerId::background());
         paint_gis::paint_gis_map(
-            &painter, rect, lb_cam, &lb_cfg, "lb-lbl", &mut lb_cache, &mut lb_reqs,
-            &mut lb_heat, &mut lb_wind, &lb_tex, None, &mut noop, Some(&geo_cn), None, None, None,
-            None, None, 0.0, None, false, &mut None, &None, &mut None, &None, &mut None, &None,
-            false, None,
+            &painter,
+            rect,
+            lb_cam,
+            &lb_cfg,
+            "lb-lbl",
+            &mut lb_cache,
+            &mut lb_reqs,
+            &mut lb_heat,
+            &mut lb_wind,
+            &lb_tex,
+            None,
+            &mut noop,
+            Some(&geo_cn),
+            None,
+            None,
+            None,
+            None,
+            None,
+            0.0,
+            None,
+            false,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            &mut None,
+            &None,
+            false,
+            None,
         );
         let mut out_lb = ctx.end_pass();
         out_lb.textures_delta.clear();
-        let text_shapes = out_lb.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Text(_))).count();
+        let text_shapes = out_lb
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::Shape::Text(_)))
+            .count();
         assert!(
             text_shapes >= 2,
             "LightBlue at national z=4.2 must draw province labels (+ scale bar), got {text_shapes}"
@@ -4849,7 +5693,7 @@ mod tests {
             &mut tile_reqs,
             &mut heat_cache,
             &mut wind_state,
-            &HashMap::new(),
+            &FxHashMap::default(),
             None,
             &mut req_icon,
             None,
@@ -4878,7 +5722,9 @@ mod tests {
             out.shapes.len()
         );
         assert!(
-            requested_icons.iter().any(|u| u == "/kits/modellib/thumbs/datacenter-kit/dc-pdu-cabinet.webp"),
+            requested_icons
+                .iter()
+                .any(|u| u == "/kits/modellib/thumbs/datacenter-kit/dc-pdu-cabinet.webp"),
             "modellib element thumbnails must be allowed by plotting icon loader: {requested_icons:?}"
         );
 
@@ -4904,7 +5750,7 @@ mod tests {
             &out_cfg,
             "outline-legend",
             &mut heat_cache,
-            &HashMap::new(),
+            &FxHashMap::default(),
             &mut noop,
             None,
             0.5,
@@ -4970,8 +5816,14 @@ mod tests {
             .iter()
             .filter(|s| matches!(s.shape, egui::Shape::Rect(_)))
             .count();
-        assert_eq!(hm_meshes, 1, "weather heatmap must paint as a single seamless Mesh");
-        assert_eq!(hm_rects, 0, "weather heatmap must not paint overlapping Rect cells");
+        assert_eq!(
+            hm_meshes, 1,
+            "weather heatmap must paint as a single seamless Mesh"
+        );
+        assert_eq!(
+            hm_rects, 0,
+            "weather heatmap must not paint overlapping Rect cells"
+        );
         wh.radius_px = 18.0;
         wh.blur = 1.4;
         assert!(
@@ -5013,7 +5865,10 @@ mod tests {
             .iter()
             .filter(|s| matches!(s.shape, egui::Shape::Mesh(_)))
             .count();
-        assert_eq!(band_meshes, 1, "isoline fill_bands must use a single seamless Mesh");
+        assert_eq!(
+            band_meshes, 1,
+            "isoline fill_bands must use a single seamless Mesh"
+        );
 
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
@@ -5073,7 +5928,7 @@ mod tests {
                 &p,
                 r,
                 l,
-                &HashMap::new(),
+                &FxHashMap::default(),
                 t,
                 None,
                 false,
@@ -5086,7 +5941,10 @@ mod tests {
         };
         paint_one(&mut rt, &raw_layer, rect, 0.1);
         let z0 = rt.layers["outline-fit"].camera.expect("init cam").zoom;
-        assert!(z0 < 3.6, "640x420 China outline must fit cleanly below z=3.6, got {z0}");
+        assert!(
+            z0 < 3.6,
+            "640x420 China outline must fit cleanly below z=3.6, got {z0}"
+        );
 
         // Simulate first inspector edit writing slightly different `center`/`zoom` in JSON envelope
         let edited_env = serde_json::json!({
@@ -5235,7 +6093,8 @@ mod tests {
         }"#;
 
         let mut rt = Map2dRuntime::new();
-        rt.register_geojson("china", china_with_nansha).expect("china geo");
+        rt.register_geojson("china", china_with_nansha)
+            .expect("china geo");
 
         for (label, rect, preset, bounds) in [
             (
@@ -5273,7 +6132,7 @@ mod tests {
                 &ctx.layer_painter(egui::LayerId::background()),
                 rect,
                 &layer,
-                &HashMap::new(),
+                &FxHashMap::default(),
                 0.1,
                 None,
                 false,
@@ -5404,7 +6263,11 @@ mod tests {
             for x in 0..w {
                 let idx = ((y * w + x) * 4) as usize;
                 let in_obj = (5..=10).contains(&x) && (5..=10).contains(&y);
-                let (r, g, b) = if in_obj { (190, 210, 230) } else { (29, 40, 55) };
+                let (r, g, b) = if in_obj {
+                    (190, 210, 230)
+                } else {
+                    (29, 40, 55)
+                };
                 studio[idx] = r;
                 studio[idx + 1] = g;
                 studio[idx + 2] = b;
@@ -5414,7 +6277,11 @@ mod tests {
         strip_opaque_icon_backdrop_rgba(&mut studio, w, h);
         assert_eq!(studio[3], 0, "studio corner pixel must become transparent");
         let center_idx = ((8 * w + 8) * 4) as usize;
-        assert_eq!(studio[center_idx + 3], 255, "center 3D object must stay fully opaque");
+        assert_eq!(
+            studio[center_idx + 3],
+            255,
+            "center 3D object must stay fully opaque"
+        );
 
         // 2. Already-transparent PNG/WebP icon must stay untouched.
         let mut transparent_icon = vec![0u8; (w * h * 4) as usize];
@@ -5424,7 +6291,10 @@ mod tests {
         transparent_icon[center_idx + 3] = 255;
         let orig = transparent_icon.clone();
         strip_opaque_icon_backdrop_rgba(&mut transparent_icon, w, h);
-        assert_eq!(transparent_icon, orig, "already-transparent icon must not be altered");
+        assert_eq!(
+            transparent_icon, orig,
+            "already-transparent icon must not be altered"
+        );
     }
 
     #[test]
@@ -5473,11 +6343,16 @@ mod tests {
                 buf[i + 3] = 255;
             }
         }
-        let before_center = buf[((5 * w + 5) * 4) as usize..((5 * w + 5) * 4 + 4) as usize].to_vec();
+        let before_center =
+            buf[((5 * w + 5) * 4) as usize..((5 * w + 5) * 4 + 4) as usize].to_vec();
         apply_icon_postfx_rgba(&mut buf, w, h, &flt, 0.0, "normal");
         assert_eq!(buf[3], 0, "transparent corner must remain transparent");
         let after_center = &buf[((5 * w + 5) * 4) as usize..((5 * w + 5) * 4 + 4) as usize];
-        assert_ne!(after_center, before_center.as_slice(), "postfx must transform opaque pixels");
+        assert_ne!(
+            after_center,
+            before_center.as_slice(),
+            "postfx must transform opaque pixels"
+        );
         assert!(
             after_center[0].abs_diff(after_center[1]) <= 2
                 && after_center[1].abs_diff(after_center[2]) <= 2,
@@ -5548,7 +6423,7 @@ mod tests {
         };
 
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
             ..Default::default()
@@ -5629,7 +6504,7 @@ mod tests {
         };
 
         let ctx = egui::Context::default();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
             ..Default::default()
@@ -5647,7 +6522,9 @@ mod tests {
         );
         let mut init_out = ctx.end_pass();
         init_out.textures_delta.clear();
-        let initial_cam = runtime.layers["china-axis-pad"].camera.expect("initial cam");
+        let initial_cam = runtime.layers["china-axis-pad"]
+            .camera
+            .expect("initial cam");
 
         runtime.drill_to("china-axis-pad", "440000", "广东省", 0.5);
         assert!(runtime.drill_back("china-axis-pad", 1.5));
@@ -5665,13 +6542,34 @@ mod tests {
 
     #[test]
     fn high_res_ocean_mask_blocks_tokyo_peninsulas_while_allowing_open_seas() {
-        assert!(!weather::is_ocean_point(138.9, 34.8, None), "Izu Peninsula must be masked as land");
-        assert!(!weather::is_ocean_point(140.2, 35.2, None), "Boso Peninsula must be masked as land");
-        assert!(!weather::is_ocean_point(139.69, 35.69, None), "Tokyo must be masked as land");
-        assert!(!weather::is_ocean_point(121.47, 31.23, None), "Shanghai must be masked as land");
-        assert!(weather::is_ocean_point(142.0, 34.0, None), "Pacific off Tokyo must be ocean");
-        assert!(weather::is_ocean_point(125.0, 29.0, None), "East China Sea must be ocean");
-        assert!(weather::is_ocean_point(114.5, 16.5, None), "South China Sea must be ocean");
+        assert!(
+            !weather::is_ocean_point(138.9, 34.8, None),
+            "Izu Peninsula must be masked as land"
+        );
+        assert!(
+            !weather::is_ocean_point(140.2, 35.2, None),
+            "Boso Peninsula must be masked as land"
+        );
+        assert!(
+            !weather::is_ocean_point(139.69, 35.69, None),
+            "Tokyo must be masked as land"
+        );
+        assert!(
+            !weather::is_ocean_point(121.47, 31.23, None),
+            "Shanghai must be masked as land"
+        );
+        assert!(
+            weather::is_ocean_point(142.0, 34.0, None),
+            "Pacific off Tokyo must be ocean"
+        );
+        assert!(
+            weather::is_ocean_point(125.0, 29.0, None),
+            "East China Sea must be ocean"
+        );
+        assert!(
+            weather::is_ocean_point(114.5, 16.5, None),
+            "South China Sea must be ocean"
+        );
     }
 
     #[test]
@@ -5767,7 +6665,7 @@ mod tests {
                 screen_rect: Some(rect),
                 ..Default::default()
             });
-            let textures = HashMap::new();
+            let textures = FxHashMap::default();
             paint_map2d_widget(
                 rt,
                 &ctx.layer_painter(egui::LayerId::background()),
@@ -5830,8 +6728,14 @@ mod tests {
             count_colored_lines(&shapes_both, emerald) >= 4,
             "WFS dashed border must draw multiple emerald segments simultaneously"
         );
-        assert!(has_label(&shapes_both, "浙江测试区"), "GeoJSON label must render");
-        assert!(has_label(&shapes_both, "安徽测试区"), "WFS label must render");
+        assert!(
+            has_label(&shapes_both, "浙江测试区"),
+            "GeoJSON label must render"
+        );
+        assert!(
+            has_label(&shapes_both, "安徽测试区"),
+            "WFS label must render"
+        );
 
         // Hiding "wfs" must hide ONLY WFS while leaving Custom GeoJSON intact.
         let shapes_hide_wfs = run_frame(&mut rt, &make_gis(serde_json::json!(["wfs"])));
@@ -5890,7 +6794,10 @@ mod tests {
         assert_eq!(cfg.outline.data[0].tooltip.as_deref(), Some("浙江备注"));
         assert_eq!(cfg.outline.breathing_data.len(), 1);
         assert_eq!(cfg.outline.breathing_data[0].name, "呼吸站A");
-        assert_eq!(cfg.outline.breathing_data[0].tooltip.as_deref(), Some("呼吸提示"));
+        assert_eq!(
+            cfg.outline.breathing_data[0].tooltip.as_deref(),
+            Some("呼吸提示")
+        );
         assert_eq!(cfg.outline.bar_data.len(), 1);
         assert_eq!(cfg.outline.bar_data[0].name, "柱状点B");
         assert_eq!(cfg.markers[0].popup_content.as_deref(), Some("详情内容"));
@@ -5933,7 +6840,7 @@ mod tests {
             screen_rect: Some(rect),
             ..Default::default()
         });
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         paint_map2d_widget(
             &mut rt,
             &ctx.layer_painter(egui::LayerId::background()),
@@ -6020,39 +6927,42 @@ mod tests {
         };
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
         let mut rt = Map2dRuntime::new();
-        let textures = HashMap::new();
-        let paint_texts = |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
-            let ctx = egui::Context::default();
-            ctx.begin_pass(egui::RawInput {
-                screen_rect: Some(rect),
-                ..Default::default()
-            });
-            paint_map2d_widget(
-                rt,
-                &ctx.layer_painter(egui::LayerId::background()),
-                rect,
-                &layer,
-                &textures,
-                0.5,
-                pointer,
-                clicked,
-                true,
-            );
-            let mut out = ctx.end_pass();
-            out.textures_delta.clear();
-            out.shapes
-                .iter()
-                .filter_map(|cs| match &cs.shape {
-                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
-                    _ => None,
-                })
-                .collect()
-        };
+        let textures = FxHashMap::default();
+        let paint_texts =
+            |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
+                let ctx = egui::Context::default();
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                });
+                paint_map2d_widget(
+                    rt,
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    rect,
+                    &layer,
+                    &textures,
+                    0.5,
+                    pointer,
+                    clicked,
+                    true,
+                );
+                let mut out = ctx.end_pass();
+                out.textures_delta.clear();
+                out.shapes
+                    .iter()
+                    .filter_map(|cs| match &cs.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                        _ => None,
+                    })
+                    .collect()
+            };
 
         // 1. Neutral pointer: initializes camera; neither tooltip nor popup renders.
         let idle = paint_texts(&mut rt, Some(egui::pos2(8.0, 8.0)), false);
         assert!(
-            !idle.iter().any(|t| t.contains("标记悬浮提示") || t.contains("飞线悬浮提示") || t.contains("详情弹窗")),
+            !idle.iter().any(|t| t.contains("标记悬浮提示")
+                || t.contains("飞线悬浮提示")
+                || t.contains("详情弹窗")),
             "idle frame must not render hover tooltips or unselected popup; got {idle:?}"
         );
         let cam = rt.layers["gis-tip-pop"].camera.expect("camera initialized");
@@ -6086,7 +6996,9 @@ mod tests {
         // 4. Click marker: immediately renders sanitized MapMarker::popup_content and selects marker.
         let mk_click = paint_texts(&mut rt, Some(marker_pt), true);
         assert!(
-            mk_click.iter().any(|t| t.contains("详情弹窗") && t.contains("状态正常 & 在线")),
+            mk_click
+                .iter()
+                .any(|t| t.contains("详情弹窗") && t.contains("状态正常 & 在线")),
             "clicking marker must render sanitized popup_content; got {mk_click:?}"
         );
         assert!(
@@ -6114,8 +7026,14 @@ mod tests {
         );
 
         // 7. Sanitizer edge cases: unclosed '<', line breaks, entities, whitespace.
-        assert_eq!(plotting::sanitize_overlay_text("x < 5 &amp; y > 2"), "x < 5 & y > 2");
-        assert_eq!(plotting::sanitize_overlay_text("<b>A</b><br/><i>B</i>"), "A\nB");
+        assert_eq!(
+            plotting::sanitize_overlay_text("x < 5 &amp; y > 2"),
+            "x < 5 & y > 2"
+        );
+        assert_eq!(
+            plotting::sanitize_overlay_text("<b>A</b><br/><i>B</i>"),
+            "A\nB"
+        );
         assert_eq!(plotting::sanitize_overlay_text("   "), "");
 
         // 8. Outline map (`map-china`) with showMarkers + showFlylines also renders tooltips & popups.
@@ -6191,7 +7109,9 @@ mod tests {
                     .collect()
             };
         let _ = paint_outline_texts(&mut rt_out, Some(egui::pos2(8.0, 8.0)), false);
-        let ocam = rt_out.layers["outline-tip-pop"].camera.expect("outline cam");
+        let ocam = rt_out.layers["outline-tip-pop"]
+            .camera
+            .expect("outline cam");
         let om_pt = ocam.project(rect, 120.15, 30.28);
         let op0 = ocam.project(rect, 116.4, 39.9);
         let of_mid = egui::pos2((op0.x + om_pt.x) * 0.5, (op0.y + om_pt.y) * 0.5);
@@ -6215,7 +7135,10 @@ mod tests {
         let single_grid = wind_field::WindUvGrid::from_json(single_pt_json)
             .expect("single-point UV JSON array must parse");
         let (u1, v1) = single_grid.sample_uv(120.2, 30.3);
-        assert!((u1 - 4.0).abs() < 1e-3 && (v1 + 2.0).abs() < 1e-3, "got ({u1}, {v1})");
+        assert!(
+            (u1 - 4.0).abs() < 1e-3 && (v1 + 2.0).abs() < 1e-3,
+            "got ({u1}, {v1})"
+        );
 
         let multi_pt_json = r#"[
             {"lon":110.0,"lat":30.0,"u":12.0,"v":0.0},
@@ -6225,7 +7148,10 @@ mod tests {
             .expect("multi-point UV JSON array must parse");
         let (u_west, _) = multi_grid.sample_uv(110.0, 30.0);
         let (u_east, _) = multi_grid.sample_uv(122.0, 30.0);
-        assert!(u_west > 6.0 && u_east < -6.0, "expected opposite winds: west={u_west}, east={u_east}");
+        assert!(
+            u_west > 6.0 && u_east < -6.0,
+            "expected opposite winds: west={u_west}, east={u_east}"
+        );
 
         // 2. weatherSamples drives wind advection even when windFieldUvJson is absent.
         let samples = vec![
@@ -6258,7 +7184,9 @@ mod tests {
         let eastward = wf
             .particles()
             .iter()
-            .filter(|p| p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0])
+            .filter(|p| {
+                p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0]
+            })
             .count();
         assert!(
             eastward >= 18,
@@ -6320,7 +7248,7 @@ mod tests {
         };
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
         let mut rt = Map2dRuntime::new();
-        let textures = HashMap::new();
+        let textures = FxHashMap::default();
         let ctx = egui::Context::default();
         ctx.begin_pass(egui::RawInput {
             screen_rect: Some(rect),
@@ -6347,9 +7275,9 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let has_data_iso = texts
-            .iter()
-            .any(|t| !t.contains("hPa") && t.parse::<f64>().is_ok_and(|n| (15.0..=95.0).contains(&n)));
+        let has_data_iso = texts.iter().any(|t| {
+            !t.contains("hPa") && t.parse::<f64>().is_ok_and(|n| (15.0..=95.0).contains(&n))
+        });
         assert!(
             has_data_iso,
             "data-bound weatherSamples isolines must render numeric labels in 15..=95 (not synthetic hPa); got {texts:?}"
@@ -6357,7 +7285,8 @@ mod tests {
     }
 
     #[test]
-    fn outline_plotting_tooltip_suppresses_overlapping_region_tooltip_and_outside_clicks_preserve_popup() {
+    fn outline_plotting_tooltip_suppresses_overlapping_region_tooltip_and_outside_clicks_preserve_popup()
+     {
         let mini_geo = r#"{
             "type": "FeatureCollection",
             "features": [
@@ -6426,34 +7355,35 @@ mod tests {
         let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(640.0, 420.0));
         let mut rt = Map2dRuntime::new();
         rt.register_geojson("china", mini_geo).expect("geo");
-        let textures = HashMap::new();
-        let run_texts = |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
-            let ctx = egui::Context::default();
-            ctx.begin_pass(egui::RawInput {
-                screen_rect: Some(rect),
-                ..Default::default()
-            });
-            paint_map2d_widget(
-                rt,
-                &ctx.layer_painter(egui::LayerId::background()),
-                rect,
-                &layer,
-                &textures,
-                0.5,
-                pointer,
-                clicked,
-                true,
-            );
-            let mut out = ctx.end_pass();
-            out.textures_delta.clear();
-            out.shapes
-                .iter()
-                .filter_map(|cs| match &cs.shape {
-                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
-                    _ => None,
-                })
-                .collect()
-        };
+        let textures = FxHashMap::default();
+        let run_texts =
+            |rt: &mut Map2dRuntime, pointer: Option<Pos2>, clicked: bool| -> Vec<String> {
+                let ctx = egui::Context::default();
+                ctx.begin_pass(egui::RawInput {
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                });
+                paint_map2d_widget(
+                    rt,
+                    &ctx.layer_painter(egui::LayerId::background()),
+                    rect,
+                    &layer,
+                    &textures,
+                    0.5,
+                    pointer,
+                    clicked,
+                    true,
+                );
+                let mut out = ctx.end_pass();
+                out.textures_delta.clear();
+                out.shapes
+                    .iter()
+                    .filter_map(|cs| match &cs.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                        _ => None,
+                    })
+                    .collect()
+            };
 
         let _ = run_texts(&mut rt, None, false);
         let cam = rt.layers["outline-overlap-guard"].camera.expect("cam");
@@ -6515,7 +7445,9 @@ mod tests {
         let polar = wind_field::WindUvGrid::from_uv_points(&[(180.0, 90.0, 3.0, -1.0)])
             .expect("boundary lon=180, lat=90 must clamp cleanly");
         let (pu, pv) = polar.sample_uv(180.0, 85.0);
-        assert!(pu.is_finite() && pv.is_finite() && (pu - 3.0).abs() < 1e-3 && (pv + 1.0).abs() < 1e-3);
+        assert!(
+            pu.is_finite() && pv.is_finite() && (pu - 3.0).abs() < 1e-3 && (pv + 1.0).abs() < 1e-3
+        );
 
         let fallback_samples = vec![WeatherSample {
             lon: 118.0,
@@ -6533,13 +7465,25 @@ mod tests {
             max_lat: 35.0,
         };
         for _ in 0..3 {
-            wf.step_with_samples(bounds, 20, 1.0, 0.05, Some("{invalid_json"), &fallback_samples);
+            wf.step_with_samples(
+                bounds,
+                20,
+                1.0,
+                0.05,
+                Some("{invalid_json"),
+                &fallback_samples,
+            );
         }
         let eastward = wf
             .particles()
             .iter()
-            .filter(|p| p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0])
+            .filter(|p| {
+                p.trail.len() >= 2 && p.trail.back().unwrap()[0] > p.trail.front().unwrap()[0]
+            })
             .count();
-        assert!(eastward >= 15, "invalid custom UV JSON must fall back cleanly to weatherSamples; got {eastward}");
+        assert!(
+            eastward >= 15,
+            "invalid custom UV JSON must fall back cleanly to weatherSamples; got {eastward}"
+        );
     }
 }

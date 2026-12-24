@@ -1649,20 +1649,12 @@ fn collect_scene_texture_intents(doc: &TwinSceneDocument) -> SlotTextureIntents 
                 | "metallic-texture" => {
                     intents.linear_keys.insert(trimmed.to_owned());
                 }
-                "alphaTextureUrl"
-                | "alpha-map"
-                | "alphaMapUrl"
-                | "alpha-map-url"
-                | "opacityTextureUrl"
-                | "opacity-texture" => {
+                "alphaTextureUrl" | "alpha-map" | "alphaMapUrl" | "alpha-map-url"
+                | "opacityTextureUrl" | "opacity-texture" => {
                     intents.linear_keys.insert(trimmed.to_owned());
                     intents.cpu_readback_keys.insert(trimmed.to_owned());
                 }
-                "videoUrl"
-                | "video-url"
-                | "hlsUrl"
-                | "video-hls-address"
-                | "rtspUrl"
+                "videoUrl" | "video-url" | "hlsUrl" | "video-hls-address" | "rtspUrl"
                 | "video-rtsp-address" => {
                     intents.srgb_keys.insert(trimmed.to_owned());
                     intents.cpu_readback_keys.insert(trimmed.to_owned());
@@ -2124,7 +2116,7 @@ impl BinaryAssetHub {
         if changed {
             let next_rev = *self
                 .rgba_revisions
-                .entry(key.clone())
+                .entry_ref(key.as_str())
                 .and_modify(|rev| *rev = rev.wrapping_add(1).max(1))
                 .or_insert(1);
             if let Some(h) = self.rgba_images.get(&key) {
@@ -2547,7 +2539,7 @@ impl BinaryAssetHub {
         }
         let next_rev = *self
             .rgba_revisions
-            .entry(key.to_owned())
+            .entry_ref(key)
             .and_modify(|rev| *rev = rev.wrapping_add(1).max(1))
             .or_insert(1);
         self.rgba_id_revisions.insert(handle.id(), next_rev);

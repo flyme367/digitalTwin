@@ -221,7 +221,13 @@ pub(crate) async fn serve_map3d_geo_from_dir(
     adcode: u32,
     allow_upstream_fetch: bool,
 ) -> Response {
-    serve_map3d_geo_from_dirs(kits_dir, &kits_dir.join("map3d/geo/cache"), adcode, allow_upstream_fetch).await
+    serve_map3d_geo_from_dirs(
+        kits_dir,
+        &kits_dir.join("map3d/geo/cache"),
+        adcode,
+        allow_upstream_fetch,
+    )
+    .await
 }
 
 /// Serves 3D map administrative boundaries with a 3-tier lookup:

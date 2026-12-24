@@ -414,7 +414,12 @@ pub fn build_env_sky_render_settings(
         .control_mode
         .as_deref()
         .is_some_and(|m| m.eq_ignore_ascii_case("simple"));
-    let cloud_type_norm = cl.cloud_type.as_deref().unwrap_or("").trim().to_ascii_lowercase();
+    let cloud_type_norm = cl
+        .cloud_type
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let (type_cov_mul, type_dens_mul, type_alt_offset) = match cloud_type_norm.as_str() {
         "stratus" | "layer" | "1" => (1.15, 0.9, -200.0),
         "storm" | "cumulonimbus" | "2" => (1.25, 1.25, -400.0),

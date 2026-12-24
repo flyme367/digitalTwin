@@ -2260,11 +2260,11 @@ mod tests {
     #[test]
     fn shallow_water_resolves_bound_material_preserves_state_on_pause_and_emits_update_events() {
         use bevy::camera::visibility::RenderLayers;
+        use bevy::platform::collections::HashMap;
         use digitaltwin_scene::{
             TwinMaterialDef, TwinMaterialKind, TwinNodeKind, TwinPropValue, TwinSceneDocument,
             TwinSceneNode,
         };
-        use bevy::platform::collections::HashMap;
         use std::collections::BTreeMap;
 
         let mut app = App::new();
@@ -2520,7 +2520,11 @@ mod tests {
             ],
         );
         ramp.insert_indices(bevy::mesh::Indices::U32(vec![0, 2, 1, 0, 3, 2]));
-        sim.rasterize_mesh_into_bed_height(&ramp, bevy::math::Affine3A::IDENTITY, bevy::math::Affine3A::IDENTITY);
+        sim.rasterize_mesh_into_bed_height(
+            &ramp,
+            bevy::math::Affine3A::IDENTITY,
+            bevy::math::Affine3A::IDENTITY,
+        );
 
         let mid_j = sim.nz / 2;
         let low_x_idx = mid_j * sim.nx + (sim.nx / 4);

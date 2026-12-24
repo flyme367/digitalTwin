@@ -4,7 +4,7 @@
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use bevy::platform::collections::HashMap;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 use std::cell::RefCell;
@@ -64,7 +64,7 @@ pub(crate) struct ExternalUploadQueue<T> {
 impl<T> Default for ExternalUploadQueue<T> {
     fn default() -> Self {
         Self {
-            slots: HashMap::new(),
+            slots: HashMap::default(),
         }
     }
 }
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn cpu_register_image_cancels_same_frame_pending_external_upload() {
         let mut queue = ExternalUploadQueue::<&str>::default();
-        let mut pending_cpu: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut pending_cpu: HashMap<String, Vec<u8>> = HashMap::default();
         let key = "/assets/shared.png".to_owned();
 
         // 1. External bitmap enqueued first in the frame.
@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn external_upload_clears_stale_same_frame_cpu_pending_image() {
         let mut queue = ExternalUploadQueue::<&str>::default();
-        let mut pending_cpu: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut pending_cpu: HashMap<String, Vec<u8>> = HashMap::default();
         let key = "/assets/live.png".to_owned();
         let other_key = "/assets/other.png".to_owned();
 
@@ -499,8 +499,8 @@ mod tests {
     #[test]
     fn repeated_same_frame_alternation_and_slot_isolation_preserve_last_writer() {
         let mut queue = ExternalUploadQueue::<&str>::default();
-        let mut pending_slot0: HashMap<String, &str> = HashMap::new();
-        let mut pending_slot1: HashMap<String, &str> = HashMap::new();
+        let mut pending_slot0: HashMap<String, &str> = HashMap::default();
+        let mut pending_slot1: HashMap<String, &str> = HashMap::default();
         let key = "https://tiles.example.test/4/10/5.png".to_owned();
 
         // Slot 1 has an independent external upload for the same URL key.
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn clear_slot_drops_all_queued_entries_only_for_target_slot() {
         let mut queue = ExternalUploadQueue::<&str>::default();
-        let mut pending: HashMap<String, ()> = HashMap::new();
+        let mut pending: HashMap<String, ()> = HashMap::default();
         queue.enqueue_and_supersede_cpu(0, "a".to_owned(), "bmp-a", &mut pending);
         queue.enqueue_and_supersede_cpu(0, "b".to_owned(), "bmp-b", &mut pending);
         queue.enqueue_and_supersede_cpu(2, "a".to_owned(), "bmp-slot2", &mut pending);
@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn invalid_cpu_register_image_does_not_cancel_pending_external_upload() {
         let mut queue = ExternalUploadQueue::<&str>::default();
-        let mut pending_cpu: HashMap<String, (u32, u32, Vec<u8>)> = HashMap::new();
+        let mut pending_cpu: HashMap<String, (u32, u32, Vec<u8>)> = HashMap::default();
         let key = "/assets/valid-ext.png".to_owned();
 
         assert_eq!(

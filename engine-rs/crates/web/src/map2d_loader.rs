@@ -57,11 +57,7 @@ impl TwinCanvas {
     ///
     /// # Errors
     /// Returns a JS error if the payload cannot be decoded as MVT v2 protobuf.
-    pub fn map2d_register_mvt_tile(
-        &self,
-        cache_key: &str,
-        bytes: &[u8],
-    ) -> Result<u32, JsValue> {
+    pub fn map2d_register_mvt_tile(&self, cache_key: &str, bytes: &[u8]) -> Result<u32, JsValue> {
         let mut state = self.state.borrow_mut();
         let count = state
             .map2d
@@ -147,7 +143,10 @@ impl TwinCanvas {
 
     /// Marks a requested GeoJSON scope as failed after a transient error so it may retry later.
     pub fn map2d_mark_geo_failed(&self, scope_or_adcode: &str) {
-        self.state.borrow_mut().map2d.mark_geo_failed(scope_or_adcode);
+        self.state
+            .borrow_mut()
+            .map2d
+            .mark_geo_failed(scope_or_adcode);
     }
 
     /// Marks a requested map tile as failed so the engine falls back to local GeoJSON vectors

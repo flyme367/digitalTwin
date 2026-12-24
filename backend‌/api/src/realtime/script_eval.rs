@@ -2192,10 +2192,8 @@ impl Vm {
                 let digest_bytes: Vec<u8> = match method {
                     "MD5" => md5::Md5::digest(&msg).to_vec(),
                     "SHA1" => {
-                        let ctx = ring::digest::digest(
-                            &ring::digest::SHA1_FOR_LEGACY_USE_ONLY,
-                            &msg,
-                        );
+                        let ctx =
+                            ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, &msg);
                         ctx.as_ref().to_vec()
                     }
                     "SHA256" => Sha256::digest(&msg).to_vec(),
@@ -2807,7 +2805,10 @@ mod tests {
         )
         .expect("pre script with WordArray key & case-insensitive upsert");
         assert_eq!(pre_out.headers.len(), 3);
-        assert_eq!(pre_out.headers.get("x-token").map(String::as_str), Some("new"));
+        assert_eq!(
+            pre_out.headers.get("x-token").map(String::as_str),
+            Some("new")
+        );
         assert!(!pre_out.headers.contains_key("X-Token"));
         assert_eq!(pre_out.headers.get("X-Rt").map(String::as_str), Some("abc"));
         // HMAC-SHA256("msg", b"key") == 2d93cbc1be167bcb1637a4a23cbff01a7878f0c50ee833954ea5221bb1b8c628
@@ -2828,6 +2829,9 @@ mod tests {
             empty_input(),
         )
         .expect("push + slice(1, undefined)");
-        assert_eq!(post_out.transformed_payload, Some(serde_json::json!([20, 30])));
+        assert_eq!(
+            post_out.transformed_payload,
+            Some(serde_json::json!([20, 30]))
+        );
     }
 }
